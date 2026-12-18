@@ -3,13 +3,19 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.view.ViewTreeObserver
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalView
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
+import dev.ipf.whitenoise.android.state.conversationWindowCanReportVisible
+import dev.ipf.whitenoise.android.state.markInboundMessageVisibleForHostPerformance
+import dev.ipf.whitenoise.android.state.markWindowVisibleForPresentationTiming
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -205,5 +211,46 @@ internal fun ConversationForegroundTimelineMeasureEffect(
         if (presentationBlocked && viewport?.hasMeasuredTimeline(publication) == false) {
             view.requestLayout()
         }
+    }
+}
+
+/**
+ * Records window and inbound-message visibility once the transcript can be shown. Timeline publication can precede
+ * route settlement and the first visible Compose frame. Its own scope keeps the inbound ticket, which advances on
+ * every inbound arrival, from recomposing the whole conversation screen.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ConversationWindowVisibleEffect(
+    controller: ConversationController,
+    transcriptReadyToReveal: Boolean,
+    routeTransitionInProgress: Boolean,
+    transcriptRoutedAway: Boolean,
+    newestPresentationId: String?,
+) {
+    LaunchedEffect(
+        controller,
+        controller.hasPublishedAuthoritativeTimeline,
+        transcriptReadyToReveal,
+        routeTransitionInProgress,
+        transcriptRoutedAway,
+        newestPresentationId,
+        controller.inboundVisibleHostGeneration,
+    ) {
+        if (
+            !conversationWindowCanReportVisible(
+                timelinePublished = controller.hasPublishedAuthoritativeTimeline,
+                transcriptReadyToReveal = transcriptReadyToReveal,
+                routeTransitionInProgress = routeTransitionInProgress,
+                showingDetails = transcriptRoutedAway,
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        // Compose frame-clock callbacks run before traversal. Waiting twice guarantees the
+        // timeline state observed above has completed one layout/draw pass.
+        repeat(2) { withFrameNanos { } }
+        controller.markWindowVisibleForPresentationTiming()
+        controller.markInboundMessageVisibleForHostPerformance()
     }
 }

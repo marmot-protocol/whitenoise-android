@@ -3,7 +3,6 @@ name: folder-rules-replace-saved-cancel
 ---
 - runFlow: ../fixtures/open-fixture-read-folder-preset.yaml
 - runFlow: ../fixtures/save-and-reopen-smart-folder.yaml
-- runFlow: ../fixtures/show-folder-rule-tree.yaml
 - scrollUntilVisible:
     element:
       id: folder.presets
@@ -20,10 +19,10 @@ name: folder-rules-replace-saved-cancel
 - scrollUntilVisible:
     element:
       id: folder.condition.2
-    direction: DOWN
+    direction: UP
 - assertVisible:
     id: folder.condition.2
-- assertVisible: '^Read status: No unread messages$'
+- assertVisible: '^No unread messages$'
 - back
 - assertVisible:
     id: chat-folders-content

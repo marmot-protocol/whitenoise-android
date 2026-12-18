@@ -3,19 +3,16 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListAnchorOutcomeFfi
 import dev.ipf.marmotkit.ChatListPageDirectionFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatListViewQueryFfi
 import dev.ipf.marmotkit.ChatListWindowSnapshotFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -40,7 +37,6 @@ class ChatListWindowSetTest {
             val handles = CHAT_LIST_WINDOW_VIEWS.associateWith { view -> FakeWindow(view, rows = listOf("$view-a")) }
             val windows = ChatListWindowSet.open("acct") { _, view -> handles.getValue(view) }
             assertEquals(listOf("CHATS-a", "ARCHIVED-a", "LEFT-a"), windows.rows.map { it.row.groupIdHex })
-
             val replaced = mutableListOf<ChatListViewFfi>()
             val receiver = launch { windows.receive { view, _ -> replaced += view } }
             handles.getValue(ChatListViewFfi.ARCHIVED).emit(sequence = 1uL, rows = listOf("ARCHIVED-b"))
@@ -179,12 +175,10 @@ class ChatListWindowSetTest {
                     if (view == ChatListViewFfi.CHATS) chats else FakeWindow(view)
                 }
             val windows = ChatListWindowSet.open("acct") { _, view -> handles.getValue(view) }
-
             assertNull(windows.pageForward(ChatListViewFfi.ARCHIVED))
             val paged = windows.pageForward(ChatListViewFfi.CHATS)
             assertEquals(listOf(0uL to ChatListPageDirectionFfi.FORWARD), chats.pageCalls)
             assertEquals(listOf("CHATS-a", "CHATS-page"), paged?.rows?.map { it.row.groupIdHex })
-
             chats.failNextCommandWith = MarmotKitException.ChatWindowStale()
             assertNull(windows.setVisibleAnchor(ChatListViewFfi.CHATS, "CHATS-a"))
             assertEquals(1uL, windows.installed(ChatListViewFfi.CHATS)?.sequence)
@@ -207,20 +201,16 @@ class ChatListWindowSetTest {
             val windows = ChatListWindowSet.open("acct") { _, view -> handles.getValue(view) }
             var replacements = 0
             val receiver = launch { windows.receive { _, _ -> replacements += 1 } }
-
             val noProgress = windows.pageForward(ChatListViewFfi.CHATS)
             assertEquals(listOf("CHATS-a"), noProgress?.rows?.map { it.row.groupIdHex })
             assertTrue(windows.isForwardStalled(ChatListViewFfi.CHATS))
-
             assertNull(windows.pageForward(ChatListViewFfi.CHATS))
             assertEquals(1, chats.pageCalls.size)
-
             chats.emit(sequence = 2uL, rows = listOf("CHATS-a"))
             awaitUntil { replacements >= 1 }
             assertTrue(windows.isForwardStalled(ChatListViewFfi.CHATS))
             assertNull(windows.pageForward(ChatListViewFfi.CHATS))
             assertEquals(1, chats.pageCalls.size)
-
             chats.forwardPageAppends = true
             val completed = windows.setVisibleAnchor(ChatListViewFfi.CHATS, "CHATS-a")
             assertEquals(listOf("CHATS-a", "CHATS-page"), completed?.rows?.map { it.row.groupIdHex })
@@ -259,7 +249,6 @@ class ChatListWindowSetTest {
             try {
                 windows.pageForward(ChatListViewFfi.CHATS)
                 assertTrue(windows.isForwardStalled(ChatListViewFfi.CHATS))
-
                 chats.forwardPageAppends = true
                 val completed = windows.setVisibleAnchor(ChatListViewFfi.CHATS, "CHATS-a")
                 assertTrue("the stream delivered the frame before the command replied", streamFirst.isCompleted)
@@ -284,14 +273,12 @@ class ChatListWindowSetTest {
                     if (view == ChatListViewFfi.CHATS) chats else FakeWindow(view)
                 }
             val windows = ChatListWindowSet.open("acct") { _, view -> handles.getValue(view) }
-
             windows.pageForward(ChatListViewFfi.CHATS)
             assertEquals(3uL, windows.setVisibleAnchor(ChatListViewFfi.CHATS, "CHATS-a")?.sequence)
             assertEquals(2, chats.pageCalls.size)
             assertTrue(windows.isForwardStalled(ChatListViewFfi.CHATS))
             assertNull(windows.pageForward(ChatListViewFfi.CHATS))
             assertEquals(2, chats.pageCalls.size)
-
             // Returning to the top moves the window, so forward demand is live again without a page.
             assertEquals(4uL, windows.returnToTop(ChatListViewFfi.CHATS)?.sequence)
             assertFalse(windows.isForwardStalled(ChatListViewFfi.CHATS))
@@ -302,21 +289,14 @@ class ChatListWindowSetTest {
     @Test
     fun pagesBackwardOnlyWhenRowsExistBeforeTheWindow() =
         runBlocking {
-            val chats =
-                FakeWindow(
-                    ChatListViewFfi.CHATS,
-                    rows = listOf("CHATS-middle"),
-                    hasMoreBefore = true,
-                )
+            val chats = FakeWindow(ChatListViewFfi.CHATS, rows = listOf("CHATS-middle"), hasMoreBefore = true)
             val handles =
                 CHAT_LIST_WINDOW_VIEWS.associateWith { view ->
                     if (view == ChatListViewFfi.CHATS) chats else FakeWindow(view)
                 }
             val windows = ChatListWindowSet.open("acct") { _, view -> handles.getValue(view) }
-
             assertNull(windows.pageBackward(ChatListViewFfi.ARCHIVED))
             val paged = windows.pageBackward(ChatListViewFfi.CHATS)
-
             assertEquals(listOf(0uL to ChatListPageDirectionFfi.BACKWARD), chats.pageCalls)
             assertEquals(listOf("CHATS-page", "CHATS-middle"), paged?.rows?.map { it.row.groupIdHex })
         }
@@ -471,36 +451,11 @@ internal fun presentedRow(groupIdHex: String) =
     )
 
 internal fun chatRow(groupIdHex: String) =
-    ChatListRowFfi(
+    StateRecords.chatListRow(
         groupIdHex = groupIdHex,
-        pinned = false,
-        pinnedPosition = null,
-        archived = false,
-        pendingConfirmation = false,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
         title = groupIdHex,
         groupName = groupIdHex,
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        manuallyMarkedUnread = false,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
         conversationCreatedAt = 1uL,
         activitySortAt = 1uL,
-        updatedAt = 1uL,
-        selfMembership = SelfMembershipFfi.MEMBER,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
     )

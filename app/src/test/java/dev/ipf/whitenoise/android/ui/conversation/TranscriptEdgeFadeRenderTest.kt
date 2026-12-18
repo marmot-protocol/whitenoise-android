@@ -32,10 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * What the edge fade actually paints. The arithmetic is covered separately; this pins that the mask
- * reaches the screen at all, and that an edge with nothing beyond it is left alone.
- */
+/** What the edge fade actually paints. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w320dp-h480dp-mdpi")
@@ -44,10 +41,7 @@ class TranscriptEdgeFadeRenderTest {
     private lateinit var list: LazyListState
     private lateinit var scope: CoroutineScope
 
-    /**
-     * Parked mid-history the transcript dissolves into the bar above, reaches the composer at full
-     * strength, and thins away behind it to nothing by the bottom of the screen.
-     */
+    /** Mid-history the transcript fades in under the bar, is full at the composer, and thins to nothing below. */
     @Test
     fun aTranscriptParkedMidHistoryDissolvesAtBothEdges() {
         render()
@@ -78,10 +72,7 @@ class TranscriptEdgeFadeRenderTest {
         )
     }
 
-    /**
-     * The oldest message rests a few pixels under the bar. Fading an edge with nothing beyond it
-     * would hold that message permanently dimmed, which reads as a rendering fault.
-     */
+    /** The oldest message rests a few pixels under the bar. */
     @Test
     fun theOldestMessageIsNotDimmedOnceHistoryRunsOut() {
         render()
@@ -92,10 +83,7 @@ class TranscriptEdgeFadeRenderTest {
         assertEquals("the oldest row must reach the bar at full strength", ROW, pixels[COLUMN, 1])
     }
 
-    /**
-     * The interval the fade publishes for read aloud is the one it paints: full strength from its
-     * opaque top edge down to the composer, and already dimmed a pixel either side of it.
-     */
+    /** The interval published for read aloud is the one painted: full strength edge to composer, dimmed either side. */
     @Test
     fun thePublishedOpaqueIntervalIsWhereThePaintedMaskIsAtFullStrength() {
         val geometry = TranscriptEdgeFadeGeometry()
@@ -115,10 +103,7 @@ class TranscriptEdgeFadeRenderTest {
         assertNotEquals("past the composer edge the row is dissolving", ROW, pixels[COLUMN, bottom + 2])
     }
 
-    /**
-     * Without a composer overlap the transcript falls back to the ordinary edge cues. The interval it
-     * publishes must still match that painted mask, with both 28 px bands while history lies both ways.
-     */
+    /** Without a composer overlap the transcript falls back to the ordinary edge cues. */
     @Test
     fun theNoOverlapFallbackPublishesTheIntervalItPaints() {
         val geometry = TranscriptEdgeFadeGeometry()
@@ -138,10 +123,7 @@ class TranscriptEdgeFadeRenderTest {
         assertNotEquals("past the bottom edge the band is dimming", ROW, pixels[COLUMN, bottom + 2])
     }
 
-    /**
-     * True when the sample sits between the row and the background. The two differ only in red, so
-     * that channel alone reports how far the mask has dissolved the row towards the page.
-     */
+    /** True when the sample sits between the row and the background. */
     private fun Color.isPartlyFaded(): Boolean = red > 0.3f && red < 0.7f
 
     /** Mirrors the transcript's geometry: reversed rows, a covered strip, and a known background. */

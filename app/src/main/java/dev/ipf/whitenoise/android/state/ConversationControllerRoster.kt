@@ -110,20 +110,35 @@ private suspend fun ConversationController.readAndApplyMembers(
     val authorityEpoch = mutationPresentation.groupAuthorityEpoch
     // A prefetched roster can predate the consent check and must not settle that check.
     val roster =
-        if (resolvingConflict) {
-            groupRosterReader(account, group.groupIdHex)
-        } else {
-            prefetchedRoster?.await()?.getOrThrow() ?: groupRosterReader(account, group.groupIdHex)
-        }
+        prefetchedRoster.takeUnless { resolvingConflict }?.await()?.getOrThrow()
+            ?: groupRosterReader(account, group.groupIdHex)
     memberRosterRefreshGeneration.runIfCurrent(generation) {
         if (ownsCurrentMemberRead(generation, runtimeGeneration)) {
             if (authorityEpoch != mutationPresentation.groupAuthorityEpoch) throw SupersededGroupRosterRead()
-            val applied = applyGroupRoster(account, roster)
-            if (applied != null) {
-                appState.attachedChatList.applyLocalGroupDetails(account, applied.group, applied.members)
-            }
+            val resolution = resolveAuthoritativeGroupRoster(group, roster, conversationAccountIdHex)
+            applyResolvedGroupRoster(
+                account = account,
+                resolution = resolution,
+                returnedRowCount = roster.members.size,
+                returnedMembership = roster.selfMembership,
+                // The lightweight roster can report LEFT before the leave request settles.
+                settledDeparture = roster.selfMembership.isGroupEviction(),
+            )?.let { publishAppliedGroupDetailsToChatList(account, it) }
         }
     }
+}
+
+/** Mirrors applied group details and members into the chat list. */
+private fun ConversationController.publishAppliedGroupDetailsToChatList(
+    account: String,
+    applied: AppliedGroupDetails,
+) {
+    appState.attachedChatList.applyLocalGroupDetails(
+        account,
+        applied.group,
+        applied.members,
+        unconfirmedInviteJoin = inviteConfirmationAuthority.hasUnconfirmedOptimisticAcceptance(applied.group),
+    )
 }
 
 /**
@@ -250,37 +265,6 @@ internal fun ConversationController.recordSelfLeft(settledDeparture: Boolean) {
     }
 }
 
-private fun ConversationController.applyGroupDetails(
-    account: String,
-    details: GroupDetailsFfi,
-    freshLeaveReadback: Boolean,
-): AppliedGroupDetails? {
-    val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
-    return applyResolvedGroupRoster(
-        account = account,
-        resolution = resolution,
-        returnedRowCount = details.members.size,
-        returnedMembership = details.group.selfMembership,
-        settledDeparture = details.group.hasSettledDeparture(),
-        freshLeaveReadback = freshLeaveReadback,
-    )
-}
-
-private fun ConversationController.applyGroupRoster(
-    account: String,
-    roster: GroupRosterFfi,
-): AppliedGroupDetails? {
-    val resolution = resolveAuthoritativeGroupRoster(group, roster, conversationAccountIdHex)
-    return applyResolvedGroupRoster(
-        account = account,
-        resolution = resolution,
-        returnedRowCount = roster.members.size,
-        returnedMembership = roster.selfMembership,
-        // The lightweight roster can report LEFT before the leave request settles.
-        settledDeparture = roster.selfMembership.isGroupEviction(),
-    )
-}
-
 /** Applies a verified roster, or records the failed invariant that keeps the transcript gated. */
 private fun ConversationController.applyResolvedGroupRoster(
     account: String,
@@ -310,17 +294,13 @@ private fun ConversationController.applyResolvedGroupRoster(
         if (restoredAfterCancel) applied.group else reconcileTerminalSelfMembership(applied.group, previousGroup)
     group = inviteConfirmationAuthority.reconcile(reconciled, establishesAcceptance = false)
     appState.releaseEvictedCapture(account, previousGroup, group)
-    if (previousRetention != group.disappearingMessageSecs) {
-        publishTimelineFromIndexes()
-    }
+    if (previousRetention != group.disappearingMessageSecs) publishTimelineFromIndexes()
     // The reconciled group record carries the newest terminal self-membership
     // observed by any snapshot. When it reports a non-member (evicted or
     // voluntarily left), latch the self-left marker so the composer goes
     // read-only and the roster line below drops self — no longer relying
     // solely on the UseAfterEviction string-match round-trip.
-    if (group.selfMembership.isNonMember()) {
-        recordSelfLeft(settledDeparture = settledDeparture)
-    }
+    if (group.selfMembership.isNonMember()) recordSelfLeft(settledDeparture = settledDeparture)
     // Once a self-leave has been recorded locally, refuse to re-add self
     // from a details round-trip that still predates the engine eviction —
     // otherwise the full roster (self included) would restore the member
@@ -341,6 +321,7 @@ private fun ConversationController.applyResolvedGroupRoster(
     memberRosterLoadTracker.transition(GroupRosterRefreshEvent.SUCCEEDED)
     rosterBlockReason = null
     cacheAppliedGroupMembers(appState, account, group.groupIdHex, members)
+    appState.preWarmNpubs(members.map { it.memberIdHex })
     return AppliedGroupDetails(group = group, members = members)
 }
 
@@ -359,7 +340,7 @@ private fun ConversationController.reconcileBlockedLeaveReadback(
             !group.selfMembership.isGroupEviction()
     val settled =
         incoming.selfMembership.isGroupEviction() ||
-            incoming.disbanded ||
+            incoming.isRetired ||
             (freshLeaveReadback && incoming.hasSettledDeparture() && !resolution.containsLocalMember)
     if (restored || settled) {
         observedBlockedLeave = false
@@ -420,7 +401,16 @@ internal fun ConversationController.applyMutationDetails(
     freshLeaveReadback: Boolean = false,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
-    val applied = applyGroupDetails(account, details, freshLeaveReadback) ?: return false
-    appState.attachedChatList.applyLocalGroupDetails(account, applied.group, applied.members)
+    val resolution = resolveAuthoritativeGroupRoster(details, conversationAccountIdHex)
+    val applied =
+        applyResolvedGroupRoster(
+            account = account,
+            resolution = resolution,
+            returnedRowCount = details.members.size,
+            returnedMembership = details.group.selfMembership,
+            settledDeparture = details.group.hasSettledDeparture(),
+            freshLeaveReadback = freshLeaveReadback,
+        ) ?: return false
+    publishAppliedGroupDetailsToChatList(account, applied)
     return true
 }

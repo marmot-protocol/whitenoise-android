@@ -74,43 +74,43 @@ batch related edits into one candidate push, reuse matching results, retry diagn
 transient failures selectively, and request preview APKs only when testing needs them.
 Core code validation and final readiness/merge requirements remain mandatory.
 
-Every pull request to `master` or `develop` and every push to `master` starts
+Every pull request or push to `master` or `develop` starts
 `.github/workflows/android-ci.yml`. The workflow uses read-only credentials and public build inputs. Existing detekt findings remain frozen in
 `config/detekt/detekt-baseline.xml`.
 
-With the queue precheck switch unset, ready PRs run the complete Zapstore unit,
+With the queue precheck switch unset, ready PRs into `master` run the complete Zapstore unit,
 Roborazzi, coverage and Android lint checks. Play compilation and flavor-sensitive
 unit tests run separately. Both distributions retain Android-test Kotlin
 compilation. Tooling runs ktlint, detekt, signing/security contracts and Baseline
-Profile verification. Legacy drafts defer the heavier ready lanes. Master,
-scheduled and manual core runs execute both distributions. Separate runners
-shorten the serial path while repeating setup; compare wall time and summed
-runner minutes. Local contributors can use `-PciTestForks=3` when appropriate
-for their machine; agents run CI-covered checks on GitHub.
+Profile verification. Legacy drafts defer the heavier ready lanes. Pushes to
+`develop` and `master` and scheduled and manual core runs execute both
+distributions. Separate runners shorten the serial path while repeating setup.
+Compare wall time and summed runner minutes. Local contributors can use
+`-PciTestForks=3` when appropriate for their machine.
 
-The [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration)
-describes the opt-in `ANDROID_CI_MODE=merge-queue` mode. Ordinary PRs then use
-separate Zapstore and Play main/unit/Android-test Kotlin/Java compile jobs plus
-style, tooling and security checks, and verify Zapstore screenshot goldens by
-running only their registered owner tests. Full suites, Kover, lint and baseline
-packaging run at integration. Every merge group runs the full core matrix;
-`ci:full`, risky inputs or unknown classification evidence also select it on PRs.
-Activation remains gated on native queue enforcement, independent integration
-authorization and verified source-owner recovery; this change does not activate it.
+Ordinary `develop` PRs compile Play and Zapstore app, unit-test and instrumented-test sources
+and run static checks. Visual changes use the precheck,
+including hosted Zapstore screenshot verification. The same precheck serves
+eligible `master` PRs with `ANDROID_CI_MODE=merge-queue`. The full matrix runs on
+`develop` pushes, in every `master` merge group, and on PRs with risky inputs or
+`ci:full`. A separate workflow cancels older `develop` push runs after checking
+the current tip. Set `ANDROID_DEVELOP_CI_MODE=full` to restore the full PR
+matrix on `develop`. See the [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
 
 The existing `Compile, test, ktlint, detekt, Android lint` aggregate remains the
 required context. It checks explicit mode and exact expected job outcomes;
 unexpected skips, failures, cancellations and missing classification fail closed.
-Drafts use `… (draft fast lane)`; readiness requires the ready-head context. In activated mode,
-marking a draft ready starts another precheck unless full preflight is selected.
-A direct merge requires full current-base qualification. The queue requires fresh full
-integration validation plus independent authorization.
+Drafts use `… (draft fast lane)`; readiness requires the ready-head context.
+Before a `develop` PR is ready for review, run the
+[local precommit gate](docs/ci-request-policy.md#local-precommit-gate) and record
+the results in the PR.
+A direct merge into `master` requires full current-base qualification. The queue
+requires fresh full integration validation plus independent authorization.
 
 Only ordinary Markdown changes in the complete PR diff can use the docs shortcut;
 tooling/manual-guide/metadata validators still run. The complete diff retains
-earlier code changes during docs fixups. Master stays fully checked in this
-first rollout. Compose compiler reports run on `master` pushes, nightly and manual
-dispatch only; PRs and merge groups skip them. Unsigned reproduction remains a
+earlier code changes during docs fixups. Compose compiler reports run on eligible
+branch pushes, nightly and manual dispatch. Unsigned reproduction remains a
 risk-selected supplemental campaign, including on merge groups. Separate release workflows retain their
 conservative qualification policy;
 release qualification remains tied to the exact release candidate.
@@ -163,11 +163,11 @@ permissions and results stay explicit:
   Play debug variants on separate runners and scans each with CodeQL's extended
   security query suite. The existing `Analyze Java and Kotlin` gate requires both
   scans. Zapstore keeps the existing SARIF category; Play has its own category.
-  It runs for `master` pushes, a weekly full scan, and manual dispatch, not on
+  It runs for `develop` and `master` pushes, a weekly full scan, and manual dispatch, not on
   pull requests; no ruleset requires it. Only its SARIF upload receives
   `security-events: write`.
 - `.github/workflows/dependency-submission.yml` supplies GitHub's dependency
-  graph with the resolved Gradle graph after each `master` update so repository
+  graph with the resolved Gradle graph after each `develop` or `master` update so repository
   vulnerability alerts can evaluate direct and transitive Gradle dependencies.
   Only this submission workflow receives `contents: write`.
 
@@ -175,7 +175,7 @@ Both security workflows pin every third-party action to a full commit SHA,
 cancel superseded work, and have bounded job timeouts. CodeQL's Gradle setup
 reuses dependencies but always compiles under the extractor; the dependency-submission action
 manages its own Gradle execution. Dependency submission runs only from trusted
-`master` pushes because it is the sole workflow with `contents: write`.
+`develop` and `master` pushes because it is the sole workflow with `contents: write`.
 
 Pushes to `master` also run `.github/workflows/android-instrumented.yml`, a
 separate emulator workflow for `:app:connectedDevZapstoreDebugAndroidTest`
@@ -197,9 +197,11 @@ in every merge group and full-matrix pull request, `build-contracts` builds
 both shipping R8 variants and fails on an over-budget method (see
 [DEX method-size budgets](docs/performance.md#dex-method-size-budgets)).
 
-A nightly schedule on `develop` (03:07 UTC, plus manual dispatch) runs
+A twice-daily schedule on `develop` (03:07 and 15:07 UTC, plus manual dispatch) runs
 `.github/workflows/android-staging-apk.yml`, which builds and uploads a signed
-`arm64-v8a` staging release APK for internal installation. Download the
+`arm64-v8a` staging release APK for internal installation. When full Android CI
+on the `develop` head is red or cancelled, a scheduled run builds the newest
+first-parent ancestor whose full Android CI passed. Download the
 `whitenoise-staging-v8a-release-*` artifact from the
 [latest successful `develop` run](https://github.com/marmot-protocol/whitenoise-android/actions/workflows/android-staging-apk.yml?query=branch%3Adevelop+is%3Asuccess)
 to update an existing Staging install. Maintainers can also dispatch it on
@@ -209,26 +211,33 @@ use a PR preview to test branch code. Its
 summary shows the APK's size by component (each native library and dex file,
 `resources.arsc`, `res/`, `assets/`, `META-INF/` and ZIP overhead), and the same
 report is kept as an `apk-size-staging-*` artifact. The production build workflow
-records an `apk-size-production-*` report the same way. Both steps are observational;
-run `.github/scripts/apk-size-report.py <apk> --flavor <name>` for a local APK. It
-uses the checksum-verified MarmotKit artifact pinned by the repository. The
-`android-staging-signing` environment holds the staging signer secrets:
+records an `apk-size-production-*` report the same way. These reports are observational;
+separate [APK size budgets](docs/apk-size-budgets.md) block oversized or invalid signed
+arm64 APKs before upload. Run
+`python3 .github/scripts/check-apk-size-budget.py <apk> --flavor <staging|production>`
+to check an existing APK, or `.github/scripts/apk-size-report.py <apk> --flavor <name>`
+to inspect its components. Builds use the checksum-verified MarmotKit artifact pinned
+by the repository. The `android-staging-signing` environment holds the staging signer
+secrets:
 
 - `WHITENOISE_STAGING_KEYSTORE_BASE64`
 - `WHITENOISE_STAGING_KEYSTORE_PASSWORD`
 - `WHITENOISE_STAGING_KEY_ALIAS`
 - `WHITENOISE_STAGING_KEY_PASSWORD`
 
-It also reads these repository Actions secrets:
+It also reads the staging Firebase client as
+`ANDROID_STAGING_GOOGLE_SERVICES_JSON_BASE64` from the `android-staging-signing`
+environment (see the [release pipeline runbook](docs/android-release-pipeline.md#github-environment-setup)),
+and these repository Actions secrets:
 
-- `ANDROID_GOOGLE_SERVICES_JSON_BASE64`
 - `WHITENOISE_OTLP_AUTH_TOKEN`
 - `WHITENOISE_AUDIT_OTLP_AUTH_TOKEN`
 - `WHITENOISE_STAGING_PUSH_SERVER_PUBKEY_HEX`
 - `WHITENOISE_PUSH_RELAY_HINT`
 
-Human contributors can run these checks locally before pushing. Coding agents
-use hosted CI and the [CI request policy](docs/ci-request-policy.md):
+Use `just precommit` and scoped local tests as described in the
+[CI request policy](docs/ci-request-policy.md). The individual Gradle tasks are
+also available for focused validation.
 
 ```bash
 ./gradlew :app:compileDevZapstoreDebugKotlin :app:compileDevPlayDebugKotlin
@@ -239,6 +248,8 @@ use hosted CI and the [CI request policy](docs/ci-request-policy.md):
 ./gradlew :app:detektDevZapstoreDebug  # type-resolved coroutine cancellation and resource rules
 ./gradlew :app:lintDevZapstoreDebug :app:lintDevPlayDebug   # Android lint
 python3 scripts/check_oversized_growth.py --base "$(git merge-base HEAD origin/develop)"  # files over 600 lines and functions over 60 must not grow
+python3 scripts/check_kdoc_coverage.py --base "$(git merge-base HEAD origin/develop)"  # 80% of touched functions have KDoc or a docstring
+python3 scripts/check_sentence_case_strings.py --base "$(git merge-base HEAD origin/develop)"  # SentenceCaseStringsTest without Gradle
 ```
 
 Put new code in a topic file instead of growing a large one; see
@@ -280,13 +291,11 @@ they are not app/runtime configuration. An `IllegalAccessException` mentioning
 test-JVM flags, not a screenshot mismatch; do not re-record baselines for it.
 
 Baseline PNGs live under `app/src/test/snapshots/` and are committed to git. CI
-runs the complete dev-debug unit suite with `-Proborazzi.test.verify=true`:
-ordinary pull requests run Zapstore only, and the merge queue, master pushes and
-full-matrix runs also run Play. In the merge-queue precheck mode, pull requests
-verify Zapstore goldens by running only the tests listed in the committed-baseline
-owner registry, `config/screenshot-baseline-owners.txt`, and fail if those tests
-leave any committed golden uncompared. The registry is also a static coverage
-contract and provides focused local regeneration filters.
+runs screenshot tests with `-Proborazzi.test.verify=true`. The full matrix runs
+both Play and Zapstore, including on `develop` pushes and in the release queue.
+PR prechecks verify Zapstore goldens by running the tests listed in
+`config/screenshot-baseline-owners.txt` and fail if any committed golden goes
+uncompared. The registry also provides focused local regeneration filters.
 Tests named `*ScreenshotTest` are included automatically; a mixed-name test that
 owns committed baselines lists its golden-producing methods there.
 `scripts/check_screenshot_baseline_owners.py` fails the tooling job when a capturing
@@ -295,6 +304,12 @@ not compared by the union of that distribution's unit shards. A mismatch fails t
 test; diff/compare images are uploaded in `android-ci-reports-<flavor>-<shard>`. All goldens remain
 protected. PR descriptions show up to four inline comparisons and preserve links
 to the complete visual diff.
+
+Before pushing a change to a shared control, trace its callers through to each
+screen that renders it. Run the control’s screenshot tests and all affected
+screen tests on both Play and Zapstore. For example, a change to
+`FullSpectrumColorPicker` needs `FullSpectrumColorPickerScreenshotTest`,
+`ActionColorScreenshotTest` and `ChatBubbleColorsPreviewScreenshotTest`.
 
 **Re-baseline after an intentional UI change.** When you deliberately change a
 covered composable, regenerate the baselines and commit the updated PNGs:

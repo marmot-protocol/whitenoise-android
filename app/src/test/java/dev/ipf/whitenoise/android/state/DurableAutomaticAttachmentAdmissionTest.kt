@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.NetworkType
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
@@ -41,7 +40,7 @@ import org.robolectric.annotation.Config
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class DurableAutomaticAttachmentAdmissionTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var fixture: MediaDownloadIntegrationFixture
@@ -69,7 +68,6 @@ class DurableAutomaticAttachmentAdmissionTest {
         runTest(dispatcher) {
             persistMatrix(VIDEO_ON_WIFI)
             setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
-
             expectDeferred(MediaAutoDownloadType.Image, AutomaticAttachmentHold.Disabled)
             assertEquals(0, fixture.automaticDemands.get())
         }
@@ -80,7 +78,6 @@ class DurableAutomaticAttachmentAdmissionTest {
         runTest(dispatcher) {
             persistMatrix(MediaAutoDownloadMatrix(emptySet()))
             setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
-
             expectDeferred(type = null, hold = AutomaticAttachmentHold.Disabled)
             assertEquals(0, fixture.automaticDemands.get())
         }
@@ -91,7 +88,6 @@ class DurableAutomaticAttachmentAdmissionTest {
         runTest(dispatcher) {
             setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
             expectDeferred(type = null, hold = AutomaticAttachmentHold.UnknownAccount, account = "removed-account")
-
             intents().pauseAutomatic(ACCOUNT)
             expectDeferred(type = null, hold = AutomaticAttachmentHold.Paused)
             assertEquals(0, fixture.automaticDemands.get())
@@ -107,9 +103,7 @@ class DurableAutomaticAttachmentAdmissionTest {
             fixture.close()
             fixture = MediaDownloadIntegrationFixture(accounts = emptyList())
             setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
-
             expectDeferred(type = null, hold = AutomaticAttachmentHold.AccountsUnloaded)
-
             assertTrue("an unloaded account list is waited out", AutomaticAttachmentHold.AccountsUnloaded.waits)
             assertFalse(
                 "a loaded list lacking the account still ends the work",
@@ -129,9 +123,7 @@ class DurableAutomaticAttachmentAdmissionTest {
             fixture = MediaDownloadIntegrationFixture(accounts = emptyList())
             fixture.markAccountListLoaded()
             setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
-
             expectDeferred(type = null, hold = AutomaticAttachmentHold.UnknownAccount)
-
             assertFalse("a removed account's work ends", AutomaticAttachmentHold.UnknownAccount.waits)
             assertEquals(0, fixture.automaticDemands.get())
         }
@@ -145,9 +137,7 @@ class DurableAutomaticAttachmentAdmissionTest {
         runTest(dispatcher) {
             fixture.markAccountListLoaded()
             setNetwork(setOf(MediaAutoDownloadNetwork.WiFi))
-
             fixture.state.publishRefreshedAccountList(Result.failure(IllegalStateException("read failed")))
-
             expectDeferred(type = null, hold = AutomaticAttachmentHold.AccountsUnloaded)
             assertEquals(0, fixture.automaticDemands.get())
         }
@@ -157,7 +147,6 @@ class DurableAutomaticAttachmentAdmissionTest {
     fun automaticWorkWaitsForTheNetworkWithoutValidatedInternet() =
         runTest(dispatcher) {
             setNetwork(setOf(MediaAutoDownloadNetwork.WiFi), validated = false)
-
             expectDeferred(MediaAutoDownloadType.Image, AutomaticAttachmentHold.Network)
             assertEquals(0, fixture.automaticDemands.get())
         }
@@ -170,7 +159,6 @@ class DurableAutomaticAttachmentAdmissionTest {
     fun networkHoldCarriesTheNetworkThePolicyAllows() =
         runTest(dispatcher) {
             setNetwork(setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
-
             expectDeferred(
                 MediaAutoDownloadType.Image,
                 AutomaticAttachmentHold.Network,
@@ -189,7 +177,6 @@ class DurableAutomaticAttachmentAdmissionTest {
             val first = async { durable(AttachmentDownloadPriority.Automatic) }
             fixture.entered.receive().succeed(PAYLOAD)
             assertTrue(first.await())
-
             persistMatrix(MediaAutoDownloadMatrix(emptySet()))
             assertTrue(durable(AttachmentDownloadPriority.Automatic))
             assertEquals(1, fixture.automaticDemands.get())
@@ -204,10 +191,8 @@ class DurableAutomaticAttachmentAdmissionTest {
             permissions().waitersForTest.first { it > 0 }
             assertFalse(download.isCompleted)
             assertEquals(0, fixture.automaticDemands.get())
-
             fixture.state.refreshNativeAttachmentPermissions()
             fixture.entered.receive().succeed(PAYLOAD)
-
             assertTrue(download.await())
             assertEquals(1, fixture.automaticDemands.get())
             assertEquals(1, fixture.permissionApplications.get())
@@ -230,11 +215,9 @@ class DurableAutomaticAttachmentAdmissionTest {
             val first = async { runCatching { durable(AttachmentDownloadPriority.Automatic) }.exceptionOrNull() }
             advanceTimeBy(NATIVE_ATTACHMENT_PERMISSION_SETTLE_MILLIS + 1)
             advanceUntilIdle()
-
             val failure = first.await()
             assertTrue("$failure", failure is AttachmentPermissionPendingException)
             assertEquals("work asked MDK under the previous network's denial", 0, fixture.automaticDemands.get())
-
             advanceUntilIdle()
             val retry = async { durable(AttachmentDownloadPriority.Automatic) }
             fixture.entered.receive().succeed(PAYLOAD)
@@ -256,14 +239,12 @@ class DurableAutomaticAttachmentAdmissionTest {
             fixture.state.refreshNativeAttachmentPermissions()
             advanceUntilIdle()
             assertEquals("the refresh began and waits on the queued settings save", 1, fixture.permissionBegins.get())
-
             val first = async { runCatching { durable(AttachmentDownloadPriority.Automatic) }.exceptionOrNull() }
             val second = async { runCatching { durable(AttachmentDownloadPriority.Automatic) }.exceptionOrNull() }
             advanceTimeBy(NATIVE_ATTACHMENT_PERMISSION_SETTLE_MILLIS + 1)
             advanceUntilIdle()
             assertTrue("${first.await()}", first.await() is AttachmentPermissionPendingException)
             assertTrue("${second.await()}", second.await() is AttachmentPermissionPendingException)
-
             commits.unlock()
             advanceUntilIdle()
             assertEquals("no timeout began another generation", 1, fixture.permissionBegins.get())
@@ -283,11 +264,9 @@ class DurableAutomaticAttachmentAdmissionTest {
             requestNetworkRefresh()
             advanceUntilIdle()
             assertEquals("the first refresh began and waits on the settings save", 1, fixture.permissionBegins.get())
-
             requestNetworkRefresh()
             requestNetworkRefresh()
             advanceUntilIdle()
-
             commits.unlock()
             advanceUntilIdle()
             assertEquals("equivalent callbacks reuse the applied generation", 1, fixture.permissionBegins.get())
@@ -363,32 +342,6 @@ class DurableAutomaticAttachmentAdmissionTest {
         assertEquals("the corrected A approval is reusable", 2, fixture.permissionBegins.get())
     }
 
-    /** A settle timeout's in-flight check and its refresh share one lock, so concurrent timeouts start one. */
-    @Test
-    fun aSettleTimeoutChecksAndStartsItsRefreshUnderOneLock() {
-        val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppAttachmentPermissionRefresh.kt")
-
-        fun lockedBody(functionName: String): String {
-            val body = source.functionBody(functionName)
-            val lockStart = body.indexOf("synchronized(permissionRefreshLock) {")
-            assertTrue("$functionName holds the permission refresh lock", lockStart >= 0)
-            return body.kotlinBlockFrom(body.indexOf('{', lockStart), "$functionName lock")
-        }
-
-        val timeout = lockedBody("refreshAfterSettleTimeout")
-        assertTrue("the in-flight check holds the lock", "permissions.refreshInFlight(currentRuntime())" in timeout)
-        assertTrue("the refresh starts under the lock", "refreshPermissions(widenWaiting = false" in timeout)
-        val lock = lockedBody("refreshPermissions")
-        assertTrue(
-            "the refresh invalidates under the same lock",
-            "permissions.invalidate(runtime)" in lock,
-        )
-        assertTrue(
-            "a network refresh begins under the same lock",
-            "permissions.beginNetworkRefresh(" in lock,
-        )
-    }
-
     /** A refusal from a revocation window is asked again once the host's approval has moved on. */
     @Test
     fun policyBlockedRequestIsAskedAgainOnceTheApprovalMovesOn() =
@@ -399,10 +352,8 @@ class DurableAutomaticAttachmentAdmissionTest {
             fixture.automaticPolicyBlocks.set(1)
             // The network changes while the request is in flight: approval is revoked and re-applied.
             fixture.onAutomaticPolicyBlock = { fixture.state.refreshNativeAttachmentPermissions() }
-
             val download = async { durable(AttachmentDownloadPriority.Automatic) }
             fixture.entered.receive().succeed(PAYLOAD)
-
             assertTrue(download.await())
             assertEquals(2, fixture.automaticDemands.get())
             assertEquals(2, fixture.permissionApplications.get())
@@ -416,9 +367,7 @@ class DurableAutomaticAttachmentAdmissionTest {
             fixture.state.refreshNativeAttachmentPermissions()
             advanceUntilIdle()
             fixture.automaticPolicyBlocks.set(2)
-
             val failure = runCatching { durable(AttachmentDownloadPriority.Automatic) }.exceptionOrNull()
-
             assertTrue("$failure", failure is NativeAttachmentTerminalException)
             assertEquals(
                 AttachmentTransferStateFfi.POLICY_BLOCKED,
@@ -436,7 +385,6 @@ class DurableAutomaticAttachmentAdmissionTest {
             val download = async { runCatching { durable(AttachmentDownloadPriority.Automatic) }.exceptionOrNull() }
             advanceTimeBy(NATIVE_ATTACHMENT_PERMISSION_SETTLE_MILLIS + 1)
             advanceUntilIdle()
-
             assertTrue("${download.await()}", download.await() is AttachmentPermissionPendingException)
             assertEquals(0, fixture.automaticDemands.get())
             assertEquals(1, fixture.permissionApplications.get())
@@ -454,11 +402,9 @@ class DurableAutomaticAttachmentAdmissionTest {
             advanceUntilIdle()
             val download = async { runCatching { durable(AttachmentDownloadPriority.Automatic) }.exceptionOrNull() }
             val call = fixture.entered.receive()
-
             persistMatrix(VIDEO_ON_WIFI)
             call.pause()
             val failure = download.await()
-
             assertTrue("$failure", failure is AttachmentAutomaticPolicyDeferredException)
             assertEquals(AutomaticAttachmentHold.Disabled, (failure as AttachmentAutomaticPolicyDeferredException).hold)
             assertFalse(fixture.state.hasActiveAttachmentAcquisition(qualifiedRequest(0).cacheKey()))
@@ -474,9 +420,7 @@ class DurableAutomaticAttachmentAdmissionTest {
             advanceUntilIdle()
             val download = async { runCatching { durable(AttachmentDownloadPriority.Automatic) }.exceptionOrNull() }
             fixture.entered.receive().pause()
-
             val failure = download.await()
-
             assertTrue("$failure", failure is AttachmentPermissionPendingException)
             assertEquals(2, fixture.automaticDemands.get())
             assertFalse(fixture.state.hasActiveAttachmentAcquisition(qualifiedRequest(0).cacheKey()))
@@ -501,7 +445,6 @@ class DurableAutomaticAttachmentAdmissionTest {
                         ).use { }
                 }
             call.succeed(PAYLOAD)
-
             assertTrue(download.await())
             bubble.await()
             assertEquals(1, fixture.calls.size)
@@ -515,7 +458,6 @@ class DurableAutomaticAttachmentAdmissionTest {
             persistMatrix(MediaAutoDownloadMatrix(emptySet()))
             val download = async { durable(AttachmentDownloadPriority.Interactive) }
             fixture.entered.receive().succeed(PAYLOAD)
-
             assertTrue(download.await())
             assertEquals(0, fixture.automaticDemands.get())
             assertEquals(1, fixture.explicitDemands.get())
@@ -528,6 +470,25 @@ class DurableAutomaticAttachmentAdmissionTest {
     ): Boolean {
         val request = qualifiedRequest(0).copy(accountRef = account)
         return fixture.state.downloadAttachmentForDurableWork(request, priority)
+    }
+
+    /** A settle timeout's in-flight check and its refresh share one lock, so concurrent timeouts start one. */
+    @Test
+    fun aSettleTimeoutChecksAndStartsItsRefreshUnderOneLock() {
+        val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppAttachmentPermissionRefresh.kt")
+
+        fun lockedBody(functionName: String): String {
+            val body = source.functionBody(functionName)
+            val lockStart = body.indexOf("synchronized(permissionRefreshLock) {")
+            assertTrue("$functionName holds the permission refresh lock", lockStart >= 0)
+            return body.kotlinBlockFrom(body.indexOf('{', lockStart), "$functionName lock")
+        }
+        val timeout = lockedBody("refreshAfterSettleTimeout")
+        assertTrue("the in-flight check holds the lock", "permissions.refreshInFlight(currentRuntime())" in timeout)
+        assertTrue("the refresh starts under the lock", "refreshPermissions(widenWaiting = false" in timeout)
+        val lock = lockedBody("refreshPermissions")
+        assertTrue("the refresh invalidates under the same lock", "permissions.invalidate(runtime)" in lock)
+        assertTrue("a network refresh begins under the same lock", "permissions.beginNetworkRefresh(" in lock)
     }
 
     /** The fixture state's permission coordinator, which owns the approval wait. */
@@ -596,16 +557,7 @@ class DurableAutomaticAttachmentAdmissionTest {
     }
 
     /** The fixture's account, signed in, so the permission refresh applies an approval for it. */
-    private fun account() =
-        AccountSummaryFfi(
-            label = ACCOUNT,
-            accountIdHex = ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account() = StateRecords.accountSummary(label = ACCOUNT, accountIdHex = ACCOUNT_ID)
 
     private companion object {
         const val ACCOUNT_ID = "synthetic-account-id"

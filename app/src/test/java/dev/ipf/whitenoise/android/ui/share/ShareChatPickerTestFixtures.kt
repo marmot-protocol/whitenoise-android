@@ -1,24 +1,22 @@
 package dev.ipf.whitenoise.android.ui.share
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 
 internal const val ACCOUNT_REF = "alice"
 internal val ACCOUNT_HEX = "a0".repeat(32)
@@ -40,12 +38,7 @@ internal fun appStateWithDirectChat(
     peerId: String,
     profiles: MutableMap<String, UserProfileMetadataFfi> = mutableMapOf(),
     profileRefresh: suspend (String) -> Unit = {},
-): WhiteNoiseAppState =
-    appStateWithDirectChats(
-        groupId to peerId,
-        profiles = profiles,
-        profileRefresh = profileRefresh,
-    )
+): WhiteNoiseAppState = appStateWithDirectChats(groupId to peerId, profiles = profiles, profileRefresh = profileRefresh)
 
 internal fun appStateWithDirectChats(
     vararg chats: Pair<String, String>,
@@ -98,6 +91,7 @@ internal fun appStateWithUnresolvedChat(groupId: String): WhiteNoiseAppState {
     return appState
 }
 
+/** Builds a picker state with injectable profile and public key readers and no live subscriptions. */
 internal fun emptyAppState(
     profiles: MutableMap<String, UserProfileMetadataFfi> = mutableMapOf(),
     profileRefresh: suspend (String) -> Unit = {},
@@ -106,17 +100,39 @@ internal fun emptyAppState(
     activeAccountRef: String = ACCOUNT_REF,
     chatListSubscriptions: ChatListLiveSubscriptions? = null,
     accountIdHex: suspend (String) -> String? = { null },
-): WhiteNoiseAppState =
-    WhiteNoiseAppState(
+    stageShareTextToDraftStore: Boolean = false,
+    npubPresentationReader: suspend (String) -> String? = { null },
+): WhiteNoiseAppState {
+    val draftStore = DraftStore(UiOtherFixtures.NoDrafts)
+    return WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext<Context>(),
-        draftStore = DraftStore(InMemoryDraftPersistence()),
+        draftStore = draftStore,
         accountIdHexResolver = accountIdHex,
+        npubPresentationReader = npubPresentationReader,
         accounts = accounts,
         activeAccountRef = activeAccountRef,
         profileReader = { profiles[it] },
         profileDisplayNameReader = profileDisplayName,
         profileRefreshRequest = profileRefresh,
-    ).also { it.liveSubscriptionOverrides.chatList = chatListSubscriptions }
+        inboundShareTextStager = if (stageShareTextToDraftStore) draftStore::mergeText else null,
+    ).also {
+        it.liveSubscriptionOverrides.chatList = chatListSubscriptions
+        it.liveSubscriptionOverrides.blockList = { emptyBlockListSubscription() }
+        it.runtimeMirrors.blocks.install(BlockListSnapshotFfi(revision = 0uL, users = emptyList()), activeAccountRef)
+    }
+}
+
+internal fun ComposeContentTestRule.awaitTextDisplayed(text: String) {
+    waitUntil(5_000) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithText(text).assertIsDisplayed()
+}
+
+private fun emptyBlockListSubscription(): BlockListSubscriptionInterface =
+    object : BlockListSubscriptionInterface {
+        override fun snapshot(): BlockListSnapshotFfi = BlockListSnapshotFfi(revision = 0uL, users = emptyList())
+
+        override suspend fun next(): BlockListSnapshotFfi? = null
+    }
 
 internal fun profile(
     displayName: String,
@@ -134,15 +150,7 @@ internal fun profile(
 internal fun testAccount(
     label: String,
     accountIdHex: String,
-) = AccountSummaryFfi(
-    label = label,
-    accountIdHex = accountIdHex,
-    localSigning = true,
-    externalSigning = false,
-    signedOut = false,
-    running = true,
-    unlinked = false,
-)
+) = UiOtherFixtures.account(label, accountIdHex)
 
 internal fun member(
     id: String,
@@ -150,93 +158,15 @@ internal fun member(
 ) = AppGroupMemberRecordFfi(memberIdHex = id, account = id, local = local)
 
 internal fun group(groupId: String) =
-    AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        groupIdHex = groupId,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
+    UiOtherFixtures.groupRecord(groupId, "nostr-$groupId").copy(
         endpoint = "endpoint-$groupId",
-        name = "",
-        description = "",
-        admins = emptyList(),
         relays = listOf("wss://relay.example"),
-        nostrGroupIdHex = "nostr-$groupId",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia = encryptedMedia(),
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
 internal fun chatRow(groupId: String) =
-    ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
-        groupIdHex = groupId,
-        archived = false,
-        pendingConfirmation = false,
-        title = groupId,
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
-        updatedAt = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
+    UiOtherFixtures.chatListRow(groupId, groupId).copy(
         conversationKind = ChatConversationKindFfi.DIRECT,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
-private fun encryptedMedia() =
-    AppGroupEncryptedMediaComponentFfi(
-        componentId = 0x8008u,
-        component = "marmot.group.encrypted-media.v1",
-        required = true,
-        version = EncryptedMediaVersionFfi.V1,
-        mediaFormat = "encrypted-media-v1",
-        allowedLocatorKinds = listOf("blossom-v1"),
-        defaultBlobEndpoints =
-            listOf(
-                AppBlobEndpointFfi(
-                    locatorKind = "blossom-v1",
-                    baseUrl = "https://blossom.example",
-                ),
-            ),
-    )
-
-private class InMemoryDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
+private fun encryptedMedia() = UiOtherFixtures.encryptedMedia()

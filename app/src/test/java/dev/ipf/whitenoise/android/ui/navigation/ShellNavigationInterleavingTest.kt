@@ -6,9 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Behavioral regressions for issue #1953 interleavings that source scans missed.
- */
+/** Behavioral regressions for issue #1953 interleavings that source scans missed. */
 class ShellNavigationInterleavingTest {
     private fun applyShellSelection(
         selectedChat: String?,
@@ -35,11 +33,9 @@ class ShellNavigationInterleavingTest {
         return transition.state to applyShellSelection(selectedChat, event, transition)
     }
 
-    @Test
-    fun profileArmedWhileProfileNewGroupActive_clearsForegroundRouteBeforeProfileShows() {
+    @Test fun profileArmedWhileProfileNewGroupActive_clearsForegroundRouteBeforeProfileShows() {
         val foreground = ProfileGroupForegroundState()
         foreground.open(viewedCandidate())
-
         assertEquals(
             ProfileForegroundRoute.NewGroup(viewedCandidate()),
             profileForegroundRoute(
@@ -48,9 +44,7 @@ class ShellNavigationInterleavingTest {
                 conversationOpen = false,
             ),
         )
-
         armShellProfileForeground(ShellNavigationState(), foreground)
-
         assertNull(foreground.initialMember)
         assertEquals(
             ProfileForegroundRoute.ShellProfile(TARGET_NPROFILE),
@@ -62,12 +56,10 @@ class ShellNavigationInterleavingTest {
         )
     }
 
-    @Test
-    fun createSubmittedThenProfileArmedWithForegroundThenCreateCompleted_rejectsStaleOpen() {
+    @Test fun createSubmittedThenProfileArmedWithForegroundThenCreateCompleted_rejectsStaleOpen() {
         val groupA = "group-a"
         val foreground = ProfileGroupForegroundState()
         foreground.open(viewedCandidate())
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
@@ -77,17 +69,14 @@ class ShellNavigationInterleavingTest {
             ShellNavigationEvent.CreateCompleted(groupA, submit.createRequestTokenMinted!!)
         val transition = reduceShellNavigation(state, completeEvent)
         selectedChat = applyShellSelection(selectedChat, completeEvent, transition)
-
         assertFalse(transition.createOpenAccepted)
         assertNull(selectedChat)
         assertNull(foreground.initialMember)
         assertNull(transition.state.pendingCreateRequestToken)
     }
 
-    @Test
-    fun createSubmittedThenNotificationArmedThenCreateCompleted_rejectsStaleOpen() {
+    @Test fun createSubmittedThenNotificationArmedThenCreateCompleted_rejectsStaleOpen() {
         val groupA = "group-a"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
@@ -99,17 +88,14 @@ class ShellNavigationInterleavingTest {
             ShellNavigationEvent.CreateCompleted(groupA, submit.createRequestTokenMinted!!)
         val transition = reduceShellNavigation(state, completeEvent)
         selectedChat = applyShellSelection(selectedChat, completeEvent, transition)
-
         assertFalse(transition.createOpenAccepted)
         assertNull(selectedChat)
         assertNull(foreground.initialMember)
     }
 
-    @Test
-    fun notificationArmedWhileProfileNewGroupActive_clearsForegroundRouteBeforeConversationOpens() {
+    @Test fun notificationArmedWhileProfileNewGroupActive_clearsForegroundRouteBeforeConversationOpens() {
         val foreground = ProfileGroupForegroundState()
         foreground.open(viewedCandidate())
-
         assertEquals(
             ProfileForegroundRoute.NewGroup(viewedCandidate()),
             profileForegroundRoute(
@@ -118,9 +104,7 @@ class ShellNavigationInterleavingTest {
                 conversationOpen = true,
             ),
         )
-
         armShellNotificationRequest(ShellNavigationState(), foreground)
-
         assertNull(foreground.initialMember)
         assertEquals(
             ProfileForegroundRoute.None,
@@ -132,46 +116,33 @@ class ShellNavigationInterleavingTest {
         )
     }
 
-    @Test
-    fun notificationArmedThenExplicitOpenThenCreateCompleted_keepsNotificationChat() {
+    @Test fun notificationArmedThenExplicitOpenThenCreateCompleted_keepsNotificationChat() {
         val groupA = "group-a"
         val groupB = "group-b"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submit.state
         val requestToken = submit.createRequestTokenMinted!!
         state = armShellNotificationRequest(state, ProfileGroupForegroundState())
-        val (afterArm, _) =
-            reduceAndApply(
-                state,
-                selectedChat,
-                ShellNavigationEvent.ExplicitConversationOpened(groupB),
-            )
+        val (afterArm, _) = reduceAndApply(state, selectedChat, ShellNavigationEvent.ExplicitConversationOpened(groupB))
         state = afterArm
         selectedChat = groupB
         val completeTransition =
-            reduceShellNavigation(
-                state,
-                ShellNavigationEvent.CreateCompleted(groupA, requestToken),
-            )
+            reduceShellNavigation(state, ShellNavigationEvent.CreateCompleted(groupA, requestToken))
         selectedChat =
             applyShellSelection(
                 selectedChat,
                 ShellNavigationEvent.CreateCompleted(groupA, requestToken),
                 completeTransition,
             )
-
         assertFalse(completeTransition.createOpenAccepted)
         assertEquals(groupB, selectedChat)
     }
 
-    @Test
-    fun notificationArmedThenNewerCreateSubmittedThenDelayedNotificationOpen_preservesCreateOwnership() {
+    @Test fun notificationArmedThenNewerCreateSubmittedThenDelayedNotificationOpen_preservesCreateOwnership() {
         val notificationChat = "group-notification"
         val newerCreateChat = "group-newer-create"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         state = armShellNotificationRequest(state, ProfileGroupForegroundState())
@@ -183,23 +154,18 @@ class ShellNavigationInterleavingTest {
         val routedTransition = reduceShellNavigation(state, routedEvent)
         state = routedTransition.state
         selectedChat = applyShellSelection(selectedChat, routedEvent, routedTransition)
-
         assertEquals(notificationChat, selectedChat)
         assertEquals(newerToken, state.pendingCreateRequestToken)
-
         val completeEvent = ShellNavigationEvent.CreateCompleted(newerCreateChat, newerToken)
         val completeTransition = reduceShellNavigation(state, completeEvent)
         selectedChat = applyShellSelection(selectedChat, completeEvent, completeTransition)
-
         assertTrue(completeTransition.createOpenAccepted)
         assertEquals(newerCreateChat, selectedChat)
     }
 
-    @Test
-    fun notificationArmedThenDelayedOpenWithoutNewerCreate_rejectsStaleCreateCompletion() {
+    @Test fun notificationArmedThenDelayedOpenWithoutNewerCreate_rejectsStaleCreateCompletion() {
         val groupA = "group-a"
         val notificationChat = "group-notification"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
@@ -214,32 +180,20 @@ class ShellNavigationInterleavingTest {
         val completeEvent = ShellNavigationEvent.CreateCompleted(groupA, staleToken)
         val completeTransition = reduceShellNavigation(state, completeEvent)
         selectedChat = applyShellSelection(selectedChat, completeEvent, completeTransition)
-
         assertFalse(completeTransition.createOpenAccepted)
         assertEquals(notificationChat, selectedChat)
     }
 
-    @Test
-    fun uninterruptedCreateCompletion_stillOpensCreatedGroup() {
+    @Test fun uninterruptedCreateCompletion_stillOpensCreatedGroup() {
         val groupA = "group-a"
-
         var state = ShellNavigationState()
         var selectedChat: String? = null
         val submit = reduceShellNavigation(state, ShellNavigationEvent.CreateSubmitted)
         state = submit.state
         val requestToken = submit.createRequestTokenMinted!!
-        val transition =
-            reduceShellNavigation(
-                state,
-                ShellNavigationEvent.CreateCompleted(groupA, requestToken),
-            )
+        val transition = reduceShellNavigation(state, ShellNavigationEvent.CreateCompleted(groupA, requestToken))
         selectedChat =
-            applyShellSelection(
-                selectedChat,
-                ShellNavigationEvent.CreateCompleted(groupA, requestToken),
-                transition,
-            )
-
+            applyShellSelection(selectedChat, ShellNavigationEvent.CreateCompleted(groupA, requestToken), transition)
         assertTrue(transition.createOpenAccepted)
         assertEquals(groupA, selectedChat)
     }
@@ -248,8 +202,7 @@ class ShellNavigationInterleavingTest {
      * A notification route opens early, the reader explicitly opens another chat, and the held account switch
      * then reports that it never landed. The retired failure must leave the explicit selection alone (#3309).
      */
-    @Test
-    fun retiredSwitchFailureAfterExplicitOpenKeepsTheNewerSelection() {
+    @Test fun retiredSwitchFailureAfterExplicitOpenKeepsTheNewerSelection() {
         val notificationChat = "group-notification"
         val explicitChat = "group-explicit"
         val routeRequestId = 7L
@@ -262,27 +215,23 @@ class ShellNavigationInterleavingTest {
         val explicit = reduceAndApply(state, routed.second, explicitEvent)
         state = explicit.first
         selectedRouteRequestId = null
-
         val closes =
             notificationSwitchFailureClosesConversation(
                 earlyOpened = true,
                 stillInsideEarlyOpen = selectedRouteRequestId == routeRequestId,
             )
-
         assertFalse("a stale failure must not undo explicit navigation", closes)
         assertEquals(explicitChat, explicit.second)
         assertNull(state.notificationArmedGeneration)
     }
 
     /** A failure while the reader is still inside the early-opened conversation returns to the chat list. */
-    @Test
-    fun switchFailureInsideTheEarlyOpenStillFallsBack() {
+    @Test fun switchFailureInsideTheEarlyOpenStillFallsBack() {
         assertTrue(notificationSwitchFailureClosesConversation(earlyOpened = true, stillInsideEarlyOpen = true))
     }
 
     /** A switch that never opened anything falls back as before, whatever is selected now. */
-    @Test
-    fun switchFailureWithoutAnEarlyOpenFallsBack() {
+    @Test fun switchFailureWithoutAnEarlyOpenFallsBack() {
         assertTrue(notificationSwitchFailureClosesConversation(earlyOpened = false, stillInsideEarlyOpen = false))
     }
 

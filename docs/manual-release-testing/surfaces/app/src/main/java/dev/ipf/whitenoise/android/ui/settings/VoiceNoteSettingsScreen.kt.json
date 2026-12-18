@@ -55,6 +55,14 @@
           "MED-058",
           "MED-062"
         ]
+      },
+      {
+        "surface": "Automatic transcription switch waits for readiness",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/VoiceNoteSettingsScreen.kt",
+        "anchor": "busy = automatic == null",
+        "test_ids": [
+          "MED-058"
+        ]
       }
     ],
     "source_coverage": [

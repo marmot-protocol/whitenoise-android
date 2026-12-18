@@ -18,7 +18,6 @@ class AuditRuntimeV5Test {
                 authorizationBearerToken = " token ",
                 deploymentEnvironment = "staging",
             )
-
         assertTrue(config.enabled)
         assertEquals("whitenoise-android-staging", config.destination)
         assertEquals("https://audit.example.test/v1/logs", config.endpoint)
@@ -36,13 +35,7 @@ class AuditRuntimeV5Test {
             Triple(true, "https://audit.example.test/upload", "token"),
             Triple(true, "http://audit.example.test/v1/logs", "token"),
         ).forEach { (consent, endpoint, token) ->
-            val config =
-                auditOtlpConfigV5(
-                    uploadConsentGranted = consent,
-                    endpoint = endpoint,
-                    authorizationBearerToken = token,
-                    deploymentEnvironment = "production",
-                )
+            val config = auditOtlpConfigV5(consent, endpoint, token, deploymentEnvironment = "production")
             assertFalse(config.enabled)
             assertNull(config.destination)
             assertNull(config.endpoint)

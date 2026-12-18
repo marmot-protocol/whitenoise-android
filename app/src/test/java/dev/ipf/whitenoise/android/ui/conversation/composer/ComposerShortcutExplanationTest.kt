@@ -160,10 +160,7 @@ class ComposerShortcutExplanationTest {
             onError = {},
         )
 
-    /**
-     * Rows the composer lays out above its editor, such as the mention picker or the dictation recovery status, stay
-     * visible: the explanation's edge is the top of the composer's whole surface, not the editor row below them.
-     */
+    /** The explanation's edge is the composer surface's top, so rows above the editor stay visible. */
     @Test
     fun explanationSitsAboveTheRowsOverTheEditor() {
         render(mentions = listOf(mentionCandidate))
@@ -191,10 +188,7 @@ class ComposerShortcutExplanationTest {
         composeRule.onNodeWithTag("explanation.body").assertTextEquals(context.getString(body))
     }
 
-    /**
-     * Renders ComposerBar with the More shortcut and [extra] pinned, inside the composer's explanation scope, offering
-     * [mentions] to the mention picker.
-     */
+    /** Renders ComposerBar with More and [extra] pinned in the explanation scope, offering [mentions]. */
     private fun render(
         extra: ComposerShortcut = ComposerShortcut.Camera,
         voice: VoiceRecordingController? = null,

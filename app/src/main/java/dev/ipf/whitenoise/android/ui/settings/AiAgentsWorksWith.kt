@@ -89,7 +89,7 @@ private fun AgentHarnessCell(
         Icon(
             painter = painterResource(harness.iconRes),
             contentDescription = null,
-            modifier = Modifier.size(HarnessMarkSize),
+            modifier = Modifier.size(HarnessMarkSize).padding(harness.markInset),
             tint = MaterialTheme.colorScheme.onSurface,
         )
         Text(

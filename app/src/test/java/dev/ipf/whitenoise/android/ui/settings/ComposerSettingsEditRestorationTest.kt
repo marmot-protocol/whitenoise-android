@@ -27,8 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerSettingsEditRestorationTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @Test
-    fun uncommittedChoicesSurviveRecreationButThePointerTransactionDoesNot() {
+    @Test fun uncommittedChoicesSurviveRecreationButThePointerTransactionDoesNot() {
         val restoration = StateRestorationTester(composeRule)
         val committed = ComposerToolbarSettings(listOf(ComposerShortcut.More))
         lateinit var edit: ComposerToolbarEditState
@@ -43,9 +42,7 @@ class ComposerSettingsEditRestorationTest {
         }
         val before = edit
         val workingCopy = edit.draft
-
         restoration.emulateSavedInstanceStateRestore()
-
         composeRule.runOnIdle {
             assertNotSame(before, edit)
             assertEquals(workingCopy, edit.draft)

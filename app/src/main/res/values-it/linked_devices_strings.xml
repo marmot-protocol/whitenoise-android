@@ -51,7 +51,7 @@
     <string name="link_device_this_detail">Unisciti ai dispositivi già collegati a questo account.</string>
     <string name="link_device_add_title">Aggiungi un nuovo dispositivo</string>
     <string name="link_device_add_steps">Sul nuovo dispositivo accedi a questo account e scegli Collega questo dispositivo quando ti viene chiesto. Poi conferma qui le emoji. Tieni White Noise aperto su entrambi i dispositivi finché il collegamento non termina.</string>
-    <string name="link_device_external_signer">Il collegamento non è ancora disponibile per gli account che firmano con un’app di firma esterna.</string>
+    <string name="link_device_signer_approves">La tua app di firma ti chiederà di approvare.</string>
     <string name="link_device_waiting_title">Apri White Noise su un altro dispositivo</string>
     <string name="link_device_waiting_detail">Apri White Noise su un altro dispositivo connesso a questo account. Cerca lì la richiesta di collegamento e tieni aperte entrambe le app.</string>
     <string name="link_device_compare_title">Confronta le emoji</string>
@@ -171,9 +171,6 @@
     <string name="link_offer_detail">Se usi questo account su un altro dispositivo, collega questo per ritrovare qui le tue chat. Confronterai le emoji sui due dispositivi.</string>
     <string name="link_offer_reminder">Collega questo dispositivo per vedere le chat degli altri tuoi dispositivi.</string>
     <string name="link_request_default_label">Nuovo dispositivo</string>
-    <string name="link_request_options">Opzioni</string>
-    <string name="link_request_options_detail">Scegli se condividere le chat e la loro cronologia.</string>
-    <string name="explanation_link_request_options">Apre ciò che riceve il nuovo dispositivo.</string>
     <string name="device_move_advanced">Avanzate</string>
     <string name="setup_device_link_next">Dopo l’accesso puoi collegare questo dispositivo per ricevere le chat dagli altri dispositivi.</string>
     <string name="unlinked_account_remove_for">Rimuovi %1$s da questo dispositivo</string>
@@ -218,15 +215,17 @@
     </plurals>
     <string name="link_request_expired_attempt">Un dispositivo ha tentato di collegarsi il %1$s.</string>
     <string name="link_consent_requested_at">Richiesta alle %1$s</string>
-    <string name="link_consent_access">Un dispositivo collegato può leggere le tue chat, riceverne la cronologia e inviare messaggi a tuo nome.</string>
-    <string name="link_consent_have_device">Continua solo se hai iniziato a configurare White Noise su un dispositivo che hai davanti.</string>
+    <string name="link_consent_access">Il nuovo dispositivo può leggere anche i messaggi passati e inviarne a tuo nome.</string>
     <string name="link_consent_scam">White Noise non ti contatterà mai per chiederti di collegare un dispositivo o controllare le emoji. Se qualcuno te lo ha chiesto, è una truffa.</string>
     <string name="link_consent_on_call">Sei in chiamata. I truffatori spesso guidano le vittime al telefono per far collegare un dispositivo.</string>
     <string name="link_consent_with_me">Ho il nuovo dispositivo con me</string>
     <string name="link_consent_did_not_start">Non ho avviato io la richiesta</string>
     <string name="link_consent_someone_asked">Qualcuno mi ha chiesto di farlo</string>
     <string name="link_consent_unlock">Sblocca questo telefono per confrontare le emoji</string>
-    <string name="link_consent_lock_required">Imposta un blocco schermo su questo telefono per collegare un dispositivo.</string>
+    <string name="link_device_auth_title">Conferma la tua identità per collegare questo dispositivo</string>
+    <string name="device_move_auth_title">Conferma la tua identità per spostare questo dispositivo</string>
+    <string name="device_detail_remove_auth_title">Conferma la tua identità per rimuovere questo dispositivo</string>
+    <string name="devices_repair_auth_title">Conferma la tua identità per riparare il collegamento di questo dispositivo</string>
     <string name="link_consent_report_guidance">Collegamento rifiutato. Apri l’accesso in Dispositivi per segnalarlo.</string>
     <string name="link_touch_blocked">Un’altra app copre White Noise. Chiudi la sua finestra e riprova.</string>
 </resources>

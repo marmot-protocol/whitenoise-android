@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.os.Looper
+import dev.ipf.whitenoise.android.audio.awaitCondition
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -25,37 +26,23 @@ class NotificationColdProcessStartupTest {
         runBlocking {
             val context: Application = RuntimeEnvironment.getApplication()
             val manager = context.getSystemService(NotificationManager::class.java)
-            val fixture = NotificationBootstrapTestFixture(context)
             shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-            manager.activeNotifications.forEach { manager.cancel(it.tag, it.id) }
-
+            manager.cancelAll()
             try {
-                fixture.bootstrap()
-                fixture.awaitUpdateConsumed()
-                waitForNotification(manager)
-
-                assertTrue(fixture.receiverWasAttachedAtPostStartEmission)
-                assertTrue(fixture.channelsWereReadyAtPostStartEmission)
-                assertNotNull(manager.getNotificationChannel(NotificationChannelSpec.GROUP_MESSAGES.id))
-                assertEquals(
-                    1,
-                    manager.activeNotifications.count { UserEventNotificationGroup.child(it) != null },
-                )
+                NotificationBootstrapTestFixture(context).use { fixture ->
+                    fixture.bootstrap()
+                    fixture.awaitUpdateConsumed()
+                    awaitCondition {
+                        shadowOf(Looper.getMainLooper()).idle()
+                        manager.activeNotifications.any { UserEventNotificationGroup.child(it) != null }
+                    }
+                    assertTrue(fixture.receiverWasAttachedAtPostStartEmission)
+                    assertTrue(fixture.channelsWereReadyAtPostStartEmission)
+                    assertNotNull(manager.getNotificationChannel(NotificationChannelSpec.GROUP_MESSAGES.id))
+                    assertEquals(1, manager.activeNotifications.count { UserEventNotificationGroup.child(it) != null })
+                }
             } finally {
-                manager.activeNotifications.forEach { manager.cancel(it.tag, it.id) }
-                fixture.close()
+                manager.cancelAll()
             }
         }
-
-    private fun waitForNotification(manager: NotificationManager) {
-        val deadline = System.nanoTime() + 5_000_000_000L
-        while (
-            manager.activeNotifications.none { UserEventNotificationGroup.child(it) != null } &&
-            System.nanoTime() < deadline
-        ) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(25L)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
 }

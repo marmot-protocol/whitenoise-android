@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingRepairProposalFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,21 +56,19 @@ class AccountSetupReadOnlyRecoveryTest {
 
     /** Busy inspection stays gated, but the saved-operation explanation remains visible during work. */
     @Test fun busyChecklistStillExplainsTheApprovedOperation() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AccountSetupContent(
-                    AccountSetupState(approvedRepair(), busy = true),
-                    {},
-                    { _, _, _ -> },
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            AccountSetupContent(
+                AccountSetupState(approvedRepair(), busy = true),
+                {},
+                { _, _, _ -> },
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                { "Quiet Otter" },
+            )
         }
         composeRule.onNodeWithText("Your approval is saved.", substring = true).assertExists()
         composeRule.onNodeWithTag("setup-step-RELAYS").assertDoesNotExist()
@@ -78,31 +77,12 @@ class AccountSetupReadOnlyRecoveryTest {
     /** A new native decision appears directly without reopening a checklist row. */
     @Test fun nativeStepRoundTripShowsCurrentDecisionImmediately() {
         val state = mutableStateOf(AccountSetupState(snapshot = setupSnapshot()))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AccountSetupContent(
-                    state.value,
-                    {},
-                    { _, _, _ -> },
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            AccountSetupContent(state.value, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
         }
         composeRule.onNodeWithTag("setup-action-CONTINUE_WITHOUT").assertExists()
         composeRule.runOnIdle {
-            state.value =
-                AccountSetupState(
-                    setupSnapshot(
-                        OnboardingStepFfi.RELAYS,
-                        listOf(OnboardingActionFfi.RETRY),
-                    ),
-                )
+            state.value = AccountSetupState(setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY)))
         }
         composeRule.onNodeWithTag("setup-action-RETRY").assertExists()
         composeRule.onNodeWithTag("setup-action-CONTINUE_WITHOUT").assertDoesNotExist()

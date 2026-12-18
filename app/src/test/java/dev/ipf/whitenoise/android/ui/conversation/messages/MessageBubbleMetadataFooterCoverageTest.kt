@@ -44,7 +44,6 @@ class MessageBubbleMetadataFooterCoverageTest {
         assertTrue(collapsed.contains("footer.hasSingleFooterBaseline()"))
     }
 
-    /** The warning footer publishes both baselines, stays within its height bounds and places metadata logically. */
     @Test
     fun warningFooterPublishesBothBaselinesWithinItsBounds() {
         val footer = source("MessageBubbleMetadataFooter.kt").functionBody("MessageBubbleMetadataFooter")
@@ -56,7 +55,6 @@ class MessageBubbleMetadataFooterCoverageTest {
         assertTrue(footer.contains("metadataPlaceable.placeRelative(width - metadataPlaceable.width, metadataY)"))
     }
 
-    /** Both body footer callers pass the last line's extent in the current layout direction. */
     @Test
     fun allBodyFooterCallersUseTheCurrentLogicalLastLineExtent() {
         listOf("BubbleContentBlocks.kt", "FocusedMessagePreview.kt").forEach { name ->
@@ -70,7 +68,6 @@ class MessageBubbleMetadataFooterCoverageTest {
         }
     }
 
-    /** Reads a message production source through the module-aware helper, failing when it moved. */
     private fun source(name: String): String = appModuleSource("$MESSAGES/$name")
 
     private companion object {

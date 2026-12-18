@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -19,7 +16,6 @@ class OptimisticMessageReconciliationTest {
         val confirmed = timelineRecord("confirmed", "received by peer").copy(recipientConfirmed = true)
         val records = mapOf(confirmed.messageIdHex to confirmed)
         val optimistic = message("temp", plaintext = "received by peer")
-
         assertEquals(emptyList<String>(), unpublishedProjectionIdsMatchingMessage(records, optimistic, "alice"))
         assertNull(committedButUnpublishedProjectionForOptimistic(records, optimistic, "alice"))
     }
@@ -31,7 +27,6 @@ class OptimisticMessageReconciliationTest {
         val record = message(tempId, plaintext = "retry me")
         val optimisticMessages = linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, plaintext = "retry me"))
         val messageById = linkedMapOf(tempId to record)
-
         val reconciliation =
             reconcileSuccessfulTextSend(
                 summaryMessageIds = emptyList(),
@@ -44,7 +39,6 @@ class OptimisticMessageReconciliationTest {
                 projectedMessageIds = emptySet(),
                 timelineOrder = 7uL,
             )
-
         assertEquals(true, reconciliation.awaitingEcho)
         assertEquals(tempId, reconciliation.confirmedId)
         val sent = optimisticMessages[key]
@@ -63,7 +57,6 @@ class OptimisticMessageReconciliationTest {
         val record = message(tempId, plaintext = "already echoed")
         val optimisticMessages = linkedMapOf<String, TimelineMessage>()
         val messageById = linkedMapOf<String, AppMessageRecordFfi>()
-
         val reconciliation =
             reconcileSuccessfulTextSend(
                 summaryMessageIds = emptyList(),
@@ -76,7 +69,6 @@ class OptimisticMessageReconciliationTest {
                 projectedMessageIds = setOf("engine-id"),
                 timelineOrder = 3uL,
             )
-
         assertEquals(false, reconciliation.awaitingEcho)
         assertEquals(false, reconciliation.insertedSent)
         assertEquals(emptyMap<String, TimelineMessage>(), optimisticMessages)
@@ -90,7 +82,6 @@ class OptimisticMessageReconciliationTest {
         val record = message(tempId, plaintext = "confirmed retry")
         val optimisticMessages = linkedMapOf(key to timelineMessage(tempId, MessageStatus.Pending, plaintext = "confirmed retry"))
         val messageById = linkedMapOf(tempId to record)
-
         val reconciliation =
             reconcileSuccessfulTextSend(
                 summaryMessageIds = listOf("confirmed-id"),
@@ -103,7 +94,6 @@ class OptimisticMessageReconciliationTest {
                 projectedMessageIds = emptySet(),
                 timelineOrder = 11uL,
             )
-
         assertEquals("confirmed-id", reconciliation.confirmedId)
         assertEquals(false, reconciliation.awaitingEcho)
         assertNull(optimisticMessages[key])
@@ -118,25 +108,17 @@ class OptimisticMessageReconciliationTest {
     fun queuedPendingMessagesReconcileOnlyTheMatchingProjection() {
         val first = timelineMessage("first-temp", MessageStatus.Pending, plaintext = "first")
         val second = timelineMessage("second-temp", MessageStatus.Pending, plaintext = "second")
-
         assertEquals(
             "first-temp",
-            optimisticMessageIdForProjection(
-                listOf(first, second),
-                message("first-confirmed", plaintext = "first"),
-            ),
+            optimisticMessageIdForProjection(listOf(first, second), message("first-confirmed", plaintext = "first")),
         )
     }
 
-    /**
-     * MarmotKit 0.10.1 commits a pending row for a send before the call returns its id, so two identical
-     * texts in flight must pair oldest-first regardless of the optimistic map's iteration order.
-     */
+    /** MarmotKit 0.10.1 commits pending rows before returning ids, so identical sends pair oldest-first. */
     @Test
     fun identicalPendingSendsReconcileOldestFirst() {
         val older = timelineMessage("older-temp", MessageStatus.Pending, plaintext = "same").copy(timelineOrder = 1uL)
         val newer = timelineMessage("newer-temp", MessageStatus.Pending, plaintext = "same").copy(timelineOrder = 2uL)
-
         assertEquals(
             "older-temp",
             optimisticMessageIdForProjection(listOf(newer, older), message("confirmed", plaintext = "same")),
@@ -150,7 +132,6 @@ class OptimisticMessageReconciliationTest {
     @Test
     fun delayedQueuedProjectionCanReconcileAfterWorkerWait() {
         val pending = timelineMessage("temp", MessageStatus.Pending)
-
         assertEquals(
             "temp",
             optimisticMessageIdForProjection(
@@ -164,7 +145,6 @@ class OptimisticMessageReconciliationTest {
     @Test
     fun delayedHistoricalSnapshotDoesNotConsumeNewerPendingMessage() {
         val pending = timelineMessage("temp", MessageStatus.Pending, recordedAt = 10uL)
-
         assertNull(
             optimisticMessageIdForProjection(
                 listOf(pending),
@@ -178,19 +158,12 @@ class OptimisticMessageReconciliationTest {
     fun failedAndDifferentPendingMessagesAreNotReconciled() {
         val failed = timelineMessage("failed", MessageStatus.Failed)
         val different = timelineMessage("different", MessageStatus.Pending, plaintext = "another")
-
-        assertNull(
-            optimisticMessageIdForProjection(
-                listOf(failed, different),
-                message("confirmed"),
-            ),
-        )
+        assertNull(optimisticMessageIdForProjection(listOf(failed, different), message("confirmed")))
     }
 
     @Test
     fun delayedProjectionReconcilesFailedOptimisticSend() {
         val failed = timelineMessage("temp", MessageStatus.Failed, plaintext = "eventually sent")
-
         assertEquals(
             "temp",
             optimisticMessageIdForProjection(
@@ -203,14 +176,7 @@ class OptimisticMessageReconciliationTest {
 
     @Test
     fun invalidatedProjectionMatchesRetainedFailedOptimisticSend() {
-        val failed =
-            timelineMessage(
-                "temp",
-                MessageStatus.Failed,
-                plaintext = "never reached",
-                recordedAt = 1uL,
-            )
-
+        val failed = timelineMessage("temp", MessageStatus.Failed, plaintext = "never reached", recordedAt = 1uL)
         assertEquals(
             "temp",
             failedOptimisticMessageIdForInvalidatedProjection(
@@ -230,19 +196,11 @@ class OptimisticMessageReconciliationTest {
                 invalidationStatus = "LosingBranch",
             )
         val unrelated =
-            timelineRecord(
-                messageIdHex = "unrelated",
-                plaintext = "keep me",
-                invalidationStatus = "LosingBranch",
-            )
-
+            timelineRecord(messageIdHex = "unrelated", plaintext = "keep me", invalidationStatus = "LosingBranch")
         assertEquals(
             listOf("invalidated"),
             invalidatedProjectionIdsMatchingMessage(
-                mapOf(
-                    invalidated.messageIdHex to invalidated,
-                    unrelated.messageIdHex to unrelated,
-                ),
+                mapOf(invalidated.messageIdHex to invalidated, unrelated.messageIdHex to unrelated),
                 message("confirmed", plaintext = "retry cleaned me up"),
             ),
         )
@@ -251,25 +209,17 @@ class OptimisticMessageReconciliationTest {
     @Test
     fun failedMessageFindsMatchingUnpublishedProjectionForSuppression() {
         val unpublished =
-            timelineRecord(
-                messageIdHex = "local-commit",
-                plaintext = "offline duplicate",
-                sourceMessageIdHex = null,
-            )
+            timelineRecord(messageIdHex = "local-commit", plaintext = "offline duplicate", sourceMessageIdHex = null)
         val published =
             timelineRecord(
                 messageIdHex = "published",
                 plaintext = "offline duplicate",
                 sourceMessageIdHex = "relay-event",
             )
-
         assertEquals(
             listOf("local-commit"),
             unpublishedProjectionIdsMatchingMessage(
-                mapOf(
-                    unpublished.messageIdHex to unpublished,
-                    published.messageIdHex to published,
-                ),
+                mapOf(unpublished.messageIdHex to unpublished, published.messageIdHex to published),
                 message("temp", plaintext = "offline duplicate"),
                 activeAccountIdHex = "alice",
             ),
@@ -289,7 +239,6 @@ class OptimisticMessageReconciliationTest {
         val failed = timelineMessage("temp", MessageStatus.Failed, plaintext = "hi :party:")
         val projected = message("mdk-row", plaintext = "hi :party:").copy(tags = emojiProjectionTags)
         assertEquals("temp", failedOptimisticMessageIdForInvalidatedProjection(listOf(failed), projected))
-
         val invalidated =
             timelineRecord("mdk-row", "hi :party:", invalidationStatus = "LosingBranch", tags = emojiProjectionTags)
         assertEquals(
@@ -328,7 +277,6 @@ class OptimisticMessageReconciliationTest {
                 sender = "ALICE",
                 invalidationStatus = "LosingBranch",
             )
-
         assertEquals(
             listOf("invalidated"),
             invalidatedProjectionIdsMatchingMessage(
@@ -342,7 +290,6 @@ class OptimisticMessageReconciliationTest {
     fun delayedMediaProjectionDoesNotShapeMatchWhenFailedSiblingIsAmbiguous() {
         val failedA = mediaPending("temp-a", filename = "a.pdf").copy(status = MessageStatus.Failed)
         val pendingB = mediaPending("temp-b", filename = "b.pdf")
-
         assertNull(
             optimisticMessageIdForProjection(
                 listOf(failedA, pendingB),
@@ -355,25 +302,13 @@ class OptimisticMessageReconciliationTest {
     @Test
     fun historicalMatchingMessageIsNotReconciled() {
         val pending = timelineMessage("temp", MessageStatus.Pending)
-
-        assertNull(
-            optimisticMessageIdForProjection(
-                listOf(pending),
-                message("historical", recordedAt = 10uL),
-            ),
-        )
+        assertNull(optimisticMessageIdForProjection(listOf(pending), message("historical", recordedAt = 10uL)))
     }
 
     @Test
     fun receivedMatchingMessageIsNotReconciled() {
         val pending = timelineMessage("temp", MessageStatus.Pending)
-
-        assertNull(
-            optimisticMessageIdForProjection(
-                listOf(pending),
-                message("received", direction = "received"),
-            ),
-        )
+        assertNull(optimisticMessageIdForProjection(listOf(pending), message("received", direction = "received")))
     }
 
     @Test
@@ -391,15 +326,8 @@ class OptimisticMessageReconciliationTest {
         val bridgeA = mediaSent("confirmed-a", filename = "a.pdf")
         val projection = mediaProjection("confirmed-a")
 
-        // Bridge is inserted LAST (after the siblings were already pending),
-        // so insertion-order iteration would otherwise hit pendingB first.
-        assertEquals(
-            "confirmed-a",
-            optimisticMessageIdForProjection(
-                listOf(pendingB, pendingC, bridgeA),
-                projection,
-            ),
-        )
+        // The bridge is inserted last, so insertion-order iteration would hit pendingB first.
+        assertEquals("confirmed-a", optimisticMessageIdForProjection(listOf(pendingB, pendingC, bridgeA), projection))
     }
 
     @Test
@@ -408,7 +336,6 @@ class OptimisticMessageReconciliationTest {
         val second = timelineMessage("second-temp", MessageStatus.Pending, plaintext = "B", timelineOrder = 2uL)
         val third = timelineMessage("third-temp", MessageStatus.Pending, plaintext = "C", timelineOrder = 3uL)
         val confirmedFirst = timelineMessage("zz-confirmed", MessageStatus.Sent, plaintext = "A", timelineOrder = 1uL)
-
         assertEquals(
             listOf("A", "B", "C"),
             listOf(second, third, confirmedFirst)
@@ -420,12 +347,7 @@ class OptimisticMessageReconciliationTest {
     @Test
     fun failedOptimisticMatchesCommittedUnpublishedProjectionByShapeNotTempId() {
         val failedOptimistic = message("uuid-temp", plaintext = "retry me")
-        val projected =
-            timelineRecord(
-                messageIdHex = "engine-id",
-                plaintext = "retry me",
-                sourceMessageIdHex = null,
-            )
+        val projected = timelineRecord(messageIdHex = "engine-id", plaintext = "retry me", sourceMessageIdHex = null)
         val match =
             committedButUnpublishedProjectionForOptimistic(
                 mapOf(projected.messageIdHex to projected),
@@ -477,7 +399,6 @@ class OptimisticMessageReconciliationTest {
         val optimistic = message("temp-id", plaintext = "copy me later")
         val optimisticMessages = linkedMapOf<String, TimelineMessage>()
         val messageById = linkedMapOf<String, AppMessageRecordFfi>()
-
         retainFailedOptimisticTextSend(
             optimisticMessages = optimisticMessages,
             messageById = messageById,
@@ -485,7 +406,6 @@ class OptimisticMessageReconciliationTest {
             optimistic = optimistic,
             timelineOrder = 42uL,
         )
-
         val failed = optimisticMessages["msg:temp-id"]
         assertEquals(MessageStatus.Failed, failed?.status)
         assertEquals("copy me later", failed?.record?.plaintext)
@@ -495,55 +415,32 @@ class OptimisticMessageReconciliationTest {
 
     @Test
     fun pruneMessageByIdDropsScrolledAwayRecordsButKeepsWindowAndOptimistic() {
-        // Regression for #373: the live Upsert/Projection path adds a full
-        // decrypted record per message and never trims, so messageById grows
-        // unbounded for an actively-watched conversation. Pruning must collapse
-        // it to the loaded window plus in-flight optimistic sends.
+        // Regression for #373: pruning collapses messageById to the loaded window plus in-flight sends.
         val messageById = linkedMapOf<String, AppMessageRecordFfi>()
         repeat(100) { i -> messageById["m$i"] = message("m$i") }
         messageById["temp-pending"] = message("temp-pending")
 
-        // Only the latest two records are in the loaded window; one optimistic
-        // send is still in flight under its temp id.
+        // Only the latest two records are loaded; one optimistic send is in flight under its temp id.
         retainWindowMessageKeys(
             map = messageById,
             windowIds = setOf("m98", "m99"),
             optimisticMessages = listOf(timelineMessage("temp-pending", MessageStatus.Pending)),
         )
-
         assertEquals(setOf("m98", "m99", "temp-pending"), messageById.keys)
     }
 
     /** A projected mention still pairs with its optimistic bubble even though the engine added a p-tag. */
     @Test
     fun mentionProjectionMatchesOptimisticDespiteEngineAddedPTag() {
-        // #619: the engine derives a NIP-27 ["p", hex] tag from an @npub1… mention
-        // on send, so the projected copy carries a p-tag the typed-text optimistic
-        // lacks. Reconcile must still pair them (ignoring p-tags) or the sender sees
-        // a transient double bubble until the confirmed id lands.
+        // #619: reconcile ignores the engine-derived mention p-tag, or a double bubble shows.
         val pending = timelineMessage("temp-id", MessageStatus.Pending, plaintext = "hi @npub1abc")
         val projected =
-            AppMessageRecordFfi(
-                invalidated = false,
+            stateBMessageRecord().copy(
                 messageIdHex = "confirmed",
-                direction = "sent",
                 groupIdHex = "group",
                 sender = "alice",
                 plaintext = "hi @npub1abc",
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
-                kind = 9uL,
                 tags = listOf(dev.ipf.marmotkit.MessageTagFfi(listOf("p", "deadbeef"))),
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
             )
         assertEquals("temp-id", optimisticMessageIdForProjection(listOf(pending), projected))
     }
@@ -556,38 +453,18 @@ class OptimisticMessageReconciliationTest {
         TimelineMessage(
             id = "msg:$id",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                stateBMessageRecord().copy(
                     messageIdHex = id,
-                    direction = "sent",
                     groupIdHex = "group",
                     sender = "alice",
                     plaintext = "📎 $filename",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = 9uL,
                     tags =
-                        listOf(
-                            dev.ipf.marmotkit.MessageTagFfi(
-                                listOf("_media_pending", filename, "application/pdf"),
-                            ),
-                        ),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
+                        listOf(dev.ipf.marmotkit.MessageTagFfi(listOf("_media_pending", filename, "application/pdf"))),
                 ),
             status = MessageStatus.Pending,
             timelineOrder = 1uL,
         )
 
-    /** Builds a sent media message with an empty plaintext body. */
     private fun mediaSent(
         id: String,
         filename: String,
@@ -595,32 +472,16 @@ class OptimisticMessageReconciliationTest {
         TimelineMessage(
             id = "msg:$id",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                stateBMessageRecord().copy(
                     messageIdHex = id,
-                    direction = "sent",
                     groupIdHex = "group",
                     sender = "alice",
-                    plaintext = "",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = 9uL,
                     tags =
                         listOf(
                             dev.ipf.marmotkit.MessageTagFfi(
                                 listOf("imeta", "url https://example/$filename", "m application/pdf"),
                             ),
                         ),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
                 ),
             status = MessageStatus.Sent,
             timelineOrder = 1uL,
@@ -628,32 +489,16 @@ class OptimisticMessageReconciliationTest {
 
     /** Builds a projected kind-9 media record carrying a PDF imeta tag. */
     private fun mediaProjection(id: String): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        stateBMessageRecord().copy(
             messageIdHex = id,
-            direction = "sent",
             groupIdHex = "group",
             sender = "alice",
-            plaintext = "",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
             tags =
                 listOf(
                     dev.ipf.marmotkit.MessageTagFfi(
                         listOf("imeta", "url https://example/a.pdf", "m application/pdf"),
                     ),
                 ),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
     /** A projected timeline row for the given identity, text and tags, with every other field neutral. */
@@ -666,47 +511,17 @@ class OptimisticMessageReconciliationTest {
         sender: String = "alice",
         tags: List<MessageTagFfi> = emptyList(),
     ): TimelineMessageRecordFfi =
-        TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        stateBTimelineRecord().copy(
             messageIdHex = messageIdHex,
             sourceMessageIdHex = sourceMessageIdHex,
             direction = "sent",
             groupIdHex = "group",
             sender = sender,
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
             tags = tags,
             timelineAt = recordedAt,
             receivedAt = recordedAt,
-            replyToMessageIdHex = null,
-            replyPreview = null,
-            mediaJson = null,
-            media = emptyList(),
-            thread = null,
-            poll = null,
-            groupSystem = null,
-            hasReports = false,
-            edit = null,
-            reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
             invalidationStatus = invalidationStatus,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
 
     private fun timelineMessage(
@@ -731,26 +546,13 @@ class OptimisticMessageReconciliationTest {
         direction: String = "sent",
         sender: String = "alice",
     ): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        stateBMessageRecord().copy(
             messageIdHex = id,
             direction = direction,
             groupIdHex = "group",
             sender = sender,
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = recordedAt,
             receivedAt = recordedAt,
-            sticker = null,
         )
 }

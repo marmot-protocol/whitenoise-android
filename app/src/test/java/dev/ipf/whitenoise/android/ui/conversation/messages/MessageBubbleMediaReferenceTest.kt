@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,7 +29,6 @@ class MessageBubbleMediaReferenceTest {
         val initial = MessageAttachments.acceptedOutcomes(first)
         val projectedMedia = mutableStateOf<List<MediaAttachmentOutcomeFfi>?>(initial)
         var rendered: List<MediaAttachmentReferenceFfi>? = null
-
         composeRule.setContent {
             rendered =
                 rememberMessageMediaReferences(
@@ -38,7 +38,6 @@ class MessageBubbleMediaReferenceTest {
                     projectedMedia = projectedMedia.value,
                 )
         }
-
         composeRule.runOnIdle { assertEquals(first, rendered) }
         composeRule.runOnIdle { projectedMedia.value = MessageAttachments.acceptedOutcomes(second) }
         composeRule.runOnIdle { assertEquals(second, rendered) }
@@ -51,7 +50,6 @@ class MessageBubbleMediaReferenceTest {
         // projected list must be returned directly instead.
         val tags = listOf(MessageTagFfi(listOf("imeta", "invalid")))
         var rendered: List<MediaAttachmentReferenceFfi>? = null
-
         composeRule.setContent {
             rendered =
                 rememberMessageMediaReferences(
@@ -61,12 +59,11 @@ class MessageBubbleMediaReferenceTest {
                     projectedMedia = emptyList(),
                 )
         }
-
         composeRule.runOnIdle { assertTrue(requireNotNull(rendered).isEmpty()) }
     }
 
     private fun reference(fileName: String) =
-        MediaAttachmentReferenceFfi(
+        attachmentReference(
             locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = "https://example.com/$fileName")),
             ciphertextSha256 = "a".repeat(64),
             plaintextSha256 = "b".repeat(64),
@@ -74,9 +71,6 @@ class MessageBubbleMediaReferenceTest {
             fileName = fileName,
             mediaType = "image/jpeg",
             version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
-            dim = null,
-            thumbhash = null,
         )
 
     private companion object {

@@ -145,12 +145,7 @@ class AttachmentCollectionPlanTest {
                 accountRef = "a",
                 groupIdHex = "g",
                 items = planned.map { CollectionItem(it.id, "content://m/${it.id}", it.kind) },
-                chunks =
-                    planAttachmentChunks(
-                        "op",
-                        planned,
-                        CollectionPlanLimits(maxItemsPerChunk = 2),
-                    ),
+                chunks = planAttachmentChunks("op", planned, CollectionPlanLimits(maxItemsPerChunk = 2)),
                 createdAtMs = 0L,
                 updatedAtMs = 0L,
                 paused = true,
@@ -186,10 +181,7 @@ class AttachmentCollectionPlanTest {
     @Test
     fun tokenStatusesApplyOnlyToChunksStillHoldingTheProbedToken() {
         val base = operation()
-        val probed =
-            base
-                .withChunkToken(base.chunks[0].id, "t0", 1L)
-                .withChunkToken(base.chunks[1].id, "t1", 1L)
+        val probed = base.withChunkToken(base.chunks[0].id, "t0", 1L).withChunkToken(base.chunks[1].id, "t1", 1L)
         val changed = probed.replanned(probed.chunks[1].id, 2L)
         val statuses = mapOf("t0" to CollectionTokenStatus.ACCEPTED, "t1" to CollectionTokenStatus.ACCEPTED)
         val applied = changed.withTokenStatuses(statuses, 3L)

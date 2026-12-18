@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -18,25 +17,15 @@ import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.share.QrShareCardRenderer
 import dev.ipf.whitenoise.android.share.QrShareCardSpec
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w480dp-h540dp-mdpi")
-class QrShareCardScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w480dp-h540dp-mdpi")
+class QrShareCardScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     /** Profile export with a long name and fallback avatar. */
-    @Test
-    fun profileCardLight() {
+    @Test fun profileCardLight() =
         capture(
             fileName = "profile_share_card_long_name_light.png",
             spec =
@@ -48,11 +37,9 @@ class QrShareCardScreenshotTest {
             dark = false,
             fontScale = 1f,
         )
-    }
 
     /** The fixed invite export remains light and unclipped under dark theme and 200 percent text. */
-    @Test
-    fun inviteCardDarkLargeText() {
+    @Test fun inviteCardDarkLargeText() =
         capture(
             fileName = "invite_share_card_dark_large_text.png",
             spec =
@@ -63,7 +50,6 @@ class QrShareCardScreenshotTest {
             dark = true,
             fontScale = 2f,
         )
-    }
 
     /** Renders the fixed bitmap inside a controlled Compose surface before recording its baseline. */
     private fun capture(

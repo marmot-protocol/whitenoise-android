@@ -1,10 +1,16 @@
 package dev.ipf.whitenoise.android.state
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -15,7 +21,34 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PendingForwardStoreInitializationTest {
+    /** Callers whose dispatcher stops running, like a dropped test looper, cannot block later store work. */
+    @Test
+    fun stalledCallersDoNotBlockLaterStoreWork() =
+        runTest {
+            val saved = AtomicReference<PendingForwardRequest?>()
+            val delegate =
+                object : PendingForwardRequestStore {
+                    override fun save(request: PendingForwardRequest): Boolean = saved.compareAndSet(null, request)
+
+                    override fun load(): PendingForwardRequest? = saved.get()
+
+                    override fun remove(requestId: String) = Unit
+
+                    override fun clear() = saved.set(null)
+                }
+            val store = SerializedPendingForwardRequestStore(delegate, StandardTestDispatcher(testScheduler))
+            val request = PendingForwardRequest("1", "alice", "chat", emptyList(), null, emptyList())
+            val stalledCaller = TestCoroutineScheduler()
+            val stalledScope = CoroutineScope(StandardTestDispatcher(stalledCaller))
+            stalledScope.launch { store.save(request) }
+            stalledScope.launch { store.remove("queued behind the save") }
+            stalledCaller.runCurrent()
+            runCurrent()
+            assertEquals(request, withTimeout(1_000) { store.load() })
+        }
+
     /** Removing a profile clears a forward only when that profile is the source or selected destination. */
     @Test
     fun removingAnUnrelatedAccountPreservesThePendingForward() =

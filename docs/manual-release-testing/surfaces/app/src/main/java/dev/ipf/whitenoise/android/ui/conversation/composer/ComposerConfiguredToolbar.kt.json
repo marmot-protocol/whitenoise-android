@@ -15,6 +15,14 @@
         ]
       },
       {
+        "surface": "Modifier.composerToolbarViewport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerConfiguredToolbar.kt",
+        "anchor": "fun Modifier.composerToolbarViewport(",
+        "test_ids": [
+          "CON-040"
+        ]
+      },
+      {
         "surface": "Modifier.explainComposerShortcut",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerConfiguredToolbar.kt",
         "anchor": "fun Modifier.explainComposerShortcut(",

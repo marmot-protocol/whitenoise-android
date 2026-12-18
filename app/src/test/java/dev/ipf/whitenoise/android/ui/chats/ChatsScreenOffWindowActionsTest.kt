@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -39,7 +39,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatsScreenOffWindowActionsTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -373,18 +373,10 @@ class ChatsScreenOffWindowActionsTest {
             folder.value = archivedFolder.id
         }
         model.state.swipePreferences.set(SwipeBinding.ChatRight, action)
-        settle()
+        drainBeforeContent()
         assertOffWindow(model)
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatsScreen(
-                    model.state,
-                    model.controller,
-                    {},
-                    { _, _, _, _ -> },
-                    selectedFolderId = folder.value,
-                )
-            }
+        rule.setUiOtherContent {
+            ChatsScreen(model.state, model.controller, {}, { _, _, _, _ -> }, selectedFolderId = folder.value)
         }
         rule.onNodeWithTag("chat.row.$ACTION_TARGET").assertDoesNotExist()
         rule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(rule)
@@ -445,6 +437,14 @@ class ChatsScreenOffWindowActionsTest {
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             scope.testScheduler.runCurrent()
             ready()
+        }
+    }
+
+    /** Rule.waitForIdle without content stalls for seconds of real time, so pre-mount work drains directly. */
+    private fun drainBeforeContent() {
+        repeat(2) {
+            scope.testScheduler.runCurrent()
+            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
         }
     }
 

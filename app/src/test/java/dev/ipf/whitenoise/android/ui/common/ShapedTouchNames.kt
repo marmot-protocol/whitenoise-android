@@ -18,12 +18,14 @@ internal class ShapedTouchNames(
     private val packageName = code.packageName()
     private val imports =
         importDirective
-            .findAll(code)
-            .map { ImportDirective(it.groupValues[1], it.groupValues[2].ifEmpty { null }) }
+            .findAllAt(code) { from ->
+                // A multiline `^` matches only at the start or after a line terminator.
+                if (from == 0) 0 else code.indexOfAny(lineTerminators, from - 1).takeIf { it >= 0 }?.plus(1)
+            }.map { ImportDirective(it.groupValues[1], it.groupValues[2].ifEmpty { null }) }
             .toList()
     private val functions =
-        enclosingFunction
-            .findAll(code)
+        code
+            .functionDeclarations()
             .mapNotNull { match ->
                 val open = match.range.last
                 val close = code.closingBracket(open)
@@ -167,6 +169,8 @@ private data class ScopedParameters(
     val body: IntRange,
 )
 
+/** The characters after which a multiline `^` can match: Java's line terminators. */
+private val lineTerminators = charArrayOf('\n', '\r', '\u0085', '\u2028', '\u2029')
 private val importDirective =
     Regex("""^\s*import\s+([\w.]+(?:\.\*)?)(?:\s+as\s+(\w+))?\s*$""", RegexOption.MULTILINE)
 

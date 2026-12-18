@@ -1,11 +1,22 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.graphics.Bitmap
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.onSizeChanged
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.holdCacheFileInUse
+import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaProbe
 import dev.ipf.whitenoise.android.state.ConversationController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Only member-pinned, materialized attachments may share a conversation's automatic A/V worker. */
@@ -21,11 +32,126 @@ internal fun receivedVideoTrustDomain(
         null
     }
 
-/** Decode the already selected cached source while the caller holds its file-use lease. */
+/** Decode the already selected cached source at [maxEdgePx] while the caller holds its file-use lease. */
 internal fun probeVideoPoster(
     file: File,
     needsPoster: Boolean,
     domain: AutomaticAvDomain?,
-): MediaProbe? = IsolatedMediaDecoder.probe(file, MediaPipeline.THUMBNAIL_MAX_EDGE_PX, needsPoster, domain)
+    maxEdgePx: Int = MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+): MediaProbe? = IsolatedMediaDecoder.probe(file, maxEdgePx, needsPoster, domain)
+
+/** Seeds the epoch-scoped [ThumbnailDecodeRequest] and [VideoTileState] from any cached thumbnail. */
+@Composable
+internal fun rememberVideoPosterState(binding: VideoTileBinding): Pair<ThumbnailDecodeRequest, VideoTileState> {
+    val cached =
+        remember(binding.pillKey, binding.epoch) {
+            binding.controller.thumbnailEntryFor(binding.messageIdHex, binding.attachmentIndex)
+        }
+    val decodeRequest =
+        remember(binding.pillKey, binding.epoch) {
+            val cachedRatio = cached?.bitmap?.let { it.width.toFloat() / it.height }
+            ThumbnailDecodeRequest(cachedRatio ?: aspectRatioFromDim(binding.reference.dim))
+        }
+    val state =
+        remember(binding.pillKey, binding.epoch) {
+            VideoTileState(
+                initialPoster = cached?.bitmap?.asImageBitmap(),
+                initialPosterMaxEdgePx = cached?.maxEdgePx ?: 0,
+            )
+        }
+    return decodeRequest to state
+}
+
+/** Projects pending bytes and materialized files into bucket-sized cached poster bitmaps and durations. */
+@Composable
+internal fun videoPosterEffects(
+    binding: VideoTileBinding,
+    state: VideoTileState,
+    decodeRequest: ThumbnailDecodeRequest,
+    localFile: File?,
+    retainedPendingVideoBytes: ByteArray?,
+) {
+    val requestedMaxEdgePx = decodeRequest.maxEdgePx
+    pendingVideoPosterEffect(binding, state, decodeRequest, retainedPendingVideoBytes, requestedMaxEdgePx)
+    materializedVideoPosterEffect(binding, state, decodeRequest, localFile, requestedMaxEdgePx)
+}
+
+/** Decodes a pending upload's poster frame and duration at [requestedMaxEdgePx]. */
+@Composable
+private fun pendingVideoPosterEffect(
+    binding: VideoTileBinding,
+    state: VideoTileState,
+    decodeRequest: ThumbnailDecodeRequest,
+    retainedPendingVideoBytes: ByteArray?,
+    requestedMaxEdgePx: Int,
+) {
+    LaunchedEffect(binding.pillKey, retainedPendingVideoBytes, requestedMaxEdgePx) {
+        val bytes = retainedPendingVideoBytes ?: return@LaunchedEffect
+        val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
+        if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
+        val frame = withContext(Dispatchers.IO) { pendingVideoPosterFrame(bytes, needsPoster, requestedMaxEdgePx) }
+        if (frame.durationMs > 0L) state.durationMs = frame.durationMs
+        frame.bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx) }
+    }
+}
+
+/** Probes a materialized video file for duration and a poster frame at [requestedMaxEdgePx]. */
+@Composable
+private fun materializedVideoPosterEffect(
+    binding: VideoTileBinding,
+    state: VideoTileState,
+    decodeRequest: ThumbnailDecodeRequest,
+    localFile: File?,
+    requestedMaxEdgePx: Int,
+) {
+    LaunchedEffect(localFile, requestedMaxEdgePx) {
+        val file = localFile ?: return@LaunchedEffect
+        // Poster may already be seeded from cache after a sourceEpoch upgrade; still read duration without decoding.
+        val needsPoster = state.needsPosterFor(requestedMaxEdgePx)
+        if (requestedMaxEdgePx <= 0 || (!needsPoster && state.durationMs > 0L)) return@LaunchedEffect
+        val domain = receivedVideoTrustDomain(binding.controller, binding.reference, binding.mine, binding.sender)
+        val (bitmap, durationMs) =
+            withContext(Dispatchers.IO) {
+                holdCacheFileInUse(file)
+                try {
+                    val probed = probeVideoPoster(file, needsPoster, domain, requestedMaxEdgePx)
+                    probed?.poster to (probed?.durationMs ?: 0L)
+                } finally {
+                    releaseCacheFileInUse(file)
+                }
+            }
+        if (durationMs > 0L) state.durationMs = durationMs
+        bitmap?.let { state.applyDecodedPoster(binding, decodeRequest, it, requestedMaxEdgePx) }
+    }
+}
+
+/** True when this tile still needs a poster decode to satisfy [requestedMaxEdgePx]. */
+internal fun VideoTileState.needsPosterFor(requestedMaxEdgePx: Int): Boolean =
+    posterBitmap == null ||
+        posterMaxEdgePx < requestedMaxEdgePx
+
+/** Publishes and caches a decoded poster bitmap when it still improves on the displayed bucket. */
+private fun VideoTileState.applyDecodedPoster(
+    binding: VideoTileBinding,
+    decodeRequest: ThumbnailDecodeRequest,
+    bitmap: Bitmap,
+    requestedMaxEdgePx: Int,
+) {
+    if (!needsPosterFor(requestedMaxEdgePx)) return
+    binding.controller.cacheThumbnail(binding.messageIdHex, binding.attachmentIndex, bitmap, requestedMaxEdgePx)
+    posterBitmap = bitmap.asImageBitmap()
+    posterMaxEdgePx = requestedMaxEdgePx
+    decodeRequest.onDecodedSize(bitmap.width, bitmap.height)
+}
+
+/** Wires bucketed poster sizing and bubble aspect constraints onto [MediaVideoBubble]'s surface. */
+@Composable
+internal fun Modifier.videoBubbleSizing(
+    load: VideoTileLoadState,
+    aspectRatio: Float?,
+    dim: String?,
+): Modifier =
+    onSizeChanged(load.decodeRequest::onSizeChanged)
+        .then(imageBubbleSizing(aspectRatio, sourceShortSideFromDim(dim)))
 
 private const val SHA256_HEX_LENGTH = 64

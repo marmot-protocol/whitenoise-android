@@ -29,7 +29,7 @@ internal enum class RecipientPasteRejection {
  * Validates explicit clipboard content before it crosses into recipient search.
  *
  * All clipboard items are evaluated as one transaction. Identity-bearing text either produces
- * one checksum-valid canonical npub or is rejected; surrounding clipboard prose is never
+ * one unambiguous public identifier or is rejected. Surrounding clipboard prose is never
  * returned with an accepted identity.
  */
 internal object RecipientPastePolicy {
@@ -43,16 +43,15 @@ internal object RecipientPastePolicy {
 
     // Capture a whole Unicode token around one '@'; the canonical validator below decides
     // whether that token is an accepted NIP-05 shape. Keeping tokenization broader than the
-    // validator prevents non-ASCII identities from evading cross-type ambiguity checks.
-    private val possibleNip05Token = Regex("[^@\\s]+@[^@\\s]+")
-    private val unsupportedNip19Prefixes =
-        listOf(
-            "nprofile1",
-            "nsec1",
-            "note1",
-            "nevent1",
-            "naddr1",
-        )
+    // validator prevents non-ASCII identities from evading cross-type ambiguity checks. The lookbehind
+    // starts attempts only at token starts, so a long token without '@' is scanned once, not per character.
+    private val possibleNip05Token = Regex("(?<![^@\\s])[^@\\s]+@[^@\\s]+")
+
+    // Prose punctuation, including Unicode punctuation, separates candidates. Keep slashes and
+    // @ attached so neither a URL host nor the domain of an explicit address is a bare recipient.
+    private val domainToken = Regex("""[\p{L}\p{M}\p{N}_.@/-]+""")
+
+    private val unsupportedNip19Prefixes = listOf("nprofile1", "nsec1", "note1", "nevent1", "naddr1")
     private val nip19Prefixes = listOf(NPUB_PREFIX) + unsupportedNip19Prefixes
     private val bech32DataCharacters = "qpzry9x8gf2tvdw0s3jn54khce6mua7l".toSet()
 
@@ -89,7 +88,10 @@ internal object RecipientPastePolicy {
             return if (containsEmbeddedIdentity) {
                 rejected()
             } else {
-                RecipientPasteDecision.Accept(repeatedExactNip05.value)
+                // Keep a pasted domain searchable locally while classify expands it for the HTTPS lookup.
+                val address = repeatedExactNip05.value
+                val field = if ('@' in nonBlankItems.first()) address else Nip05Address.forDisplay(address)
+                RecipientPasteDecision.Accept(field)
             }
         }
 
@@ -99,10 +101,7 @@ internal object RecipientPastePolicy {
             val npub = scan.distinctNpubs.single()
             val conflictingExact = exactIdentities.any { it.kind != IdentityKind.Npub || it.value != npub }
             val containsAnotherIdentityType =
-                embeddedHexPublicKey.containsMatchIn(pastedText) ||
-                    possibleNip05Token
-                        .findAll(pastedText)
-                        .any { ProfileFieldValidation.isAcceptableNip05(it.value) }
+                pastedText.containsHexOrNip05() || rootDomains(pastedText).any()
             return if (conflictingExact || containsAnotherIdentityType) {
                 rejected()
             } else {
@@ -119,11 +118,20 @@ internal object RecipientPastePolicy {
         }
 
         val containsOtherIdentity =
-            scan.identityBearing ||
-                embeddedHexPublicKey.containsMatchIn(pastedText) ||
-                possibleNip05Token.findAll(pastedText).any { ProfileFieldValidation.isAcceptableNip05(it.value) }
+            scan.identityBearing || pastedText.containsHexOrNip05() || rootDomains(pastedText).distinct().drop(1).any()
         return if (containsOtherIdentity) rejected() else RecipientPasteDecision.PassThrough(pastedText)
     }
+
+    /** Whether the text embeds a hex public key or an explicit NIP-05 address. */
+    private fun String.containsHexOrNip05(): Boolean =
+        embeddedHexPublicKey.containsMatchIn(this) ||
+            possibleNip05Token.findAll(this).any { Nip05Address.isDeclared(it.value) }
+
+    /** Looks only for competing bare addresses. Ordinary prose stays in the field as written. */
+    private fun rootDomains(text: String): Sequence<String> =
+        domainToken.findAll(text).mapNotNull { token ->
+            if ('@' in token.value) null else Nip05Address.parse(token.value)
+        }
 
     private fun strictlyNormalizedWholeField(
         trimmed: String,
@@ -132,8 +140,6 @@ internal object RecipientPastePolicy {
         when {
             trimmed.isEmpty() -> null
             hexPublicKey.matches(trimmed) -> ExactIdentity(IdentityKind.Hex, trimmed.lowercase(Locale.ROOT))
-            ProfileFieldValidation.isAcceptableNip05(trimmed) && trimmed.contains('@') ->
-                ExactIdentity(IdentityKind.Nip05, trimmed)
             else ->
                 ProfileLink
                     .parse(trimmed)
@@ -141,6 +147,7 @@ internal object RecipientPastePolicy {
                     ?.takeIf(isValidNpub)
                     ?.lowercase(Locale.ROOT)
                     ?.let { ExactIdentity(IdentityKind.Npub, it) }
+                    ?: Nip05Address.parse(trimmed)?.let { ExactIdentity(IdentityKind.Nip05, it) }
         }
 
     private fun scanIdentityCandidates(

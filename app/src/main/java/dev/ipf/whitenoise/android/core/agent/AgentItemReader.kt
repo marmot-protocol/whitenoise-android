@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.core.agent
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
 import org.json.JSONObject
 
 private const val CHAT_MESSAGE_KIND = 9uL
+
+private val COMMENTARY_TAG = listOf("phase", "commentary")
 
 /**
  * Reads the agent item MDK projected onto a timeline row.
@@ -24,9 +27,12 @@ internal object AgentItemReader {
 
     /** True for chat messages tagged as the agent's `phase: commentary`, its narration between tool steps. */
     fun isCommentary(record: AppMessageRecordFfi): Boolean {
-        val commentary = listOf("phase", "commentary")
-        return record.kind == CHAT_MESSAGE_KIND && record.tags.any { it.values == commentary }
+        val chatMessage = record.kind == CHAT_MESSAGE_KIND
+        return chatMessage && isCommentary(record.tags)
     }
+
+    /** True when [tags] hold exactly `["phase", "commentary"]`, the tag an agent puts on a remark while it works. */
+    fun isCommentary(tags: List<MessageTagFfi>): Boolean = tags.any { it.values == COMMENTARY_TAG }
 
     /** The item on [projected], or null when the row holds none or its fields cannot be read. */
     fun read(
@@ -44,19 +50,19 @@ internal object AgentItemReader {
                 agentPubkeyHex = record.sender,
                 version = item.version.toLong(),
                 state = AgentItemState.of(item.state),
-                title = item.title,
-                text = record.plaintext,
+                title = AgentItemSanitizer.singleLine(item.title, MAX_AGENT_LABEL_LENGTH),
+                text = AgentItemSanitizer.multiline(record.plaintext, MAX_AGENT_OUTPUT_TEXT_LENGTH),
                 itemId = item.itemId,
                 session = item.session,
                 turn = item.turn,
-                body = AgentItemBodyParser.parse(fields),
+                body = AgentItemBodyParser.parse(fields, item.harness),
                 outputCutLength = record.cutValue("output"),
                 // An agent-supplied count can exceed Int; clamp it rather than wrap it for the plural.
                 diffsCut = record.cutValue("diffs")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt() ?: 0,
                 cuts = record.otherCuts(),
                 startedByMessageId = item.startedByMessageIdHex,
                 firstEventMissing = projected.agentItemFirstEventMissing,
-                harness = item.harness,
+                harness = AgentItemSanitizer.singleLine(item.harness, MAX_AGENT_SHORT_TEXT_LENGTH),
                 timelineAt = projected.timelineAt,
             )
         }

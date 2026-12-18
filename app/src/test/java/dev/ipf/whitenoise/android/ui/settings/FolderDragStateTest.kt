@@ -37,8 +37,7 @@ class FolderDragStateTest {
     val composeRule = createComposeRule()
 
     /** Siblings leave the correct gap, while release commits once and retains the dragged frame. */
-    @Test
-    fun variableHeightInsertionSettlesWithoutReturningToTheOriginalSlot() {
+    @Test fun variableHeightInsertionSettlesWithoutReturningToTheOriginalSlot() {
         val ids = mutableStateOf(listOf("a", "b", "c"))
         val moves = mutableListOf<Pair<String, Int>>()
         lateinit var drag: FolderDragState
@@ -81,9 +80,48 @@ class FolderDragStateTest {
         )
     }
 
+    /** A tall target leaves its lower edge as the landing point for a shorter first row. */
+    @Test fun movingTheFirstRowDownPreservesTheViewport() = verifyFirstRowSwap("a", "b")
+
+    /** Inserting above the first visible key must leave the new first row at the original top. */
+    @Test fun movingATallerRowUpPreservesTheViewport() = verifyFirstRowSwap("b", "a")
+
+    /** Leave enough rows below the drop for an incorrect key anchor to scroll the list. */
+    private fun verifyFirstRowSwap(
+        source: String,
+        target: String,
+    ) {
+        val ids = mutableStateOf(('a'..'j').map { it.toString() })
+        lateinit var drag: FolderDragState
+        renderFolders(ids) { drag = it }
+
+        fun bounds(id: String) = composeRule.onNodeWithTag(id).fetchSemanticsNode().boundsInRoot
+        val a = bounds("a")
+        val b = bounds("b")
+        val c = bounds("c")
+        val distance = bounds(target).center.y - bounds(source).center.y
+        composeRule.mainClock.autoAdvance = false
+        publishChange {
+            drag.start(source)
+            drag.drag(distance)
+        }
+        composeRule.mainClock.advanceTimeBy(160)
+        composeRule.waitForIdle()
+        publishChange {
+            drag.drop(ids.value) { id, delta ->
+                ids.value = ids.value.toMutableList().apply { add(indexOf(id) + delta, removeAt(indexOf(id))) }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(240)
+        composeRule.waitForIdle()
+        assertNull(drag.folderId)
+        assertEquals(a.top, bounds("b").top, 1f)
+        assertEquals(b.bottom, bounds("a").bottom, 1f)
+        assertEquals(c.top, bounds("c").top, 1f)
+    }
+
     /** A rejected synchronous save settles back to the real order rather than retaining a fictional insertion. */
-    @Test
-    fun rejectedSaveRetainsOrderAndReturnsToTheOriginalSlot() {
+    @Test fun rejectedSaveRetainsOrderAndReturnsToTheOriginalSlot() {
         val ids = mutableStateOf(listOf("a", "b", "c"))
         lateinit var drag: FolderDragState
         var moves = 0
@@ -116,8 +154,7 @@ class FolderDragStateTest {
     }
 
     /** Cancel and a newer authoritative order both retire the preview without a store write. */
-    @Test
-    fun cancellationAndExternalReplacementCannotCommitTheStaleDrag() {
+    @Test fun cancellationAndExternalReplacementCannotCommitTheStaleDrag() {
         val ids = mutableStateOf(listOf("a", "b", "c"))
         lateinit var drag: FolderDragState
         var moves = 0
@@ -144,8 +181,7 @@ class FolderDragStateTest {
     }
 
     /** Wrapper layouts and content padding around a row cannot shift the drop target away from the finger. */
-    @Test
-    fun wrappedRowsTargetTheSlotUnderTheFinger() {
+    @Test fun wrappedRowsTargetTheSlotUnderTheFinger() {
         val ids = mutableStateOf(listOf("a", "b", "c", "d"))
         lateinit var drag: FolderDragState
         renderFolders(ids, wrapped = true) { drag = it }
@@ -176,6 +212,14 @@ class FolderDragStateTest {
         )
         publishChange { drag.cancel() }
         composeRule.mainClock.autoAdvance = true
+    }
+
+    /** Edge auto-scroll scales linearly with speed and delta time, clamping long frame stalls. */
+    @Test fun edgeScrollStepScalesWithSpeedAndClampsFrameStalls() {
+        assertEquals(960f * 0.016f, folderEdgeScrollStep(1, 960f, 0.016f), 0.001f)
+        assertEquals(-960f * 0.05f, folderEdgeScrollStep(-1, 960f, 0.5f), 0.001f)
+        assertEquals(0f, folderEdgeScrollStep(0, 960f, 0.016f), 0.001f)
+        assertEquals(0f, folderEdgeScrollStep(1, 960f, -0.01f), 0.001f)
     }
 
     /** Publishes direct fixture writes before the caller advances its paused composition clock. */

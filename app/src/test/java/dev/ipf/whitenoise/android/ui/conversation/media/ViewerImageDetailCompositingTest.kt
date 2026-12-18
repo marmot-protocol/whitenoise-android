@@ -35,7 +35,6 @@ import org.robolectric.annotation.GraphicsMode
 class ViewerImageDetailCompositingTest {
     @get:Rule val rule = createComposeRule()
 
-    /** Transparent detail replaces the sampled pixels over the default black surface. */
     @Test
     fun detailReplacesSampledPixelsOverBlack() = checkReplacement(Color.Black)
 
@@ -108,7 +107,6 @@ class ViewerImageDetailCompositingTest {
             }
         }
 
-    /** Provides opaque, partial-alpha and transparent pixels at known crop positions. */
     private fun detailPixels(): Bitmap =
         Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888).apply {
             eraseColor(android.graphics.Color.TRANSPARENT)

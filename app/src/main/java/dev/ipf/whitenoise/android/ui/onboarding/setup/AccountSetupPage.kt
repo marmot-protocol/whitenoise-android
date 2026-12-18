@@ -18,6 +18,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingPinnedActionPage
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalActions
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPrompt
 
 /** Account setup uses the shared onboarding page: scrolling reasons above, the decision's actions pinned below. */
 @Composable
@@ -76,16 +78,20 @@ internal fun SetupPinnedActions(
     onReconnect: () -> Unit,
     onOpenChats: () -> Unit,
     onRemoveRelay: (OnboardingStepFfi, String, ULong, String?) -> Unit,
+    signerApproval: RemoteSignerApprovalPrompt? = null,
+    onOpenSignerApproval: (String) -> Boolean = { false },
+    onFinishSignerApproval: (String) -> Unit = {},
 ) {
     val surface = state.setupSurface()
-    // Exactly one enabled action is filled. A failure disables Remove relay, so Resume takes the fill from it.
-    val offeredPrimary =
-        surface == SetupSurface.Decision &&
-            state.offersDecisionActions &&
-            state.decisionButtons().any { (_, primary) -> primary }
-    val removalPrimary = surface == SetupSurface.Decision && !offeredPrimary && state.directRemovalEnabled
+    val focus = state.pinnedActionFocus(surface, signerApproval)
+    SetupSignerApprovalPinnedActions(
+        signerApproval = signerApproval.takeIf { focus.hasValidApproval },
+        onOpenSignerApproval = onOpenSignerApproval,
+        onFinishSignerApproval = onFinishSignerApproval,
+        openAsPrimaryBeforeLaunch = focus.approvalPrimary,
+    )
     if (surface != SetupSurface.Editor) {
-        SetupResumeAction(state, primary = !offeredPrimary && !removalPrimary, onReconnect)
+        SetupResumeAction(state, primary = focus.resumePrimary, onReconnect)
     }
     when (surface) {
         SetupSurface.Editor -> {
@@ -110,10 +116,37 @@ internal fun SetupPinnedActions(
             ) { Text(stringResource(R.string.setup_open_chats)) }
         SetupSurface.Progress -> Unit
         SetupSurface.Decision -> {
-            SetupDirectRelayRemovalAction(state, primary = removalPrimary, onRemoveRelay)
+            SetupDirectRelayRemovalAction(state, primary = focus.removalPrimary, onRemoveRelay)
             if (state.offersDecisionActions) SetupActionButtons(state, onAction, onEdit)
         }
     }
+}
+
+/** Which pinned action takes the filled primary emphasis on the current setup surface. */
+private data class PinnedActionFocus(
+    val hasValidApproval: Boolean,
+    val removalPrimary: Boolean,
+    val approvalPrimary: Boolean,
+    val resumePrimary: Boolean,
+)
+
+/** Computes primary emphasis so at most one enabled pinned action is filled at a time. */
+private fun AccountSetupState.pinnedActionFocus(
+    surface: SetupSurface,
+    signerApproval: RemoteSignerApprovalPrompt?,
+): PinnedActionFocus {
+    val hasValidApproval = hasActionableSignerApproval(signerApproval)
+    val offeredPrimary =
+        surface == SetupSurface.Decision &&
+            offersDecisionActions &&
+            decisionButtons().any { (_, primary) -> primary }
+    val removalPrimary = surface == SetupSurface.Decision && !offeredPrimary && directRemovalEnabled
+    return PinnedActionFocus(
+        hasValidApproval = hasValidApproval,
+        removalPrimary = removalPrimary,
+        approvalPrimary = !offeredPrimary && !removalPrimary,
+        resumePrimary = !hasValidApproval && !offeredPrimary && !removalPrimary,
+    )
 }
 
 /**
@@ -127,6 +160,32 @@ internal val AccountSetupState.hasPinnedActions: Boolean
             SetupSurface.Progress -> showsSetupFailure
             SetupSurface.Decision -> showsSetupFailure || pinsDecisionActions
         }
+
+/** Whether the pinned action bar should render, including an active HTTPS remote-signer approval while busy. */
+internal fun AccountSetupState.hasPinnedActionsFor(signerApproval: RemoteSignerApprovalPrompt?): Boolean =
+    hasPinnedActions || hasActionableSignerApproval(signerApproval)
+
+/** Whether [signerApproval] has a verified HTTPS host and setup has not yet reached Ready. */
+private fun AccountSetupState.hasActionableSignerApproval(signerApproval: RemoteSignerApprovalPrompt?): Boolean =
+    signerApproval?.host != null && snapshot?.ready != true
+
+/** Renders shared HTTPS browser-approval controls when [signerApproval] is active on this setup step. */
+@Composable
+private fun SetupSignerApprovalPinnedActions(
+    signerApproval: RemoteSignerApprovalPrompt?,
+    onOpenSignerApproval: (String) -> Boolean,
+    onFinishSignerApproval: (String) -> Unit,
+    openAsPrimaryBeforeLaunch: Boolean,
+) {
+    val approval = signerApproval ?: return
+    RemoteSignerApprovalActions(
+        authUrl = approval.authUrl,
+        requestId = approval.requestId,
+        onOpenApproval = onOpenSignerApproval,
+        onFinishApproval = onFinishSignerApproval,
+        openAsPrimaryBeforeLaunch = openAsPrimaryBeforeLaunch,
+    )
+}
 
 /** The current decision's offered actions show unless a failure or a lost signer without Reconnect blocks them. */
 private val AccountSetupState.offersDecisionActions: Boolean

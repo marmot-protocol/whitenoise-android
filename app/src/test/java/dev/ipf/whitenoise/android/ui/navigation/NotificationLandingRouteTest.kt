@@ -31,30 +31,27 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class NotificationLandingRouteTest : NotificationRouteTimelinePresentationFixture() {
     /** A short notified message in the middle of the backlog starts at the transcript's reading top. */
-    @Test
-    fun shortNotifiedMessageStartsAtTheReadingTop() {
+    @Test fun shortNotifiedMessageStartsAtTheReadingTop() {
         verifyLanding(LandingCase(bodyLines = 1))
     }
 
     /** A message several screens tall starts at its first line, where the old zero offset showed its end. */
-    @Test
-    fun viewportTallerNotifiedMessageStartsAtItsBeginning() {
+    @Test fun viewportTallerNotifiedMessageStartsAtItsBeginning() {
         verifyLanding(LandingCase(bodyLines = TALL_BODY_LINES))
     }
 
     /** A keyboard-sized viewport changes the reading height, not where the beginning must sit. */
     @Test
-    @Config(sdk = [36], qualifiers = "en-w360dp-h420dp-mdpi")
+    @Config(qualifiers = "en-w360dp-h420dp-mdpi")
     fun reducedViewportStartsAtTheReadingTop() {
         verifyLanding(LandingCase(bodyLines = TALL_BODY_LINES))
     }
 
     /** Large text and right-to-left layout reflow the bubble, and the landing still follows its beginning. */
-    @Test
-    fun largeTextRtlStartsAtTheReadingTop() {
+    @Test fun largeTextRtlStartsAtTheReadingTop() {
         val appearance = DirectNotificationAppearance(rtl = true, fontScale = 1.6f)
         verifyLanding(LandingCase(bodyLines = TALL_BODY_LINES / 2, appearance = appearance))
     }
@@ -123,12 +120,7 @@ class NotificationLandingRouteTest : NotificationRouteTimelinePresentationFixtur
                 .getUnclippedBoundsInRoot()
                 .top.value
         val notifiedTop = bubbleTop(NotificationScenario.NOTIFIED_ID)
-        assertEquals(
-            "the notified bubble must start at the transcript's reading top",
-            transcriptTop,
-            notifiedTop,
-            1f,
-        )
+        assertEquals("the notified bubble must start at the transcript's reading top", transcriptTop, notifiedTop, 1f)
         val oldestUnread = messageBubbleRowTestTag(NotificationScenario.OLDEST_UNREAD_ID)
         val composedOldestUnread =
             composeRule.onAllNodesWithTag(oldestUnread, useUnmergedTree = true).fetchSemanticsNodes()

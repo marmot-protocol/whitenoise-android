@@ -23,23 +23,52 @@ internal fun compareTimelineMessages(
     return if (byTimelineOrder != 0) byTimelineOrder else left.id.compareTo(right.id)
 }
 
+private val AUTHORITATIVE_TIMELINE_COMPARATOR =
+    Comparator<TimelineMessage> { left, right ->
+        val leftOrder = left.authoritativeOrder ?: ULong.MAX_VALUE
+        val rightOrder = right.authoritativeOrder ?: ULong.MAX_VALUE
+        val byOrder = leftOrder.compareTo(rightOrder)
+        if (byOrder != 0) byOrder else left.id.compareTo(right.id)
+    }
+
 /**
  * Preserves MDK's relative order for authoritative rows while merging local
  * overlays at their timestamp position. Local rows include optimistic sends,
  * unresolved local projections, and transient position bridges.
  */
 internal fun orderTimelineMessagesForDisplay(messages: List<TimelineMessage>): List<TimelineMessage> {
-    val distinct = messages.distinctBy { it.id }
-    val ordered =
-        distinct
-            .filter { it.authoritativeOrder != null }
-            .sortedWith(compareBy<TimelineMessage> { it.authoritativeOrder }.thenBy { it.id })
-            .toMutableList()
-    distinct
-        .filter { it.authoritativeOrder == null }
-        .sortedWith(::compareTimelineMessages)
-        .forEach { overlay -> insertTimelineOverlayByFallbackOrder(ordered, overlay) }
-    return ordered
+    if (messages.size <= 1) return messages.toList()
+    val seenIds = HashSet<String>(messages.size * 2)
+    val ordered = ArrayList<TimelineMessage>(messages.size)
+    var overlays: ArrayList<TimelineMessage>? = null
+    for (message in messages) {
+        if (!seenIds.add(message.id)) continue
+        if (message.authoritativeOrder != null) {
+            ordered.add(message)
+        } else {
+            val list = overlays ?: ArrayList<TimelineMessage>().also { overlays = it }
+            list.add(message)
+        }
+    }
+    if (ordered.size > 1) {
+        ordered.sortWith(AUTHORITATIVE_TIMELINE_COMPARATOR)
+    }
+    val pendingOverlays = overlays
+    return if (pendingOverlays == null) {
+        ordered
+    } else {
+        if (pendingOverlays.size > 1) {
+            pendingOverlays.sortWith(::compareTimelineMessages)
+        }
+        if (ordered.isEmpty()) {
+            pendingOverlays
+        } else {
+            for (overlay in pendingOverlays) {
+                insertTimelineOverlayByFallbackOrder(ordered, overlay)
+            }
+            ordered
+        }
+    }
 }
 
 /** Whether a projection should retain its MDK page position in the display order. */

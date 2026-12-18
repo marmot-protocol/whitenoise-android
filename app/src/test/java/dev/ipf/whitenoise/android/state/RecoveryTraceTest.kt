@@ -20,7 +20,6 @@ class RecoveryTraceTest {
                 PerformanceTrigger.CHAT_LIST_READINESS to "WhiteNoise.recovery.catchUp.chat-list-readiness",
                 PerformanceTrigger.EXPLICIT to "WhiteNoise.recovery.catchUp.explicit",
             )
-
         assertEquals(expected, PerformanceTrigger.entries.associateWith(RecoveryTraceSection::catchUp))
         assertTrue(expected.values.all { it.matches(Regex("WhiteNoise\\.recovery\\.[A-Za-z.-]+")) })
     }
@@ -28,21 +27,14 @@ class RecoveryTraceTest {
     /** Keeps the remaining recovery trace sections fixed and free of runtime identifiers. */
     @Test
     fun nonCatchUpResourceSectionsAreFixed() {
-        assertEquals(
-            "WhiteNoise.recovery.network-attempt",
-            RecoveryTraceSection.NETWORK_RECOVERY_ATTEMPT,
-        )
-        assertEquals(
-            "WhiteNoise.recovery.push-wake-lock",
-            RecoveryTraceSection.PUSH_WAKE_LOCK,
-        )
+        assertEquals("WhiteNoise.recovery.network-attempt", RecoveryTraceSection.NETWORK_RECOVERY_ATTEMPT)
+        assertEquals("WhiteNoise.recovery.push-wake-lock", RecoveryTraceSection.PUSH_WAKE_LOCK)
     }
 
     /** Prevents timeout and cleanup paths from ending the same async trace twice. */
     @Test
     fun timeoutAndFinallyCannotCloseTheSameSliceTwice() {
         val token = RecoveryTraceToken("WhiteNoise.recovery.push-wake-lock", 1)
-
         assertTrue(token.claimEnd())
         assertFalse(token.claimEnd())
     }
@@ -52,13 +44,11 @@ class RecoveryTraceTest {
     fun unavailablePlatformTracingNeverBlocksRecoveryWork() =
         runBlocking {
             var ran = false
-
             val result =
                 RecoveryTrace.catchUp(PerformanceTrigger.EXPLICIT) {
                     ran = true
                     "completed"
                 }
-
             assertTrue(ran)
             assertEquals("completed", result)
         }
@@ -68,7 +58,6 @@ class RecoveryTraceTest {
     fun foregroundPushWakeAndReconnectDiagnosticsSupplyTheirOwnTriggers() {
         val controller = source("src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt")
         val recovery = source("src/main/java/dev/ipf/whitenoise/android/state/NotificationNetworkRecovery.kt")
-
         listOf(
             "PerformanceTrigger.FOREGROUND",
             "PerformanceTrigger.PUSH_WAKE",
@@ -80,10 +69,7 @@ class RecoveryTraceTest {
     @Test
     fun acquiredPushWakeLocksOwnTheirFixedSlice() {
         val service =
-            source(
-                "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
-            )
-
+            source("src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt")
         assertTrue("RecoveryTrace.beginPushWakeLock()" in service)
         assertTrue("RecoveryTrace.endPushWakeLock" in service)
     }

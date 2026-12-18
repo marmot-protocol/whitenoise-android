@@ -114,6 +114,9 @@ internal class AppHostSettings(
     var appFont by mutableStateOf(AppFont.fromPreference(preferences.getString(APP_FONT_KEY, null)))
         private set
 
+    private val mediaAutoDownloadMatrixCache =
+        java.util.concurrent.ConcurrentHashMap<String, Pair<String, MediaAutoDownloadMatrix>>()
+
     /**
      * Per-account media auto-download matrix (issue #407). Reloaded whenever
      * the active account changes (see [reloadMediaAutoDownloadMatrix]); the
@@ -127,6 +130,14 @@ internal class AppHostSettings(
         MediaQuality.fromPreference(preferences.getString(MEDIA_QUALITY_KEY, null)),
     )
         private set
+
+    /** Whether Low-data mode is active; overlays bandwidth caps without erasing saved settings. */
+    var lowDataMode by mutableStateOf(preferences.getBoolean(LOW_DATA_MODE_KEY, false))
+        private set
+
+    /** Effective outgoing media quality, capped to [MediaQuality.Low] while [lowDataMode] is on. */
+    val effectiveMediaQuality: MediaQuality
+        get() = if (lowDataMode) MediaQuality.Low else mediaQuality
 
     var enterKeyBehavior by mutableStateOf(
         EnterKeyBehavior.fromPreference(preferences.getString(ENTER_KEY_BEHAVIOR_KEY, null)),
@@ -287,6 +298,12 @@ internal class AppHostSettings(
         host.persistHostSetting { putString(MEDIA_QUALITY_KEY, quality.preferenceValue) }
     }
 
+    /** Persists the host-wide Low-data mode toggle without altering saved media or download rules. */
+    fun updateLowDataMode(enabled: Boolean) {
+        lowDataMode = enabled
+        host.persistHostSetting { putBoolean(LOW_DATA_MODE_KEY, enabled) }
+    }
+
     /**
      * Refreshes [mediaAutoDownloadMatrix] for the current active account.
      * Called whenever [activeAccountRef] changes so per-account toggles follow
@@ -306,18 +323,22 @@ internal class AppHostSettings(
         val account = accountRef?.let { ref -> host.accountIdHex(ref) }
         val key = mediaAutoDownloadPrefKeyOrNull(accountRef)
         val stored = key?.let { preferences.getString(it, null) }
-        if (key != null && stored != null) {
-            // An untouched pre-#2699 default becomes the metered-safe one exactly once.
-            return migratedMediaAutoDownloadMatrix(preferences, key, MediaAutoDownloadMatrix.fromPreference(stored))
+        return if (key != null && stored != null) {
+            mediaAutoDownloadMatrixCache[key]?.takeIf { it.first == stored }?.second ?: run {
+                // An untouched pre-#2699 default becomes the metered-safe one exactly once.
+                val initial = MediaAutoDownloadMatrix.fromPreference(stored)
+                val parsed = migratedMediaAutoDownloadMatrix(preferences, key, initial)
+                val cacheKey = if (parsed == initial) stored else parsed.toPreference()
+                mediaAutoDownloadMatrixCache[key] = cacheKey to parsed
+                parsed
+            }
+        } else {
+            // Only consume the legacy global key once a real account is bound, so the migrated
+            // value lands on the user's account rather than the transient pre-bootstrap bucket.
+            val seeded = if (account != null) migratedDefaultMatrix() else MediaAutoDownloadMatrix.DEFAULT
+            if (key != null) persistMediaAutoDownloadMatrix(preferences, key, seeded)
+            seeded
         }
-        // Only consume the legacy global key once a real account is bound, so
-        // the migrated value lands on the user's account rather than the
-        // transient pre-bootstrap "default" bucket.
-        val seeded = if (account != null) migratedDefaultMatrix() else MediaAutoDownloadMatrix.DEFAULT
-        // Don't seed the shared "default" bucket when the account is unresolved;
-        // keep DEFAULT in memory and persist once a real account key exists.
-        if (key != null) persistMediaAutoDownloadMatrix(preferences, key, seeded)
-        return seeded
     }
 
     /**
@@ -375,6 +396,7 @@ internal class AppHostSettings(
         // 3-state key, which this migrates from on first per-account load.
         const val MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX = "media_auto_download_matrix:"
         private const val MEDIA_QUALITY_KEY = "media_quality"
+        private const val LOW_DATA_MODE_KEY = BandwidthSaverPolicy.LOW_DATA_MODE_KEY
         private const val ENTER_KEY_BEHAVIOR_KEY = "enter_key_behavior"
     }
 }

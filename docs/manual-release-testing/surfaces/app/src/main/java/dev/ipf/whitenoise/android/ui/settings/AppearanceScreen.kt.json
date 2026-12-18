@@ -16,9 +16,19 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppearanceScreen.kt",
         "anchor": "fun AppearanceScreen(",
         "test_ids": [
+          "ONB-032",
           "SET-001",
           "SET-002",
           "SET-006"
+        ]
+      },
+      {
+        "surface": "BubbleColorsDeviceLink",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppearanceScreen.kt",
+        "anchor": "fun BubbleColorsDeviceLink(",
+        "test_ids": [
+          "SET-005",
+          "SET-108"
         ]
       }
     ],
@@ -28,6 +38,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppearanceScreen.kt",
         "anchor": "R.string.action_color",
         "test_ids": [
+          "ONB-032",
           "SET-001"
         ]
       },
@@ -76,6 +87,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppearanceScreen.kt",
         "anchor": "R.string.appearance_theme",
         "test_ids": [
+          "ONB-032",
           "SET-002"
         ]
       },
@@ -93,6 +105,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppearanceScreen.kt",
         "anchor": "R.string.chat_bubble_colors",
         "test_ids": [
+          "ONB-032",
           "SET-001",
           "SET-002"
         ]

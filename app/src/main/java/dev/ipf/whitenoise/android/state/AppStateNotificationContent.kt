@@ -24,12 +24,15 @@ import dev.ipf.whitenoise.android.notifications.PushWakeEvent
 import dev.ipf.whitenoise.android.notifications.notificationEmojiLabelFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -48,9 +51,7 @@ private const val NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS = 1_000L
 /** The wider timeline window card reconciliation reads, and the candidate gate's fallback page. */
 internal const val NOTIFICATION_RECONCILIATION_PAGE_LIMIT = 200u
 private const val NOTIFICATION_RECONCILIATION_ATTEMPTS = 3
-private const val NOTIFICATION_READ_RECONCILE_FOLLOW_UP_MILLIS = 1_000L
 private const val CARD_SNAPSHOT_SLACK_MILLIS = 1_000L
-private const val NOTIFICATION_RECONCILIATION_RETRY_MILLIS = 1_000L
 
 /** The Marmot app-event kind of a chat message, the only kind that carries attachments. */
 internal const val MARMOT_CHAT_EVENT_KIND = 9uL
@@ -89,126 +90,23 @@ internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: Notifi
 private suspend fun WhiteNoiseAppState.scheduleIncomingAttachmentDownloads(update: NotificationUpdateFfi) {
     val messageIdHex = update.messageIdHex
     if (messageIdHex == null || !needsIncomingAttachmentDownload(update)) return
-    scheduleReceivedMessageAttachments(update.accountRef, update.groupIdHex, messageIdHex, update.timestampMs)
-}
-
-/**
- * The receipt scheduling both receipt sources share, for one received message of [accountRef]'s group
- * [groupIdHex]: a bounded authoritative lookup of its attachments, each queued under its own type's policy.
- */
-@Suppress("ReturnCount") // A held account and a failed lookup each end the receipt early.
-private suspend fun WhiteNoiseAppState.scheduleReceivedMessageAttachments(
-    accountRef: String,
-    groupIdHex: String,
-    messageIdHex: String,
-    receivedAtMillis: Long,
-) {
-    val policy = automaticAttachmentPolicy(accountRef)
-    val wanted = policy.receiptTypes()
-    if (wanted.isEmpty()) {
-        Log.i(INCOMING_ATTACHMENT_TAG, "attachment_receipt_skipped reason=${policy.receiptSkipReason().reason}")
-        return
-    }
-    // The notification and the runtime event may both report this message; only the first runs its lookup.
-    if (!receiptClaims.claim(accountRef, messageIdHex)) return
-    val lookup =
-        runCatchingCancellable {
-            // Both receipt sources share one bound, so a catch-up burst cannot fan out unbounded history reads.
-            receiptLookupGate.withPermit {
-                receivedMessageAttachments(accountRef, groupIdHex, messageIdHex, receivedAtMillis)
-            }
-        }.onFailure {
-            // A failed lookup releases its claim, so the other source, or a later receipt, can try again.
-            receiptClaims.release(accountRef, messageIdHex)
-            Log.w(INCOMING_ATTACHMENT_TAG, "attachment_receipt_lookup_failed type=${it.javaClass.simpleName}")
-        }.getOrNull() ?: return
-    val (eligible, held) = lookup.attachments.partition { it.type in wanted }
-    // A slot whose durable enqueue fails, now or when its operation completes, releases the claim, so the other
-    // source or a later receipt schedules it again rather than finding the message already handled.
-    val releaseClaim = { receiptClaims.release(accountRef, messageIdHex) }
-    eligible.forEach {
-        enqueueAttachmentDownload(
-            it.request,
-            networkType = policy.networkType(it.type),
-            type = it.type,
-            onAutomaticNotQueued = releaseClaim,
-        )
-    }
-    // The claim only stands for a lookup that settled every slot. A held type, or a read the budget cut short,
-    // leaves work a later receipt may still schedule once the policy allows it, so that receipt must look again.
-    val incomplete = lookup.end == ReceiptLookupEnd.Exhausted || lookup.end == ReceiptLookupEnd.Unavailable
-    if (held.isNotEmpty() || incomplete) receiptClaims.release(accountRef, messageIdHex)
-    logReceiptScheduling(policy, lookup, eligible, held)
-}
-
-/**
- * Logs one receipt's outcome without attachment identity: queued work, the part of it waiting for an allowed
- * network, held types, and how the history read ended. A text message's ordinary read logs nothing.
- */
-private fun WhiteNoiseAppState.logReceiptScheduling(
-    policy: AutomaticAttachmentPolicy,
-    lookup: ReceiptAttachmentLookup,
-    eligible: List<IncomingAttachment>,
-    held: List<IncomingAttachment>,
-) {
-    val incomplete = lookup.end == ReceiptLookupEnd.Exhausted || lookup.end == ReceiptLookupEnd.Unavailable
-    if (lookup.attachments.isEmpty() && !incomplete) return
-    val waiting = eligible.count { policy.hold(it.type) != null }
-    val heldTypes =
-        held
-            .map { it.type.preferenceKey }
-            .distinct()
-            .sorted()
-            .joinToString(",")
-    Log.i(
-        INCOMING_ATTACHMENT_TAG,
-        "attachment_receipt_scheduled queued=${eligible.size} waiting=$waiting held=${held.size} " +
-            "held_types=$heldTypes pages=${lookup.pages} end=${lookup.end.key}",
-    )
-}
-
-/**
- * [accountRef]'s automatic-download inputs right now. Receipt scheduling and durable work both decide with
- * this, and [AutomaticAttachmentPolicy.allowedNow] matches the native permission exactly.
- */
-
-internal fun WhiteNoiseAppState.automaticAttachmentPolicy(accountRef: String): AutomaticAttachmentPolicy {
-    val account = accounts.firstOrNull { it.label == accountRef }
-    return AutomaticAttachmentPolicy(
-        account =
-            when {
-                !accountListLoaded -> AutomaticPolicyAccount.Unloaded
-                account == null -> AutomaticPolicyAccount.Unknown
-                account.signedOut -> AutomaticPolicyAccount.SignedOut
-                else -> AutomaticPolicyAccount.SignedIn
-            },
-        paused = attachmentDownloadIntents.isAutomaticPaused(accountRef),
-        matrix = settings.loadMediaAutoDownloadMatrix(accountRef),
-        networks = activeNetworkTypes(),
-        validatedInternet = hasValidatedInternet(),
+    scheduleReceivedMessageAttachments(
+        accountRef = update.accountRef,
+        groupIdHex = update.groupIdHex,
+        messageIdHex = messageIdHex,
+        receivedAtMillis = update.timestampMs,
+        senderAccountIdHex = update.sender.accountIdHex,
     )
 }
 
 /** The stored timeline row for a notification's message, or null when it has no id or the read fails. */
 internal suspend fun WhiteNoiseAppState.notificationTimelineRecord(update: NotificationUpdateFfi) =
-    update.messageIdHex?.let { messageId ->
-        runCatchingCancellable {
-            marmotIo {
-                timelineMessages(
-                    update.accountRef,
-                    TimelineMessageQueryFfi.page(
-                        groupIdHex = update.groupIdHex,
-                        search = null,
-                        before = null,
-                        beforeMessageId = null,
-                        after = null,
-                        afterMessageId = null,
-                        limit = 30u,
-                    ),
-                ).messages
-            }
-        }.getOrNull()
-            ?.firstOrNull { it.messageIdHex.equals(messageId, ignoreCase = true) }
+    update.messageIdHex?.let { id ->
+        runCatchingCancellable { notificationTimelinePage(update.accountRef, update.groupIdHex, 30u) }
+            .getOrNull()
+            ?.also { page ->
+                currentNotificationUpdateReadScope(update.accountRef, update.groupIdHex)?.recordLatestTimelinePage(page)
+            }?.firstOrNull { it.messageIdHex.equals(id, ignoreCase = true) }
     }
 
 /** The conversation's latest timeline page of at most [limit] messages. */
@@ -383,7 +281,7 @@ private suspend fun WhiteNoiseAppState.readNotificationReconciliationState(
     groupIdHex: String,
     marmot: MarmotInterface? = null,
 ): NotificationReconciliationState? {
-    var delayMillis = NOTIFICATION_RECONCILIATION_RETRY_MILLIS
+    var delayMillis = NotificationReceiptLoopTiming.reconciliationRetryMillis
     repeat(NOTIFICATION_RECONCILIATION_ATTEMPTS) { attempt ->
         runCatchingCancellable {
             val hidden = withContext(Dispatchers.IO) { hiddenMessageIdsInGroup(accountRef, groupIdHex) }
@@ -500,7 +398,7 @@ private suspend fun WhiteNoiseAppState.postNotificationLateCorrection(
                     useDirectLayout = useDirectLayout,
                     silentUpdate = true,
                     replaceCurrentMessage = true,
-                    shortNpub = ::shortNpub,
+                    shortNpub = ::cachedShortNpubOrUnknown,
                     isPostStillAllowed = {
                         isNotDismissed() && isNotificationEnrichmentAllowed(candidate, firstPost)
                     },
@@ -570,7 +468,7 @@ private suspend fun WhiteNoiseAppState.enrichResolvedNotificationUpdate(
             context = appContext,
             update = update,
             content = content.copy(reactedToPreview = verifiedReactionPreview(update, content.reactedToPreview)),
-            shortNpub = ::shortNpub,
+            shortNpub = ::cachedShortNpubOrUnknown,
         )
     val outcome =
         if (
@@ -644,35 +542,25 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
                     storedConversationIdentity(update)?.takeUnless { reaction && it.contact != null }
                 },
                 encryptedGroupLoader = { encryptedGroupIdentityLoader(update) },
-                urlLoader = ::latePictureLoader,
+                urlLoader = { url, domain, group -> latePictureLoader(url, domain, update.sender.accountIdHex, group) },
             )
     return if (pictures.mayRefresh) LateNotificationIdentity(content, pictures) else null
 }
 
-/**
- * #3635: loads a published picture, a sender's or a conversation's URL picture, for the late refresh through the
- * same decoded cache and worker domain as the first post's fetch, without that fetch's short bound, so a cold
- * download or a newly started decoder still reaches the card. Nothing new starts while the app lock shows, and a
- * picture that finishes after the lock appears is dropped. The late refresh fetches only through such loaders,
- * so a stop behind the lock is never followed by a raw URL fetch.
- */
+/** Late refresh reuses the first post's cache and worker; device and App Lock gate remote fetch and publication. */
 private fun WhiteNoiseAppState.latePictureLoader(
     url: String,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    sender: String?,
+    group: Boolean,
 ): suspend () -> Bitmap? =
-    lockCheckedPictureLoader(url, domain, { appLock.screenVisible }) { target, trust ->
-        AvatarImageLoader.loadBitmap(target, trust)
+    lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
+        AvatarImageLoader.loadBitmap(target, trust, sender, group, ::notificationRemoteAvatarFetchAllowed)
     }
 
 /**
- * #3635: what the chat row adds to a late refresh, for any account and with no network, read from MDK's presented
- * row by the chat list's own adoption rule, so a named group never borrows a member's face while a direct chat
- * shows its contact: a loader for MDK's stored copy of the row's selected avatar, and the peer whose private
- * picture the row shows instead. The loader warms that peer's private picture but never returns it. The card
- * records the peer, and the final write applies their current choice, so a picture saved or cleared meanwhile
- * is honored. A missing copy is never acquired here, so the URL and encrypted-download fallbacks still apply.
- * Nothing new starts while the app lock shows, and a copy that finishes after the lock appears is dropped. Null
- * when the row cannot be read.
+ * #3635: reads MDK's presented chat row without network for a late refresh, returning its stored-avatar loader and
+ * private-picture peer (never acquiring missing copies and dropping results while the lock screen shows).
  */
 private suspend fun WhiteNoiseAppState.storedConversationIdentity(update: NotificationUpdateFfi): LateRowIdentity? {
     val row = presentedNotificationChatRow(update) ?: return null
@@ -681,10 +569,6 @@ private suspend fun WhiteNoiseAppState.storedConversationIdentity(update: Notifi
         chatListItemFromProjection(row.row, row.presentation, row.avatarAsset, activeAccountIdHex = update.accountIdHex)
     return lateRowIdentity(account, item)
 }
-
-/** Reads the exact receiver-owned presentation without waiting for a chat list to bind. */
-internal suspend fun WhiteNoiseAppState.presentedNotificationChatRow(update: NotificationUpdateFfi) =
-    runCatchingCancellable { marmotIo { presentedChatListRow(update.accountRef, update.groupIdHex) } }.getOrNull()
 
 /**
  * #3635: [storedConversationIdentity] for a row already read. Once the loader decodes the row's stored picture, it
@@ -728,38 +612,42 @@ internal fun WhiteNoiseAppState.contactPictureOverride(
     return contactDetails.contactAvatarOverride(account, contact)
 }
 
-/**
- * #3311: loads a group's Marmot encrypted picture, which has no URL, through the same MDK download and decoded
- * cache the group avatar uses on screen, or null when the group record carries no such picture. Nothing is
- * decrypted while the app lock shows, and a picture that finishes after the lock appears is dropped. A failed
- * read or download yields no picture, so the late refresh still applies a sender picture that did arrive, while
- * cancellation still propagates.
- */
-private suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): (suspend () -> Bitmap?)? {
+/** #3311: resolves cached URL or encrypted group pictures while gating Blossom downloads on device and App Lock. */
+internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): AvatarLoader? {
     val group =
-        runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }.getOrNull()
-    val key = group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } ?: return null
-    return {
-        if (appLock.screenVisible) {
+        runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }
+            .getOrNull()
+            ?.takeUnless { it.pendingConfirmation }
+    val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
+    val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
+    val groupId = group?.groupIdHex
+    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.screenVisible } } }
+        ?: if (groupId == null || key == null) {
             null
         } else {
-            runCatchingCancellable {
-                GroupAvatarImageLoader
-                    .load(key) { marmotIo { downloadGroupBlossomImage(update.accountRef, group.groupIdHex) } }
-                    ?.asAndroidBitmap()
-                    ?.takeUnless { appLock.screenVisible }
-            }.getOrNull()
+            {
+                when {
+                    appLock.screenVisible -> null
+                    !notificationRemoteAvatarFetchAllowed() -> GroupAvatarImageLoader.peek(key)?.asAndroidBitmap()
+                    else ->
+                        runCatchingCancellable {
+                            GroupAvatarImageLoader
+                                .load(key, ::notificationRemoteAvatarFetchAllowed) {
+                                    marmotTransfer {
+                                        takeIf { notificationRemoteAvatarFetchAllowed() }
+                                            ?.downloadGroupBlossomImage(update.accountRef, groupId)
+                                    }
+                                }?.asAndroidBitmap()
+                                ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }
+                        }.getOrNull()
+                }
+            }
         }
-    }
 }
 
 /**
- * #3311: gives the card the picture that has since become available, as
- * one silent rewrite of the same live card under every fence a late
- * correction obeys. It runs after the enrichment permit is released, since
- * it may wait for a download. App lock, a switched account, a newer epoch,
- * or a dismissed, read or replaced card stop it here or at the write, and
- * the presenter leaves redacted and hidden-preview cards alone.
+ * #3311: silently rewrites the live card once late pictures arrive, outside the enrichment permit under all
+ * live account, lock, and card-generation fences; redacted and hidden-preview cards are left untouched.
  */
 private suspend fun WhiteNoiseAppState.refreshLateNotificationIdentity(
     update: NotificationUpdateFfi,
@@ -1011,12 +899,12 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
     marmot: MarmotInterface,
     initial: EventsSubscription? = null,
 ) = supervisorScope {
-    var backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
+    var backoffMillis = NotificationReceiptLoopTiming.streamRetryInitialBackoffMillis
     var preopened = initial
     val readReconciliations =
         NotificationReadReconciliationCoordinator(
             scope = this,
-            followUpMillis = NOTIFICATION_READ_RECONCILE_FOLLOW_UP_MILLIS,
+            followUpMillis = NotificationReceiptLoopTiming.readReconcileFollowUpMillis,
         ) { account, group ->
             runCatchingCancellable { reconcileConversationNotificationCards(account, group, marmot) }
                 .onFailure { appStateDebug(it) { "notification read reconcile failed" } }
@@ -1040,12 +928,8 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                 runCatchingCancellable { requestActiveCardReconciliation(readReconciliations) }
                     .onFailure { appStateDebug(it) { "notification reconcile failed" } }
                 // A chat whose restore failed before this stream opened still tells the user to restart.
-                launch {
-                    rewindRestoreFailuresOnOpen(marmot).forEach { failure ->
-                        launch(Dispatchers.Main) { presentRewindRestoreFailure(failure) }
-                    }
-                }
-                // A sign-in MDK found while no stream listened is still announced.
+                launch { presentRestoreFailuresAfterReconnect(marmot) }
+                refreshRetentionAndKeys(streamNotices, marmot)
                 launch { runCatchingCancellable { refreshAllSignInAlerts() } }
                 launch(Dispatchers.Main) { refreshAllMissedDeviceLinkAttempts() }
                 // A group change MDK gave up while no stream listened still tells the user, once.
@@ -1053,7 +937,7 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
                 runCatchingCancellable {
                     var event = subscription.next()
                     while (event != null) {
-                        backoffMillis = NOTIFICATION_RETRY_INITIAL_BACKOFF_MILLIS
+                        backoffMillis = NotificationReceiptLoopTiming.streamRetryInitialBackoffMillis
                         handleNotificationContentEvent(event, readReconciliations, scope = this)
                         checkCaptureEvictionOnRuntimeEvent(event, marmot, scope = this)
                         presentEventNotices(event, marmot, scope = this, streamScope = streamNotices)
@@ -1142,6 +1026,7 @@ private suspend fun WhiteNoiseAppState.scheduleRuntimeEventReceipt(received: Run
         groupIdHex = message.groupIdHex,
         messageIdHex = message.messageIdHex,
         receivedAtMillis = message.receivedAt.toLong() * MILLIS_PER_SECOND_LONG,
+        senderAccountIdHex = message.sender,
     )
 }
 
@@ -1225,37 +1110,40 @@ private suspend fun WhiteNoiseAppState.processNotificationUpdate(incoming: Notif
     scheduleIncomingAttachmentDownloadMaintenance(update)
     val postEpoch = notificationPostEpoch.capture()
     val accountCacheEpoch = profileCacheLifetime.capture()
-    val engineMuted = engineNotificationMuted(update)
-    val directConversation =
-        update.isDm ||
-            (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && isStoredDirectChat(update))
-    try {
-        val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
-        recordNotificationFirstPostTiming(
-            stage = NotificationFirstPostTimingStage.EligibilityComplete,
-            receivedAtElapsedMs = receivedAtElapsedMs,
-            outcome = "resolved",
-        )
-        val firstPost =
-            resolveNotificationFirstPost(
-                update,
-                postEpoch,
-                accountCacheEpoch,
-                engineMuted,
-                shouldPost,
-                receivedAtElapsedMs,
-            ).copy(
-                contentRemovalVersion = contentRemovalVersion,
-                profileDirectConversation = directConversation,
+    withNotificationUpdateReadScope(update.accountRef, update.groupIdHex) { readScope ->
+        val (engineMuted, directConversation) =
+            loadNotificationReceiptEligibilityInputs(
+                update = update,
+                readEngineMuted = { engineNotificationMuted(update) },
+                awaitMemberMutesReady = { memberMutePreferences.awaitReady() },
             )
-        postBeforeNotificationEnrichment(
-            post = { postInitialNotificationUpdate(update, firstPost, receivedAtElapsedMs) },
-            scheduleEnrichment = {
-                scheduleNotificationEnrichment(update, firstPost, receivedAtElapsedMs)
-            },
-        )
-    } finally {
-        notificationProfileRepeats.finish(update, posted = false, nowMs = System.currentTimeMillis())
+        readScope.recordDirectConversation(directConversation)
+        try {
+            val shouldPost = shouldPostNotification(update, engineMuted, directConversation, reserveRepeat = true)
+            recordNotificationFirstPostTiming(
+                stage = NotificationFirstPostTimingStage.EligibilityComplete,
+                receivedAtElapsedMs = receivedAtElapsedMs,
+                outcome = "resolved",
+            )
+            val firstPost =
+                resolveNotificationFirstPost(
+                    update,
+                    postEpoch,
+                    accountCacheEpoch,
+                    engineMuted,
+                    shouldPost,
+                    receivedAtElapsedMs,
+                ).copy(
+                    contentRemovalVersion = contentRemovalVersion,
+                    profileDirectConversation = directConversation,
+                )
+            postBeforeNotificationEnrichment(
+                post = { postInitialNotificationUpdate(update, firstPost, receivedAtElapsedMs) },
+                scheduleEnrichment = { scheduleNotificationEnrichment(update, firstPost, receivedAtElapsedMs) },
+            )
+        } finally {
+            notificationProfileRepeats.finish(update, posted = false, nowMs = System.currentTimeMillis())
+        }
     }
     schedulePostNotificationMaintenance(update)
 }
@@ -1331,9 +1219,13 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
     val result =
         if (shouldPost && !appLock.screenVisible) {
             notificationFirstPostContentCoordinator.resolve(stage) {
-                // Every card draws its sender, in a group too (#3635), so their private picture is warmed.
-                contactDetails.warmPrivateContactAvatar(update.accountRef, update.sender.accountIdHex)
-                notificationContentResolution.firstPost.resolve(update, localOnly = true)
+                coroutineScope {
+                    val avatar =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            contactDetails.warmPrivateContactAvatar(update.accountRef, update.sender.accountIdHex)
+                        }
+                    notificationContentResolution.firstPost.resolve(update, localOnly = true).also { avatar.await() }
+                }
             }
         } else {
             null
@@ -1427,6 +1319,6 @@ private fun WhiteNoiseAppState.recordNotificationFirstPostTiming(
 
 private fun WhiteNoiseAppState.schedulePostNotificationMaintenance(update: NotificationUpdateFfi) {
     if (networkNotificationRecoverySuppressed) return
-    unreadRefreshScheduler.schedule(update.accountRef)
+    if (!hasReadyAccountAttentionTotal(update.accountRef)) unreadRefreshScheduler.schedule(update.accountRef)
     signalNotificationDrain()
 }

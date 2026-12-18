@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
@@ -21,7 +20,6 @@ class NotificationPreviewTextTest {
         runBlocking {
             var displayNameReads = 0
             var profileRequests = 0
-
             val resolved =
                 resolveNotificationMentionDisplayName(
                     bech32 = knownNpub,
@@ -33,7 +31,6 @@ class NotificationPreviewTextTest {
                     },
                     requestProfile = { profileRequests++ },
                 )
-
             assertEquals("Alice", resolved)
             assertEquals(0, displayNameReads)
             assertEquals(0, profileRequests)
@@ -43,7 +40,6 @@ class NotificationPreviewTextTest {
     fun mentionResolutionReadsAndSanitizesColdDisplayName() =
         runBlocking {
             val requests = mutableListOf<String>()
-
             val resolved =
                 resolveNotificationMentionDisplayName(
                     bech32 = knownNpub,
@@ -52,7 +48,6 @@ class NotificationPreviewTextTest {
                     readDisplayName = { " A\u200bl\u2060ice " },
                     requestProfile = requests::add,
                 )
-
             assertEquals("Alice", resolved)
             assertTrue(requests.isEmpty())
         }
@@ -61,7 +56,6 @@ class NotificationPreviewTextTest {
     fun mentionResolutionRequestsProfileWhenNoNameExists() =
         runBlocking {
             val requests = mutableListOf<String>()
-
             val resolved =
                 resolveNotificationMentionDisplayName(
                     bech32 = knownNpub,
@@ -70,7 +64,6 @@ class NotificationPreviewTextTest {
                     readDisplayName = { null },
                     requestProfile = requests::add,
                 )
-
             assertNull(resolved)
             assertEquals(listOf(knownHex), requests)
         }
@@ -83,8 +76,7 @@ class NotificationPreviewTextTest {
                     raw = "hello mentions",
                     parseMarkdown = { raw ->
                         assertEquals("hello mentions", raw)
-                        MarkdownDocumentFfi(
-                            truncated = false,
+                        stateBMarkdown().copy(
                             blocks =
                                 listOf(
                                     MarkdownBlockFfi.Paragraph(
@@ -100,12 +92,10 @@ class NotificationPreviewTextTest {
                                         ),
                                     ),
                                 ),
-                            blankLinesBefore = ByteArray(0),
                         )
                     },
                     mentionDisplayName = { bech32 -> "Alice".takeIf { bech32 == knownNpub } },
                 )
-
             assertEquals("hello @Alice and @npub1zzzzzzz…zzzzzz", resolved)
         }
 
@@ -113,13 +103,11 @@ class NotificationPreviewTextTest {
     fun previewTextResolvesEachDistinctMentionOnce() =
         runBlocking {
             var resolveCount = 0
-
             val resolved =
                 resolveNotificationPreviewText(
                     raw = "duplicate mention",
                     parseMarkdown = {
-                        MarkdownDocumentFfi(
-                            truncated = false,
+                        stateBMarkdown().copy(
                             blocks =
                                 listOf(
                                     MarkdownBlockFfi.Paragraph(
@@ -134,7 +122,6 @@ class NotificationPreviewTextTest {
                                         ),
                                     ),
                                 ),
-                            blankLinesBefore = ByteArray(0),
                         )
                     },
                     mentionDisplayName = {
@@ -142,7 +129,6 @@ class NotificationPreviewTextTest {
                         "Alice"
                     },
                 )
-
             assertEquals("@Alice then again @Alice", resolved)
             assertEquals(1, resolveCount)
         }
@@ -160,15 +146,10 @@ class NotificationPreviewTextTest {
                 resolveNotificationPreviewText(
                     raw = "not blank",
                     parseMarkdown = {
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        )
+                        stateBMarkdown()
                     },
                     mentionDisplayName = { error("empty document should not resolve mentions") },
                 )
-
             assertNull(blank)
             assertNull(emptyDocument)
         }
@@ -183,7 +164,6 @@ class NotificationPreviewTextTest {
                     mentionDisplayName = { error("GIPHY envelope has no mentions") },
                     giphyPreviewText = "GIF from GIPHY",
                 )
-
             assertEquals("GIF from GIPHY", resolved)
         }
 }

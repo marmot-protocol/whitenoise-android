@@ -1,21 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
-import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.chatListItemTitle
@@ -55,7 +46,6 @@ class ChatListTitleTest {
         val item =
             chatItem("dm", name = "", members = listOf(member("me-acc", true), member("peer-acc", false)))
                 .copy(selectedPresentation = presentation(PresentationTextFfi.Literal("Jade Crane")))
-
         assertEquals(
             "Hermes",
             chatListItemTitle(item, { if (it == "peer-acc") "Hermes" else null }, { "Fallback" }, copy),
@@ -74,7 +64,6 @@ class ChatListTitleTest {
         val item =
             chatItem("group", name = "Marmot Lab", members = listOf(member("me-acc", true), member("peer-acc", false)))
                 .copy(selectedPresentation = presentation(PresentationTextFfi.Literal("Marmot Lab")))
-
         assertEquals("Marmot Lab", chatListItemTitle(item, { error("group nickname lookup") }, { "Fallback" }, copy))
     }
 
@@ -175,27 +164,17 @@ class ChatListTitleTest {
         // title instead of the hex.
         val me = "me-acc"
         val peer = "peer-acc"
-        val members =
-            listOf(
-                member(me, local = true),
-                member(peer, local = false),
-            )
+        val members = listOf(member(me, local = true), member(peer, local = false))
         val hexLikeTitle = "00deadbeef".repeat(6)
         val item =
             chatListItemFromProjection(
-                row =
-                    row(
-                        groupId = "test-group",
-                        rawTitle = hexLikeTitle,
-                    ),
+                row = row("test-group", hexLikeTitle),
                 group = group(name = ""),
                 activeAccountIdHex = me,
                 members = members,
             )
-
         assertEquals(2, item.memberCount)
         assertEquals(peer, item.otherMemberAccount)
-
         val title =
             GroupProjector.displayTitle(
                 group = item.group,
@@ -221,10 +200,8 @@ class ChatListTitleTest {
                 activeAccountIdHex = me,
                 members = listOf(member(me, local = true), member(peer, local = true)),
             )
-
         assertEquals(2, item.memberCount)
         assertEquals(peer, item.otherMemberAccount)
-
         val title =
             GroupProjector.displayTitle(
                 group = item.group,
@@ -258,7 +235,6 @@ class ChatListTitleTest {
                 memberTitle = { "unused" },
                 copy = copy,
             )
-
         assertEquals("Unknown", emptyRoster)
         assertEquals("Unknown", twoMemberNoPeer)
     }
@@ -272,9 +248,7 @@ class ChatListTitleTest {
         val missingTarget = chatItem("missing-target", name = "No Alice", members = listOf(member(me, true), member(bob, false)))
         val missingSelf = chatItem("missing-self", name = "No Me", members = listOf(member(alice, false), member(bob, false)))
         val noSnapshot = chatItem("no-snapshot", name = "Unknown", members = null)
-
         val matches = sharedChatListItemsWith(listOf(shared, missingTarget, missingSelf, noSnapshot), "ALICE-ACC", "ME-ACC")
-
         assertEquals(listOf("shared"), matches.map { it.group.groupIdHex })
     }
 
@@ -295,7 +269,6 @@ class ChatListTitleTest {
                 activeAccountIdHex = "me-acc",
                 members = null,
             )
-
         assertEquals("https://example.com/avatar.jpg", item.group.avatarUrl)
         assertEquals("hash-1234", item.group.imageHashHex)
     }
@@ -305,15 +278,10 @@ class ChatListTitleTest {
         val item =
             chatListItemFromProjection(
                 row = row(groupId = "test-group", rawTitle = "Named"),
-                group =
-                    group(name = "Named").copy(
-                        avatarUrl = null,
-                        imageHashHex = null,
-                    ),
+                group = group(name = "Named").copy(avatarUrl = null, imageHashHex = null),
                 activeAccountIdHex = "me-acc",
                 members = null,
             )
-
         assertNull(item.group.avatarUrl)
         assertNull(item.group.imageHashHex)
     }
@@ -325,34 +293,13 @@ class ChatListTitleTest {
         pendingConfirmation: Boolean = false,
         welcomer: String? = null,
         groupId: String = "test-group",
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
+    ) = StateRecords.groupRecord(
         groupIdHex = groupId,
-        protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint",
         name = name,
-        description = "",
-        admins = emptyList(),
-        relays = emptyList(),
         nostrGroupIdHex = "nostr-test-group",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
-        archived = false,
         pendingConfirmation = pendingConfirmation,
-        unrecoverable = false,
         welcomerAccountIdHex = welcomer,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
     private fun chatItem(
@@ -371,71 +318,17 @@ class ChatListTitleTest {
     private fun row(
         groupId: String,
         rawTitle: String,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = groupId,
-        archived = false,
-        pendingConfirmation = false,
         title = rawTitle,
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
         lastMessage =
-            ChatListMessagePreviewFfi(
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                messageIdHex = "last-message",
-                sender = "peer-acc",
-                senderDisplayName = null,
-                plaintext = "hello",
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
-                kind = 9uL,
-                timelineAt = 1uL,
-                deleted = false,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                attachmentKind = null,
-                attachmentCount = 0u,
-                groupSystem = null,
-                deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                sticker = null,
-            ),
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
-        updatedAt = 1uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = ChatConversationKindFfi.UNKNOWN,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
+            StateRecords.chatListPreview(messageIdHex = "last-message", sender = "peer-acc", timelineAt = 1uL),
     )
 
     private fun member(
         accountIdHex: String,
         local: Boolean,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = accountIdHex,
-        account = if (local) accountIdHex else null,
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = accountIdHex, account = if (local) accountIdHex else null, local = local)
 
     private fun presentation(title: PresentationTextFfi) =
         ConversationPresentationFfi(
@@ -448,19 +341,8 @@ class ChatListTitleTest {
         )
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.primal.net",
-                    ),
-                ),
+                listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )
 }

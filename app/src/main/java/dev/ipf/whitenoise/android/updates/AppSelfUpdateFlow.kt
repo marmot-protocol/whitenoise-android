@@ -32,6 +32,7 @@ interface AppSelfUpdateFlow {
     fun refreshInstallPermission(onStateChanged: (AppSelfUpdateState) -> Unit)
 
     fun launchInstall(
+        scope: CoroutineScope,
         context: Context,
         onStateChanged: (AppSelfUpdateState) -> Unit,
     ): Boolean

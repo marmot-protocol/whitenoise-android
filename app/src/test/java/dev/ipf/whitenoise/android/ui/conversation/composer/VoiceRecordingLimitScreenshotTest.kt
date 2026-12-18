@@ -11,18 +11,14 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -36,7 +32,8 @@ import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.core.MessageTextCopy
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -46,36 +43,26 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class VoiceRecordingLimitScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class VoiceRecordingLimitScreenshotTest : ShotsComposeTest() {
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     /** Captures the ordinary held-recording pill and checks that its entire bright outline survives. */
-    @Test
-    fun heldAmoledOutline() = runTest { verifyHeldOutline(largeRtl = false) }
+    @Test fun heldAmoledOutline() = runTest { verifyHeldOutline(largeRtl = false) }
 
     /** Exercises the held-recording outline with narrow RTL layout and enlarged text. */
-    @Test
-    fun heldNarrowLargeAmoledRtlOutline() = runTest { verifyHeldOutline(largeRtl = true) }
+    @Test fun heldNarrowLargeAmoledRtlOutline() = runTest { verifyHeldOutline(largeRtl = true) }
 
     /** Keeps the pointer hold active through recording-strip recomposition before finalizing its take. */
     private fun TestScope.verifyHeldOutline(largeRtl: Boolean) {
         withRecording {
             render(controller, dark = true, largeRtl = largeRtl)
-            val context = ApplicationProvider.getApplicationContext<Context>()
             composeRule
                 .onNodeWithContentDescription(context.getString(R.string.voice_message_record))
                 .performTouchInput { down(center) }
@@ -107,20 +94,13 @@ class VoiceRecordingLimitScreenshotTest {
         // Sample the enclosing pill, not the separate rounded recording strip.
         // A one-pixel curved stroke is antialiased (243/255 at the side midpoint).
 
-        /** Recognizes the bright composer stroke in antialiased edge samples. */
         fun Color.isOutline() = red > 0.9f && green > 0.9f && blue > 0.9f
-        assertTrue(
-            "Top outline must remain visible",
-            (0..1).any { pixels[middleX, it].isOutline() },
-        )
+        assertTrue("Top outline must remain visible", (0..1).any { pixels[middleX, it].isOutline() })
         assertTrue(
             "Bottom outline must remain visible",
             (0..1).any { pixels[middleX, pixels.height - 1 - it].isOutline() },
         )
-        assertTrue(
-            "Left outline must remain visible",
-            (0..1).any { pixels[it, middleY].isOutline() },
-        )
+        assertTrue("Left outline must remain visible", (0..1).any { pixels[it, middleY].isOutline() })
         assertTrue(
             "Right outline must remain visible",
             (0..1).any { pixels[pixels.width - 1 - it, middleY].isOutline() },
@@ -128,23 +108,13 @@ class VoiceRecordingLimitScreenshotTest {
     }
 
     /** Captures the thirty-second warning in light mode and verifies explicit Stop offers one take. */
-    @Test
-    fun countdownLight() =
+    @Test fun countdownLight() =
         runTest {
             withRecording {
-                render(controller)
-                controller.start()
-                controller.lock()
-                runCurrent()
-                advanceTimeBy(270_000L)
-                runCurrent()
-                settleRecordingState()
-                composeRule.onNodeWithContentDescription("Stops in 0:30").assertIsDisplayed()
-                assertRecordingControls()
+                renderCountdown(elapsedMs = 270_000L, label = "Stops in 0:30")
                 composeRule
                     .onNodeWithTag("recording-strip")
                     .captureRoboImage("src/test/snapshots/voice_recording_countdown_light.png")
-                val context = ApplicationProvider.getApplicationContext<Context>()
                 composeRule
                     .onNodeWithContentDescription(context.getString(R.string.voice_recording_stop))
                     .performClick()
@@ -155,23 +125,13 @@ class VoiceRecordingLimitScreenshotTest {
         }
 
     /** Captures the ten-second warning in narrow RTL AMOLED and verifies Cancel offers no take. */
-    @Test
-    fun countdownNarrowLargeAmoledRtl() =
+    @Test fun countdownNarrowLargeAmoledRtl() =
         runTest {
             withRecording {
-                render(controller, dark = true, largeRtl = true)
-                controller.start()
-                controller.lock()
-                runCurrent()
-                advanceTimeBy(290_000L)
-                runCurrent()
-                settleRecordingState()
-                composeRule.onNodeWithContentDescription("Stops in 0:10").assertIsDisplayed()
-                assertRecordingControls()
+                renderCountdown(elapsedMs = 290_000L, label = "Stops in 0:10", dark = true, largeRtl = true)
                 composeRule
                     .onNodeWithTag("recording-strip")
                     .captureRoboImage("src/test/snapshots/voice_recording_countdown_large_amoled_rtl.png")
-                val context = ApplicationProvider.getApplicationContext<Context>()
                 composeRule
                     .onNodeWithContentDescription(context.getString(R.string.voice_message_cancel))
                     .performClick()
@@ -181,9 +141,25 @@ class VoiceRecordingLimitScreenshotTest {
             }
         }
 
+    private fun Fixture.renderCountdown(
+        elapsedMs: Long,
+        label: String,
+        dark: Boolean = false,
+        largeRtl: Boolean = false,
+    ) {
+        render(controller, dark = dark, largeRtl = largeRtl)
+        controller.start()
+        controller.lock()
+        scope.runCurrent()
+        scope.advanceTimeBy(elapsedMs)
+        scope.runCurrent()
+        settleRecordingState()
+        composeRule.onNodeWithContentDescription(label).assertIsDisplayed()
+        assertRecordingControls()
+    }
+
     /** Pause releases screen-wake ownership and delivers one take without the ordinary stop tail. */
-    @Test
-    fun foregroundRecordingKeepsScreenOnAndPausePreservesReviewWithoutATail() =
+    @Test fun foregroundRecordingKeepsScreenOnAndPausePreservesReviewWithoutATail() =
         runTest {
             withRecording {
                 val owner =
@@ -192,7 +168,8 @@ class VoiceRecordingLimitScreenshotTest {
                         override val lifecycle: Lifecycle get() = registry
                     }
                 lateinit var view: View
-                composeRule.runOnIdle { owner.registry.currentState = Lifecycle.State.RESUMED }
+                // Set on the test thread: before setContent, Compose idling would wait out its root timeout.
+                owner.registry.currentState = Lifecycle.State.RESUMED
                 composeRule.setContent {
                     CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                         val currentView = LocalView.current
@@ -227,16 +204,11 @@ class VoiceRecordingLimitScreenshotTest {
 
     /** Requires visible Stop and Cancel actions while the recording strip is displayed. */
     private fun assertRecordingControls() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.voice_message_cancel))
-            .assertIsDisplayed()
-        composeRule
-            .onNodeWithContentDescription(context.getString(R.string.voice_recording_stop))
-            .assertIsDisplayed()
+        listOf(R.string.voice_message_cancel, R.string.voice_recording_stop).forEach {
+            composeRule.onNodeWithContentDescription(context.getString(it)).assertIsDisplayed()
+        }
     }
 
-    /** Renders the recording composer under the requested theme, text scale and layout direction. */
     private fun render(
         controller: VoiceRecordingController,
         dark: Boolean = false,
@@ -244,20 +216,20 @@ class VoiceRecordingLimitScreenshotTest {
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, if (largeRtl) 2f else 1f),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = dark,
+                fontScale = if (largeRtl) 2f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark) {
-                    Surface(Modifier.width(if (largeRtl) 280.dp else 320.dp).testTag("recording-strip")) {
-                        ComposerBar(
-                            replyingTo = null,
-                            messageTextCopy = MessageTextCopy.Default,
-                            onCancelReply = {},
-                            onSend = { _, _ -> },
-                            voiceRecordingController = controller,
-                        )
-                    }
+                Surface(Modifier.width(if (largeRtl) 280.dp else 320.dp).testTag("recording-strip")) {
+                    ComposerBar(
+                        replyingTo = null,
+                        messageTextCopy = MessageTextCopy.Default,
+                        onCancelReply = {},
+                        onSend = { _, _ -> },
+                        voiceRecordingController = controller,
+                    )
                 }
             }
         }
@@ -277,7 +249,7 @@ class VoiceRecordingLimitScreenshotTest {
     }
 
     private class Fixture(
-        scope: TestScope,
+        val scope: TestScope,
     ) {
         val output: File = Files.createTempDirectory("voice-limit-ui").toFile()
         val completed = mutableListOf<File>()

@@ -15,8 +15,7 @@ import org.junit.Test
 
 /** Generations, cursor pages, bounded local-hide refill and stale-page rejection of global message results. */
 class GlobalSearchResultsReducerTest {
-    @Test
-    fun batchedKeyChangesEqualSequentialSemanticsForEveryThreeEventOrder() {
+    @Test fun batchedKeyChangesEqualSequentialSemanticsForEveryThreeEventOrder() {
         val keys = listOf("g:1", "g:2", "off:query")
         val choices = listOf(emptySet<String>()) + keys.map { setOf(it) } + listOf(keys.toSet())
         val events =
@@ -45,8 +44,7 @@ class GlobalSearchResultsReducerTest {
         }
     }
 
-    @Test
-    fun largeBatchScansLoadedRowsAndCopiesPriorWithdrawnKeysOnce() {
+    @Test fun largeBatchScansLoadedRowsAndCopiesPriorWithdrawnKeysOnce() {
         var rowReads = 0
         var withdrawnIterations = 0
         val rows = List(1000) { result("g", "$it") }
@@ -79,8 +77,7 @@ class GlobalSearchResultsReducerTest {
         assertEquals(1002, after.withdrawn.size)
     }
 
-    @Test
-    fun drainIncludesEventsQueuedWhileItIsBeingConsumedInArrivalOrder() {
+    @Test fun drainIncludesEventsQueuedWhileItIsBeingConsumedInArrivalOrder() {
         val queue = java.util.concurrent.ConcurrentLinkedQueue<GlobalSearchKeyChanges>()
         queue.add(GlobalSearchKeyChanges(removed = setOf("g:1")))
         val drained =
@@ -99,13 +96,11 @@ class GlobalSearchResultsReducerTest {
     }
 
     /** A restart opens the next generation and drops rows, cursor, request and failure. */
-    @Test
-    fun restartOpensNextGenerationAndDropsEverything() {
+    @Test fun restartOpensNextGenerationAndDropsEverything() {
         val (loading, request) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val firstBatch = batch(listOf(result("g1", "m1")), cursor(1))
         val loaded = GlobalSearchResultsReducer.applyBatch(loading, request, firstBatch)
         val restarted = GlobalSearchResultsReducer.restart(loaded)
-
         assertEquals(loaded.generation + 1, restarted.generation)
         assertTrue(restarted.results.isEmpty() && restarted.seenKeys.isEmpty())
         assertNull(restarted.nextCursor)
@@ -113,33 +108,27 @@ class GlobalSearchResultsReducerTest {
     }
 
     /** Withdrawn keys outlive a restart, so a new query cannot list a removal the store has not caught up with. */
-    @Test
-    fun restartKeepsWithdrawnKeys() {
+    @Test fun restartKeepsWithdrawnKeys() {
         val withdrawn = GlobalSearchResultsReducer.withdraw(GlobalSearchResultsState(), setOf("g1:m1"))
         assertEquals(setOf("g1:m1"), GlobalSearchResultsReducer.restart(withdrawn).withdrawn)
     }
 
     /** A page that completes after the query or filters changed cannot reach the new generation. */
-    @Test
-    fun staleBatchFromAnOlderQueryIsIgnored() {
+    @Test fun staleBatchFromAnOlderQueryIsIgnored() {
         val (_, oldRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val (current, newRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState(generation = 1)))
-
         val afterStale = GlobalSearchResultsReducer.applyBatch(current, oldRequest, batch(listOf(result("g", "old"))))
         assertSame(current, afterStale)
         val afterStaleFailure = GlobalSearchResultsReducer.applyFailure(current, oldRequest)
         assertSame(current, afterStaleFailure)
-
         val applied = GlobalSearchResultsReducer.applyBatch(current, newRequest, batch(listOf(result("g", "new"))))
         assertEquals(listOf("g:new"), applied.results.map { it.key })
     }
 
     /** An account switch restarts the generation, so the previous account's late page and failure are dropped. */
-    @Test
-    fun accountSwitchRejectsThePreviousAccountsLatePageAndFailure() {
+    @Test fun accountSwitchRejectsThePreviousAccountsLatePageAndFailure() {
         val (accountA, requestA) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val accountB = GlobalSearchResultsReducer.restart(accountA)
-
         assertSame(accountB, GlobalSearchResultsReducer.applyBatch(accountB, requestA, batch(listOf(result("a", "1")))))
         assertSame(accountB, GlobalSearchResultsReducer.applyFailure(accountB, requestA))
         assertTrue(accountB.results.isEmpty())
@@ -147,14 +136,12 @@ class GlobalSearchResultsReducerTest {
     }
 
     /** A batch appends its rows and hands off the continuation of its last consumed page; null is the end. */
-    @Test
-    fun batchesHandOffTheirCursorAndANullCursorIsFinal() {
+    @Test fun batchesHandOffTheirCursorAndANullCursorIsFinal() {
         val (first, firstRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val afterFirst =
             GlobalSearchResultsReducer.applyBatch(first, firstRequest, batch(listOf(result("g", "2")), cursor(2)))
         assertEquals(cursor(2), afterFirst.nextCursor)
         assertTrue(afterFirst.hasMore)
-
         val (second, secondRequest) = begin(afterFirst)
         assertEquals(cursor(2), secondRequest.cursor)
         val afterSecond = GlobalSearchResultsReducer.applyBatch(second, secondRequest, batch(listOf(result("g", "1"))))
@@ -164,15 +151,13 @@ class GlobalSearchResultsReducerTest {
     }
 
     /** One batch at a time: a second begin while one is in flight is refused. */
-    @Test
-    fun onlyOneBatchIsInFlightPerGeneration() {
+    @Test fun onlyOneBatchIsInFlightPerGeneration() {
         val (loading, _) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         assertNull(GlobalSearchResultsReducer.begin(loading))
     }
 
     /** A row seen in an earlier batch, or twice in one batch, is shown once. */
-    @Test
-    fun duplicatesAcrossAndWithinBatchesAreSuppressed() {
+    @Test fun duplicatesAcrossAndWithinBatchesAreSuppressed() {
         val (first, firstRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val afterFirst =
             GlobalSearchResultsReducer.applyBatch(first, firstRequest, batch(listOf(result("g", "1")), cursor(5)))
@@ -180,29 +165,24 @@ class GlobalSearchResultsReducerTest {
         assertEquals(setOf("g:1"), secondRequest.seenKeys)
         val duplicates = listOf(result("G", "1"), result("g", "2"), result("g", "2"))
         val afterSecond = GlobalSearchResultsReducer.applyBatch(second, secondRequest, batch(duplicates, cursor(3)))
-
         assertEquals(listOf("g:1", "g:2"), afterSecond.results.map { it.key })
     }
 
     /** Several matches from one chat stay distinct rows, keyed by group and message id. */
-    @Test
-    fun multipleMatchesFromOneChatRemainDistinct() {
+    @Test fun multipleMatchesFromOneChatRemainDistinct() {
         val (loading, request) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val rows = listOf(result("chat", "a"), result("chat", "b"), result("other", "a"))
         val applied = GlobalSearchResultsReducer.applyBatch(loading, request, batch(rows))
-
         assertEquals(listOf("chat:a", "chat:b", "other:a"), applied.results.map { it.key })
     }
 
     /** A failed batch keeps loaded rows and its cursor, and a retry reads the same cursor again. */
-    @Test
-    fun failureKeepsRowsAndRetryRereadsTheSameCursor() {
+    @Test fun failureKeepsRowsAndRetryRereadsTheSameCursor() {
         val (first, firstRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val loaded =
             GlobalSearchResultsReducer.applyBatch(first, firstRequest, batch(listOf(result("g", "1")), cursor(9)))
         val (second, secondRequest) = begin(loaded)
         val failed = GlobalSearchResultsReducer.applyFailure(second, secondRequest)
-
         assertTrue(failed.failed)
         assertFalse(failed.autoReads)
         assertEquals(listOf("g:1"), failed.results.map { it.key })
@@ -212,19 +192,16 @@ class GlobalSearchResultsReducerTest {
     }
 
     /** A cancelled batch is forgotten without a failure, so the same cursor stays readable. */
-    @Test
-    fun cancellationForgetsTheRequestWithoutFailing() {
+    @Test fun cancellationForgetsTheRequestWithoutFailing() {
         val (loading, request) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val cancelled = GlobalSearchResultsReducer.cancel(loading, request)
-
         assertNull(cancelled.inFlight)
         assertFalse(cancelled.failed)
         assertNotNull(GlobalSearchResultsReducer.begin(cancelled))
     }
 
     /** Batches that show nothing keep paging on their own only a few times, then wait for the user. */
-    @Test
-    fun emptyContinuationBatchesStopAutomaticPagingAfterTheBound() {
+    @Test fun emptyContinuationBatchesStopAutomaticPagingAfterTheBound() {
         var state = GlobalSearchResultsReducer.restart(GlobalSearchResultsState())
         repeat(GLOBAL_SEARCH_AUTO_EMPTY_BATCHES) { index ->
             assertTrue(state.autoReads)
@@ -240,8 +217,7 @@ class GlobalSearchResultsReducerTest {
     }
 
     /** Same-second rows across chats page with no duplicate, gap or reordering at any page edge. */
-    @Test
-    fun sameSecondPageBoundariesHaveNoDuplicateGapOrReordering() =
+    @Test fun sameSecondPageBoundariesHaveNoDuplicateGapOrReordering() =
         runTest {
             // 39 rows sharing three timestamps across three chats, one message id in three chats at once.
             val corpus =
@@ -250,34 +226,28 @@ class GlobalSearchResultsReducerTest {
                 } + listOf(Row("g1", "m00", 1_000uL), Row("g2", "m00", 1_000uL))
             val store = FakeAccountSearch(corpus)
             val shown = pageEverything(store, GlobalSearchBatchBudget(rawPageSize = 4, visibleTarget = 5))
-
             assertEquals(store.newestFirst().map { "${it.group}:${it.id}" }, shown)
             assertEquals(shown.size, shown.toSet().size)
         }
 
-    /** A plain query with several matches in one chat and matches in others reaches every match across pages. */
-    @Test
-    fun plainQueryReachesEveryMatchAcrossChatsAndPages() =
+    @Test fun plainQueryReachesEveryMatchAcrossChatsAndPages() =
         runTest {
             val corpus =
                 (0 until 12).map { Row(group = "busy", id = "b$it", at = 2_000uL + it.toULong()) } +
                     (0 until 6).map { Row(group = "quiet$it", id = "q$it", at = 1_500uL + it.toULong()) }
             val store = FakeAccountSearch(corpus)
             val shown = pageEverything(store, GlobalSearchBatchBudget(rawPageSize = 5, visibleTarget = 4))
-
             assertEquals(18, shown.size)
             assertEquals(12, shown.count { it.startsWith("busy:") })
             assertEquals(store.newestFirst().map { "${it.group}:${it.id}" }, shown)
         }
 
     /** Local-hide refill reads at most four pages / 200 rows and hands off the final consumed page's cursor. */
-    @Test
-    fun localHideRefillIsBoundedAndHandsOffTheFinalCursor() =
+    @Test fun localHideRefillIsBoundedAndHandsOffTheFinalCursor() =
         runTest {
             val corpus = (0 until 500).map { Row(group = "g", id = "m%03d".format(it), at = it.toULong()) }
             val store = FakeAccountSearch(corpus)
             val batch = fillGlobalSearchBatch(null, emptySet(), store.source(hidden = { true }))
-
             assertEquals(GLOBAL_SEARCH_BATCH_PAGES, batch.rawPages)
             assertEquals(GLOBAL_SEARCH_BATCH_ROWS, batch.rawRows)
             assertEquals(GLOBAL_SEARCH_BATCH_PAGES, store.reads)
@@ -288,8 +258,7 @@ class GlobalSearchResultsReducerTest {
         }
 
     /** An all-hidden batch returns no rows with a continuation, and the next batch resumes without duplicates. */
-    @Test
-    fun allHiddenBatchKeepsItsContinuationWithoutDuplicates() =
+    @Test fun allHiddenBatchKeepsItsContinuationWithoutDuplicates() =
         runTest {
             val corpus = (0 until 260).map { Row(group = "g", id = "m%03d".format(it), at = it.toULong()) }
             val store = FakeAccountSearch(corpus)
@@ -298,37 +267,31 @@ class GlobalSearchResultsReducerTest {
             val first = fillGlobalSearchBatch(null, emptySet(), source)
             assertTrue(first.results.isEmpty())
             assertNotNull(first.nextCursor)
-
             val second = fillGlobalSearchBatch(first.nextCursor, emptySet(), source)
             assertEquals(listOf("g:m010", "g:m005"), second.results.map { it.key })
             assertNull(second.nextCursor)
         }
 
     /** A broad query stops at the visible target instead of spending the whole budget. */
-    @Test
-    fun broadQueryStopsAtTheVisibleTarget() =
+    @Test fun broadQueryStopsAtTheVisibleTarget() =
         runTest {
             val corpus = (0 until 300).map { Row(group = "g", id = "m%03d".format(it), at = it.toULong()) }
             val store = FakeAccountSearch(corpus)
             val batch = fillGlobalSearchBatch(null, emptySet(), store.source())
-
             assertEquals(1, batch.rawPages)
             assertEquals(GLOBAL_SEARCH_RAW_PAGE_SIZE, batch.results.size)
         }
 
     /** Rows already shown are not admitted again by a later batch. */
-    @Test
-    fun seenRowsAreNotAdmittedAgain() =
+    @Test fun seenRowsAreNotAdmittedAgain() =
         runTest {
             val corpus = (0 until 3).map { Row(group = "g", id = "m$it", at = it.toULong()) }
             val batch = fillGlobalSearchBatch(null, setOf("g:m2"), FakeAccountSearch(corpus).source())
-
             assertEquals(listOf("g:m1", "g:m0"), batch.results.map { it.key })
         }
 
     /** Cancelling a batch mid-read stops it before another page is requested. */
-    @Test
-    fun cancellationStopsTheBatchBeforeTheNextPage() =
+    @Test fun cancellationStopsTheBatchBeforeTheNextPage() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             var reads = 0
@@ -347,14 +310,12 @@ class GlobalSearchResultsReducerTest {
             job.cancel()
             gate.complete(Unit)
             runCurrent()
-
             assertTrue(job.isCancelled)
             assertEquals(1, reads)
         }
 
     /** A refresh replaces the loaded range in place: gone rows drop, a newer match joins at the head. */
-    @Test
-    fun refreshReplacesTheLoadedRangeInPlace() {
+    @Test fun refreshReplacesTheLoadedRangeInPlace() {
         val (first, firstRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val loadedRows = listOf(result("g", "c", at = 30uL), result("g", "b", at = 20uL), result("g", "a", at = 10uL))
         val oldest = loadedRows.last().cursor
@@ -362,58 +323,49 @@ class GlobalSearchResultsReducerTest {
         val (refreshing, refresh) = requireNotNull(GlobalSearchResultsReducer.beginRefresh(loaded))
         assertTrue(refresh.refresh)
         assertEquals(oldest, refresh.cursor)
-
         val reread = listOf(result("g", "new", at = 40uL), result("g", "c", at = 30uL), result("g", "a", at = 10uL))
         val refreshed = GlobalSearchResultsReducer.applyRefresh(refreshing, refresh, reread, oldest)
-
         assertEquals(listOf("g:new", "g:c", "g:a"), refreshed.results.map { it.key })
         assertEquals(oldest, refreshed.nextCursor)
         assertNull(refreshed.inFlight)
     }
 
     /** A reread capped before the old continuation keeps the loaded rows below where it stopped. */
-    @Test
-    fun cappedRefreshKeepsRowsBelowWhereItStopped() {
+    @Test fun cappedRefreshKeepsRowsBelowWhereItStopped() {
         val (first, firstRequest) = begin(GlobalSearchResultsReducer.restart(GlobalSearchResultsState()))
         val loadedRows = listOf(result("g", "c", at = 30uL), result("g", "b", at = 20uL), result("g", "a", at = 10uL))
         val loaded = GlobalSearchResultsReducer.applyBatch(first, firstRequest, batch(loadedRows, cursor(5)))
         val (refreshing, refresh) = requireNotNull(GlobalSearchResultsReducer.beginRefresh(loaded))
         val stoppedAt = GlobalSearchCursor(20uL, "b", "g")
         val refreshed = GlobalSearchResultsReducer.applyRefresh(refreshing, refresh, listOf(loadedRows[1]), stoppedAt)
-
         assertEquals(listOf("g:b", "g:a"), refreshed.results.map { it.key })
     }
 
     /** Nothing to refresh before the first batch; a refresh from an older generation is ignored. */
-    @Test
-    fun refreshNeedsLoadedRowsAndAnUnchangedGeneration() {
+    @Test fun refreshNeedsLoadedRowsAndAnUnchangedGeneration() {
         val fresh = GlobalSearchResultsReducer.restart(GlobalSearchResultsState())
         assertNull(GlobalSearchResultsReducer.beginRefresh(fresh))
         val (first, firstRequest) = begin(fresh)
         val loaded = GlobalSearchResultsReducer.applyBatch(first, firstRequest, batch(listOf(result("g", "1"))))
         val (_, refresh) = requireNotNull(GlobalSearchResultsReducer.beginRefresh(loaded))
         val restarted = GlobalSearchResultsReducer.restart(loaded)
-
         assertSame(restarted, GlobalSearchResultsReducer.applyRefresh(restarted, refresh, emptyList(), null))
     }
 
     /** The earliest disappearing deadline among loaded rows decides when to recheck them. */
-    @Test
-    fun nextExpiryIsTheEarliestLoadedDeadline() {
+    @Test fun nextExpiryIsTheEarliestLoadedDeadline() {
         val rows = listOf(result("g", "1", expiresAt = 90uL), result("g", "2"), result("g", "3", expiresAt = 40uL))
         assertEquals(40uL, GlobalSearchResultsState(results = rows).nextExpiry)
         assertNull(GlobalSearchResultsState(results = listOf(result("g", "4"))).nextExpiry)
     }
 
     /** A reread from the head stops at the old continuation, so it rereads only the loaded range. */
-    @Test
-    fun rereadStopsAtTheOldContinuation() =
+    @Test fun rereadStopsAtTheOldContinuation() =
         runTest {
             val corpus = (0 until 300).map { Row(group = "g", id = "m%03d".format(it), at = it.toULong()) }
             val store = FakeAccountSearch(corpus)
             val through = GlobalSearchCursor(250uL, "m250", "g")
             val (rows, stoppedAt) = rereadGlobalSearchRange(store.source(), through, budget = 10)
-
             assertTrue(stoppedAt != null && stoppedAt <= through)
             assertTrue(rows.map { it.key }.containsAll((251 until 300).map { "g:m%03d".format(it) }))
             assertEquals(1, store.reads)

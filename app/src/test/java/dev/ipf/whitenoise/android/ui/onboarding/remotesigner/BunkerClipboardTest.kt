@@ -24,29 +24,23 @@ class BunkerClipboardTest {
     private var providerReads = 0
 
     /** A scan or manual entry provides no proof about an unrelated provider clipboard. */
-    @Test
-    fun cleanupWithoutAPasteLeavesProviderUntouched() {
+    @Test fun cleanupWithoutAPasteLeavesProviderUntouched() {
         copyProviderClip(1)
-
         clearClipboardIfHolding(context, BUNKER)
-
         assertEquals(0, providerReads)
         assertTrue(clipboard.hasPrimaryClip())
     }
 
     /** Only the same provider copy of the submitted value is retired after an explicit paste. */
-    @Test
-    fun cleanupUsesThePasteIdentityWithoutReopeningTheProvider() {
+    @Test fun cleanupUsesThePasteIdentityWithoutReopeningTheProvider() {
         copyProviderClip(1)
         val original = recordPaste()
-
         clearClipboardIfHolding(context, "$BUNKER-edited", original)
         assertTrue(clipboard.hasPrimaryClip())
         copyProviderClip(2)
         clearClipboardIfHolding(context, BUNKER, original)
         assertTrue(clipboard.hasPrimaryClip())
         assertEquals(1, providerReads)
-
         val replacement = recordPaste()
         clearClipboardIfHolding(context, BUNKER, replacement)
         assertFalse(clipboard.hasPrimaryClip())

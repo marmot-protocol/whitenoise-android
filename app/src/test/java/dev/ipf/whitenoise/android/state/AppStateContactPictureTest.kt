@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
@@ -81,14 +80,13 @@ class AppStateContactPictureTest {
             assertFalse(
                 app.saveContactPrivateDetails("a", "contact", "Late", "Late", ContactPictureChange.Clear) { true },
             )
-            assertEquals(
-                "Local",
-                ContactNicknamePreferences.readNickname(
-                    RuntimeEnvironment.getApplication().getSharedPreferences("whitenoise", 0),
-                    "a",
-                    "contact",
-                ),
-            )
+            val appContext = RuntimeEnvironment.getApplication()
+            val detailsStore =
+                ContactDetailsSecureStore.create(
+                    appContext,
+                    appContext.getSharedPreferences("whitenoise", 0),
+                )
+            assertEquals("Local", ContactNicknamePreferences.readNickname(detailsStore, "a", "contact"))
         }
 
     /** A nickname-only Save leaves every decoded avatar in place instead of retiring the whole cache lifetime. */
@@ -177,9 +175,7 @@ class AppStateContactPictureTest {
             assertTrue(app.saveContactPrivateDetails("a", "contact", "Local", "", picture(Color.RED)) { true })
             val private = checkNotNull(app.contactPictureStore.reference("a", "contact")).cacheKey
             assertEquals("the private picture wins", Color.RED, app.writtenCardPixel("contact"))
-
             assertTrue(app.saveContactPrivateDetails("a", "contact", "Local", "", ContactPictureChange.Clear) { true })
-
             assertNull("the Clear retired the private pixels", AvatarImageLoader.cachedImage(private))
             assertEquals("the card shows what the row shows", Color.GREEN, app.writtenCardPixel("contact"))
             app.setAppLockScreenVisibleForTest(true)
@@ -195,9 +191,7 @@ class AppStateContactPictureTest {
             chats.publishItemsForTest(visible = emptyList(), archived = listOf(directItem(asset)))
             app.attachChatsController(chats)
             AvatarImageLoader.putCached(checkNotNull(asset.cacheKey("a")), solid(Color.GREEN))
-
             assertTrue(app.saveContactPrivateDetails("a", "contact", "Local", "", ContactPictureChange.Clear) { true })
-
             assertEquals(Color.GREEN, app.writtenCardPixel("contact"))
         }
 
@@ -215,12 +209,10 @@ class AppStateContactPictureTest {
             val refresh = app.lateRowIdentity("a", directItem(asset))
             val loader = checkNotNull(refresh.storedLoader)
             assertEquals("contact", refresh.contact)
-
             app.setAppLockScreenVisibleForTest(true)
             assertNull(loader())
             app.setAppLockScreenVisibleForTest(false)
             assertEquals("nothing recorded", notificationMonogramBackgroundColor(SEED), app.writtenCardPixel("contact"))
-
             assertEquals(Color.GREEN, checkNotNull(loader()).getPixel(0, 0))
             assertEquals(Color.GREEN, app.writtenCardPixel("contact"))
         }
@@ -323,35 +315,14 @@ class AppStateContactPictureTest {
     private fun app() =
         WhiteNoiseAppState(
             context = RuntimeEnvironment.getApplication(),
-            draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        /** Starts from no persisted drafts. */
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        /** Discards draft writes. */
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = listOf(account("a"), account("b")),
             activeAccountRef = "a",
         )
 
     /** Provides distinct local/self identities so private-contact exclusion can be tested. */
-    private fun account(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = "self-$label",
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account(label: String) = StateRecords.accountSummary(label = label, accountIdHex = "self-$label")
 
     private companion object {
         const val SEED = "contact-seed"

@@ -43,18 +43,15 @@ class ChatFolderWindowLifecycleTest {
             fixture.start()
             awaitFolderCondition { fixture.controller.hasLoadedLocalSnapshot }
             assertEquals(3, fixture.plainOpens.get())
-
             fixture.controller.folderSource.folder.value = pinned
             awaitFolderCondition { fixture.controller.hasFolderWindows() }
             assertEquals(pinned.views.size + 1, fixture.folderOpens.size)
             assertEquals(pinned.views.map(pinned::forView), fixture.folderOpens.takeLast(pinned.views.size))
-
             val first = fixture.folderHandles.toList()
             fixture.controller.folderSource.folder.value = groups
             awaitFolderCondition { fixture.folderOpens.lastOrNull() == groups.forView(groups.views.last()) }
             awaitFolderCondition { first.all { it.closes.get() == 1 } }
             awaitFolderCondition { fixture.controller.hasFolderWindows() }
-
             fixture.controller.folderSource.folder.value = null
             awaitFolderCondition { !fixture.controller.hasFolderWindows() }
             // A retired window set releases its native handles asynchronously, so wait for the release.

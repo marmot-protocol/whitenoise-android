@@ -1,0 +1,28 @@
+{
+  "source": "app/src/zapstore/AndroidManifest.xml",
+  "legacy_sha256": "29d62854b9f4b47e8fd644f76ca2525e3d36eccc0f5a68623feae9c865648fb6",
+  "categories": {
+    "manifest_permissions": [
+      {
+        "surface": "permission:android.permission.REQUEST_INSTALL_PACKAGES",
+        "source": "app/src/zapstore/AndroidManifest.xml",
+        "anchor": "android.permission.REQUEST_INSTALL_PACKAGES",
+        "test_ids": [
+          "MED-018",
+          "SYS-008"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Non-exported PackageInstaller self-update status receiver",
+        "source": "app/src/zapstore/AndroidManifest.xml",
+        "anchor": ".updates.AppSelfUpdateInstallReceiver",
+        "test_ids": [
+          "SYS-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -11,10 +11,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileDescriptorOutputOptions
-import androidx.camera.video.Quality
-import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
 import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
@@ -96,7 +93,7 @@ internal class ConversationCameraController(
                         .also { imageCapture = it }
                 CameraMode.Video ->
                     VideoCapture
-                        .withOutput(Recorder.Builder().setQualitySelector(videoQuality).build())
+                        .withOutput(buildCameraVideoRecorder(resolveCameraMediaQuality(context)))
                         .also { videoCapture = it }
             }
         val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
@@ -209,9 +206,6 @@ internal class ConversationCameraController(
 
 /** The largest file a conversation can send. A recording stops there, and what it recorded is still usable. */
 private const val MAX_RECORDING_BYTES = FILE_BACKED_ATTACHMENT_MAX_BYTES
-
-/** HD video, or the nearest quality the camera has when it has no HD, so a lens without 720p still records. */
-private val videoQuality = QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD))
 
 /**
  * Whether a recording finalized with [error] left a video worth sending. One that reached the size or length limit,

@@ -42,9 +42,7 @@ class MediaAutoDownloadMatrixTest {
     fun shouldAutoDownloadSingleNetwork() {
         val m = MediaAutoDownloadMatrix.DEFAULT
         // Video@WiFi is ON, so a Wi-Fi-only connection auto-downloads video.
-        assertTrue(
-            m.shouldAutoDownload(MediaAutoDownloadType.Video, setOf(MediaAutoDownloadNetwork.WiFi)),
-        )
+        assertTrue(m.shouldAutoDownload(MediaAutoDownloadType.Video, setOf(MediaAutoDownloadNetwork.WiFi)))
     }
 
     @Test
@@ -83,11 +81,7 @@ class MediaAutoDownloadMatrixTest {
         assertFalse(
             m.shouldAutoDownload(
                 MediaAutoDownloadType.Image,
-                setOf(
-                    MediaAutoDownloadNetwork.WiFi,
-                    MediaAutoDownloadNetwork.Mobile,
-                    MediaAutoDownloadNetwork.Metered,
-                ),
+                setOf(MediaAutoDownloadNetwork.WiFi, MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered),
             ),
         )
         // An explicit metered opt-in restores it on exactly that connection.
@@ -131,7 +125,6 @@ class MediaAutoDownloadMatrixTest {
     fun withToggleIsImmutableAndDoesNotMutateOriginal() {
         val original = MediaAutoDownloadMatrix(emptySet())
         val toggled = original.withToggle(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Mobile, on = true)
-
         assertFalse(original.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Mobile))
         assertTrue(toggled.isEnabled(MediaAutoDownloadType.Audio, MediaAutoDownloadNetwork.Mobile))
         assertNotEquals(original, toggled)
@@ -151,7 +144,6 @@ class MediaAutoDownloadMatrixTest {
         val original = MediaAutoDownloadMatrix.DEFAULT
         val roundTripped = MediaAutoDownloadMatrix.fromPreference(original.toPreference())
         assertEquals(original, roundTripped)
-
         val custom =
             MediaAutoDownloadMatrix(emptySet())
                 .withToggle(MediaAutoDownloadType.Document, MediaAutoDownloadNetwork.WiFi, on = true)
@@ -180,8 +172,7 @@ class MediaAutoDownloadMatrixTest {
 
     @Test
     fun matchingMapsWifiAndCellularTransportsToTheirConditions() {
-        // #984: the same fan-out the inline ConnectivityManager query used to
-        // compute now feeds the callback-maintained snapshot.
+        // #984: the same fan-out now feeds the callback-maintained snapshot.
         assertEquals(
             setOf(MediaAutoDownloadNetwork.WiFi),
             MediaAutoDownloadNetwork.matching(
@@ -204,14 +195,9 @@ class MediaAutoDownloadMatrixTest {
 
     @Test
     fun matchingCountsRoamingOnlyOnCellular() {
-        // Roaming is a cellular condition: a roaming flag without the cellular
-        // transport (e.g. VPN quirk) must not gate on the Roaming row.
+        // Roaming without the cellular transport (a VPN quirk) must not gate on the Roaming row.
         assertEquals(
-            setOf(
-                MediaAutoDownloadNetwork.Mobile,
-                MediaAutoDownloadNetwork.Roaming,
-                MediaAutoDownloadNetwork.Metered,
-            ),
+            setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Roaming, MediaAutoDownloadNetwork.Metered),
             MediaAutoDownloadNetwork.matching(
                 hasWifiTransport = false,
                 hasCellularTransport = true,

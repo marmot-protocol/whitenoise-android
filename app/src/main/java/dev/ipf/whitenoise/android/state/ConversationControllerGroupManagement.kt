@@ -29,6 +29,7 @@ suspend fun ConversationController.updateMessageRetention(disappearingMessageSec
                     appState.marmotIo { updateMessageRetention(account, group.groupIdHex, disappearingMessageSecs) }
                 }
             }
+            appState.retentionWakes.invalidate()
             val previousRetention = group.disappearingMessageSecs
             group = group.copy(disappearingMessageSecs = disappearingMessageSecs)
             // The engine prunes plaintext older than the new window during the
@@ -255,9 +256,9 @@ suspend fun ConversationController.leaveGroup(displayName: String? = null): Bool
  * duplicate commits or conflicting overlays can start.
  */
 suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
-    withMutationLockResult(false) {
+    mutationPresentation.runIfIdle(false) {
         lastMutationError = null
-        val account = conversationAccountRef ?: return@withMutationLockResult false
+        val account = conversationAccountRef ?: return@runIfIdle false
         val groupIdHex = group.groupIdHex
         val intent = mutationPresentation.beginArchive(archived)
         val chatListIntent = appState.attachedChatList.beginChatListArchiveIntent(account, groupIdHex, archived)

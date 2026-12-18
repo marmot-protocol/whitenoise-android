@@ -19,17 +19,12 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ForwardPublishAdmissionTest {
-    /**
-     * Stands in for MDK's token ledger. Admitting a token it already holds returns the same identity without a second
-     * message, a new admission is Queued until the engine takes it, and the test moves tokens between states the way
-     * the account worker does, including an admission that lands only after its caller stopped waiting.
-     */
+    /** MDK's token ledger: re-admitting a held token returns its identity; new admissions stay Queued. */
     private class FakeTokenLedger {
         val statuses = mutableMapOf<String, LocalSendStatusFfi>()
         val messages = mutableListOf<String>()
         var admissions = 0
 
-        /** Reads a token's local status. */
         fun probe(token: String): LocalSendStatusFfi? = statuses[token]
 
         /** Admits [token] once into Queued; a repeated admission returns the existing identity and adds nothing. */
@@ -70,9 +65,7 @@ class ForwardPublishAdmissionTest {
                 delay(HANDOFF_MILLIS)
                 ledger.statuses[TOKEN] = LocalSendStatusFfi.EngineOwned("11".repeat(32))
             }
-
             publish(ledger)
-
             assertTrue("returned before the engine owned it", currentTime >= HANDOFF_MILLIS)
             assertEquals(listOf(TOKEN), ledger.messages)
         }
@@ -82,9 +75,7 @@ class ForwardPublishAdmissionTest {
     fun aMessageStillQueuedAtTheDeadlineTimesOut() =
         runTest {
             val ledger = FakeTokenLedger()
-
             val failure = runCatching { publish(ledger) }.exceptionOrNull()
-
             assertTrue("expected a publish timeout, got $failure", failure is ForwardPublishTimeoutException)
             assertEquals(listOf(TOKEN), ledger.messages)
         }
@@ -98,27 +89,20 @@ class ForwardPublishAdmissionTest {
                 delay(HANDOFF_MILLIS)
                 ledger.statuses[TOKEN] = LocalSendStatusFfi.Rejected
             }
-
             val failure = runCatching { publish(ledger) }.exceptionOrNull()
-
             assertTrue("expected rejected, got $failure", failure is ForwardPublishRejectedException)
         }
 
-    /**
-     * An admission call stalls past the deadline and lands afterwards, as MDK finishes it in the background. The retry
-     * finds the token owned and never admits it again, so the message exists once.
-     */
+    /** An admission landing after the deadline is found owned by the retry, so the message exists once. */
     @Test
     fun aLateAdmissionIsCountedByTheRetryWithoutAdmittingAgain() =
         runTest {
             val ledger = FakeTokenLedger()
             val stalled = runCatching { publish(ledger, stallAdmission = true) }.exceptionOrNull()
             assertTrue("expected a publish timeout, got $stalled", stalled is ForwardPublishTimeoutException)
-
             ledger.statuses[TOKEN] = LocalSendStatusFfi.EngineOwned("11".repeat(32))
             ledger.messages += TOKEN
             publish(ledger)
-
             assertEquals(0, ledger.admissions)
             assertEquals(listOf(TOKEN), ledger.messages)
         }
@@ -155,9 +139,7 @@ class ForwardPublishAdmissionTest {
     fun aRejectedTokenIsReportedAndNotAdmitted() =
         runTest {
             val ledger = FakeTokenLedger().apply { statuses[TOKEN] = LocalSendStatusFfi.Rejected }
-
             val failure = runCatching { publish(ledger) }.exceptionOrNull()
-
             assertTrue("expected rejected, got $failure", failure is ForwardPublishRejectedException)
             assertEquals(0, ledger.admissions)
         }
@@ -167,11 +149,9 @@ class ForwardPublishAdmissionTest {
     fun aFailedAdmissionWithoutOwnershipIsNotCommitted() =
         runTest {
             val ledger = FakeTokenLedger()
-
             val failure =
                 runCatching { publish(ledger, admitFailure = IllegalStateException("engine busy")) }
                     .exceptionOrNull()
-
             assertTrue("expected not committed, got $failure", failure is ForwardPublishNotCommittedException)
         }
 
@@ -184,7 +164,6 @@ class ForwardPublishAdmissionTest {
                 delay(HANDOFF_MILLIS)
                 ledger.statuses[TOKEN] = LocalSendStatusFfi.EngineOwned("11".repeat(32))
             }
-
             admitForwardPublish(
                 messageIndex = 0,
                 token = TOKEN,
@@ -196,7 +175,6 @@ class ForwardPublishAdmissionTest {
                 deadlineMillis = DEADLINE_MILLIS,
                 pollMillis = POLL_MILLIS,
             )
-
             assertEquals(listOf(TOKEN), ledger.messages)
         }
 
@@ -215,7 +193,6 @@ class ForwardPublishAdmissionTest {
                         pollMillis = POLL_MILLIS,
                     )
                 }.exceptionOrNull()
-
             assertTrue("expected a publish timeout, got $failure", failure is ForwardPublishTimeoutException)
             assertEquals(DEADLINE_MILLIS, currentTime)
         }
@@ -235,7 +212,6 @@ class ForwardPublishAdmissionTest {
                         pollMillis = POLL_MILLIS,
                     )
                 }.exceptionOrNull()
-
             assertTrue("expected a token mismatch, got $failure", failure is IllegalStateException)
             assertTrue(failure !is ForwardPublishNotCommittedException && failure !is ForwardPublishTimeoutException)
         }
@@ -246,9 +222,7 @@ class ForwardPublishAdmissionTest {
         runTest {
             val ledger = FakeTokenLedger()
             val stale = MarmotKitException.MediaReferenceStaleEpoch(sourceEpoch = 3uL, currentEpoch = 4uL)
-
             val failure = runCatching { publish(ledger, admitFailure = stale) }.exceptionOrNull()
-
             assertTrue("expected rejected, got $failure", failure is ForwardPublishRejectedException)
             assertTrue(ledger.messages.isEmpty())
         }

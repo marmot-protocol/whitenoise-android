@@ -65,8 +65,13 @@ internal fun PersistentVoiceCapture(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            val displayedMs =
+                androidx.compose.runtime
+                    .remember(recorder) {
+                        androidx.compose.runtime.derivedStateOf { (recorder.elapsedMs / 1000L) * 1000L }
+                    }.value
             Text(
-                formatRecordingDuration(recorder.elapsedMs),
+                formatRecordingDuration(displayedMs),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )

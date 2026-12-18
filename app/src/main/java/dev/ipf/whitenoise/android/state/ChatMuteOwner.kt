@@ -16,6 +16,7 @@ internal data class ChatMuteDisplay(
  * [ChatMutePreferences.compositeKey] values.
  */
 internal class ChatMuteOwner {
+    val upgrades = NotificationChatUpgrades()
     private val committedResults = mutableStateMapOf<String, ChatNotificationSettingsFfi>()
     private val pendingCommands = mutableStateMapOf<String, Int>()
 

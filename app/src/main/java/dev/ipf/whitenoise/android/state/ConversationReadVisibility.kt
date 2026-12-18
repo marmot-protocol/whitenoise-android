@@ -10,7 +10,7 @@ internal fun WhiteNoiseAppState.isConversationReadVisible(
     // Observe the same platform transitions used by notification suppression
     // so a settled screen retries when navigation/foreground ownership changes.
     val visibility = conversationReadVisibility.value
-    return visibility.inForeground &&
+    return visibility.conversationHostInForeground &&
         !appLock.screenVisible &&
         !visibility.readsHeld &&
         visibility.activeConversationAccountRef == accountRef &&

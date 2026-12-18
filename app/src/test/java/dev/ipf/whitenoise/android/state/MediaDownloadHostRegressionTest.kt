@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
 /** Integration assertions at the production Android/native boundary, not HTTP timing claims. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class MediaDownloadHostRegressionTest {
     /** Retained Open stays usable while every acquisition slot is occupied by unrelated files. */
     @Test
@@ -52,7 +52,6 @@ class MediaDownloadHostRegressionTest {
             val expected = bytes(reference(0).fileName)
             completed.succeed(expected)
             assertArrayEquals(expected, first.await())
-
             val backlog = (1..4).map { index -> async { download(index) } }
             val held = List(4) { fixture.entered.receive() }
             assertEquals(4, fixture.active.get())
@@ -126,8 +125,7 @@ class MediaDownloadHostRegressionTest {
             assertEquals(4, fixture.active.get())
             assertTrue(fixture.entered.tryReceive().isFailure)
             val tappedIndex = (0 until 16).last { index -> first.none { it.reference == reference(index) } }
-            val tapped =
-                async { download(tappedIndex, AttachmentDownloadPriority.Interactive) }
+            val tapped = async { download(tappedIndex, AttachmentDownloadPriority.Interactive) }
             runCurrent()
             first.first().succeed(bytes(first.first().reference.fileName))
             val next = fixture.entered.receive()
@@ -208,8 +206,7 @@ class MediaDownloadHostRegressionTest {
             val presentation = attachmentPresentation(request)
             val replacement = attachmentPresentation(request)
             try {
-                val observed =
-                    presentation.attachmentTransferState(request.messageIdHex, 0, initiallyAvailable = false)
+                val observed = presentation.attachmentTransferState(request.messageIdHex, 0, initiallyAvailable = false)
                 val departing =
                     presentation.requestAttachmentTransfer(
                         request.messageIdHex,
@@ -219,14 +216,12 @@ class MediaDownloadHostRegressionTest {
                     )
                 val nativeCall = fixture.entered.receive()
                 assertEquals(AttachmentTransferState.Downloading, observed.value)
-
                 presentation.releaseAttachmentTransferState(request.messageIdHex, 0)
                 presentation.dispose()
                 runCurrent()
                 assertTrue(departing.isCancelled)
                 assertFalse(nativeCall.result.isCancelled)
                 assertFalse(fixture.cancellationObserved.isCompleted)
-
                 val replacementState =
                     replacement.attachmentTransferState(request.messageIdHex, 0, initiallyAvailable = false)
                 val returning =
@@ -274,7 +269,6 @@ class MediaDownloadHostRegressionTest {
                     )
                 }
             val nativeCall = fixture.entered.receive()
-
             val interactive =
                 async {
                     fixture.state.downloadAttachmentPlaintext(
@@ -286,7 +280,6 @@ class MediaDownloadHostRegressionTest {
                 }
             fixture.awaitExplicitDemands(1)
             assertFalse(interactive.isCompleted)
-
             val expected = bytes(reference(0).fileName)
             nativeCall.succeed(expected)
             assertArrayEquals(expected, automatic.await())
@@ -323,10 +316,8 @@ class MediaDownloadHostRegressionTest {
                     )
                 }
             fixture.awaitExplicitDemands(1)
-
             val expected = bytes(reference(0).fileName)
             nativeCall.succeed(expected)
-
             assertArrayEquals(expected, automatic.await())
             assertArrayEquals(expected, interactive.await())
             assertEquals(1, fixture.calls.size)
@@ -339,7 +330,6 @@ class MediaDownloadHostRegressionTest {
             val request = request(0)
             val download = async { runCatching { download(0, AttachmentDownloadPriority.Interactive) } }
             fixture.entered.receive()
-
             fixture.state.cancelAttachmentDownload(request)
             // Pump Main without skipping the cancellation deadline while real IO is pending.
             runBlocking {
@@ -350,7 +340,6 @@ class MediaDownloadHostRegressionTest {
                     }
                 }
             }
-
             assertTrue(download.await().exceptionOrNull() is kotlinx.coroutines.CancellationException)
             fixture.cancellationObserved.await()
             assertEquals(0, fixture.active.get())
@@ -358,10 +347,7 @@ class MediaDownloadHostRegressionTest {
             assertNull(withContext(Dispatchers.IO) { fixture.disk.get(request.cacheKey()) })
         }
 
-    /**
-     * A fetch of either priority reads the native snapshot only before its demand and never polls it while the
-     * transfer runs. An interactive demand's own admission check reads it once more on each side of its request.
-     */
+    /** A fetch reads the native snapshot only before its demand; interactive admission reads it once each side. */
     @Test
     fun fetchReadsTheNativeSnapshotOnceBeforeItsDemand() =
         runTest(dispatcher) {
@@ -383,7 +369,6 @@ class MediaDownloadHostRegressionTest {
                 call.observed.await()
                 call.succeed(bytes(call.reference.fileName))
                 fetched.await()
-
                 val phases =
                     PerformanceDiagnostics
                         .exportLines()
@@ -424,9 +409,7 @@ class MediaDownloadHostRegressionTest {
             val interactive = async { runCatching { download(1, AttachmentDownloadPriority.Interactive) } }
             val interactiveCall = fixture.entered.receive()
             interactiveCall.observed.await()
-
             fixture.state.downloads.cancelAll()
-
             listOf(automatic, interactive).forEach {
                 assertTrue(it.await().exceptionOrNull() is kotlinx.coroutines.CancellationException)
             }
@@ -479,7 +462,6 @@ class MediaDownloadHostRegressionTest {
                 dev.ipf.marmotkit.AttachmentTransferStateFfi.FAILED,
                 (immediate.await().exceptionOrNull() as NativeAttachmentTerminalException).state,
             )
-
             fixture.onDownload = {}
             val externalFailure = MarmotKitException.InvalidMediaReference("external synthetic failure")
             val externallyCompleted = async { runCatching { download(21) } }
@@ -515,10 +497,7 @@ class MediaDownloadHostRegressionTest {
             assertArrayEquals(expected, download(0))
         }
 
-    /**
-     * A retained image above the caller's budget is rejected before any array is allocated and its lease is deleted,
-     * while the verified bytes stay retained for file-backed consumers and explicit reads, without a second transfer.
-     */
+    /** An over-budget retained image is rejected before allocation and its lease deleted; bytes stay retained. */
     @Test
     fun oversizedPlaintextIsRejectedBeforeAllocationAndStaysRetainedForFileConsumers() =
         runTest(dispatcher) {
@@ -538,7 +517,6 @@ class MediaDownloadHostRegressionTest {
                 }
             val call = fixture.entered.receive()
             call.succeed(oversized)
-
             val failure = preview.await().exceptionOrNull()
             assertTrue(
                 "expected a typed too-large failure, got $failure",
@@ -549,7 +527,6 @@ class MediaDownloadHostRegressionTest {
             assertEquals(SMALL_BUDGET_BYTES.toLong(), failure.limitBytes)
             assertEquals("the oversized body was copied before it was refused", 0, fixture.nativeAssetReads.get())
             assertEquals("the rejected lease was not deleted", emptyList<String>(), leaseFileNames())
-
             fixture.state
                 .downloadAttachmentPlaintextSource(request(0), reference(0), AttachmentDownloadPriority.Automatic)
                 .use { source ->
@@ -562,17 +539,12 @@ class MediaDownloadHostRegressionTest {
             assertEquals(1, fixture.calls.size)
         }
 
-    /**
-     * Opening a file card whose body MarmotKit already retains refuses an over-budget read from the declared size
-     * alone: no chunk is read, no lease file is written and no transfer starts, while the explicit request is still
-     * settled exactly as for any retained source.
-     */
+    /** An already-retained over-budget file body is refused from its declared size without reads or transfers. */
     @Test
     fun alreadyRetainedOversizedBodyIsRefusedWithoutCopyingIt() =
         runTest(dispatcher) {
             fixture.retainNatively(0, ByteArray(SMALL_BUDGET_BYTES + 1) { it.toByte() })
             intents().setInteractive(request(0), interactive = true)
-
             val failure =
                 runCatching {
                     fixture.state.downloadAttachmentPlaintext(
@@ -582,7 +554,6 @@ class MediaDownloadHostRegressionTest {
                         maxBytes = SMALL_BUDGET_BYTES.toLong(),
                     )
                 }.exceptionOrNull()
-
             assertTrue(
                 "expected a typed too-large failure, got $failure",
                 failure is AttachmentTooLargeToPresentException,
@@ -601,12 +572,10 @@ class MediaDownloadHostRegressionTest {
     fun forwardOfARetainedBodyOverTheCapIsRefusedWithoutCopyingIt() =
         runTest(dispatcher) {
             fixture.retainNatively(0, ByteArray(ConversationController.MEDIA_RETAINED_MAX_BYTES.toInt() + 1))
-
             val failure =
                 runCatching {
                     fixture.state.materializeAttachmentPlaintextIsolated(request(0), reference(0))
                 }.exceptionOrNull()
-
             assertTrue("expected the forward's cap refusal, got $failure", failure is ForwardPayloadTooLargeException)
             assertEquals("the oversized body was copied before it was refused", 0, fixture.nativeAssetReads.get())
             assertEquals(emptyList<String>(), leaseFileNames())
@@ -618,14 +587,12 @@ class MediaDownloadHostRegressionTest {
         runTest(dispatcher) {
             val body = ByteArray(SMALL_BUDGET_BYTES + 1) { (it * 5).toByte() }
             fixture.retainNatively(0, body)
-
             fixture.state.openNativeAttachment(request(0), maxBytes = SMALL_BUDGET_BYTES.toLong()).use { refused ->
                 assertTrue("expected a declared-size refusal, got $refused", refused is AttachmentPlaintext.Oversized)
                 assertEquals(body.size.toLong(), refused?.size)
             }
             assertEquals(0, fixture.nativeAssetReads.get())
             assertEquals(emptyList<String>(), leaseFileNames())
-
             fixture.state.openNativeAttachment(request(0), maxBytes = body.size.toLong()).use { fits ->
                 assertArrayEquals(body, checkNotNull(fits).toByteArrayWithin(body.size.toLong()))
             }

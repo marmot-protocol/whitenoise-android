@@ -26,7 +26,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 internal fun VoiceRecordingLifecycleEffect(controller: VoiceRecordingController) {
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val recording = controller.isRecording
+    val recording = controller.isRecording && !controller.isPaused
     DisposableEffect(view, recording) {
         val previous = view.keepScreenOn
         if (recording) view.keepScreenOn = true
@@ -41,15 +41,21 @@ internal fun VoiceRecordingLifecycleEffect(controller: VoiceRecordingController)
         onDispose { lifecycle.removeObserver(observer) }
     }
     val warning = stringResource(R.string.voice_recording_limit_warning)
-    LaunchedEffect(controller, controller.isNearLimit) {
-        if (controller.isNearLimit) {
+    val nearLimit = remember(controller) { androidx.compose.runtime.derivedStateOf { controller.isNearLimit } }.value
+    LaunchedEffect(controller, nearLimit) {
+        if (nearLimit) {
             @Suppress("DEPRECATION")
             view.announceForAccessibility(warning)
         }
     }
     VoiceRecordingPhaseFeedback(controller)
     val haptics = LocalHapticFeedback.current
-    val lastSeconds = recording && controller.remainingMs <= VoiceRecordingController.LIMIT_HAPTIC_MS
+    val lastSeconds =
+        remember(controller) {
+            androidx.compose.runtime.derivedStateOf {
+                controller.isRecording && controller.remainingMs <= VoiceRecordingController.LIMIT_HAPTIC_MS
+            }
+        }.value
     LaunchedEffect(controller, lastSeconds) {
         if (lastSeconds) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }

@@ -22,9 +22,7 @@ class NativePushFallbackRuntimeReadinessTest {
     fun sameOwnerReusesPendingRequestAndExactAcknowledgementMakesItReady() {
         val readiness = NativePushFallbackRuntimeReadiness()
         val owner = owner(account = "a", switchGeneration = 1L)
-
         val generation = readiness.request(owner)
-
         assertEquals(generation, readiness.request(owner))
         assertEquals(owner, readiness.acknowledge(generation) { true })
         assertTrue(readiness.isReady(owner))
@@ -38,7 +36,6 @@ class NativePushFallbackRuntimeReadinessTest {
         val firstGeneration = readiness.request(firstOwner)
         val replacementOwner = owner(account = "a", switchGeneration = 3L)
         val replacementGeneration = readiness.request(replacementOwner)
-
         assertNull(readiness.acknowledge(firstGeneration) { true })
         assertFalse(readiness.isReady(firstOwner))
         assertEquals(replacementOwner, readiness.acknowledge(replacementGeneration) { true })
@@ -53,9 +50,7 @@ class NativePushFallbackRuntimeReadinessTest {
         val replacementOwner = owner(account = "b", switchGeneration = 2L)
         val replacementGeneration = readiness.request(replacementOwner)
         readiness.acknowledge(replacementGeneration) { true }
-
         readiness.invalidate(firstGeneration)
-
         assertTrue(readiness.isReady(replacementOwner))
     }
 
@@ -65,7 +60,6 @@ class NativePushFallbackRuntimeReadinessTest {
         val readiness = NativePushFallbackRuntimeReadiness()
         val owner = owner(account = "a", switchGeneration = 1L)
         val generation = readiness.request(owner)
-
         assertNull(readiness.acknowledge(generation) { false })
         assertFalse(readiness.isReady(owner))
     }
@@ -78,16 +72,12 @@ class NativePushFallbackRuntimeReadinessTest {
         val firstGeneration = readiness.request(firstOwner)
         val replacementOwner = owner(account = "a", switchGeneration = 1L, intentGeneration = 2L)
         val replacementGeneration = readiness.request(replacementOwner)
-
         assertNull(readiness.acknowledge(firstGeneration) { true })
         assertEquals(replacementOwner, readiness.acknowledge(replacementGeneration) { true })
         assertTrue(readiness.isReady(replacementOwner))
     }
 
-    /**
-     * A waiter already suspended on its pending request completes only after the exact service
-     * generation acknowledges its live owner; a wrong generation leaves it waiting (#3727).
-     */
+    /** #3727: a suspended waiter completes only after the exact service generation acknowledges its live owner. */
     @Test
     fun waiterRequiresExactLiveAcknowledgement() =
         runTest {
@@ -96,11 +86,9 @@ class NativePushFallbackRuntimeReadinessTest {
             val generation = readiness.request(owner)
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { readiness.await(owner) }
             assertFalse("the waiter suspends on the pending request", waiting.isCompleted)
-
             assertNull(readiness.acknowledge(generation + 1) { true })
             runCurrent()
             assertFalse("a wrong generation does not release the waiter", waiting.isCompleted)
-
             assertEquals(owner, readiness.acknowledge(generation) { true })
             assertTrue(withTimeout(WAITER_BOUND_MS) { waiting.await() })
         }
@@ -114,9 +102,7 @@ class NativePushFallbackRuntimeReadinessTest {
             readiness.request(first)
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { readiness.await(first) }
             assertFalse("the waiter suspends on the pending request", waiting.isCompleted)
-
             readiness.request(owner(account = "b", switchGeneration = 2L))
-
             assertFalse(withTimeout(WAITER_BOUND_MS) { waiting.await() })
         }
 
@@ -129,9 +115,7 @@ class NativePushFallbackRuntimeReadinessTest {
             val generation = readiness.request(owner)
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { readiness.await(owner) }
             assertFalse("the waiter suspends on the pending request", waiting.isCompleted)
-
             readiness.invalidate(generation)
-
             assertFalse(withTimeout(WAITER_BOUND_MS) { waiting.await() })
             assertFalse(readiness.isReady(owner))
         }

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Deferred
@@ -14,7 +15,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -251,7 +251,7 @@ class TtsReplacementStartTest {
     ): Deferred<Boolean> {
         val start = async { harness.controller.speakAsync(listOf(harness.entry("new")), Locale.US) { true } }
         runCurrent()
-        assertTrue(hold.started.await(5, TimeUnit.SECONDS))
+        hold.started.awaitSignal()
         return start
     }
 }

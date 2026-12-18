@@ -6,7 +6,39 @@
       {
         "surface": "Widget refresh does nothing with no placed widget and only blanks rows without a usable account",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
-        "anchor": "if (ids.isEmpty()) return@withContext",
+        "anchor": "if (ids.isEmpty()) {",
+        "test_ids": [
+          "SET-035"
+        ]
+      },
+      {
+        "surface": "Widget observers attach only when placed and defer screen-off redraws until interactive wake while keeping lock redaction immediate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
+        "anchor": "if (context.getSystemService(PowerManager::class.java)?.isInteractive == false) {",
+        "test_ids": [
+          "SET-035"
+        ]
+      },
+      {
+        "surface": "Widget observer attachment detaches any prior application instance's state and receiver before attaching",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
+        "anchor": "if (observedApp === app) return null",
+        "test_ids": [
+          "SET-035"
+        ]
+      },
+      {
+        "surface": "Widget refresh revalidates screen-state generation and device interactivity immediately before publishing populated RemoteViews",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
+        "anchor": "if (!widgetInteractive(powerManager)) {",
+        "test_ids": [
+          "SET-035"
+        ]
+      },
+      {
+        "surface": "All-accounts widget rows display sanitized profile titles instead of raw account labels",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgets.kt",
+        "anchor": "R.string.profile",
         "test_ids": [
           "SET-035"
         ]

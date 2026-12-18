@@ -10,7 +10,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -58,7 +57,7 @@ class ConversationDictationCallerAudioDrainTest {
                 stream.onFeedClosed { closed.countDown() }
                 try {
                     assertTrue(stream.start())
-                    assertTrue(closed.await(5, TimeUnit.SECONDS))
+                    closed.awaitSignal()
                     assertTrue(stream.acknowledge())
                 } finally {
                     stream.cancel()

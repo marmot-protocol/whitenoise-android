@@ -23,14 +23,10 @@ import dev.ipf.whitenoise.android.state.deviceLabelFits
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
-import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
 
 internal const val DEVICE_DETAIL_LIST_TAG = "device_detail.list"
 internal const val DEVICE_DETAIL_RENAME_TAG = "device_detail.rename"
@@ -112,35 +108,31 @@ private fun LazyListScope.linkedDeviceDetailRows(
     item(key = "hero") { LinkedDeviceHero(device, name) }
     item(key = "rename") {
         SettingsGroup {
-            row("rename") { context ->
-                SettingsLink(
-                    context = context,
-                    title = stringResource(R.string.device_detail_rename),
-                    onClick = onRename,
-                    modifier = Modifier.testTag(DEVICE_DETAIL_RENAME_TAG),
-                    explanation = stringResource(R.string.device_detail_rename_detail),
-                    enabled = editable,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_edit) },
-                )
-            }
+            linkRow(
+                "rename",
+                R.string.device_detail_rename,
+                onRename,
+                iconRes = R.drawable.ic_edit,
+                explanationRes = R.string.device_detail_rename_detail,
+                modifier = Modifier.testTag(DEVICE_DETAIL_RENAME_TAG),
+                enabled = editable,
+            )
         }
     }
     item(key = "settings") { LinkedDeviceSettingsGroup(device, editable, onSettings) }
     if (!device.isThisDevice && !device.removalPending) {
         item(key = "remove") {
             SettingsGroup {
-                row("remove") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.device_detail_remove),
-                        onClick = onRemove,
-                        modifier = Modifier.testTag(DEVICE_DETAIL_REMOVE_TAG),
-                        explanation = stringResource(R.string.device_detail_remove_detail),
-                        enabled = editable,
-                        destructive = true,
-                        leading = { SettingsLeadingIcon(R.drawable.ic_delete) },
-                    )
-                }
+                actionRow(
+                    "remove",
+                    R.string.device_detail_remove,
+                    onRemove,
+                    iconRes = R.drawable.ic_delete,
+                    explanationRes = R.string.device_detail_remove_detail,
+                    modifier = Modifier.testTag(DEVICE_DETAIL_REMOVE_TAG),
+                    enabled = editable,
+                    destructive = true,
+                )
             }
         }
     }
@@ -154,45 +146,39 @@ private fun LinkedDeviceSettingsGroup(
     onSettings: (LinkedDeviceSettingsPatch) -> Unit,
 ) {
     SettingsGroup {
-        row("add_to_chats") { context ->
-            SettingsSwitch(
-                context = context,
-                title = stringResource(R.string.link_request_add_to_chats),
-                checked = device.addToAllChats,
-                onCheckedChange = { onSettings(LinkedDeviceSettingsPatch(addToAllChats = it)) },
-                modifier = Modifier.testTag(DEVICE_DETAIL_ADD_TO_CHATS_TAG),
-                explanation = stringResource(R.string.device_detail_add_to_chats_detail),
-                subtitle = stringResource(R.string.device_detail_add_to_chats_detail),
-                enabled = editable,
-                leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
-            )
-        }
-        row("bring_history") { context ->
-            SettingsSwitch(
-                context = context,
-                title = stringResource(R.string.link_request_bring_history),
-                checked = device.bringHistory,
-                onCheckedChange = { onSettings(LinkedDeviceSettingsPatch(bringHistory = it)) },
-                modifier = Modifier.testTag(DEVICE_DETAIL_BRING_HISTORY_TAG),
-                explanation = stringResource(R.string.device_detail_bring_history_detail),
-                subtitle = stringResource(R.string.device_detail_bring_history_detail),
-                enabled = editable,
-                leading = { SettingsLeadingIcon(R.drawable.ic_history) },
-            )
-        }
-        row("keep_while_inactive") { context ->
-            SettingsSwitch(
-                context = context,
-                title = stringResource(R.string.device_detail_keep),
-                checked = device.keepWhileInactive,
-                onCheckedChange = { onSettings(LinkedDeviceSettingsPatch(keepWhileInactive = it)) },
-                modifier = Modifier.testTag(DEVICE_DETAIL_KEEP_TAG),
-                explanation = stringResource(R.string.device_detail_keep_detail),
-                subtitle = stringResource(R.string.device_detail_keep_detail),
-                enabled = editable,
-                leading = { SettingsLeadingIcon(R.drawable.ic_schedule) },
-            )
-        }
+        switchRow(
+            "add_to_chats",
+            R.string.link_request_add_to_chats,
+            device.addToAllChats,
+            { onSettings(LinkedDeviceSettingsPatch(addToAllChats = it)) },
+            iconRes = R.drawable.ic_settings_chat_bubble_outline,
+            explanationRes = R.string.device_detail_add_to_chats_detail,
+            subtitleRes = R.string.device_detail_add_to_chats_detail,
+            modifier = Modifier.testTag(DEVICE_DETAIL_ADD_TO_CHATS_TAG),
+            enabled = editable,
+        )
+        switchRow(
+            "bring_history",
+            R.string.link_request_bring_history,
+            device.bringHistory,
+            { onSettings(LinkedDeviceSettingsPatch(bringHistory = it)) },
+            iconRes = R.drawable.ic_history,
+            explanationRes = R.string.device_detail_bring_history_detail,
+            subtitleRes = R.string.device_detail_bring_history_detail,
+            modifier = Modifier.testTag(DEVICE_DETAIL_BRING_HISTORY_TAG),
+            enabled = editable,
+        )
+        switchRow(
+            "keep_while_inactive",
+            R.string.device_detail_keep,
+            device.keepWhileInactive,
+            { onSettings(LinkedDeviceSettingsPatch(keepWhileInactive = it)) },
+            iconRes = R.drawable.ic_schedule,
+            explanationRes = R.string.device_detail_keep_detail,
+            subtitleRes = R.string.device_detail_keep_detail,
+            modifier = Modifier.testTag(DEVICE_DETAIL_KEEP_TAG),
+            enabled = editable,
+        )
     }
 }
 

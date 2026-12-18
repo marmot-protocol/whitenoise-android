@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.core.RecipientReference
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_SEARCH_DEBOUNCE_MS
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -54,7 +55,7 @@ internal fun rememberRecipientResolution(
         val hex =
             appState.accountIdHexForMention(trimmed)
                 ?: when (val id = ChatListIdentifierSearch.classify(trimmed)) {
-                    is ChatListIdentifierSearch.Identifier.Npub -> appState.accountIdHex(id.npub)
+                    is ChatListIdentifierSearch.Identifier.Npub -> appState.resolveNostrEntityAccountIdHex(id.npub)
                     is ChatListIdentifierSearch.Identifier.Nip05 -> {
                         // Debounce so a mid-typed domain doesn't fire a lookup on
                         // every keystroke; the effect re-keys and cancels the prior
@@ -62,7 +63,7 @@ internal fun rememberRecipientResolution(
                         delay(CHAT_LIST_SEARCH_DEBOUNCE_MS)
                         Nip05Resolver.resolve(id.identifier)
                     }
-                    null -> appState.accountIdHex(trimmed)
+                    null -> appState.resolveNostrEntityAccountIdHex(trimmed)
                 }
         currentCoroutineContext().ensureActive()
         val replacedOwner = appState.activeAccountRef != accountRef || appState.runtimeGeneration != runtimeGeneration
@@ -112,6 +113,7 @@ internal fun isPlainNameQuery(
     if (accountIdHex(trimmed) != null) return false
     if (ChatListIdentifierSearch.classify(trimmed) != null) return false
     if (RecipientReference.normalize(trimmed) != null) return false
+    if (looksLikeNostrProfileEntity(trimmed)) return false
     return true
 }
 
@@ -135,7 +137,7 @@ internal fun deriveRecipientCandidates(
         chatListItems = appState.chatListItems,
         activeAccountIdHex = activeAccountIdHex,
         displayName = appState::displayName,
-        npub = appState::npub,
+        npub = appState::npubForDisplay,
     )
 
 internal fun canSubmitNewChatSheet(

@@ -1,28 +1,19 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isUsableAgentItem
-import dev.ipf.whitenoise.android.state.latestAgentTurn
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerStopAction
-import kotlinx.coroutines.delay
+import dev.ipf.whitenoise.android.ui.conversation.rememberTimelineDerived
 
 /**
  * Every turn Stop can interrupt, most recent first, or none when the viewer cannot send controls. Each agent counts
@@ -43,42 +34,61 @@ internal fun composerStopTurns(
 /**
  * Each agent's turns for Stop. An agent's [latest] turn read from MDK, in timeline order, replaces its window turns,
  * since a turn's row stays where its first event landed and the window may show older history. The window's copy of
- * the same row wins when its version is higher. Agents not yet read keep their window turns, placed first.
+ * the same row wins when its version is higher. A read made against the current window, listed by agent in [current],
+ * is MDK's answer and replaces the agent's window turns whatever their timestamps, since a clock can go backwards
+ * across epochs. Any other read was kept while the next one fails or has not yet run, so it gives way to a window turn
+ * of its agent on another row that is newer or as new. Agents not yet read keep their window turns, placed first.
  */
 internal fun mergeAgentTurns(
     window: List<AgentItem>,
     latest: List<AgentItem>,
+    current: Set<String> = emptySet(),
 ): List<AgentItem> {
-    val readAgents = latest.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
+    val fresh =
+        latest.filter { turn ->
+            turn.agentPubkeyHex.lowercase() in current ||
+                window.none {
+                    it.agentPubkeyHex.equals(turn.agentPubkeyHex, true) &&
+                        it.rowId != turn.rowId &&
+                        it.timelineAt >= turn.timelineAt
+                }
+        }
+    val readAgents = fresh.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() }
     val windowRows = window.associateBy { it.rowId }
     val unread = window.filterNot { it.agentPubkeyHex.lowercase() in readAgents }
-    return unread + latest.map { turn -> windowRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
+    return unread + fresh.map { turn -> windowRows[turn.rowId]?.takeIf { it.version > turn.version } ?: turn }
 }
 
 /**
- * The turns of agents working now, most recent first, from the chat's loaded timeline and each seen agent's latest
- * turn, which can sit outside that window.
+ * The turns of agents working now, most recent first, from the chat's loaded timeline and the latest turn of each of
+ * the chat's agents, which can sit outside that window.
  */
 @Composable
 internal fun rememberWorkingAgentTurns(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): List<AgentItem> {
-    val timeline = controller.timeline
-    val windowTurns =
-        remember(timeline) {
-            timeline.mapNotNull { row ->
-                row
-                    .takeIf { it.projected?.isUsableAgentItem("turn") == true }
-                    ?.let { AgentItemReader.read(it.record, it.projected) }
-            }
+    val account = controller.conversationAccountRef
+    val blocks = appState.runtimeMirrors.blocks
+    val sessions = rememberConversationAgentSessions(controller)
+    // Derived from the timeline so an ordinary message does not recompose the composer.
+    val merged =
+        rememberTimelineDerived(controller, sessions) { timeline ->
+            val windowTurns =
+                timeline
+                    .mapNotNull { row ->
+                        row
+                            .takeIf { it.projected?.isUsableAgentItem("turn") == true }
+                            ?.let { AgentItemReader.read(it.record, it.projected) }
+                    }.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
+            // Turns kept from an earlier read leave with their agent.
+            val reads = sessions.reads
+            val stamp = agentRowStamp(timeline)
+            val current = reads.filterValues { it.stamp == stamp }.keys
+            mergeAgentTurns(windowTurns, reads.values.mapNotNull { it.turn }, current)
         }
-    val seenAgents = remember(controller) { mutableStateOf(emptySet<String>()) }
-    val windowAgents = remember(windowTurns) { windowTurns.mapTo(HashSet()) { it.agentPubkeyHex.lowercase() } }
-    if (!seenAgents.value.containsAll(windowAgents)) SideEffect { seenAgents.value += windowAgents }
-    val latestTurns by rememberLatestAgentTurns(controller, appState, seenAgents.value + windowAgents, timeline)
     val canSendControls = controller.canSendMessages && !controller.group.pendingConfirmation
-    return composerStopTurns(mergeAgentTurns(windowTurns, latestTurns), canSendControls)
+    return rememberEqualInstance(composerStopTurns(merged, canSendControls))
 }
 
 /**
@@ -96,34 +106,20 @@ internal fun rememberComposerStopAction(
     val progress = rememberAgentRequestProgress(controller)
     val sender = rememberAgentRequestSender(turn, controller, appState, progress)
     val stopWords = stringResource(R.string.agent_turn_stop)
-    return ComposerStopAction(
-        agentName = appState.displayNameForAccount(controller.conversationAccountRef, turn.agentPubkeyHex),
-        stopping = sender.status != AgentRequestStatus.Idle,
-        onStop = { sender.send(AgentRequest.Interrupt(words = stopWords)) },
+    return sender.composerStopAction(
+        appState.displayNameForAccount(controller.conversationAccountRef, turn.agentPubkeyHex),
+        stopWords,
     )
 }
 
-/** Each of [agents]' latest turn read from MDK in timeline order, a moment after the last [timeline] change. */
-@Composable
-private fun rememberLatestAgentTurns(
-    controller: ConversationController,
-    appState: WhiteNoiseAppState,
-    agents: Set<String>,
-    timeline: List<TimelineMessage>,
-): State<List<AgentItem>> =
-    produceState(emptyList(), controller, agents, timeline) {
-        if (agents.isNotEmpty()) delay(LATEST_TURN_DEBOUNCE_MS)
-        val account = controller.conversationAccountRef ?: return@produceState
-        val group = controller.group.groupIdHex
-        value =
-            runCatchingCancellable {
-                appState.marmotIo {
-                    agents
-                        .mapNotNull { agent -> latestAgentTurn(account, group, agent) }
-                        .sortedWith(compareBy({ it.timelineAt }, { it.messageIdHex }))
-                        .mapNotNull { AgentItemReader.read(TimelineProjector.toAppMessageRecord(it), it) }
-                }
-            }.getOrDefault(emptyList())
-    }
-
-private const val LATEST_TURN_DEBOUNCE_MS = 300L
+/** The composer shares the turn row’s guard, including its retry after an unanswered interrupt. */
+internal fun AgentRequestSender.composerStopAction(
+    name: String,
+    stopWords: String,
+): ComposerStopAction =
+    ComposerStopAction(
+        agentName = name,
+        stopping = status != AgentRequestStatus.Idle,
+        noResponse = noResponse,
+        onStop = { send(AgentRequest.Interrupt(words = stopWords)) },
+    )

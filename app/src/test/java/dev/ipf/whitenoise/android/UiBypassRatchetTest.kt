@@ -147,6 +147,18 @@ internal enum class UiBypassRule(
         "Use the shared sheet in ui/common/WhiteNoiseSheets.kt.",
         setOf("${UI_COMMON}WhiteNoiseSheets.kt"),
     ),
+    ALERT_DIALOG(
+        "AlertDialog(",
+        """\bAlertDialog\s*\(""",
+        "Use WhiteNoiseAlertDialog for the shared surface and AMOLED outline.",
+        setOf("${UI_COMMON}AnimatedAlertDialog.kt"),
+    ),
+    FILTER_CHIP(
+        "FilterChip(",
+        """\bFilterChip\s*\(""",
+        "Use WhiteNoiseFilterChip for the shared selection shape and contrast.",
+        setOf("${UI_COMMON}WhiteNoiseFilterChip.kt"),
+    ),
     DIALOG(
         "Dialog(",
         """(?<![A-Za-z])Dialog\(""",
@@ -202,6 +214,13 @@ internal enum class UiBypassRule(
             "${UI_COMMON}WhiteNoiseMenus.kt",
             "/android/ui/design/AnimatedDropdownMenu.kt",
         ),
+    ),
+    CHECKBOX(
+        "Checkbox( / TriStateCheckbox(",
+        """(?<![A-Za-z])(?:TriState)?Checkbox\(""",
+        "Mark a selectable list row with WhiteNoiseSelectionCheckbox from ui/common/WhiteNoiseSelection.kt, at the " +
+            "start of the row (PersonRow selectionIndicator, ChatPickerRow).",
+        setOf("${UI_COMMON}WhiteNoiseSelection.kt"),
     ),
     FONT_SIZE(
         "fontSize =",

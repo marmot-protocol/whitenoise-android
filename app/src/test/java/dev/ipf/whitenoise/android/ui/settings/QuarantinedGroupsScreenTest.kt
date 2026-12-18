@@ -15,9 +15,10 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.QuarantineRecoveryOutcome
 import dev.ipf.whitenoise.android.state.QuarantinedGroupRow
 import dev.ipf.whitenoise.android.state.QuarantinedGroupsUiState
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -33,28 +34,24 @@ class QuarantinedGroupsScreenTest {
 
     @Test fun restoredRecoveryRouteRedirectsWhenDeveloperModeIsDisabled() {
         val state =
-            WhiteNoiseAppState(
-                context = ApplicationProvider.getApplicationContext<Context>(),
+            UiOtherFixtures.appState(
+                ApplicationProvider.getApplicationContext<Context>(),
+                "fixture",
                 draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "fixture",
             )
         state.updateDeveloperMode(false)
         val destinations = mutableListOf<SettingsDetail?>()
-        compose.setContent {
-            WhiteNoiseTheme {
-                SettingsScreen(
-                    appState = state,
-                    onBackToChats = {},
-                    onOpenDiagnostics = {},
-                    onOpenSupportChat = {},
-                    stack = settingsChain(SettingsDetail.QuarantinedGroups),
-                    onStackChange = { destinations += it.last().detail },
-                    homeViewport = SettingsHomeViewport.Top,
-                    onHomeViewportChange = {},
-                )
-            }
+        compose.setUiOtherContent {
+            SettingsScreen(
+                appState = state,
+                onBackToChats = {},
+                onOpenDiagnostics = {},
+                onOpenSupportChat = {},
+                stack = settingsChain(SettingsDetail.QuarantinedGroups),
+                onStackChange = { destinations += it.last().detail },
+                homeViewport = SettingsHomeViewport.Top,
+                onHomeViewportChange = {},
+            )
         }
         compose.runOnIdle { assertEquals(listOf(SettingsDetail.Developer), destinations) }
         compose.onNodeWithTag("quarantine.list").assertDoesNotExist()
@@ -120,8 +117,8 @@ class QuarantinedGroupsScreenTest {
         assertEquals(emptyList<String>(), actions)
     }
 
-    /** Retry stays for the five earlier reasons, a failed rewind restore withholds it. */
-    @Test fun onlyRewindRestoreFailureWithholdsRetry() {
+    /** Recovery is offered only when the current account session can retry validation. */
+    @Test fun retryAvailabilityMatchesEachReason() {
         val expected =
             mapOf(
                 AppGroupHydrationQuarantineReasonFfi.OPEN_MLS_LOAD_FAILED to true,
@@ -130,9 +127,20 @@ class QuarantinedGroupsScreenTest {
                 AppGroupHydrationQuarantineReasonFfi.GROUP_RECORD_LOAD_FAILED to true,
                 AppGroupHydrationQuarantineReasonFfi.PENDING_COMMIT_RECOVERY_FAILED to true,
                 AppGroupHydrationQuarantineReasonFfi.REWIND_RESTORE_FAILED to false,
+                AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE to false,
             )
         assertEquals(AppGroupHydrationQuarantineReasonFfi.entries.toSet(), expected.keys)
         expected.forEach { (reason, retryable) -> assertEquals(reason.name, retryable, quarantineRetryable(reason)) }
+    }
+
+    /** Unsupported encryption gets its own guidance on the screen without a recovery action. */
+    @Test fun unsupportedEncryptionShowsGuidanceWithoutRetry() {
+        val row = QuarantinedGroupRow("a".repeat(64), AppGroupHydrationQuarantineReasonFfi.UNSUPPORTED_CIPHERSUITE)
+        content(QuarantinedGroupsUiState(loaded = true, rows = listOf(row)))
+        compose
+            .onNodeWithText("This version of White Noise does not support this group’s encryption.")
+            .assertIsDisplayed()
+        compose.onNodeWithTag("quarantine.recover").assertDoesNotExist()
     }
 
     @Test fun activeRecoveryDisablesBothRefreshAndAnotherRetry() {
@@ -144,11 +152,7 @@ class QuarantinedGroupsScreenTest {
 
     @Test fun recoveredOutcomeAndReloadFailureRemainVisibleTogether() {
         content(
-            QuarantinedGroupsUiState(
-                loaded = true,
-                loadFailed = true,
-                outcome = QuarantineRecoveryOutcome.Recovered,
-            ),
+            QuarantinedGroupsUiState(loaded = true, loadFailed = true, outcome = QuarantineRecoveryOutcome.Recovered),
         )
         compose.onNodeWithTag("quarantine.outcome").assertIsDisplayed()
         compose.onNodeWithTag("quarantine.error").assertIsDisplayed()

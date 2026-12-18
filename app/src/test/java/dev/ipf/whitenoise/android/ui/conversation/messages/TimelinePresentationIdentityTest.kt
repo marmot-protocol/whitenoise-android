@@ -18,7 +18,6 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class TimelinePresentationIdentityTest {
-    /** Exact client-token confirmation retains the row key across refresh, until the row leaves. */
     @Test
     fun nativeConfirmationAndRefreshPreserveTheOriginalRowKey() =
         runBlocking {

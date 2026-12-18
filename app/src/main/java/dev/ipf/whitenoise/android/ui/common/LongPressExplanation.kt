@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.ColumnScope
@@ -203,6 +204,32 @@ internal fun Modifier.explainOnLongPress(
         }
     return if (holdToExplain) described.explainOnHold(haptics, show, holdClaim) else described
 }
+
+/** Shorthand for [explainOnLongPress] with localized title and body string resources. */
+@Composable
+internal fun Modifier.explainOnLongPress(
+    @StringRes titleRes: Int,
+    @StringRes bodyRes: Int,
+    enabled: Boolean = true,
+    holdToExplain: Boolean = true,
+    beforeShow: () -> Unit = {},
+): Modifier = explainOnLongPress(stringResource(titleRes), bodyRes, enabled, holdToExplain, beforeShow)
+
+/** Shorthand for [explainOnLongPress] with a resolved [title] and localized body string resource. */
+@Composable
+internal fun Modifier.explainOnLongPress(
+    title: String,
+    @StringRes bodyRes: Int,
+    enabled: Boolean = true,
+    holdToExplain: Boolean = true,
+    beforeShow: () -> Unit = {},
+): Modifier =
+    explainOnLongPress(
+        explanation = Explanation(title, stringResource(bodyRes)),
+        enabled = enabled,
+        holdToExplain = holdToExplain,
+        beforeShow = beforeShow,
+    )
 
 /**
  * Observes the hold at Initial so the explanation replaces the child's click or long press, unless a child

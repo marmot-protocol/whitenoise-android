@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,44 +21,35 @@ class AuditLogArchiveSaveTest {
     val temporaryFolder = TemporaryFolder()
 
     /** A successful save streams the archive through to the selected document unchanged. */
-    @Test
-    fun saveWritesTheWholeArchiveToTheSelectedDocument() =
-        runBlocking {
+    @Test fun saveWritesTheWholeArchiveToTheSelectedDocument() =
+        runTest {
             val bytes = ByteArray(BYTES_LARGER_THAN_ONE_BUFFER) { (it % BYTE_RANGE).toByte() }
             val archive = temporaryFolder.newFile("export.zip").apply { writeBytes(bytes) }
             val destination = ByteArrayOutputStream()
             var discarded = false
-
             saveAuditLogArchive(archive, openOutput = { destination }, discardOutput = { discarded = true })
-
             assertArrayEquals(bytes, destination.toByteArray())
             assertFalse(discarded)
         }
 
     /** A provider that refuses to open a stream fails the save and discards the destination. */
-    @Test
-    fun saveDiscardsWhenTheProviderOpensNoStream() =
-        runBlocking {
+    @Test fun saveDiscardsWhenTheProviderOpensNoStream() =
+        runTest {
             val archive = temporaryFolder.newFile("export.zip").apply { writeText("body") }
             var discarded = false
-
             val failure =
                 runCatching {
                     saveAuditLogArchive(archive, openOutput = { null }, discardOutput = { discarded = true })
                 }.exceptionOrNull()
-
             assertTrue(failure is IOException)
             assertTrue(discarded)
         }
 
     /** A write that fails part-way discards the incomplete document rather than leaving it. */
-    @Test
-    fun saveDiscardsAnIncompleteDocumentWhenWritingFails() =
-        runBlocking {
+    @Test fun saveDiscardsAnIncompleteDocumentWhenWritingFails() =
+        runTest {
             val archive =
-                temporaryFolder.newFile("export.zip").apply {
-                    writeBytes(ByteArray(BYTES_LARGER_THAN_ONE_BUFFER))
-                }
+                temporaryFolder.newFile("export.zip").apply { writeBytes(ByteArray(BYTES_LARGER_THAN_ONE_BUFFER)) }
             var discarded = false
             val failing =
                 object : OutputStream() {
@@ -70,12 +61,10 @@ class AuditLogArchiveSaveTest {
                         len: Int,
                     ) = throw IOException("device full")
                 }
-
             val failure =
                 runCatching {
                     saveAuditLogArchive(archive, openOutput = { failing }, discardOutput = { discarded = true })
                 }.exceptionOrNull()
-
             assertEquals("device full", failure?.message)
             assertTrue(discarded)
         }
@@ -88,12 +77,10 @@ class AuditLogArchiveSaveTest {
      * coroutine stack-trace recovery rebuilds an exception crossing `withContext` and does not
      * carry suppressed entries across that copy.
      */
-    @Test
-    fun saveReportsTheSaveFailureEvenWhenCleanupAlsoFails() =
-        runBlocking {
+    @Test fun saveReportsTheSaveFailureEvenWhenCleanupAlsoFails() =
+        runTest {
             val archive = temporaryFolder.newFile("export.zip").apply { writeText("body") }
             var attemptedCleanup = false
-
             val failure =
                 runCatching {
                     saveAuditLogArchive(
@@ -105,7 +92,6 @@ class AuditLogArchiveSaveTest {
                         },
                     )
                 }.exceptionOrNull()
-
             assertTrue(attemptedCleanup)
             assertTrue(failure is IOException)
             assertEquals("The document provider did not open an output stream", failure?.message)

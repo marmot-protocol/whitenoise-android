@@ -27,6 +27,14 @@
         "test_ids": [
           "SET-066"
         ]
+      },
+      {
+        "surface": "Sign-out and wipe clear in-memory NIP-05 and LUD-16 directory caches",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateMediaWipe.kt",
+        "anchor": "Nip05Resolver",
+        "test_ids": [
+          "ACC-009"
+        ]
       }
     ]
   },

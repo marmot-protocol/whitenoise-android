@@ -47,7 +47,6 @@ import org.robolectric.annotation.GraphicsMode
 class PhotoEditorSemanticsTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
     private lateinit var bitmap: Bitmap
     private lateinit var holder: PhotoEditorStateHolder
@@ -69,58 +68,37 @@ class PhotoEditorSemanticsTest {
         bitmap.recycle()
     }
 
-    @Test
-    fun unifiedToolsKeepOneContinuousHistory() {
+    @Test fun unifiedToolsKeepOneContinuousHistory() {
         render()
-
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_draw)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_draw)).assertIsSelected()
         composeRule
             .onNodeWithContentDescription(
-                string(
-                    R.string.photo_editor_color_selected,
-                    string(R.string.photo_editor_color_red),
-                ),
+                string(R.string.photo_editor_color_selected, string(R.string.photo_editor_color_red)),
             ).assertIsSelected()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_color_blue)).performClick()
         composeRule
             .onNodeWithContentDescription(
-                string(
-                    R.string.photo_editor_color_selected,
-                    string(R.string.photo_editor_color_blue),
-                ),
+                string(R.string.photo_editor_color_selected, string(R.string.photo_editor_color_blue)),
             ).assertIsSelected()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_undo)).assertIsNotEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_redo)).assertIsNotEnabled()
-
-        composeRule.runOnIdle {
-            holder.commitStroke(listOf(NormalizedPoint(0.2f, 0.2f), NormalizedPoint(0.8f, 0.8f)))
-        }
+        composeRule.runOnIdle { holder.commitStroke(listOf(NormalizedPoint(0.2f, 0.2f), NormalizedPoint(0.8f, 0.8f))) }
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_undo)).assertIsEnabled().performClick()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_redo)).assertIsEnabled()
-
         assertEquals(MediaQuality.Standard, holder.state.quality)
     }
 
-    @Test
-    fun cropPresetRotationAndResetAreReachableWithoutGestures() {
+    @Test fun cropPresetRotationAndResetAreReachableWithoutGestures() {
         render()
-
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_crop)).performClick()
-        composeRule
-            .onNodeWithContentDescription(string(R.string.photo_editor_crop_square))
-            .performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.photo_editor_crop_square)).performClick()
         assertTrue(holder.state.recipe.crop != PhotoEditRecipe.Original.crop)
-
-        composeRule
-            .onNodeWithContentDescription(string(R.string.photo_editor_rotate_clockwise))
-            .performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.photo_editor_rotate_clockwise)).performClick()
         assertEquals(1, holder.state.recipe.quarterTurnsClockwise)
         val cropped = holder.state.recipe
-
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_draw)).performClick()
         assertEquals(cropped, holder.state.recipe)
-
         composeRule.onNodeWithContentDescription(string(R.string.more_options)).performClick()
         composeRule
             .onNodeWithContentDescription(string(R.string.photo_editor_reset))
@@ -129,17 +107,13 @@ class PhotoEditorSemanticsTest {
         composeRule.runOnIdle { assertEquals(PhotoEditRecipe.Original, holder.state.recipe) }
     }
 
-    @Test
-    fun labeledActionTargetsMeetFortyEightDpMinimum() {
+    @Test fun labeledActionTargetsMeetFortyEightDpMinimum() {
         render()
-
         composeRule
             .onNodeWithContentDescription(string(R.string.photo_editor_undo))
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-        composeRule
-            .onNodeWithContentDescription(string(R.string.photo_editor_crop))
-            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithContentDescription(string(R.string.photo_editor_crop)).assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_crop)).performClick()
         composeRule
             .onNodeWithContentDescription(string(R.string.photo_editor_rotate_clockwise))
@@ -147,8 +121,7 @@ class PhotoEditorSemanticsTest {
             .assertHeightIsAtLeast(48.dp)
     }
 
-    @Test
-    fun photoKeepsSixtyPercentOfPhoneWithEveryTool() {
+    @Test fun photoKeepsSixtyPercentOfPhoneWithEveryTool() {
         render()
         PhotoEditorTool.entries.forEach { tool ->
             composeRule.runOnIdle { holder.selectTool(tool) }
@@ -208,61 +181,49 @@ class PhotoEditorSemanticsTest {
         composeRule.onNodeWithContentDescription(string(R.string.save)).assertIsDisplayed()
     }
 
-    @Test
-    fun dirtyCancelRequiresExplicitDiscardAndNeverSaves() {
+    @Test fun dirtyCancelRequiresExplicitDiscardAndNeverSaves() {
         var cancels = 0
         var saves = 0
         render(onCancel = { cancels += 1 }, onSave = { _, _ -> saves += 1 })
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_crop)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_rotate_clockwise)).performClick()
-
         composeRule.onNodeWithContentDescription(string(R.string.close)).performClick()
         composeRule.onNodeWithText(string(R.string.photo_editor_discard_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.photo_editor_discard)).performClick()
         composeRule.waitForIdle()
-
         assertEquals(1, cancels)
         assertEquals(0, saves)
     }
 
-    @Test
-    fun savePublishesOneSnapshotAndAnnouncesProgress() {
+    @Test fun savePublishesOneSnapshotAndAnnouncesProgress() {
         var saved: Pair<PhotoEditRecipe, MediaQuality>? = null
         render(onSave = { recipe, quality -> saved = recipe to quality })
         composeRule.runOnIdle {
             holder.selectTool(PhotoEditorTool.Draw)
             holder.commitStroke(listOf(NormalizedPoint(0.5f, 0.5f)))
         }
-
         composeRule.onNodeWithContentDescription(string(R.string.save)).performClick()
-
         assertEquals(holder.state.recipe, saved?.first)
         assertEquals(MediaQuality.Standard, saved?.second)
         assertTrue(holder.state.isSaving)
-        composeRule
-            .onNodeWithText(string(R.string.photo_editor_saving))
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.photo_editor_saving)).assertIsDisplayed()
     }
 
-    @Test
-    fun largeTextKeepsPrimaryActionsAndToolEscapeVisible() {
+    @Test fun largeTextKeepsPrimaryActionsAndToolEscapeVisible() {
         render(fontScale = 2f)
-
         composeRule.onNodeWithContentDescription(string(R.string.close)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.save)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_crop)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.photo_editor_draw)).assertIsDisplayed()
     }
 
-    @Test
-    fun saveFailureIsVisibleAndLeavesEditingEnabled() {
+    @Test fun saveFailureIsVisibleAndLeavesEditingEnabled() {
         val failure = string(R.string.photo_editor_save_failed)
         render()
         composeRule.runOnIdle {
             holder.beginSaving()
             holder.finishSaving(failure)
         }
-
         composeRule.onNodeWithText(failure).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.save)).assertIsEnabled()
     }

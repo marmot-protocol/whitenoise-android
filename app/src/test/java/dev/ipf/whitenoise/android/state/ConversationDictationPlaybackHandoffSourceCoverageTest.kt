@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class ConversationDictationPlaybackHandoffSourceCoverageTest {
     /**
@@ -30,17 +30,9 @@ class ConversationDictationPlaybackHandoffSourceCoverageTest {
         val handoff = "host.conversationDictationMediaHandoff"
         assertTrue(dictation.contains("onBeforeRecognition = $handoff::beforeRecognition"))
         assertTrue(dictation.contains("onAfterAudioCapture = $handoff::afterAudioCapture"))
-        assertTrue(
-            appState.contains("get() = this@WhiteNoiseAppState.conversationDictationMediaHandoff"),
-        )
+        assertTrue(appState.contains("get() = this@WhiteNoiseAppState.conversationDictationMediaHandoff"))
     }
 
     /** Reads production source for structural integration assertions. */
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?.readText()
-            ?: error("Missing source file: $relativePath")
+    private fun source(relativePath: String): String = mainSource(relativePath)
 }

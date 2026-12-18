@@ -1,12 +1,14 @@
 <resources>
     <string name="smart_folder_start">重置筛选条件</string>
+    <string name="smart_folder_clear">清除筛选条件</string>
     <string name="smart_folder_all">全部符合</string>
     <string name="smart_folder_any">任一符合</string>
-    <string name="smart_folder_not">非</string>
+    <string name="smart_folder_condition_summary">%1$s：%2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">非 · %1$s</string>
     <string name="smart_folder_not_hint">排除匹配此组的聊天</string>
     <string name="smart_folder_add">添加筛选条件</string>
     <string name="smart_folder_group">添加组</string>
-    <string name="smart_folder_empty">没有自动匹配。请添加条件或手动加入聊天。</string>
     <string name="smart_folder_remove_group">移除组</string>
     <string name="smart_folder_ignore">移除筛选条件</string>
     <string name="smart_folder_present">有</string>
@@ -28,6 +30,7 @@
     <string name="smart_folder_direct">私聊</string>
     <string name="smart_folder_chat_group">群聊</string>
     <string name="smart_folder_select_people">选择人员</string>
+    <string name="smart_folder_select_people_count">选择人员（%1$d）</string>
     <string name="smart_folder_key">公钥（npub 或 hex）</string>
     <string name="smart_folder_add_key">添加公钥</string>
     <string name="smart_folder_invalid_key">请输入有效的公钥。</string>
@@ -63,17 +66,14 @@
     <string name="smart_folder_always_include">始终包含聊天</string>
     <string name="smart_folder_read_help">全部已读并不表示代理已完成工作。</string>
   <string name="folder_show_when_empty">空文件夹仍显示</string>
-  <string name="smart_folder_quick_start">使用快捷筛选</string>
-  <string name="smart_folder_quick_hint">选择其中一项来限制聊天范围。再次点按该项可清除此限制。保存后应用更改。</string>
-  <string name="smart_folder_quick_accepted">仅限已接受的聊天。重置会保留此范围；可在高级中编辑。</string>
-  <string name="smart_folder_quick_not_accepted">已接受的聊天：否。重置会保留此范围；可在高级中编辑。</string>
-  <string name="smart_folder_quick_reset">重置快捷筛选</string>
+  <string name="folder_loaded_preview">预览已加载的聊天</string>
+  <string name="folder_manual_only">仅包含你选择的聊天</string>
+  <string name="folder_filters_help">选择要自动加入的聊天。</string>
+  <string name="folder_first_filter_hint">默认包含已接受且未归档的聊天。你可以更改这些筛选条件。</string>
   <string name="smart_folder_quick_unread">未读</string>
   <string name="smart_folder_quick_not_muted">未静音</string>
   <string name="smart_folder_quick_not_pinned">未置顶</string>
   <string name="smart_folder_quick_not_archived">未归档</string>
-  <string name="smart_folder_quick_neutral">未选择任何项</string>
-  <string name="smart_folder_quick_state">%1$s：%2$s</string>
   <string name="smart_folder_quick_expanded">已展开</string>
   <string name="smart_folder_quick_collapsed">已收起</string>
 </resources>

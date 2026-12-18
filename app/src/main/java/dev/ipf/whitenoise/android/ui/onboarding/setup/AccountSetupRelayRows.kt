@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.OnboardingFindingFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
@@ -95,12 +94,8 @@ internal fun SetupRelayEditorRows(
                     modifier =
                         Modifier
                             .size(48.dp)
-                            .explainOnLongPress(
-                                Explanation(
-                                    removeLabel,
-                                    stringResource(R.string.explanation_account_setup_remove_relay),
-                                ),
-                            ).testTag("setup.relay.remove.$index"),
+                            .explainOnLongPress(removeLabel, R.string.explanation_account_setup_remove_relay)
+                            .testTag("setup.relay.remove.$index"),
                 ) {
                     Icon(painterResource(R.drawable.ic_delete), removeLabel)
                 }
@@ -119,12 +114,7 @@ internal fun SetupRelayEditorRows(
             modifier =
                 Modifier
                     .testTag("setup.relay.undo")
-                    .explainOnLongPress(
-                        Explanation(
-                            stringResource(R.string.setup_undo_removal),
-                            stringResource(R.string.explanation_relays_setup_undo),
-                        ),
-                    ),
+                    .explainOnLongPress(R.string.setup_undo_removal, R.string.explanation_relays_setup_undo),
         ) {
             Text(stringResource(R.string.setup_undo_removal))
         }

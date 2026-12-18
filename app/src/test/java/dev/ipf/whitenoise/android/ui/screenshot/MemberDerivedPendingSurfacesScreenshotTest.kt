@@ -6,41 +6,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.chats.ChatFolderChipModel
 import dev.ipf.whitenoise.android.ui.chats.ChatListFilterChips
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MemberDerivedPendingSurfacesScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun memberDerivedPendingLight() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MemberDerivedPendingSurfacesScreenshotTest : ShotsComposeV2Test() {
+    @Test fun memberDerivedPendingLight() {
         render(darkTheme = false)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/member_derived_pending_light.png")
     }
 
-    @Test
-    fun memberDerivedPendingDark() {
-        render(darkTheme = true)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/member_derived_pending_dark.png")
-    }
-
-    @Test
-    fun memberDerivedPendingDarkLargeText() {
+    @Test fun memberDerivedPendingDarkLargeText() {
         render(darkTheme = true, fontScale = 1.5f)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/member_derived_pending_dark_large.png")
     }

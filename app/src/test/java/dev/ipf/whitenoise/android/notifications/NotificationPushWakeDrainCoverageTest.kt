@@ -1,13 +1,20 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.Service
+import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.requiredSection
 import dev.ipf.whitenoise.android.state.postBeforeNotificationEnrichment
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
-private const val CONTENT_SLICE = "AppStateNotificationContent.kt"
+private const val STATE_DIR = "src/main/java/dev/ipf/whitenoise/android/state"
+private const val SERVICE_PATH =
+    "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"
+private const val SUPERVISOR_PATH =
+    "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationRuntimeSupervisor.kt"
 
 /**
  * Push-wake wiring in the foreground service and AppState that no behavior test reaches yet. Start decisions are
@@ -19,18 +26,23 @@ class NotificationPushWakeDrainCoverageTest {
     /** A push-wake start runs the drain-awaiting attempt while the bootstrap holds the wake lock. */
     @Test
     fun pushWakeStartHoldsTheWakeLockAcrossTheDrainAwaitingAttempt() {
-        val service = serviceFunctionBody("startNotificationRuntimeForTrigger")
+        val source = appModuleSource(SERVICE_PATH)
+        val service =
+            source.requiredSection(
+                "private suspend fun startNotificationRuntimeForTrigger(",
+                "internal enum class ForegroundStartTrigger",
+            )
         assertTrue(
             "push wake starts must await one notification drain before releasing their wakelock",
             "trigger == ForegroundStartTrigger.PushWake" in service &&
                 "appState.runPushWakeRecoveryAttempt()" in service &&
                 "appState.ensureNotificationRuntimeStarted()" in service,
         )
-        val source = serviceSource().readText()
-        val attemptStart = source.indexOf("private suspend fun superviseRuntimeAttempt(")
-        require(attemptStart >= 0) { "Missing superviseRuntimeAttempt" }
-        val attemptEnd = source.indexOf("private suspend fun drainPendingNativePushRegistrationSync(", attemptStart)
-        require(attemptEnd > attemptStart) { "Missing function after superviseRuntimeAttempt" }
+        val attempt =
+            source.requiredSection(
+                "private suspend fun superviseRuntimeAttempt(",
+                "private suspend fun drainPendingNativePushRegistrationSync(",
+            )
         assertTrue(
             "bootstrap branch must call the drain-aware runtime start before releasing the wake lock",
             Regex(
@@ -38,7 +50,7 @@ class NotificationPushWakeDrainCoverageTest {
                     """startNotificationRuntimeForTrigger\(appState,\s*trigger\).*""" +
                     """finally\s*\{\s*releaseWakeLock\(wakeLock\)""",
                 RegexOption.DOT_MATCHES_ALL,
-            ).containsMatchIn(source.substring(attemptStart, attemptEnd)),
+            ).containsMatchIn(attempt),
         )
     }
 
@@ -46,7 +58,14 @@ class NotificationPushWakeDrainCoverageTest {
     @Test
     fun pushWakeLockTimeoutCoversDrainBootstrapAndNativePushSyncBudgets() {
         assertEquals(30_000L, pushWakeLockTimeoutMs())
-        assertEquals(35_000L, pushWakeLockTimeoutMs(pushDrainTimeoutMs = 10_000L, bootstrapBudgetMs = 5_000L, nativePushSyncBudgetMs = 20_000L))
+        assertEquals(
+            35_000L,
+            pushWakeLockTimeoutMs(
+                pushDrainTimeoutMs = 10_000L,
+                bootstrapBudgetMs = 5_000L,
+                nativePushSyncBudgetMs = 20_000L,
+            ),
+        )
     }
 
     /** Processing a notification update signals the AppState push-wake drain. */
@@ -63,7 +82,7 @@ class NotificationPushWakeDrainCoverageTest {
     /** The first post is written before optional enrichment is scheduled, and enrichment finishes after it. */
     @Test
     fun firstNotificationPostsBeforeOptionalEnrichmentIsScheduled() =
-        runBlocking {
+        runTest {
             val calls = mutableListOf<String>()
             var pendingResolver: (suspend () -> Unit)? = null
 
@@ -88,7 +107,7 @@ class NotificationPushWakeDrainCoverageTest {
     /** A rejected first post schedules no enrichment. */
     @Test
     fun rejectedInitialPostDoesNotScheduleEnrichment() =
-        runBlocking {
+        runTest {
             var scheduled = false
 
             val posted =
@@ -118,6 +137,36 @@ class NotificationPushWakeDrainCoverageTest {
         )
     }
 
+    /** A warm PushWake keeps START_STICKY while it owns the wake; only NativePushSync uses START_NOT_STICKY. */
+    @Test
+    fun warmPushWakeKeepsStickyRestartWhileNativePushSyncUsesNotSticky() {
+        val onStart = serviceFunctionBody("onStartCommand")
+        assertTrue(
+            "onStartCommand must delegate its restart mode to foregroundStartReturnMode",
+            "return foregroundStartReturnMode(" in onStart,
+        )
+        assertEquals(
+            "warm PushWake must stay START_STICKY so process death mid-drain still triggers recovery",
+            Service.START_STICKY,
+            foregroundStartReturnMode(
+                syncNativePushRegistrationRequested = false,
+                trigger = ForegroundStartTrigger.PushWake,
+                pendingUserOwnedStart = false,
+                backgroundConnectionEnabled = false,
+            ),
+        )
+        assertEquals(
+            "native-push sync one-shot may use START_NOT_STICKY when Keep Connected is off",
+            Service.START_NOT_STICKY,
+            foregroundStartReturnMode(
+                syncNativePushRegistrationRequested = true,
+                trigger = ForegroundStartTrigger.SystemWake,
+                pendingUserOwnedStart = false,
+                backgroundConnectionEnabled = false,
+            ),
+        )
+    }
+
     /** A rejected foreground push-wake start releases its connection and schedules durable catch-up off main. */
     @Test
     fun rejectedForegroundServicePushWakeSchedulesDurableCatchUp() {
@@ -131,17 +180,132 @@ class NotificationPushWakeDrainCoverageTest {
         )
         assertTrue(
             "rejected push-wake starts must schedule their persisted marker off-main on the application scope",
-            "applicationScope.launch" in recordAfterStop &&
+            "applicationScope.launch(Dispatchers.IO)" in recordAfterStop &&
                 "PushWakeRecoveryScheduler.schedule(applicationContext)" in recordAfterStop,
         )
+    }
+
+    /** Exhausted or deferred push wakes delegate to NotificationBootstrapCoordinator without stranding work. */
+    @Test
+    fun pushWakeExhaustionRoutesThroughBootstrapCoordinatorAndNotifiesUnavailableOnTerminalFailure() =
+        runTest {
+            val bootstrap = serviceFunctionBody("runSupervisedBootstrap")
+            assertTrue(
+                "runSupervisedBootstrap must delegate the bootstrap loop directly to NotificationBootstrapCoordinator",
+                "NotificationBootstrapCoordinator(bootstrapHost(appState, recoveryGeneration)).run(" in bootstrap &&
+                    "while (" !in bootstrap,
+            )
+            val host = serviceFunctionBody("bootstrapHost")
+            listOf(
+                "backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled",
+                "capabilityFallbackRequests",
+                "durablePushSyncPending()",
+                "superviseRuntimeAttempt(appState, recoveryGeneration, trigger)",
+                "application.notifyCapabilityFallbackStarted(generations)",
+                "application.notifyCapabilityFallbackUnavailable(generations)",
+                "appState.onBackgroundConnectionRuntimeExhausted()",
+                "recordPendingPushWakeCatchUpAfterStop()",
+                "foreground.releaseConnection(startId)",
+            ).forEach { expected ->
+                assertTrue("bootstrapHost must wire $expected", expected in host)
+            }
+            val durableSync =
+                appModuleSource(SERVICE_PATH).requiredSection(
+                    "private suspend fun durablePushSyncPending(",
+                    "private suspend fun startNotificationRuntimeForTrigger(",
+                )
+            assertTrue(
+                "durableNativePushRegistrationSyncPending must read PushTokenStore off-main",
+                "withContext(Dispatchers.IO)" in durableSync &&
+                    "PushTokenStore.create(context).nativePushRegistrationSyncPending()" in durableSync,
+            )
+            val applyOutcome = appModuleSource(SUPERVISOR_PATH).functionBody("applyOutcome")
+            val clearIndex = applyOutcome.indexOf("capabilityFallbackRequests.clearRuntimeReady()")
+            val durableReadIndex = applyOutcome.indexOf("host.durablePushSyncPending()")
+            assertTrue(
+                "applyOutcome must clear cached fallback readiness before suspending on durablePushSyncPending",
+                clearIndex >= 0 && durableReadIndex > clearIndex,
+            )
+            val attempt =
+                appModuleSource(SERVICE_PATH).requiredSection(
+                    "private suspend fun superviseRuntimeAttempt(",
+                    "private suspend fun drainPendingNativePushRegistrationSync(",
+                )
+            assertTrue(
+                "superviseRuntimeAttempt must preserve deferred push outcomes and gate sync on started runtime",
+                ".superviseAttempt(" in attempt &&
+                    "val runtimeStarted = startNotificationRuntimeForTrigger(appState, trigger)" in attempt &&
+                    "if (runtimeStarted) drainPendingNativePushRegistrationSync(appState)" in attempt,
+            )
+            assertTerminalExhaustionNotifiesFallbackAndReleasesConnection()
+        }
+
+    /** Exercises the real coordinator on terminal push-wake failure so mutations cannot bypass the gate. */
+    private suspend fun assertTerminalExhaustionNotifiesFallbackAndReleasesConnection() {
+        val unavailable = mutableListOf<Long>()
+        val releasedStartIds = mutableListOf<Int>()
+        val requests = CapabilityFallbackServiceRequests()
+        val supervisor = NotificationRuntimeSupervisor(NotificationRuntimeRetryPolicy(maxAttempts = 1)) {}
+        val coordinator =
+            NotificationBootstrapCoordinator(
+                object : NotificationBootstrapHost {
+                    override val latestStartId = 4
+                    override val pendingPushWakeGeneration = 1L
+                    override var completedPushWakeGeneration = 0L
+                    override var pendingUserOwnedStart = false
+                    override val pendingNativePushRegistrationSync = false
+                    override val backgroundConnectionEnabled = false
+                    override val capabilityFallbackRequests = requests
+
+                    override suspend fun superviseAttempt(trigger: ForegroundStartTrigger) =
+                        supervisor.superviseAttempt(
+                            recoveryAllowed = { true },
+                            startRuntime = {
+                                requests.onRuntimeStarted()
+                                requests.register(55L)
+                                error("push failed")
+                            },
+                        )
+
+                    override fun onCapabilityFallbackStarted(generations: Set<Long>) = Unit
+
+                    override fun onCapabilityFallbackUnavailable(generations: Set<Long>) {
+                        unavailable += generations
+                    }
+
+                    override fun onUserOwnedRuntimeExhausted() = Unit
+
+                    override fun recordPendingPushWakeCatchUp() = Unit
+
+                    override fun releaseConnection(startId: Int) {
+                        releasedStartIds += startId
+                    }
+
+                    override fun onDiagnostic(
+                        event: NotificationBootstrapDiagnostic,
+                        attempts: Int,
+                    ) = Unit
+                },
+            )
+
+        val action =
+            coordinator.run(
+                initialTrigger = ForegroundStartTrigger.PushWake,
+                bootstrapStartId = 4,
+                stopWhenFinished = true,
+            )
+
+        assertEquals(NotificationRuntimeBootstrapAction.Finish, action)
+        assertEquals(listOf(55L), unavailable)
+        assertTrue(4 in releasedStartIds)
     }
 
     /** The independent drain defers to network recovery and its exhausted circuit, and runs single-flight. */
     @Test
     fun independentDrainDefersToNetworkRecovery() {
-        val appState = appStateSource().readText()
-        val pushWakeRecovery = pushWakeRecoverySource().readText()
-        val schedule = pushWakeRecovery.kotlinFunctionBody("schedulePendingPushWakeCatchUpDrain")
+        val appState = appModuleSource("$STATE_DIR/AppState.kt")
+        val pushWakeRecovery = appModuleSource("$STATE_DIR/PushWakeRecoveryController.kt")
+        val schedule = pushWakeRecovery.functionBody("schedulePendingPushWakeCatchUpDrain")
         assertTrue(
             "connectivity callbacks must defer push-wake drain while reconnect owns receiver readiness",
             "host.networkRecoveryActive" in schedule &&
@@ -159,147 +323,11 @@ class NotificationPushWakeDrainCoverageTest {
         )
     }
 
-    private fun serviceFunctionBody(functionName: String): String = serviceSource().readText().kotlinFunctionBody(functionName)
+    private fun serviceFunctionBody(name: String): String = appModuleSource(SERVICE_PATH).functionBody(name)
 
     /** Reads the named function from AppState or its notification content slice. */
     private fun appStateFunctionBody(functionName: String): String =
-        (appStateSource().readText() + notificationContentSource()).kotlinFunctionBody(functionName)
+        (appModuleSource("$STATE_DIR/AppState.kt") + notificationContentSource()).functionBody(functionName)
 
-    private fun notificationContentSource(): String = File(appStateSource().parentFile, CONTENT_SLICE).readText()
-
-    private fun serviceSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing NotificationStreamForegroundService.kt source file")
-
-    private fun appStateSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing AppState.kt source file")
-
-    private fun pushWakeRecoverySource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/PushWakeRecoveryController.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing PushWakeRecoveryController.kt source file")
-
-    private fun String.kotlinFunctionBody(functionName: String): String {
-        val start =
-            Regex("""\bfun\s+(?:\w+\.)?${Regex.escape(functionName)}\s*\(""")
-                .find(this)
-                ?.range
-                ?.first
-                ?: error("Missing function $functionName")
-        val braceStart = indexOf('{', start)
-        require(braceStart >= 0) { "Missing body for $functionName" }
-        return kotlinBlockFrom(braceStart, "function $functionName")
-    }
-
-    private fun String.kotlinBlockFrom(
-        openBrace: Int,
-        description: String,
-    ): String {
-        require(getOrNull(openBrace) == '{') { "Missing opening brace for $description" }
-
-        var depth = 0
-        var index = openBrace
-        var inLineComment = false
-        var blockCommentDepth = 0
-        var inString = false
-        var inTripleString = false
-        var inChar = false
-
-        while (index < length) {
-            val current = this[index]
-            val next = getOrNull(index + 1)
-            when {
-                inLineComment -> {
-                    if (current == '\n' || current == '\r') inLineComment = false
-                    index += 1
-                }
-                blockCommentDepth > 0 -> {
-                    when {
-                        current == '/' && next == '*' -> {
-                            blockCommentDepth += 1
-                            index += 2
-                        }
-                        current == '*' && next == '/' -> {
-                            blockCommentDepth -= 1
-                            index += 2
-                        }
-                        else -> index += 1
-                    }
-                }
-                inTripleString -> {
-                    if (startsWith("\"\"\"", index)) {
-                        inTripleString = false
-                        index += 3
-                    } else {
-                        index += 1
-                    }
-                }
-                inString -> {
-                    when (current) {
-                        '\\' -> index += 2
-                        '"' -> {
-                            inString = false
-                            index += 1
-                        }
-                        else -> index += 1
-                    }
-                }
-                inChar -> {
-                    when (current) {
-                        '\\' -> index += 2
-                        '\'' -> {
-                            inChar = false
-                            index += 1
-                        }
-                        else -> index += 1
-                    }
-                }
-                else -> {
-                    when {
-                        current == '/' && next == '/' -> {
-                            inLineComment = true
-                            index += 2
-                        }
-                        current == '/' && next == '*' -> {
-                            blockCommentDepth = 1
-                            index += 2
-                        }
-                        startsWith("\"\"\"", index) -> {
-                            inTripleString = true
-                            index += 3
-                        }
-                        current == '"' -> {
-                            inString = true
-                            index += 1
-                        }
-                        current == '\'' -> {
-                            inChar = true
-                            index += 1
-                        }
-                        current == '{' -> {
-                            depth += 1
-                            index += 1
-                        }
-                        current == '}' -> {
-                            depth -= 1
-                            index += 1
-                            if (depth == 0) return substring(openBrace, index)
-                        }
-                        else -> index += 1
-                    }
-                }
-            }
-        }
-
-        error("Unterminated block for $description")
-    }
+    private fun notificationContentSource(): String = appModuleSource("$STATE_DIR/AppStateNotificationContent.kt")
 }

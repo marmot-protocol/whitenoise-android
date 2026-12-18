@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
@@ -25,7 +24,6 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
             GroupInviteNotificationIdentityRefreshStore::class.java.declaredClasses
                 .flatMap { it.declaredFields.toList() }
                 .map { it.type }
-
         assertFalse(NotificationUpdateFfi::class.java in retainedFieldTypes)
     }
 
@@ -37,7 +35,6 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
         val bobInvite = update("bob-invite", "Bob")
         store.rememberPosted(identity(aliceInvite), displayedName = null)
         store.rememberPosted(identity(bobInvite), displayedName = null)
-
         val candidate =
             store
                 .refreshCandidates(
@@ -52,7 +49,6 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
                     resolvedName = "Alice",
                 ).isEmpty(),
         )
-
         store.forget(candidate)
         assertTrue(
             store
@@ -79,14 +75,12 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
                 lateCorrectionPermit = sharedPermit,
             )
             val candidate = store.refreshCandidates("Alice", resolvedName = "Alice").single()
-
             assertTrue(sharedPermit.acquire())
             val profileClaim = async { candidate.lateCorrectionPermit.acquire() }
             runCurrent()
             assertFalse(profileClaim.isCompleted)
             sharedPermit.complete(written = false)
             runCurrent()
-
             assertTrue(profileClaim.await())
             candidate.lateCorrectionPermit.complete(written = true)
             assertEquals(11L, candidate.postEpoch)
@@ -101,20 +95,14 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
             val store = GroupInviteNotificationIdentityRefreshStore()
             val invite = update("alice-invite", "Alice")
             val sharedPermit = NotificationLateCorrectionPermit()
-            store.rememberPosted(
-                identity = identity(invite),
-                displayedName = null,
-                lateCorrectionPermit = sharedPermit,
-            )
+            store.rememberPosted(identity = identity(invite), displayedName = null, lateCorrectionPermit = sharedPermit)
             val candidate = store.refreshCandidates("Alice", resolvedName = "Alice").single()
-
             assertTrue(candidate.lateCorrectionPermit.acquire())
             val contentClaim = async { sharedPermit.acquire() }
             runCurrent()
             assertFalse(contentClaim.isCompleted)
             candidate.lateCorrectionPermit.complete(written = true)
             runCurrent()
-
             assertFalse(contentClaim.await())
         }
 
@@ -125,9 +113,7 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
         val invite = update("alice-invite", "Alice")
         store.rememberPosted(identity(invite), displayedName = null)
         assertRefreshCandidate(store, invite)
-
         store.clear()
-
         assertTrue(store.claimPendingRefreshes().isEmpty())
         assertTrue(store.refreshCandidates("Alice", resolvedName = "Alice").isEmpty())
     }
@@ -139,16 +125,12 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
         val invite = update("alice-invite", "Alice")
         store.rememberPosted(identity(invite), displayedName = null)
         val oldCandidate = store.refreshCandidates("Alice", resolvedName = "Alice v1").single()
-
         store.rememberPosted(identity(invite), displayedName = "Alice v1")
         val newCandidate = store.refreshCandidates("Alice", resolvedName = "Alice v2").single()
-
         assertFalse(store.isCurrent(oldCandidate))
         assertTrue(store.isCurrent(newCandidate))
-
         store.release(oldCandidate)
         store.forget(oldCandidate)
-
         assertTrue(store.isCurrent(newCandidate))
         assertTrue(store.claimPendingRefreshes().isEmpty())
     }
@@ -159,7 +141,6 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
         val store = GroupInviteNotificationIdentityRefreshStore()
         val invite = update("alice-invite", "Alice")
         store.rememberPosted(identity(invite), displayedName = null)
-
         val candidate = refreshCandidate(store)
         store.release(candidate)
         assertRefreshCandidate(store, invite)
@@ -173,14 +154,12 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
             val invite = update("alice-invite", "Alice")
             store.rememberPosted(identity(invite), displayedName = null)
             val candidate = refreshCandidate(store)
-
             val failure =
                 runCatching {
                     store.runClaimedRefresh(candidate) {
                         error("lookup failed")
                     }
                 }
-
             assertTrue(failure.exceptionOrNull() is IllegalStateException)
             assertRefreshCandidate(store, invite)
         }
@@ -193,14 +172,12 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
             val invite = update("alice-invite", "Alice")
             store.rememberPosted(identity(invite), displayedName = null)
             val candidate = refreshCandidate(store)
-
             val failure =
                 runCatching {
                     store.runClaimedRefresh(candidate) {
                         throw CancellationException("refresh cancelled")
                     }
                 }
-
             assertTrue(failure.exceptionOrNull() is CancellationException)
             assertRefreshCandidate(store, invite)
         }
@@ -213,11 +190,9 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
             val invite = update("alice-invite", "Alice")
             store.rememberPosted(identity(invite), displayedName = null)
             val candidate = refreshCandidate(store)
-
             store.runClaimedRefresh(candidate) {
                 store.release(candidate)
             }
-
             assertRefreshCandidate(store, invite)
         }
 
@@ -225,7 +200,6 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
     @Test
     fun nonInviteUpdatesAreNeverTracked() {
         val nonInvite = update("message", "Alice").copy(trigger = NotificationTriggerFfi.NEW_MESSAGE)
-
         assertTrue(
             postedGroupInviteIdentity(nonInvite, posted = true, redactContent = false, displayedName = null) == null,
         )
@@ -251,37 +225,20 @@ class GroupInviteNotificationIdentityRefreshStoreTest {
     /** Converts a typed invite into the minimal persisted refresh identity. */
     private fun identity(update: NotificationUpdateFfi): GroupInviteNotificationIdentity =
         requireNotNull(
-            postedGroupInviteIdentity(
-                update = update,
-                posted = true,
-                redactContent = false,
-                displayedName = null,
-            ),
+            postedGroupInviteIdentity(update = update, posted = true, redactContent = false, displayedName = null),
         ).identity
 
     /** Builds a deterministic invite or non-invite update for store isolation. */
     private fun update(
         notificationKey: String,
         senderAccountIdHex: String,
-    ) = NotificationUpdateFfi(
+    ) = stateBNotificationUpdate().copy(
         notificationKey = notificationKey,
         conversationKey = "conversation:account:group",
         trigger = NotificationTriggerFfi.GROUP_INVITE,
-        trafficClass = NotificationTrafficClassFfi.STANDARD,
         accountRef = "account",
         accountIdHex = "self",
         groupIdHex = "group",
-        groupName = null,
-        isDm = true,
-        isMention = false,
-        messageIdHex = null,
         sender = NotificationUserFfi(senderAccountIdHex, displayName = null, pictureUrl = null),
-        receiver = NotificationUserFfi("self", displayName = "Me", pictureUrl = null),
-        previewText = null,
-        reactionEmoji = null,
-        reactedToPreview = null,
-        timestampMs = 1L,
-        isFromSelf = false,
-        sticker = null,
     )
 }

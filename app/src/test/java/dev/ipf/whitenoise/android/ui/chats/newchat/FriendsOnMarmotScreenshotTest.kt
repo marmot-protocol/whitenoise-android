@@ -4,7 +4,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -13,21 +12,14 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.peopl
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotFixtures.state
 import dev.ipf.whitenoise.android.ui.common.LocalReadyPeople
 import dev.ipf.whitenoise.android.ui.common.ReadyPeople
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** People you follow in every state, plus its entry row on New message. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class FriendsOnMarmotScreenshotTest {
-    @get:Rule val rule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class FriendsOnMarmotScreenshotTest : ShotsComposeTest() {
     /** Finished check: muted summary, the ready list with a long name, and the explainer. */
     @Test fun populatedLight() = capture("friends_on_marmot_populated_light", Populated)
 
@@ -58,7 +50,6 @@ class FriendsOnMarmotScreenshotTest {
 
     @Test fun noneReadyLargeRtl() = capture("friends_on_marmot_none_ready_large_rtl", NoneReady, Theme.LargeRtl)
 
-    /** The account follows nobody. */
     @Test fun noFollowsLight() = capture("friends_on_marmot_no_follows_light", NoFollows)
 
     @Test fun noFollowsAmoled() = capture("friends_on_marmot_no_follows_amoled", NoFollows, Theme.Amoled)
@@ -97,8 +88,7 @@ class FriendsOnMarmotScreenshotTest {
     @Test
     fun newMessageReadyAmoled() = captureEntry("friends_on_marmot_new_message_ready_amoled", Theme.Amoled, ready = true)
 
-    @Test
-    fun newMessageReadyLargeRtl() {
+    @Test fun newMessageReadyLargeRtl() {
         captureEntry("friends_on_marmot_new_message_ready_large_rtl", Theme.LargeRtl, ready = true)
     }
 
@@ -150,7 +140,7 @@ class FriendsOnMarmotScreenshotTest {
     ) {
         val rtl = theme == Theme.LargeRtl
         val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-        rule.setContent {
+        composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 WhiteNoiseTheme(
                     darkTheme = theme == Theme.Amoled,
@@ -160,8 +150,8 @@ class FriendsOnMarmotScreenshotTest {
                 )
             }
         }
-        rule.waitForIdle()
-        rule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private companion object {

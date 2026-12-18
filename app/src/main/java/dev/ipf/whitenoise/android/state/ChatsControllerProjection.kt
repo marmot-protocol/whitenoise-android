@@ -11,6 +11,25 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.ui.chats.newchat.directChatPreferenceOrder
+import kotlinx.coroutines.launch
+
+/** Advances the chat-list binding epoch and cancels any scheduled cold-start discovery retry. */
+internal fun ChatsController.advanceBindEpoch() {
+    bindLifetime.advance()
+    upgrades.cancelDiscoveryRetry()
+}
+
+/** Resets presentation scheduling and cancels any scheduled cold-start discovery retry for a new bind. */
+internal fun ChatsController.resetPresentationAndUpgrades() {
+    presentationLifetime.reset()
+    upgrades.cancelDiscoveryRetry()
+}
+
+/** Invalidates connection readiness and cancels scheduled cold-start discovery retries when detaching. */
+internal fun ChatsController.detachReadinessAndUpgrades() {
+    invalidateConnectionReadiness()
+    upgrades.cancelDiscoveryRetry()
+}
 
 /** Folds an authoritative or locally committed group record even when no conversation is mounted. */
 internal fun ChatsController.foldGroup(
@@ -22,26 +41,54 @@ internal fun ChatsController.foldGroup(
     // underneath the row; [chatListDisplayGroup] falls back to this record's name. A locally
     // committed record is the edit itself, so it neither needs the fence nor counts as the
     // record stream agreeing with it.
-    val folded = if (fromSubscription) withRetainedName(record) else record
-    appState.releaseEvictedCapture(accountRef, groupRecordsById[record.groupIdHex], folded)
-    groupRecordsById = groupRecordsById + (record.groupIdHex to folded)
+    val previous = groupRecordsById[record.groupIdHex]
+    val retained = record.retainUpgrade(previous)
+    val folded = if (fromSubscription) withRetainedName(retained) else retained
+    appState.releaseEvictedCapture(accountRef, previous, folded)
+    // An identical record from the stream would only copy the whole account map and re-run the projection.
+    val unchanged = fromSubscription && previous == folded
+    if (!unchanged) {
+        groupRecordsById = groupRecordsById + (record.groupIdHex to folded)
+        if (fromSubscription) upgrades.changed(folded, previous)
+    }
     if (fromSubscription) {
+        if (!folded.pendingConfirmation) {
+            appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
+                accountRef,
+                folded.groupIdHex,
+                unconfirmed = false,
+            )
+        }
         // Local projections can combine a roster's LEFT with an older leave-request flag.
         syncVoiceTranscriptionMembership(folded)
+        upgrades.retryDiscoveryIfNeeded()
         chatRowsByGroup[chatRowKey(record.groupIdHex)]?.let { settleInvitationFromMdk(it) }
     }
-    if (invalidateMembers) invalidateMemberCacheForGroup(record.groupIdHex)
-    scheduleRecompute()
+    val invalidated = invalidateMembers && invalidateMemberCacheForGroup(record.groupIdHex)
+    if (!unchanged || invalidated) scheduleRecompute()
 }
 
 /** Restores the account's group projection, including groups outside the retained chat windows. */
 internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppGroupRecordFfi>) {
+    val previous = groupRecordsById
     groupRecordsById =
         groups.mapValues { (groupId, record) ->
-            appState.releaseEvictedCapture(accountRef, groupRecordsById[groupId], record)
-            withRetainedName(record)
+            val retained = record.retainUpgrade(previous[groupId])
+            appState.releaseEvictedCapture(accountRef, previous[groupId], retained)
+            withRetainedName(retained)
         }
-    groupRecordsById.values.forEach { syncVoiceTranscriptionMembership(it) }
+    recomputeScope.launch { restoreChatUpgrades(previous) }
+    groupRecordsById.values.forEach { record ->
+        if (record.reinitialized || previous.isNotEmpty()) upgrades.changed(record, previous[record.groupIdHex])
+        if (!record.pendingConfirmation) {
+            appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
+                accountRef,
+                record.groupIdHex,
+                unconfirmed = false,
+            )
+        }
+        syncVoiceTranscriptionMembership(record)
+    }
 }
 
 /** Updates the account-wide transcript scope even when this group is outside the visible chat list. */
@@ -79,15 +126,13 @@ internal fun ChatsController.applyLocalGroupProjection(
         memberCacheLifetime.advance()
         presentationMembersByGroup = presentationMembersByGroup - record.groupIdHex
         memberFetches.forget(record.groupIdHex)
-        members
-            .map { it.memberIdHex }
-            .filter { it.isNotBlank() }
-            .forEach(appState::requestProfile)
+        val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
+        requestChatListRosterProfiles(record.groupIdHex, members, activeAccountIdHex)
         val updated =
             applyAuthoritativeChatListMembers(
                 groupIdHex = record.groupIdHex,
                 members = members,
-                activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
+                activeAccountIdHex = activeAccountIdHex,
                 memberCacheByGroup = memberCacheByGroup,
                 removedGroupIds = removedGroupIds,
             )
@@ -295,31 +340,82 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
 /**
  * Warms the pictures a row's next notification may show, in this controller's own account's workers: a
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
+ * Pending/unresolved invites, blocked DM peers, unavailable block state, and blocked latest senders are skipped
+ * both immediately and on deferred profile-URL arrival.
  */
-internal fun ChatsController.preWarmNotificationAvatars(item: ChatListItem) {
-    val conversationAvatar =
-        ProfileSanitizer.protocolImageUrl(item.group.avatarUrl)
-            ?: ProfileSanitizer.protocolImageUrl(item.projection?.avatarUrl)
+internal fun ChatsController.preWarmNotificationAvatars(
+    item: ChatListItem,
+    lockChecked: Boolean = false,
+) {
+    if (!lockChecked && !appState.notificationRemoteAvatarFetchAllowed()) return
+    val blocks = appState.runtimeMirrors.blocks
+    val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
+    if (eligibility.pendingInvite) return
     val profiles =
         dev.ipf.whitenoise.android.media.MediaTrustDomain
             .publicProfiles(accountRef)
-    if (item.selectedAvatarAsset == null) {
+    val groupIdHex = item.group.groupIdHex
+    val allowConversationPreWarm: () -> Boolean = {
+        val current = currentChatListItemForPreWarm(groupIdHex) ?: item
+        appState.appLock.notificationActionsAllowed &&
+            appState.chatListAvatarFetchEligibility(current, accountRef).allowConversationRemoteFetch
+    }
+    if (eligibility.allowConversationRemoteFetch && item.selectedAvatarAsset == null) {
+        val conversationAvatar =
+            ProfileSanitizer.protocolImageUrl(item.group.avatarUrl)
+                ?: ProfileSanitizer.protocolImageUrl(item.projection?.avatarUrl)
         // A group's own picture here is its URL, whose host chooses the bytes, so it decodes single-use, and a
         // direct chat's peer picture is a published one.
-        val domain =
-            if (GroupProjector.ownsGroupPicture(item)) {
-                dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique
-            } else {
-                profiles
-            }
-        AvatarImageLoader.preWarm(conversationAvatar, domain)
+        val groupUrl = GroupProjector.ownsGroupPicture(item)
+        val domain = if (groupUrl) dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique else profiles
+        AvatarImageLoader.preWarm(
+            conversationAvatar,
+            domain,
+            item.avatarAccount,
+            groupUrl,
+            allowConversationPreWarm,
+            appState::notificationRemoteAvatarFetchAllowed,
+        )
         item.avatarAccount
-            ?.let { appState.preWarmProfileAvatar(it, profiles) }
+            ?.takeUnless { blocks.isBlockedOrUnresolved(accountRef, it) }
+            ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
     }
-    item.latest?.sender?.let { appState.preWarmProfileAvatar(it, profiles) }
+    if (!eligibility.peerBlocked) {
+        item.latest
+            ?.sender
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !blocks.isBlockedOrUnresolved(accountRef, it) }
+            ?.let { appState.preWarmProfileAvatar(it, profiles, allowConversationPreWarm) }
+    }
 }
 
 internal fun ChatsController.firstFrameAvatarSeed(item: ChatListItem): ChatListAvatarSeed? {
     val owner = accountRef
     return firstFrameGroupAvatarSeed(item, owner, appState::avatarUrl)
+}
+
+/** Sorts projected rows with one draft snapshot and partitions active vs archived in a single pass. */
+internal fun ChatsController.partitionProjectedChatListItems(
+    projected: List<ChatListItem>,
+    unreadAccountRef: String?,
+    warmRowsLimit: Int,
+): Pair<List<ChatListItem>, List<ChatListItem>> {
+    val draftsByGroup = unreadAccountRef?.let(appState.draftStore::draftedAtSecondsSnapshot).orEmpty()
+    val all =
+        if (draftsByGroup.isEmpty()) {
+            sortChatListItems(projected)
+        } else {
+            sortChatListItems(projected) { item -> draftsByGroup[item.group.groupIdHex] }
+        }
+    val visible = ArrayList<ChatListItem>(all.size)
+    val archived = ArrayList<ChatListItem>()
+    for (item in all) {
+        if (item.group.archived) {
+            archived.add(if (item.firstFrameAvatar == null) item else item.copy(firstFrameAvatar = null))
+        } else {
+            val nextAvatar = if (visible.size < warmRowsLimit) firstFrameAvatarSeed(item) else null
+            visible.add(if (item.firstFrameAvatar == nextAvatar) item else item.copy(firstFrameAvatar = nextAvatar))
+        }
+    }
+    return visible to archived
 }

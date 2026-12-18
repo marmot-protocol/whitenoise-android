@@ -60,11 +60,13 @@ import dev.ipf.whitenoise.android.media.readLocalPreviewSource
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.pressFeedbackInsideClip
+import dev.ipf.whitenoise.android.ui.conversation.agent.AgentAttachmentLimit
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAccessoryRemoveButton
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -143,6 +145,8 @@ internal fun ComposerAttachmentShelf(
     preparedDocuments: Map<Uri, DraftPreparedPhoto> = emptyMap(),
     onOpenDocument: (Uri) -> Unit = {},
     pdfChoices: ComposerPdfMetadataChoices? = null,
+    agentLimits: List<AgentAttachmentLimit> = emptyList(),
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
 ) {
     val items = remember(mediaSlots, documentUris) { stagedPreviewItems(mediaSlots, documentUris) }
     val metadata = rememberPreviewMetadata(items)
@@ -173,7 +177,8 @@ internal fun ComposerAttachmentShelf(
                     item = item,
                     index = index,
                     metadata = metadata[item.uri],
-                    prepared = prepared,
+                    prepared = prepared[item.pick],
+                    savedMediaType = preparedMedia[item.pick]?.attachment?.mediaType,
                     enabled = enabled,
                     document = document,
                     pdfs = pdfs,
@@ -191,6 +196,7 @@ internal fun ComposerAttachmentShelf(
                 )
             }
         }
+        AgentAttachmentNotice(agentLimits, items, metadata, preparedDocuments, preparedMedia)
         if (preparing) AttachmentPreparationStatus()
         // The prototype only rules off the shelf once it carries visual media.
         if (hasVisual) AppDivider(Modifier.padding(horizontal = SHELF_DIVIDER_INSET))
@@ -210,7 +216,8 @@ private fun ComposerAttachmentShelfItem(
     item: StagedPreviewItem,
     index: Int,
     metadata: LocalPreviewMetadata?,
-    prepared: Map<String, PreparedPhotoPreview>,
+    prepared: PreparedPhotoPreview?,
+    savedMediaType: String?,
     enabled: Boolean,
     onPreview: (() -> Unit)?,
     onRemove: () -> Unit,
@@ -220,14 +227,11 @@ private fun ComposerAttachmentShelfItem(
     val media = item as? StagedPreviewItem.Media
     val bitmap =
         if (media != null && metadata != null && !metadata.isGif) {
-            val preparedPreview = prepared[media.slot.id]
-            rememberMediaPreviewBitmap(item.uri, metadata.isVideo, PREVIEW_DECODE_EDGE, item.pick, preparedPreview)
+            rememberMediaPreviewBitmap(item.uri, metadata.isVideo, PREVIEW_DECODE_EDGE, item.pick, prepared)
         } else {
             null
         }
-    val label =
-        document?.attachment?.fileName ?: metadata?.displayName ?: item.uri.lastPathSegment
-            ?: stringResource(R.string.reply_media_document)
+    val label = item.previewLabel(metadata, savedMediaType ?: prepared?.mediaType, document?.attachment?.fileName)
     val pdfMediaType = document?.attachment?.mediaType.orEmpty()
     val inspected = pdfs?.choices?.state(item.uri)?.metadata
     if (media == null && pdfs != null && isComposerPdf(pdfMediaType, label, inspected)) {
@@ -312,7 +316,7 @@ internal fun ComposerAttachmentShelfCard(
             ComposerAccessoryRemoveButton(
                 onClick = onRemove,
                 enabled = enabled,
-                description = stringResource(R.string.media_attachment_remove) + ": " + label,
+                description = stringResource(R.string.media_attachment_remove_named, label),
                 highContrast = visual,
                 modifier = Modifier.align(Alignment.TopEnd),
             )
@@ -362,7 +366,7 @@ private fun ComposerAttachmentVisual(
                 )
             }
         }
-        if (video) {
+        if (video && bitmap != null) {
             Surface(
                 modifier = Modifier.align(Alignment.Center),
                 shape = CircleShape,
@@ -371,8 +375,8 @@ private fun ComposerAttachmentVisual(
             ) {
                 Icon(
                     painterResource(R.drawable.ic_play_arrow),
-                    stringResource(R.string.reply_media_video),
-                    Modifier.padding(SHELF_GUTTER).size(20.dp),
+                    contentDescription = null,
+                    modifier = Modifier.padding(SHELF_GUTTER).size(20.dp),
                 )
             }
         }
@@ -426,18 +430,14 @@ private fun rememberShelfAnimation(
     uri: Uri,
     pick: String,
 ): Drawable? {
-    val resolver = LocalContext.current.contentResolver
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val domain = LocalPickMediaDomains.current(pick)
-    return key(resolver, uri) {
-        val drawable by produceState<Drawable?>(null, resolver, uri) {
+    return key(context, uri) {
+        val drawable by produceState<Drawable?>(null, context, uri) {
             value =
                 withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
-                    val source =
-                        readLocalPreviewSource(
-                            open = { resolver.openInputStream(uri) },
-                            ensureActive = { ensureActive() },
-                        )
+                    val source = readLocalPreviewSource(context, uri, currentCoroutineContext()[Job])
                     decodeLocalPreviewAnimation(source) { bytes ->
                         MediaPipeline.decodeSampledBitmap(bytes, PREVIEW_DECODE_EDGE)?.let {
                             android.graphics.drawable.BitmapDrawable(resources, it)

@@ -38,6 +38,7 @@ class ChatMutePreferences(
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
 ) {
     private val mutationLock = Any()
+    private var pendingRemovalPersistence = false
     private val _state = MutableStateFlow(ChatNotificationState(readNotificationModes(preferences)))
     val state: StateFlow<ChatNotificationState> = _state.asStateFlow()
 
@@ -74,21 +75,58 @@ class ChatMutePreferences(
         }
     }
 
+    /** Only an explicit choice migrates. Never overwrite a newer choice on the verified successor. */
+    internal fun moveNotifyMode(
+        account: String,
+        previousId: String,
+        currentId: String,
+    ) {
+        val from = compositeKeyOrNull(account, previousId)
+        val to = compositeKeyOrNull(account, currentId)
+        if (from != null && to != null && from != to) {
+            synchronized(mutationLock) {
+                val modes = _state.value.notificationModes.toMutableMap()
+                val mode = modes.remove(from) ?: return
+                modes.putIfAbsent(to, mode)
+                persistModes(preferences.edit(), modes).apply()
+                _state.value = ChatNotificationState(modes)
+            }
+        }
+    }
+
     /** Erases this identity's current and pending legacy choices together, retrying transient disk failures. */
     internal fun removeAccount(accountRef: String) {
         val account = accountRef.trim().takeIf(String::isNotEmpty) ?: return
+        removeAccounts(throwOnFailure = false) { it == account }
+    }
+
+    /** Durably erases notification and pending legacy mute choices for every account [remove] selects. */
+    internal fun removeAccounts(
+        throwOnFailure: Boolean = true,
+        remove: (String) -> Boolean,
+    ) {
         synchronized(mutationLock) {
+            val currentModes = _state.value.notificationModes
             val updated =
-                _state.value.notificationModes.filterKeys { it.substringBeforeLast(COMPOSITE_SEPARATOR) != account }
+                currentModes.filterKeys { !remove(it.substringBeforeLast(COMPOSITE_SEPARATOR)) }
+            val currentMuted = readMutedSet(preferences)
             val legacyMuted =
-                readMutedSet(preferences).filterNot { it.substringBeforeLast(COMPOSITE_SEPARATOR) == account }
+                currentMuted.filterNot { remove(it.substringBeforeLast(COMPOSITE_SEPARATOR)) }
+            val currentExpiries = preferences.getStringSet(KEY_MUTE_EXPIRIES, emptySet()).orEmpty()
             val legacyExpiries =
-                preferences.getStringSet(KEY_MUTE_EXPIRIES, emptySet()).orEmpty().filterNot { encoded ->
-                    encoded
-                        .split(EXPIRY_FIELD_SEPARATOR, limit = EXPIRY_FIELD_COUNT)
-                        .getOrNull(EXPIRY_FIELD_COUNT - 1)
-                        ?.substringBeforeLast(COMPOSITE_SEPARATOR) == account
+                currentExpiries.filterNot { encoded ->
+                    val account =
+                        encoded
+                            .split(EXPIRY_FIELD_SEPARATOR, limit = EXPIRY_FIELD_COUNT)
+                            .getOrNull(EXPIRY_FIELD_COUNT - 1)
+                            ?.substringBeforeLast(COMPOSITE_SEPARATOR)
+                    account != null && remove(account)
                 }
+            val changed =
+                updated.size != currentModes.size ||
+                    legacyMuted.size != currentMuted.size ||
+                    legacyExpiries.size != currentExpiries.size
+            if (!changed && !pendingRemovalPersistence) return
             // Recreate each transaction even when a failed commit already changed preference
             // memory. Bound retries so persistent disk failure cannot stall native-wipe cleanup.
             val persisted =
@@ -99,7 +137,11 @@ class ChatMutePreferences(
                         .commit()
                 }
             if (!persisted) {
+                pendingRemovalPersistence = true
                 android.util.Log.w("ChatMutePreferences", "Could not persist erased account notification choices")
+                check(!throwOnFailure) { "chat mute cleanup not saved" }
+            } else {
+                pendingRemovalPersistence = false
             }
             _state.value = ChatNotificationState(updated)
         }

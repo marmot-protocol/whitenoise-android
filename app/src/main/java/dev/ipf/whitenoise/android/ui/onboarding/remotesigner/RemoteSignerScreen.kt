@@ -32,13 +32,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.StateContent
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
-import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingMaxContentWidth
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -54,7 +54,7 @@ internal fun RemoteSignerScreen(
     onClose: () -> Unit,
     onOpenApproval: (String) -> Boolean,
 ) {
-    WindowSecureFlag()
+    SecureSecretSurface()
     val step = pairing.step
     val reviewing = step is RemoteSignerStep.Review
     val title = if (reviewing) R.string.remote_signer_review_title else R.string.remote_signer_title
@@ -83,6 +83,14 @@ internal fun RemoteSignerScreen(
     }
 }
 
+/** Pending browser authorization challenge for a remote-signer request; [host] is non-null only for HTTPS URLs. */
+internal data class RemoteSignerApprovalPrompt(
+    val authUrl: String,
+    val host: String?,
+    val requestId: String,
+)
+
+/** Renders the body content for the active remote-signer pairing [step]. */
 @Suppress("FunctionNaming")
 @Composable
 private fun ColumnScope.RemoteSignerBody(
@@ -103,10 +111,8 @@ private fun ColumnScope.RemoteSignerBody(
                 stringResource(R.string.remote_signer_connecting_detail),
             )
         is RemoteSignerStep.WaitingForSigner -> RemoteSignerConnectionCode(step.offer)
-        is RemoteSignerStep.Approval -> {
-            Text(stringResource(R.string.remote_signer_approval_title), style = MaterialTheme.typography.titleMedium)
-            RemoteSignerReviewSupporting(stringResource(R.string.remote_signer_approval_body, step.host))
-        }
+        is RemoteSignerStep.Approval ->
+            RemoteSignerApprovalPromptBody(RemoteSignerApprovalPrompt(step.authUrl, step.host, step.requestId))
         RemoteSignerStep.SigningIn, RemoteSignerStep.Done ->
             RemoteSignerProgress(stringResource(R.string.remote_signer_signing_in), null)
         is RemoteSignerStep.Failed ->
@@ -149,7 +155,13 @@ private fun RemoteSignerActions(
                     RemoteSignerPrimary(R.string.remote_signer_review_approve, "remote_signer.review.approve") {
                         pairing.approve()
                     }
-                is RemoteSignerStep.Approval -> RemoteSignerApprovalActions(step, pairing, onOpenApproval)
+                is RemoteSignerStep.Approval ->
+                    RemoteSignerApprovalActions(
+                        authUrl = step.authUrl,
+                        requestId = step.requestId,
+                        onOpenApproval = onOpenApproval,
+                        onFinishApproval = { pairing.approvalFinished() },
+                    )
                 is RemoteSignerStep.Failed -> {
                     val startOver = step.failure.startOver
                     val label = if (startOver) R.string.remote_signer_start_over else R.string.remote_signer_try_again
@@ -164,18 +176,37 @@ private fun RemoteSignerActions(
     }
 }
 
+/** Explains the pending browser check and names the verified HTTPS host before anything can be opened. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun RemoteSignerApprovalPromptBody(prompt: RemoteSignerApprovalPrompt) {
+    if (prompt.host != null) {
+        Text(stringResource(R.string.remote_signer_approval_title), style = MaterialTheme.typography.titleMedium)
+        RemoteSignerReviewSupporting(stringResource(R.string.remote_signer_approval_body, prompt.host))
+    } else {
+        WhiteNoiseCallout(
+            text = stringResource(R.string.remote_signer_status_approval_unsupported),
+            modifier = Modifier.testTag("remote_signer.approval.unsupported"),
+            icon = R.drawable.ic_error,
+            isError = true,
+        )
+    }
+}
+
 /** I've finished appears only after the user opened the page, so the check is never acknowledged unseen. */
 @Suppress("FunctionNaming")
 @Composable
-private fun RemoteSignerApprovalActions(
-    step: RemoteSignerStep.Approval,
-    pairing: RemoteSignerPairing,
+internal fun RemoteSignerApprovalActions(
+    authUrl: String,
+    requestId: String,
     onOpenApproval: (String) -> Boolean,
+    onFinishApproval: (String) -> Unit,
+    openAsPrimaryBeforeLaunch: Boolean = false,
 ) {
-    var opened by remember(step.requestId, step.authUrl) { mutableStateOf<Boolean?>(null) }
+    var opened by remember(requestId, authUrl) { mutableStateOf<Boolean?>(null) }
     if (opened == true) {
         RemoteSignerPrimary(R.string.remote_signer_approval_done, "remote_signer.approval.done") {
-            pairing.approvalFinished()
+            onFinishApproval(requestId)
         }
     }
     if (opened == false) {
@@ -185,8 +216,11 @@ private fun RemoteSignerApprovalActions(
             color = MaterialTheme.colorScheme.error,
         )
     }
-    RemoteSignerSecondary(R.string.remote_signer_approval_open, "remote_signer.approval.open") {
-        opened = onOpenApproval(step.authUrl)
+    val onOpen = { opened = onOpenApproval(authUrl) }
+    if (openAsPrimaryBeforeLaunch && opened != true) {
+        RemoteSignerPrimary(R.string.remote_signer_approval_open, "remote_signer.approval.open", onOpen)
+    } else {
+        RemoteSignerSecondary(R.string.remote_signer_approval_open, "remote_signer.approval.open", onOpen)
     }
 }
 

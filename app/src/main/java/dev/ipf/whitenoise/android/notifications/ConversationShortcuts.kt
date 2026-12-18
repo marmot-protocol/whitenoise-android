@@ -4,6 +4,13 @@ import android.content.Context
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 
+/**
+ * Custom Direct Share category for conversation shortcuts. Must match the
+ * `<category>` declared in [R.xml.shortcuts] and every dynamic shortcut that
+ * participates in Direct Share.
+ */
+const val CONVERSATION_SHARE_TARGET_CATEGORY = "dev.ipf.whitenoise.android.category.CONVERSATION_SHARE_TARGET"
+
 /** Recognizes only app-owned conversation IDs so launcher cleanup leaves unrelated entries alone. */
 internal fun isConversationShortcutId(shortcutId: String): Boolean = shortcutId.startsWith(CONVERSATION_SHORTCUT_PREFIX)
 
@@ -115,7 +122,7 @@ internal fun accountConversationShortcutCleanupPlan(
 
 /**
  * Removes platform shortcuts and owned notification channels after the caller has durably revoked
- * and fenced account credentials.
+ * and fenced account credentials, and forgets what the Direct Share and pin refreshes last wrote.
  */
 internal fun clearRevokedConversationShortcutsForAccount(
     context: Context,
@@ -125,6 +132,7 @@ internal fun clearRevokedConversationShortcutsForAccount(
     knownGroupIds: Collection<String> = emptySet(),
 ) {
     synchronized(UserEventNotificationGroup.mutationLock) {
+        ConversationShortcutWrites.forgetPublications()
         val shortcuts =
             runCatching {
                 ShortcutManagerCompat.getShortcuts(
@@ -163,7 +171,7 @@ internal fun clearRevokedConversationShortcutsForAccount(
                 .map { genericNotificationShortcut(context, it) }
         val redacted =
             relabeled.isEmpty() ||
-                runCatching { ShortcutManagerCompat.updateShortcuts(context, relabeled) }.getOrDefault(false)
+                runCatching { ConversationShortcutWrites.update(context, relabeled) }.getOrDefault(false)
         if (!channelsCleared) return@synchronized
         // A pinned shortcut keeps its label on the launcher, so it is touched only once redacted. When redaction
         // fails, the pinned copies stay for the launcher scan in retention to retry, and the rest still go now.

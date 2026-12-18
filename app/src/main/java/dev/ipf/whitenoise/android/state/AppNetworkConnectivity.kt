@@ -1,15 +1,34 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import dev.ipf.marmotkit.RelayHealthFfi
 import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
 import dev.ipf.whitenoise.android.ui.chats.relaysConnectedFromHealth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-/** Callbacks [AppNetworkConnectivity] needs from the process-wide app state. */
+private const val USABLE_INTERNET_SETTLE_MILLIS = 750L
+
+/**
+ * Callbacks [AppNetworkConnectivity] needs from the process-wide app state.
+ * Permission and recovery callbacks run under the snapshot lock and must enqueue work without blocking.
+ */
 internal interface AppNetworkConnectivityHost {
     val appInForeground: Boolean
 
@@ -35,6 +54,9 @@ internal interface AppNetworkConnectivityHost {
 internal class AppNetworkConnectivity(
     private val context: Context,
     private val host: AppNetworkConnectivityHost,
+    private val recoveryScope: CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default + appStateScopeExceptionHandler()),
+    private val reportHistoryBackupConditions: () -> Unit = HistoryBackupConditions::report,
 ) {
     /**
      * True when the device currently has an active network connection. Used to
@@ -73,6 +95,9 @@ internal class AppNetworkConnectivity(
      */
     internal fun activeNetworkTypes(): Set<MediaAutoDownloadNetwork> = activeNetworkTypesSnapshot
 
+    /** Callback-maintained Battery Saver and metered Data Saver state; no binder IPC on the caller's thread. */
+    internal fun isSystemSaverRestrictingAutomaticDownloads(): Boolean = systemSaverRestrictedSnapshot
+
     private val previewNetworkTypesMutable = MutableStateFlow<Set<MediaAutoDownloadNetwork>>(emptySet())
     internal val publicJpegPreviewNetworkTypes = previewNetworkTypesMutable.asStateFlow()
 
@@ -88,10 +113,26 @@ internal class AppNetworkConnectivity(
     @Volatile
     internal var hasActiveNetworkSnapshot = false
 
+    private val systemSaverRestrictedFlowMutable = MutableStateFlow(false)
+    internal val systemSaverRestrictedFlow: StateFlow<Boolean> = systemSaverRestrictedFlowMutable.asStateFlow()
+
+    @Volatile
+    internal var systemSaverRestrictedSnapshot = false
+        set(value) {
+            field = value
+            systemSaverRestrictedFlowMutable.value = value
+        }
+
+    @Volatile
+    private var batteryLowSnapshot = false
+
+    private val systemSaverLock = Any()
+
     internal val activeDefaultNetwork = ActiveDefaultNetworkTracker()
     internal val validatedInternetNetworks = ValidatedInternetNetworkTracker()
     internal val usableValidatedInternetRecovery = UsableValidatedInternetRecoveryTracker()
     internal val validatedConnectivityRecoveryGenerationMutable = MutableStateFlow(0L)
+    private var pendingRecovery: Job? = null
 
     /** Monotonic usable-internet recovery edge consumed by pending foreground sends. */
     internal val validatedConnectivityRecoveryGeneration: StateFlow<Long> =
@@ -165,6 +206,7 @@ internal class AppNetworkConnectivity(
             )
             activeNetworkTypesSnapshot =
                 network?.let { cm.getNetworkCapabilities(it) }?.let(::networkTypesFor) ?: emptySet()
+            seedSystemSaverSnapshot()
             if (network != null) host.schedulePendingPushWakeCatchUpDrain()
         }.onFailure {
             // Restricted profiles can throw from the connectivity queries; the
@@ -179,10 +221,10 @@ internal class AppNetworkConnectivity(
                         // A new identity waits conservatively for capabilities. A duplicate announcement
                         // preserves capabilities already known for this same default network.
                         val update = activeDefaultNetwork.available(network.networkHandle)
-                        if (update.identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
                         noteActiveNetworkSnapshot(
                             isOnline = true,
                             networkTypes = if (update.identityChanged) emptySet() else activeNetworkTypesSnapshot,
+                            identityChanged = update.identityChanged,
                         )
                     }
 
@@ -191,6 +233,7 @@ internal class AppNetworkConnectivity(
                         networkCapabilities: android.net.NetworkCapabilities,
                     ) {
                         if (!activeDefaultNetwork.isCurrent(network.networkHandle)) return
+                        refreshSystemSaverFromLiveState()
                         noteActiveNetworkSnapshot(
                             isOnline = true,
                             networkTypes = networkTypesFor(networkCapabilities),
@@ -204,8 +247,11 @@ internal class AppNetworkConnectivity(
                                 networkHandle = network.networkHandle,
                                 replacementNetworkHandle = replacement?.networkHandle,
                             ) ?: return
-                        if (update.identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
-                        noteActiveNetworkSnapshot(isOnline = update.hasActiveNetwork)
+                        refreshSystemSaverFromLiveState()
+                        noteActiveNetworkSnapshot(
+                            isOnline = update.hasActiveNetwork,
+                            identityChanged = update.identityChanged,
+                        )
                     }
                 },
             )
@@ -215,6 +261,89 @@ internal class AppNetworkConnectivity(
             appStateDebug(it) { "default network callback registration failed: ${it.readableMessage()}" }
         }
         registerValidatedInternetListener(cm)
+        registerSystemSaverListener()
+    }
+
+    /** Seeds the startup Battery Saver, low-battery, and metered Data Saver snapshots off Main. */
+    private fun seedSystemSaverSnapshot() {
+        synchronized(systemSaverLock) {
+            batteryLowSnapshot = context.readBatteryLow()
+            systemSaverRestrictedSnapshot =
+                context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot)
+        }
+    }
+
+    /** Re-evaluates Battery Saver and metered Data Saver while preserving the live low-battery snapshot. */
+    private fun refreshSystemSaverFromLiveState() {
+        synchronized(systemSaverLock) {
+            publishSystemSaverRestrictedLocked(
+                context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot),
+            )
+        }
+    }
+
+    /** Re-reads low-battery and saver state on one lane after receiver registration closes the startup window. */
+    private fun reseedSystemSaverAfterRegistration() {
+        synchronized(systemSaverLock) {
+            batteryLowSnapshot = context.readBatteryLow()
+            publishSystemSaverRestrictedLocked(
+                context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = batteryLowSnapshot),
+            )
+        }
+    }
+
+    /** Tracks OS Battery Saver, low-battery, and Data Saver toggles so native automatic permissions stay current. */
+    private fun registerSystemSaverListener() {
+        val filter =
+            IntentFilter().apply {
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                addAction(ConnectivityManager.ACTION_RESTRICT_BACKGROUND_CHANGED)
+                addAction(Intent.ACTION_BATTERY_LOW)
+                addAction(Intent.ACTION_BATTERY_OKAY)
+            }
+        val receiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(
+                    context: Context,
+                    intent: Intent?,
+                ) {
+                    when (intent?.action) {
+                        Intent.ACTION_BATTERY_LOW -> noteBatteryLow(true)
+                        Intent.ACTION_BATTERY_OKAY -> noteBatteryLow(false)
+                        else -> refreshSystemSaverFromLiveState()
+                    }
+                }
+            }
+        runCatchingCancellable {
+            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            // Re-read after registration to close the window between the startup seed and receiver attachment.
+            reseedSystemSaverAfterRegistration()
+        }.onFailure {
+            appStateDebug(it) { "system saver receiver registration failed: ${it.readableMessage()}" }
+        }
+    }
+
+    /** Updates the low-battery snapshot and refreshes native automatic permissions when restriction changes. */
+    internal fun noteBatteryLow(low: Boolean) {
+        synchronized(systemSaverLock) {
+            batteryLowSnapshot = low
+            publishSystemSaverRestrictedLocked(
+                context.readSystemSaverRestrictingAutomaticDownloads(batteryLow = low),
+            )
+        }
+    }
+
+    /** Updates the Battery Saver / low-battery / metered Data Saver snapshot and refreshes native permissions. */
+    internal fun noteSystemSaverRestricted(restricted: Boolean) {
+        synchronized(systemSaverLock) {
+            publishSystemSaverRestrictedLocked(restricted)
+        }
+    }
+
+    private fun publishSystemSaverRestrictedLocked(restricted: Boolean) {
+        if (systemSaverRestrictedSnapshot == restricted) return
+        systemSaverRestrictedSnapshot = restricted
+        host.requestNetworkPermissionRefresh()
     }
 
     /**
@@ -241,35 +370,29 @@ internal class AppNetworkConnectivity(
                     network: android.net.Network,
                     networkCapabilities: android.net.NetworkCapabilities,
                 ) {
-                    validatedInternetNetworks.update(
-                        networkHandle = network.networkHandle,
-                        available = networkCapabilities.providesValidatedNonVpnInternet(),
-                    )
-                    noteUsableValidatedInternetSnapshot()
+                    notePhysicalNetwork(network.networkHandle, networkCapabilities.providesValidatedNonVpnInternet())
                 }
 
                 override fun onLost(network: android.net.Network) {
-                    validatedInternetNetworks.remove(network.networkHandle)
-                    noteUsableValidatedInternetSnapshot()
+                    notePhysicalNetwork(network.networkHandle, available = false)
                 }
             }
         runCatchingCancellable {
-            validatedInternetNetworks.seedAtomically {
-                // Register before reading the snapshot so no transition can be
-                // missed. Callback mutations block on the tracker's monitor and
-                // are applied after this seed, so a concurrent loss cannot be
-                // overwritten by stale capabilities from allNetworks.
-                cm.registerNetworkCallback(request, callback)
-                cm.allNetworks.associate { network ->
-                    network.networkHandle to
-                        (cm.getNetworkCapabilities(network)?.providesValidatedNonVpnInternet() == true)
+            synchronized(this) {
+                validatedInternetNetworks.seedAtomically {
+                    // Callbacks apply after both the initial membership and recovery baseline are ready.
+                    cm.registerNetworkCallback(request, callback)
+                    cm.allNetworks.associate { network ->
+                        network.networkHandle to
+                            (cm.getNetworkCapabilities(network)?.providesValidatedNonVpnInternet() == true)
+                    }
                 }
+                usableValidatedInternetRecovery.seed(
+                    hasActiveDefaultNetwork = hasActiveNetworkSnapshot,
+                    hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet(),
+                )
+                noteUsableValidatedInternetSnapshot()
             }
-            usableValidatedInternetRecovery.seed(
-                hasActiveDefaultNetwork = hasActiveNetworkSnapshot,
-                hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet(),
-            )
-            noteUsableValidatedInternetSnapshot()
         }.onFailure {
             // Conservative failure mode: setup stays gated rather than treating
             // an unverified or VPN-only network as usable internet.
@@ -277,25 +400,40 @@ internal class AppNetworkConnectivity(
         }
     }
 
+    /** Apply only changed route identity or transport policy. Unrelated capability ticks end here. */
     internal fun noteActiveNetworkSnapshot(
         isOnline: Boolean,
         networkTypes: Set<MediaAutoDownloadNetwork>? = null,
+        identityChanged: Boolean = false,
     ) {
-        if (!isOnline) {
-            hasActiveNetworkSnapshot = false
-            activeNetworkTypesSnapshot = emptySet()
-            HistoryBackupConditions.report()
-            noteUsableValidatedInternetSnapshot()
-            return
-        }
-        hasActiveNetworkSnapshot = true
-        activeNetworkTypesSnapshot = networkTypes ?: emptySet()
-        HistoryBackupConditions.report()
-        noteUsableValidatedInternetSnapshot()
-        host.schedulePendingPushWakeCatchUpDrain()
+        val shouldDrain =
+            synchronized(this) {
+                val wasOnline = hasActiveNetworkSnapshot
+                val previousTypes = activeNetworkTypesSnapshot
+                val types = if (isOnline) networkTypes.orEmpty() else emptySet()
+                if (!identityChanged && wasOnline == isOnline && previousTypes == types) return
+                if (identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
+                hasActiveNetworkSnapshot = isOnline
+                activeNetworkTypesSnapshot = types
+                if (backupNetworkInputsChanged(previousTypes, types)) reportHistoryBackupConditions()
+                noteUsableValidatedInternetSnapshot()
+                // A reachable route can drain pending pushes even if it never remains OS-validated.
+                isOnline && (!wasOnline || identityChanged)
+            }
+        if (shouldDrain) host.schedulePendingPushWakeCatchUpDrain()
     }
 
-    /** Publish aggregate connectivity and wake retry owners on a genuine recovery edge. */
+    /** Retain physical identities for permission snapshots even when another upstream stays validated. */
+    @Synchronized
+    private fun notePhysicalNetwork(
+        handle: Long,
+        available: Boolean,
+    ) {
+        if (validatedInternetNetworks.update(handle, available)) noteUsableValidatedInternetSnapshot()
+    }
+
+    /** Publish reachability immediately and delay only the expensive offline-to-online wake. */
+    @Synchronized
     internal fun noteUsableValidatedInternetSnapshot() {
         val recovery =
             usableValidatedInternetRecovery.update(
@@ -307,10 +445,38 @@ internal class AppNetworkConnectivity(
             hasActiveNetwork = hasActiveNetworkSnapshot,
         )
         host.requestNetworkPermissionRefresh()
-        if (!recovery.restored) return
-        host.onUsableInternetRestoring()
-        AvatarLoadRecovery.onNetworkRestored()
-        validatedConnectivityRecoveryGenerationMutable.update { generation -> generation + 1 }
-        host.onUsableInternetRestored(validatedConnectivityRecoveryGenerationMutable.value)
+        if (!recovery.hasUsableInternet) {
+            pendingRecovery?.cancel()
+            pendingRecovery = null
+        }
+        if (recovery.restored) {
+            pendingRecovery =
+                recoveryScope.launch {
+                    delay(USABLE_INTERNET_SETTLE_MILLIS)
+                    publishSettledRecovery()
+                }
+        }
+    }
+
+    /** Commit only the timer that survived the latest outage, ordered with snapshot updates. */
+    private suspend fun publishSettledRecovery() {
+        val coroutine = currentCoroutineContext()
+        synchronized(this) {
+            coroutine.ensureActive()
+            pendingRecovery = null
+            if (!hasValidatedInternet()) return
+            host.onUsableInternetRestoring()
+            AvatarLoadRecovery.onNetworkRestored()
+            validatedConnectivityRecoveryGenerationMutable.update { generation -> generation + 1 }
+            host.onUsableInternetRestored(validatedConnectivityRecoveryGenerationMutable.value)
+        }
     }
 }
+
+/** Charging needs to be read again only if the default route's Wi-Fi or metering fact changed. */
+private fun backupNetworkInputsChanged(
+    previous: Set<MediaAutoDownloadNetwork>,
+    current: Set<MediaAutoDownloadNetwork>,
+): Boolean =
+    (MediaAutoDownloadNetwork.WiFi in previous) != (MediaAutoDownloadNetwork.WiFi in current) ||
+        (MediaAutoDownloadNetwork.Metered in previous) != (MediaAutoDownloadNetwork.Metered in current)

@@ -33,7 +33,12 @@ import org.robolectric.annotation.Config
 class RemoteInputHistoryApi30Test {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val manager: NotificationManager = context.getSystemService(NotificationManager::class.java)
-    private val presenter = LocalNotificationPresenter(context, groupReconciliation = {})
+    private val presenter =
+        LocalNotificationPresenter(
+            context,
+            groupReconciliation = {},
+            postPacer = unpacedPostPacer(),
+        )
 
     /** Grants notification permission and creates a clean test channel. */
     @Before
@@ -87,9 +92,9 @@ class RemoteInputHistoryApi30Test {
         assertEquals(listOf("Send failed"), legacyHistory(card()))
     }
 
-    /** Android 12+ reads the item extra safely and draws the history from it, so it stays. */
+    /** Android 12+ reads the item extra safely and draws the history from it, so it stays (only API 30 strips it). */
     @Test
-    @Config(sdk = [31])
+    @Config(sdk = [36])
     fun handledReplyRepostKeepsHistoryItemsAfterApi30() {
         manager.notify(TAG, ID, repliableNotification("msg-a"))
 

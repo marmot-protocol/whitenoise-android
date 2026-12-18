@@ -16,7 +16,6 @@ class ConversationWindowPresentationTimingTest {
                 nowMs = { nowMs },
                 emit = { ticket, observation -> emitted += ticket to observation },
             )
-
         timing.begin(receivedAtElapsedMs = 100L, ticket = 7L)
         timing.timelinePublished()
         nowMs = 150L
@@ -26,7 +25,6 @@ class ConversationWindowPresentationTimingTest {
         timing.timelinePublished()
         timing.windowVisible()
         timing.composerReady()
-
         assertEquals(
             listOf(
                 7L to
@@ -57,20 +55,14 @@ class ConversationWindowPresentationTimingTest {
     fun visibilityRequiresPublicationAndARevealedSettledRoute() {
         val emitted = mutableListOf<ConversationPresentationObservation>()
         val timing =
-            ConversationWindowPresentationTiming(
-                nowMs = { 25L },
-                emit = { _, observation -> emitted += observation },
-            )
+            ConversationWindowPresentationTiming(nowMs = { 25L }, emit = { _, observation -> emitted += observation })
         timing.windowVisible()
         timing.begin(receivedAtElapsedMs = 10L, ticket = null)
         timing.windowVisible()
         assertTrue(emitted.isEmpty())
         timing.timelinePublished()
         assertEquals(
-            listOf(
-                ConversationPresentationStage.TIMELINE_PUBLISHED,
-                ConversationPresentationStage.WINDOW_VISIBLE,
-            ),
+            listOf(ConversationPresentationStage.TIMELINE_PUBLISHED, ConversationPresentationStage.WINDOW_VISIBLE),
             emitted.map { it.stage },
         )
         assertFalse(conversationWindowCanReportVisible(false, true, false, false))
@@ -89,7 +81,6 @@ class ConversationWindowPresentationTimingTest {
         timing.windowVisible()
         timing.fail()
         timing.timelinePublished()
-
         assertEquals(3, emitted.size)
         assertTrue(emitted.all { it.outcome == ConversationPresentationOutcome.FAILURE })
     }
@@ -100,17 +91,12 @@ class ConversationWindowPresentationTimingTest {
         var nowMs = 50L
         val emitted = mutableListOf<ConversationPresentationObservation>()
         val timing =
-            ConversationWindowPresentationTiming(
-                nowMs = { nowMs },
-                emit = { _, observation -> emitted += observation },
-            )
-
+            ConversationWindowPresentationTiming(nowMs = { nowMs }, emit = { _, observation -> emitted += observation })
         timing.begin(receivedAtElapsedMs = 40L, ticket = null)
         timing.timelinePublished()
         nowMs = 75L
         timing.cancel()
         timing.cancel()
-
         assertEquals(
             listOf(
                 ConversationPresentationObservation(
@@ -139,15 +125,10 @@ class ConversationWindowPresentationTimingTest {
         var nowMs = 20L
         val emitted = mutableListOf<ConversationPresentationObservation>()
         val timing =
-            ConversationWindowPresentationTiming(
-                nowMs = { nowMs },
-                emit = { _, observation -> emitted += observation },
-            )
-
+            ConversationWindowPresentationTiming(nowMs = { nowMs }, emit = { _, observation -> emitted += observation })
         timing.begin(receivedAtElapsedMs = 10L, ticket = 3L)
         nowMs = 36L
         timing.fail()
-
         assertEquals(3, emitted.size)
         assertTrue(emitted.all { it.elapsedMs == 26L && it.outcome == ConversationPresentationOutcome.FAILURE })
         assertEquals("le_10ms", productDurationBucket(10L))

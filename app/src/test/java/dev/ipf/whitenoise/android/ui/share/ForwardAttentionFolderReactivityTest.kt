@@ -5,21 +5,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.BlockListMirror
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessagePickerContent
 import dev.ipf.whitenoise.android.ui.conversation.messages.PickerStateListener
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -38,8 +41,7 @@ class ForwardAttentionFolderReactivityTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun unreadMentionFolderTracksReadPinAndDirectStateWithoutRemounting() {
+    @Test fun unreadMentionFolderTracksReadPinAndDirectStateWithoutRemounting() {
         val appState = emptyAppState(profiles = mutableMapOf(PEER_B to profile("Person B")))
         val controller = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
         seedAttentionChats(controller, ACCOUNT_REF, ACCOUNT_HEX)
@@ -57,7 +59,6 @@ class ForwardAttentionFolderReactivityTest {
             val filterTag = "destination.filter.${folder.id}"
             composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag(filterTag))
             composeRule.onNodeWithTag(filterTag).performClick().assertIsSelected()
-
             // The folder pill remains available while its visible chat membership changes.
             val excludedRows =
                 listOf(
@@ -116,8 +117,7 @@ class ForwardAttentionFolderReactivityTest {
                 appState,
                 onPickerStateChanged = { owner, _, _ -> selectedOwner = owner },
                 controllerFactory = { state ->
-                    ChatsController(state, otherAccountRef) { _, _ -> emptyList() }
-                        .also { destinationController = it }
+                    ChatsController(state, otherAccountRef) { _, _ -> emptyList() }.also { destinationController = it }
                 },
                 controllerBinder = { controller, owner ->
                     seedAttentionChats(controller, owner, otherAccountHex, hasMention = false)
@@ -139,10 +139,12 @@ class ForwardAttentionFolderReactivityTest {
             destinationChip.performClick().assertIsSelected()
             composeRule.onNodeWithText("Person A").assertDoesNotExist()
             composeRule.onNodeWithText("Person B").assertDoesNotExist()
-
             val destination = requireNotNull(destinationController)
             publishAndAwaitRevision(destination, attentionRow(GROUP_A), otherAccountRef)
             destinationChip.assertIsSelected()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodesWithText("Person A").fetchSemanticsNodes().isNotEmpty()
+            }
             composeRule.onNodeWithText("Person A").assertExists()
             composeRule.onNodeWithText("Person B").assertDoesNotExist()
             publishAndAwaitRevision(destination, attentionRow(GROUP_B), otherAccountRef)
@@ -150,7 +152,6 @@ class ForwardAttentionFolderReactivityTest {
             composeRule.onNodeWithText("Person A").assertExists()
             composeRule.onNodeWithText("Person B").assertExists()
             activeChip.assertDoesNotExist()
-
             composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
             composeRule.onNodeWithText(ACCOUNT_REF).performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) { selectedOwner == ACCOUNT_REF }
@@ -209,22 +210,20 @@ class ForwardAttentionFolderReactivityTest {
         controllerFactory: (WhiteNoiseAppState) -> ChatsController = { ChatsController(it) },
         controllerBinder: suspend (ChatsController, String) -> Unit = { _, _ -> },
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ForwardMessagePickerContent(
-                        appState = appState,
-                        messageCount = 1,
-                        attachmentCount = 0,
-                        originGroupIdHex = "ff".repeat(32),
-                        sourceAccountRef = ACCOUNT_REF,
-                        onDismiss = {},
-                        onForward = { _, _ -> true },
-                        onPickerStateChanged = onPickerStateChanged,
-                        controllerFactory = controllerFactory,
-                        controllerBinder = controllerBinder,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ForwardMessagePickerContent(
+                    appState = appState,
+                    messageCount = 1,
+                    attachmentCount = 0,
+                    originGroupIdHex = "ff".repeat(32),
+                    sourceAccountRef = ACCOUNT_REF,
+                    onDismiss = {},
+                    onForward = { _, _ -> true },
+                    onPickerStateChanged = onPickerStateChanged,
+                    controllerFactory = controllerFactory,
+                    controllerBinder = controllerBinder,
+                )
             }
         }
     }
@@ -250,7 +249,9 @@ class ForwardAttentionFolderReactivityTest {
         composeRule.runOnIdle {
             previousRevision = controller.forwardTargetsRevision
             controller.publishRow(row, accountRef)
-            val published = requireNotNull(controller.forwardTargets().first { it.id == row.groupIdHex }.projection)
+            val blocks = BlockListMirror().apply { install(BlockListSnapshotFfi(0uL, emptyList()), accountRef) }
+            val target = controller.forwardTargets(blocks).first { it.id == row.groupIdHex }
+            val published = requireNotNull(target.projection)
             assertEquals(row.hasUnread, published.hasUnread)
             assertEquals(row.unreadMention, published.unreadMention)
             assertEquals(row.pinned, published.pinned)

@@ -50,7 +50,6 @@ class ConversationLiveWindowHandoffTest {
                         ConversationTimelineTestIds.MESSAGE_A in timelineMessageIds(controller)
                 }
                 timeline.emitWindow(timelinePage(messageA, messageB))
-
                 awaitAdvancingTimelineClock {
                     ConversationTimelineTestIds.MESSAGE_B in timelineMessageIds(controller)
                 }
@@ -138,7 +137,6 @@ class ConversationLiveWindowHandoffTest {
                     "consumption is not permission to render a transcript",
                     controller.hasKnownTranscriptPresentation,
                 )
-
                 rosterReply.complete(conversationTimelineGroupRoster())
                 awaitConversationCondition { controller.membersVerified }
             } finally {

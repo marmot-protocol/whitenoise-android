@@ -10,49 +10,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReceiveContentImageMimeTest {
-    @Test
-    fun acceptsConcreteImageMime() {
+    @Test fun acceptsConcreteImageMime() {
         assertTrue(receiveContentMimeIsImage("image/png", clipDeclaresImage = false))
         assertTrue(receiveContentMimeIsImage("IMAGE/JPEG", clipDeclaresImage = false))
     }
 
-    @Test
-    fun acceptsBlankResolverMimeOnlyWhenClipDeclaresImage() {
+    @Test fun acceptsBlankResolverMimeOnlyWhenClipDeclaresImage() {
         assertTrue(receiveContentMimeIsImage("", clipDeclaresImage = true))
         assertFalse(receiveContentMimeIsImage("", clipDeclaresImage = false))
     }
 
-    @Test
-    fun rejectsNonImageConcreteMimeEvenWhenClipDeclaresImage() {
+    @Test fun rejectsNonImageConcreteMimeEvenWhenClipDeclaresImage() {
         assertFalse(receiveContentMimeIsImage("text/plain", clipDeclaresImage = true))
         assertFalse(receiveContentMimeIsImage("video/mp4", clipDeclaresImage = true))
         assertFalse(receiveContentMimeIsImage("application/pdf", clipDeclaresImage = true))
     }
 
-    @Test
-    fun receiveContentImageValueRejectsNullUri() {
+    @Test fun receiveContentImageValueRejectsNullUri() {
         assertNull(receiveContentImageValueOrNull<String>(null, clipDeclaresImage = true) { "image/png" })
     }
 
-    @Test
-    fun receiveContentImageValueAcceptsBlankResolverMimeWhenClipDeclaresImage() {
+    @Test fun receiveContentImageValueAcceptsBlankResolverMimeWhenClipDeclaresImage() {
         val value = "content://clipboard/image"
-
-        assertEquals(
-            value,
-            receiveContentImageValueOrNull(value, clipDeclaresImage = true) { "" },
-        )
+        assertEquals(value, receiveContentImageValueOrNull(value, clipDeclaresImage = true) { "" })
     }
 
-    @Test
-    fun receiveContentImageValueRejectsConcreteNonImageEvenWhenClipDeclaresImage() {
+    @Test fun receiveContentImageValueRejectsConcreteNonImageEvenWhenClipDeclaresImage() {
         assertNull(
             receiveContentImageValueOrNull("content://clipboard/text", clipDeclaresImage = true) { "text/plain" },
         )
     }
 
-    @Test
-    fun receiveContentImageValueSeparatesMixedImageAndTextItems() {
+    @Test fun receiveContentImageValueSeparatesMixedImageAndTextItems() {
         val items = listOf("image", "text")
         val accepted =
             items.mapNotNull { item ->
@@ -61,13 +50,11 @@ class ReceiveContentImageMimeTest {
                 }
             }
         val remaining = items - accepted.toSet()
-
         assertEquals(listOf("image"), accepted)
         assertEquals(listOf("text"), remaining)
     }
 
-    @Test
-    fun receiveContentImageCacheSuffixFallsBackForUnknownImageMime() {
+    @Test fun receiveContentImageCacheSuffixFallsBackForUnknownImageMime() {
         assertEquals(".jpg", receiveContentImageCacheSuffix("image/jpeg"))
         assertEquals(".img", receiveContentImageCacheSuffix(""))
     }

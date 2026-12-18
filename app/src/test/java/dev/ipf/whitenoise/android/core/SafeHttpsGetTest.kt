@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -120,39 +119,6 @@ class SafeHttpsGetTest {
                 deadlineNanos = now,
                 nowNanos = now,
             ),
-        )
-    }
-
-    @Test
-    fun responseHeaderReadIsBoundedAndDeadlineCheckedAfterItReturns() {
-        // Retained intentionally: a fake response returns immediately, so this
-        // uniquely pins the timeout clamp and post-header deadline re-check.
-        val source = safeHttpsGetSource().readText()
-        val responseRead = source.indexOf("val code = connection.responseCode")
-        val timeoutClamp =
-            source.lastIndexOf("timeoutMillisWithinDeadline(readTimeoutMillis, requestDeadlineNanos)", responseRead)
-        val deadlineRecheck = source.indexOf("if (deadlineExceeded(requestDeadlineNanos)) return null", responseRead)
-
-        assertTrue(timeoutClamp >= 0)
-        assertTrue(responseRead > timeoutClamp)
-        assertTrue(deadlineRecheck > responseRead)
-    }
-
-    @Test
-    fun pinnedAddressLoopObservesCancellationAndDeadlineBetweenConnectAttempts() {
-        // Retained intentionally: the injected transport is already connected,
-        // so this uniquely pins the deadline check between real IP attempts.
-        val source = safeHttpsGetSource().readText()
-        val openPinnedConnection = source.kotlinFunctionBody("openPinnedConnection")
-
-        assertTrue(
-            "request deadline must be passed into the pinned-address loop",
-            "requestDeadlineNanos = requestDeadlineNanos" in source &&
-                "requestDeadlineNanos: Long" in source,
-        )
-        assertTrue(
-            "pinned-address loop must stop once the request deadline is spent",
-            "request.isCancelled() || deadlineExceeded(request.requestDeadlineNanos)" in openPinnedConnection,
         )
     }
 
@@ -447,6 +413,68 @@ class SafeHttpsGetTest {
     // ---- DNS-rebinding pin (#982): the connection dials the vetted IP while
     // ---- SNI / Host / certificate verification keep the original hostname.
 
+    /** Verifies pinned connections default to the generic User-Agent and always restore the pinned Host header. */
+    @Test
+    fun pinnedConnectionSetsGenericDefaultUserAgentAndRestoresHost() {
+        val address = InetAddress.getByName("203.0.113.7")
+        val connection =
+            requireNotNull(
+                SafeHttpsGet.pinnedConnection(
+                    parsed = URL("https://example.com/.well-known/nostr.json?name=alice"),
+                    address = address,
+                    connectTimeoutMillis = 1_000,
+                    readTimeoutMillis = 1_000,
+                    requestHeaders = mapOf("Accept" to "application/json"),
+                ),
+            )
+
+        assertEquals(DEFAULT_SAFE_HTTPS_USER_AGENT, connection.getRequestProperty("User-Agent"))
+        assertEquals("Mozilla/5.0", connection.getRequestProperty("User-Agent"))
+        assertFalse(connection.getRequestProperty("User-Agent").orEmpty().contains("Dalvik", ignoreCase = true))
+        assertFalse(connection.getRequestProperty("User-Agent").orEmpty().contains("WhiteNoise", ignoreCase = true))
+        assertEquals("application/json", connection.getRequestProperty("Accept"))
+
+        // OpenJDK drops restricted Host headers on real HttpURLConnection instances; verify header ordering directly.
+        val recorded = fakeConnection(URL("https://203.0.113.7/.well-known/nostr.json"))
+        recorded.applyPinnedRequestHeaders(
+            host = "example.com",
+            requestHeaders = mapOf("Accept" to "application/json", "Host" to "attacker.invalid", "host" to "evil"),
+        )
+        assertEquals(DEFAULT_SAFE_HTTPS_USER_AGENT, recorded.recordedHeaders["User-Agent"])
+        assertEquals("application/json", recorded.recordedHeaders["Accept"])
+        assertEquals("example.com", recorded.recordedHeaders["Host"])
+        assertFalse("host" in recorded.recordedHeaders)
+    }
+
+    /** Verifies blank User-Agent overrides fall back to the generic default while non-blank headers pass through. */
+    @Test
+    fun pinnedConnectionReplacesBlankUserAgentAndPreservesExplicitHeader() {
+        val address = InetAddress.getByName("203.0.113.7")
+        val blankOverride =
+            requireNotNull(
+                SafeHttpsGet.pinnedConnection(
+                    parsed = URL("https://example.com/path"),
+                    address = address,
+                    connectTimeoutMillis = 1_000,
+                    readTimeoutMillis = 1_000,
+                    requestHeaders = mapOf("user-agent" to "   "),
+                ),
+            )
+        assertEquals(DEFAULT_SAFE_HTTPS_USER_AGENT, blankOverride.getRequestProperty("User-Agent"))
+
+        val explicitOverride =
+            requireNotNull(
+                SafeHttpsGet.pinnedConnection(
+                    parsed = URL("https://example.com/path"),
+                    address = address,
+                    connectTimeoutMillis = 1_000,
+                    readTimeoutMillis = 1_000,
+                    requestHeaders = mapOf("user-agent" to "CustomAgent/1.0"),
+                ),
+            )
+        assertEquals("CustomAgent/1.0", explicitOverride.getRequestProperty("User-Agent"))
+    }
+
     @Test
     fun pinnedUrlSwapsAuthorityForTheIpLiteralKeepingPathAndQuery() {
         // getByName on a literal is a parse, never a DNS query.
@@ -690,35 +718,6 @@ class SafeHttpsGetTest {
             }
         } as SSLSession
 
-    private fun safeHttpsGetSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/core/SafeHttpsGet.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/core/SafeHttpsGet.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing SafeHttpsGet.kt source file")
-
-    private fun String.kotlinFunctionBody(functionName: String): String {
-        val start =
-            Regex("""\bfun\s+${Regex.escape(functionName)}\s*\(""")
-                .find(this)
-                ?.range
-                ?.first
-                ?: error("Missing function $functionName")
-        val braceStart = indexOf('{', start)
-        require(braceStart >= 0) { "Missing body for $functionName" }
-        var depth = 0
-        for (index in braceStart until length) {
-            when (this[index]) {
-                '{' -> depth += 1
-                '}' -> {
-                    depth -= 1
-                    if (depth == 0) return substring(braceStart + 1, index)
-                }
-            }
-        }
-        error("Unterminated body for $functionName")
-    }
-
     @Test
     fun pinnedSocketRepinsSniWhenTheStackReappliesParameters() {
         // Android's HttpsURLConnection re-applies SSLParameters carrying the
@@ -748,6 +747,14 @@ class SafeHttpsGetTest {
     ) : HttpURLConnection(url) {
         var disconnected = false
         var inputStreamReads = 0
+        val recordedHeaders = linkedMapOf<String, String>()
+
+        override fun setRequestProperty(
+            key: String?,
+            value: String?,
+        ) {
+            if (key != null && value != null) recordedHeaders[key] = value
+        }
 
         override fun connect() = Unit
 

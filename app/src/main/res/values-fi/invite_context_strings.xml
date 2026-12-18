@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invite_context_no_verified_identifier">Ei vahvistettua tunnistetta</string>
+    <string name="invite_context_view_profile">Näytä kutsujan profiili</string>
+    <string name="invite_context_following_inviter">Seuraat henkilöä %1$s</string>
+    <string name="invite_context_following_person">Seuraat tätä henkilöä</string>
+    <string name="invite_context_not_in_follows">Ei seurattavissasi</string>
+    <plurals name="invite_context_shared_groups">
+        <item quantity="one">%1$d yhteinen ryhmä</item>
+        <item quantity="other">%1$d yhteistä ryhmää</item>
+    </plurals>
+    <string name="invite_context_no_shared_groups">Ei yhteisiä ryhmiä</string>
+    <plurals name="invite_context_known_members">
+        <item quantity="one">%1$d/%2$d muista jäsenistä kuuluu verkostoosi</item>
+        <item quantity="other">%1$d/%2$d muista jäsenistä kuuluu verkostoosi</item>
+    </plurals>
+    <string name="invite_context_no_known_members">Ei muita jäseniä verkostossasi</string>
+    <string name="invite_context_privacy_disclosure">Media- ja linkkiesikatselut pysyvät pois päältä, kunnes hyväksyt.</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_blocked_private_key_title">已封鎖私鑰 QR 碼</string>
+    <string name="qr_blocked_private_key_body">此 QR 碼包含私鑰，並非聯絡人。請勿在他人要求下掃描或分享。</string>
+    <string name="qr_blocked_account_access_title">已封鎖帳號存取 QR 碼</string>
+    <string name="qr_blocked_remote_signer_body">此 QR 碼會授予遠端簽名器存取權限，並非聯絡人連結。若有人要求你掃描，請勿掃描。</string>
+    <string name="qr_blocked_privileged_uri_body">此 QR 碼會請求裝置或帳號存取權限，並非聯絡人連結。若有人要求你掃描，請勿掃描。</string>
+    <string name="qr_scan_again">重新掃描</string>
+    <string name="toast_blocked_private_key_qr">已封鎖私鑰 QR 碼。請勿在他人要求下掃描或分享。</string>
+    <string name="toast_blocked_account_access_qr">已封鎖帳號存取 QR 碼。若有人要求你掃描，請勿掃描。</string>
+    <string name="toast_blocked_privileged_link">已封鎖帳號存取連結。若有人要求你開啟裝置連結或簽名器連結，請勿開啟。</string>
+</resources>

@@ -9,22 +9,27 @@ import org.junit.Test
 /** Keeps every attachment route on the same focus, foreground and page-ownership contract. */
 class VideoPlaybackCoordinationCoverageTest {
     /** Media3 owns focus and headphones; video admission pauses the existing voice session. */
-    @Test
-    fun everyVideoPlayerOwnsAudioFocusAndPausesVoicePlayback() {
+    @Test fun everyVideoPlayerOwnsAudioFocusAndPausesVoicePlayback() {
         val source = mediaVideoSource()
         val body = source.functionBody("VideoViewerPage")
-
+        val playerFactory = source.functionBody("createVideoViewerPlayer")
+        val activeEffect = source.functionBody("VideoViewerPageActiveEffect")
+        assertTrue(
+            "VideoViewerPage must build its player via createVideoViewerPlayer",
+            "createVideoViewerPlayer(" in body,
+        )
+        assertTrue("VideoViewerPage must run VideoViewerPageActiveEffect", "VideoViewerPageActiveEffect(" in body)
         assertTrue(
             "the shared video viewer must delegate audio focus to Media3",
-            "setAudioAttributes(videoPlaybackAudioAttributes, true)" in body,
+            "setAudioAttributes(videoPlaybackAudioAttributes, true)" in playerFactory,
         )
         assertTrue(
             "the shared video viewer must stop voice-note audio before video playback",
-            "VoicePlaybackController.pause()" in body,
+            "VoicePlaybackController.pause()" in activeEffect,
         )
         assertTrue(
             "headphone disconnection must use Media3 noisy-route handling",
-            "setHandleAudioBecomingNoisy(true)" in body,
+            "setHandleAudioBecomingNoisy(true)" in playerFactory,
         )
         assertFalse(
             "direct videos must not create a second player outside the shared viewer",
@@ -33,18 +38,19 @@ class VideoPlaybackCoordinationCoverageTest {
     }
 
     /** Neighbour pages cannot consume a decoder or play, including after a background materialization. */
-    @Test
-    fun pagerVideoOnlyPreparesWhileItIsCurrent() {
-        val body = mediaVideoSource().functionBody("VideoViewerPage")
-        val beforePlaybackEffect = body.substringBefore("LaunchedEffect(isCurrent, exo)")
+    @Test fun pagerVideoOnlyPreparesWhileItIsCurrent() {
+        val source = mediaVideoSource()
+        val body = source.functionBody("VideoViewerPage")
+        val playerFactory = source.functionBody("createVideoViewerPlayer")
         val playbackEffect =
-            body
-                .substringAfter("LaunchedEffect(isCurrent, exo)")
-                .substringBefore("androidx.compose.ui.viewinterop.AndroidView")
-
+            source.functionBody("VideoViewerPageActiveEffect").substringAfter("LaunchedEffect(isCurrent, exo)")
+        assertTrue(
+            "VideoViewerPage must delegate active preparation to VideoViewerPageActiveEffect",
+            "VideoViewerPageActiveEffect(" in body,
+        )
         assertFalse(
             "pre-composed neighbour pages must not eagerly prepare a decoder",
-            "prepare()" in beforePlaybackEffect,
+            "prepare()" in body || "prepare()" in playerFactory,
         )
         assertTrue(
             "the current page must prepare its player",
@@ -58,13 +64,17 @@ class VideoPlaybackCoordinationCoverageTest {
     }
 
     /** STOP pauses the retained player, while foreground return has no automatic resume path. */
-    @Test
-    fun mountedPlayerPausesOnStopAndDetachesItsObserver() {
-        val body = mediaVideoSource().functionBody("VideoViewerPage")
+    @Test fun mountedPlayerPausesOnStopAndDetachesItsObserver() {
+        val source = mediaVideoSource()
+        val body = source.functionBody("VideoViewerPage")
         val observer =
-            body
+            source
+                .functionBody("VideoViewerPlayerLifecycleEffects")
                 .substringAfter("DisposableEffect(exo, lifecycle, autoplayAllowed)")
-                .substringBefore("HoldCacheFileWhileComposed")
+        assertTrue(
+            "VideoViewerPage must wire VideoViewerPlayerLifecycleEffects",
+            "VideoViewerPlayerLifecycleEffects(" in body,
+        )
         assertTrue("the host lifecycle must own the observer", "LocalLifecycleOwner.current.lifecycle" in body)
         val pendingFile = body.substringBefore("if (file == null)")
         assertTrue(
@@ -102,10 +112,8 @@ class VideoPlaybackCoordinationCoverageTest {
     }
 
     /** Nostr event videos follow the attachment viewer's focus, voice and headphone contract. */
-    @Test
-    fun nostrEventVideoPausesWhenHeadphonesDisconnect() {
+    @Test fun nostrEventVideoPausesWhenHeadphonesDisconnect() {
         val body = mainSource("ui/conversation/nostr/NostrVideoPlayer.kt").functionBody("rememberNostrVideoPlayer")
-
         assertTrue(
             "the Nostr video player must delegate audio focus to Media3",
             "setAudioAttributes(nostrVideoAudioAttributes, true)" in body,
@@ -121,8 +129,7 @@ class VideoPlaybackCoordinationCoverageTest {
     }
 
     /** Voice notes and read-aloud register the platform headphone-disconnect source in the app graph. */
-    @Test
-    fun appAudioOwnersUseThePlatformNoisyRoute() {
+    @Test fun appAudioOwnersUseThePlatformNoisyRoute() {
         assertTrue(
             "voice playback must listen for headphone disconnection once attached",
             "noisyRoutes = AndroidNoisyAudioRouteRegistrar(context)" in

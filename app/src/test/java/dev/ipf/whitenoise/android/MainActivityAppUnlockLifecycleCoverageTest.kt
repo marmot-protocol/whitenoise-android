@@ -19,12 +19,14 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         ).firstOrNull(File::isFile)?.readText() ?: error("Missing WhiteNoiseApp.kt source file")
     }
 
+    /**
+     * The unlock prompt is attached in onCreate before Compose, and a request reuses it instead of building a new one.
+     */
     @Test
     fun biometricPromptIsInstalledBeforeComposeAndNotConstructedByTheLaunchFunction() {
         val installIndex = source.indexOf("installAppUnlockPrompt()")
         val composeIndex = source.indexOf("installComposeContent()")
         val requestBody = functionBody("requestAppUnlock")
-        val launchBody = functionBody("launchAppUnlockPrompt")
 
         assertTrue("BiometricPrompt callback must be attached early during onCreate", installIndex >= 0)
         assertTrue(
@@ -32,7 +34,6 @@ class MainActivityAppUnlockLifecycleCoverageTest {
             composeIndex > installIndex,
         )
         assertFalse("requestAppUnlock must reuse the lifecycle-bound prompt", requestBody.contains("BiometricPrompt("))
-        assertTrue(launchBody.contains("appUnlockPrompt.authenticate(promptInfo, cryptoObject)"))
     }
 
     @Test
@@ -72,19 +73,18 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         assertTrue(installBody.contains("replaceExistingHost = true"))
         assertTrue(installBody.contains("appState.appLock.sessions.clear()"))
         assertTrue(installBody.contains("prompt-not-retained"))
-        assertTrue(installBody.contains("if (abandonedSession)"))
-        assertTrue(installBody.contains("appState.appLock.requestUnlock()"))
-        assertTrue(installBody.contains("requestAppUnlock()"))
+        assertTrue(installBody.contains("if (abandonedSession) appState.appLock.requestUnlock()"))
+        assertFalse("Recreated hosts wait for the shell to resume", installBody.contains("requestAppUnlock()"))
         assertTrue(requestBody.contains("attachedAppUnlockSessionId == sessionId"))
         assertTrue(requestBody.contains("replaceExistingHost = false"))
     }
 
+    /** Every terminal prompt callback acts only for its own session and host, and ignores stale results. */
     @Test
     fun everyTerminalCallbackIsBoundToTheCurrentSession() {
         val callbackBody = functionBody("createAppUnlockPrompt")
 
         assertTrue(callbackBody.contains("if (sessionId == null || hostId == null) return"))
-        assertTrue(callbackBody.contains("appState.appLock.sessions.complete("))
         assertTrue(callbackBody.contains("appState.appLock.markUnlockSucceeded("))
         assertTrue(callbackBody.contains("appState.appLock.sessions.terminate("))
         assertTrue(
@@ -111,6 +111,51 @@ class MainActivityAppUnlockLifecycleCoverageTest {
     fun protectedRetryCannotReplaceAnActivePlatformPrompt() {
         assertTrue(appSource.contains("onRetry = { appState.appLock.requestUnlock() }"))
         assertFalse(appSource.contains("retryAppUnlock"))
+    }
+
+    /** App Lock settings weakening, Dialog FLAG_SECURE, deep-link gating, and voice capture fail closed (#5130). */
+    @Test
+    fun appLockPrivacySettingsDialogSecureFlagAndDeepLinkBoundariesHold() {
+        val privacy = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt")
+        assertTrue(
+            "DevicePrivacyScreen must create a device-credential challenge",
+            "rememberDeviceCredentialChallenge(" in privacy,
+        )
+        assertTrue(
+            "Disabling App Lock must route through requestAppLockRequiredChange",
+            "requestAppLockRequiredChange(" in privacy,
+        )
+        assertTrue(
+            "Weakening Auto-Lock must route through requestAppLockDelayChange",
+            "requestAppLockDelayChange(" in privacy,
+        )
+
+        val secureFlag = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt")
+        val flagBody = secureFlag.functionBody("WindowSecureFlag")
+        assertTrue("WindowSecureFlag must resolve Compose DialogWindowProvider", "DialogWindowProvider" in flagBody)
+        assertTrue(
+            "WindowSecureFlag must retain FLAG_SECURE on dialog windows while preserving existing secure flags",
+            "dialogWindow?.retainSecureFlag(preserveExisting = true)" in flagBody,
+        )
+        assertTrue(
+            "WindowSecureFlag must release FLAG_SECURE on dialog windows",
+            "dialogWindow?.releaseSecureFlag()" in flagBody,
+        )
+
+        val inboundLinks = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/InboundLinkEffect.kt")
+        val effectBody = inboundLinks.functionBody("InboundLinkEffect")
+        val lockGuard = effectBody.indexOf("if (appState.appLock.screenVisible || appState.appLock.evaluationPending)")
+        val chatLinkParse = effectBody.indexOf("ChatLink.parse(payload)")
+        assertTrue(
+            "InboundLinkEffect must gate all deep links on App Lock before parsing",
+            lockGuard >= 0 && lockGuard < chatLinkParse,
+        )
+
+        val appLock = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt")
+        assertTrue(
+            "AppLockController.stopPrivateAudio must interrupt voice recording",
+            "stopVoiceRecording()" in appLock.functionBody("stopPrivateAudio"),
+        )
     }
 
     private fun functionBody(name: String): String {

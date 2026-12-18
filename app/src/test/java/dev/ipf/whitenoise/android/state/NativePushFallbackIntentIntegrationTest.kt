@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.Manifest
 import android.content.Context
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
@@ -79,11 +78,9 @@ class NativePushFallbackIntentIntegrationTest {
                 val syncJob = async { fixture.appState.syncNativePushRegistrationIfEnabled() }
                 sync = syncJob
                 await(fixture, persistStarted)
-
                 assertTrue(fixture.appState.setBackgroundConnectionEnabled(false))
                 releasePersist.countDown()
                 assertFalse(syncJob.await())
-
                 assertFalse(BackgroundConnectionPreferences.isEnabled(context))
                 assertFalse(fixture.appState.backgroundConnectionEnabled)
                 assertTrue(platform.starts.isEmpty())
@@ -98,7 +95,6 @@ class NativePushFallbackIntentIntegrationTest {
     @Test
     fun explicitPreferenceWriteAfterFallbackCommitWinsDurably() {
         var ownershipChecks = 0
-
         val committed =
             BackgroundConnectionPreferences.setEnabledDurablyIf(context, true) {
                 if (ownershipChecks++ == 0) {
@@ -108,7 +104,6 @@ class NativePushFallbackIntentIntegrationTest {
                     false
                 }
             }
-
         assertFalse(committed)
         assertFalse(BackgroundConnectionPreferences.isEnabled(context))
     }
@@ -143,11 +138,9 @@ class NativePushFallbackIntentIntegrationTest {
                 val syncJob = async { fixture.appState.syncNativePushRegistrationIfEnabled() }
                 sync = syncJob
                 await(fixture, readStarted)
-
                 assertTrue(fixture.appState.setLocalNotificationsEnabled(false))
                 releaseRead.countDown()
                 assertFalse(syncJob.await())
-
                 assertFalse(fixture.notificationSettings(ACCOUNT).localNotificationsEnabled)
                 assertFalse(fixture.appState.localNotificationSettings?.localNotificationsEnabled == true)
                 assertFalse(BackgroundConnectionPreferences.isEnabled(context))
@@ -186,11 +179,9 @@ class NativePushFallbackIntentIntegrationTest {
                         ?: error("fallback acknowledgement was not accepted")
                 sync = syncJob
                 await(fixture, clearStarted)
-
                 fixture.rejectNativePushFallbackRuntime(generation)
                 releaseClear.countDown()
                 fixture.runWithMainLooperPumping { syncJob.join() }
-
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 assertTrue(fixture.notificationSettings(ACCOUNT).nativePushEnabled)
                 assertTrue(ACCOUNT in tokenStore.pendingClears())
@@ -222,7 +213,6 @@ class NativePushFallbackIntentIntegrationTest {
                     }
                 }
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
-
                 val acknowledgement =
                     fixture.beginNativePushFallbackRuntimeAcknowledgement(platform.starts.single())
                         ?: error("local delivery acknowledgement was not accepted")
@@ -230,7 +220,6 @@ class NativePushFallbackIntentIntegrationTest {
                     assertTrue(transitionResult.await())
                     acknowledgement.join()
                 }
-
                 assertEquals(listOf(ACCOUNT to false), fixture.nativePushSettingWrites)
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
                 assertFalse(fixture.notificationSettings(ACCOUNT).nativePushEnabled)
@@ -244,17 +233,12 @@ class NativePushFallbackIntentIntegrationTest {
     fun rejectedLocalSelectionKeepsNativeDeliveryEnabled() =
         runBlocking {
             val platform =
-                RecordingNativePushFallbackPlatform(
-                    context = context,
-                    startResults = ArrayDeque(listOf(false)),
-                )
+                RecordingNativePushFallbackPlatform(context = context, startResults = ArrayDeque(listOf(false)))
             val fixture = fixture(platform = platform)
             try {
                 fixture.bootstrap()
                 fixture.replaceNotificationSettings(notificationSettings())
-
                 assertFalse(fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Local))
-
                 assertTrue(fixture.nativePushSettingWrites.isEmpty())
                 assertTrue(fixture.notificationSettings(ACCOUNT).nativePushEnabled)
             } finally {
@@ -296,9 +280,7 @@ class NativePushFallbackIntentIntegrationTest {
                 val initialActiveSettings = fixture.appState.localNotificationSettings
                 tokenStore.recordPendingNativePushRegistrationSync()
                 failActiveRead.set(true)
-
                 assertFalse(fixture.appState.syncNativePushRegistrationIfEnabled())
-
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
                 assertEquals(1, platform.starts.size)
@@ -357,14 +339,9 @@ class NativePushFallbackIntentIntegrationTest {
 
     /** Builds the signed-in account used by the production all-account sweep. */
     private fun account(accountRef: String = ACCOUNT) =
-        AccountSummaryFfi(
-            label = accountRef,
-            accountIdHex = if (accountRef == ACCOUNT) "self" else "other",
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
+        stateBAccount(
+            accountRef,
+            if (accountRef == ACCOUNT) "self" else "other",
         )
 
     /** Builds the local/native-enabled setting that requires capability fallback. */

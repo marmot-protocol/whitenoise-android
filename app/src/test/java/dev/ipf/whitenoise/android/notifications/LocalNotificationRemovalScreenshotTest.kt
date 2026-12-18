@@ -16,6 +16,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,32 +24,25 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Exercises real notification publication and the platform's rendered one-sentence templates. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class LocalNotificationRemovalScreenshotTest {
+@Config(qualifiers = "w360dp-h800dp-mdpi")
+class LocalNotificationRemovalScreenshotTest : ShotsRobolectricTest() {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val manager: NotificationManager get() = context.getSystemService(NotificationManager::class.java)
 
     /** Isolates synthetic cards and grants only the test application's notification permission. */
-    @Before
-    fun setUp() {
+    @Before fun setUp() {
         manager.cancelAll()
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     /** The ordinary removal keeps its title, membership route, and no duplicate text or actions. */
-    @Test
-    fun namedRemovalUsesOneSentence() {
+    @Test fun namedRemovalUsesOneSentence() {
         val notification = post()
         assertRemoval(notification, "You were removed from Launch")
         capture(notification, "notification_removal_one_sentence_light")
@@ -74,8 +68,7 @@ class LocalNotificationRemovalScreenshotTest {
     }
 
     /** Removing event detail must not suppress the generic body required by privacy redaction. */
-    @Test
-    fun redactedRemovalRetainsOnlyGenericContent() {
+    @Test fun redactedRemovalRetainsOnlyGenericContent() {
         val notification = post(redacted = true)
         assertEquals(
             context.getString(R.string.app_name),
@@ -87,14 +80,12 @@ class LocalNotificationRemovalScreenshotTest {
     }
 
     /** Neighboring admin events retain their informative body and expandable text. */
-    @Test
-    fun adminChangeRetainsItsBody() {
+    @Test fun adminChangeRetainsItsBody() {
         val notification = post(trigger = NotificationTriggerFfi.MADE_ADMIN)
         assertEquals("Alice made you an admin", notification.extras.getCharSequence(Notification.EXTRA_TEXT))
         assertEquals("Alice made you an admin", notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT))
     }
 
-    /** Checks the published card and its unchanged account/group-scoped navigation contract. */
     private fun assertRemoval(
         notification: Notification,
         title: String,

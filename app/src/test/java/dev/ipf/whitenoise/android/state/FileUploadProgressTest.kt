@@ -18,20 +18,14 @@ class FileUploadProgressTest {
         assertEquals(progress(FileUploadPhase.ENCRYPTING, 0L), fileUploadProgress(file, file)?.withoutFraction())
     }
 
-    /**
-     * Encryption resumes the counter at the file's size and counts its own bytes from there. A finished
-     * encryption is the upload starting: MDK connects and signs before the first byte leaves.
-     */
+    /** Encryption counts from the file's size; finished encryption is the upload starting. */
     @Test
     fun theEncryptionPassCountsFromTheFileSize() {
         assertEquals(progress(FileUploadPhase.ENCRYPTING, 1L), fileUploadProgress(file + 1L, file)?.withoutFraction())
         assertEquals(progress(FileUploadPhase.UPLOADING, 0L), fileUploadProgress(2 * file, file)?.withoutFraction())
     }
 
-    /**
-     * The upload starts at twice the ciphertext length, so the gap after encryption shows nothing sent,
-     * and sent bytes are shown against the file's own size rather than the ciphertext's.
-     */
+    /** The upload starts at twice the ciphertext length and shows sent bytes against the file's own size. */
     @Test
     fun theUploadCountsSentBytesAgainstTheFileSize() {
         assertEquals(
@@ -53,7 +47,6 @@ class FileUploadProgressTest {
     @Test
     fun everyByteSentMeansSending() {
         val done = fileUploadProgress(3 * ciphertext, file)
-
         assertEquals(FileUploadPhase.SENDING, done?.phase)
         assertEquals(1f, done?.fraction)
     }
@@ -62,7 +55,6 @@ class FileUploadProgressTest {
     @Test
     fun theFractionOnlyGrowsAcrossPhases() {
         val fractions = (0L..3 * ciphertext step 7L).map { requireNotNull(fileUploadProgress(it, file)).fraction }
-
         assertTrue(fractions.zipWithNext().all { (earlier, later) -> later >= earlier })
         assertEquals(0f, fractions.first())
     }

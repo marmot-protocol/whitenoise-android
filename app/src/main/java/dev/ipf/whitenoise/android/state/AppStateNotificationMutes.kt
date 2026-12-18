@@ -55,7 +55,9 @@ internal val WhiteNoiseAppState.memberMutePreferences: MemberMutePreferences
     get() =
         synchronized(memberMuteLock) {
             memberMuteHolder?.takeIf { it.first === appContext }?.second
-                ?: MemberMutePreferences(appContext).also { memberMuteHolder = appContext to it }
+                ?: MemberMutePreferences(appContext, deferLoad = startPlatformServices).also {
+                    memberMuteHolder = appContext to it
+                }
         }
 
 /**
@@ -72,12 +74,16 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
 ): Boolean {
+    val visibility = suppression
     val allowedByLocalPolicy =
         LocalNotificationPolicy.shouldPost(
             update = update,
-            appInForeground = appInForeground,
-            activeConversationGroupIdHex = activeConversationGroupIdHex,
-            activeConversationAccountRef = activeConversationAccountRef,
+            appInForeground = visibility.conversationHostInForeground,
+            activeConversationGroupIdHex =
+                visibility.activeConversationGroupIdHex?.let { id ->
+                    boundChats(visibility.activeConversationAccountRef)?.upgrades?.verified?.get(id) ?: id
+                },
+            activeConversationAccountRef = visibility.activeConversationAccountRef,
             appLockScreenVisible = appLock.screenVisible,
             conversationNotifyMode = chatMutePreferences::mode,
             engineMuted = engineMuted,
@@ -148,9 +154,11 @@ internal fun WhiteNoiseAppState.retainMemberMutesForAccounts(accountRefs: Collec
     conversationAlertPreferences.retainAccounts(accountRefs)
     notificationProfiles.retainAccounts(accountRefs)
     notificationProfileRepeats.retainAccounts(accountRefs)
+    val retainedAccountIds = accounts.filter { it.label in accountRefs }.map { it.accountIdHex }
     publicJpegPreviewPreferences
-        .retainAccounts(accounts.filter { it.label in accountRefs }.map { it.accountIdHex })
+        .retainAccounts(retainedAccountIds)
         .forEach(publicJpegPreviewLoader::clearPixels)
+    remoteGiphyAutoLoadPreferences.retainAccounts(retainedAccountIds)
 }
 
 /** Public-profile rename updates only existing Android channel labels for currently signed-in local owners. */

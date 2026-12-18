@@ -26,6 +26,15 @@
         "test_ids": [
           "CON-077"
         ]
+      },
+      {
+        "surface": "Jump to newest reaches the newest edge, waiting out a history page already loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationLatestWindowReturn.kt",
+        "anchor": "internal suspend fun ConversationController.loadToNewestEdge(",
+        "test_ids": [
+          "CON-098",
+          "CON-077"
+        ]
       }
     ]
   },

@@ -76,7 +76,6 @@ class AccountSetupNavigationPortTest {
         composeRule.onNodeWithTag("setup-action-EDIT_PROFILE").performClick()
         composeRule.onNode(hasSetTextAction() and hasText("About")).performTextReplacement("Local draft")
         composeRule.runOnIdle { visible.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { visible.value = true }
         composeRule.onNode(hasSetTextAction() and hasText("Local draft")).assertExists()
         composeRule.onNodeWithContentDescription("Back").performClick()
@@ -129,7 +128,6 @@ class AccountSetupNavigationPortTest {
             client.current = setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY), revision = 4uL)
             client.updates.trySend(client.current)
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("setup-action-CONTINUE_WITHOUT").assertDoesNotExist()
         composeRule.onNodeWithTag("setup-action-RETRY").performClick()
         composeRule.waitForIdle()
@@ -161,9 +159,7 @@ class AccountSetupNavigationPortTest {
                     )
                 }
             LaunchedEffect(controller) { controller.reconnect() }
-            WhiteNoiseTheme {
-                if (visible.value) AccountSetupScreen(controller, { "Quiet Otter" }) { exits++ }
-            }
+            WhiteNoiseTheme { if (visible.value) AccountSetupScreen(controller, { "Quiet Otter" }) { exits++ } }
         }
         composeRule.waitForIdle()
     }

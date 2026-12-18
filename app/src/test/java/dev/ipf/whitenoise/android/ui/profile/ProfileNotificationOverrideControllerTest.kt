@@ -138,7 +138,6 @@ class ProfileNotificationOverrideControllerTest {
             )
         }
 
-    /** Account channel cleanup before queued customization starts rejects the stale customization cleanly. */
     @Test fun cleanupBeforeQueuedProfileCustomizationRejectsChannelCreation() =
         runTest {
             NotificationChannels.ensureChannels(context)

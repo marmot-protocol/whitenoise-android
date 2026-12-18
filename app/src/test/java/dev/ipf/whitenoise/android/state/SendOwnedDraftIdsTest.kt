@@ -13,10 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Pins which native draft attachments a restored composer shelf must not offer again: the draft holds a send's
- * attachments until MDK accepts it, and offering them meanwhile lets one pick be sent twice.
- */
+/** A restored shelf must not offer attachments a pending send still holds, or one pick sends twice. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class SendOwnedDraftIdsTest {
@@ -34,7 +31,6 @@ class SendOwnedDraftIdsTest {
     fun activeSendHidesItsDraftAttachments() {
         retain("msg:one", stored("clip"), inline("photo-1"))
         app.activeUploadKeys("acct", group.groupIdHex) += "msg:one"
-
         assertEquals(setOf("clip", "photo-1"), app.collectionOwnedDraftIds("acct", group.groupIdHex))
         assertTrue(app.collectionOwnedDraftIds("other", group.groupIdHex).isEmpty())
     }
@@ -45,7 +41,6 @@ class SendOwnedDraftIdsTest {
         retain("msg:reply", inline("photo-2"), replyTarget = "target")
         retain("msg:settled", stored("old"))
         app.activeUploadKeys("acct", group.groupIdHex) += "msg:reply"
-
         assertTrue(app.collectionOwnedDraftIds("acct", group.groupIdHex).isEmpty())
     }
 
@@ -56,9 +51,7 @@ class SendOwnedDraftIdsTest {
         retain("msg:one", stored("clip"))
         app.activeUploadKeys("acct", group.groupIdHex) += "msg:one"
         val before = app.nativeComposerCleanupRevision("acct", group.groupIdHex)
-
         controller.discardOptimisticSend("msg:one", "one", OptimisticSendDiscard.CANCELLED)
-
         assertTrue(app.collectionOwnedDraftIds("acct", group.groupIdHex).isEmpty())
         assertTrue(app.nativeComposerCleanupRevision("acct", group.groupIdHex) > before)
     }
@@ -80,10 +73,8 @@ class SendOwnedDraftIdsTest {
         assertTrue(registry.start(operation, registry.admissions.begin("acct", group.groupIdHex)) { true })
         assertEquals(setOf("waiting"), app.collectionOwnedDraftIds("acct", group.groupIdHex))
         val before = app.nativeComposerCleanupRevision("acct", group.groupIdHex)
-
         app.discardCollection("op")
         awaitAttachmentCollectionJournal()
-
         assertTrue(app.collectionOwnedDraftIds("acct", group.groupIdHex).isEmpty())
         assertTrue(app.nativeComposerCleanupRevision("acct", group.groupIdHex) > before)
     }

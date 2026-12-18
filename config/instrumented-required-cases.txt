@@ -33,8 +33,8 @@ dev.ipf.whitenoise.android.ui.settings.HistoryBackupsRecoveryWordsHostAndroidTes
 # #3310: a DM abandoned after a refused handover stays forgotten through real old-group delivery and restart.
 dev.ipf.whitenoise.android.state.DmAbandonmentAndroidTest#newlyStartedDm_abandonedAfterHandoverAttempt_staysForgottenThroughDeliveryAndRestart
 
-# #4790: Mark read asks Android to unlock and the receiver refuses it while the device is locked.
-dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#markReadActionOnThePlatformNotificationRequiresUnlock
+# #4790, #5553: Mark read uses a background broadcast that the receiver refuses while the device is locked.
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#markReadActionOnThePlatformNotificationUsesBackgroundBroadcast
 dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#lockedDeviceRefusesMarkReadBroadcast
 dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#unlockedDeviceQueuesMarkReadBroadcast
 
@@ -51,8 +51,16 @@ dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#opaqueDocumentHold
 dev.ipf.whitenoise.android.media.AttachmentProgressDeviceTest#phaseAndCancellationSemanticsRemainAccessibleAtLargeFontRtl
 dev.ipf.whitenoise.android.media.AttachmentOpenDispatchDeviceTest#cancelledOpenCannotLaunchBeforeDiskCleanup
 
+# #5082: the transcript resumes a journaled PDF collection through the real consent dialog.
+dev.ipf.whitenoise.android.ui.conversation.media.AttachmentCollectionPdfConsentAndroidTest#cancelFromTranscriptLeavesRestoredPdfCollectionPaused
+
 dev.ipf.whitenoise.android.notifications.PinnedConversationShortcutsDeviceTest#updateTheLauncherDidNotAcceptIsReportedWhileDynamicShortcutIsStillRemoved
 dev.ipf.whitenoise.android.notifications.PinnedConversationShortcutsDeviceTest#acceptedUpdateCarriesGenericLabelAndRemovesShortcutFromRealInventory
+
+# Direct Share skips an unchanged list and republishes once the window lapses (#4905).
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#unchangedListInsideTheWindowWritesNothing
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#changedListInsideTheWindowPublishesAtOnce
+dev.ipf.whitenoise.android.share.ShareShortcutSkipDeviceTest#droppedShortcutReturnsOnceTheWindowLapses
 
 # Compose alignment-only placement must survive pooled lazy-item reuse (#2647).
 dev.ipf.whitenoise.android.ui.conversation.messages.ComposeRectListRegressionAndroidTest#baselineQueryDuringReusedItemMeasurementDoesNotPlaceChildrenForReal
@@ -174,6 +182,9 @@ dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoderDeviceTest#abandone
 dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoderDeviceTest#abandonedNoncooperativeWorkerIsStoppedWithoutAnotherRequest
 # #3373: a domain's worker keeps its own earlier input's state for that domain only, never for another.
 dev.ipf.whitenoise.android.media.sandbox.MediaWorkerDomainDeviceTest#retainedStateReachesTheSameDomainOnlyNeverAnotherDomain
+# #4906: idle still-image workers retire, a hidden trim retires them at once and warms no spare, and a later
+# request starts a fresh worker.
+dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidencyDeviceTest#idleWorkersRetireAndALaterRequestStartsAFreshWorker
 
 # #3373: the installed still-image lane keeps a real media grid, notification artwork deadlines and
 # viewer/editor cancellation working at the UI level.
@@ -237,6 +248,10 @@ dev.ipf.whitenoise.android.ui.settings.FolderDragAndroidTest#rejectedOffscreenDr
 dev.ipf.whitenoise.android.ui.AppNavigationTest#actualSearchCloseAndReentryKeepOneEditorAndExistingClearPolicy
 dev.ipf.whitenoise.android.ui.AppNavigationTest#actualAppearanceSampleResetsWithoutChangingAppOrSystemPreferences
 dev.ipf.whitenoise.android.ui.navigation.NavigationControlAndroidTest#realKeyboardKeepsDictationAndSelectionActionsAboveItsWindow
+
+# #4931: chat-list rows draw their resident picture on every frame of a device fling.
+dev.ipf.whitenoise.android.ui.chats.ChatListAvatarFirstFrameDeviceTest#seededRowsDrawTheirPictureOnEveryVisibleFrame
+dev.ipf.whitenoise.android.ui.chats.ChatListAvatarFirstFrameDeviceTest#rowColoursAreDistinct
 
 # #3376: scrubbed tagged fixtures lose location and date and keep every platform-extracted sample.
 dev.ipf.whitenoise.android.media.VideoMetadataScrubberDeviceTest#scrubbedFixturesLoseLocationAndDateAndKeepPlaybackMetadata

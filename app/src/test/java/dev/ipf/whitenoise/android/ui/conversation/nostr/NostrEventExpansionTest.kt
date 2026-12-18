@@ -9,12 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 @OptIn(ExperimentalCoroutinesApi::class)
 class NostrEventExpansionTest {
     @Test
@@ -33,11 +28,7 @@ class NostrEventExpansionTest {
         assertEquals("Release description\n\n$changelog", card.readerBody)
     }
 
-    /**
-     * An article has one date: its signed publication time when the tag holds a plausible one, otherwise the event
-     * time. A millisecond value, a time later than the event allows or an unreadable tag falls back, and the
-     * publication time is never repeated as a second, unlabelled metadata date (#3317).
-     */
+    /** An article shows one date: a plausible signed publication time, else the event time (#3317). */
     @Test
     fun anArticleCarriesOneDatePreferringItsPublicationTime() {
         val created = 1_700_000_000L

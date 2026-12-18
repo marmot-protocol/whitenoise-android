@@ -1,0 +1,44 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerChrome.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "MediaViewerBottomActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerChrome.kt",
+        "anchor": "fun MediaViewerBottomActions(",
+        "test_ids": [
+          "MED-015",
+          "MED-033"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.media_viewer_forward_message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerChrome.kt",
+        "anchor": "R.string.media_viewer_forward_message",
+        "test_ids": [
+          "MED-015"
+        ]
+      },
+      {
+        "surface": "R.string.share",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerChrome.kt",
+        "anchor": "R.string.share",
+        "test_ids": [
+          "MED-015"
+        ]
+      },
+      {
+        "surface": "Muted Forward explains the required download on tap and to screen readers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerChrome.kt",
+        "anchor": "forwardBlockedReasonLabel(it)",
+        "test_ids": [
+          "MED-015"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

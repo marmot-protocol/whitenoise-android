@@ -14,43 +14,31 @@ import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The actual platform conversation template, not a Compose approximation of the notification. */
-@RunWith(RobolectricTestRunner::class)
-@Config(
-    sdk = [36],
-    qualifiers = "w360dp-h800dp-mdpi",
-)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class NotificationEmojiScreenshotTest {
-    @get:Rule val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
+@Config(qualifiers = "w360dp-h800dp-mdpi")
+class NotificationEmojiScreenshotTest : ShotsRobolectricTest() {
     private val context: Context get() = RuntimeEnvironment.getApplication()
     private val manager: NotificationManager get() = context.getSystemService(NotificationManager::class.java)
 
-    @Before
-    fun setUp() {
+    @Before fun setUp() {
         manager.cancelAll()
         pruneNotificationEmojiArtwork(context, emptyArray())
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    @Test
-    fun localArtworkUsesTheStandardConversationTemplate() =
+    @Test fun localArtworkUsesTheStandardConversationTemplate() =
         runBlocking {
             val notification = post("Hello :wn: :marmot:")
             val messages = styleOf(notification).messages
@@ -119,7 +107,6 @@ class NotificationEmojiScreenshotTest {
         }
     }
 
-    /** Posts a new-message notification with the given text, optionally redacted, and returns it. */
     private suspend fun post(
         text: String,
         redacted: Boolean = false,

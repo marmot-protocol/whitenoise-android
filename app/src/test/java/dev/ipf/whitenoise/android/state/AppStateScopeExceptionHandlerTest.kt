@@ -25,11 +25,9 @@ class AppStateScopeExceptionHandlerTest {
                     Dispatchers.Unconfined +
                     appStateScopeExceptionHandler { reported = it },
             )
-
         try {
             scope.launch { throw failure }
             scope.launch { siblingCompleted = true }
-
             assertSame(failure, reported)
             assertTrue("a failed mutation must not cancel later sibling work", siblingCompleted)
         } finally {

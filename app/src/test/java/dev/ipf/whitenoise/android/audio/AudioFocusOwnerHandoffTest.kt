@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioManager.OnAudioFocusChangeListener
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,7 +18,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
@@ -149,7 +149,7 @@ class AudioFocusOwnerHandoffTest {
             AudioFocusOwner::class.java
                 .getDeclaredField("focusListener")
                 .apply { isAccessible = true }
-                .get(AudioFocusOwner) as AudioManager.OnAudioFocusChangeListener
+                .get(AudioFocusOwner) as OnAudioFocusChangeListener
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
 
         assertTrue(focusLost)
@@ -210,7 +210,7 @@ class AudioFocusOwnerHandoffTest {
                 onFocusLoss = {},
                 onOwnerSurrender = {
                     callbackStarted.countDown()
-                    allowCallbackToReturn.await(2, TimeUnit.SECONDS)
+                    allowCallbackToReturn.awaitSignal()
                 },
             ),
         )
@@ -218,7 +218,7 @@ class AudioFocusOwnerHandoffTest {
             Thread {
                 handoffResult.set(acquireTts(onFocusLoss = {}, onOwnerSurrender = {}))
             }.apply { start() }
-        assertTrue(callbackStarted.await(2, TimeUnit.SECONDS))
+        callbackStarted.awaitSignal()
 
         assertFalse(
             AudioFocusOwner.acquire(
@@ -278,7 +278,7 @@ class AudioFocusOwnerHandoffTest {
                 focusGain = AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK,
                 onFocusLoss = {
                     callbackStarted.countDown()
-                    allowCallbackToReturn.await(2, TimeUnit.SECONDS)
+                    allowCallbackToReturn.awaitSignal()
                 },
                 onOwnerSurrender = {},
             ),
@@ -287,7 +287,7 @@ class AudioFocusOwnerHandoffTest {
             Thread {
                 focusListener().onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
             }.apply { start() }
-        assertTrue(callbackStarted.await(2, TimeUnit.SECONDS))
+        callbackStarted.awaitSignal()
 
         assertFalse(
             AudioFocusOwner.acquire(
@@ -421,7 +421,7 @@ class AudioFocusOwnerHandoffTest {
         return field.get(AudioFocusOwner)
     }
 
-    private fun focusListener(): AudioManager.OnAudioFocusChangeListener = field("focusListener") as AudioManager.OnAudioFocusChangeListener
+    private fun focusListener(): OnAudioFocusChangeListener = field("focusListener") as OnAudioFocusChangeListener
 
     private fun setField(
         name: String,

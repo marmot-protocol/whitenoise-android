@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -27,6 +28,7 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -61,13 +63,8 @@ class NostrEventCardTest {
                             mentionDisplayName = { null },
                             parseMarkdown = { text -> bodyImageDocument(text) },
                         )
-                    NostrEventCard(
+                    TestCard(
                         state = state,
-                        authorDisplayName = { "Alex" },
-                        contentColor = Color.Black,
-                        onRetry = {},
-                        onCopy = {},
-                        onOpen = {},
                     )
                 }
             }
@@ -105,7 +102,7 @@ class NostrEventCardTest {
                                 listOf(
                                     MarkdownBlockFfi.Paragraph(
                                         listOf(
-                                            MarkdownInlineFfi.Link(
+                                            linkFixture(
                                                 fallback,
                                                 null,
                                                 listOf(MarkdownInlineFfi.Text("Video")),
@@ -178,16 +175,11 @@ class NostrEventCardTest {
         try {
             composeRule.setContent {
                 WhiteNoiseTheme {
-                    NostrEventCard(
+                    TestCard(
                         state =
                             NostrEventCardState.Loaded(
                                 noteCard().copy(imageUrls = listOf("https://images.example/manual")),
                             ),
-                        authorDisplayName = { "Alex" },
-                        contentColor = Color.Black,
-                        onRetry = {},
-                        onCopy = {},
-                        onOpen = {},
                     )
                 }
             }
@@ -214,12 +206,8 @@ class NostrEventCardTest {
                         mentionDisplayName = { null },
                         parseMarkdown = { pending.await() },
                     )
-                NostrEventCard(
+                TestCard(
                     state = presentation,
-                    authorDisplayName = { "Alex" },
-                    contentColor = Color.Black,
-                    onRetry = {},
-                    onCopy = {},
                     onOpen = { opened = it },
                 )
             }
@@ -236,11 +224,8 @@ class NostrEventCardTest {
         var openedCard: NostrEventCardModel? = null
         composeRule.setContent {
             WhiteNoiseTheme {
-                NostrEventCard(
+                TestCard(
                     state = NostrEventCardState.Loaded(noteCard()),
-                    authorDisplayName = { "Alex" },
-                    contentColor = Color.Black,
-                    onRetry = {},
                     onCopy = { copies++ },
                     onOpen = {
                         opens++
@@ -268,12 +253,11 @@ class NostrEventCardTest {
         var opens = 0
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
-                NostrEventCard(
+                TestCard(
                     state = NostrEventCardState.Failed,
                     authorDisplayName = { "" },
                     contentColor = Color.White,
                     onRetry = { retries++ },
-                    onCopy = {},
                     onOpen = { opens++ },
                 )
             }
@@ -291,7 +275,7 @@ class NostrEventCardTest {
     fun articleAndVideoExposeInAppActions() {
         composeRule.setContent {
             WhiteNoiseTheme {
-                NostrEventCard(
+                TestCard(
                     state =
                         NostrEventCardState.Loaded(
                             noteCard().copy(
@@ -301,13 +285,8 @@ class NostrEventCardTest {
                                 readerBody = "Article body",
                             ),
                         ),
-                    authorDisplayName = { "Alex" },
-                    contentColor = Color.Black,
-                    onRetry = {},
-                    onCopy = {},
-                    onOpen = {},
                 )
-                NostrEventCard(
+                TestCard(
                     state =
                         NostrEventCardState.Loaded(
                             noteCard().copy(
@@ -317,11 +296,6 @@ class NostrEventCardTest {
                                 mediaUrl = "https://cdn.example/video.mp4",
                             ),
                         ),
-                    authorDisplayName = { "Alex" },
-                    contentColor = Color.Black,
-                    onRetry = {},
-                    onCopy = {},
-                    onOpen = {},
                 )
             }
         }
@@ -330,10 +304,6 @@ class NostrEventCardTest {
         composeRule.onNodeWithContentDescription(string(R.string.nostr_event_expand)).assertIsDisplayed()
     }
 
-    /**
-     * A loaded note, article or generic card represents its event, so it shows the kind 0 author and its Copy
-     * reference action but not the encoded reference beneath it (#3317).
-     */
     @Test
     fun loadedCardsShowTheirAuthorAndCopyButNotTheirEncodedReference() {
         val reference = "nevent1" + "q".repeat(48) + "ending1"
@@ -346,14 +316,10 @@ class NostrEventCardTest {
                         noteCard().copy(kind = NostrEventCardKind.Article, eventKind = 30_023, title = "An article"),
                         noteCard().copy(kind = NostrEventCardKind.Generic, eventKind = 7_777),
                     ).forEach { card ->
-                        NostrEventCard(
+                        TestCard(
                             state = NostrEventCardState.Loaded(card.copy(authorMetadata = author)),
                             authorDisplayName = { "Local fallback" },
                             referenceLabel = compactEventReference(reference),
-                            contentColor = Color.Black,
-                            onRetry = {},
-                            onCopy = {},
-                            onOpen = {},
                         )
                     }
                 }
@@ -378,14 +344,11 @@ class NostrEventCardTest {
                         NostrEventCardState.NotFound,
                         NostrEventCardState.Failed,
                     ).forEach { state ->
-                        NostrEventCard(
+                        TestCard(
                             state = state,
                             authorDisplayName = { "" },
                             referenceLabel = label,
-                            contentColor = Color.Black,
-                            onRetry = {},
                             onCopy = { copies++ },
-                            onOpen = {},
                         )
                     }
                 }
@@ -413,11 +376,8 @@ class NostrEventCardTest {
         var opens = 0
         composeRule.setContent {
             WhiteNoiseTheme {
-                NostrEventCard(
+                TestCard(
                     state = NostrEventCardState.Loaded(card),
-                    authorDisplayName = { "Alex" },
-                    contentColor = Color.Black,
-                    onRetry = {},
                     onCopy = { copies++ },
                     onOpen = { opens++ },
                     onReadNote = { readCards += it },
@@ -450,13 +410,8 @@ class NostrEventCardTest {
         val card = noteCard().copy(readerBody = "Complete note body")
         composeRule.setContent {
             WhiteNoiseTheme {
-                NostrEventCard(
+                TestCard(
                     state = NostrEventCardState.Loaded(card),
-                    authorDisplayName = { "Alex" },
-                    contentColor = Color.Black,
-                    onRetry = {},
-                    onCopy = {},
-                    onOpen = {},
                 )
             }
         }
@@ -467,6 +422,18 @@ class NostrEventCardTest {
             .assertHasClickAction()
             .assertHeightIsAtLeast(48.dp)
     }
+
+    @Composable
+    private fun TestCard(
+        state: NostrEventCardState,
+        authorDisplayName: (String) -> String = { "Alex" },
+        contentColor: Color = Color.Black,
+        onRetry: () -> Unit = {},
+        onCopy: () -> Unit = {},
+        onOpen: (NostrEventCardModel?) -> Unit = {},
+        onReadNote: (NostrEventCardModel) -> Unit = {},
+        referenceLabel: String? = null,
+    ) = NostrEventCard(state, authorDisplayName, contentColor, onRetry, onCopy, onOpen, onReadNote, referenceLabel)
 
     private fun string(resId: Int): String =
         ApplicationProvider

@@ -13,7 +13,7 @@ import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagChangeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +31,6 @@ class AccountSetupFindingContentTest {
         val snapshot = setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY))
         snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
             listOf(setupFinding(OnboardingIssueFfi.RATE_LIMITED, "wss://rate-limited.example"))
-
         show(AccountSetupState(snapshot = snapshot))
         composeRule.onNodeWithText("wss://rate-limited.example").assertExists()
         composeRule.onNodeWithText("Too many requests. Try again shortly.").assertExists()
@@ -98,21 +97,19 @@ class AccountSetupFindingContentTest {
 
     /** Mounts the production screen without expanding details or submitting any native action. */
     private fun show(state: AccountSetupState) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AccountSetupContent(
-                    state = state,
-                    onAction = {},
-                    onEdit = { _, _, _ -> },
-                    onEditorChange = {},
-                    onSaveEditor = {},
-                    onDismissEditor = {},
-                    onReconnect = {},
-                    onOpenChats = {},
-                    onLater = {},
-                    randomName = { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            AccountSetupContent(
+                state = state,
+                onAction = {},
+                onEdit = { _, _, _ -> },
+                onEditorChange = {},
+                onSaveEditor = {},
+                onDismissEditor = {},
+                onReconnect = {},
+                onOpenChats = {},
+                onLater = {},
+                randomName = { "Quiet Otter" },
+            )
         }
     }
 }

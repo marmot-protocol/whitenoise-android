@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.reactionAttachment
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
@@ -24,6 +25,7 @@ import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.ReceivedEmoji
+import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownloadsPaused
 import dev.ipf.whitenoise.android.ui.conversation.media.imageAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.messages.reactionArtworkAutoDownloadAllowed
 import dev.ipf.whitenoise.android.ui.decodeEmojiImage
@@ -115,7 +117,7 @@ internal fun conversationReactionArtwork(
         override fun allowNetwork(): Boolean =
             reactionArtworkAutoDownloadAllowed(
                 mediaAutoDownloadAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
-                automaticDownloadsPaused = appState.automaticAttachmentDownloadsPaused(),
+                automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(),
             )
 
         override suspend fun load(
@@ -145,6 +147,7 @@ private suspend fun loadReactionArtwork(
         (entry?.attachment as? MediaAttachmentOutcomeFfi.Accepted)
             ?.takeIf { MediaReferenceSupport.isImageMedia(it.reference) }
     if (entry == null || accepted == null) return null
+    val effectiveAllowNetwork = allowNetwork && !controller.automaticMediaBlockedFor(entry.sender)
     // As for any reaction on iOS, the earliest reaction's artwork is read the same way whoever sent it.
     val bytes =
         runCatchingCancellable {
@@ -155,7 +158,7 @@ private suspend fun loadReactionArtwork(
                 reference = accepted.reference,
                 mine = false,
                 priority = AttachmentDownloadPriority.Automatic,
-                allowNetwork = allowNetwork,
+                allowNetwork = effectiveAllowNetwork,
             )
         }.getOrNull()
     return bytes

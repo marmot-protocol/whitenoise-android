@@ -15,25 +15,21 @@ import kotlin.coroutines.suspendCoroutine
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileKeyOperationTest {
     /** Raw export completion after Cancel cannot open a picker, including non-cancellable native work. */
-    @Test
-    fun cancelledRawExportDoesNotOpenTheFilePicker() =
+    @Test fun cancelledRawExportDoesNotOpenTheFilePicker() =
         runTest {
             val operation = ProfileKeyOperation()
             val deferred = DeferredSecret()
             val pickerContents = mutableListOf<String?>()
             operation.start(this, { true }, deferred::load, pickerContents::add)
             runCurrent()
-
             operation.cancel()
             deferred.complete("raw test key")
             runCurrent()
-
             assertTrue(pickerContents.isEmpty())
         }
 
     /** A cancelled encrypted export cannot replace a newer export or finish its busy state. */
-    @Test
-    fun lateEncryptedExportCannotPublishIntoANewerSession() =
+    @Test fun lateEncryptedExportCannotPublishIntoANewerSession() =
         runTest {
             val operation = ProfileKeyOperation()
             val old = DeferredSecret()
@@ -45,12 +41,10 @@ class ProfileKeyOperationTest {
             operation.cancel()
             operation.start(this, { true }, current::load, pickerContents::add) { finished++ }
             runCurrent()
-
             old.complete("cancelled encrypted backup")
             runCurrent()
             assertTrue(pickerContents.isEmpty())
             assertEquals(0, finished)
-
             current.complete("current encrypted backup")
             runCurrent()
             assertEquals(listOf("current encrypted backup"), pickerContents)
@@ -58,8 +52,7 @@ class ProfileKeyOperationTest {
         }
 
     /** A copy completion cannot write to the clipboard after the screen has stopped. */
-    @Test
-    fun backgroundedCopyDiscardsALateSecret() =
+    @Test fun backgroundedCopyDiscardsALateSecret() =
         runTest {
             val operation = ProfileKeyOperation()
             val deferred = DeferredSecret()
@@ -67,17 +60,14 @@ class ProfileKeyOperationTest {
             var clipboard: String? = null
             operation.start(this, { foreground }, deferred::load, { clipboard = it })
             runCurrent()
-
             foreground = false
             deferred.complete("late private key")
             runCurrent()
-
             assertEquals(null, clipboard)
         }
 
     /** A reveal completion cannot expose the previous account's key before recomposition disposes its screen. */
-    @Test
-    fun switchedAccountRejectsTheOldRevealResult() =
+    @Test fun switchedAccountRejectsTheOldRevealResult() =
         runTest {
             val operation = ProfileKeyOperation()
             val deferred = DeferredSecret()
@@ -85,17 +75,14 @@ class ProfileKeyOperationTest {
             var revealed: String? = null
             operation.start(this, { activeAccount == "account-a" }, deferred::load, { revealed = it })
             runCurrent()
-
             activeAccount = "account-b"
             deferred.complete("account-a test key")
             runCurrent()
-
             assertEquals(null, revealed)
         }
 
     /** Returning to the foreground cannot reauthorize a result from the operation cancelled on Stop. */
-    @Test
-    fun stopAndResumeDoesNotReviveACancelledReveal() =
+    @Test fun stopAndResumeDoesNotReviveACancelledReveal() =
         runTest {
             val operation = ProfileKeyOperation()
             val deferred = DeferredSecret()
@@ -103,16 +90,13 @@ class ProfileKeyOperationTest {
             operation.start(this, { true }, deferred::load, { revealed = it })
             runCurrent()
             operation.cancel()
-
             deferred.complete("late reveal after resume")
             runCurrent()
-
             assertEquals(null, revealed)
         }
 
     /** Repeated taps do not issue another native request while one result is pending. */
-    @Test
-    fun pendingSecretOperationRejectsReentry() =
+    @Test fun pendingSecretOperationRejectsReentry() =
         runTest {
             val operation = ProfileKeyOperation()
             val deferred = DeferredSecret()
@@ -122,7 +106,6 @@ class ProfileKeyOperationTest {
             assertFalse(operation.start(this, { true }, { error("Duplicate native call") }, { delivered++ }))
             deferred.complete("test key")
             runCurrent()
-
             assertEquals(1, delivered)
         }
 

@@ -18,12 +18,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -217,9 +216,7 @@ class SettingsRouteMotionTest {
                 "account",
                 suppress.value,
                 animationsEnabled = true,
-            ) {
-                Text("Destination $it", Modifier.testTag("external.destination"))
-            }
+            ) { Text("Destination $it", Modifier.testTag("external.destination")) }
         }
         rule.runOnIdle { destination.value = 1 }
         rule.mainClock.advanceTimeByFrame()
@@ -257,10 +254,8 @@ class SettingsRouteMotionTest {
         val appState = settingsAppState(app)
         val stack = mutableStateOf(settingsChain(null))
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            WhiteNoiseTheme {
-                SettingsScreen(appState, {}, {}, {}, stack.value, { stack.value = it }, SettingsHomeViewport.Top, {})
-            }
+        rule.setUiOtherContent {
+            SettingsScreen(appState, {}, {}, {}, stack.value, { stack.value = it }, SettingsHomeViewport.Top, {})
         }
         rule.runOnIdle { stack.value = settingsChain(SettingsDetail.Gestures) }
         rule.mainClock.advanceTimeByFrame()
@@ -284,23 +279,7 @@ class SettingsRouteMotionTest {
     }
 
     /** Uses the same no-native settings fixture as the real-screen screenshot suite. */
-    private fun settingsAppState(app: Application): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            app,
-            DraftStore(
-                object : DraftPersistence {
-                    override fun read(): Map<String, String> = emptyMap()
-
-                    override fun write(
-                        key: String,
-                        value: String?,
-                    ) = Unit
-                },
-            ),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = null,
-        )
+    private fun settingsAppState(app: Application): WhiteNoiseAppState = UiOtherFixtures.appState(app, null)
 
     /** Changes actual observable owner/lock state without invoking unrelated native session services. */
     private fun replaceSettingsState(

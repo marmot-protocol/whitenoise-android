@@ -1,0 +1,41 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerBulkLeave.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "prepareBulkLeaveKeepHistory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerBulkLeave.kt",
+        "anchor": "fun ChatsController.prepareBulkLeaveKeepHistory(",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "leaveKeepHistoryFromChatList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerBulkLeave.kt",
+        "anchor": "fun ChatsController.leaveKeepHistoryFromChatList(",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.group_action_step_down_and_leave",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerBulkLeave.kt",
+        "anchor": "R.string.group_action_step_down_and_leave",
+        "test_ids": [
+          "CHL-026"
+        ]
+      },
+      {
+        "surface": "R.string.group_action_transfer_and_leave",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerBulkLeave.kt",
+        "anchor": "R.string.group_action_transfer_and_leave",
+        "test_ids": [
+          "CHL-026"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -19,8 +19,8 @@ internal val CONVERSATION_TIMELINE_TAIL_GAP = 8.dp
  */
 internal val CONVERSATION_TIMELINE_ROW_SPACING = 2.dp
 
-/** Adds to the ordinary row interval for a direct transition between bubble authors. */
-internal val CONVERSATION_SENDER_CHANGE_EXTRA_SPACING = Dimens.spaceSm - CONVERSATION_TIMELINE_ROW_SPACING
+/** Adds 12 dp to the ordinary 2 dp row interval at a message group boundary. */
+internal val CONVERSATION_MESSAGE_GROUP_EXTRA_SPACING = Dimens.spaceMd
 
 internal val CONVERSATION_TIMELINE_VERTICAL_ARRANGEMENT =
     Arrangement.spacedBy(CONVERSATION_TIMELINE_ROW_SPACING, Alignment.Bottom)
@@ -60,16 +60,21 @@ internal fun ConversationController.conversationGroupRecoveryRowVisible(): Boole
 internal fun conversationTimelineTrailingRowCount(
     hasBottomError: Boolean,
     hasPendingMembership: Boolean = false,
-): Int = (if (hasBottomError) 1 else 0) + (if (hasPendingMembership) 1 else 0)
+    pendingAttachmentCount: Int = 0,
+): Int = pendingAttachmentCount + (if (hasBottomError) 1 else 0) + (if (hasPendingMembership) 1 else 0)
 
 /** Counts the controller's rows currently rendered below its newest message. */
-internal fun ConversationController.conversationTrailingRowCount(renderedTimelineSize: Int): Int =
+internal fun ConversationController.conversationTrailingRowCount(
+    renderedTimelineSize: Int,
+    pendingAttachmentCount: Int = liveCollectionTimeline().pendingRows.size,
+): Int =
     conversationTimelineTrailingRowCount(
         hasBottomError =
             renderedTimelineSize > 0 &&
                 error != null &&
                 errorEdge == ConversationLoadFailureEdge.BOTTOM,
         hasPendingMembership = pendingMembershipActivity != null,
+        pendingAttachmentCount = pendingAttachmentCount,
     )
 
 /**
@@ -82,13 +87,13 @@ internal fun conversationTimelineTailListIndex(
     timelineSize: Int,
     trailingRowCount: Int,
     hasPendingMembership: Boolean = false,
+    hasPendingAttachments: Boolean = false,
 ): Int? =
-    if (hasPendingMembership) {
-        (trailingRowCount - 1).coerceAtLeast(0)
-    } else if (timelineSize > 0) {
-        trailingRowCount
-    } else {
-        null
+    when {
+        hasPendingAttachments -> 0
+        hasPendingMembership -> (trailingRowCount - 1).coerceAtLeast(0)
+        timelineSize > 0 -> trailingRowCount
+        else -> null
     }
 
 /**

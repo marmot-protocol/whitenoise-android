@@ -38,44 +38,8 @@
         ]
       }
     ],
-    "settings_controls": [
-      {
-        "surface": "string:add_member",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsSheets.kt",
-        "anchor": "R.string.add_member",
-        "test_ids": [
-          "GRP-001"
-        ]
-      },
-      {
-        "surface": "string:large_group_invite_confirm_message",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsSheets.kt",
-        "anchor": "R.string.large_group_invite_confirm_message",
-        "test_ids": [
-          "GRP-005",
-          "GRP-034"
-        ]
-      }
-    ],
-    "source_coverage": [
-      {
-        "surface": "R.string.add_member",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsSheets.kt",
-        "anchor": "R.string.add_member",
-        "test_ids": [
-          "GRP-005"
-        ]
-      },
-      {
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsSheets.kt",
-        "surface": "Invitation retry preserves recipients and roles",
-        "anchor": "fun submitSelectedInvites(",
-        "test_ids": [
-          "GRP-030",
-          "GRP-034"
-        ]
-      }
-    ]
+    "settings_controls": [],
+    "source_coverage": []
   },
   "discovery_exceptions": []
 }

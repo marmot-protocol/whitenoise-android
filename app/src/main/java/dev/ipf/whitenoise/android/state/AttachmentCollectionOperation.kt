@@ -80,12 +80,15 @@ internal fun PendingAttachment.captureDraftSource(): CollectionStoredDraft? {
 /**
  * The saved state of the native draft a send's caption was read from, bound to the send token that carried it.
  * The draft's creation and update times name that exact save without putting any of its text on disk, so a restart
- * can clear the caption MDK accepted only while nothing has saved the draft since.
+ * can clear the caption MDK accepted only while nothing has saved the draft since. For tagged sends,
+ * [replyTarget] and [taggedContentDigest] distinguish explicit new reply and text transformations.
  */
 internal data class CollectionSentCaption(
     val clientToken: String,
     val draftCreatedAtMs: Long,
     val draftUpdatedAtMs: Long,
+    val replyTarget: String? = null,
+    val taggedContentDigest: String? = null,
 )
 
 /** One staged occurrence: [id] is the composer's stable occurrence id, so duplicate URIs stay distinct. */
@@ -213,7 +216,12 @@ internal data class AttachmentCollectionOperation(
     val cancelRequested: Boolean = false,
     val cleanupOnly: Boolean = false,
     val sentCaption: CollectionSentCaption? = null,
+    /** In-memory only. Restore must leave this ID alone while the journal admits it. */
+    val admitting: Boolean = false,
 ) {
+    /** The timeline row identity of [chunk], keyed on its plan position so a replan keeps the row. */
+    fun presentationId(chunk: CollectionChunk): String = "collection:$id:${chunk.index}"
+
     /** Every item the operation started with; it never shrinks, so progress cannot run backwards. */
     val total: Int
         get() = items.size

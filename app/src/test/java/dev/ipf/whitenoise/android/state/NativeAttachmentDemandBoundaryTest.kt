@@ -192,15 +192,11 @@ class NativeAttachmentDemandBoundaryTest {
                 }.exceptionOrNull()
             assertTrue(failure is IOException)
             val expected =
-                listOf(
-                    "attachmentTransferSnapshot",
-                    "requestExplicitAttachment",
-                    "attachmentTransferSnapshot",
-                )
+                listOf("attachmentTransferSnapshot", "requestExplicitAttachment", "attachmentTransferSnapshot")
             assertEquals(expected, calls)
         }
 
     /** Produces the minimal generated snapshot needed to exercise adapter admission. */
     private fun snapshot(state: AttachmentTransferStateFfi) =
-        AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, state, 0u, 0u, null, null)))
+        AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, state, null, 0u, 0u, null, null)))
 }

@@ -7,16 +7,13 @@ import org.junit.Test
 import java.nio.file.Files
 
 class AttachmentCacheFileValidationTest {
-    @Test
-    fun retainedFileIsRejectedAfterEvictionOrTruncation() {
+    @Test fun retainedFileIsRejectedAfterEvictionOrTruncation() {
         val file = Files.createTempFile("retained-attachment", ".media").toFile()
         try {
             file.writeBytes(byteArrayOf(1, 2, 3))
             assertEquals(file, validatedAttachmentCacheFile(file))
-
             file.writeBytes(byteArrayOf())
             assertNull(validatedAttachmentCacheFile(file))
-
             file.delete()
             assertNull(validatedAttachmentCacheFile(file))
         } finally {

@@ -20,8 +20,7 @@ import org.junit.Test
 /** Consent, routing, cancellation, retry and memory bounds of the set preview's transient images. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EmojiSetImagesTest {
-    @Test
-    fun remoteSetLoadsNothingUntilRequested() =
+    @Test fun remoteSetLoadsNothingUntilRequested() =
         runTest {
             val source = RecordingSource()
             val images = EmojiSetImages(set(3), source, art)
@@ -37,8 +36,7 @@ class EmojiSetImagesTest {
             assertEquals("A loaded tile is not fetched again", 2, source.calls.size)
         }
 
-    @Test
-    fun exactInstalledVersionReadsLocallyWithoutCover() =
+    @Test fun exactInstalledVersionReadsLocallyWithoutCover() =
         runTest {
             val base = set(2)
             val source = RecordingSource()
@@ -50,16 +48,14 @@ class EmojiSetImagesTest {
             assertEquals(listOf("local:e1"), source.calls)
         }
 
-    @Test
-    fun updateAvailableStaysRemoteAndAsksAgain() {
+    @Test fun updateAvailableStaysRemoteAndAsksAgain() {
         val base = set(2)
         val images = EmojiSetImages(base.copy(installed = installed("older", update = true)), RecordingSource(), art)
         assertFalse(images.local)
         assertFalse(images.requested)
     }
 
-    @Test
-    fun cancelledLoadClearsTheTileAndStartsANewAttempt() =
+    @Test fun cancelledLoadClearsTheTileAndStartsANewAttempt() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             val source = RecordingSource(hold = gate)
@@ -75,8 +71,7 @@ class EmojiSetImagesTest {
             assertFalse(images.hasLoadingTiles)
         }
 
-    @Test
-    fun failedRemoteTileRetriesButLocalOneDoesNot() =
+    @Test fun failedRemoteTileRetriesButLocalOneDoesNot() =
         runTest {
             val remote = EmojiSetImages(set(1), RecordingSource(failing = true), art).apply { request() }
             remote.load("e0")
@@ -84,7 +79,6 @@ class EmojiSetImagesTest {
             remote.retry("e0")
             assertNull(remote["e0"])
             assertEquals(1, remote.attempt("e0"))
-
             val base = set(1)
             val local =
                 EmojiSetImages(
@@ -97,8 +91,7 @@ class EmojiSetImagesTest {
             assertEquals("Stored bytes will not change, so there is no retry", EmojiSetImage.Failed, local["e0"])
         }
 
-    @Test
-    fun atMostFourLoadsRunAtOnce() =
+    @Test fun atMostFourLoadsRunAtOnce() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             val source = RecordingSource(hold = gate)
@@ -111,8 +104,7 @@ class EmojiSetImagesTest {
             assertEquals(8, source.calls.size)
         }
 
-    @Test
-    fun decodedImagesAreBounded() =
+    @Test fun decodedImagesAreBounded() =
         runTest {
             val images = EmojiSetImages(set(200), RecordingSource(), art).apply { request() }
             repeat(200) { images.load("e$it") }
@@ -124,8 +116,7 @@ class EmojiSetImagesTest {
             assertTrue(images["e0"] is EmojiSetImage.Ready)
         }
 
-    @Test
-    fun cacheKeepsAllTilesThatAreStillAttached() =
+    @Test fun cacheKeepsAllTilesThatAreStillAttached() =
         runTest {
             val images = EmojiSetImages(set(161), RecordingSource(), art).apply { request() }
             repeat(161) {
@@ -141,8 +132,7 @@ class EmojiSetImagesTest {
             assertEquals(0, images.attempt("e0"))
         }
 
-    @Test
-    fun machineIdentifiersNeverReadAsTitles() {
+    @Test fun machineIdentifiersNeverReadAsTitles() {
         listOf(
             "a1b2c3d4e5f60718293a4b5c6d7e8f90",
             "0xdeadbeefcafe1234",

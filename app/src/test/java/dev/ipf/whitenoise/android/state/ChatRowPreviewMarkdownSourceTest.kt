@@ -1,12 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,10 +28,7 @@ class ChatRowPreviewMarkdownSourceTest {
     fun giphyEnvelopeReturnsNullSoTheDerivedPreviewWins() {
         assertNull(
             chatRowPreviewMarkdownSource(
-                rowWith(
-                    kind = 9uL,
-                    plaintext = "https://media.giphy.com/media/abc/giphy.gif\nvia GIPHY · Alice",
-                ),
+                rowWith(kind = 9uL, plaintext = "https://media.giphy.com/media/abc/giphy.gif\nvia GIPHY · Alice"),
             ),
         )
     }
@@ -46,10 +37,7 @@ class ChatRowPreviewMarkdownSourceTest {
     fun legacyNoteRowReturnsNonBlankBody() {
         // Kind-1 legacy notes fall through to projectedPreviewText's verbatim
         // body arm, so their plaintext must still be parsed for markdown.
-        assertEquals(
-            "note *body*",
-            chatRowPreviewMarkdownSource(rowWith(kind = 1uL, plaintext = "note *body*")),
-        )
+        assertEquals("note *body*", chatRowPreviewMarkdownSource(rowWith(kind = 1uL, plaintext = "note *body*")))
     }
 
     @Test
@@ -74,11 +62,7 @@ class ChatRowPreviewMarkdownSourceTest {
     fun groupSystemRowReturnsNull() {
         // Kind-1210 group-system rows render synthetic copy; raw JSON must not
         // leak into the preview as markdown tokens.
-        assertNull(
-            chatRowPreviewMarkdownSource(
-                rowWith(kind = 1210uL, plaintext = "{\"event\":\"member_added\"}"),
-            ),
-        )
+        assertNull(chatRowPreviewMarkdownSource(rowWith(kind = 1210uL, plaintext = "{\"event\":\"member_added\"}")))
     }
 
     @Test
@@ -102,60 +86,13 @@ class ChatRowPreviewMarkdownSourceTest {
         plaintext: String = "body",
         deleted: Boolean = false,
         lastMessage: ChatListMessagePreviewFfi? =
-            ChatListMessagePreviewFfi(
-                retentionSeconds = null,
-                retentionExpiresAt = null,
+            StateRecords.chatListPreview(
                 messageIdHex = "message-1",
-                sender = "sender",
                 senderDisplayName = "Sender",
                 plaintext = plaintext,
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
                 kind = kind,
                 timelineAt = 1uL,
                 deleted = deleted,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                attachmentKind = null,
-                attachmentCount = 0u,
-                groupSystem = null,
-                deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-                sticker = null,
             ),
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
-        groupIdHex = "group-1",
-        archived = false,
-        pendingConfirmation = false,
-        title = "Group",
-        groupName = "",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = lastMessage,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
-        updatedAt = 1uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = ChatConversationKindFfi.UNKNOWN,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
-    )
+    ) = StateRecords.chatListRow(groupIdHex = "group-1", title = "Group", lastMessage = lastMessage)
 }

@@ -2,8 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +42,7 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.NostrEventReferenceOccurrence
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationEmbedActionIconSize
@@ -62,6 +62,7 @@ internal fun NostrEventCards(
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi,
     contentColor: Color,
     modifier: Modifier = Modifier,
+    allowAutomaticNetwork: () -> Boolean = { true },
 ) {
     if (references.isEmpty()) return
     var videoSelection by remember(resolver) { mutableStateOf<Pair<NostrEventCardModel, Rect?>?>(null) }
@@ -83,6 +84,7 @@ internal fun NostrEventCards(
                     onReadEvent = { card, authoredReference, origin ->
                         readerSelection = NostrEventReaderSelection(card, authoredReference, origin)
                     },
+                    allowAutomaticNetwork = allowAutomaticNetwork,
                 )
             }
         }
@@ -123,13 +125,19 @@ private fun ResolvedNostrEventCard(
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi,
     onReadEvent: (NostrEventCardModel, String?, Rect?) -> Unit,
     onPlayVideo: (NostrEventCardModel, Rect?) -> Unit,
+    allowAutomaticNetwork: () -> Boolean = { true },
 ) {
     var launchOrigin: Rect? = null
-    val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
+    val externalOpen = rememberNostrEventExternalOpen()
+    val latestAllowAutomaticNetwork by rememberUpdatedState(allowAutomaticNetwork)
     val flow =
         remember(resolver, occurrence.reference.stableId) {
-            resolver.state(occurrence.reference, occurrence.authoredReference)
+            resolver.state(
+                occurrence.reference,
+                occurrence.authoredReference,
+                allowAutomaticNetwork = { latestAllowAutomaticNetwork() },
+            )
         }
     val state by flow.collectAsState()
     val presentedState = rememberNostrEventPreviewState(state, mentionDisplayName, parseMarkdown)
@@ -141,7 +149,8 @@ private fun ResolvedNostrEventCard(
         contentColor = contentColor,
         onRetry = { resolver.retry(occurrence.reference, flow, occurrence.authoredReference) },
         onCopy = {
-            clipboard.copy("nostr:$authoredReference", "Nostr event")
+            val loaded = presentedState as? NostrEventCardState.Loaded
+            clipboard.copy(loaded?.card?.shareReference ?: nostrEventUri(authoredReference), "Nostr event")
         },
         onReadNote = { card -> onReadEvent(card, authoredReference, launchOrigin) },
         onPlayVideo = { card -> onPlayVideo(card, launchOrigin) },
@@ -149,13 +158,7 @@ private fun ResolvedNostrEventCard(
         onOpen = { card ->
             when {
                 card != null -> onReadEvent(card, authoredReference, launchOrigin)
-                else ->
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("nostr:$authoredReference"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
+                else -> externalOpen.request(authoredReference)
             }
         },
     )
@@ -321,13 +324,13 @@ private fun LoadedEventCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        LoadedEventSummary(
-            card = card,
-            contentColor = contentColor,
-            onReadNote = onReadNote,
-            onLaunchOrigin = onLaunchOrigin,
-        )
-        LoadedEventMetadata(card.previewMetadata(), contentColor)
+        val highlight = card.highlight?.takeIf { card.kind == NostrEventCardKind.Highlight }
+        if (highlight != null) {
+            LoadedHighlightCardBody(highlight, authorDisplayName, contentColor, onReadNote, onLaunchOrigin)
+        } else {
+            LoadedEventSummary(card, contentColor, onReadNote, onLaunchOrigin)
+            LoadedEventMetadata(card.previewMetadata(card.renderedMetadata()), contentColor)
+        }
         card.imageUrls.firstOrNull()?.let { url ->
             NostrEventImagePane(url = url, compact = true)
         }
@@ -413,16 +416,26 @@ private fun LoadedEventHeader(
     }
 }
 
-/** The card's metadata line: a repository named by both its context and its coordinate appears once. */
-internal fun NostrEventCardModel.previewMetadata(): List<String> =
+/** The card's metadata line from its [details]: a repository named by both its context and coordinate appears once. */
+internal fun NostrEventCardModel.previewMetadata(details: List<String>): List<String> =
     when (kind) {
-        NostrEventCardKind.Git -> metadata.mapNotNull(::gitPreviewField).distinct().take(2)
-        NostrEventCardKind.Video -> metadata.filter { it.matches(PREVIEW_DURATION) }.take(1)
+        NostrEventCardKind.Git -> details.mapNotNull(::gitPreviewField).distinct().take(2)
+        NostrEventCardKind.Video -> details.filter { it.matches(PREVIEW_DURATION) }.take(1)
         NostrEventCardKind.Release,
         NostrEventCardKind.File,
-        -> metadata.take(2)
+        -> details.take(2)
         else -> emptyList()
     }
+
+/**
+ * The card's details, ending with a file's size written in the UI language as Manage storage writes it. A card with no
+ * size returns its details as they are, without reading the context.
+ */
+@Composable
+internal fun NostrEventCardModel.renderedMetadata(): List<String> {
+    val bytes = fileSizeBytes ?: return metadata
+    return metadata + formatFileSize(LocalContext.current, bytes)
+}
 
 private val PREVIEW_DURATION = Regex("[0-9]+(?:s|:[0-9]{2})")
 

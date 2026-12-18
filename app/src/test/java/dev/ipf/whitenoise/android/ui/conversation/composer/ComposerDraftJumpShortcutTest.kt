@@ -109,10 +109,7 @@ class ComposerDraftJumpShortcutTest {
         composeRule.onNodeWithTag(COMPOSER_DRAFT_BOTTOM_TAG).assertDoesNotExist()
     }
 
-    /**
-     * Jumps the user placed between other start shortcuts never leave a gap at the edge they target: the hidden jump
-     * gives its place to the next shortcut, and the end group still hugs Send.
-     */
+    /** A hidden jump gives its place to the next shortcut, and the end group still hugs Send. */
     @Test
     fun hiddenJumpLeavesNoGapBetweenUserPlacedShortcuts() {
         val settings =

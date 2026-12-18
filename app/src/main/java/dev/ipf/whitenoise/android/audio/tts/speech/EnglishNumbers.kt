@@ -96,6 +96,11 @@ internal object EnglishNumbers {
             cardinal(n.toLong())
         }
 
+    private val numericPattern = Regex("[0-9]+(?:[.,][0-9]+)*")
+    private val groupedCommaPattern = Regex("[1-9][0-9]{0,2}(?:,[0-9]{3})+")
+    private val groupedDotPattern = Regex("[1-9][0-9]{0,2}(?:\\.[0-9]{3})+")
+    private val commaDecimalLanguages = setOf("de", "fr")
+
     /** Canonical separators, without deriving source format from the voice. */
     fun canonical(
         raw: String,
@@ -105,7 +110,7 @@ internal object EnglishNumbers {
         val token = raw.removePrefix("+").removePrefix("-").removePrefix("−")
         val normalized =
             when {
-                !Regex("[0-9]+(?:[.,][0-9]+)*").matches(token) -> null
+                !numericPattern.matches(token) -> null
                 context.sourceFormatLocale != null ->
                     canonicalWithLocale(token, context.sourceFormatLocale.language)
                 '.' in token && ',' in token -> canonicalMixedSeparators(token)
@@ -117,13 +122,18 @@ internal object EnglishNumbers {
     private fun groupedInteger(
         token: String,
         separator: Char,
-    ): Boolean = Regex("[1-9][0-9]{0,2}(?:${Regex.escape(separator.toString())}[0-9]{3})+").matches(token)
+    ): Boolean =
+        when (separator) {
+            ',' -> groupedCommaPattern.matches(token)
+            '.' -> groupedDotPattern.matches(token)
+            else -> Regex("[1-9][0-9]{0,2}(?:${Regex.escape(separator.toString())}[0-9]{3})+").matches(token)
+        }
 
     private fun canonicalWithLocale(
         token: String,
         language: String,
     ): String? {
-        val decimal = if (language in setOf("de", "fr")) ',' else '.'
+        val decimal = if (language in commaDecimalLanguages) ',' else '.'
         val group = if (decimal == '.') ',' else '.'
         val parts = token.split(decimal)
         val invalidInteger = group in parts[0] && !groupedInteger(parts[0], group)

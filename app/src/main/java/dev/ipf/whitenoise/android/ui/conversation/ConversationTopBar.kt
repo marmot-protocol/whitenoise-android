@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,7 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.conversationHeaderTitle
 import dev.ipf.whitenoise.android.core.selectedChatPresentationTitle
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
@@ -62,14 +66,16 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
+import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.state.selectedAvatarIsPersonPicture
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.ConversationSearchTopBar
+import dev.ipf.whitenoise.android.ui.common.BrandImpersonationBanner
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.HoldClaim
+import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseHeaderScroll
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
@@ -79,10 +85,12 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
+import dev.ipf.whitenoise.android.ui.navigation.LocalChatListBesideConversation
 import dev.ipf.whitenoise.android.ui.navigation.conversationRouteHeaderMotion
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Radii
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val CONVERSATION_TOP_BAR_TAG = "conversation-top-bar"
 
@@ -93,7 +101,7 @@ internal fun ConversationHeaderFrame(
     header: @Composable () -> Unit,
     playbackTransport: @Composable () -> Unit,
 ) {
-    Column(Modifier.conversationRouteHeaderMotion()) {
+    Column(Modifier.conversationRouteHeaderMotion().conversationSettingsHeader()) {
         header()
         playbackTransport()
     }
@@ -200,25 +208,20 @@ internal fun ConversationTopBar(
         } else {
             controller.window.header?.selected
         }
-    val peerEligible =
-        dev.ipf.whitenoise.android.core.GroupProjector
-            .lendsPeerAvatar(presentedGroup, presentedMemberCount)
+    val peerEligible = GroupProjector.lendsPeerAvatar(presentedGroup, presentedMemberCount)
     val peerSourced = avatarSource?.avatarSource?.isPeerSourced() == true
+    val profileOwner = presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced }
     val privatePeer =
-        (presentedAvatarAccount ?: avatarSource?.peerId?.takeIf { peerSourced })
+        profileOwner
             ?.takeIf {
                 peerEligible &&
-                    !dev.ipf.whitenoise.android.core.GroupProjector
-                        .ownsGroupPicture(presentedGroup, selectedAsset, peerSourced)
+                    !GroupProjector.ownsGroupPicture(presentedGroup, selectedAsset, peerSourced)
             }?.let { appState.privateContactAvatarSource(it, controller.boundAccountRef) }
     val hasExplicitSelection = controller.window.header != null || liveRow?.selectedAvatarAsset != null
     val explicitSelectionMissing = hasExplicitSelection && selectedAsset == null
-    val avatarGroup =
-        if (explicitSelectionMissing) {
-            presentedGroup.copy(avatarUrl = null, imageHashHex = null)
-        } else {
-            presentedGroup
-        }
+    val avatarGroup = conversationHeaderAvatarGroup(presentedGroup, explicitSelectionMissing)
+    val allowHeaderRemoteAvatarFetch =
+        conversationHeaderAllowsRemoteAvatar(controller, presentedAvatarAccount, avatarSource?.peerId, peerSourced)
     val searchCollapse = rememberSearchCollapse(searchOpen && !selectionMode)
     Column(Modifier.searchCollapseHost(searchCollapse)) {
         if (selectionMode) {
@@ -242,7 +245,7 @@ internal fun ConversationTopBar(
         } else {
             PreparedGroupAvatarContent(
                 appState,
-                listOfNotNull(selectedAsset),
+                if (allowHeaderRemoteAvatarFetch) listOfNotNull(selectedAsset) else emptyList(),
                 controller.boundAccountRef,
                 surfaceIdentity = controller,
             ) {
@@ -254,7 +257,7 @@ internal fun ConversationTopBar(
                                 .toDp()
                         } /
                             BASE_TITLE_SIZE
-                    val shortcutCapacity = headerShortcutCapacity(maxWidth, titleScale)
+                    val shortcutCapacity = conversationHeaderShortcutCapacity(maxWidth, titleScale)
                     TopAppBar(
                         modifier = Modifier.testTag(CONVERSATION_TOP_BAR_TAG),
                         expandedHeight =
@@ -309,17 +312,16 @@ internal fun ConversationTopBar(
                                             selectedAssetIsPersonPicture ||
                                                 avatarSource?.avatarSource?.isPeerSourced() == true,
                                         followedAccount = presentedAvatarAccount?.takeIf { controller.isDm },
+                                        profileOwner = profileOwner,
+                                        allowRemoteFetch = allowHeaderRemoteAvatarFetch,
                                     )
                                 }
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(CONVERSATION_TITLE_LINE_SPACING_DP.dp),
                                 ) {
-                                    EmojiLabel(
-                                        presentedTitle,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag("conversation.header.name").directHitTarget(),
+                                    ConversationHeaderTitleRow(
+                                        title = presentedTitle,
+                                        dmPeerAccountIdHex = presentedAvatarAccount?.takeIf { controller.isDm },
                                     )
                                     val membersSubtitle =
                                         if (
@@ -330,47 +332,32 @@ internal fun ConversationTopBar(
                                                 memberCount = presentedMemberCount,
                                             )
                                         ) {
-                                            conversationMemberCountLabel(
-                                                count = presentedMemberCount,
-                                                justYou = stringResource(R.string.just_you),
-                                                oneMember = stringResource(R.string.one_member),
-                                                membersFormat = stringResource(R.string.members_count),
-                                            )
+                                            conversationMembersLabel(presentedMemberCount)
                                         } else {
                                             null
                                         }
                                     val disappearingSecs = presentedGroup.disappearingMessageSecs
                                     val showTimer = disappearingSecs > 0uL
                                     val timerLabel = disappearingMessagesLabel(disappearingSecs)
-                                    if (membersSubtitle != null || showTimer) {
+                                    val hasAgentMembers =
+                                        conversationHasKnownAgentMember(
+                                            isDm = controller.isDm,
+                                            members = controller.members,
+                                            selfAccountIdHex = controller.conversationAccountIdHex,
+                                            knownAgents = LocalKnownAgentAccounts.current,
+                                        )
+                                    if (membersSubtitle != null || hasAgentMembers || showTimer) {
                                         val labelStyle = MaterialTheme.typography.labelSmall
                                         val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                                         val subtitleRow: @Composable () -> Unit = {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ConversationHeaderSubtitleRow(
+                                                membersSubtitle = membersSubtitle,
+                                                hasAgentMembers = hasAgentMembers,
+                                                showTimer = showTimer,
+                                                labelStyle = labelStyle,
+                                                labelColor = labelColor,
                                             ) {
-                                                // The timer keeps its width; a long member line yields first.
-                                                if (membersSubtitle != null) {
-                                                    Text(
-                                                        membersSubtitle,
-                                                        style = labelStyle,
-                                                        color = labelColor,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f, fill = false),
-                                                    )
-                                                }
-                                                if (showTimer) {
-                                                    if (membersSubtitle != null) {
-                                                        Text("·", style = labelStyle, color = labelColor)
-                                                    }
-                                                    HeaderTimerBadge(
-                                                        label = timerLabel,
-                                                        labelStyle = labelStyle,
-                                                        labelColor = labelColor,
-                                                    )
-                                                }
+                                                HeaderTimerBadge(timerLabel, labelStyle, labelColor)
                                             }
                                         }
                                         if (showTimer) {
@@ -427,14 +414,7 @@ internal fun ConversationTopBar(
                                 }
                             }
                         },
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(
-                                    painterResource(R.drawable.ic_arrow_back),
-                                    contentDescription = stringResource(R.string.back),
-                                )
-                            }
-                        },
+                        navigationIcon = { ConversationHeaderBackButton(onBack) },
                         actions = { actions(shortcutCapacity) },
                         scrollBehavior = LocalWhiteNoiseHeaderScroll.current,
                         colors =
@@ -445,8 +425,30 @@ internal fun ConversationTopBar(
                     )
                 }
             }
+            ConversationHeaderWarnings(appState, controller, presentedAvatarAccount, freezeRoutePresentation)
         }
     }
+}
+
+/** Clears group avatar fields when an authoritative explicit selection has no asset. */
+private fun conversationHeaderAvatarGroup(
+    group: dev.ipf.marmotkit.AppGroupRecordFfi,
+    explicitSelectionMissing: Boolean,
+): dev.ipf.marmotkit.AppGroupRecordFfi {
+    if (!explicitSelectionMissing) return group
+    return group.copy(avatarUrl = null, imageHashHex = null)
+}
+
+/** Fails closed for header remote avatar fetches on pending/unresolved invites and blocked peers. */
+internal fun conversationHeaderAllowsRemoteAvatar(
+    controller: ConversationController,
+    presentedAvatarAccount: String?,
+    sourcePeerId: String?,
+    peerSourced: Boolean,
+): Boolean {
+    val peerSourcedAccount = sourcePeerId?.takeIf { peerSourced }
+    return !controller.headerRemoteAvatarFetchBlocked(presentedAvatarAccount) &&
+        (peerSourcedAccount == null || !controller.headerRemoteAvatarFetchBlocked(peerSourcedAccount))
 }
 
 private const val CONVERSATION_TITLE_LINE_SPACING_DP = -2
@@ -458,7 +460,75 @@ private val BASE_TITLE_SIZE = 16.dp
  * Gives this element its own pointer target. Compose prefers a direct hit to a neighbour's widened touch area, so a
  * press on the chat name stays the title's rather than reaching the timer line just below.
  */
-private fun Modifier.directHitTarget(): Modifier = pointerInput(Unit) {}
+internal fun Modifier.directHitTarget(): Modifier = pointerInput(Unit) {}
+
+/** The header's member count: the viewer alone, one member, or the count in the locale's plural form. */
+@Composable
+private fun conversationMembersLabel(count: Int): String =
+    when (count) {
+        0 -> stringResource(R.string.just_you)
+        1 -> stringResource(R.string.one_member)
+        else -> pluralStringResource(R.plurals.members_count, count, count)
+    }
+
+/**
+ * Back navigation icon for the conversation top app bar. Beside the chat list the list is the way back,
+ * so the arrow is left out and the title starts at the bar's edge (#3685).
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun ConversationHeaderBackButton(onBack: () -> Unit) {
+    if (LocalChatListBesideConversation.current) return
+    IconButton(onClick = onBack) {
+        Icon(
+            painterResource(R.drawable.ic_arrow_back),
+            contentDescription = stringResource(R.string.back),
+        )
+    }
+}
+
+/** Keep security notices on the current route while avoiding live decisions on a frozen chat. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ConversationHeaderWarnings(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    peer: String?,
+    frozen: Boolean,
+) {
+    ConversationHeaderImpersonationBanner(appState, controller, peer)
+    if (!frozen) {
+        dev.ipf.whitenoise.android.ui.common.PeerKeyWarning(
+            appState,
+            controller.boundAccountRef,
+            controller.group.groupIdHex,
+            peer?.takeIf { controller.isDm },
+        )
+    }
+}
+
+/** Shows the impersonation caution callout below the header in open DMs with suspected brand impersonators. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ConversationHeaderImpersonationBanner(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    peerAccountId: String?,
+) {
+    val peer = peerAccountId?.takeIf { controller.isDm && !controller.group.pendingConfirmation } ?: return
+    val profile = appState.userProfileCached(peer)
+    val publishedName =
+        profile?.displayName?.takeIf { it.isNotBlank() }
+            ?: profile?.name?.takeIf { it.isNotBlank() }
+    if (!OfficialAccounts.isSuspectedBrandImpersonator(peer, publishedName, profile?.nip05)) return
+    BrandImpersonationBanner(
+        modifier =
+            Modifier.padding(
+                horizontal = WhiteNoiseSpacing.NoticeHorizontalInset,
+                vertical = WhiteNoiseSpacing.NoticeVerticalInset,
+            ),
+    )
+}
 
 /** Read-only disappearing-messages indicator inside the header's chat-details tap target. */
 @Composable

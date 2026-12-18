@@ -2,6 +2,11 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +37,50 @@ class NotificationProfilePreferencesTest {
         NotificationProfilePreferences(context, preferences, clock = {
             now
         })
+
+    /** The badge and sheet share one clock that stops when both unsubscribe. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun displayCollectorsShareOneTickerAndRestartFromTheCurrentTime() =
+        runTest {
+            var clockReads = 0
+            val store =
+                NotificationProfilePreferences(
+                    context = context,
+                    preferences = preferences(),
+                    clock = {
+                        clockReads++
+                        now + testScheduler.currentTime
+                    },
+                    displayScope = backgroundScope,
+                )
+            assertTrue(store.save(testProfile("work")))
+            assertTrue(store.turnOn("work", now + 120_000L))
+            clockReads = 0
+            val badge = mutableListOf<String?>()
+            val sheet = mutableListOf<String?>()
+            val badgeJob = backgroundScope.launch { store.activeForDisplay.collect { badge += it?.profile?.id } }
+            val sheetJob = backgroundScope.launch { store.activeForDisplay.collect { sheet += it?.profile?.id } }
+            runCurrent()
+            assertEquals(listOf("work"), badge)
+            assertEquals(badge, sheet)
+            assertEquals("a single initial evaluation for both surfaces", 1, clockReads)
+
+            advanceTimeBy(60_000L)
+            runCurrent()
+            assertEquals("a single scheduled evaluation", 2, clockReads)
+            badgeJob.cancel()
+            sheetJob.cancel()
+            runCurrent()
+            advanceTimeBy(120_000L)
+            runCurrent()
+            assertEquals("no evaluations after the last collector leaves", 2, clockReads)
+
+            backgroundScope.launch { store.activeForDisplay.collect { badge += it?.profile?.id } }
+            runCurrent()
+            assertEquals(listOf("work", null), badge)
+            assertEquals(3, clockReads)
+        }
 
     @Test
     fun profilesAndManualChoiceSurviveARoundTrip() {

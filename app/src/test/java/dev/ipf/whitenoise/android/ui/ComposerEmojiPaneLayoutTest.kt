@@ -21,30 +21,13 @@ import org.junit.Test
  * so the composer and transcript do not bounce between two inset sizes.
  */
 class ComposerEmojiPaneLayoutTest {
-    @Test
-    fun keyboardRestoreStartsOnlyOnceForAnOpenPane() {
-        assertTrue(
-            shouldStartComposerKeyboardRestore(
-                paneOpen = true,
-                keyboardRestorePending = false,
-            ),
-        )
-        assertFalse(
-            shouldStartComposerKeyboardRestore(
-                paneOpen = true,
-                keyboardRestorePending = true,
-            ),
-        )
-        assertFalse(
-            shouldStartComposerKeyboardRestore(
-                paneOpen = false,
-                keyboardRestorePending = false,
-            ),
-        )
+    @Test fun keyboardRestoreStartsOnlyOnceForAnOpenPane() {
+        assertTrue(shouldStartComposerKeyboardRestore(paneOpen = true, keyboardRestorePending = false))
+        assertFalse(shouldStartComposerKeyboardRestore(paneOpen = true, keyboardRestorePending = true))
+        assertFalse(shouldStartComposerKeyboardRestore(paneOpen = false, keyboardRestorePending = false))
     }
 
-    @Test
-    fun targetHeightUsesTheCurrentImeHeightAtSwapStart() {
+    @Test fun targetHeightUsesTheCurrentImeHeightAtSwapStart() {
         assertEquals(
             312.dp,
             composerEmojiPaneTargetHeight(
@@ -55,8 +38,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun targetHeightUsesTheFinalKeyboardInsteadOfAStaleTallerHeight() {
+    @Test fun targetHeightUsesTheFinalKeyboardInsteadOfAStaleTallerHeight() {
         assertEquals(
             120.dp,
             composerEmojiPaneTargetHeight(
@@ -67,8 +49,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun targetHeightIgnoresAPartialImeFrameDuringRapidSwitching() {
+    @Test fun targetHeightIgnoresAPartialImeFrameDuringRapidSwitching() {
         assertEquals(
             300.dp,
             composerEmojiPaneTargetHeight(
@@ -79,8 +60,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun targetHeightKeepsTheStableHeightWhenTheKeyboardIsStillHiding() {
+    @Test fun targetHeightKeepsTheStableHeightWhenTheKeyboardIsStillHiding() {
         assertEquals(
             300.dp,
             composerEmojiPaneTargetHeight(
@@ -91,8 +71,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun targetHeightFallsBackToTheRememberedImeHeightAfterTheKeyboardHides() {
+    @Test fun targetHeightFallsBackToTheRememberedImeHeightAfterTheKeyboardHides() {
         assertEquals(
             284.dp,
             composerEmojiPaneTargetHeight(
@@ -103,22 +82,15 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun closedKeyboardWithoutHistoryUsesAFallbackPickerHeight() {
+    @Test fun closedKeyboardWithoutHistoryUsesAFallbackPickerHeight() {
         assertEquals(
             ComposerEmojiPickerFallbackHeight,
-            composerEmojiPaneTargetHeight(
-                currentImeHeight = 0.dp,
-                targetImeHeight = 0.dp,
-                rememberedImeHeight = 0.dp,
-            ),
+            composerEmojiPaneTargetHeight(currentImeHeight = 0.dp, targetImeHeight = 0.dp, rememberedImeHeight = 0.dp),
         )
     }
 
-    @Test
-    fun openEmojiPaneKeepsTheLockedHeightWhileImeInsetsAnimateDown() {
+    @Test fun openEmojiPaneKeepsTheLockedHeightWhileImeInsetsAnimateDown() {
         val lockedHeight = 300.dp
-
         listOf(300.dp, 200.dp, 100.dp, 0.dp).forEach { animatedImeHeight ->
             assertEquals(
                 lockedHeight,
@@ -136,20 +108,14 @@ class ComposerEmojiPaneLayoutTest {
         }
     }
 
-    @Test
-    fun unlockedBrowsingPaneTakesExactlyTheKeyboardsSpace() {
+    @Test fun unlockedBrowsingPaneTakesExactlyTheKeyboardsSpace() {
         assertEquals(
             300.dp,
-            composerEmojiPaneHeight(
-                lockedPaneHeight = 0.dp,
-                keyboardHeight = 300.dp,
-                searchKeyboardWanted = false,
-            ),
+            composerEmojiPaneHeight(lockedPaneHeight = 0.dp, keyboardHeight = 300.dp, searchKeyboardWanted = false),
         )
     }
 
-    @Test
-    fun searchKeyboardCollapsesThePaneToTheKeyboardPlusTheRow() {
+    @Test fun searchKeyboardCollapsesThePaneToTheKeyboardPlusTheRow() {
         assertEquals(
             360.dp,
             composerEmojiPaneHeight(
@@ -161,8 +127,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun searchCollapseNeverDropsBelowTheRowWhileTheKeyboardRises() {
+    @Test fun searchCollapseNeverDropsBelowTheRowWhileTheKeyboardRises() {
         val target =
             composerEmojiPaneHeight(
                 lockedPaneHeight = 400.dp,
@@ -175,8 +140,7 @@ class ComposerEmojiPaneLayoutTest {
         }
     }
 
-    @Test
-    fun hidingTheSearchKeyboardReturnsToTheBrowseHeightImmediately() {
+    @Test fun hidingTheSearchKeyboardReturnsToTheBrowseHeightImmediately() {
         assertEquals(
             400.dp,
             composerEmojiPaneHeight(
@@ -188,10 +152,8 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun rememberedImeHeightDoesNotTrackInsetsWhileEmojiPaneOwnsBottomRegion() {
+    @Test fun rememberedImeHeightDoesNotTrackInsetsWhileEmojiPaneOwnsBottomRegion() {
         var rememberedImeHeight = 300.dp
-
         listOf(200.dp, 100.dp, 0.dp).forEach { animatedImeHeight ->
             rememberedImeHeight =
                 updatedComposerRememberedImeHeight(
@@ -203,8 +165,7 @@ class ComposerEmojiPaneLayoutTest {
         }
     }
 
-    @Test
-    fun rememberedImeHeightTracksTheKeyboardWhenTheEmojiPaneIsNotOpen() {
+    @Test fun rememberedImeHeightTracksTheKeyboardWhenTheEmojiPaneIsNotOpen() {
         assertEquals(
             276.dp,
             updatedComposerRememberedImeHeight(
@@ -215,8 +176,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun rememberedImeHeightTracksTheLatestKeyboardHeight() {
+    @Test fun rememberedImeHeightTracksTheLatestKeyboardHeight() {
         assertEquals(
             120.dp,
             updatedComposerRememberedImeHeight(
@@ -227,8 +187,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun restoreWaitsWhileTheImeIsStillRisingTowardItsTarget() {
+    @Test fun restoreWaitsWhileTheImeIsStillRisingTowardItsTarget() {
         listOf(1.dp, 150.dp, 299.dp).forEach { risingImeHeight ->
             assertFalse(
                 shouldSwapComposerEmojiPaneToIme(
@@ -240,8 +199,7 @@ class ComposerEmojiPaneLayoutTest {
         }
     }
 
-    @Test
-    fun restoreSwapsWhenTheImeSettlesAtItsTarget() {
+    @Test fun restoreSwapsWhenTheImeSettlesAtItsTarget() {
         assertTrue(
             shouldSwapComposerEmojiPaneToIme(
                 keyboardRestorePending = true,
@@ -256,8 +214,7 @@ class ComposerEmojiPaneLayoutTest {
     // height for a few frames while the animation target is already 0. Swapping
     // on that stale inset released the pane mid-hide, so the composer rode the
     // hide animation down and the bottom region was left empty.
-    @Test
-    fun restoreIgnoresAStaleFullHeightInsetWhileTheImeIsHiding() {
+    @Test fun restoreIgnoresAStaleFullHeightInsetWhileTheImeIsHiding() {
         assertFalse(
             shouldSwapComposerEmojiPaneToIme(
                 keyboardRestorePending = true,
@@ -267,8 +224,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun restoreSwapRequiresAPendingRestore() {
+    @Test fun restoreSwapRequiresAPendingRestore() {
         assertFalse(
             shouldSwapComposerEmojiPaneToIme(
                 keyboardRestorePending = false,
@@ -284,8 +240,7 @@ class ComposerEmojiPaneLayoutTest {
     // the overshoot one frame after arriving. Releasing the pane the moment
     // the inset crossed the pane height rode the composer up the overshoot
     // and snapped it back down. The pane must hold until the IME settles.
-    @Test
-    fun paneHoldsThroughATransientImeOvershootTarget() {
+    @Test fun paneHoldsThroughATransientImeOvershootTarget() {
         // Inset already past the 300dp pane, still animating toward 340dp.
         assertEquals(
             ComposerPaneRestoreStep.HOLD,
@@ -311,8 +266,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun paneGlidesToAKeyboardThatSettledAtADifferentHeight() {
+    @Test fun paneGlidesToAKeyboardThatSettledAtADifferentHeight() {
         // Settled taller than the reserved pane: retarget the pane first.
         assertEquals(
             ComposerPaneRestoreStep.MATCH_PANE_TO_KEYBOARD,
@@ -348,8 +302,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun paneGlidesDownToAKeyboardThatSettledShorterThanThePane() {
+    @Test fun paneGlidesDownToAKeyboardThatSettledShorterThanThePane() {
         assertEquals(
             ComposerPaneRestoreStep.MATCH_PANE_TO_KEYBOARD,
             composerEmojiPaneRestoreStep(
@@ -362,8 +315,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun paneHoldsWhileTheImeIsStillAnimating() {
+    @Test fun paneHoldsWhileTheImeIsStillAnimating() {
         assertEquals(
             ComposerPaneRestoreStep.HOLD,
             composerEmojiPaneRestoreStep(
@@ -376,8 +328,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun paneRestoreStepIsHoldWithoutAPendingRestore() {
+    @Test fun paneRestoreStepIsHoldWithoutAPendingRestore() {
         assertEquals(
             ComposerPaneRestoreStep.HOLD,
             composerEmojiPaneRestoreStep(
@@ -390,8 +341,7 @@ class ComposerEmojiPaneLayoutTest {
         )
     }
 
-    @Test
-    fun restoreTimeoutClearsFocusOnlyWhenNoKeyboardEverArrived() {
+    @Test fun restoreTimeoutClearsFocusOnlyWhenNoKeyboardEverArrived() {
         assertTrue(composerKeyboardRestoreTimeoutClearsFocus(currentImeHeight = 0.dp))
         assertFalse(composerKeyboardRestoreTimeoutClearsFocus(currentImeHeight = 264.dp))
     }

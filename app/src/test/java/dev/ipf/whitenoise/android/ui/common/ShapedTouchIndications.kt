@@ -111,7 +111,6 @@ internal class ShapedTouchIndications(
             appliedReplacements(owner).takeIf { it.isNotEmpty() }?.let { owner to it }
         }
     }
-
     private val composedContentScopes by lazy {
         val arguments = owners.filter { it.name in composedContentOwners }.flatMap { it.contentScopeOpenings() }
         val bare =
@@ -120,7 +119,6 @@ internal class ShapedTouchIndications(
             }
         (arguments.asSequence() + bare).toMap()
     }
-
     private val exhaustiveBranches by lazy {
         branchCondition
             .findAll(code)
@@ -513,9 +511,7 @@ private fun String.followsUnbracedBranch(
     val end = before.lastIndex
     val closesCondition =
         before.endsWith(')') &&
-            controlCondition.findAll(before).any {
-                before.closingBracket(it.range.last) == end
-            }
+            controlCondition.findAll(before).any { before.closingBracket(it.range.last) == end }
     return elseBranch.containsMatchIn(before) || closesCondition
 }
 

@@ -39,7 +39,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorScreen
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
 import dev.ipf.whitenoise.android.ui.share.ShareImportErrorDialog
 import dev.ipf.whitenoise.android.ui.share.ShareImportStatus
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -61,11 +60,9 @@ class TerminalPopupMotionTest {
 
     private fun show(content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
-                Box(Modifier.fillMaxSize().background(Color.Black))
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) { content() }
-            }
+        rule.setUiOtherContent(darkTheme = true, amoled = true, fontScale = 1f) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) { content() }
         }
         rule.mainClock.advanceTimeBy(400)
     }
@@ -206,11 +203,14 @@ class TerminalPopupMotionTest {
         rule.onNodeWithText("Destination ready").assertExists()
     }
 
-    @Test fun rejoinConfirmWaitsForExit() = rejoin("Rejoin group", "rejoin-confirm")
+    /** Confirming a restore offer waits for the dialog exit. */
+    @Test fun rejoinConfirmWaitsForExit() = rejoin("Restore group", "rejoin-confirm")
 
-    @Test fun rejoinDeclineWaitsForExit() = rejoin("Decline invitation", "rejoin-decline")
+    /** Declining a restore offer waits for the dialog exit. */
+    @Test fun rejoinDeclineWaitsForExit() = rejoin("Decline offer", "rejoin-decline")
 
-    @Test fun rejoinBusyDuringExitCancelsDecision() = rejoin("Rejoin group", "rejoin-busy", true)
+    /** A busy mutation during the exit cancels the decision. */
+    @Test fun rejoinBusyDuringExitCancelsDecision() = rejoin("Restore group", "rejoin-busy", true)
 
     private fun rejoin(
         label: String,
@@ -232,7 +232,7 @@ class TerminalPopupMotionTest {
         }
         exercise(
             name,
-            { rule.onNodeWithText("Review invitation from Marmot Friend · epoch 9").performClick() },
+            { rule.onNodeWithText("Restore offer from Marmot Friend").performClick() },
             { rule.onNodeWithText(label).performClick() },
             if (cancelForBusy) {
                 { busy.value = true }
@@ -256,7 +256,7 @@ class TerminalPopupMotionTest {
         val block =
             MarkdownBlockFfi.Paragraph(
                 listOf(
-                    MarkdownInlineFfi.Link(
+                    linkFixture(
                         "https://example.com",
                         null,
                         listOf(MarkdownInlineFfi.Text("other.example")),

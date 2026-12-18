@@ -151,7 +151,6 @@ class ConversationFileBackedDraftsTest {
         assertTrue(checked.refused.isEmpty())
     }
 
-    /** A stored body is copied chunk by chunk until the empty end chunk. */
     @Test
     fun storedBodyCopiesUntilTheEndChunk() =
         runTest {

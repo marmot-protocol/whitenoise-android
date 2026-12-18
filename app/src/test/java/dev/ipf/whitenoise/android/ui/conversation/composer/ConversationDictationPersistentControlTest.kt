@@ -173,7 +173,6 @@ class ConversationDictationPersistentControlTest {
         assertFloatingControlsHaveHorizontalInset()
     }
 
-    /** Plain dark keeps the selected Send processing state and both choices readable. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun processingSendPlainDarkKeepsBothChoicesUsable() {
@@ -404,10 +403,7 @@ class ConversationDictationPersistentControlTest {
         }
     }
 
-    /**
-     * A provider that accepted the session and then reported ERROR_SERVER has proved nothing about
-     * the network, so the failure names the provider rather than a connection it never attempted.
-     */
+    /** ERROR_SERVER after acceptance names the provider, not a connection it never attempted. */
     @Test
     fun serverFailureNamesTheProviderInsteadOfClaimingAConnectionFailure() {
         val fixture = fixture(TextFieldValue(""))
@@ -419,10 +415,10 @@ class ConversationDictationPersistentControlTest {
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed().assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
-                context.getString(R.string.dictation_provider_unavailable),
+                context.getString(R.string.dictation_provider_missing),
             ),
         )
-        composeRule.onNodeWithText(context.getString(R.string.dictation_provider_unavailable)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.dictation_provider_missing)).assertIsDisplayed()
         composeRule.onAllNodesWithText(context.getString(R.string.dictation_network_error)).assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Open the speech service").assertIsDisplayed()
     }
@@ -436,7 +432,7 @@ class ConversationDictationPersistentControlTest {
         render(fixture, embedded = true)
 
         val status =
-            ApplicationProvider.getApplicationContext<Context>().getString(R.string.dictation_provider_unavailable)
+            ApplicationProvider.getApplicationContext<Context>().getString(R.string.dictation_provider_missing)
         composeRule.onAllNodesWithText(status, useUnmergedTree = true).assertCountEquals(0)
         composeRule.onNodeWithTag("composer-dictation-shell-control").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status),
@@ -446,42 +442,18 @@ class ConversationDictationPersistentControlTest {
 
     /** Recognition failure keeps the unsent outcome explicit without a manual text-recovery action. */
     @Test
-    fun partialSendFailureNamesBothUnsentOutcomeAndCause() {
-        val fixture = fixture(TextFieldValue(""))
-        fixture.controller.requestStart(ACCOUNT, GROUP, fixture.draft)
-        val initial = fixture.controller.state
-        render(
-            fixture,
-            fontScale = 2f,
-            rtl = true,
-            displayedState =
-                ConversationDictationState.Failed(
-                    requireNotNull(initial.sessionId),
-                    requireNotNull(initial.target),
-                    ConversationDictationFailure.SendBlocked,
-                    "Recognized prefix",
-                    cause = ConversationDictationFailure.Network,
-                    recognitionIncomplete = true,
-                ),
-        )
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val status =
-            context.getString(R.string.dictation_send_blocked) + " · " +
-                context.getString(R.string.dictation_network_error)
-        composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assert(
-            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status),
-        )
-        composeRule.onNodeWithContentDescription(transcriptPasteLabel).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Retry send").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Dismiss").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(transcriptPasteLabel).performClick()
-        composeRule.onNodeWithText("Incomplete dictation").assertDoesNotExist()
-        composeRule.onNodeWithText("Send recognized text").assertDoesNotExist()
-    }
+    fun partialSendFailureNamesBothUnsentOutcomeAndCause() =
+        assertIncompleteSendFailureControls(ConversationDictationFailure.Network, R.string.dictation_network_error)
 
     /** Unsaved text remains protected, but recovery never asks to send an incomplete prefix. */
     @Test
-    fun unsavedIncompleteSendFailureHasNoPartialSendConfirmation() {
+    fun unsavedIncompleteSendFailureHasNoPartialSendConfirmation() =
+        assertIncompleteSendFailureControls(ConversationDictationFailure.NoMatch, R.string.dictation_no_speech)
+
+    private fun assertIncompleteSendFailureControls(
+        cause: ConversationDictationFailure,
+        causeRes: Int,
+    ) {
         val fixture = fixture(TextFieldValue(""))
         fixture.controller.requestStart(ACCOUNT, GROUP, fixture.draft)
         val initial = fixture.controller.state
@@ -495,14 +467,14 @@ class ConversationDictationPersistentControlTest {
                     requireNotNull(initial.target),
                     ConversationDictationFailure.SendBlocked,
                     "Recognized prefix",
-                    cause = ConversationDictationFailure.NoMatch,
+                    cause = cause,
                     recognitionIncomplete = true,
                 ),
         )
         val context = ApplicationProvider.getApplicationContext<Context>()
         val status =
             context.getString(R.string.dictation_send_blocked) + " · " +
-                context.getString(R.string.dictation_no_speech)
+                context.getString(causeRes)
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, status),
         )
@@ -796,8 +768,8 @@ private fun fixture(
                     revision
                 }
             },
-            disclosureAccepted = { true },
-            markDisclosureAccepted = {},
+            providerDisclosureAccepted = { true },
+            markProviderDisclosureAccepted = {},
             targetValidationScope = deliveryScope,
             sendTranscriptIfOriginUnchanged = send,
             scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },

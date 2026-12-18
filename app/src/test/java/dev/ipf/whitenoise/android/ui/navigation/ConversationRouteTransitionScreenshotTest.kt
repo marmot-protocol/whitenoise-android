@@ -25,36 +25,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ConversationRouteTransitionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ConversationRouteTransitionScreenshotTest : ShotsComposeV2Test() {
     /** Captures midpoint and terminal route frames in the light theme. */
-    @Test
-    fun midpointAndTerminalFramesLight() {
-        captureFrames(darkTheme = false, amoled = false, themeName = "light")
-    }
+    @Test fun midpointAndTerminalFramesLight() = captureFrames(darkTheme = false, amoled = false, themeName = "light")
 
     /** Captures midpoint and terminal route frames on an AMOLED surface. */
-    @Test
-    fun midpointAndTerminalFramesAmoled() {
-        captureFrames(darkTheme = true, amoled = true, themeName = "amoled")
-    }
+    @Test fun midpointAndTerminalFramesAmoled() = captureFrames(darkTheme = true, amoled = true, themeName = "amoled")
 
     @Test fun measuredRowMorphAndBackAmoled() {
         captureFrames(darkTheme = true, amoled = true, themeName = "measured_amoled", measured = true)
@@ -97,7 +82,6 @@ class ConversationRouteTransitionScreenshotTest {
         composeRule.mainClock.advanceTimeBy(CONVERSATION_ROUTE_TRANSITION_MILLIS / 2L)
         composeRule.runOnIdle { }
         capture("conversation_route_midpoint_$themeName.png")
-
         composeRule.mainClock.advanceTimeBy(CONVERSATION_ROUTE_TRANSITION_MILLIS / 2L)
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle { }
@@ -110,14 +94,12 @@ class ConversationRouteTransitionScreenshotTest {
         }
     }
 
-    /** Writes one root-surface Roborazzi baseline. */
     private fun capture(fileName: String) {
         composeRule
             .onNodeWithTag(ROOT_TAG)
             .captureRoboImage("src/test/snapshots/$fileName")
     }
 
-    /** Renders the stable chat-list source used by the transition baseline. */
     @androidx.compose.runtime.Composable
     private fun ChatListFrame() {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -174,7 +156,6 @@ class ConversationRouteTransitionScreenshotTest {
         }
     }
 
-    /** Renders the stable conversation destination used by the baseline. */
     @androidx.compose.runtime.Composable
     private fun ConversationFrame() {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

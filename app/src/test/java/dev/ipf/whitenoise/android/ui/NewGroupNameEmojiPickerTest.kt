@@ -32,11 +32,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupSetupScreen
 import dev.ipf.whitenoise.android.ui.chats.newchat.newGroupDetailsEditable
@@ -63,14 +60,10 @@ import org.robolectric.annotation.GraphicsMode
 class NewGroupNameEmojiPickerTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** Emoji action is accessible and opens shared picker. */
-    @Test
-    fun emojiActionIsAccessibleAndOpensSharedPicker() {
+    @Test fun emojiActionIsAccessibleAndOpensSharedPicker() {
         renderScreen()
-
         val action = composeRule.onNode(nameEmojiActionMatcher())
         action.assertIsDisplayed().assertHasClickAction()
         val bounds = action.getUnclippedBoundsInRoot()
@@ -83,22 +76,17 @@ class NewGroupNameEmojiPickerTest {
         assertTrue("Emoji action height must be at least 48dp", bounds.bottom - bounds.top >= 48.dp)
         action.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         action.assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
-
         action.performClick()
-
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertIsDisplayed()
     }
 
-    /** Compact viewport and large font keep the name field and emoji action visible. */
     @Test
     @Config(qualifiers = "w320dp-h640dp-mdpi")
     fun compactViewportAndLargeFontKeepTheNameFieldAndEmojiActionVisible() {
         renderScreen(fontScale = 2f)
-
         val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
         val nameField = composeRule.onNodeWithTag("group_setup.name").performScrollTo()
         val emojiAction = composeRule.onNode(nameEmojiActionMatcher())
-
         listOf(nameField, emojiAction).forEach { node ->
             node.assertIsDisplayed()
             val bounds = node.getUnclippedBoundsInRoot()
@@ -110,90 +98,57 @@ class NewGroupNameEmojiPickerTest {
                     bounds.bottom <= rootBounds.bottom,
             )
         }
-
         val actionBounds = emojiAction.getUnclippedBoundsInRoot()
         assertTrue("Emoji action width must be at least 48dp", actionBounds.right - actionBounds.left >= 48.dp)
         assertTrue("Emoji action height must be at least 48dp", actionBounds.bottom - actionBounds.top >= 48.dp)
     }
 
-    /** Picks replace the selection move the caret and keep the picker open. */
-    @Test
-    fun picksReplaceTheSelectionMoveTheCaretAndKeepThePickerOpen() {
+    @Test fun picksReplaceTheSelectionMoveTheCaretAndKeepThePickerOpen() {
         renderScreen()
         val field = composeRule.onNodeWithTag("group_setup.name")
         field.performTextReplacement("hello world")
         field.performTextInputSelection(TextRange(6, 11))
         composeRule.onNode(nameEmojiActionMatcher()).performClick()
         pickGrinningEmoji()
-
         val firstUpdate = composeRule.onNode(hasSetTextAction() and hasText("hello 😀"))
         assertSelection(firstUpdate, TextRange("hello 😀".length))
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertIsDisplayed()
-
         pickGrinningEmoji()
         val secondUpdate = composeRule.onNode(hasSetTextAction() and hasText("hello 😀😀"))
         assertSelection(secondUpdate, TextRange("hello 😀😀".length))
     }
 
-    @Test
-    fun insertionCoercesSelectionsAroundExtendedGraphemeClusters() {
+    @Test fun insertionCoercesSelectionsAroundExtendedGraphemeClusters() {
         val family = "👨‍👩‍👧"
-
-        val collapsed =
-            insertEmojiAtSelection(
-                TextFieldValue(text = "A${family}B", selection = TextRange(4)),
-                "😀",
-            )
-        val selected =
-            insertEmojiAtSelection(
-                TextFieldValue(text = "A${family}B", selection = TextRange(2, 5)),
-                "😀",
-            )
-
+        val collapsed = insertEmojiAtSelection(TextFieldValue(text = "A${family}B", selection = TextRange(4)), "😀")
+        val selected = insertEmojiAtSelection(TextFieldValue(text = "A${family}B", selection = TextRange(2, 5)), "😀")
         assertEquals("A$family😀B", collapsed.text)
         assertEquals(TextRange("A$family😀".length), collapsed.selection)
         assertEquals("A😀B", selected.text)
         assertEquals(TextRange("A😀".length), selected.selection)
     }
 
-    @Test
-    fun insertionKeepsAValidBoundaryAfterANonEmojiZwj() {
+    @Test fun insertionKeepsAValidBoundaryAfterANonEmojiZwj() {
         val source = "A\u200DB"
-
-        val result =
-            insertEmojiAtSelection(
-                TextFieldValue(text = source, selection = TextRange(2)),
-                "😀",
-            )
-
+        val result = insertEmojiAtSelection(TextFieldValue(text = source, selection = TextRange(2)), "😀")
         assertEquals("A\u200D😀B", result.text)
         assertEquals(TextRange("A\u200D😀".length), result.selection)
     }
 
-    @Test
-    fun submittedNameUsesTheEmojiEditedText() {
-        val edited =
-            insertEmojiAtSelection(
-                TextFieldValue(text = "  marmots  ", selection = TextRange(2, 9)),
-                "😀",
-            )
-
+    @Test fun submittedNameUsesTheEmojiEditedText() {
+        val edited = insertEmojiAtSelection(TextFieldValue(text = "  marmots  ", selection = TextRange(2, 9)), "😀")
         assertEquals("😀", submittedNewGroupName(edited))
     }
 
-    @Test
-    fun picksUseTheSharedRecentEmojiPath() {
+    @Test fun picksUseTheSharedRecentEmojiPath() {
         renderScreen()
         composeRule.onNode(nameEmojiActionMatcher()).performClick()
         pickGrinningEmoji()
-
         val recents = (context.applicationContext as WhiteNoiseApplication).recentEmojiRecentsOwner.recents
         assertEquals("😀", recents.firstOrNull())
     }
 
-    /** Dismiss and saved state restoration preserve the draft selection and picker. */
-    @Test
-    fun dismissAndSavedStateRestorationPreserveTheDraftSelectionAndPicker() {
+    @Test fun dismissAndSavedStateRestorationPreserveTheDraftSelectionAndPicker() {
         val restorationTester = StateRestorationTester(composeRule)
         val state = appState()
         restorationTester.setContent {
@@ -211,13 +166,10 @@ class NewGroupNameEmojiPickerTest {
         field.performTextInputSelection(TextRange(5, 7))
         composeRule.onNode(nameEmojiActionMatcher()).performClick()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertIsDisplayed()
-
         restorationTester.emulateSavedInstanceStateRestore()
-
         val restored = composeRule.onNode(hasSetTextAction() and hasText("Team 😀 name"))
         assertSelection(restored, TextRange(5, 7))
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertIsDisplayed()
-
         composeRule
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
             .performSemanticsAction(SemanticsActions.Dismiss)
@@ -225,39 +177,30 @@ class NewGroupNameEmojiPickerTest {
         composeRule.onNode(hasSetTextAction() and hasText("Team 😀 name")).assertExists()
     }
 
-    /** Locked retry state disables the emoji action and cannot open the picker. */
-    @Test
-    fun lockedRetryStateDisablesTheEmojiActionAndCannotOpenThePicker() {
+    @Test fun lockedRetryStateDisablesTheEmojiActionAndCannotOpenThePicker() {
         renderScreen(initialRetryGroupIdHex = "created-group")
-
         val action = composeRule.onNode(nameEmojiActionMatcher())
         action.assertIsNotEnabled().performClick()
-
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertDoesNotExist()
     }
 
-    @Test
-    fun createAndImageOperationsAlsoLockGroupNameEmojiEditing() {
+    @Test fun createAndImageOperationsAlsoLockGroupNameEmojiEditing() {
         assertTrue(newGroupDetailsEditable(retryGroupIdHex = null, busy = false, imagePreparing = false))
         assertFalse(newGroupDetailsEditable(retryGroupIdHex = "created", busy = false, imagePreparing = false))
         assertFalse(newGroupDetailsEditable(retryGroupIdHex = null, busy = true, imagePreparing = false))
         assertFalse(newGroupDetailsEditable(retryGroupIdHex = null, busy = false, imagePreparing = true))
     }
 
-    /** Actual new group image entry opens emoji builder and dismiss preserves name. */
-    @Test
-    fun actualNewGroupImageEntryOpensEmojiBuilderAndDismissPreservesName() {
+    @Test fun actualNewGroupImageEntryOpensEmojiBuilderAndDismissPreservesName() {
         renderScreen()
         val draftName = "Team launch"
         composeRule.onNodeWithTag("group_setup.name").performTextReplacement(draftName)
-
         composeRule.onNodeWithTag("group_setup.customize").performClick()
         composeRule.onNodeWithTag("group_setup.photoAction").performClick()
         composeRule.onNodeWithText(string(R.string.group_photo_emoji)).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/new_group_emoji_image_entry_light.png")
         composeRule.onNodeWithText(string(R.string.group_photo_emoji)).performClick()
         composeRule.onNodeWithTag(GROUP_EMOJI_IMAGE_PICKER_TAG).assertIsDisplayed()
-
         composeRule
             .onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
             .performSemanticsAction(SemanticsActions.Dismiss)
@@ -290,16 +233,14 @@ class NewGroupNameEmojiPickerTest {
         fontScale: Float = 1f,
     ) {
         val state = appState()
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                NewGroupSetupScreen(
-                    appState = state,
-                    members = emptyList(),
-                    onBack = {},
-                    onCreateCompletedOpen = { _, _ -> },
-                    initialRetryGroupIdHex = initialRetryGroupIdHex,
-                )
-            }
+        composeRule.setUiOtherContent(fontScale = fontScale) {
+            NewGroupSetupScreen(
+                appState = state,
+                members = emptyList(),
+                onBack = {},
+                onCreateCompletedOpen = { _, _ -> },
+                initialRetryGroupIdHex = initialRetryGroupIdHex,
+            )
         }
     }
 
@@ -307,12 +248,10 @@ class NewGroupNameEmojiPickerTest {
     private fun string(res: Int): String = context.getString(res)
 
     private fun appState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(NewGroupEmojiDraftPersistence()),
-            accountIdHexResolver = { null },
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
             accounts = listOf(activeAccount()),
-            activeAccountRef = ACCOUNT_REF,
         )
 
     private fun nameEmojiActionMatcher() =
@@ -320,28 +259,10 @@ class NewGroupNameEmojiPickerTest {
             hasAnyAncestor(hasTestTag("group_setup.name"))
 
     /** Builds the running, locally signing test account summary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)
 
     private companion object {
         const val ACCOUNT_REF = "alice"
         const val ACCOUNT_HEX = "alice"
     }
-}
-
-private class NewGroupEmojiDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

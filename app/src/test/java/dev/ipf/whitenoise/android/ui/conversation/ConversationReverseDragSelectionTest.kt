@@ -58,6 +58,9 @@ import java.util.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Frames run after an edge-hold bound is reached so work scheduled by the reaching frame lands. */
+private const val EDGE_SETTLE_FRAMES = 10
+
 /** Covers hold-drag selection through the production reversed conversation list. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -212,7 +215,6 @@ internal class ConversationReverseDragSelectionTest {
         }
     }
 
-    /** A middle-window bottom hold reveals newer rows; reversing across the anchor replaces the range. */
     @Test
     fun bottomEdgeHoldFromMiddleRevealsNewerRowsAndReversesAcrossAnchor() {
         withScrollableConversation { surface, evidence, ids ->
@@ -252,7 +254,8 @@ internal class ConversationReverseDragSelectionTest {
     @Test
     fun naturalHistoryBoundsAndReleaseStopAutoScroll() {
         withScrollableConversation { surface, evidence, ids ->
-            holdAtEdge(ids.last(), top = true, frames = 250)
+            holdAtEdge(ids.last(), top = true, frames = 0)
+            advanceFramesUntil(250) { !evidence.latest().canScrollForward }
             val oldest = evidence.latest()
             assertTrue("all loaded history must be reachable", !oldest.canScrollForward)
             val atOldest = surface.selectedMessages.keys.toSet()
@@ -270,7 +273,7 @@ internal class ConversationReverseDragSelectionTest {
             assertEquals(oldest.anchor, evidence.latest().anchor)
             assertEquals(atOldest, surface.selectedMessages.keys.toSet())
             moveToEdge(top = false)
-            advanceFrames(250)
+            advanceFramesUntil(250) { !evidence.latest().canScrollBackward }
             assertTrue("newest tail must be reachable", !evidence.latest().canScrollBackward)
             releaseDrag()
             val released = evidence.latest().anchor
@@ -314,7 +317,8 @@ internal class ConversationReverseDragSelectionTest {
         withScrollableConversation { surface, evidence, ids ->
             val controller = edgeController
             val anchor = ids.last()
-            holdAtEdge(anchor, top = true, frames = 250)
+            holdAtEdge(anchor, top = true, frames = 0)
+            advanceFramesUntil(250) { !evidence.latest().canScrollForward }
             assertTrue(!evidence.latest().canScrollForward)
             val older = timelineRecord("ab".repeat(32), 0uL, "Newly loaded older message")
             val initialRecords =
@@ -496,6 +500,19 @@ internal class ConversationReverseDragSelectionTest {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
         }
+    }
+
+    /** Advances frames until [reached] (at most [maxFrames]) plus [EDGE_SETTLE_FRAMES]; callers assert [reached]. */
+    private fun advanceFramesUntil(
+        maxFrames: Int,
+        reached: () -> Boolean,
+    ) {
+        var frames = 0
+        while (frames < maxFrames && !reached()) {
+            advanceFrames(1)
+            frames++
+        }
+        advanceFrames(EDGE_SETTLE_FRAMES)
     }
 
     /** Releases the original pointer and allows normal idle synchronization again. */

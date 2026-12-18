@@ -26,9 +26,12 @@ internal suspend fun WhiteNoiseAppState.nativeAttachmentState(request: Attachmen
 /** The reader-facing identity of an attachment, the same however its native source is resolved. */
 private fun AttachmentTransferRequest.parkKey(): String = "$accountRef|$groupIdHex|$messageIdHex|$attachmentIndex"
 
-/** Records that the reader's own download of [request] is parked for storage; kept for this process only. */
+/**
+ * Records that the reader's own download of [request] is parked for storage. Kept for this process only, bounded, and
+ * dropped at an account boundary.
+ */
 internal fun WhiteNoiseAppState.recordReaderParkedDownload(request: AttachmentTransferRequest) {
-    readerParkedDownloads += request.parkKey()
+    readerParkedDownloads.add(request.parkKey())
 }
 
 /**
@@ -41,6 +44,6 @@ internal suspend fun WhiteNoiseAppState.readerDownloadParkedForStorage(request: 
     val key = request.parkKey()
     if (key !in readerParkedDownloads) return false
     val parked = nativeAttachmentParkedForStorage(request)
-    if (!parked) readerParkedDownloads -= key
+    if (!parked) readerParkedDownloads.remove(key)
     return parked
 }

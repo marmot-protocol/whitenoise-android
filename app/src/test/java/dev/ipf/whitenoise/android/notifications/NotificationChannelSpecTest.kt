@@ -4,10 +4,22 @@ import dev.ipf.marmotkit.NotificationTrafficClassFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NotificationChannelSpecTest {
+    private val agentHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+    /** Forgets registered agents and completions so each test starts clean. */
+    @After
+    fun forgetAgents() {
+        AgentSenderRegistry.clearForTest()
+        AgentCompletionRegistry.clearForTest()
+    }
+
+    private fun senderIsAgent() = AgentSenderRegistry.remember("account", "group", agentHex)
+
     @Test
     fun directMessageRoutesToTheDirectMessagesChannel() {
         assertEquals(
@@ -108,6 +120,76 @@ class NotificationChannelSpecTest {
     }
 
     @Test
+    fun agentMessagesRouteToTheQuietAgentRepliesChannelInDirectAndGroupChats() {
+        senderIsAgent()
+        listOf(true, false).forEach { isDm ->
+            assertEquals(
+                NotificationChannelSpec.AGENT_REPLIES,
+                NotificationChannelSpec.forUpdate(
+                    update(NotificationTriggerFfi.NEW_MESSAGE, isDm = isDm),
+                ),
+            )
+        }
+        assertEquals(ChannelImportance.LOW, NotificationChannelSpec.AGENT_REPLIES.importance)
+    }
+
+    @Test
+    fun mentionsAndReactionsKeepTheirChannelsWhenAnAgentSendsThem() {
+        senderIsAgent()
+        assertEquals(
+            NotificationChannelSpec.MENTIONS,
+            NotificationChannelSpec.forUpdate(
+                update(
+                    NotificationTriggerFfi.NEW_MESSAGE,
+                    isMention = true,
+                ),
+            ),
+        )
+        assertEquals(
+            NotificationChannelSpec.REACTIONS,
+            NotificationChannelSpec.forUpdate(
+                update(
+                    NotificationTriggerFfi.NEW_MESSAGE,
+                    reactionEmoji = "👍",
+                ),
+            ),
+        )
+    }
+
+    /** An agent's final answer to my request posts on Agent completions; one that mentions me stays a mention. */
+    @Test
+    fun anAgentsFinalAnswerToTheUsersRequestRoutesToAgentCompletionsButAMentionStaysAMention() {
+        senderIsAgent()
+        AgentCompletionRegistry.remember("account", "group", "MESSAGE")
+        val answer = update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true)
+        assertEquals(NotificationChannelSpec.AGENT_COMPLETIONS, NotificationChannelSpec.forUpdate(answer))
+        assertEquals(NotificationChannelSpec.DIRECT_MESSAGES, NotificationChannelSpec.chatSettingFor(answer))
+        val mention = update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true, isMention = true)
+        assertEquals(NotificationChannelSpec.MENTIONS, NotificationChannelSpec.forUpdate(mention))
+        assertEquals(ChannelImportance.DEFAULT, NotificationChannelSpec.AGENT_COMPLETIONS.importance)
+    }
+
+    /** A message from the same agent that is not a recorded completion stays on Agent replies. */
+    @Test
+    fun anotherMessageFromTheSameAgentStaysOnAgentReplies() {
+        senderIsAgent()
+        AgentCompletionRegistry.remember("account", "group", "other-message")
+        AgentCompletionRegistry.remember("other-account", "group", "message")
+        assertEquals(
+            NotificationChannelSpec.AGENT_REPLIES,
+            NotificationChannelSpec.forUpdate(update(NotificationTriggerFfi.NEW_MESSAGE, isDm = true)),
+        )
+    }
+
+    @Test
+    fun aSenderThatIsNotAnAgentKeepsTheChatChannel() {
+        assertEquals(
+            NotificationChannelSpec.GROUP_MESSAGES,
+            NotificationChannelSpec.forUpdate(update(NotificationTriggerFfi.NEW_MESSAGE, isDm = false)),
+        )
+    }
+
+    @Test
     fun inviteRoutesToTheInvitesChannel() {
         assertEquals(
             NotificationChannelSpec.INVITES,
@@ -139,6 +221,7 @@ class NotificationChannelSpecTest {
         assertEquals("invites_v2", NotificationChannelSpec.INVITES.id)
         assertEquals("group_membership_v1", NotificationChannelSpec.GROUP_MEMBERSHIP.id)
         assertEquals("app_updates_v1", NotificationChannelSpec.APP_UPDATES.id)
+        assertEquals("agent_replies_v1", NotificationChannelSpec.AGENT_REPLIES.id)
     }
 
     @Test

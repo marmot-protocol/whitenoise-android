@@ -7,7 +7,6 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import kotlinx.coroutines.runBlocking
 
 // Name, npub, avatar and mention readers over the profile presentation cache. They read
 // cached presentations only and leave misses to the owner's off-main materialization.
@@ -26,13 +25,12 @@ internal fun AppProfilePresentations.networkDisplayNameOrNull(accountIdHex: Stri
     return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
 }
 
-// Pure read for use inside remember{}: returns the cached display name or the
-// short npub. Reads the presentation map directly (not profilePresentation(),
-// whose lazy ensureProfileMaterialized is a side effect); touches
-// profileRevision only for Compose invalidation. Callers drive the prefetch
-// from a LaunchedEffect (e.g. requestProfiles over the roster).
+// Pure read for use inside remember{}: returns the cached display name or null.
+// Reads the presentation map directly (not profilePresentation(), whose lazy
+// ensureProfileMaterialized is a side effect) and observes only this account's
+// revision so unrelated profile updates never recompose this row.
 internal fun AppProfilePresentations.chatMemberNameCached(accountIdHex: String): String? {
-    profileRevision
+    profileAccountRevisionForCompose(accountIdHex)
     return cachedChatMemberName(accountIdHex)
 }
 
@@ -77,16 +75,19 @@ internal fun AppProfilePresentations.cachedShortNpubOrUnknown(accountIdHex: Stri
         ?.let { IdentityFormatter.short(it, prefix = 10, suffix = 8) }
         ?: appContext.getString(R.string.unknown)
 
-/** Returns a canonical npub for presentation, or empty rather than exposing raw hex. */
+internal fun AppProfilePresentations.cachedNpub(hex: String): String? = npubs.get(hex)?.takeIf(String::isNotBlank)
+
+/**
+ * Returns a cached canonical npub for presentation without crossing the FFI on the caller's thread.
+ * Observes [accountIdHex]'s narrow revision and schedules one deduplicated off-main warm on a miss,
+ * returning empty rather than exposing raw hex.
+ */
 internal fun AppProfilePresentations.npubForDisplay(accountIdHex: String): String {
+    profileAccountRevisionForCompose(accountIdHex)
     val cached = npubs.get(accountIdHex)
-    return npubPresentation(accountIdHex, cached) {
-        marmot().npub(accountIdHex)
-    }.also { resolved ->
-        if (resolved.isNotEmpty() && cached == null) {
-            npubs.put(accountIdHex, resolved)
-        }
-    }
+    if (cached != null) return npubPresentation(accountIdHex, cached) { null }
+    scheduleNpubWarm(accountIdHex)
+    return ""
 }
 
 /**
@@ -106,6 +107,7 @@ internal fun AppProfilePresentations.npub(accountIdHex: String): String {
     return resolved
 }
 
+/** Resolves a bech32/hex profile reference off-main, preserving cancellation and test-seam errors. */
 internal suspend fun AppProfilePresentations.accountIdHex(reference: String): String? {
     accountIdHexResolver?.invoke(reference)?.let { return it }
     return runCatchingCancellable { marmotIo { accountIdHex(reference) } }.getOrNull()
@@ -143,48 +145,74 @@ internal fun AppProfilePresentations.avatarUrl(accountIdHex: String): String? {
 internal fun AppProfilePresentations.isProfilePresentationUnresolved(id: String): Boolean = !hasCachedPresentation(id)
 
 /** Mention (npub/nprofile) display name or null; reads only that account's revision. A miss defers a fetch. */
-internal fun AppProfilePresentations.mentionDisplayName(bech32: String): String? {
+internal fun AppProfilePresentations.mentionDisplayName(
+    bech32: String,
+    localNickname: (String) -> String? = { null },
+): String? {
     val accountIdHex = nostrEntityAccountIdHex(bech32) ?: return null
     profileAccountRevisionForCompose(accountIdHex)
-    val name = Snapshot.withoutReadObservation { profileDisplayName(accountIdHex) }
-    if (name == null) mentionProfileRequests.request(accountIdHex)
-    return name
+    val resolved =
+        Snapshot.withoutReadObservation {
+            localNickname(accountIdHex) ?: profileDisplayName(accountIdHex)
+        }
+    if (resolved == null) mentionProfileRequests.request(accountIdHex)
+    return resolved
 }
+
+/** Mention (npub/nprofile) display name for [accountRef], preferring that account's private nickname. */
+internal fun WhiteNoiseAppState.mentionDisplayNameFor(
+    accountRef: String?,
+    bech32: String,
+): String? =
+    profiles.mentionDisplayName(bech32) { accountIdHex ->
+        contactDetails.contactNicknameWithoutRevision(accountRef, accountIdHex)
+    }
 
 @Suppress("MaxLineLength")
 internal fun AppProfilePresentations.mentionSpeechName(bech32: String): String? = mentionDisplayName(bech32) ?: unknownMentionSpeech
 
-internal fun AppProfilePresentations.nostrEntityAccountIdHex(bech32: String): String? =
-    nostrEntityAccountIds.resolve(bech32.trim(), rememberMisses = accountIdHexResolver == null) { trimmed ->
-        runCatching { marmot().accountIdHex(trimmed) }.getOrNull()
-            ?: accountIdHexResolver?.let { resolve -> runBlocking { resolve(trimmed) } }
+/**
+ * Atomic cache-only bech32 (npub/nprofile) → hex lookup for composition and derived readers that
+ * must distinguish a cached permanent miss from a cold miss that just triggered an off-main warm.
+ */
+internal fun AppProfilePresentations.lookupNostrEntityAccountIdForDisplay(bech32: String): NostrEntityAccountIdLookup {
+    val trimmed = bech32.trim()
+    if (trimmed.isEmpty()) return NostrEntityAccountIdLookup.Hit(null)
+    revisions.forEntity(trimmed)
+    return nostrEntityAccountIds.lookup(trimmed).also {
+        if (it is NostrEntityAccountIdLookup.Miss) scheduleNostrEntityAccountIdWarm(trimmed)
     }
+}
 
 /**
- * Public bech32 (npub/nprofile) → hex pubkey resolver for the renderer's
- * self-mention detection (#414). Pure FFI/local encoding (no storage read),
- * so it's safe to call from the receiver-bubble path; returns null when the
- * reference doesn't normalize to a pubkey.
+ * Cache-only bech32 (npub/nprofile) → hex pubkey reader for composition and UI display paths.
+ * Subscribes to that reference's narrow entity revision and triggers one deduplicated off-main
+ * decode on a miss without crossing the FFI or blocking the caller's thread.
+ */
+internal fun AppProfilePresentations.nostrEntityAccountIdHex(bech32: String): String? =
+    (lookupNostrEntityAccountIdForDisplay(bech32) as? NostrEntityAccountIdLookup.Hit)?.accountIdHex
+
+/**
+ * Cache-only bech32 (npub/nprofile) → hex pubkey reader for self-mention detection (#414).
+ * Never crosses the FFI on the caller's thread; misses schedule an off-main decode and return
+ * null until the entity revision advances.
  */
 internal fun AppProfilePresentations.accountIdHexForMention(bech32: String): String? = nostrEntityAccountIdHex(bech32)
 
 /**
- * Same pure decode for surfaces that must know the identity on their first
- * composed frame. The profile sheet uses it so its height is settled before
- * the open animation starts (#1432); callers still need [accountIdHex] for
- * references this can't normalize locally.
+ * Cache-only bech32 (npub/nprofile) → hex pubkey reader for profile surfaces (#1432).
+ * Returns the cached hex immediately when warm or schedules one off-main decode on a miss;
+ * callers that need guaranteed resolution should use [accountIdHex] off-main.
  */
 @Suppress("MaxLineLength")
 internal fun AppProfilePresentations.profileReferenceAccountIdHex(reference: String): String? = nostrEntityAccountIdHex(reference)
 
 /**
- * Whether a mention/profile [bech32] (npub/nprofile) resolves to an account
- * that is in [members] — the active group's roster snapshot for this
- * message render. Roster membership is separate from profile-name
- * presentation: external profile references use the same username styling.
- * Pure FFI/local encoding + roster comparison (case-insensitive, as hex
- * casing round-trips through the FFI); an unresolvable reference is never a
- * member.
+ * Whether a mention/profile [bech32] (npub/nprofile) resolves from cache to an account
+ * that is in [members] — the active group's roster snapshot for this message render.
+ * Roster membership is separate from profile-name presentation: external profile references
+ * use the same username styling. On a cold cache this returns false immediately and schedules
+ * an off-main decode that recomposes this reader once settled.
  */
 internal fun AppProfilePresentations.isRosterMember(
     bech32: String,
@@ -194,11 +222,30 @@ internal fun AppProfilePresentations.isRosterMember(
     return members.any { it.memberIdHex.equals(hex, ignoreCase = true) }
 }
 
+/** Requests passive profile refreshes for distinct, non-blank [accountIdHexes]. */
 internal fun AppProfilePresentations.requestProfiles(accountIdHexes: Iterable<String>) {
-    accountIdHexes.forEach { requestProfile(it) }
+    accountIdHexes
+        .asSequence()
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinct()
+        .forEach(::requestProfile)
 }
 
 internal fun AppProfilePresentations.warmProfile(accountIdHex: String) {
     userProfile(accountIdHex)
     requestProfile(accountIdHex)
 }
+
+internal fun profilePresentationIdsNeedingWarm(
+    accountIdHexes: Iterable<String>,
+    hasCachedPresentation: (String) -> Boolean,
+    hasMaterialization: (String) -> Boolean,
+): List<String> =
+    accountIdHexes
+        .asSequence()
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinct()
+        .filter { id -> !hasCachedPresentation(id) || hasMaterialization(id) }
+        .toList()

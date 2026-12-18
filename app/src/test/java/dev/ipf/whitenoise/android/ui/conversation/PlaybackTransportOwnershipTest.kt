@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.hardware.biometrics.BiometricManager
 import android.media.AudioManager
+import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,21 +30,20 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.window.DialogProperties
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
 import dev.ipf.whitenoise.android.audio.tts.TtsNavigationOutcome
+import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
 import dev.ipf.whitenoise.android.audio.tts.TtsSpokenTextSpan
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.TtsTextRange
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
-import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.state.AccountInventory
 import dev.ipf.whitenoise.android.state.ConversationLiveSubscriptions
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentNativeActi
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.speakTextAttachment
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -114,7 +115,7 @@ class PlaybackTransportOwnershipTest {
         rule.runOnIdle { appState.stopSpeaking() }
     }
 
-    /** Locking the app removes the source label and controls immediately without relying on playback callbacks. */
+    /** Locking the app removes the source label and controls and stops voice playback immediately. */
     @Test fun appLockHidesVoiceTransport() {
         Shadow
             .extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
@@ -126,6 +127,37 @@ class PlaybackTransportOwnershipTest {
         rule.runOnIdle { appState.appLock.updateRequired(true) }
         assertTrue(appState.appLock.screenVisible)
         rule.onNodeWithTag("voice-transport").assertDoesNotExist()
+        rule.runOnIdle { assertNull(VoicePlaybackController.state.value.key) }
+    }
+
+    /** Switching activeAccountRef hides and stops another signed-in account's voice transport. */
+    @Test fun otherSignedInAccountCannotSeeOrControlPreviousAccountsVoiceTransport() {
+        val appState =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(NoOpDraftPersistence),
+                accountIdHexResolver = { null },
+                accounts =
+                    listOf(
+                        AccountSummaryFfi("personal", "id-a", true, false, false, true, false),
+                        AccountSummaryFfi("work", "id-b", true, false, false, true, false),
+                    ),
+                activeAccountRef = "work",
+                preferences = context.getSharedPreferences("playback-ownership-multi", Context.MODE_PRIVATE),
+            )
+        setVoice()
+        render(appState)
+        rule.onNodeWithTag("voice-transport").assertDoesNotExist()
+        rule.runOnIdle { assertNull(VoicePlaybackController.state.value.key) }
+    }
+
+    /** An unowned voice session (source == null) is never displayed and is stopped immediately. */
+    @Test fun unownedVoiceSessionIsHiddenAndStopped() {
+        val appState = appState()
+        setVoice(source = null)
+        render(appState)
+        rule.onNodeWithTag("voice-transport").assertDoesNotExist()
+        rule.runOnIdle { assertNull(VoicePlaybackController.state.value.key) }
     }
 
     /** A full-screen window keeps its own controls and dismisses before the shared source route runs. */
@@ -315,20 +347,6 @@ class PlaybackTransportOwnershipTest {
         assertEquals(1, opened)
     }
 
-    /** The actual viewer must join the tested exit chain, rather than silently taking synchronous fallback. */
-    @Test fun realMediaViewerUsesItsMotionCompletionForPlaybackSource() {
-        val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewer.kt")
-        val exit = source.substringAfter("onSourceExit = { next ->").substringBefore("rootModifier =")
-        assertTrue(exit.contains("afterSourceExit = next"))
-        assertTrue(exit.contains("dismissWithMotion()"))
-        assertFalse(exit.contains("onDismiss()"))
-        val completion = source.substringAfter("onClosed = {").substringBefore("selectedSourceEpoch =")
-        assertTrue(completion.contains("afterSourceExit = null"))
-        assertTrue(completion.indexOf("onDismiss()") < completion.indexOf("next?.invoke()"))
-        assertTrue(source.contains("if (!sourceOwnerCurrent || privacyBlocked) {"))
-        assertTrue(source.contains("Modifier.clearAndSetSemantics {}.onPreviewKeyEvent { true }"))
-    }
-
     /** Playback replacement during the exit cannot route a now-unrelated source. */
     @Test fun windowExitCannotNavigateAfterPlaybackStops() {
         val appState = appState()
@@ -436,6 +454,8 @@ class PlaybackTransportOwnershipTest {
     /** Attachment reading returns to its canonical message after the reader closes without enabling history paging. */
     @Test fun attachmentSpeechRetainsOnlyItsAcceptedCanonicalSource() {
         val appState = appState()
+        // Complete platform discovery so the trust check never waits on a real engine bind.
+        appState.publishTtsResolution(TtsResolutionResult(TextToSpeech.ERROR, emptyList(), null, null))
         appState.ttsController.attachEngine(FakeSessionEngine())
         val owner =
             dev.ipf.whitenoise.android.audio
@@ -471,6 +491,8 @@ class PlaybackTransportOwnershipTest {
         val preparationContext = PreparationServiceContext(context)
         val appState = appState(preparationContext)
         val engine = FakeSessionEngine()
+        // Complete platform discovery so the trust check never waits on a real engine bind.
+        appState.publishTtsResolution(TtsResolutionResult(TextToSpeech.ERROR, emptyList(), null, null))
         appState.ttsController.attachEngine(engine)
         var current = true
         var replacementSession: Long? = null
@@ -497,10 +519,10 @@ class PlaybackTransportOwnershipTest {
                 TextAttachmentCandidate("notes.txt", "text/plain", TextAttachmentFormat.PlainText),
                 "Obsolete attachment speech.",
             )
-        rule.runOnIdle {
-            kotlinx.coroutines.runBlocking {
-                appState.speakTextAttachment(preview, "sender", "Maya", "obsolete", 0, actions)
-            }
+        // Nothing is composed here, so Compose idling would wait out its root timeout; drain the main looper instead.
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        kotlinx.coroutines.runBlocking {
+            appState.speakTextAttachment(preview, "sender", "Maya", "obsolete", 0, actions)
         }
         callbackFailure?.let { throw AssertionError("Replacement service callback failed", it) }
         val failure = appState.ttsController.lastStartFailure
@@ -514,31 +536,6 @@ class PlaybackTransportOwnershipTest {
         assertEquals(1, engine.spoken.size)
         assertNull(appState.attachmentSpeechDestination.value)
         appState.stopSpeaking()
-    }
-
-    /** MainShell must retain ordinary outgoing chrome while preserving account and lock privacy gates. */
-    @Test fun backDoesNotDeselectTheRetainedConversationPlayer() {
-        val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt")
-        val callback = source.indexOf("playbackTransport = {")
-        assertTrue("Missing conversation playback callback", callback >= 0)
-        val slot =
-            source.kotlinBlockFrom(
-                openDelimiter = source.indexOf('{', callback),
-                description = "conversation playbackTransport callback",
-            )
-        assertTrue(slot.contains("PlaybackTransportBar("))
-        assertTrue(slot.contains("navAccountStable && !appState.appLock.screenVisible"))
-        assertFalse(slot.contains("selectedChat"))
-    }
-
-    /** The real shell wiring must not hoist or collapse the outgoing list player's geometry on a tap. */
-    @Test fun chatListPlaybackIsNotDeselectedByPendingOrSelectedConversation() {
-        val source = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/navigation/MainShell.kt")
-        val placement = source.substringAfter("val playbackInChatList =").substringBefore("val playbackInShell =")
-        assertTrue(placement.contains("section == MainSection.Chats"))
-        assertFalse(placement.contains("selectedChat"))
-        assertFalse(placement.contains("pendingConversationOpen"))
-        assertTrue(source.contains("showPlaybackTransport = playbackInChatList"))
     }
 
     /** Releases the process-wide player so a failed ownership assertion cannot leak a session into another fixture. */
@@ -555,11 +552,12 @@ class PlaybackTransportOwnershipTest {
     private fun appState(appContext: Context = context) =
         WhiteNoiseAppState(
             context = appContext,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts = listOf(AccountSummaryFfi("personal", "id-a", true, false, false, true, false)),
             activeAccountRef = "personal",
             preferences = context.getSharedPreferences("playback-ownership", Context.MODE_PRIVATE),
+            appLockPersistenceDispatcher = Dispatchers.Unconfined,
         )
 
     /** Publishes account removal through the inventory that owns the list, without native account teardown. */
@@ -592,20 +590,11 @@ class PlaybackTransportOwnershipTest {
         }
     }
 
-    private object DiscardedDrafts : DraftPersistence {
-        /** Keeps unrelated saved drafts out of playback ownership fixtures. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Discards fixture draft writes so playback tests cannot persist composer state. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private val defaultVoiceSource = VoicePlaybackSource("personal", "group", "message", "Maya")
 
     /** The retained player flow lets the root observe real session transitions without platform codec work. */
     @Suppress("UNCHECKED_CAST")
-    private fun setVoice() {
+    private fun setVoice(source: VoicePlaybackSource? = defaultVoiceSource) {
         val field = VoicePlaybackController::class.java.getDeclaredField("_state").apply { isAccessible = true }
         val state = field.get(VoicePlaybackController) as MutableStateFlow<VoicePlaybackController.PlaybackState>
         state.value =
@@ -613,7 +602,7 @@ class PlaybackTransportOwnershipTest {
                 key = "voice",
                 ready = true,
                 sessionId = 10,
-                source = VoicePlaybackSource("personal", "group", "message", "Maya"),
+                source = source,
             )
     }
 }

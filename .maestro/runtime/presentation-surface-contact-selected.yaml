@@ -5,9 +5,9 @@ name: presentation-surface-contact-selected
 - assertVisible:
     text: Fixture contacts
 - assertVisible:
-    text: Fixture next
+    text: "Fixture next \\(1\\)"
 - assertVisible:
     text: Maestro Bob
-- tapOn: Fixture next
+- tapOn: "Fixture next \\(1\\)"
 - assertVisible:
     id: presentation.complete

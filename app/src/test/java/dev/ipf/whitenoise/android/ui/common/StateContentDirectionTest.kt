@@ -32,8 +32,7 @@ class StateContentDirectionTest {
     val composeRule = createComposeRule()
 
     /** Wrapped English fallback keeps final punctuation in place and Arabic retains RTL paragraph direction. */
-    @Test
-    fun stateMessagesFollowTheirOwnParagraphDirection() {
+    @Test fun stateMessagesFollowTheirOwnParagraphDirection() {
         val fallback =
             ApplicationProvider.getApplicationContext<Context>().getString(R.string.chat_rows_no_archived_detail)
         val translation = "لا توجد محادثات."
@@ -47,7 +46,6 @@ class StateContentDirectionTest {
                 }
             }
         }
-
         val fallbackLayout = textLayout(fallback)
         val finalLetter = fallbackLayout.getBoundingBox(fallback.length - 2)
         val period = fallbackLayout.getBoundingBox(fallback.lastIndex)

@@ -20,7 +20,9 @@
           "SET-009",
           "FLD-001",
           "FLD-002",
-          "FLD-010"
+          "FLD-010",
+          "CHL-027",
+          "PRO-014"
         ]
       },
       {
@@ -39,6 +41,21 @@
         "surface": "WhiteNoiseEntityPickerSheet",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseEntityPickerSheet.kt",
         "anchor": "fun WhiteNoiseEntityPickerSheet(",
+        "test_ids": [
+          "FIND-008",
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "FLD-010",
+          "CHL-046",
+          "GRP-008",
+          "CHL-027"
+        ]
+      },
+      {
+        "surface": "ColumnScope.WhiteNoiseEntityPickerList",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WhiteNoiseEntityPickerSheet.kt",
+        "anchor": "fun ColumnScope.WhiteNoiseEntityPickerList(",
         "test_ids": [
           "FIND-008",
           "SET-009",
@@ -67,7 +84,9 @@
         "test_ids": [
           "SET-009",
           "FLD-001",
-          "FLD-002"
+          "FLD-002",
+          "GRP-008",
+          "CHL-027"
         ]
       },
       {

@@ -9,23 +9,20 @@ import org.junit.Test
 /** Guards text projections of MDK's typed disclosure containers. */
 class MarkdownNativeDetailsTest {
     /** Preview text preserves summary and nested body without exposing structural tags. */
-    @Test
-    fun previewIncludesSummaryAndBodyWithinBudget() {
+    @Test fun previewIncludesSummaryAndBodyWithinBudget() {
         assertEquals("Summary Body", markdownDocumentToPreviewText(document()))
         assertEquals("Summary", markdownDocumentToPreviewText(document(), maxLength = 7))
     }
 
     /** Speech positions use the same summary/body leaf paths as the native block renderer. */
-    @Test
-    fun speechKeepsDisclosureLeafPaths() {
+    @Test fun speechKeepsDisclosureLeafPaths() {
         val projection = markdownDocumentToSpeakableProjection(document())
         assertEquals("Summary. Body.", projection.text)
         assertEquals(mapOf("b0/summary/n0/n0" to "Summary", "b0/d/b0/n0" to "Body"), projection.visibleLeaves)
     }
 
     /** A deeply nested typed disclosure is limited by the existing traversal budget. */
-    @Test
-    fun nestedDetailsRemainBounded() {
+    @Test fun nestedDetailsRemainBounded() {
         var block: MarkdownBlockFfi = MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("Hidden")))
         repeat(MARKDOWN_MAX_BLOCK_DEPTH + 2) {
             block = MarkdownBlockFfi.Details(emptyList(), false, listOf(block), byteArrayOf())

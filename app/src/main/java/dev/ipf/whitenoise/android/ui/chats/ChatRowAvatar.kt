@@ -4,22 +4,30 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatListAvatarFetchEligibility
+import dev.ipf.whitenoise.android.state.isPeerSourced
+import dev.ipf.whitenoise.android.state.openAccountProfileWith
+import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonBadge
+import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.followedPersonBadgeSize
 
@@ -52,7 +60,7 @@ internal fun ChatRowAvatar(
                         .clip(CircleShape)
                         .clearAndSetSemantics {}
                         .clickable(enabled = interactionsEnabled, role = Role.Button) {
-                            onOpenProfile(appState.npub(openableDmAvatarAccount))
+                            appState.openAccountProfileWith(openableDmAvatarAccount, onOpenProfile)
                         }
                 } else {
                     Modifier
@@ -99,3 +107,78 @@ internal fun ChatRowAvatarMarkers(
 }
 
 internal val CHAT_ROW_AVATAR_SIZE = 52.dp
+
+/**
+ * The picture a chat row draws for [item], shared by every surface that lists chats. [followedAccount] is the direct
+ * chat's peer, as public-key hex, for the followed-person badge; a caller whose avatar is clipped draws it outside.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun ChatListItemAvatar(
+    item: ChatListItem,
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    title: String,
+    size: Dp,
+    followedAccount: String? = null,
+) {
+    val avatarAccount = chatListItemAvatarAccount(item)
+    val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
+    val pendingInvite = eligibility.pendingInvite
+    val blockRemoteFetch = !eligibility.allowConversationRemoteFetch
+    val fallbackPictureUrl =
+        avatarAccount?.let {
+            val privateSource = appState.privateContactAvatarSource(it, accountRef)
+            if (blockRemoteFetch) {
+                privateSource
+            } else {
+                privateSource
+                    ?: item.selectedAvatarUrl
+                    ?: appState.avatarUrl(it)
+            }
+        }
+    GroupAvatar(
+        appState = appState,
+        group = item.group,
+        title = title,
+        seed = item.selectedAvatarSeed ?: avatarAccount ?: item.group.groupIdHex,
+        size = size,
+        // A group without its own image shows its monogram, never a
+        // member's photo; only direct chats borrow the peer's picture.
+        // Only the account the projector names (the peer of an unnamed pair, an inviter)
+        // lends its picture; MDK's selected avatar for a named group is ignored, as the
+        // conversation header does. Pending/unresolved invites and blocked DMs never fetch remotely.
+        accountRef = accountRef,
+        fallbackPictureUrl = fallbackPictureUrl,
+        firstFrameAvatar = item.firstFrameAvatar.takeUnless { pendingInvite },
+        durableAvatar = item.selectedAvatarAsset.takeUnless { pendingInvite },
+        durableAvatarIsPersonPicture =
+            !pendingInvite && item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
+        retainCompatibility = true,
+        followedAccount = followedAccount,
+        profileOwner = avatarAccount,
+        allowRemoteFetch = !blockRemoteFetch,
+    )
+}
+
+/**
+ * The direct chat peer whose followed-person badge [item]'s avatar may carry: only for a direct chat listed for the
+ * active account, whose follows are the ones known.
+ */
+internal fun chatListItemFollowedPeer(
+    item: ChatListItem,
+    accountRef: String?,
+    activeAccountRef: String?,
+): String? = chatListItemAvatarAccount(item)?.takeIf { item.isDm() && accountRef == activeAccountRef }
+
+/** Decoration follows the engine's typed attachment kind; text remains the production projected preview. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun PinnedBadge(modifier: Modifier = Modifier) {
+    Icon(
+        painter = painterResource(R.drawable.ic_push_pin),
+        contentDescription = stringResource(R.string.chat_pinned_badge),
+        modifier = modifier.size(14.dp),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}

@@ -6,8 +6,7 @@ import org.junit.Test
 
 /** The archive menu copy follows the optimistic presented state directly. */
 class GroupArchiveMenuLabelTest {
-    @Test
-    fun settledStatesOfferTheOppositeAction() {
+    @Test fun settledStatesOfferTheOppositeAction() {
         assertEquals(
             R.string.archive_chat,
             archiveMenuLabel(archiveMutationInFlight = false, presentedArchived = false),
@@ -18,8 +17,7 @@ class GroupArchiveMenuLabelTest {
         )
     }
 
-    @Test
-    fun inFlightStatesDescribeTheAcceptedTarget() {
+    @Test fun inFlightStatesDescribeTheAcceptedTarget() {
         assertEquals(
             R.string.archiving_chat,
             archiveMenuLabel(archiveMutationInFlight = true, presentedArchived = true),
@@ -35,8 +33,7 @@ class GroupArchiveMenuLabelTest {
      * staging the optimistic intent must already read as the requested
      * direction, not the stale presented state.
      */
-    @Test
-    fun aPendingTargetOwnsTheLabelBeforeTheOptimisticIntentStages() {
+    @Test fun aPendingTargetOwnsTheLabelBeforeTheOptimisticIntentStages() {
         assertEquals(
             R.string.archiving_chat,
             archiveMenuLabelForTarget(pendingArchiveTarget = true, presentedArchived = false),
@@ -48,8 +45,7 @@ class GroupArchiveMenuLabelTest {
     }
 
     /** Without a pending target the label falls back to the settled presentation. */
-    @Test
-    fun noPendingTargetFallsBackToThePresentedState() {
+    @Test fun noPendingTargetFallsBackToThePresentedState() {
         assertEquals(
             R.string.archive_chat,
             archiveMenuLabelForTarget(pendingArchiveTarget = null, presentedArchived = false),

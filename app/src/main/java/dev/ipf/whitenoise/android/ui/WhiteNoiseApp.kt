@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
 import android.Manifest
-import android.app.Activity
-import android.speech.RecognizerIntent
 import android.view.ViewTreeObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,8 +39,10 @@ import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
+import dev.ipf.whitenoise.android.audio.deliverDictationProviderActivityResult
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.shareStartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.InboundRouteGenerations
@@ -305,14 +305,12 @@ internal fun WhiteNoiseApp(
         key(dictationProviderActivityRequestId) {
             val requestId = dictationProviderActivityRequestId
             rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                if (result.resultCode == Activity.RESULT_OK) {
-                    dictation.onProviderActivityResult(
-                        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull(),
-                        requestId,
-                    )
-                } else {
-                    dictation.onProviderActivityCancelled(requestId)
-                }
+                deliverDictationProviderActivityResult(
+                    dictation,
+                    result.resultCode,
+                    result.data,
+                    requestId,
+                )
             }
         }
     var notificationPermissionTicket by remember { mutableStateOf<Long?>(null) }
@@ -431,14 +429,11 @@ internal fun WhiteNoiseApp(
             },
         )
     }
-    LaunchedEffect(
-        appState.appLock.screenVisible,
-        appState.appLock.promptRequestId,
-        appState.appLock.evaluationPending,
-    ) {
-        // While the unlock-timestamp evaluation is pending, the scrim secures
-        // the UI but the biometric sheet waits for the real decision.
-        if (appState.appLock.screenVisible && !appState.appLock.evaluationPending) onRequestAppUnlock()
+    val appLock = appState.appLock
+    LaunchedEffect(lifecycleOwner, appLock.screenVisible, appLock.promptRequestId, appLock.evaluationPending) {
+        lifecycleOwner.lifecycle.withResumed {
+            if (appLock.screenVisible && !appLock.evaluationPending) onRequestAppUnlock()
+        }
     }
     ConversationDictationMicrophoneEffects(appState, dictation, dictationState)
     LaunchedEffect(dictationPermissionRequestId) {
@@ -508,9 +503,9 @@ internal fun WhiteNoiseApp(
                             }
                         }
                         WarmResumeFrameSurface(
-                            activityToken = warmResumeTraceToken,
-                            foregroundEpoch = warmResumeEpoch,
-                            surface = WarmResumeRenderedSurface.AppLock,
+                            warmResumeTraceToken,
+                            warmResumeEpoch,
+                            WarmResumeRenderedSurface.AppLock,
                         ) {
                             WarmResumeUsefulSurface {
                                 AppLockScreen(
@@ -529,28 +524,22 @@ internal fun WhiteNoiseApp(
                                 appState.launchMutation { appState.accountSetup.later() }
                             }
                         } else if (appState.profileSignUpForPresentation != null) {
-                            WarmResumeUsefulSurface {
-                                ForegroundProfileSignUp(appState)
-                            }
+                            WarmResumeUsefulSurface { ForegroundProfileSignUp(appState) }
                         } else {
                             when (val phase = appState.phase) {
                                 AppPhase.Bootstrapping ->
                                     WarmResumeFrameSurface(
-                                        activityToken = warmResumeTraceToken,
-                                        foregroundEpoch = warmResumeEpoch,
-                                        surface = WarmResumeRenderedSurface.StartupLoading,
-                                    ) {
-                                        StartupLoadingScreen()
-                                    }
+                                        warmResumeTraceToken,
+                                        warmResumeEpoch,
+                                        WarmResumeRenderedSurface.StartupLoading,
+                                    ) { StartupLoadingScreen() }
                                 AppPhase.Onboarding ->
                                     WarmResumeFrameSurface(
-                                        activityToken = warmResumeTraceToken,
-                                        foregroundEpoch = warmResumeEpoch,
-                                        surface = WarmResumeRenderedSurface.Onboarding,
+                                        warmResumeTraceToken,
+                                        warmResumeEpoch,
+                                        WarmResumeRenderedSurface.Onboarding,
                                     ) {
-                                        WarmResumeUsefulSurface {
-                                            OnboardingRoute(appState)
-                                        }
+                                        WarmResumeUsefulSurface { OnboardingRoute(appState) }
                                     }
                                 AppPhase.Ready -> {
                                     val firstUsefulSurface = protectedFirstUsefulSurface
@@ -618,12 +607,15 @@ internal fun WhiteNoiseApp(
                                                     WarmResumeRenderedSurface.Conversation
                                                 else -> WarmResumeRenderedSurface.ChatList
                                             }
-                                        WarmResumeFrameSurface(
-                                            activityToken = warmResumeTraceToken,
-                                            foregroundEpoch = warmResumeEpoch,
-                                            surface = renderedSurface,
-                                        ) {
-                                            WarmResumeUsefulSurface {
+                                        WarmResumeFrameSurface(warmResumeTraceToken, warmResumeEpoch, renderedSurface) {
+                                            WarmResumeUsefulSurface({
+                                                mainShellStateHolder.notificationFirstFrame.isReportDrawnReady(
+                                                    inboundRoutePending,
+                                                    notificationRouteOwnsShell,
+                                                    mainShellStateHolder.selectedChatOpenContext.value,
+                                                    visibleShareRequest != null,
+                                                )
+                                            }) {
                                                 protectedShell.holder.SaveableStateProvider(protectedShell.key) {
                                                     MainShell(
                                                         appState = appState,
@@ -669,9 +661,9 @@ internal fun WhiteNoiseApp(
                                 }
                                 is AppPhase.Failed ->
                                     WarmResumeFrameSurface(
-                                        activityToken = warmResumeTraceToken,
-                                        foregroundEpoch = warmResumeEpoch,
-                                        surface = WarmResumeRenderedSurface.Error,
+                                        warmResumeTraceToken,
+                                        warmResumeEpoch,
+                                        WarmResumeRenderedSurface.Error,
                                     ) {
                                         WarmResumeUsefulSurface {
                                             StartupFailureScreen(

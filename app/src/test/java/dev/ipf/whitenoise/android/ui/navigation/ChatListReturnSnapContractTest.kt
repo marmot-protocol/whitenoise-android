@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 
 /** Returning from a conversation opened from the chat list through the production shell and chat screen. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ChatListReturnSnapContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -29,15 +29,13 @@ class ChatListReturnSnapContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
     /**
      * A chat promoted beneath an unchanged pinned head while a scrolled reader was in a conversation is shown at the
      * top on return (#1313, #3280).
      */
-    @Test
-    fun aChatPromotedBeneathThePinsIsShownOnReturn() {
+    @Test fun aChatPromotedBeneathThePinsIsShownOnReturn() {
         val fixture =
             ReturnFixture(
                 rowCount = ROW_COUNT,
@@ -46,12 +44,9 @@ class ChatListReturnSnapContractTest {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture) { _, holder ->
             val head = fixture.rows.first().groupIdHex
             shell.awaitCondition { shown(head) }
-            composeRule
-                .onNodeWithTag(LIST_TAG)
-                .performScrollToNode(hasTestTag("chat.row.${fixture.target.groupIdHex}"))
+            composeRule.onNodeWithTag(LIST_TAG).performScrollToNode(hasTestTag("chat.row.${fixture.target.groupIdHex}"))
             shell.settle()
             assertTrue("the reader scrolled away from the head", !shown(head))
-
             shell.openTarget(fixture, holder)
             val promoted = fixture.rows[PROMOTED_INDEX].copy(activitySortAt = 1_000uL, updatedAt = 1_000uL)
             val others = fixture.rows.filterIndexed { index, _ -> index != PROMOTED_INDEX }
@@ -63,7 +58,6 @@ class ChatListReturnSnapContractTest {
             shell.awaitCondition {
                 controller.chatRows.firstOrNull { it.groupIdHex == promoted.groupIdHex }?.activitySortAt == 1_000uL
             }
-
             Espresso.pressBack()
             shell.awaitCondition { holder.selectedChat.value == null }
             shell.settle()

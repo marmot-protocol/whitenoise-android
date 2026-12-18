@@ -14,10 +14,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,43 +28,39 @@ import org.robolectric.annotation.GraphicsMode
 /** The real group/DM settings entry keeps alerts and customization on one repeatable screen. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationNotificationSoundSheetTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     /** Group categories reload correctly after navigating Back and reopening settings. */
-    @Test
-    fun groupSettingsKeepControlsOnOneScreen() = checkSettingsFlow(isDm = false)
+    @Test fun groupSettingsKeepControlsOnOneScreen() = checkSettingsFlow(isDm = false)
 
     /** Direct-message categories use the same repeatable settings path. */
-    @Test
-    fun directSettingsKeepControlsOnOneScreen() = checkSettingsFlow(isDm = true)
+    @Test fun directSettingsKeepControlsOnOneScreen() = checkSettingsFlow(isDm = true)
 
     /** Exercises real settings entry points, including a fresh category load on each opening. */
     private fun checkSettingsFlow(isDm: Boolean) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appState = testAppState(context)
         val visible = mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (visible.value) {
-                    ConversationNotificationSettingsScreen(
-                        appState = appState,
-                        groupIdHex = "sound-sheet-chat",
-                        conversationTitle = "Sound settings",
-                        conversationAvatarUrl = null,
-                        isDm = isDm,
-                        isMuted = false,
-                        muteCommandPending = false,
-                        muteExpiryMillis = null,
-                        notifyForMode = ChatNotifyMode.ALL,
-                        vibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
-                        onBack = { visible.value = false },
-                        onToggleMute = {},
-                        onChooseVibrationPattern = {},
-                    )
-                }
+        composeRule.setUiOtherContent {
+            if (visible.value) {
+                ConversationNotificationSettingsScreen(
+                    appState = appState,
+                    groupIdHex = "sound-sheet-chat",
+                    conversationTitle = "Sound settings",
+                    conversationAvatarUrl = null,
+                    isDm = isDm,
+                    isMuted = false,
+                    muteCommandPending = false,
+                    muteExpiryMillis = null,
+                    notifyForMode = ChatNotifyMode.ALL,
+                    vibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
+                    onBack = { visible.value = false },
+                    onToggleMute = {},
+                    onChooseVibrationPattern = {},
+                )
             }
         }
         val primary = if (isDm) NotificationChannelSpec.DIRECT_MESSAGES else NotificationChannelSpec.GROUP_MESSAGES
@@ -86,19 +82,10 @@ class ConversationNotificationSoundSheetTest {
     private fun testAppState(context: Context): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
             accountIdHexResolver = { "sound-sheet-self" },
             accounts = emptyList(),
             activeAccountRef = "sound-sheet-account",
             profileReader = { null },
         )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 }

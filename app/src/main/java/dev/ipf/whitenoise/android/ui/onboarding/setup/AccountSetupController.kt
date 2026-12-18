@@ -100,6 +100,9 @@ internal class AccountSetupController(
     private var readinessDelivered = false
     val foregroundRetry = SetupForegroundRetry(::retryFailedCheck)
 
+    /** Optional remote-signer browser-approval bridge bound by [AccountSetupCoordinator]. */
+    internal var signerApproval: SetupSignerApprovalPort? = null
+
     init {
         scope.launch {
             state.collect { current ->
@@ -456,3 +459,22 @@ private fun SetupEditor?.forRequest(
             originalProfile = profile,
             recoveryEpoch = request.recoveryEpoch,
         )
+
+/** Delivers one wake per observed background transition of this retained controller. */
+internal class SetupForegroundRetry(
+    private val retry: () -> Unit,
+) {
+    private var backgrounded = false
+
+    /** Records a warm return even if the Activity is recreated in the same process. */
+    fun onBackgrounded() {
+        backgrounded = true
+    }
+
+    /** Delivers a wake after an observed stop. A newly mounted controller starts without one. */
+    fun onForegrounded() {
+        if (!backgrounded) return
+        backgrounded = false
+        retry()
+    }
+}

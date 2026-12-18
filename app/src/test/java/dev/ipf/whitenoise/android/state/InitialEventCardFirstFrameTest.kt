@@ -23,12 +23,7 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * A previously resolved event card on a conversation's first page, through the real controller, its Markdown
- * hydration, first-page card warm and publish hold, and the bubble's document selection and card resolver (#2238).
- * Rows compose wherever the controller publishes them, the way every open path shows them, so what is recorded here
- * is what any route draws on its first frame.
- */
+/** The receipt loop retries a failed open while the listener runs and contains every receipt failure. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class InitialEventCardFirstFrameTest {
@@ -38,11 +33,9 @@ class InitialEventCardFirstFrameTest {
     /** A cold 400 ms cache read, slower than the usual open bound, still composes the card Loaded at first. */
     @Test
     fun slowColdCacheReadComposesTheCardLoadedOnItsFirstFrame() {
-        val fixture = cardConversation(cacheRead = { Thread.sleep(COLD_CACHE_READ_MILLIS) })
-        try {
+        cardConversation(cacheRead = { Thread.sleep(COLD_CACHE_READ_MILLIS) }).use { fixture ->
             fixture.compose()
             fixture.awaitIdleCondition(fixture::openedWithACard)
-
             assertTrue("the read settled the hold, not the budget", fixture.cacheReads.get() >= 1)
             assertTrue("the held page published with readiness", fixture.controller.hasPublishedAuthoritativeTimeline)
             assertEquals(
@@ -50,8 +43,6 @@ class InitialEventCardFirstFrameTest {
                 listOf("$LOADED $EVENT_ID"),
                 fixture.composed.map(::describe).distinct(),
             )
-        } finally {
-            fixture.close()
         }
     }
 
@@ -63,21 +54,16 @@ class InitialEventCardFirstFrameTest {
                 val eventId = index.toString(16).padStart(64, '0')
                 timelineRecord(index.toString(16).padStart(64, 'c'), index.toULong(), "nostr:${noteBech32(eventId)}")
             }
-        val fixture =
-            EventCardConversationFixture(
-                composeRule = composeRule,
-                snapshotPage = timelinePage(*cards.toTypedArray()),
-                cacheRead = {},
-            )
-        try {
+        EventCardConversationFixture(
+            composeRule = composeRule,
+            snapshotPage = timelinePage(*cards.toTypedArray()),
+            cacheRead = {},
+        ).use { fixture ->
             fixture.compose()
             fixture.awaitIdleCondition { fixture.openedWithACard() && fixture.composed.size >= MANY_CARDS }
-
             val states = fixture.composed.map(::describe)
             assertFalse("no card composes Loading", LOADING in states)
             assertEquals(MANY_CARDS, states.toSet().size)
-        } finally {
-            fixture.close()
         }
     }
 
@@ -91,12 +77,10 @@ class InitialEventCardFirstFrameTest {
             fixture.awaitIdleCondition { fixture.controller.isHoldingInitialPageForEventCards }
             assertFalse("a held page is not yet published", fixture.controller.hasPublishedAuthoritativeTimeline)
             assertTrue("nothing composes while the page is held", fixture.composed.isEmpty())
-
             shadowOf(Looper.getMainLooper()).idleFor(
                 Duration.ofMillis(INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS + 1L),
             )
             fixture.awaitIdleCondition(fixture::openedWithACard)
-
             assertTrue(fixture.controller.hasPublishedAuthoritativeTimeline)
             assertFalse(fixture.controller.isHoldingInitialPageForEventCards)
             assertEquals("past the budget the card resolves itself", LOADING, describe(fixture.composed.first()))
@@ -109,15 +93,11 @@ class InitialEventCardFirstFrameTest {
     /** A first page that names no card is published at once, as before, without waiting for any card budget. */
     @Test
     fun pageWithoutCardsIsPublishedWithoutTheHold() {
-        val fixture = cardConversation(cacheRead = {}, plaintext = "plain hello")
-        try {
+        cardConversation(cacheRead = {}, plaintext = "plain hello").use { fixture ->
             fixture.awaitIdleCondition { fixture.controller.hasPublishedAuthoritativeTimeline }
-
             assertFalse(fixture.controller.isHoldingInitialPageForEventCards)
             assertEquals(listOf(MESSAGE_ID), timelineMessageIds(fixture.controller))
             assertEquals(0, fixture.cacheReads.get())
-        } finally {
-            fixture.close()
         }
     }
 

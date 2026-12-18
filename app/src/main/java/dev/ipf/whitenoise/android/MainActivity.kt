@@ -8,7 +8,6 @@ import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
@@ -40,7 +39,6 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapState
-import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
 import dev.ipf.whitenoise.android.notifications.notificationTapLifecycle
 import dev.ipf.whitenoise.android.notifications.routeInboundIntent
 import dev.ipf.whitenoise.android.notifications.startNotificationRouteTrace
@@ -68,9 +66,7 @@ import dev.ipf.whitenoise.android.ui.keyboard.installHardwareShortcuts
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
 import dev.ipf.whitenoise.android.ui.navigation.WarmResumeLifecycleClass
 import dev.ipf.whitenoise.android.ui.navigation.warmResumeActivityLifecycleClass
-import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
 import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
@@ -210,26 +206,25 @@ class MainActivity : AppCompatActivity() {
         startFramePerformanceReporter()
     }
 
-    /** Starts frame sampling with one Activity lifetime and one lazily captured runtime owner. */
+    @Suppress("MissingUseCall")
     private fun startFramePerformanceReporter() {
-        val frameCallbackGuard =
+        val guard =
             FramePerformanceCallbackGuard(
-                captureOwner = appState::captureHostPerformanceRuntimeOwner,
-                isCurrent = appState::ownsHostPerformanceRuntimeOwner,
+                appState::captureHostPerformanceRuntimeOwner,
+                appState::ownsHostPerformanceRuntimeOwner,
             ).also { framePerformanceCallbackGuard = it }
         framePerformanceReporter =
-            AndroidFramePerformanceReporter(window = window, emit = { operation, durationMs ->
-                window.decorView.post {
-                    frameCallbackGuard.runIfCurrent { owner ->
-                        appState.recordHostPerformance(
-                            owner = owner,
-                            operation = operation,
-                            durationMs = durationMs,
-                            outcome = HostPerformanceOutcomeFfi.SUCCESS,
-                        )
+            AndroidFramePerformanceReporter(
+                window = window,
+                emit = { operation, durationMs ->
+                    window.decorView.post {
+                        guard.runIfCurrent { owner ->
+                            val ok = HostPerformanceOutcomeFfi.SUCCESS
+                            appState.recordHostPerformance(owner, operation, durationMs, ok)
+                        }
                     }
-                }
-            }).also(AndroidFramePerformanceReporter::start)
+                },
+            ).also(AndroidFramePerformanceReporter::start)
     }
 
     private fun syncHostReadiness(notificationPending: Boolean) {
@@ -312,21 +307,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // NIP-55 (Amber) approval prompts route through this launcher. Registered here and attached to the app-scoped
-    // coordinator; results are fed back on the main thread. Detached in onDestroy so a background signer callback
-    // finds no launcher (and throws a typed unavailable error) rather than a stale one.
+    /** Registers the NIP-55 approval launcher on [AmberActivityCoordinator]; detached in `onDestroy`. */
     private fun registerAmberSignerLauncher() {
-        amberSignerLauncher =
-            registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-                AmberActivityCoordinator.deliverResult(result.resultCode == RESULT_OK, result.data)
-            }
-        AmberActivityCoordinator.attach(amberSignerLauncher)
+        amberSignerLauncher = registerGatedAmberLauncher(appState.appLock)
     }
 
-    /**
-     * Keeps the themed system splash until bootstrap hands off or an inbound share has a renderable local-first
-     * picker frame. Installed before `super.onCreate`, this predicate takes ownership once [appState] exists.
-     */
+    /** Keeps the system splash until bootstrap hands off or an inbound share picker has its first frame. */
     private fun holdSplashThroughBootstrap(
         splashScreen: androidx.core.splashscreen.SplashScreen,
         installedAtMs: Long,
@@ -365,7 +351,8 @@ class MainActivity : AppCompatActivity() {
                 shouldRetainSystemSplash(
                     phase = appState.phase,
                     elapsedMs = SystemClock.elapsedRealtime() - installedAtMs,
-                    firstUsefulFrameReady = firstUsefulFrameReady,
+                    firstUsefulFrameReady =
+                        firstUsefulFrameReady || (inboundNotificationTarget != null && !appState.appLock.screenVisible),
                     pendingShareFirstFrameReady = pendingShareFirstFrameReady,
                 )
             if (!retain) {
@@ -404,30 +391,25 @@ class MainActivity : AppCompatActivity() {
         lifecycleClass: WarmResumeLifecycleClass = warmResumeLifecycleClass,
         deliveredToRunningActivity: Boolean = false,
     ) {
-        val signInAlertAccount = SignInAlertNavigation.accountRef(intent, notificationTapTokens)
-        val opensProfileChooser = signInAlertAccount == null && notificationProfileTileRoute.accept(intent)
-        signInAlertAccount?.let {
-            SignInAlertNavigation.open(
-                it,
-                appState,
-                pinTapGate,
-                notificationInboundState,
-                foregroundConversationDismissal,
+        if (
+            consumeInternalNavigationIntent(
+                intent = intent,
+                tokens = notificationTapTokens,
+                appState = appState,
+                pinTapGate = pinTapGate,
+                notificationInboundState = notificationInboundState,
+                foregroundConversationDismissal = foregroundConversationDismissal,
+                notificationProfileTileRoute = notificationProfileTileRoute,
+                onUpdateTap = { appUpdateTaps.pending += 1 },
             )
-        }
-        if (signInAlertAccount != null || opensProfileChooser || AppUpdateNavigation.isUpdateTap(intent)) {
-            notificationInboundState.supersede()
-            if (signInAlertAccount == null && !opensProfileChooser) {
-                pinTapGate.supersede()
-                appUpdateTaps.pending += 1
-            }
+        ) {
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
         // Retained state preserves an unresolved tap across recreation; clear the launch intent to avoid replay
         // after the gate has consumed or superseded it.
         if (pinTapGate.hold(intent)) {
-            notificationInboundState.supersede() // The held tap is the newest route, so an older pending link yields.
+            notificationInboundState.supersedeTap(appState.notificationOpenPriority)
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
@@ -445,7 +427,7 @@ class MainActivity : AppCompatActivity() {
         val parsedShare = parseShareRequest(intent.takeUnless { retainedShare })
         val profileData =
             ProfileIntentData(
-                intent?.dataString.takeUnless { retainNotification },
+                inboundProfileDataString(intent, retainNotification),
                 retainPendingShareOnRecreation,
                 notificationInboundState.pendingLink,
             )
@@ -476,6 +458,7 @@ class MainActivity : AppCompatActivity() {
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
         if (hasNewRoute) profileLinks.replace(routing.profilePayload)
+        if (hasNewRoute && target == null) appState.notificationOpenPriority.supersedeTap(routing.supersededTap)
         inboundShareRequest = routing.shareRequest
     }
 
@@ -501,22 +484,19 @@ class MainActivity : AppCompatActivity() {
             activityClass = warmResumeLifecycleClass,
         )
         if (::appState.isInitialized) {
-            foregroundHostReady.replace(
-                appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY),
-            )
-            // A stopped Activity receives onStart before onNewIntent when a notification or chat link brings its
-            // task forward. Defer the retained-conversation dismissal until onResume sees if this entry routes away.
+            val readyAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY)
+            foregroundHostReady.replace(readyAttempt)
+            // Defer retained-conversation dismissal until onResume sees if a notification or chat link routes away.
             foregroundConversationDismissal.onStart(hasPendingNotificationRoute = inboundRouteOwnsForeground())
-            appState.setAppInForeground(
-                foreground = true,
-                dismissRetainedVisibleConversation = false,
-            )
-            // A warm process already has usable local content and may not recompose merely because
-            // the Activity restarted, so settle directly at the lifecycle boundary in that case.
+            if (!appState.appInForeground) {
+                // A restored camera can start before AppState exists. Resolve lock for Main before its first frame.
+                appState.setAppInForeground(foreground = true, dismissRetainedVisibleConversation = false)
+            }
+            // Warm processes already hold usable content, so settle directly at the lifecycle boundary.
             foregroundHostReady.successIf(appState.phase == AppPhase.Ready)
             applyRecentsPreferenceSecureFlag(appState.allowChatScreenshotsInChats)
-            appLockBackgroundSecureFlag.releaseUnless(appState.appLock.screenVisible)
         }
+        framePerformanceReporter?.start()
     }
 
     override fun onPause() {
@@ -543,9 +523,8 @@ class MainActivity : AppCompatActivity() {
         if (::appState.isInitialized) {
             foregroundHostReady.cancel()
             retainAppLockBackgroundSecureFlagIfNeeded()
-            if (!isChangingConfigurations) appState.recordAccountSetupBackground()
-            appState.setAppInForeground(false)
         }
+        framePerformanceReporter?.pause()
         WarmResumeTrace.foregroundStopped(warmResumeTraceToken, warmResumeEpoch)
         super.onStop()
     }
@@ -680,10 +659,8 @@ class MainActivity : AppCompatActivity() {
                 hostId = appUnlockHostId.takeIf { reattachedSessionId != null },
             )
         reattachedSessionId?.let { sessionId -> traceAppUnlock(sessionId, "prompt-reattached") }
-        if (abandonedSession) {
-            appState.appLock.requestUnlock()
-            requestAppUnlock()
-        }
+        // The shell launches this request once Main can host the platform prompt.
+        if (abandonedSession) appState.appLock.requestUnlock()
     }
 
     private fun createAppUnlockPrompt(

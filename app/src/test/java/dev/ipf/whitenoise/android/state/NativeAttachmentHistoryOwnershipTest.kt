@@ -23,11 +23,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * A history scan cancelled while a native history result is on its way back from the MDK dispatcher still closes
- * that result (#3718): the baseline version, a page's version and cursor, a later page, and the final comparison
- * version. No handle is closed twice.
- */
+/** #3718: a history scan cancelled mid-return still closes each native result exactly once. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NativeAttachmentHistoryOwnershipTest {
@@ -39,7 +35,6 @@ class NativeAttachmentHistoryOwnershipTest {
                 val native = ScriptedHistory(cancelAt)
                 val state = emptyAppState()
                 runtimeField().set(state, AppMarmotRuntime("test", native.boundary()))
-
                 val scan =
                     launch(start = CoroutineStart.UNDISPATCHED) {
                         // Set before the first native read can run on IO, which may cancel it at once.
@@ -47,7 +42,6 @@ class NativeAttachmentHistoryOwnershipTest {
                         state.findNativeAttachment(AttachmentTransferRequest("account", GROUP, MESSAGE, 0))
                     }
                 withTimeout(TIMEOUT_MS) { scan.join() }
-
                 assertTrue("$cancelAt: the scan must end cancelled", scan.isCancelled)
                 assertTrue("$cancelAt: the cancelled step must have opened a handle", native.opened.get() > 0)
                 assertEquals("$cancelAt: every opened handle closes once", native.opened.get(), native.closed.get())
@@ -57,10 +51,7 @@ class NativeAttachmentHistoryOwnershipTest {
     /** The native call whose result is returned just as the scan is cancelled. */
     private enum class Step { BASELINE, PAGE, LATER_PAGE, COMPARISON }
 
-    /**
-     * Answers one scan (baseline version, one or two pages, comparison version) and cancels [caller] at [cancelAt].
-     * Only [Step.LATER_PAGE] gets a second page, so its cursor from the first page is in flight when it cancels.
-     */
+    /** Answers one scan and cancels [caller] at [cancelAt]; only [Step.LATER_PAGE] gets a second page. */
     private class ScriptedHistory(
         private val cancelAt: Step,
     ) {
@@ -120,7 +111,6 @@ class NativeAttachmentHistoryOwnershipTest {
         /** The scripted history never changes between reads. */
         override fun changeSince(previous: AttachmentHistoryVersion) = AttachmentHistoryChangeFfi.UNCHANGED
 
-        /** Counts the release without touching a native handle. */
         override fun close() {
             closed.incrementAndGet()
         }
@@ -130,7 +120,6 @@ class NativeAttachmentHistoryOwnershipTest {
     private class CountedCursor : AttachmentHistoryCursor(NoPointer) {
         lateinit var closed: AtomicInteger
 
-        /** Counts the release without touching a native handle. */
         override fun close() {
             closed.incrementAndGet()
         }

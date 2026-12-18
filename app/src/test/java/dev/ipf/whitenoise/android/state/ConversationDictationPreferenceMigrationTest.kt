@@ -35,9 +35,7 @@ class ConversationDictationPreferenceMigrationTest {
     @Test
     fun aStoredSendOnFinishIsNotCarriedIntoTheNewState() {
         preferences().edit().putString(KEY_DELIVERY_MODE, "SendOnFinish").commit()
-
         val state = ConversationDictationPreferences(context, preferences()).current()
-
         assertEquals(
             "an upgrade must not inherit a send default chosen under the old, wider rules",
             ConversationDictationDeliveryMode.PasteIntoDraft,
@@ -51,9 +49,7 @@ class ConversationDictationPreferenceMigrationTest {
     fun theStoredKeyIsRemovedOnTheFirstWrite() {
         preferences().edit().putString(KEY_DELIVERY_MODE, "SendOnFinish").commit()
         val migrated = ConversationDictationPreferences(context, preferences())
-
         migrated.setFinishAfterSilenceMillis(5_000L)
-
         assertFalse(
             "a retired preference must not survive on disk waiting to be read again",
             preferences().contains(KEY_DELIVERY_MODE),
@@ -64,9 +60,7 @@ class ConversationDictationPreferenceMigrationTest {
     @Test
     fun theNarrowedChoiceRoundTripsUnderItsOwnKey() {
         val stored = ConversationDictationPreferences(context, preferences())
-
         stored.setSilenceDeliveryMode(ConversationDictationDeliveryMode.SendOnFinish)
-
         assertEquals(
             ConversationDictationDeliveryMode.SendOnFinish,
             ConversationDictationPreferences(context, preferences()).current().silenceDeliveryMode,
@@ -81,7 +75,6 @@ class ConversationDictationPreferenceMigrationTest {
     @Test
     fun anUnrecognizedStoredValueFallsBackToPaste() {
         preferences().edit().putString(KEY_SILENCE_DELIVERY_MODE, "SomethingElse").commit()
-
         assertEquals(
             ConversationDictationDeliveryMode.PasteIntoDraft,
             ConversationDictationPreferences(context, preferences()).current().silenceDeliveryMode,
@@ -92,7 +85,6 @@ class ConversationDictationPreferenceMigrationTest {
     @Test
     fun aFreshInstallIsUnaffected() {
         val state = ConversationDictationPreferences(context, preferences()).current()
-
         assertNull(state.finishAfterSilenceMillis)
         assertEquals(ConversationDictationDeliveryMode.PasteIntoDraft, state.silenceDeliveryMode)
         assertFalse(preferences().contains(KEY_DELIVERY_MODE))

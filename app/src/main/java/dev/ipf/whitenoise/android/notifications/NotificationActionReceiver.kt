@@ -4,13 +4,15 @@ import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.RemoteInput
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
+import dev.ipf.whitenoise.android.readableInboundIntent
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,24 +25,25 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 class NotificationActionReceiver : BroadcastReceiver() {
+    /** Verifies inbound intent readability and live action signature before calling [goAsync]. */
     override fun onReceive(
         context: Context,
         intent: Intent,
     ) {
-        val action = NotificationActions.parse(intent) ?: return
+        val safeIntent = readableInboundIntent(intent) ?: return
         val appContext = context.applicationContext
+        val tokens = NotificationTapTokens.create(appContext)
+        val action = NotificationActions.parse(safeIntent, tokens::isValidAction) ?: return
         val pending = goAsync()
-        launchActionOrchestration(appContext, action, intent, finish = pending::finish)
+        launchActionOrchestration(appContext, action, safeIntent, finish = pending::finish)
     }
 
     /**
-     * Runs one parsed action's enqueue orchestration off the main thread and
-     * guarantees [finish] is invoked exactly once — on success, on failure,
-     * and when the enqueue overruns [budgetMs] — so the broadcast's
-     * [android.content.BroadcastReceiver.PendingResult] can never leak past
-     * the receiver deadline. Exposed with an injectable [finish] and budget
-     * because [goAsync]'s framework PendingResult offers no completion
-     * observability under Robolectric.
+     * Runs one parsed action's enqueue orchestration off the main thread and guarantees [finish] is
+     * invoked exactly once - on success, on failure, and when the enqueue overruns [budgetMs] - so the
+     * broadcast's [android.content.BroadcastReceiver.PendingResult] can never leak past the receiver
+     * deadline. Exposed with an injectable [finish] and budget because [goAsync]'s framework
+     * PendingResult offers no completion observability under Robolectric.
      */
     @VisibleForTesting
     internal fun launchActionOrchestration(
@@ -52,13 +55,18 @@ class NotificationActionReceiver : BroadcastReceiver() {
         deviceLocked: () -> Boolean = { isNotificationDeviceLocked(appContext) },
         dispatchAction: suspend () -> Unit = {
             when {
-                action.kind != NotificationActionKind.REPLY && deviceLocked() -> {
-                    withContext(Dispatchers.Main.immediate) {
-                        Toast
-                            .makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG)
-                            .show()
+                deviceLocked() ->
+                    when (action.kind) {
+                        NotificationActionKind.REPLY ->
+                            surfaceNotificationReplyFailure(
+                                appContext,
+                                action,
+                                R.string.notification_action_unlock_required,
+                            )
+                        NotificationActionKind.REACT,
+                        NotificationActionKind.MARK_READ,
+                        -> showNotificationActionToast(appContext, R.string.notification_action_unlock_required)
                     }
-                }
                 action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
                 action.kind == NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
                 else -> enqueueMarkReadAction(appContext, action)
@@ -77,12 +85,19 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     }
                 if (completed == null) {
                     notificationWarning("DMNotifyAction", "notification action timed out kind=${action.kind}") {
-                        "group=${action.target.groupIdHex.take(8)}"
+                        "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
                     }
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (throwable: Throwable) {
                 notificationWarning("DMNotifyAction", "notification action failed kind=${action.kind}", throwable) {
-                    "group=${action.target.groupIdHex.take(8)} message=${action.target.messageIdHex.orEmpty().take(8)}"
+                    val group = action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)
+                    val message =
+                        action.target.messageIdHex
+                            .orEmpty()
+                            .take(LOGGED_GROUP_ID_PREFIX)
+                    "group=$group message=$message"
                 }
             } finally {
                 finish()
@@ -97,11 +112,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         val application = appContext as? WhiteNoiseApplication ?: return
-        val notificationActionsAllowed =
-            withContext(Dispatchers.Main.immediate) {
-                application.appState.appLock.notificationActionsAllowed
-            }
-        if (!notificationActionsAllowed) {
+        if (!notificationActionsAllowed(application)) {
             surfaceNotificationReplyFailure(appContext, action, R.string.notification_action_unlock_required)
             return
         }
@@ -113,20 +124,20 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 ?.trim()
                 .orEmpty()
         if (reply.isBlank()) return
-        if (exceedsOutgoingMessageLimit(reply)) {
-            // Refused before queueing: an over-limit reply is never stored and may not fit in work input.
-            surfaceNotificationReplyFailure(appContext, action, R.string.toast_message_too_long)
+        val refusalNotice =
+            when {
+                // Refused before queueing: an over-limit reply is never stored and may not fit in work input.
+                exceedsOutgoingMessageLimit(reply) -> R.string.toast_message_too_long
+                // Refused before queueing: a private key requires the in-app confirmation dialog.
+                OutgoingSecretDetector.detect(reply) != null -> R.string.notification_reply_secret_blocked
+                else -> null
+            }
+        if (refusalNotice != null) {
+            surfaceNotificationReplyFailure(appContext, action, refusalNotice)
             return
         }
-        val enqueued =
-            withContext(Dispatchers.IO) {
-                NotificationReplyWorker.enqueue(appContext, action, reply)
-            }
-        if (!enqueued) {
-            withContext(Dispatchers.Main.immediate) {
-                Toast.makeText(appContext, R.string.toast_send_failed, Toast.LENGTH_LONG).show()
-            }
-        }
+        val enqueued = withContext(Dispatchers.IO) { NotificationReplyWorker.enqueue(appContext, action, reply) }
+        if (!enqueued) showNotificationActionToast(appContext, R.string.toast_send_failed)
     }
 
     private suspend fun enqueueReactionAction(
@@ -136,29 +147,16 @@ class NotificationActionReceiver : BroadcastReceiver() {
     ) {
         val application = appContext as? WhiteNoiseApplication ?: return
         val actionStartedAtMs = System.currentTimeMillis()
-        val reaction =
-            notificationReactionChoice(
-                intent = intent,
-                allowedChoices = notificationQuickReactionChoices(appContext),
-            ) ?: return
+        val reaction = notificationReactionChoice(intent, notificationQuickReactionChoices(appContext)) ?: return
         val outcome =
             withContext(Dispatchers.IO) {
                 submitNotificationReaction(
                     action = action,
                     reaction = reaction,
                     actionStartedAtMs = actionStartedAtMs,
-                    notificationActionsAllowed = {
-                        withContext(Dispatchers.Main.immediate) {
-                            application.appState.appLock.notificationActionsAllowed
-                        }
-                    },
+                    notificationActionsAllowed = { notificationActionsAllowed(application) },
                     enqueueReaction = { queuedAction, queuedReaction, startedAtMs ->
-                        NotificationReactionWorker.enqueue(
-                            appContext,
-                            queuedAction,
-                            queuedReaction,
-                            startedAtMs,
-                        )
+                        NotificationReactionWorker.enqueue(appContext, queuedAction, queuedReaction, startedAtMs)
                     },
                     dismissNotification = { queuedAction, queuedReaction, startedAtMs ->
                         dismissReactedNotification(
@@ -172,30 +170,29 @@ class NotificationActionReceiver : BroadcastReceiver() {
             }
         when (outcome) {
             NotificationReactionSubmissionOutcome.PersistenceFailed ->
-                withContext(Dispatchers.Main.immediate) {
-                    Toast.makeText(appContext, R.string.toast_reaction_failed, Toast.LENGTH_LONG).show()
-                }
+                showNotificationActionToast(appContext, R.string.toast_reaction_failed)
             NotificationReactionSubmissionOutcome.BlockedByAppLock ->
-                withContext(Dispatchers.Main.immediate) {
-                    Toast.makeText(appContext, R.string.notification_action_unlock_required, Toast.LENGTH_LONG).show()
-                }
+                showNotificationActionToast(appContext, R.string.notification_action_unlock_required)
             NotificationReactionSubmissionOutcome.Rejected,
             NotificationReactionSubmissionOutcome.Submitted,
             -> Unit
         }
     }
 
+    /** Checks App Lock admission before queueing the background mark-read worker. */
     private suspend fun enqueueMarkReadAction(
         appContext: Context,
         action: NotificationAction,
     ) {
-        val enqueued =
-            withContext(Dispatchers.IO) {
-                NotificationMarkReadWorker.enqueue(appContext, action)
-            }
+        val application = appContext as? WhiteNoiseApplication ?: return
+        if (!notificationActionsAllowed(application)) {
+            showNotificationActionToast(appContext, R.string.notification_action_unlock_required)
+            return
+        }
+        val enqueued = withContext(Dispatchers.IO) { NotificationMarkReadWorker.enqueue(appContext, action) }
         if (!enqueued) {
             notificationWarning("DMNotifyAction", "failed to persist notification mark-read") {
-                "group=${action.target.groupIdHex.take(8)}"
+                "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
             }
         }
     }
@@ -247,21 +244,19 @@ internal suspend fun submitNotificationReaction(
         return NotificationReactionSubmissionOutcome.Rejected
     }
     val normalizedReaction =
-        normalizeNotificationReaction(reaction)
-            ?: return NotificationReactionSubmissionOutcome.Rejected
+        normalizeNotificationReaction(reaction) ?: return NotificationReactionSubmissionOutcome.Rejected
     if (!notificationActionsAllowed()) return NotificationReactionSubmissionOutcome.BlockedByAppLock
     if (!enqueueReaction(action, normalizedReaction, actionStartedAtMs)) {
         return NotificationReactionSubmissionOutcome.PersistenceFailed
     }
-
     dismissNotification(action, normalizedReaction, actionStartedAtMs)
     return NotificationReactionSubmissionOutcome.Submitted
 }
 
 /**
- * Clear the RemoteInput lifetime extension and then cancel only the card
- * generation that offered the selected reaction. Sibling cleanup uses the tap
- * timestamp so work delayed by connectivity can never consume newer events.
+ * Clear the RemoteInput lifetime extension and then cancel only the card generation that offered the
+ * selected reaction. Sibling cleanup uses the tap timestamp so work delayed by connectivity can never
+ * consume newer events.
  */
 internal suspend fun dismissReactedNotification(
     presenter: LocalNotificationPresenter,
@@ -270,7 +265,7 @@ internal suspend fun dismissReactedNotification(
     dismissalBaselineMs: Long,
 ) {
     val handled =
-        runCatching {
+        runCatchingCancellable {
             retryReplyCardRestore {
                 presenter.markReactionHandledIfSameGeneration(
                     notificationTag = action.notificationTag,
@@ -279,12 +274,9 @@ internal suspend fun dismissReactedNotification(
                     reaction = reaction,
                 )
             }
-        }.getOrElse { failure ->
-            if (failure is CancellationException) throw failure
-            false
-        }
+        }.getOrDefault(false)
     if (handled) delay(REPLY_DISMISS_SETTLE_MS)
-    runCatching {
+    runCatchingCancellable {
         presenter.dismissActionNotificationAndOlderSiblings(
             notificationTag = action.notificationTag,
             notificationId = action.notificationId,
@@ -294,7 +286,6 @@ internal suspend fun dismissReactedNotification(
             sinceMs = dismissalBaselineMs,
         )
     }.onFailure { failure ->
-        if (failure is CancellationException) throw failure
         notificationWarning("DMNotifyAction", "notification reaction cleanup failed", failure) {
             "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
         }
@@ -314,9 +305,8 @@ internal suspend fun surfaceNotificationReplyFailure(
         val failureNotice = context.getString(notice)
         runCatching {
             val presenter = LocalNotificationPresenter(context)
-            // Same bounded retry as the success-path re-post: the system
-            // applies the direct-reply lifetime extension a beat after the
-            // reply broadcast, so a fast terminal failure can look before
+            // Same bounded retry as the success-path re-post: the system applies the direct-reply lifetime
+            // extension a beat after the reply broadcast, so a fast terminal failure can look before
             // the card is in the active set and must try again.
             retryReplyCardRestore {
                 presenter.markDirectReplyFailed(
@@ -327,25 +317,19 @@ internal suspend fun surfaceNotificationReplyFailure(
                 )
             }
         }
-        runCatching {
-            withContext(Dispatchers.Main.immediate) {
-                Toast.makeText(context, failureNotice, Toast.LENGTH_LONG).show()
-            }
-        }
+        runCatching { showNotificationActionToast(context, notice) }
     }
 }
 
 /**
- * Bounded retry for restoring a replied conversation card, mirroring the
- * success path's re-post loop: the system applies the direct-reply lifetime
- * extension a beat after the reply broadcast, so the first look can miss the
- * card. Returns true as soon as [restore] succeeds, false once the attempts
- * are exhausted (card gone or replaced — the caller's toast is then the only
- * signal).
+ * Bounded retry for restoring a replied conversation card, mirroring the success path's re-post loop:
+ * the system applies the direct-reply lifetime extension a beat after the reply broadcast, so the first
+ * look can miss the card. Returns true as soon as [restore] succeeds, false once the attempts are
+ * exhausted (card gone or replaced - the caller's toast is then the only signal).
  */
 internal suspend fun retryReplyCardRestore(
     attempts: Int = REPLY_DISMISS_RETRIES,
-    retryDelayMs: Long = REPLY_DISMISS_RETRY_DELAY_MS,
+    retryDelayMs: Long = NotificationReplyDismissTiming.retryDelayMillis,
     restore: () -> Boolean,
 ): Boolean {
     repeat(attempts) { attempt ->

@@ -60,11 +60,9 @@ class AttachmentPolicyAccountListAdapterTest {
     fun startupAndRefreshReadEachEnforcedAccountOncePerRuntime() =
         runTest {
             val native = NativeAccounts("alice", "bob")
-
             native.marmot.enforceAppOwnedAttachmentAcquisitionForKnownAccounts()
             val refreshed = native.marmot.listAccountsWithAppAttachmentPolicy()
             native.marmot.listAccountsWithAppAttachmentPolicy()
-
             assertEquals(native.accounts, refreshed)
             assertEquals(listOf("alice", "bob"), native.reads)
             assertEquals(listOf("alice", "bob"), native.writes)
@@ -76,17 +74,14 @@ class AttachmentPolicyAccountListAdapterTest {
         runTest {
             val native = NativeAccounts("alice", "bob")
             native.failWrites += "bob"
-
             val startup = runCatching { native.marmot.enforceAppOwnedAttachmentAcquisitionForKnownAccounts() }
             assertTrue(startup.isFailure)
             assertFalse(native.policies.getValue("bob").automatic)
-
             native.marmot.listAccountsWithAppAttachmentPolicy()
             // The first complete list after the failure retries only the failed account and enables it.
             assertEquals(listOf("alice", "bob", "bob"), native.reads)
             assertEquals(listOf("alice", "bob", "bob"), native.writes)
             assertTrue(native.policies.values.all { it.automatic })
-
             native.marmot.listAccountsWithAppAttachmentPolicy()
             assertEquals(listOf("alice", "bob", "bob"), native.reads)
             assertEquals(listOf("alice", "bob", "bob"), native.writes)
@@ -97,11 +92,9 @@ class AttachmentPolicyAccountListAdapterTest {
         runTest {
             val first = NativeAccounts("alice")
             val second = NativeAccounts("alice")
-
             first.marmot.listAccountsWithAppAttachmentPolicy()
             second.marmot.listAccountsWithAppAttachmentPolicy()
             second.marmot.listAccountsWithAppAttachmentPolicy()
-
             assertEquals(listOf("alice"), first.reads)
             assertEquals(listOf("alice"), second.reads)
         }

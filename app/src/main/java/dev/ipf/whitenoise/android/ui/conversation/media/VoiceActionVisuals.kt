@@ -4,12 +4,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 
@@ -79,6 +85,38 @@ internal fun VoiceActionGlyph(actionVisual: VoiceActionVisual) {
     }
 }
 
+/** Semantic M3 container color for the voice action circle: errorContainer on failure/storage block. */
+@Composable
+internal fun voiceActionContainerColor(
+    action: VoiceAction,
+    visual: VoiceActionVisual,
+): Color =
+    if (isVoiceActionError(action, visual)) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer
+    }
+
+/** Semantic M3 content color for the voice action circle matching [voiceActionContainerColor]. */
+@Composable
+internal fun voiceActionContentColor(
+    action: VoiceAction,
+    visual: VoiceActionVisual,
+): Color =
+    if (isVoiceActionError(action, visual)) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
+private fun isVoiceActionError(
+    action: VoiceAction,
+    visual: VoiceActionVisual,
+): Boolean =
+    action.transfer?.failed == true ||
+        visual == VoiceActionVisual.FAILED ||
+        visual == VoiceActionVisual.STORAGE_BLOCKED
+
 /** What the voice row's one 48 dp action looks, sounds and does like for the current step. */
 internal class VoiceAction(
     val description: String,
@@ -106,8 +144,51 @@ internal fun voiceAction(
         when {
             transfer.cancelling -> ({})
             transfer.active -> transfer.onCancel
+            transfer.untrustedSender -> onActionClick
             else -> onRetryTransfer
         }
-    val label = if (transfer.active) stringResource(R.string.media_cancel_download) else null
+    val label =
+        when {
+            transfer.active -> stringResource(R.string.media_cancel_download)
+            transfer.untrustedSender -> stringResource(R.string.media_download_once)
+            else -> null
+        }
     return VoiceAction(tileTransferDescription(transfer), label, onClick, transfer)
 }
+
+/** True when local probes finished without local bytes and no download has started yet. */
+internal fun isIdleRemoteAttachment(
+    startDownload: Boolean,
+    probesReady: Boolean,
+    hasLocalBytes: Boolean,
+): Boolean = !startDownload && probesReady && !hasLocalBytes
+
+/** Disk-cache probe state for one voice note: the cached file plus whether the off-main probe settled. */
+internal class VoiceCachedFileState(
+    val file: MutableState<java.io.File?>,
+    val resolved: State<Boolean>,
+)
+
+/** Observes shared native transfer state for a voice note, including settled idle untrusted-sender placeholders. */
+@Suppress("LongParameterList")
+@Composable
+internal fun rememberVoiceTileTransfer(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    reference: MediaAttachmentReferenceFfi,
+    mine: Boolean,
+    cancelledByReader: Boolean,
+    startDownload: Boolean,
+    idleRemoteReady: Boolean,
+): TileTransfer =
+    rememberTileTransfer(
+        controller = controller,
+        messageIdHex = messageIdHex,
+        attachmentIndex = attachmentIndex,
+        reference = reference,
+        mine = mine,
+        suppressed = cancelledByReader,
+        observeNative = startDownload,
+        idleRemoteReady = idleRemoteReady,
+    )

@@ -83,7 +83,7 @@ class VoicePlaybackControllerCancellationTest {
 
         val job = CoroutineScope(caller).launch { VoicePlaybackController.play("new-source", File("voice.amr")) }
         caller.runNext()
-        assertTrue(preparing.await(5, TimeUnit.SECONDS))
+        preparing.awaitSignal()
         job.cancel()
         finishPrepare.countDown()
         caller.awaitQueued()
@@ -211,7 +211,7 @@ private fun heldFactory(
     player: () -> VoicePlaybackPlayer,
 ): VoicePlaybackPlayer.Factory =
     VoicePlaybackPlayer.Factory { _, _ ->
-        check(callerSuspended.await(30, TimeUnit.SECONDS)) { "caller never suspended" }
+        callerSuspended.awaitSignal("caller never suspended")
         player()
     }
 

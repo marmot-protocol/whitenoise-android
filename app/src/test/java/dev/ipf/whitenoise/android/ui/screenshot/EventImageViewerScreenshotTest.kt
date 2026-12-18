@@ -5,54 +5,37 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.descendants
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_PAGE_GESTURE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_TOP_CHROME_TAG
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventImagePane
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The public-image entry renders the shared chat chrome; captures require reviewed generated goldens. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class EventImageViewerScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class EventImageViewerScreenshotTest : ShotsComposeTest() {
+    @Test fun publicImageLight() = render("event_image_viewer_light", dark = false)
 
-    @Test
-    fun publicImageLight() = render("event_image_viewer_light", dark = false)
+    @Test fun publicImageDark() = render("event_image_viewer_dark", dark = true)
 
+    /** The public-image viewer on AMOLED black, right to left, at double font scale. */
     @Test
-    fun publicImageDark() = render("event_image_viewer_dark", dark = true)
+    fun publicImageAmoledRtlLargeText() {
+        render("event_image_viewer_amoled_rtl_large", dark = true, amoled = true, rtl = true, fontScale = 2f)
+    }
 
-    /** Captures the public-image viewer with a pure-black theme, RTL layout, and enlarged text in one baseline. */
-    @Test
-    fun publicImageAmoledRtlLargeText() =
-        render(
-            "event_image_viewer_amoled_rtl_large",
-            dark = true,
-            amoled = true,
-            rtl = true,
-            fontScale = 2f,
-        )
+    /** The viewer still fills the window with RTL layout and enlarged text. */
+    @Test fun publicImageRtlLargeTextFillsTheWindow() = render(name = null, dark = false, rtl = true, fontScale = 2f)
 
     private fun render(
-        name: String,
+        name: String?,
         dark: Boolean,
         amoled: Boolean = false,
         rtl: Boolean = false,
@@ -65,23 +48,18 @@ class EventImageViewerScreenshotTest {
             drawCircle(90f, 60f, 36f, paint)
         }
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                    NostrEventImagePane(
-                        url = "https://images.example/article-cover",
-                        initiallyRequested = true,
-                        loadImage = { _, _ -> bitmap.asImageBitmap() },
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
+                NostrEventImagePane(
+                    url = "https://images.example/article-cover",
+                    initiallyRequested = true,
+                    loadImage = { _, _ -> bitmap.asImageBitmap() },
+                )
             }
         }
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertExists()
         settleFullscreenDialog()
         // Publish the viewport size callback from the final Android window measurement.
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
         val viewport = composeRule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).fetchSemanticsNode().boundsInRoot
         val chrome = composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).fetchSemanticsNode().boundsInRoot
         val dialog = composeRule.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
@@ -95,11 +73,11 @@ class EventImageViewerScreenshotTest {
             "EventImageFixture name=$name viewport=$viewport chrome=$chrome dialog=$dialog bitmap=180x120 " +
                 "density=${metrics.density} dpi=${metrics.densityDpi} sdk=${android.os.Build.VERSION.SDK_INT}",
         )
+        if (name == null) return
         // Capture the actual fullscreen dialog root, including the shared image viewport and chrome.
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Finish Compose DialogLayout's provisional height+1 fullscreen-admission measurement. */
     private fun settleFullscreenDialog() {
         composeRule.runOnIdle {
             // Use the same real-window discovery as MediaViewerDialogTestFrames, scoped to this fixture.

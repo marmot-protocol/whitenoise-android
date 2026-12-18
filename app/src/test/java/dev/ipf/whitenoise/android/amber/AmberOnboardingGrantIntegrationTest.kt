@@ -50,7 +50,7 @@ class AmberOnboardingGrantIntegrationTest {
     fun setUp() {
         AmberActivityCoordinator.resetForTest()
         launcher = CountingLauncher()
-        AmberActivityCoordinator.attach(launcher)
+        AmberActivityCoordinator.attach(context, launcher)
         installAmber64()
         registerAmberHandler()
         rememberedProvider = RememberedValueProvider("ciphertext")
@@ -64,7 +64,7 @@ class AmberOnboardingGrantIntegrationTest {
     fun tearDown() {
         AmberActivityCoordinator.detach(launcher)
         AmberActivityCoordinator.resetForTest()
-        Nip55.clearSignerPackage(context)
+        Nip55.clearAllSignerPackages(context)
         ShadowContentResolver.reset()
     }
 
@@ -72,7 +72,7 @@ class AmberOnboardingGrantIntegrationTest {
     fun groupedLoginAndRememberedFirstOperationUseOneForegroundSession() {
         val pubkey = "ab".repeat(32)
         val controller = AmberSignerController(context, approvalTimeoutMs = 5_000)
-        val loginResult = AtomicReference<String>()
+        val loginResult = AtomicReference<AmberPublicKeyResult>()
         val loginFailure = AtomicReference<Throwable>()
         val loginDone = CountDownLatch(1)
         Thread {
@@ -98,7 +98,9 @@ class AmberOnboardingGrantIntegrationTest {
 
         assertTrue(loginDone.await(2, TimeUnit.SECONDS))
         assertNull(loginFailure.get())
-        assertEquals(pubkey, loginResult.get())
+        assertEquals(AmberPublicKeyResult(pubkey, Nip55.AMBER_PACKAGE), loginResult.get())
+        assertNull(Nip55.savedSignerPackage(context, pubkey))
+        assertTrue(controller.commitSignerBinding(pubkey, checkNotNull(loginResult.get()).signerPackage))
 
         val ciphertext = controller.buildSigner(pubkey).nip44Encrypt("counterparty", "plaintext")
 
@@ -111,7 +113,7 @@ class AmberOnboardingGrantIntegrationTest {
     @Test
     fun optionalProfileDenialReturnsWithoutAPromptLoopAndExplicitRetryCanApprove() {
         val pubkey = "ab".repeat(32)
-        Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+        Nip55.saveSignerPackage(context, pubkey, Nip55.AMBER_PACKAGE)
         val signer = AmberSignerController(context, approvalTimeoutMs = 5_000).buildSigner(pubkey)
         val profile = profileEvent(pubkey)
         val failure = AtomicReference<Throwable>()
@@ -186,15 +188,24 @@ class AmberOnboardingGrantIntegrationTest {
     }
 
     private fun installAmber64() {
+        val appInfo =
+            ApplicationInfo().apply {
+                packageName = Nip55.AMBER_PACKAGE
+            }
         shadowOf(context.packageManager).installPackage(
             PackageInfo().apply {
                 packageName = Nip55.AMBER_PACKAGE
                 signingInfo = testSigningInfo(AMBER_CERT)
                 versionName = "6.4.0"
-                applicationInfo =
-                    ApplicationInfo().apply {
-                        packageName = Nip55.AMBER_PACKAGE
-                    }
+                applicationInfo = appInfo
+                providers =
+                    arrayOf(
+                        testProviderInfo(
+                            packageName = Nip55.AMBER_PACKAGE,
+                            authority = "${Nip55.AMBER_PACKAGE}.${SignerOp.Nip44Encrypt.contentAuthoritySuffix}",
+                            applicationInfo = appInfo,
+                        ),
+                    )
             },
         )
     }

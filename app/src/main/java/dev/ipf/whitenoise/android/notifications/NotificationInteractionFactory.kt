@@ -13,10 +13,17 @@ import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.chats.chatReadIcon
 
+/** Prepared message notification actions that can re-sign inside the card lock or retry without picture chips. */
+internal class NotificationMessageActions(
+    val refreshInLock: () -> Unit,
+    val fallbackToTextChoices: (() -> Unit)?,
+)
+
 /** Builds notification actions and navigation intents using the presenter's existing tap-token owner. */
 internal class NotificationInteractionFactory(
     private val context: Context,
     private val tapTokens: NotificationTapTokens,
+    private val emojiArtworkTimeoutMs: Long = NOTIFICATION_EMOJI_PREPARE_TIMEOUT_MS,
 ) {
     fun conversationShortcutOpenIntent(
         update: NotificationUpdateFfi,
@@ -35,26 +42,35 @@ internal class NotificationInteractionFactory(
         }
 
     /**
-     * Adds the card's Reply and Mark read with its quick reactions, on Android's own conversation template. Without
-     * a custom emoji the reactions ride on Reply as text choices. With one, every reaction is a chip Android draws
-     * from a picture, custom emoji first, and Reply takes typed text only, so no choice is offered twice. Returns
-     * the step that puts the reactions back on Reply as text, for the retry after Android refuses a first post, or
-     * null when the card has no picture chips.
+     * Prepares the card's Reply, Mark read, and quick-reaction chip artwork off the card lock on Android's native
+     * conversation template. Without a custom emoji the reactions ride on Reply as text choices; with one, every
+     * reaction is a chip Android draws from a picture and Reply takes typed text only. Returns a handle whose
+     * [NotificationMessageActions.refreshInLock] attaches and signs the action PendingIntents for the first time
+     * inside the card lock, plus a chip-to-text fallback for retrying after Android refuses a first post.
      */
     suspend fun addMessageActions(
         builder: NotificationCompat.Builder,
         actionTarget: NotificationActionTarget,
         actions: List<NotificationActionKind>,
         quickReactions: List<String>,
-    ): (() -> Unit)? {
-        val chips = notificationReactionChipArtwork(context, quickReactions)
-        addReplyAndMarkRead(builder, actionTarget, actions, quickReactions.takeIf { chips.isEmpty() }.orEmpty())
-        if (chips.isEmpty()) return null
-        chips.forEach { (reaction, image) -> builder.addAction(reactionChipAction(actionTarget, reaction, image)) }
-        return {
+    ): NotificationMessageActions {
+        val chips = notificationReactionChipArtwork(context, quickReactions, emojiArtworkTimeoutMs)
+        val attach = {
             builder.clearActions()
-            addReplyAndMarkRead(builder, actionTarget, actions, quickReactions)
+            addReplyAndMarkRead(builder, actionTarget, actions, quickReactions.takeIf { chips.isEmpty() }.orEmpty())
+            chips.forEach { (reaction, image) -> builder.addAction(reactionChipAction(actionTarget, reaction, image)) }
         }
+        val fallback =
+            if (chips.isEmpty()) {
+                null
+            } else {
+                val restore = {
+                    builder.clearActions()
+                    addReplyAndMarkRead(builder, actionTarget, actions, quickReactions)
+                }
+                restore
+            }
+        return NotificationMessageActions(refreshInLock = attach, fallbackToTextChoices = fallback)
     }
 
     /** Adds Reply, offering [textChoices] as its reactions, and Mark read, in the decided order. */
@@ -94,6 +110,7 @@ internal class NotificationInteractionFactory(
             .setAuthenticationRequired(true)
             .build()
 
+    /** Builds the conversation direct-reply action with optional inline reactions and lock-screen authentication. */
     fun replyNotificationAction(
         actionTarget: NotificationActionTarget,
         reactionChoices: List<String>,
@@ -120,13 +137,23 @@ internal class NotificationInteractionFactory(
             .setAllowGeneratedReplies(false)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
+            // On Android 12 and later a locked device must unlock before direct reply runs.
+            .setAuthenticationRequired(true)
             .build()
     }
 
+    /** Builds a signed immutable broadcast PendingIntent for one direct quick-reaction chip. */
     fun reactionPendingIntent(
         actionTarget: NotificationActionTarget,
         reaction: String,
     ): PendingIntent {
+        val signature =
+            tapTokens.actionSignatureFor(
+                kind = NotificationActionKind.REACT,
+                actionTarget = actionTarget,
+                acceptsInlineReactionChoices = false,
+                directReaction = reaction,
+            )
         val intent =
             Intent(context, NotificationActionReceiver::class.java).apply {
                 NotificationActions.applyToIntent(
@@ -134,14 +161,22 @@ internal class NotificationInteractionFactory(
                     NotificationActionKind.REACT,
                     actionTarget,
                     directReaction = reaction,
+                    signature = signature,
                 )
             }
-        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getBroadcast(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     /**
      * Mark read without opening the app, drawn with the same open envelope as the in-app Mark read commands
      * (#3566). SystemUI may hide action artwork, and the card's small app icon is unchanged.
+     * Asking SystemUI for authentication closes the shade even when unlocked. [NotificationActionReceiver]
+     * checks the device lock before queueing work.
      */
     fun markReadNotificationAction(actionTarget: NotificationActionTarget): NotificationCompat.Action =
         NotificationCompat
@@ -152,15 +187,20 @@ internal class NotificationInteractionFactory(
                 actionPendingIntent(actionTarget, NotificationActionKind.MARK_READ),
             ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
             .setShowsUserInterface(false)
-            // On Android 12 and later a locked device must unlock before the action runs.
-            .setAuthenticationRequired(true)
             .build()
 
+    /** Builds a signed broadcast PendingIntent for Reply or Mark read, keeping only signed Reply mutable. */
     private fun actionPendingIntent(
         actionTarget: NotificationActionTarget,
         kind: NotificationActionKind,
         acceptsInlineReactionChoices: Boolean = false,
     ): PendingIntent {
+        val signature =
+            tapTokens.actionSignatureFor(
+                kind = kind,
+                actionTarget = actionTarget,
+                acceptsInlineReactionChoices = acceptsInlineReactionChoices,
+            )
         val actionIntent =
             Intent(context, NotificationActionReceiver::class.java).apply {
                 NotificationActions.applyToIntent(
@@ -168,10 +208,12 @@ internal class NotificationInteractionFactory(
                     kind,
                     actionTarget,
                     acceptsInlineReactionChoices,
+                    signature = signature,
                 )
             }
+        // Only REPLY accepts SystemUI RemoteInput fill-in, and only when cryptographically bound.
         val mutableFlag =
-            if (kind == NotificationActionKind.REPLY || kind == NotificationActionKind.REACT) {
+            if (kind == NotificationActionKind.REPLY && signature != null) {
                 PendingIntent.FLAG_MUTABLE
             } else {
                 PendingIntent.FLAG_IMMUTABLE

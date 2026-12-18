@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationManager
+import android.app.NotificationManager.IMPORTANCE_LOW
 import android.os.Build
 import androidx.core.content.LocusIdCompat
 import dev.ipf.marmotkit.NotificationUpdateFfi
@@ -70,11 +72,12 @@ internal suspend fun LocalNotificationPresenter.publishReactionShortcutBeforePos
 }
 
 /**
- * Resolves the post's target channel while rechecking [isWriteAllowed] inside the channel creation
- * lock so a locally deleted conversation or departed account cannot materialize a named child channel.
+ * Resolves the post's target channel and its quietness off-main while rechecking [isWriteAllowed]
+ * inside the channel creation lock so a locally deleted conversation or departed account cannot
+ * materialize a named child channel.
  */
 @Suppress("LongParameterList") // Post-routing parameters shared with LocalNotificationPresenter.show().
-internal suspend fun LocalNotificationPresenter.resolvePostChannelId(
+internal suspend fun LocalNotificationPresenter.resolvePostChannel(
     update: NotificationUpdateFfi,
     existingCardChannel: String?,
     channelShortcutId: String?,
@@ -83,7 +86,7 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannelId(
     redactContent: Boolean,
     vibrationPattern: ConversationVibrationPattern,
     isWriteAllowed: () -> Boolean,
-): String? =
+): ResolvedPostChannel? =
     withContext(Dispatchers.Default) {
         if (!isWriteAllowed()) return@withContext null
         val channelId =
@@ -108,7 +111,19 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannelId(
                     conversationTitle = conversationTitleOverride,
                     primaryVibrationPattern = vibrationPattern,
                     accountRef = update.accountRef,
+                    groupIdHex = update.groupIdHex,
                     isWriteAllowed = isWriteAllowed,
                 ).channelId
-        channelId.takeIf { isWriteAllowed() }
+        val validChannelId = channelId.takeIf { isWriteAllowed() } ?: return@withContext null
+        // A lowered channel is written silently. A channel with no sound and no vibration, such as Agent completions
+        // by default, keeps its banner but must not take the audible alert from the next message.
+        val channel =
+            runCatching {
+                context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(validChannelId)
+            }.getOrNull()
+        ResolvedPostChannel(
+            channelId = validChannelId,
+            quiet = channel != null && channel.importance in NotificationManager.IMPORTANCE_NONE..IMPORTANCE_LOW,
+            soundless = channel != null && channel.sound == null && !channel.shouldVibrate(),
+        )
     }

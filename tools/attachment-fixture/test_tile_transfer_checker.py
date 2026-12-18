@@ -83,6 +83,23 @@ class TileTransferCheckerTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(check_tile_transfer(altered, ledger())["passed"])
 
+    def test_localized_isolated_sizes_are_read(self):
+        """The app's isolated, decimal sizes ("512 bytes", "360.4 kB") are real progress and are compared by value."""
+        for known, unknown in (("\u2068360.4 kB\u2069 of \u20683.1 MB\u2069", "\u20680 bytes\u2069 received"),
+                               ("\u2068512 bytes\u2069 of \u20681.0 kB\u2069", "\u20681 byte\u2069 received")):
+            altered = rows()
+            altered[0]["bytes_text"] = known
+            altered[2]["bytes_text"] = unknown
+            with self.subTest(known=known):
+                self.assertTrue(check_tile_transfer(altered, ledger())["passed"])
+        for index, text in ((0, "\u20680 bytes\u2069 of \u20683.1 MB\u2069"),
+                            (0, "\u20681,001 bytes\u2069 of \u20681.0 kB\u2069"),
+                            (0, "\u20683.2 MB\u2069 of \u20683.1 MB\u2069"), (2, "\u2068kB\u2069 received")):
+            altered = rows()
+            altered[index]["bytes_text"] = text
+            with self.subTest(text=text):
+                self.assertFalse(check_tile_transfer(altered, ledger())["passed"])
+
     def test_the_wrong_media_kind_or_a_late_cancel_fails(self):
         """The scenarios are bound to their tile kind, and a cancel acknowledgement must be timely."""
         altered = rows()

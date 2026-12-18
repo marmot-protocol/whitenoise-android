@@ -52,12 +52,15 @@ internal fun PlaybackTransportBar(
         }
     val voice by VoicePlaybackController.state.collectAsState()
     val speech by appState.ttsController.state.collectAsState()
+    val activeAccountRef = appState.activeAccountRef
     val ownerAvailable =
         voice.source?.let { source ->
-            appState.accounts.any { it.label == source.accountRef && !it.signedOut }
-        } ?: true
+            activeAccountRef != null &&
+                source.accountRef == activeAccountRef &&
+                appState.accounts.any { it.label == source.accountRef && !it.signedOut }
+        } ?: false
     LaunchedEffect(voice.sessionId, ownerAvailable) {
-        if (!ownerAvailable) VoicePlaybackController.stopSession(voice.sessionId)
+        if (voice.key != null && !ownerAvailable) VoicePlaybackController.stopSession(voice.sessionId)
     }
     if (appState.appLock.screenVisible) return
     if (useVoiceTransport(voice, speech)) {
@@ -68,7 +71,7 @@ internal fun PlaybackTransportBar(
             onSeekBy = { VoicePlaybackController.seekSessionBy(voice.sessionId, it) },
             onCycleSpeed = { VoicePlaybackController.cycleSessionSpeed(voice.sessionId) },
             onStop = { VoicePlaybackController.stopSession(voice.sessionId) },
-            onBodyClick = sourceClick.takeIf { voice.source != null && voice.ready },
+            onBodyClick = sourceClick.takeIf { voice.source?.navigable == true && voice.ready },
         )
     } else {
         TtsTransportBar(appState, onBodyClick = sourceClick)
@@ -148,31 +151,4 @@ internal fun VoiceTransportBarContent(
             PlaybackStripCloseButton(stringResource(R.string.tts_playback_action_stop), onStop)
         },
     )
-}
-
-/** Static design preview uses the same stateless renderer as the live shell. */
-@androidx.compose.ui.tooling.preview.Preview(showBackground = true)
-@Composable
-@Suppress("FunctionNaming")
-private fun VoiceTransportPreview() {
-    dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme {
-        VoiceTransportBarContent(
-            state =
-                VoicePlaybackController.PlaybackState(
-                    key = "preview",
-                    isPlaying = true,
-                    positionMs = 12_000,
-                    durationMs = 45_000,
-                    ready = true,
-                    source =
-                        dev.ipf.whitenoise.android.audio
-                            .VoicePlaybackSource("personal", "group", "message", "Maya"),
-                ),
-            onPlayingChange = {},
-            onStop = {},
-            onSeekBy = {},
-            onCycleSpeed = {},
-            onBodyClick = {},
-        )
-    }
 }

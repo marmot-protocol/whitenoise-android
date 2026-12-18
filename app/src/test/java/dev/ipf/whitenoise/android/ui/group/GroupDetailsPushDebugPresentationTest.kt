@@ -6,8 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GroupDetailsPushDebugPresentationTest {
-    @Test
-    fun pushDebugCopyValuesUseNpubsNotRawHex() {
+    @Test fun pushDebugCopyValuesUseNpubsNotRawHex() {
         val copy =
             pushDebugPublicIdentityCopy(
                 memberIdHex = MEMBER_HEX,
@@ -20,22 +19,15 @@ class GroupDetailsPushDebugPresentationTest {
                     }
                 },
             )
-
         assertEquals(MEMBER_NPUB, copy.memberNpub)
         assertEquals(SERVER_NPUB, copy.serverNpub)
         assertFalse(copy.memberNpub!!.contains(MEMBER_HEX))
         assertFalse(copy.serverNpub!!.contains(SERVER_HEX))
     }
 
-    @Test
-    fun pushDebugCopyValuesOmitWhenNpubUnavailable() {
+    @Test fun pushDebugCopyValuesOmitWhenNpubUnavailable() {
         val copy =
-            pushDebugPublicIdentityCopy(
-                memberIdHex = MEMBER_HEX,
-                serverPubkeyHex = SERVER_HEX,
-                npubForDisplay = { "" },
-            )
-
+            pushDebugPublicIdentityCopy(memberIdHex = MEMBER_HEX, serverPubkeyHex = SERVER_HEX, npubForDisplay = { "" })
         assertNull(copy.memberNpub)
         assertNull(copy.serverNpub)
     }

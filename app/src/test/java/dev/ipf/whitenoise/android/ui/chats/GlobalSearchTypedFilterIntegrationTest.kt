@@ -23,7 +23,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -32,35 +31,20 @@ import java.time.ZoneId
  * round-trip through the shell saver, and wire through the real filter sheet controls.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class GlobalSearchTypedFilterIntegrationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test
-    fun typedFiltersApplyRemoveAndRoundTripThroughStateSaver() {
-        var state =
-            GlobalSearchState(
-                isOpen = true,
-                query = "needle",
-            )
-        state =
-            GlobalSearchTransitions.applyDateFilter(
-                state,
-                GlobalSearchDateFilterSelection.Last7Days,
-            )
+    @Test fun typedFiltersApplyRemoveAndRoundTripThroughStateSaver() {
+        var state = GlobalSearchState(isOpen = true, query = "needle")
+        state = GlobalSearchTransitions.applyDateFilter(state, GlobalSearchDateFilterSelection.Last7Days)
         state =
             GlobalSearchTransitions.setContentFilterSelection(
                 state,
                 GlobalSearchContentFilterSelection(
-                    selectedKinds =
-                        setOf(
-                            GlobalSearchContentKind.TEXT,
-                            GlobalSearchContentKind.LINKS,
-                        ),
+                    selectedKinds = setOf(GlobalSearchContentKind.TEXT, GlobalSearchContentKind.LINKS),
                 ),
             )
-
         val encoded = encodeGlobalSearchState(state)
         val restored = decodeGlobalSearchState(encoded)
         assertEquals(GlobalSearchDateFilterSelection.Last7Days, restored.dateFilterSelection)
@@ -68,45 +52,32 @@ class GlobalSearchTypedFilterIntegrationTest {
             setOf(GlobalSearchContentKind.TEXT, GlobalSearchContentKind.LINKS),
             restored.contentFilterSelection.selectedKinds,
         )
-
         val chipIds = GlobalSearchActiveChips.from(restored).items.map { it.chipId }
         assertTrue(chipIds.contains("date:last7"))
         assertTrue(chipIds.contains("content:TEXT"))
         assertTrue(chipIds.contains("content:LINKS"))
-
         var afterRemoveDate = GlobalSearchTransitions.removeFilter(restored, "date:last7")
         assertEquals(GlobalSearchDateFilterSelection.AnyTime, afterRemoveDate.dateFilterSelection)
         assertEquals(
             setOf(GlobalSearchContentKind.TEXT, GlobalSearchContentKind.LINKS),
             afterRemoveDate.contentFilterSelection.selectedKinds,
         )
-
         var afterRemoveContent = GlobalSearchTransitions.removeFilter(afterRemoveDate, "content:TEXT")
         assertEquals(setOf(GlobalSearchContentKind.LINKS), afterRemoveContent.contentFilterSelection.selectedKinds)
-
         val cleared = GlobalSearchTransitions.clearAllFilters(afterRemoveContent)
         assertEquals(GlobalSearchDateFilterSelection.AnyTime, cleared.dateFilterSelection)
         assertTrue(cleared.contentFilterSelection.selectedKinds.isEmpty())
         assertEquals("needle", cleared.query)
         assertTrue(cleared.isOpen)
-
         val projection =
-            state.projectSearchRequest(
-                zoneId = ZoneId.of("America/New_York"),
-                nowMillis = FIXED_NOW_MILLIS,
-            )
+            state.projectSearchRequest(zoneId = ZoneId.of("America/New_York"), nowMillis = FIXED_NOW_MILLIS)
         assertTrue(projection.requiresTypedMdkContract)
         assertEquals(setOf(GlobalSearchContentKind.TEXT, GlobalSearchContentKind.LINKS), projection.contentKinds)
     }
 
-    /** Content picker and date dialog update shell owned state. */
-    @Test
-    fun contentPickerAndDateDialogUpdateShellOwnedState() {
+    @Test fun contentPickerAndDateDialogUpdateShellOwnedState() {
         val stateHolder =
-            mutableStateOf(
-                GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.Content),
-            )
-
+            mutableStateOf(GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.Content))
         composeRule.setContent {
             GlobalSearchFilterPicker(
                 state = stateHolder.value,
@@ -116,7 +87,6 @@ class GlobalSearchTypedFilterIntegrationTest {
                 zoneId = { ZoneId.of("UTC") },
             )
         }
-
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_FILTER_DIALOG_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(GLOBAL_SEARCH_CONTENT_FILTER_TAG).assertIsDisplayed()
         composeRule
@@ -129,17 +99,13 @@ class GlobalSearchTypedFilterIntegrationTest {
                 stateHolder.value.contentFilterSelection.selectedKinds,
             )
         }
-
         composeRule.runOnIdle {
             stateHolder.value =
                 GlobalSearchTransitions.openFilterCategory(stateHolder.value, GlobalSearchFilterCategory.Date)
         }
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_FILTER_DIALOG_TAG).assertDoesNotExist()
-        composeRule
-            .onNodeWithTag(globalSearchDatePresetTag(GlobalSearchDateFilterSelection.Today))
-            .performClick()
+        composeRule.onNodeWithTag(globalSearchDatePresetTag(GlobalSearchDateFilterSelection.Today)).performClick()
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_APPLY_TAG).performClick()
-
         composeRule.runOnIdle {
             assertEquals(GlobalSearchDateFilterSelection.Today, stateHolder.value.dateFilterSelection)
             assertEquals(
@@ -148,24 +114,15 @@ class GlobalSearchTypedFilterIntegrationTest {
             )
             assertNull(stateHolder.value.openFilterCategory)
         }
-
         val restored = decodeGlobalSearchState(encodeGlobalSearchState(stateHolder.value))
         assertEquals(GlobalSearchDateFilterSelection.Today, restored.dateFilterSelection)
-        assertEquals(
-            setOf(GlobalSearchContentKind.VOICE_AUDIO),
-            restored.contentFilterSelection.selectedKinds,
-        )
+        assertEquals(setOf(GlobalSearchContentKind.VOICE_AUDIO), restored.contentFilterSelection.selectedKinds)
         assertFalse(restored.filterSheetOpen)
     }
 
-    /** Date dialog does not survive search or picker dismissal. */
-    @Test
-    fun dateDialogDoesNotSurviveSearchOrPickerDismissal() {
+    @Test fun dateDialogDoesNotSurviveSearchOrPickerDismissal() {
         val stateHolder =
-            mutableStateOf(
-                GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.Date),
-            )
-
+            mutableStateOf(GlobalSearchState(isOpen = true, openFilterCategory = GlobalSearchFilterCategory.Date))
         composeRule.setContent {
             GlobalSearchFilterPicker(
                 state = stateHolder.value,
@@ -175,43 +132,29 @@ class GlobalSearchTypedFilterIntegrationTest {
                 zoneId = { ZoneId.of("UTC") },
             )
         }
-
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_DIALOG_TAG).assertExists()
-
-        composeRule.runOnIdle {
-            stateHolder.value = GlobalSearchTransitions.closeSearch(stateHolder.value)
-        }
+        composeRule.runOnIdle { stateHolder.value = GlobalSearchTransitions.closeSearch(stateHolder.value) }
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_DIALOG_TAG).assertDoesNotExist()
-
         composeRule.runOnIdle {
             stateHolder.value = GlobalSearchTransitions.openSearch(stateHolder.value)
             stateHolder.value =
                 GlobalSearchTransitions.openFilterCategory(stateHolder.value, GlobalSearchFilterCategory.Date)
         }
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_DIALOG_TAG).assertExists()
-
-        composeRule.runOnIdle {
-            stateHolder.value = GlobalSearchTransitions.dismissFilterSheet(stateHolder.value)
-        }
+        composeRule.runOnIdle { stateHolder.value = GlobalSearchTransitions.dismissFilterSheet(stateHolder.value) }
         composeRule.onNodeWithTag(GLOBAL_SEARCH_DATE_DIALOG_TAG).assertDoesNotExist()
         val restored = decodeGlobalSearchState(encodeGlobalSearchState(stateHolder.value))
         assertNull(restored.openFilterCategory)
     }
 
-    /** Custom date filter round trips through saver. */
-    @Test
-    fun customDateFilterRoundTripsThroughSaver() {
+    @Test fun customDateFilterRoundTripsThroughSaver() {
         val custom =
             GlobalSearchDateFilterSelection.Custom(
                 from = LocalDate.of(2026, 7, 1),
                 to = LocalDate.of(2026, 7, 3),
                 zoneId = ZoneId.of("America/Los_Angeles"),
             )
-        val state =
-            GlobalSearchState(
-                isOpen = true,
-                dateFilterSelection = custom,
-            )
+        val state = GlobalSearchState(isOpen = true, dateFilterSelection = custom)
         val restored = decodeGlobalSearchState(encodeGlobalSearchState(state))
         assertEquals(custom, restored.dateFilterSelection)
         assertEquals(

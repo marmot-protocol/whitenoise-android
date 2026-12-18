@@ -2,11 +2,10 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.material3.MaterialTheme
@@ -36,21 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -58,7 +51,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -74,7 +66,6 @@ import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
-import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineInvalidationPresentation
@@ -86,23 +77,22 @@ import dev.ipf.whitenoise.android.state.BubbleSide
 import dev.ipf.whitenoise.android.state.BubbleTheme
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
-import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.SwipeAction
 import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.effectiveBubbleColorArgb
+import dev.ipf.whitenoise.android.state.bubbleColorArgb
 import dev.ipf.whitenoise.android.state.isDurableFailedSend
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
+import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.translation.MessageSideDiscSpacing
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggle
 import dev.ipf.whitenoise.android.translation.MessageTranslationToggleSlotWidth
 import dev.ipf.whitenoise.android.translation.translateMessage
 import dev.ipf.whitenoise.android.translation.translationSourceRevision
-import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.LocalReceivedEmoji
@@ -110,7 +100,6 @@ import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.directionalSwipe
 import dev.ipf.whitenoise.android.ui.common.longPressOrVerticalDrag
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
-import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTtsFollowTarget
@@ -137,10 +126,8 @@ import dev.ipf.whitenoise.android.ui.conversation.reactions.CompleteReactionDeta
 import dev.ipf.whitenoise.android.ui.conversation.reactions.localReactionOverlay
 import dev.ipf.whitenoise.android.ui.conversation.reactions.rememberLocalReactionMotion
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
-import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
-import dev.ipf.whitenoise.android.ui.conversation.replies.isOwnReplySender
+import dev.ipf.whitenoise.android.ui.conversation.replies.TimelineReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.conversation.replies.replyQuoteAccessibilityText
-import dev.ipf.whitenoise.android.ui.conversation.replies.senderTitleForReply
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.isBareLocationShare
 import dev.ipf.whitenoise.android.ui.conversation.share.isContactShareCaption
@@ -249,14 +236,9 @@ internal fun MessageBubble(
         remember(controller, record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
-    val actionsReadOnly = readOnly || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
-    val protocolAttachments =
-        rememberMessageAttachments(
-            tags = record.tags,
-            messageIdHex = record.messageIdHex,
-            sourceEpoch = record.sourceEpoch,
-            projectedMedia = item.projected?.media,
-        )
+    val actionsReadOnly =
+        readOnly || item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+    val protocolAttachments = rememberMessageAttachments(item)
     // NIP-30 artwork renders inline in the text, so it is not listed as a shared file.
     val receivedEmoji = LocalReceivedEmoji.current
     val messageAttachments =
@@ -280,12 +262,7 @@ internal fun MessageBubble(
         item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
     // The same capability model the controller re-validates on the mutation
     // path; the UI only decides what to OFFER from it, never what to permit.
-    val deleteCapability =
-        if (readOnly) {
-            MessageDeleteCapability(canDeleteForMe = false, canDeleteForEveryone = false)
-        } else {
-            controller.deleteCapabilityFor(record, alreadyDeleted = deleted, optimisticKeyOverride = item.id)
-        }
+    val deleteCapability = messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly)
     val tombstoneCleanupUnavailable = deleted && !deleteCapability.canDeleteForMe
     // Convergence reasons and local publish failures keep their content and
     // add a warning; only unknown reasons still take the error-styled
@@ -316,11 +293,7 @@ internal fun MessageBubble(
     val bubbleTheme = BubbleTheme.resolve(appState.themeMode, isSystemInDarkTheme())
     val bubbleSide = if (mine) BubbleSide.Mine else BubbleSide.Other
     val customBubbleArgb =
-        appState.effectiveBubbleColorArgb(
-            theme = bubbleTheme,
-            side = bubbleSide,
-            groupIdHex = controller.group.groupIdHex,
-        )
+        appState.bubbleColorArgb(bubbleTheme, bubbleSide, controller.group.groupIdHex, controller.boundAccountRef)
     val colorScheme = MaterialTheme.colorScheme
     val customBubbleColorActive =
         bubbleTheme != BubbleTheme.Amoled && customBubbleArgb != null && !deleted && !persistedFailure
@@ -354,13 +327,7 @@ internal fun MessageBubble(
         !mine &&
             !deleted &&
             !persistedFailure &&
-            remember(record.contentTokens, selfAccountIdHex) {
-                documentMentionsAccount(
-                    document = record.contentTokens,
-                    accountIdHex = selfAccountIdHex,
-                    resolveAccountIdHex = { bech32 -> appState.accountIdHexForMention(bech32) },
-                )
-            }
+            documentMentionsAccount(record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
     val mentionedYouLabel = stringResource(R.string.mentioned_you)
     val context = LocalContext.current
     // Per-key state lives in three holders so the bubble stays within ART's compile limit (MessageBubbleState.kt).
@@ -379,33 +346,6 @@ internal fun MessageBubble(
         if (!isActionMenuOpen) pressState.longPressTtsStart = null
     }
     val hasReports = item.projected?.hasReports == true
-    val focusedMessageLayer = if (isActionMenuOpen) rememberGraphicsLayer() else null
-    var focusedMediaReady by remember(item.presentationId, focusedMessageLayer) { mutableStateOf(false) }
-    val focusedWindowWidth =
-        LocalWindowInfo.current.containerSize.width
-            .takeIf { it > 0 } ?: Int.MAX_VALUE
-    val focusedMediaWidthLimit =
-        with(LocalDensity.current) {
-            (minOf(focusedWindowWidth, 560.dp.roundToPx()) - 32.dp.roundToPx()).coerceAtLeast(1)
-        }
-    val focusedMediaCaptureModifier =
-        Modifier
-            .focusedMediaFootprint(
-                focused = isActionMenuOpen,
-                maximumPreviewWidth = focusedMediaWidthLimit,
-                mine = mine,
-            ).onSizeChanged { pressState.focusedMediaSize = it }
-            .drawWithContent {
-                if (focusedMessageLayer != null) {
-                    focusedMessageLayer.record { this@drawWithContent.drawContent() }
-                    focusedMediaReady = true
-                    drawLayer(focusedMessageLayer)
-                } else {
-                    drawContent()
-                }
-            }
-    val actionAnchorBoundsModifier =
-        Modifier.onPlaced { coordinates -> pressState.messageCoordinates[0] = coordinates }
     val swipeSettings = appState.swipePreferences.state
     val swipeRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val swipeAccount = controller.boundAccountRef
@@ -506,7 +446,7 @@ internal fun MessageBubble(
                 },
             account = controller.boundAccountRef,
             group = controller.group.groupIdHex,
-            automaticEligible = !mine && !readOnly,
+            automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, readOnly),
             selectedTarget = translationTarget,
             incomingRecordedAt = record.recordedAt.takeUnless { mine || readOnly },
             sourceRevision = translationSourceRevision(record, editState),
@@ -640,11 +580,7 @@ internal fun MessageBubble(
             onActionMenuOpenChange(false)
         }
     }
-    val reserveSenderAvatarSlot =
-        GroupProjector.shouldShowTranscriptSenderAvatar(
-            isDm = controller.usesDirectTranscriptChrome,
-            mine = mine,
-        )
+    val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)
     val tallies = controller.reactions[record.messageIdHex].orEmpty()
     val reactionTallies = if (deleted) emptyList() else tallies
     val showReactionSummary = reactionTallies.isNotEmpty()
@@ -780,11 +716,7 @@ internal fun MessageBubble(
 
     val pendingAttachmentsForRecord = controller.pendingAttachmentsList(record.messageIdHex)
     val bubbleMedia = rememberBubbleMedia(messageAttachments, pendingAttachmentsForRecord)
-    val mediaCaption =
-        MessageProjector.mediaCaption(
-            message = record,
-            body = editState?.latestText ?: record.plaintext,
-        )
+    val mediaCaption = bubbleMediaCaption(item, editState?.latestText)
     val outboundShareText =
         when {
             mediaReferences.isNotEmpty() || pendingAttachmentsForRecord.isNotEmpty() -> mediaCaption
@@ -797,6 +729,7 @@ internal fun MessageBubble(
         }
     val canShareMessage =
         !isPollRecord &&
+            !item.isInitialSeed &&
             !deleted &&
             !invalidated &&
             !persistedFailure &&
@@ -833,31 +766,19 @@ internal fun MessageBubble(
                     )
             )
 
-    // Whether each of the two most recent presses landed on a link: a link tap followed by a nearby text tap has
-    // already activated the link, so that pair must not also open the editor.
     val recentPressesOnLink = remember { BooleanArray(2) }
-    val canEditMessage =
-        !actionsReadOnly &&
-            mine &&
-            record.kind == 9uL &&
-            record.messageIdHex.isNotBlank() &&
-            !deleted &&
-            record.sticker == null
+    val ordinaryMessage = !actionsReadOnly && !deleted && record.supportsTextShortcut()
+    val canEditMessage = mine && ordinaryMessage
+    val shortcut =
+        swipeSettings.doubleTapReaction?.takeIf {
+            !mine && ordinaryMessage && !invalidated && it in quickReactionEmojis
+        }
 
-    /**
-     * Double-tapping the ordinary text of your own editable message opens it for editing (#3388). While this
-     * conversation's read-aloud session is active the same gesture keeps seeking there, and other messages seek or
-     * start read-aloud as before.
-     */
     val messageTextDoubleTap: (Offset) -> Unit = { position ->
-        val pressInWindow = pressState.rowCoordinates[0]?.localToWindow(position)
-        when {
-            pressInWindow == null -> Unit
-            canEditMessage && !readAloud.ownsActiveReadAloud() ->
-                if (recentPressesOnLink.none { it } && textSelection.ordinaryTextHitAt(pressInWindow)) {
-                    messageActions.beginEdit()
-                }
-            else -> readAloud.seekSpeakAloudAt(pressInWindow)
+        pressState.rowCoordinates[0]?.localToWindow(position)?.let { press ->
+            readAloud.handleTextDoubleTap(press, messageActions, canEditMessage, shortcut, swipeRuntime) {
+                recentPressesOnLink.none { it } && textSelection.ordinaryTextHitAt(press)
+            }
         }
     }
 
@@ -882,25 +803,12 @@ internal fun MessageBubble(
         }
     }
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
-            .swipeRow(replySwipe),
-    ) {
+    val rowWidth = remember { MessageBubbleRowWidth() }
+    // A separate content lambda keeps the row body out of MessageBubble's own method; an inline Box body would
+    // exceed the JVM method size limit.
+    val rowContent: @Composable BoxScope.() -> Unit = {
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
-        val bubbleColumnMaxWidth =
-            messageBubbleColumnMaxWidth(
-                containerWidth = maxWidth,
-                selectionGutterWidth = selectionGutterWidth,
-                senderAvatarSlotWidth = senderAvatarSlotWidth,
-            )
-        val bubbleColumnMinWidth =
-            messageBubbleColumnMinWidth(
-                hasGeneralFileCard = hasGeneralFileCard,
-                maxWidth = bubbleColumnMaxWidth,
-            )
         val longPressBlockedBySelection = selectionMode && !rangeDragActive
         val replySwipeUnavailable = deleted || actionsReadOnly || textSelectionMode || selectionMode
 
@@ -1018,7 +926,7 @@ internal fun MessageBubble(
                 MessageRowAction(
                     stringResource(R.string.chat_list_search_open_profile),
                     !mine && (showSenderName || showSenderAvatar),
-                ) { appState.presentProfile(appState.npub(record.sender)) },
+                ) { appState.presentAccountProfileAsync(record.sender) },
                 MessageRowAction(stringResource(R.string.view_reactors), reactionTallies.isNotEmpty()) {
                     surfaces.openReactionDetails(null)
                 },
@@ -1182,7 +1090,7 @@ internal fun MessageBubble(
                             right = rightSwipe != SwipeAction.Off,
                             onDistance = { distance, direction ->
                                 swipeDirection = direction
-                                replySwipe.dragTo(distance)
+                                replySwipe.dragTo(distance, direction)
                             },
                             onRelease = { direction -> replySwipe.release { commitSwipe(direction) } },
                             onCancel = replySwipe::cancel,
@@ -1191,7 +1099,11 @@ internal fun MessageBubble(
                     ).then(
                         Modifier.observeMessageTextDoubleTap(
                             enabled =
-                                !deleted && !selectionMode && !textSelectionMode && (canSpeakAloud || canEditMessage),
+                                !deleted &&
+                                    !selectionMode &&
+                                    !textSelectionMode &&
+                                    (canSpeakAloud || canEditMessage || shortcut != null),
+                            owner = listOf(swipeOwner, swipeGroup, shortcut),
                             allowConsumedTapAt = { position ->
                                 pressState.rowCoordinates[0]
                                     ?.localToWindow(position)
@@ -1237,9 +1149,7 @@ internal fun MessageBubble(
                                     onLongClick(label = messageActionsLabel) {
                                         // Accessibility entry has no touch point;
                                         // anchor to the bubble top and seed the first word.
-                                        pressState.longPressWindowPosition = null
-                                        pressState.selectionSeedVisibleOffset = null
-                                        pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                        pressState.anchorMenuToMessage()
                                         onActionMenuOpenChange(true)
                                         true
                                     }
@@ -1269,30 +1179,15 @@ internal fun MessageBubble(
                 if (mine) Spacer(Modifier.weight(1f))
             }
             if (reserveSenderAvatarSlot) {
-                MessageSenderAvatarSlot(
+                ConversationMessageSenderAvatarSlot(
                     showSenderAvatar = showSenderAvatar,
-                    title = appState.displayName(record.sender),
-                    seed = record.sender,
-                    pictureUrl = appState.contactAvatarSource(record.sender),
-                    picture =
-                        if (showSenderAvatar) {
-                            rememberDurableAvatar(
-                                appState,
-                                controller.window.frame
-                                    ?.identities
-                                    ?.get(record.sender)
-                                    ?.avatarAsset,
-                                domain =
-                                    dev.ipf.whitenoise.android.media.MediaTrustDomain
-                                        .publicProfiles(controller.boundAccountRef),
-                            )
-                        } else {
-                            null
-                        },
+                    sender = record.sender,
+                    controller = controller,
+                    appState = appState,
                     enabled = !textSelectionMode,
                     alignToBubbleBottom = reactionHostPresent,
                     rowOwnsSemantics = rowMerged,
-                    onClick = { appState.presentProfile(appState.npub(record.sender)) },
+                    onClick = { appState.presentAccountProfileAsync(record.sender) },
                 )
             }
             // The side discs sit in the bubble's empty opposite gutter, bottom-aligned with the bubble
@@ -1330,8 +1225,12 @@ internal fun MessageBubble(
                 // row alignment and width strategy are unaffected mid-drag.
                 modifier =
                     Modifier
-                        .widthIn(min = bubbleColumnMinWidth, max = bubbleColumnMaxWidth)
-                        .testTag(messageBubbleColumnTestTag(record.messageIdHex))
+                        .messageBubbleColumnWidth(
+                            rowWidth,
+                            selectionGutterWidth,
+                            senderAvatarSlotWidth,
+                            hasGeneralFileCard,
+                        ).testTag(messageBubbleColumnTestTag(record.messageIdHex))
                         .then(
                             if (bubbleColumnAlignsByBottom) {
                                 Modifier.alignBy(MessageBubbleBottomAlignmentLine)
@@ -1358,7 +1257,8 @@ internal fun MessageBubble(
 
                 /** Saves the message's accepted media, ignoring taps while a save runs, then reports the outcome. */
                 fun saveAttachments() {
-                    if (deleted || mediaReferences.isEmpty() || surfaces.attachmentSaveInFlight) return
+                    val unavailable = deleted || item.isInitialSeed || mediaReferences.isEmpty()
+                    if (unavailable || surfaces.attachmentSaveInFlight) return
                     onActionMenuOpenChange(false)
                     surfaces.attachmentSaveInFlight = true
                     appState.launchMutation {
@@ -1541,6 +1441,7 @@ internal fun MessageBubble(
                                 sharedUser != null ||
                                 remoteGiphyMedia != null
                         )
+                val focusedCapture = rememberFocusedMessageCapture(pressState, isActionMenuOpen, hasMedia, mine)
                 val stickerRef = record.sticker?.takeIf { !deleted && !persistedFailure && !isPollRecord }
                 val stickerAlone =
                     stickerRef != null &&
@@ -1580,9 +1481,7 @@ internal fun MessageBubble(
                     ) {
                         {
                             if (!selectionMode && !textSelectionMode) {
-                                pressState.longPressWindowPosition = null
-                                pressState.selectionSeedVisibleOffset = null
-                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
+                                pressState.anchorMenuToMessage()
                                 onActionMenuOpenChange(true)
                             }
                         }
@@ -1733,31 +1632,21 @@ internal fun MessageBubble(
                  */
                 val senderNameLabel: @Composable (insideBubble: Boolean) -> Unit = { insideBubble ->
                     if (showSenderName) {
-                        EmojiLabel(
-                            appState.displayName(record.sender),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color =
-                                if (insideBubble) {
-                                    bubbleContentColor
-                                } else {
-                                    groupAuthorColor(record.sender)
-                                },
-                            modifier =
-                                Modifier
-                                    .messageRowChrome(rowMerged, appState.displayName(record.sender))
-                                    .combinedClickable(
-                                        enabled = !textSelectionMode,
-                                        onClick = { appState.presentProfile(appState.npub(record.sender)) },
-                                        onLongClick = {
-                                            if (!deleted && !selectionMode && !textSelectionMode) {
-                                                pressState.longPressWindowPosition = null
-                                                pressState.selectionSeedVisibleOffset = null
-                                                pressState.actionMenuAnchorBounds = pressState.messageBoundsInWindow()
-                                                onActionMenuOpenChange(true)
-                                            }
-                                        },
-                                    ),
+                        MessageSenderNameHeader(
+                            displayName = appState.displayName(record.sender),
+                            senderAccountIdHex = record.sender,
+                            insideBubble = insideBubble,
+                            bubbleContentColor = bubbleContentColor,
+                            rowMerged = rowMerged,
+                            clickableEnabled = !textSelectionMode,
+                            onClick = { appState.presentAccountProfileAsync(record.sender) },
+                            onLongClick = {
+                                if (!deleted && !selectionMode && !textSelectionMode) {
+                                    pressState.anchorMenuToMessage()
+                                    onActionMenuOpenChange(true)
+                                }
+                            },
+                            leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),
                         )
                     }
                 }
@@ -1785,39 +1674,14 @@ internal fun MessageBubble(
                                 ),
                             propagateMinConstraints = true,
                         ) {
-                            ReplyPreviewCard(
+                            TimelineReplyPreviewCard(
+                                preview = preview,
+                                mine = mine,
                                 appState = appState,
                                 receivedEmoji = replyReceivedEmoji,
-                                senderTitle =
-                                    if (preview.originalUnavailable) {
-                                        ""
-                                    } else {
-                                        senderTitleForReply(preview.sender, appState)
-                                    },
-                                isOwn =
-                                    if (preview.originalUnavailable) {
-                                        mine
-                                    } else {
-                                        isOwnReplySender(preview.sender, appState)
-                                    },
-                                body = preview.body,
-                                mediaKind = preview.mediaKind,
-                                mediaFileName = preview.mediaFileName,
-                                mediaType = preview.mediaType,
-                                originalUnavailable = preview.originalUnavailable,
-                                warning = preview.warning,
                                 onClick = {
                                     if (!textSelectionMode) onReplyPreviewClick(item)
                                 },
-                                onDismiss = null,
-                                // Fill the content width: in the text bubble the
-                                // column is sized to its widest child (IntrinsicSize.Max
-                                // below) so the quote matches the bubble instead of
-                                // hugging its own text; above a media card it lines up
-                                // with the media width. A short quote + short reply
-                                // still keeps a narrow bubble because the widest child
-                                // is then small.
-                                fillWidth = true,
                                 mentionDisplayName =
                                     remember(appState, appState.profileRevisionForCompose) {
                                         { bech32: String -> appState.mentionDisplayName(bech32) }
@@ -1897,7 +1761,7 @@ internal fun MessageBubble(
                     }
                 if (visiblePoll != null) {
                     Column(
-                        Modifier.fillMaxWidth().then(actionAnchorBoundsModifier),
+                        Modifier.fillMaxWidth().then(focusedCapture.anchorModifier),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         senderNameLabel(false)
@@ -1934,7 +1798,7 @@ internal fun MessageBubble(
                 } else if (stickerAlone && stickerRef != null) {
                     // A sticker with nothing beside it replaces the bubble.
                     Column(
-                        actionAnchorBoundsModifier,
+                        focusedCapture.anchorModifier,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                     ) {
@@ -1944,6 +1808,7 @@ internal fun MessageBubble(
                             mine = mine,
                             controller = controller,
                             appState = appState,
+                            senderPubkeyHex = record.sender,
                             modifier =
                                 Modifier.alpha(
                                     if (item.status == MessageStatus.Pending) PENDING_STICKER_ALPHA else 1f,
@@ -1970,7 +1835,7 @@ internal fun MessageBubble(
                 } else if (loneEmoji != null) {
                     // A lone custom emoji replaces the bubble like a sticker; its text bubble returns if art is lost.
                     Column(
-                        actionAnchorBoundsModifier,
+                        focusedCapture.anchorModifier,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                     ) {
@@ -2007,9 +1872,8 @@ internal fun MessageBubble(
                     // a caption is present; the shared frame owns the continuous
                     // outer shape, color, border, and single footer.
                     Column(
-                        // The swipe translation lives on the enclosing bubble
-                        // column so the reaction summary moves too; applying it
-                        // here as well would double-shift media messages.
+                        // Lift the sender and quote with the media and footer as one picture.
+                        modifier = focusedCapture.anchorModifier,
                         horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -2017,7 +1881,6 @@ internal fun MessageBubble(
                         replyPreviewCard(false)
                         if (bodyOrWarningInsideBubble) {
                             MediaCaptionFrame(
-                                modifier = actionAnchorBoundsModifier,
                                 presentation = bubblePresentation,
                                 highlighted = highlighted,
                                 mine = mine,
@@ -2028,7 +1891,7 @@ internal fun MessageBubble(
                                 media = {
                                     LookaheadScope {
                                         Column(
-                                            modifier = focusedMediaCaptureModifier,
+                                            modifier = focusedCapture.mediaModifier,
                                             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                                             verticalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
@@ -2053,7 +1916,7 @@ internal fun MessageBubble(
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
                                                 onMediaLongPress = onMediaLongPress,
-                                                focusedPreview = isActionMenuOpen,
+                                                focusedPreview = focusedCapture.measureFocusedMedia,
                                                 hasCaption = mediaCaption != null,
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
                                                 audioTranscription = audioTranscription,
@@ -2107,7 +1970,6 @@ internal fun MessageBubble(
                             }
                         } else {
                             MediaCaptionFrame(
-                                modifier = actionAnchorBoundsModifier,
                                 presentation = bubblePresentation,
                                 highlighted = highlighted,
                                 mine = mine,
@@ -2118,7 +1980,7 @@ internal fun MessageBubble(
                                 media = {
                                     LookaheadScope {
                                         Column(
-                                            modifier = focusedMediaCaptureModifier,
+                                            modifier = focusedCapture.mediaModifier,
                                             horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                                             verticalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
@@ -2143,7 +2005,7 @@ internal fun MessageBubble(
                                                 showPendingPlaceholder = showPendingPlaceholder,
                                                 fileFooterWarning = fileFooterWarning,
                                                 onMediaLongPress = onMediaLongPress,
-                                                focusedPreview = isActionMenuOpen,
+                                                focusedPreview = focusedCapture.measureFocusedMedia,
                                                 hasCaption = mediaCaption != null,
                                                 expandNarrowVisualToStandardWidth = expandCaptionedNarrowVisual,
                                                 audioTranscription = audioTranscription,
@@ -2211,7 +2073,7 @@ internal fun MessageBubble(
                         modifier =
                             Modifier
                                 .then(selectionBounds)
-                                .then(actionAnchorBoundsModifier)
+                                .then(focusedCapture.anchorModifier)
                                 .composerSendDestination(
                                     item.presentationId,
                                     composerSendMotion,
@@ -2288,6 +2150,7 @@ internal fun MessageBubble(
                         mine = mine,
                         controller = controller,
                         appState = appState,
+                        senderPubkeyHex = record.sender,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -2366,8 +2229,9 @@ internal fun MessageBubble(
                             footerLabel = footerLabel,
                             timestampColor = timestampColor,
                             pollTimestampColor = pollTimestampColor,
-                            focusedMessageLayer = focusedMessageLayer,
-                            previewReady = !hasMedia || focusedMediaReady,
+                            focusedMessageLayer = focusedCapture.mediaLayer,
+                            previewReady = !hasMedia || focusedCapture.mediaReady,
+                            liftSource = focusedCapture.source,
                         ),
                 )
                 // Keep the host composed through its exit; deleted messages target an empty summary.
@@ -2386,7 +2250,8 @@ internal fun MessageBubble(
                         item = item,
                         controller = controller,
                         appState = appState,
-                        onRemoveOwnReaction = if (actionsReadOnly || deleted) null else messageActions::reactWithEmoji,
+                        onRemoveOwnReaction =
+                            if (actionsReadOnly || deleted) null else { emoji -> messageActions.reactWithEmoji(emoji) },
                         onDismissRequest = { surfaces.reactionSheetOpen = false },
                         initialEmoji = surfaces.reactionSheetEmoji,
                     )
@@ -2410,6 +2275,14 @@ internal fun MessageBubble(
             )
         }
     }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .then(if (rowReactionMotion == null) Modifier.localReactionOverlay(localReactionMotion) else Modifier)
+            .swipeRow(replySwipe)
+            .publishMessageBubbleRowWidth(rowWidth),
+        content = rowContent,
+    )
 }
 
 // A body longer than this many rendered lines collapses to a Read More that

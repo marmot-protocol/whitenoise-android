@@ -128,8 +128,8 @@ def validate_run(run, run_id=None):
     """Verify run provenance; producer job completion is checked separately so Play retries stay valid."""
     if run_id is not None:
         require(str(run["id"]) == run_id, "Build run ID mismatch")
-    require(run["repository"]["full_name"] == REPOSITORY and
-            run["head_repository"]["full_name"] == REPOSITORY, "Build must belong to this repository")
+    require((run.get("repository") or {}).get("full_name") == REPOSITORY and
+            (run.get("head_repository") or {}).get("full_name") == REPOSITORY, "Build must belong to this repository")
     require(run["path"] == BUILD_WORKFLOW, "Run is not the production build workflow")
     require(run["event"] in ("workflow_dispatch", "push") and run["head_branch"] == "master",
             "Only master production builds may be distributed")
@@ -167,21 +167,37 @@ def resolve_producer_artifacts(run, expected_attempt=None):
     return matched
 
 
-def verify_repro_passed(source):
+def _is_qualifying_repro_run(run, source, *, require_completed=False):
+    """Return True when run is a passing push/dispatch Reproducible Release Verify run for source in this repo."""
+    return (
+        isinstance(run, dict)
+        and run.get("path") == REPRO_WORKFLOW
+        and (not require_completed or run.get("status") == "completed")
+        and run.get("conclusion") == "success"
+        and run.get("head_sha") == source
+        and (run.get("repository") or {}).get("full_name") == REPOSITORY
+        and (run.get("head_repository") or {}).get("full_name") == REPOSITORY
+        # Only push and workflow_dispatch runs execute both independent builds and byte comparison.
+        and run.get("event") in ("push", "workflow_dispatch")
+    )
+
+
+def verify_repro_passed(source, *, expected_run_id=None):
+    """Verify a qualifying Android Reproducible Release Verify run passed for source (or expected_run_id)."""
     require(re.fullmatch(r"[0-9a-f]{40}", source), "Invalid source commit")
+    if expected_run_id is not None:
+        expected = str(expected_run_id)
+        require(re.fullmatch(r"[1-9][0-9]*", expected), "Invalid expected reproduction run ID")
+        run = api(f"actions/runs/{expected}")
+        require(
+            str(run.get("id")) == expected and _is_qualifying_repro_run(run, source, require_completed=True),
+            f"Pinned Android Reproducible Release Verify run {expected} does not qualify for {source}",
+        )
+        return run
     runs = api(
         f"actions/workflows/{REPRO_WORKFLOW_FILE}/runs?head_sha={source}&status=completed&per_page=100"
     ).get("workflow_runs", [])
-    matches = [
-        run for run in runs
-        if run.get("path") == REPRO_WORKFLOW
-        and run.get("conclusion") == "success"
-        and run.get("head_sha") == source
-        and run.get("repository", {}).get("full_name") == REPOSITORY
-        and run.get("head_repository", {}).get("full_name") == REPOSITORY
-        # Only push and workflow_dispatch runs execute both independent builds and byte comparison.
-        and run.get("event") in ("push", "workflow_dispatch")
-    ]
+    matches = [run for run in runs if _is_qualifying_repro_run(run, source)]
     require(bool(matches), f"No passing Android Reproducible Release Verify run found for {source}")
     return matches[0]
 
@@ -315,6 +331,14 @@ def _resolve_and_download(args, directory, *, expected_attempt=None):
     explicit_run = bool(args.run_id)
     explicit_digest = bool(args.manifest_sha256)
     require(explicit_run == explicit_digest, "Provide both --run-id and --manifest-sha256, or omit both to auto-resolve")
+    expected_source = getattr(args, "expected_source", "") or None
+    expected_repro_run_id = getattr(args, "expected_repro_run_id", None)
+    require_repro = bool(getattr(args, "require_repro", False)) or expected_repro_run_id is not None
+    if expected_source is not None:
+        require(re.fullmatch(r"[0-9a-f]{40}", expected_source), "Invalid expected source commit")
+        require(explicit_run and explicit_digest, "Pinned --expected-source requires both --run-id and --manifest-sha256")
+    if expected_repro_run_id is not None:
+        require(re.fullmatch(r"[1-9][0-9]*", str(expected_repro_run_id)), "Invalid expected reproduction run ID")
 
     tag_name = getattr(args, "tag", None) or None
     version = args.version or None
@@ -366,6 +390,8 @@ def _resolve_and_download(args, directory, *, expected_attempt=None):
         run = api(f"actions/runs/{pinned_run_id}")
         validate_run(run, pinned_run_id)
         source = run["head_sha"]
+        if expected_source is not None:
+            require(source == expected_source, "Build run source commit does not match pinned source commit")
         if source_hint:
             require(source == source_hint, "Build run source commit does not match release tag")
         command("git", "merge-base", "--is-ancestor", source, "origin/master")
@@ -393,21 +419,31 @@ def _resolve_and_download(args, directory, *, expected_attempt=None):
             )
             if matched is not None:
                 extracted, manifest, digest = matched
+                repro_run_id = (
+                    str(verify_repro_passed(manifest["sourceCommit"], expected_run_id=expected_repro_run_id)["id"])
+                    if require_repro
+                    else None
+                )
                 shutil.move(extracted, directory)
-                return manifest, source, version, run_id, attempt, digest
+                return manifest, source, version, run_id, attempt, digest, repro_run_id
     raise ValueError("Manifest does not match the reviewed SHA-256")
 
 
-def _emit_candidate_outputs(manifest, source, version, run_id, attempt, digest):
+def _emit_candidate_outputs(manifest, source, version, run_id, attempt, digest, repro_run_id=None):
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             output.write(f"source={source}\nversion={version}\nbuild_run_id={run_id}\nmanifest_sha256={digest}\n")
-    print(f"Verified {version}, code {manifest['versionCode']}, source {source}, build {run_id}/{attempt}")
+            if repro_run_id:
+                output.write(f"repro_run_id={repro_run_id}\n")
+    repro_note = f", repro {repro_run_id}" if repro_run_id else ""
+    print(f"Verified {version}, code {manifest['versionCode']}, source {source}, build {run_id}/{attempt}{repro_note}")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
             output.write(f"Reviewed candidate: `{version}` / code `{manifest['versionCode']}`\n\n"
                          f"Source: `{source}`; build: `{run_id}/{attempt}`\n\n"
                          f"Manifest SHA-256: `{digest}`\n")
+            if repro_run_id:
+                output.write(f"\nReproducible Release Verify: `{repro_run_id}`\n")
 
 
 def fetch(args):
@@ -423,7 +459,7 @@ def verify_candidate_bundle(run_id, manifest_sha256, version, *, expected_attemp
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary) / "bundle"
         args = argparse.Namespace(run_id=run_id, manifest_sha256=manifest_sha256, version=version, tag="")
-        return _resolve_and_download(args, directory, expected_attempt=expected_attempt)
+        return _resolve_and_download(args, directory, expected_attempt=expected_attempt)[:6]
 
 
 def resolve(args):
@@ -532,6 +568,9 @@ def main():
         cmd.add_argument("--version", default="")
         cmd.add_argument("--manifest-sha256", default="")
         cmd.add_argument("--tag", default="")
+        cmd.add_argument("--expected-source", default="")
+        cmd.add_argument("--expected-repro-run-id", default=None)
+        cmd.add_argument("--require-repro", action="store_true")
         if name == "fetch":
             cmd.add_argument("--directory", type=Path, default=ROOT / "build/production-release")
     for name in ("github-draft", "github-release"):

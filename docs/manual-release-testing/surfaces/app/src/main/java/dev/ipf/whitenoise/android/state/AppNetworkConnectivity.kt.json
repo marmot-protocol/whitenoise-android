@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppNetworkConnectivity.kt",
         "anchor": "internal fun registerActiveNetworkListener(",
         "test_ids": [
-          "CHL-030"
+          "CHL-030",
+          "INT-008"
         ]
       }
     ]

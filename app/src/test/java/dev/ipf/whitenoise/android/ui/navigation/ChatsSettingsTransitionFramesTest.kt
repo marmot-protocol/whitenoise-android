@@ -35,7 +35,7 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatsSettingsTransitionFramesTest {
     @get:Rule val rule = createComposeRule()
     private val captureFrames = System.getenv("ANIMATION_CAPTURE_FRAMES") == "1"

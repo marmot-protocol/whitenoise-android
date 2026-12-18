@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
-import android.system.OsConstants
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedAutomaticAvTransport.Operation
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -38,11 +37,7 @@ internal class AutomaticAvRequests(
     ): MediaProbe? =
         transport.serialized { ticket ->
             if (bytes.size.toLong() !in 1..MAX_MEDIA_SOURCE_BYTES) return@serialized null
-            val digest =
-                java.security.MessageDigest
-                    .getInstance("SHA-256")
-                    .digest(bytes)
-                    .joinToString("") { "%02x".format(it) }
+            val digest = MediaDecodeReply.sha256Hex(bytes)
             mediaAttempt(ticket, "probe:$edge:$poster:$digest") {
                 val request = MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE)
                 ticket.session.sources.withInput(bytes) { input -> probeInput(ticket, input, request) }
@@ -285,43 +280,14 @@ internal class AutomaticAvRequests(
         return owner.use { block(it.value) }
     }
 
-    // Failed copies recycle their allocation before propagation.
-
     /**
      * Copy only bounded validated pixels into caller ownership and recycle allocations if the account becomes
      * stale.
      */
-    @Suppress("ReturnCount", "TooGenericExceptionCaught")
     private fun copyPixels(
         ticket: Operation,
         result: Bundle,
         output: SharedMemory,
         edge: Int,
-    ): Bitmap? {
-        if (!transport.current(ticket)) return null
-        val width = result.getInt("width")
-        val height = result.getInt("height")
-        val count = MediaDecodePolicy.pixelBytes(width, height, edge, output.size) ?: return null
-        if (!output.setProtect(OsConstants.PROT_READ)) return null
-        val pixels = output.mapReadOnly()
-        return try {
-            pixels.limit(count)
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            try {
-                check(bitmap.byteCount == count)
-                bitmap.copyPixelsFromBuffer(pixels)
-                if (transport.current(ticket)) {
-                    bitmap
-                } else {
-                    bitmap.recycle()
-                    null
-                }
-            } catch (failure: Exception) {
-                bitmap.recycle()
-                throw failure
-            }
-        } finally {
-            SharedMemory.unmap(pixels)
-        }
-    }
+    ): Bitmap? = MediaDecodeReply.copyPixelsFromSharedMemory(result, output, edge) { transport.current(ticket) }
 }

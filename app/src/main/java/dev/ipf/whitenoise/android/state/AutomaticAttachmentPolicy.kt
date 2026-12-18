@@ -26,6 +26,13 @@ internal enum class AutomaticAttachmentHold(
     AccountsUnloaded("accounts_unloaded"),
     Disabled("disabled"),
     Network("network"),
+    SystemSaver("system_saver"),
+    PendingInvite("pending_invite"),
+    GroupUnavailable("group_unavailable"),
+    BlockedSender("blocked_sender"),
+    BlockStateUnavailable("block_state_unavailable"),
+    UntrustedSender("untrusted_sender"),
+    TrustPolicyUnavailable("trust_policy_unavailable"),
     ;
 
     /**
@@ -37,7 +44,7 @@ internal enum class AutomaticAttachmentHold(
      * also waits: finishing would end the work for good before the account could be found.
      */
     val waits: Boolean
-        get() = this == Network || this == AccountsUnloaded
+        get() = this == Network || this == SystemSaver || this == AccountsUnloaded
 }
 
 /**
@@ -50,11 +57,12 @@ internal data class AutomaticAttachmentPolicy(
     val matrix: MediaAutoDownloadMatrix,
     val networks: Set<MediaAutoDownloadNetwork>,
     val validatedInternet: Boolean,
+    val systemSaverRestricted: Boolean = false,
 ) {
     /** The types the native permission allows on the live network: none unless the account is loaded and signed in. */
     fun allowedNow(): Set<MediaAutoDownloadType> {
         if (account != AutomaticPolicyAccount.SignedIn) return emptySet()
-        val permission = matrix.nativePermission(networks, validatedInternet, paused)
+        val permission = matrix.nativePermission(networks, validatedInternet, paused, systemSaverRestricted)
         return buildSet {
             if (permission.images) add(MediaAutoDownloadType.Image)
             if (permission.videos) add(MediaAutoDownloadType.Video)
@@ -67,6 +75,7 @@ internal data class AutomaticAttachmentPolicy(
     fun hold(type: MediaAutoDownloadType): AutomaticAttachmentHold? =
         accountHold() ?: when {
             !enabledOnAnyNetwork(type) -> AutomaticAttachmentHold.Disabled
+            systemSaverRestricted -> AutomaticAttachmentHold.SystemSaver
             type !in allowedNow() -> AutomaticAttachmentHold.Network
             else -> null
         }
@@ -125,4 +134,29 @@ internal data class AutomaticAttachmentPolicy(
         val rows = MediaAutoDownloadNetwork.entries
         return rows.any { matrix.isEnabled(type, it) }
     }
+}
+
+/**
+ * [accountRef]'s automatic-download inputs right now. Receipt scheduling and durable work both decide with
+ * this, and [AutomaticAttachmentPolicy.allowedNow] matches the native permission exactly.
+ */
+internal fun WhiteNoiseAppState.automaticAttachmentPolicy(
+    accountRef: String,
+    matrix: MediaAutoDownloadMatrix = settings.loadMediaAutoDownloadMatrix(accountRef),
+): AutomaticAttachmentPolicy {
+    val account = accounts.firstOrNull { it.label == accountRef }
+    return AutomaticAttachmentPolicy(
+        account =
+            when {
+                !accountListLoaded -> AutomaticPolicyAccount.Unloaded
+                account == null -> AutomaticPolicyAccount.Unknown
+                account.signedOut -> AutomaticPolicyAccount.SignedOut
+                else -> AutomaticPolicyAccount.SignedIn
+            },
+        paused = isAutomaticDownloadPausedForAccount(accountRef),
+        matrix = matrix,
+        networks = activeNetworkTypes(),
+        validatedInternet = hasValidatedInternet(),
+        systemSaverRestricted = systemSaverRestrictsAutoDownloads,
+    )
 }

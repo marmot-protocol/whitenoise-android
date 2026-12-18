@@ -22,7 +22,7 @@
       {
         "surface": "Retention sweep follows the loaded signing-account inventory",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
-        "anchor": "DisappearingMessageSweepWorker.observeAccountInventory(",
+        "anchor": "state.retentionWakes.observe(",
         "test_ids": [
           "GRP-017"
         ]
@@ -41,6 +41,31 @@
         "anchor": "pushWakeRecoveryStart.attach(this)",
         "test_ids": [
           "NTF-066"
+        ]
+      },
+      {
+        "surface": "History backup scheduling follows backup-enabled state across eligible signed-in accounts and the first-frame handoff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "HistoryBackupWorker.observeAccountInventory(",
+        "test_ids": [
+          "SET-099"
+        ]
+      },
+      {
+        "surface": "Cold account worker shares its native client with app bootstrap",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "BackgroundAccountWorkerRuntime(",
+        "test_ids": [
+          "SET-099",
+          "GRP-017"
+        ]
+      },
+      {
+        "surface": "Low-memory callback empties expendable image caches",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
+        "anchor": "override fun onLowMemory(",
+        "test_ids": [
+          "SYS-017"
         ]
       }
     ]

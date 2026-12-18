@@ -89,26 +89,6 @@ internal class OptimisticSendCancelledException : Exception("Optimistic send can
 
 internal const val MAX_CANCELLED_SEND_TOMBSTONES = 64
 
-/** Shared membership gate for optimistic work that the engine later validates. */
-private fun canAcceptSeededMemberMutation(
-    accountRef: String?,
-    membersVerified: Boolean,
-    isSelfMember: Boolean,
-    seededSelfMember: Boolean,
-    selfLeft: Boolean,
-    unrecoverable: Boolean,
-    disbanding: Boolean,
-    disbanded: Boolean,
-): Boolean =
-    accountRef != null &&
-        !unrecoverable &&
-        !disbanding &&
-        !disbanded &&
-        (
-            (membersVerified && isSelfMember) ||
-                (!membersVerified && seededSelfMember && !selfLeft)
-        )
-
 /**
  * Whether a text [ConversationController.send] can commit an optimistic record.
  * This must stay aligned with the UI's input-clearing decision (issue #264).
@@ -125,7 +105,7 @@ internal fun canAcceptTextSend(
     disbanded: Boolean,
 ): Boolean =
     trimmed.isNotEmpty() &&
-        canAcceptSeededMemberMutation(
+        canAcceptReaction(
             accountRef = accountRef,
             membersVerified = membersVerified,
             isSelfMember = isSelfMember,
@@ -137,6 +117,8 @@ internal fun canAcceptTextSend(
         )
 
 /**
+ * Shared membership gate for optimistic work that the engine later validates.
+ *
  * Reactions use the same seed-safe membership window as text sends. The
  * authoritative engine still validates the mutation and rolls back the
  * optimistic reaction if the cached membership has become stale.
@@ -151,13 +133,8 @@ internal fun canAcceptReaction(
     disbanding: Boolean,
     disbanded: Boolean,
 ): Boolean =
-    canAcceptSeededMemberMutation(
-        accountRef = accountRef,
-        membersVerified = membersVerified,
-        isSelfMember = isSelfMember,
-        seededSelfMember = seededSelfMember,
-        selfLeft = selfLeft,
-        unrecoverable = unrecoverable,
-        disbanding = disbanding,
-        disbanded = disbanded,
-    )
+    accountRef != null &&
+        !unrecoverable &&
+        !disbanding &&
+        !disbanded &&
+        ((membersVerified && isSelfMember) || (!membersVerified && seededSelfMember && !selfLeft))

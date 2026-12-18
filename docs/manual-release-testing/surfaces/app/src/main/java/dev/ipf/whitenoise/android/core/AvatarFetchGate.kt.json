@@ -10,6 +10,14 @@
         "test_ids": [
           "INT-011"
         ]
+      },
+      {
+        "surface": "Single-use image waits leave a stored-avatar permit available",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/core/AvatarFetchGate.kt",
+        "anchor": "private suspend fun <T> withStoredPermit(",
+        "test_ids": [
+          "CHL-048"
+        ]
       }
     ]
   },

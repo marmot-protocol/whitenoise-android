@@ -32,6 +32,7 @@ internal class PlayAppSelfUpdateFlow : AppSelfUpdateFlow {
     override fun refreshInstallPermission(onStateChanged: (AppSelfUpdateState) -> Unit) = Unit
 
     override fun launchInstall(
+        scope: CoroutineScope,
         context: Context,
         onStateChanged: (AppSelfUpdateState) -> Unit,
     ): Boolean = false

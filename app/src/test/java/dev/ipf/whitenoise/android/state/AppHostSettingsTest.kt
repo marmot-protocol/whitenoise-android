@@ -40,14 +40,11 @@ class AppHostSettingsTest {
         val settings = settings()
         settings.updateDeveloperMode(true)
         assertFalse(settings.streamingDebugEnabled)
-
         settings.updateDeveloperMode(false)
         settings.updateStreamingDebugMode(true)
         assertFalse(settings.streamingDebugEnabled)
-
         settings.updateDeveloperMode(true)
         assertTrue(settings.streamingDebugEnabled)
-
         settings.updateDeveloperMode(false)
         assertTrue(settings.streamingDebugMode)
         assertFalse(settings.streamingDebugEnabled)
@@ -59,9 +56,7 @@ class AppHostSettingsTest {
         host.activeAccountRef = "alice"
         val settings = settings()
         assertEquals(MediaAutoDownloadMatrix.DEFAULT, settings.mediaAutoDownloadMatrix)
-
         settings.setMediaAutoDownload(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Roaming, enabled = true)
-
         assertTrue(settings.videoOnRoaming())
         assertEquals(emptyMap<String, Any?>(), preferences.all)
         assertEquals(0, host.permissionRefreshes)
@@ -74,14 +69,11 @@ class AppHostSettingsTest {
         host.accounts["bob"] = BOB_HEX
         host.activeAccountRef = "alice"
         val settings = settings()
-
         settings.setMediaAutoDownload(MediaAutoDownloadType.Video, MediaAutoDownloadNetwork.Roaming, enabled = true)
         assertEquals(1, host.permissionRefreshes)
-
         host.activeAccountRef = "bob"
         settings.reloadMediaAutoDownloadMatrix()
         assertEquals(MediaAutoDownloadMatrix.DEFAULT, settings.mediaAutoDownloadMatrix)
-
         host.activeAccountRef = "alice"
         settings.reloadMediaAutoDownloadMatrix()
         assertTrue(settings.videoOnRoaming())
@@ -95,17 +87,14 @@ class AppHostSettingsTest {
         val settings = settings()
         // An unbound account must not consume the legacy value.
         assertEquals("never", preferences.getString(LEGACY_KEY, null))
-
         host.accounts["alice"] = ALICE_HEX
         settings.reloadMediaAutoDownloadMatrix()
-
         assertEquals(MediaAutoDownloadMatrix(emptySet()), settings.mediaAutoDownloadMatrix)
         assertNull(preferences.getString(LEGACY_KEY, null))
         assertEquals(
             MediaAutoDownloadMatrix(emptySet()),
             MediaAutoDownloadMatrix.fromPreference(preferences.getString(matrixKey(ALICE_HEX), null)),
         )
-
         host.accounts["bob"] = BOB_HEX
         assertEquals(MediaAutoDownloadMatrix.DEFAULT, settings.loadMediaAutoDownloadMatrix("bob"))
     }
@@ -116,9 +105,7 @@ class AppHostSettingsTest {
         preferences.edit().putString(LEGACY_KEY, "always").commit()
         host.accounts["alice"] = ALICE_HEX
         host.activeAccountRef = "alice"
-
         val matrix = settings().mediaAutoDownloadMatrix
-
         MediaAutoDownloadType.entries.forEach { type ->
             MediaAutoDownloadNetwork.entries.forEach { network ->
                 assertTrue("$type on $network", matrix.isEnabled(type, network))

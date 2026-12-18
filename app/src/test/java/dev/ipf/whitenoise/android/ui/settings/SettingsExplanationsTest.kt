@@ -38,12 +38,10 @@ import org.robolectric.annotation.GraphicsMode
 class SettingsExplanationsTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private var clicks = 0
 
-    @Test
-    fun actionRowHoldExplainsAndQuickClickRuns() =
+    @Test fun actionRowHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_quarantine_retry) { explanation ->
             SettingsGroup {
                 row("retry") { rowContext ->
@@ -59,8 +57,7 @@ class SettingsExplanationsTest {
             }
         }
 
-    @Test
-    fun switchRowHoldExplainsAndQuickClickRuns() =
+    @Test fun switchRowHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_gestures_pull_unread) { explanation ->
             SettingsGroup {
                 row("switch") { rowContext ->
@@ -77,8 +74,7 @@ class SettingsExplanationsTest {
             }
         }
 
-    @Test
-    fun choiceRowHoldExplainsAndQuickClickRuns() =
+    @Test fun choiceRowHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_notifications_push) { explanation ->
             SettingsGroup {
                 row("choice") { rowContext ->
@@ -94,8 +90,7 @@ class SettingsExplanationsTest {
             }
         }
 
-    @Test
-    fun consentSwitchRowHoldExplainsAndQuickClickRuns() =
+    @Test fun consentSwitchRowHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_diagnostics_usage) { explanation ->
             ConsentSwitchRow(
                 title = TITLE,
@@ -108,14 +103,12 @@ class SettingsExplanationsTest {
             )
         }
 
-    @Test
-    fun downloadSwitchHoldExplainsAndQuickClickRuns() =
+    @Test fun downloadSwitchHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_data_usage_download_switch) { explanation ->
             DownloadSwitch(title = TITLE, checked = false, tag = TAG, explanation = explanation) { clicks++ }
         }
 
-    @Test
-    fun explainAccessibilityActionShowsTheSheetWithoutRunningTheRow() {
+    @Test fun explainAccessibilityActionShowsTheSheetWithoutRunningTheRow() {
         val body = R.string.explanation_quarantine_retry
         render(body) { explanation ->
             SettingsGroup {
@@ -161,9 +154,7 @@ class SettingsExplanationsTest {
         body: Int,
         content: @Composable (explanation: String) -> Unit,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme { ExplanationHost { Surface { content(context.getString(body)) } } }
-        }
+        composeRule.setContent { WhiteNoiseTheme { ExplanationHost { Surface { content(context.getString(body)) } } } }
     }
 
     private fun assertSheet(body: Int) {

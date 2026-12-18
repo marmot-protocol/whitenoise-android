@@ -34,10 +34,7 @@ class RetainedMediaUploadFileBackedTest {
         }
     }
 
-    /**
-     * Ending a retained upload releases its intake lease once and hands each staged snapshot to the closer
-     * every time; closing a snapshot twice is harmless.
-     */
+    /** Ending a retained upload releases its lease once and hands every staged snapshot to the closer. */
     @Test
     fun releaseHandsStagedSnapshotsToTheCloserAfterTheIntakeRelease() {
         val first = stagedSource(byteArrayOf(1))
@@ -54,27 +51,21 @@ class RetainedMediaUploadFileBackedTest {
             )
         val events = mutableListOf<String>()
         upload.retainSource { events += "lease" }
-
         upload.releaseSource { source ->
             events += "close"
             source.close()
         }
         upload.releaseSource { events += "second close" }
-
         assertEquals(listOf("lease", "close", "close", "second close", "second close"), events)
         assertFalse(first.file.exists())
         assertFalse(second.file.exists())
     }
 
-    /**
-     * A Cancel pressed while the send still waits for the commit lock is kept and stops the transfer the
-     * moment it registers; a later press reaches a running transfer, and the request is reported once.
-     */
+    /** A Cancel pressed before the transfer registers is kept and stops it at registration; reported once. */
     @Test
     fun transferCancelIsKeptUntilTheTransferRegistersAndReportedOnce() {
         val upload = RetainedMediaUpload(attachments = emptyList(), caption = null)
         var cancels = 0
-
         upload.requestTransferCancel()
         assertEquals("nothing is running yet", 0, cancels)
         upload.attachTransferCancel { cancels += 1 }
@@ -84,17 +75,13 @@ class RetainedMediaUploadFileBackedTest {
         upload.attachTransferCancel(null)
         upload.requestTransferCancel()
         assertEquals("a returned transfer is not called again", 2, cancels)
-
         assertTrue(upload.consumeTransferCancelRequest())
         assertFalse(upload.consumeTransferCancelRequest())
         upload.attachTransferCancel { cancels += 1 }
         assertEquals("a consumed request does not stop a later transfer", 2, cancels)
     }
 
-    /**
-     * A send of one staged file follows MDK's counter, never moves backwards on a late lower reading,
-     * and forgets its bytes when the attempt fails.
-     */
+    /** A single staged file follows MDK's counter monotonically and forgets its bytes when the attempt fails. */
     @Test
     fun aSingleStagedFileReportsProgressUntilItsAttemptIsCleared() {
         val source = stagedSource(ByteArray(100))
@@ -106,14 +93,11 @@ class RetainedMediaUploadFileBackedTest {
                     caption = null,
                 )
             assertNull(upload.uploadProgress.value)
-
             upload.reportTransferProgress(150L)
             assertEquals(FileUploadPhase.ENCRYPTING, upload.uploadProgress.value?.phase)
             assertEquals(50L, upload.uploadProgress.value?.phaseBytes)
-
             upload.reportTransferProgress(120L)
             assertEquals("a lower reading never moves the ring back", 50L, upload.uploadProgress.value?.phaseBytes)
-
             upload.clearTransferProgress()
             assertNull(upload.uploadProgress.value)
         } finally {
@@ -137,10 +121,8 @@ class RetainedMediaUploadFileBackedTest {
                 )
             val inMemory =
                 RetainedMediaUpload(listOf(PendingAttachment(byteArrayOf(1, 2), "text/plain", "a.txt")), null)
-
             album.reportTransferProgress(50L)
             inMemory.reportTransferProgress(1L)
-
             assertNull(album.uploadProgress.value)
             assertNull(inMemory.uploadProgress.value)
         } finally {

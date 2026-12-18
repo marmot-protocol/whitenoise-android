@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
+import android.net.ConnectivityManager
 import androidx.work.NetworkType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,7 +14,6 @@ class AutomaticAttachmentPolicyTest {
     @Test
     fun holdsAreReportedForTheirOwnReason() {
         val wifi = policy()
-
         assertNull(wifi.hold(MediaAutoDownloadType.Image))
         assertEquals(AutomaticAttachmentHold.Disabled, wifi.hold(MediaAutoDownloadType.Document))
         assertEquals(
@@ -43,7 +44,6 @@ class AutomaticAttachmentPolicyTest {
     @Test
     fun allowedNowMatchesTheNativePermission() {
         val wifi = policy()
-
         assertEquals(
             setOf(MediaAutoDownloadType.Image, MediaAutoDownloadType.Audio, MediaAutoDownloadType.Video),
             wifi.allowedNow(),
@@ -57,7 +57,6 @@ class AutomaticAttachmentPolicyTest {
     @Test
     fun receiptTypesFollowTheAccountAndEveryNetworkRow() {
         val mobile = policy().copy(networks = setOf(MediaAutoDownloadNetwork.Mobile, MediaAutoDownloadNetwork.Metered))
-
         assertEquals(
             setOf(MediaAutoDownloadType.Image, MediaAutoDownloadType.Audio, MediaAutoDownloadType.Video),
             mobile.receiptTypes(),
@@ -87,13 +86,74 @@ class AutomaticAttachmentPolicyTest {
                 matrix.withToggle(MediaAutoDownloadType.Audio, network, on = true)
             }
         val policy = policy().copy(matrix = everywhere)
-
         assertEquals(NetworkType.UNMETERED, policy.networkType(MediaAutoDownloadType.Video))
         assertEquals(NetworkType.NOT_ROAMING, policy.networkType(MediaAutoDownloadType.Image))
         assertEquals(NetworkType.CONNECTED, policy.networkType(MediaAutoDownloadType.Audio))
         assertEquals(
             NetworkType.CONNECTED,
             policy.copy(account = AutomaticPolicyAccount.Unknown).networkType(MediaAutoDownloadType.Video),
+        )
+    }
+
+    /** Battery Saver or metered Data Saver defers automatic fetches as a waiting hold while keeping receipt queuing. */
+    @Test
+    fun systemSaverHoldsAutomaticDownloadsWithoutDroppingReceipts() {
+        val restricted = policy().copy(systemSaverRestricted = true)
+        assertTrue(restricted.allowedNow().isEmpty())
+        assertEquals(AutomaticAttachmentHold.SystemSaver, restricted.hold(MediaAutoDownloadType.Image))
+        assertTrue(AutomaticAttachmentHold.SystemSaver.waits)
+        assertEquals(AutomaticAttachmentHold.Disabled, restricted.hold(MediaAutoDownloadType.Document))
+        assertEquals(
+            setOf(MediaAutoDownloadType.Image, MediaAutoDownloadType.Audio, MediaAutoDownloadType.Video),
+            restricted.receiptTypes(),
+        )
+    }
+
+    /** Battery Saver blocks every network; Data Saver blocks only metered networks when not whitelisted. */
+    @Test
+    fun systemSaverPredicateMatchesPowerSaveAndMeteredDataSaver() {
+        assertTrue(
+            isSystemSaverRestrictingAutomaticDownloads(
+                powerSaveMode = true,
+                activeNetworkMetered = false,
+                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
+            ),
+        )
+        assertTrue(
+            isSystemSaverRestrictingAutomaticDownloads(
+                powerSaveMode = false,
+                activeNetworkMetered = true,
+                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED,
+            ),
+        )
+        assertFalse(
+            isSystemSaverRestrictingAutomaticDownloads(
+                powerSaveMode = false,
+                activeNetworkMetered = false,
+                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED,
+            ),
+        )
+        assertFalse(
+            isSystemSaverRestrictingAutomaticDownloads(
+                powerSaveMode = false,
+                activeNetworkMetered = true,
+                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_WHITELISTED,
+            ),
+        )
+        assertTrue(
+            isSystemSaverRestrictingAutomaticDownloads(
+                powerSaveMode = false,
+                activeNetworkMetered = false,
+                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
+                batteryLow = true,
+            ),
+        )
+        assertFalse(
+            isSystemSaverRestrictingAutomaticDownloads(
+                powerSaveMode = false,
+                activeNetworkMetered = true,
+                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
+            ),
         )
     }
 

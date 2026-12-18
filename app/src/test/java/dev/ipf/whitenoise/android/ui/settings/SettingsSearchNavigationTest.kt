@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -27,7 +28,6 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
@@ -37,7 +37,10 @@ import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.setTtsMediaMixEnabled
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -61,6 +64,22 @@ class SettingsSearchNavigationTest {
     private val nativeAccessCalls = AtomicInteger()
     private val profileNameReads = AtomicInteger()
 
+    /** Opening Help from the last lesson preserves the tour and its position on system Back. */
+    @Test
+    fun helpFromTheLearnTourReturnsToTheSameLesson() {
+        mount(initialDetail = SettingsDetail.HelpSupport)
+        composeRule.onNodeWithText(context.getString(R.string.learn_white_noise)).performClick()
+        composeRule.onNodeWithTag(LEARN_TOPICS_BUTTON_TAG).performClick()
+        val marmot = learnTopicRowTag(LearnScreen.BuiltOnMarmot)
+        composeRule.onNodeWithTag(LEARN_TOPICS_LIST_TAG).performScrollToNode(hasTestTag(marmot))
+        composeRule.onNodeWithTag(marmot).performClick()
+        composeRule.onNodeWithText("Report a bug or find app details under Help.").performScrollTo().performClick()
+        composeRule.onNodeWithTag("help.destinations").assertIsDisplayed()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithTag(learnPageTag(LearnScreen.BuiltOnMarmot)).assertIsDisplayed()
+        composeRule.onNodeWithText("12 of 12").assertIsDisplayed()
+    }
+
     @Test fun resultRevealsBelowFoldControlWithoutOpeningItsDialogAndToolbarBackRestoresQuery() {
         val appState = mount()
         search("text size")
@@ -81,7 +100,6 @@ class SettingsSearchNavigationTest {
         mount(withAccount = true)
         search("erase all app data")
         composeRule.onNodeWithTag("settings.search.result.Data.erase_all_app_data").performClick()
-
         composeRule.onNodeWithText(context.getString(R.string.data_usage_title)).assertIsDisplayed()
         composeRule.onNodeWithTag(ERASE_ALL_APP_DATA_TAG).assertIsDisplayed()
         val explanation = context.getString(R.string.erase_all_app_data_sheet_intro)
@@ -91,13 +109,11 @@ class SettingsSearchNavigationTest {
     }
 
     @Test fun settingsListKeepsMultipleItemRootsVerticallySeparated() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsList {
-                    item {
-                        Text("First item root")
-                        Text("Second item root")
-                    }
+        composeRule.setUiOtherContent {
+            SettingsList {
+                item {
+                    Text("First item root")
+                    Text("Second item root")
                 }
             }
         }
@@ -109,16 +125,14 @@ class SettingsSearchNavigationTest {
     @Test fun destinationOnlyCatalogTargetNeverRevealsUnkeyedItems() {
         var reveals = 0
         val target = settingsSearchCatalog().first { it.id == "home.Relays" }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalSettingsSearchTarget provides target,
-                    LocalSettingsSearchOnReveal provides { reveals++ },
-                ) {
-                    SettingsList {
-                        item { Text("First relay warning") }
-                        item { Text("Second relay warning") }
-                    }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(
+                LocalSettingsSearchTarget provides target,
+                LocalSettingsSearchOnReveal provides { reveals++ },
+            ) {
+                SettingsList {
+                    item { Text("First relay warning") }
+                    item { Text("Second relay warning") }
                 }
             }
         }
@@ -404,9 +418,7 @@ class SettingsSearchNavigationTest {
         composeRule.onNodeWithTag("settings.add_profile").assertIsDisplayed()
         composeRule.onNodeWithTag("settings.search.field").assertDoesNotExist()
         composeRule.onNodeWithTag("settings.search.open").performClick()
-        composeRule
-            .onNodeWithTag("settings.search.field")
-            .assertTextContains(context.getString(R.string.add_profile))
+        composeRule.onNodeWithTag("settings.search.field").assertTextContains(context.getString(R.string.add_profile))
         composeRule.onNodeWithTag("settings.search.result.Home.add_profile").assertIsDisplayed()
     }
 
@@ -436,6 +448,7 @@ class SettingsSearchNavigationTest {
         restoration: StateRestorationTester? = null,
         suppressMotion: Boolean = true,
         withAccount: Boolean = false,
+        initialDetail: SettingsDetail? = null,
     ): WhiteNoiseAppState {
         val appState =
             WhiteNoiseAppState(
@@ -444,23 +457,13 @@ class SettingsSearchNavigationTest {
                 accountIdHexResolver = { null },
                 accounts =
                     if (withAccount) {
-                        listOf(
-                            AccountSummaryFfi(
-                                label = "settings-search-account",
-                                accountIdHex = "a".repeat(64),
-                                localSigning = true,
-                                externalSigning = false,
-                                signedOut = false,
-                                running = true,
-                                unlinked = false,
-                            ),
-                        )
+                        listOf(UiOtherFixtures.account("settings-search-account", "a".repeat(64)))
                     } else {
                         emptyList()
                     },
                 activeAccountRef = if (withAccount) "settings-search-account" else "no-such-account",
                 marmotAccessObserver = { nativeAccessCalls.incrementAndGet() },
-                marmotIoDispatcher = if (withAccount) Dispatchers.Unconfined else Dispatchers.IO,
+                marmotIoDispatcher = Dispatchers.Unconfined,
                 profileReader = { null },
                 profileDisplayNameReader = {
                     profileNameReads.incrementAndGet()
@@ -474,8 +477,9 @@ class SettingsSearchNavigationTest {
             )
         val content: @androidx.compose.runtime.Composable () -> Unit = {
             WhiteNoiseTheme {
-                var stack by
-                    rememberSaveable(stateSaver = SettingsTestStackSaver) { mutableStateOf(settingsChain(null)) }
+                var stack by rememberSaveable(stateSaver = SettingsTestStackSaver) {
+                    mutableStateOf(settingsChain(initialDetail))
+                }
                 var viewport by rememberSaveable(
                     stateSaver = SettingsHomeViewport.Saver,
                 ) { mutableStateOf(SettingsHomeViewport.Top) }

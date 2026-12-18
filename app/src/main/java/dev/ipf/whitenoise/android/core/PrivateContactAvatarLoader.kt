@@ -11,11 +11,11 @@ import kotlinx.coroutines.withContext
  * Display-only image handles. They contain opaque record identifiers, never private filesystem paths.
  * They are intercepted before the public profile fetch boundary and share its bounded bitmap cache.
  */
-@Suppress("ReturnCount") // Untrusted handles and expired owners fail closed before decoding.
+@Suppress("ReturnCount", "TooManyFunctions") // Cohesive private contact handle loader; untrusted handles fail closed.
 internal object PrivateContactAvatarLoader {
     private const val PREFIX = "private-contact-avatar:"
     private val HASH = Regex("[a-f0-9]{64}")
-    private val FILE = Regex("[a-f0-9-]{36}\\.png")
+    private val FILE = Regex("[a-f0-9-]{36}\\.(?:enc|png)")
 
     @Volatile private var store: ContactPictureStore? = null
 
@@ -41,6 +41,15 @@ internal object PrivateContactAvatarLoader {
         val fallback = ProfileSanitizer.protocolImageUrl(publishedUrl).orEmpty()
         val encoded = Base64.encodeToString(fallback.toByteArray(Charsets.UTF_8), Base64.NO_WRAP or Base64.URL_SAFE)
         return "$PREFIX${reference.owner}:${reference.contact}:${reference.fileName}:$encoded"
+    }
+
+    /**
+     * Returns [source] with any embedded published HTTP(S) fallback URL stripped, preserving only the local private
+     * override reference so a missing or corrupt file renders the monogram instead of fetching remote media.
+     */
+    fun withoutPublishedFallback(source: String): String? {
+        val reference = parse(source)?.first ?: return null
+        return source(reference, publishedUrl = null)
     }
 
     /** A viewer must immediately drop a handle when its originating account is no longer displayed. */
@@ -82,6 +91,7 @@ internal object PrivateContactAvatarLoader {
     suspend fun load(
         source: String,
         accountRef: String? = null,
+        profileOwner: String? = null,
         onStoredMissing: () -> Unit = {},
     ): ImageBitmap? {
         val selection =
@@ -104,7 +114,7 @@ internal object PrivateContactAvatarLoader {
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(accountRef ?: activeAccount?.invoke())
-        return selection.second?.let { AvatarImageLoader.load(it, published) }
+        return selection.second?.let { AvatarImageLoader.load(it, published, profileOwner) }
     }
 
     /**

@@ -6,7 +6,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountShowsUnreadDot
@@ -156,7 +156,7 @@ internal fun AccountSelectorSheet(
             refreshing = false
         }
     }
-    val signerStatuses by appState.remoteSigners.statuses.collectAsState()
+    val signerStatuses by appState.remoteSigners.statuses.collectAsStateWithLifecycle()
     WhiteNoiseModalBottomSheet(
         onDismissRequest = { closeWithMotion { dismiss() } },
         sheetState = sheetState,

@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutIconS
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutPitch
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutTarget
 import dev.ipf.whitenoise.android.ui.group.ConversationMuteControl
+import dev.ipf.whitenoise.android.ui.navigation.LocalChatListBesideConversation
 import kotlin.math.floor
 
 /**
@@ -44,6 +45,7 @@ internal fun RowScope.ConversationHeaderShortcuts(
     onToggleReadAloud: () -> Unit = {},
     onMembers: (() -> Unit)? = null,
     onAddMembers: (() -> Unit)? = null,
+    agentShortcut: Pair<String, () -> Unit>? = null,
 ) {
     val cell = Modifier.width(ComposerShortcutPitch).height(ComposerShortcutTarget)
     val actions =
@@ -68,6 +70,15 @@ internal fun RowScope.ConversationHeaderShortcuts(
             onAddMembers?.let {
                 HeaderAction(HeaderShortcut.AddMembers, R.drawable.ic_group_add, R.string.add_member, it)
             },
+            agentShortcut?.let { (label, onOpen) ->
+                HeaderAction(
+                    HeaderShortcut.Agent,
+                    R.drawable.ic_ai_agents,
+                    R.string.header_shortcut_agent,
+                    onOpen,
+                    labelOverride = label,
+                )
+            },
         ).associateBy { it.shortcut }
     for (action in shortcuts.mapNotNull(actions::get).take(capacity.coerceAtLeast(0))) {
         HeaderActionButton(action, cell.testTag(headerShortcutTag(action.shortcut)))
@@ -82,6 +93,7 @@ private class HeaderAction(
     val onClick: () -> Unit,
     val enabled: Boolean = true,
     val checked: Boolean? = null,
+    val labelOverride: String? = null,
 )
 
 /**
@@ -95,7 +107,7 @@ private fun HeaderActionButton(
     val icon: @Composable () -> Unit = {
         Icon(
             painterResource(action.iconRes),
-            contentDescription = stringResource(action.labelRes),
+            contentDescription = action.labelOverride ?: stringResource(action.labelRes),
             modifier = Modifier.size(ComposerShortcutIconSize),
         )
     }
@@ -115,23 +127,35 @@ private fun HeaderActionButton(
 /**
  * How many header buttons fit in a top bar [barWidth] wide. The chat name keeps at least as much width as
  * the buttons take, and never less than [HeaderMinTitleWidth] scaled by [fontScale] (the title's size
- * relative to 100% text), so a few letters of the name stay readable with large text.
+ * relative to 100% text), so a few letters of the name stay readable with large text. Without the back
+ * arrow ([backArrow] false, beside the chat list) its slot is free for the name and buttons.
  */
 internal fun headerShortcutCapacity(
     barWidth: Dp,
     fontScale: Float,
+    backArrow: Boolean = true,
 ): Int {
     if (barWidth == Dp.Infinity || barWidth == Dp.Unspecified) return Int.MAX_VALUE
-    val titleSpace = (barWidth - HeaderFixedWidth).value
+    val titleSpace = (barWidth - if (backArrow) HeaderFixedWidth else HeaderFixedWidthWithoutBack).value
     val pitch = ComposerShortcutPitch.value
     val evenSplit = titleSpace / (2 * pitch)
     val afterMinimum = (titleSpace - HeaderMinTitleWidth.value * fontScale) / pitch
     return floor(minOf(evenSplit, afterMinimum)).toInt().coerceAtLeast(0)
 }
 
+/** [headerShortcutCapacity] for the conversation header, which has no back arrow beside the chat list. */
+@Composable
+internal fun conversationHeaderShortcutCapacity(
+    barWidth: Dp,
+    fontScale: Float,
+): Int = headerShortcutCapacity(barWidth, fontScale, backArrow = !LocalChatListBesideConversation.current)
+
 // Back button slot with its 4dp start padding (52dp), the 40dp avatar, the 4dp gap before the name and
 // the action row's 4dp end padding.
 private val HeaderFixedWidth = 100.dp
+
+// Without the back button the title starts after the bar's 16dp title inset instead of the 52dp slot.
+private val HeaderFixedWidthWithoutBack = 64.dp
 private val HeaderMinTitleWidth = 72.dp
 
 private fun headerShortcutTag(shortcut: HeaderShortcut): String =
@@ -141,6 +165,7 @@ private fun headerShortcutTag(shortcut: HeaderShortcut): String =
         HeaderShortcut.ReadAloud -> CONVERSATION_HEADER_READ_ALOUD_TAG
         HeaderShortcut.Members -> CONVERSATION_HEADER_MEMBERS_TAG
         HeaderShortcut.AddMembers -> CONVERSATION_HEADER_ADD_MEMBERS_TAG
+        HeaderShortcut.Agent -> CONVERSATION_HEADER_AGENT_TAG
     }
 
 internal const val CONVERSATION_HEADER_SEARCH_TAG = "conversation.header.shortcut.search"
@@ -148,3 +173,4 @@ internal const val CONVERSATION_HEADER_MUTE_TAG = "conversation.header.shortcut.
 internal const val CONVERSATION_HEADER_READ_ALOUD_TAG = "conversation.header.shortcut.readAloud"
 internal const val CONVERSATION_HEADER_MEMBERS_TAG = "conversation.header.shortcut.members"
 internal const val CONVERSATION_HEADER_ADD_MEMBERS_TAG = "conversation.header.shortcut.addMembers"
+internal const val CONVERSATION_HEADER_AGENT_TAG = "conversation.header.shortcut.agent"

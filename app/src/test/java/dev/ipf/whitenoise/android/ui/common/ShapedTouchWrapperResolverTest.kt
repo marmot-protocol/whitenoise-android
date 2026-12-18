@@ -6,8 +6,7 @@ import org.junit.Test
 /** Rule 5's wrapper calls resolve through Kotlin's scopes and argument mapping, failing closed where text cannot. */
 class ShapedTouchWrapperResolverTest {
     /** A wrapper call matches the function the caller's imports or package reach, not any same-named one. */
-    @Test
-    fun crossFileWrappersResolveByImport() {
+    @Test fun crossFileWrappersResolveByImport() {
         val files =
             mapOf(
                 "ImportsB.kt" to "package c\nimport b.ActionButton\n$WRAPPER_CALL",
@@ -32,8 +31,7 @@ class ShapedTouchWrapperResolverTest {
      * hide the wrapper, while one with the wrapper's parameter types, or one the wrapper cannot take the call from,
      * does. A local function counts only in its scope after its declaration.
      */
-    @Test
-    fun wrapperCallsSkipOverloadsTheyCannotApplyTo() {
+    @Test fun wrapperCallsSkipOverloadsTheyCannotApplyTo() {
         val call = WRAPPER_CALL
         val files =
             mapOf(
@@ -76,8 +74,7 @@ class ShapedTouchWrapperResolverTest {
      * named one, a required parameter behind an annotation's `=`, an escaped argument name such as `when`, or a
      * trailing lambda into a non-function slot.
      */
-    @Test
-    fun uncertainOverloadsLeaveTheWrapperReachable() {
+    @Test fun uncertainOverloadsLeaveTheWrapperReachable() {
         val files =
             mapOf(
                 "Vararg.kt" to "package v\nimport a.*\n$WRAPPER_CALL\nfun ActionButton(vararg parts: Any) {}",
@@ -146,8 +143,7 @@ class ShapedTouchWrapperResolverTest {
      * A comparison in a default value, or a type argument list with commas in a type or a default, never merges a
      * wrapper's parameters, so its `modifier` parameter is still found and its sized calls are reported.
      */
-    @Test
-    fun defaultValuesNeverMergeParameters() {
+    @Test fun defaultValuesNeverMergeParameters() {
         val handOff = "{ IconButton(onClick, modifier) {} }"
         val wrappers =
             listOf(
@@ -187,8 +183,7 @@ class ShapedTouchWrapperResolverTest {
      * deep nesting in them; a labeled or next-line trailing lambda still fills the last slot; and whitespace before
      * a default's type arguments keeps its commas inside one parameter.
      */
-    @Test
-    fun genericWrappersAndSpacedTypeArgumentsAreRead() {
+    @Test fun genericWrappersAndSpacedTypeArgumentsAreRead() {
         val handOff = "{ IconButton(onClick, modifier) {} }"
         val wrappers =
             listOf(
@@ -222,8 +217,7 @@ class ShapedTouchWrapperResolverTest {
     }
 
     /** A wrapper overload the call cannot apply to never reports it; the overload that takes the call decides. */
-    @Test
-    fun inapplicableWrapperOverloadsAreSkipped() {
+    @Test fun inapplicableWrapperOverloadsAreSkipped() {
         val overloads =
             "package ov\n" +
                 "fun Chip(onClick: () -> Unit, modifier: Modifier) { IconButton(onClick, modifier) {} }\n" +
@@ -243,8 +237,7 @@ class ShapedTouchWrapperResolverTest {
      * Explicit type arguments reach only the overloads with that many type parameters, so `Chip<Int>(…)` takes the
      * generic overload and never reports the non-generic one beside it, whichever of the two wraps `IconButton`.
      */
-    @Test
-    fun explicitTypeArgumentsSkipOverloadsWithOtherTypeParameterCounts() {
+    @Test fun explicitTypeArgumentsSkipOverloadsWithOtherTypeParameterCounts() {
         val plain = "fun Chip(onClick: () -> Unit, modifier: Modifier) { BUTTON(onClick, modifier) {} }"
         val generic = "fun <T> Chip(onClick: () -> Unit, modifier: Modifier) { BUTTON(onClick, modifier) {} }"
         val slotGeneric =
@@ -264,8 +257,7 @@ class ShapedTouchWrapperResolverTest {
     }
 
     /** Kotlin's trailing comma ends a type list without adding an entry, at any depth and around arrows. */
-    @Test
-    fun typeArgumentCountIgnoresTrailingCommas() {
+    @Test fun typeArgumentCountIgnoresTrailingCommas() {
         val counts =
             mapOf(
                 "<Int>" to 1,
@@ -281,8 +273,7 @@ class ShapedTouchWrapperResolverTest {
     }
 
     /** A local function shadows an imported wrapper at the calls in its scope, and a local wrapper still counts. */
-    @Test
-    fun localFunctionsShadowImportedWrappers() {
+    @Test fun localFunctionsShadowImportedWrappers() {
         val slot = "fun ActionButton(onClick: () -> Unit, modifier: Modifier) { SlotIconButton(onClick, modifier) {} }"
         val screen = "fun Screen() {\n$slot\nActionButton(go, Modifier.width(36.dp))\n}"
         val shadowed = "package m\nimport a.ActionButton\n$screen"
@@ -304,8 +295,7 @@ class ShapedTouchWrapperResolverTest {
     }
 
     /** A same-file wrapper call reaches the local function in scope first, else the top-level one. */
-    @Test
-    fun sameFileWrapperCallsResolveToTheFunctionInScope() {
+    @Test fun sameFileWrapperCallsResolveToTheFunctionInScope() {
         val iconButton = "fun Action(onTap: () -> Unit, modifier: Modifier) { IconButton(onTap, modifier) {} }"
         val slot = iconButton.replace("IconButton", "SlotIconButton")
         val call = "Action(go, Modifier.width(36.dp))"
@@ -319,8 +309,7 @@ class ShapedTouchWrapperResolverTest {
     }
 
     /** An escaped argument name is the same name to every rule, so backticks never hide a modifier or shape. */
-    @Test
-    fun escapedArgumentNamesReadAsPlainOnes() {
+    @Test fun escapedArgumentNamesReadAsPlainOnes() {
         val call = "fun Screen() { ActionButton(go, `modifier` = Modifier.width(36.dp)) }"
         val escapedWrapper =
             "package ew\nfun ActionButton(onClick: () -> Unit, `modifier`: Modifier) " +
@@ -369,7 +358,6 @@ class ShapedTouchWrapperResolverTest {
     private companion object {
         /** The fixtures that only define wrappers for the calls around them. */
         val WRAPPER_DEFINITIONS = setOf("Plain.kt", "Counted.kt", "Keyword.kt", "Extra.kt", "Framed.kt", "Slotted.kt")
-
         const val WRAPPER_SIGNATURE = "fun ActionButton(onClick: () -> Unit, modifier: Modifier = Modifier)"
         const val WRAPPER_CALL = "fun Screen() { ActionButton(go, Modifier.width(36.dp)) }"
 

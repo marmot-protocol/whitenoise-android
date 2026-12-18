@@ -45,10 +45,7 @@ class NotificationFirstPostAvatarOwnerTest {
         checkOwner("account-a", expectedImage = false, pendingInvite = true)
     }
 
-    /**
-     * #3311: a direct chat's first card takes the sender's ready picture as its conversation identity image,
-     * while a group snapshot never borrows that face for the group.
-     */
+    /** #3311: a direct chat's first card uses the sender's ready picture; a group snapshot never borrows it. */
     @Test
     fun directChatSnapshotUsesTheSenderPictureAsItsIdentityImage() {
         val context = RuntimeEnvironment.getApplication()

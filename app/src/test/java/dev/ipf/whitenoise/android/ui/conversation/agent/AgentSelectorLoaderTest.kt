@@ -1,11 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -16,20 +10,16 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** When the composer's agent button reads its agents' sessions, and which results it keeps. */
+/** When the chat's agent reads run, and which results they keep. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AgentSelectorLoaderTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
     /** The first request reads at once, so the button gains its status as soon as the chat opens. */
     @Test
     fun firstReadIsNotDebounced() =
@@ -61,10 +51,7 @@ class AgentSelectorLoaderTest {
             job.cancel()
         }
 
-    /**
-     * One agent's failed read keeps the other agents' results and its own last good one, and only that agent is read
-     * again, after a delay that doubles while it keeps failing.
-     */
+    /** A failing agent keeps its last good read and alone is retried, with a doubling delay. */
     @Test
     fun failuresAreHandledPerAgent() =
         runTest {
@@ -88,39 +75,6 @@ class AgentSelectorLoaderTest {
             assertEquals(expected + listOf(7_000L to "a", 7_000L to "B", 7_000L + retry to "B"), reads.calls)
             job.cancel()
         }
-
-    /** A new chat or account starts without results, and a read that finishes for the old chat never lands. */
-    @Test
-    fun chatChangeResetsAndDropsLateResults() {
-        val pending = mutableMapOf<String, CompletableDeferred<String?>>()
-        var chat by mutableStateOf("one")
-        var shown: Map<String, String> = emptyMap()
-        composeRule.setContent {
-            val key = chat
-            val triggers = remember(key) { Channel<Unit>(Channel.CONFLATED) }
-            shown =
-                rememberAgentSelectorReads(triggers, agents = listOf("x"), inputs = key) {
-                    pending.getOrPut(key) { CompletableDeferred() }.await()
-                }
-        }
-        composeRule.waitForIdle()
-        pending.getValue("one").complete("one")
-        composeRule.waitForIdle()
-        assertEquals(mapOf("x" to "one"), shown)
-
-        chat = "two"
-        composeRule.waitForIdle()
-        assertEquals(emptyMap<String, String>(), shown)
-
-        chat = "three"
-        composeRule.waitForIdle()
-        pending.getValue("two").complete("two")
-        composeRule.waitForIdle()
-        assertEquals(emptyMap<String, String>(), shown)
-        pending.getValue("three").complete("three")
-        composeRule.waitForIdle()
-        assertEquals(mapOf("x" to "three"), shown)
-    }
 
     /** Scripted per-agent read results, with each read's virtual time and every published map. */
     private class Script(

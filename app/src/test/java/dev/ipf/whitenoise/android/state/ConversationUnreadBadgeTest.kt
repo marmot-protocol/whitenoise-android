@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.state.ConversationUnreadBadge.Source
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -22,7 +20,6 @@ class ConversationUnreadBadgeTest {
                 projectionUnread = 40,
                 windowReachesTail = true,
             )
-
         assertEquals(1, badge.count)
         assertEquals(Source.LOADED, badge.source)
         assertEquals("r2", badge.anchorMessageId)
@@ -39,7 +36,6 @@ class ConversationUnreadBadgeTest {
                 windowReachesTail = true,
             )
         assertEquals(0, atBottom.count)
-
         var badge = atBottom
         val counts = mutableListOf<Int>()
         // Three older pages: the anchor r199 is evicted on the first, the loaded rows grow each time.
@@ -47,7 +43,6 @@ class ConversationUnreadBadgeTest {
             badge = badge.reconcile(page, "r199", projectionUnread = 0, windowReachesTail = true)
             counts += badge.count
         }
-
         assertEquals(listOf(0, 0, 0), counts)
         assertEquals(Source.HELD, badge.source)
     }
@@ -63,9 +58,7 @@ class ConversationUnreadBadgeTest {
                 windowReachesTail = true,
             )
         assertEquals(2, counted.count)
-
         val paged = counted.reconcile(receivedRange(0, 150), "r197", projectionUnread = null, windowReachesTail = true)
-
         assertEquals(2, paged.count)
         assertEquals(Source.HELD, paged.source)
     }
@@ -84,14 +77,11 @@ class ConversationUnreadBadgeTest {
                 windowReachesTail = true,
             )
         val history = receivedRange(0, 150)
-
         val evicted = counted.reconcile(history, "r199", projectionUnread = 3, windowReachesTail = true)
         val arrival = evicted.reconcile(history, "r199", projectionUnread = 4, windowReachesTail = true)
         val markReadCommitted = arrival.reconcile(history, "r199", projectionUnread = 0, windowReachesTail = true)
         val secondArrival = markReadCommitted.reconcile(history, "r199", projectionUnread = 1, windowReachesTail = true)
-
         val thirdArrival = secondArrival.reconcile(history, "r199", projectionUnread = 2, windowReachesTail = false)
-
         assertEquals(
             listOf(0, 1, 1, 1, 2),
             listOf(evicted, arrival, markReadCommitted, secondArrival, thirdArrival).map { it.count },
@@ -107,9 +97,7 @@ class ConversationUnreadBadgeTest {
                 .reconcile(rows, "r5", projectionUnread = null, windowReachesTail = true)
                 .reconcile(receivedRange(20, 30), "r5", projectionUnread = null, windowReachesTail = true)
         assertEquals(4, held.count)
-
         val advanced = held.reconcile(rows, "r8", projectionUnread = null, windowReachesTail = true)
-
         assertEquals(1, advanced.count)
         assertEquals(Source.LOADED, advanced.source)
     }
@@ -122,9 +110,7 @@ class ConversationUnreadBadgeTest {
                 .reconcile(receivedRange(0, 10), "r9", projectionUnread = 0, windowReachesTail = true)
                 .reconcile(receivedRange(20, 30), "r9", projectionUnread = 2, windowReachesTail = true)
         assertEquals(2, held.count)
-
         val back = held.reconcile(receivedRange(0, 13), "r9", projectionUnread = 2, windowReachesTail = true)
-
         assertEquals(3, back.count)
         assertEquals(Source.LOADED, back.source)
     }
@@ -133,22 +119,10 @@ class ConversationUnreadBadgeTest {
     @Test
     fun offScreenAnchorNeverSeenLoadedUsesTheProjectionNotTheRows() {
         val history = receivedRange(0, 150)
-
         val withProjection =
-            ConversationUnreadBadge().reconcile(
-                history,
-                "r400",
-                projectionUnread = 7,
-                windowReachesTail = true,
-            )
+            ConversationUnreadBadge().reconcile(history, "r400", projectionUnread = 7, windowReachesTail = true)
         val withoutProjection =
-            ConversationUnreadBadge().reconcile(
-                history,
-                "r400",
-                projectionUnread = null,
-                windowReachesTail = true,
-            )
-
+            ConversationUnreadBadge().reconcile(history, "r400", projectionUnread = null, windowReachesTail = true)
         assertEquals(7, withProjection.count)
         assertEquals(Source.PROJECTION, withProjection.source)
         assertEquals(0, withoutProjection.count)
@@ -162,34 +136,16 @@ class ConversationUnreadBadgeTest {
     @Test
     fun noAnchorTakesTheHigherOfProjectionAndLoadedRows() {
         val loadedOnly = receivedRange(350, 500)
-
         val bigBacklog =
-            ConversationUnreadBadge().reconcile(
-                loadedOnly,
-                null,
-                projectionUnread = 500,
-                windowReachesTail = true,
-            )
+            ConversationUnreadBadge().reconcile(loadedOnly, null, projectionUnread = 500, windowReachesTail = true)
         val laggingProjection =
-            ConversationUnreadBadge().reconcile(
-                loadedOnly,
-                null,
-                projectionUnread = 12,
-                windowReachesTail = true,
-            )
+            ConversationUnreadBadge().reconcile(loadedOnly, null, projectionUnread = 12, windowReachesTail = true)
         val olderPageLanded =
-            bigBacklog.reconcile(
-                receivedRange(300, 500),
-                null,
-                projectionUnread = 500,
-                windowReachesTail = true,
-            )
-
+            bigBacklog.reconcile(receivedRange(300, 500), null, projectionUnread = 500, windowReachesTail = true)
         assertEquals(500, bigBacklog.count)
         assertEquals(Source.PROJECTION, bigBacklog.source)
         assertEquals(150, laggingProjection.count)
         assertEquals(500, olderPageLanded.count)
-
         val counted =
             ConversationUnreadBadge().reconcile(
                 receivedRange(0, 50),
@@ -198,13 +154,7 @@ class ConversationUnreadBadgeTest {
                 windowReachesTail = true,
             )
         val morePages =
-            counted.reconcile(
-                receivedRange(0, 150),
-                null,
-                projectionUnread = null,
-                windowReachesTail = true,
-            )
-
+            counted.reconcile(receivedRange(0, 150), null, projectionUnread = null, windowReachesTail = true)
         assertEquals(50, counted.count)
         assertEquals(Source.LOADED, counted.source)
         assertEquals(150, morePages.count)
@@ -221,16 +171,9 @@ class ConversationUnreadBadgeTest {
                 windowReachesTail = true,
             )
         assertEquals(100, atTail.count)
-
         val trimmed = atTail.reconcile(receivedRange(0, 150), "r99", projectionUnread = 100, windowReachesTail = false)
         val trimmedAgain =
-            trimmed.reconcile(
-                receivedRange(0, 120),
-                "r99",
-                projectionUnread = 100,
-                windowReachesTail = false,
-            )
-
+            trimmed.reconcile(receivedRange(0, 120), "r99", projectionUnread = 100, windowReachesTail = false)
         assertEquals(listOf(100, 100), listOf(trimmed.count, trimmedAgain.count))
         assertEquals(Source.HELD, trimmedAgain.source)
     }
@@ -242,16 +185,9 @@ class ConversationUnreadBadgeTest {
             ConversationUnreadBadge()
                 .reconcile(receivedRange(0, 200), "r99", projectionUnread = 100, windowReachesTail = true)
                 .reconcile(receivedRange(0, 150), "r99", projectionUnread = 100, windowReachesTail = false)
-
         val advanced = held.reconcile(receivedRange(0, 150), "r109", projectionUnread = 100, windowReachesTail = false)
         val backAtTail =
-            advanced.reconcile(
-                receivedRange(0, 200),
-                "r109",
-                projectionUnread = 100,
-                windowReachesTail = true,
-            )
-
+            advanced.reconcile(receivedRange(0, 200), "r109", projectionUnread = 100, windowReachesTail = true)
         assertEquals(90, advanced.count)
         assertEquals(Source.HELD, advanced.source)
         assertEquals(90, backAtTail.count)
@@ -270,7 +206,6 @@ class ConversationUnreadBadgeTest {
             )
         assertEquals(300, projected.count)
         assertEquals(Source.PROJECTION, projected.source)
-
         val partial =
             ConversationUnreadBadge().reconcile(
                 receivedRange(0, 50),
@@ -279,13 +214,7 @@ class ConversationUnreadBadgeTest {
                 windowReachesTail = false,
             )
         val pagedForward =
-            partial.reconcile(
-                receivedRange(0, 100),
-                "r10",
-                projectionUnread = null,
-                windowReachesTail = false,
-            )
-
+            partial.reconcile(receivedRange(0, 100), "r10", projectionUnread = null, windowReachesTail = false)
         assertEquals(39, partial.count)
         assertEquals(Source.PARTIAL, partial.source)
         // A lower bound grows with the rows a forward page adds after the anchor.
@@ -304,23 +233,11 @@ class ConversationUnreadBadgeTest {
                 windowReachesTail = false,
             )
         assertEquals(39, partial.count)
-
         val readAll = partial.reconcile(receivedRange(0, 50), "r49", projectionUnread = null, windowReachesTail = false)
         val pagedForward =
-            readAll.reconcile(
-                receivedRange(0, 100),
-                "r49",
-                projectionUnread = null,
-                windowReachesTail = false,
-            )
+            readAll.reconcile(receivedRange(0, 100), "r49", projectionUnread = null, windowReachesTail = false)
         val atTail =
-            pagedForward.reconcile(
-                receivedRange(0, 300),
-                "r49",
-                projectionUnread = null,
-                windowReachesTail = true,
-            )
-
+            pagedForward.reconcile(receivedRange(0, 300), "r49", projectionUnread = null, windowReachesTail = true)
         assertEquals(0, readAll.count)
         assertEquals(50, pagedForward.count)
         assertEquals(Source.HELD, pagedForward.source)
@@ -339,11 +256,9 @@ class ConversationUnreadBadgeTest {
                 windowReachesTail = true,
             )
         assertEquals(20, counted.count)
-
         val held = counted.reconcile(receivedRange(0, 20), "r9", projectionUnread = 0, windowReachesTail = false)
         val caughtUp = held.reconcile(receivedRange(0, 20), "r9", projectionUnread = 20, windowReachesTail = false)
         val arrival = caughtUp.reconcile(receivedRange(0, 20), "r9", projectionUnread = 21, windowReachesTail = false)
-
         assertEquals(listOf(20, 20, 21), listOf(held, caughtUp, arrival).map { it.count })
     }
 
@@ -354,7 +269,6 @@ class ConversationUnreadBadgeTest {
         val loaded = ConversationUnreadBadge().reconcile(rows, "r34", projectionUnread = 5, windowReachesTail = true)
         val held = loaded.reconcile(rows, "r34", projectionUnread = 5, windowReachesTail = false)
         val loadedAgain = held.reconcile(rows, "r34", projectionUnread = 5, windowReachesTail = true)
-
         assertEquals(listOf(5, 5, 5), listOf(loaded, held, loadedAgain).map { it.count })
         assertEquals(
             listOf(Source.LOADED, Source.HELD, Source.LOADED),
@@ -374,7 +288,6 @@ class ConversationUnreadBadgeTest {
             )
         val paged = partial.reconcile(receivedRange(0, 100), null, projectionUnread = null, windowReachesTail = false)
         val atTail = paged.reconcile(receivedRange(0, 120), null, projectionUnread = null, windowReachesTail = true)
-
         assertEquals(Source.PARTIAL, partial.source)
         assertEquals(listOf(50, 100, 120), listOf(partial, paged, atTail).map { it.count })
         // Still a growing lower bound: nothing says how much older history is left to load.
@@ -390,7 +303,6 @@ class ConversationUnreadBadgeTest {
         val partialRecovery = commitLanded.reconcile(rows, "r10", projectionUnread = 260, windowReachesTail = false)
         val arrivals = partialRecovery.reconcile(rows, "r10", projectionUnread = 310, windowReachesTail = false)
         val readOn = arrivals.reconcile(rows, "r20", projectionUnread = 310, windowReachesTail = false)
-
         assertEquals(
             listOf(300, 300, 300, 310),
             listOf(opened, commitLanded, partialRecovery, arrivals).map { it.count },
@@ -424,23 +336,12 @@ class ConversationUnreadBadgeTest {
         TimelineMessage(
             id = "msg:$id",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                StateRecords.messageRecord(
                     messageIdHex = id,
                     direction = direction,
-                    groupIdHex = "group",
                     sender = if (direction == "received") "bob" else "alice",
                     plaintext = "text-$id",
-                    contentTokens =
-                        MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
                     kind = kind,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
                 ),
             status = if (direction == "received") MessageStatus.Received else MessageStatus.Sent,
         )

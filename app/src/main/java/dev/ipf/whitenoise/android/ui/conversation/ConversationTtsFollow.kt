@@ -4,7 +4,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
@@ -14,12 +13,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.audio.tts.TtsState
-import dev.ipf.whitenoise.android.ui.conversation.messages.TtsSentenceProjectionSegment
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Stable sentence identity used to de-duplicate word-level TTS callbacks. */
@@ -47,159 +43,6 @@ internal data class ConversationTtsFollowRequest(
     val direction: TtsFollowDirection,
     val anchorAtTop: Boolean,
 )
-
-internal data class ConversationTtsSentenceLayoutReport(
-    val target: ConversationTtsFollowTarget,
-    val rowInstance: Any,
-    val renderedLeafId: String,
-    val boundsInWindow: Rect,
-    val coverage: Set<TtsSentenceProjectionSegment>,
-    val expectedCoverage: Set<TtsSentenceProjectionSegment>,
-)
-
-internal interface ConversationTtsSentenceLayoutSink {
-    fun mountRow(
-        messageIdHex: String,
-        rowInstance: Any,
-    )
-
-    fun unmountRow(
-        messageIdHex: String,
-        rowInstance: Any,
-    )
-
-    fun report(report: ConversationTtsSentenceLayoutReport)
-
-    fun clear(
-        target: ConversationTtsFollowTarget,
-        rowInstance: Any,
-        renderedLeafId: String,
-    )
-}
-
-internal class ConversationTtsSentenceLayoutRegistry : ConversationTtsSentenceLayoutSink {
-    private data class ReportKey(
-        val target: ConversationTtsFollowTarget,
-        val rowInstance: Any,
-        val renderedLeafId: String,
-    )
-
-    private val activeRows = mutableStateMapOf<String, Any>()
-    private val reports = mutableStateMapOf<ReportKey, ConversationTtsSentenceLayoutReport>()
-
-    var viewportBoundsInWindow by mutableStateOf<Rect?>(null)
-        private set
-
-    // staleness-exempt: observable registry version that triggers Compose remeasurement.
-    var revision by mutableLongStateOf(0L)
-        private set
-
-    override fun mountRow(
-        messageIdHex: String,
-        rowInstance: Any,
-    ) {
-        if (activeRows[messageIdHex] === rowInstance) return
-        activeRows[messageIdHex] = rowInstance
-        reports.keys.removeAll { it.target.messageIdHex == messageIdHex }
-        revision++
-    }
-
-    /** Removes geometry owned by the exact row instance leaving composition. */
-    override fun unmountRow(
-        messageIdHex: String,
-        rowInstance: Any,
-    ) {
-        if (activeRows[messageIdHex] !== rowInstance) return
-        activeRows.remove(messageIdHex)
-        reports.keys.removeAll { it.target.messageIdHex == messageIdHex }
-        revision++
-    }
-
-    /** Window coordinates belong to the rendered row, independently of overlay occlusion. */
-    override fun report(report: ConversationTtsSentenceLayoutReport) {
-        if (activeRows[report.target.messageIdHex] !== report.rowInstance) return
-        val key = ReportKey(report.target, report.rowInstance, report.renderedLeafId)
-        // Reading exposure observes the registry. Identical placement callbacks must not
-        // invalidate that observer and schedule another composition/layout indefinitely.
-        if (reports[key] == report) return
-        reports[key] = report
-        revision++
-    }
-
-    /** Removes one rendered-leaf report without disturbing sibling Markdown leaves. */
-    override fun clear(
-        target: ConversationTtsFollowTarget,
-        rowInstance: Any,
-        renderedLeafId: String,
-    ) {
-        if (reports.remove(ReportKey(target, rowInstance, renderedLeafId)) != null) revision++
-    }
-
-    /** An overlay changes the clear viewport, not the text's absolute window coordinates. */
-    fun updateViewportBounds(boundsInWindow: Rect) {
-        if (viewportBoundsInWindow == boundsInWindow) return
-        viewportBoundsInWindow = boundsInWindow
-        revision++
-    }
-
-    /** Returns complete current-viewport bounds after every rendered leaf reports. */
-    @Suppress("ReturnCount")
-    fun completeSentenceBounds(target: ConversationTtsFollowTarget): Rect? {
-        val activeRow = activeRows[target.messageIdHex] ?: return null
-        val matching =
-            reports.values
-                .filter { report -> report.target == target && report.rowInstance === activeRow }
-        val expected = matching.firstOrNull()?.expectedCoverage.orEmpty()
-        if (expected.isEmpty() || matching.any { it.expectedCoverage != expected }) return null
-        if (matching.flatMapTo(mutableSetOf()) { it.coverage } != expected) return null
-        return matching.map(ConversationTtsSentenceLayoutReport::boundsInWindow).reduceOrNull { first, second ->
-            Rect(
-                left = min(first.left, second.left),
-                top = min(first.top, second.top),
-                right = max(first.right, second.right),
-                bottom = max(first.bottom, second.bottom),
-            )
-        }
-    }
-
-    /** Missing, clipped and recycled geometry always leaves an explicit recovery action. */
-    fun needsReveal(target: ConversationTtsFollowTarget?): Boolean {
-        // Without a target nothing can need revealing, so rows mounting while nothing is read aloud must not
-        // recompose the readers of this answer.
-        if (target == null) return false
-        revision
-        return ttsSentenceNeedsReveal(completeSentenceBounds(target), viewportBoundsInWindow)
-    }
-}
-
-internal fun ttsSentenceNeedsReveal(
-    sentence: Rect?,
-    viewport: Rect?,
-): Boolean =
-    sentence == null ||
-        viewport == null ||
-        viewport.height <= 0f ||
-        sentence.height <= 0f ||
-        sentence.top < viewport.top ||
-        sentence.bottom > viewport.bottom
-
-/** Oversized sentences can expose their beginning, but cannot fit entirely in one viewport. */
-internal fun ttsSentenceWasRevealed(
-    sentence: Rect?,
-    viewport: Rect?,
-): Boolean =
-    sentence != null &&
-        viewport != null &&
-        viewport.height > 0f &&
-        sentence.height > 0f &&
-        sentence.top >= viewport.top - 1f &&
-        (
-            if (sentence.height > viewport.height) {
-                sentence.top < viewport.bottom
-            } else {
-                sentence.bottom <= viewport.bottom + 1f
-            }
-        )
 
 internal fun TtsState.conversationFollowTargetOrNull(): ConversationTtsFollowTarget? {
     val passage = passage
@@ -258,6 +101,7 @@ internal class ConversationTtsFollowPolicy private constructor(
     private var pendingAnchorAtTop = false
     private var retriedTarget: ConversationTtsFollowTarget? = null
     private var explicitRevealTarget: ConversationTtsFollowTarget? = null
+    private var pausedRecheckTarget: ConversationTtsFollowTarget? = null
     private var prepositionedTarget: ConversationTtsFollowTarget? = null
     private var correctedTarget: ConversationTtsFollowTarget? = null
     private var isSpeaking = false
@@ -272,6 +116,7 @@ internal class ConversationTtsFollowPolicy private constructor(
             // Preparation between passages belongs to the same manual-scroll owner.
             isSpeaking = false
             awaitingPreparedPassage = true
+            pausedRecheckTarget = null
             if (explicitRevealTarget == null) pendingTarget = null
             return
         }
@@ -298,6 +143,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         if (newSession || newSentence) {
             prepositionedTarget = null
             correctedTarget = null
+            pausedRecheckTarget = null
         }
 
         if (newSession) {
@@ -312,6 +158,12 @@ internal class ConversationTtsFollowPolicy private constructor(
             explicitRevealTarget = explicitRevealTarget?.takeIf { wasAwaitingPreparedPassage }?.let { target }
         }
 
+        updatePendingFollowRequest(target)
+        showResumeAction = !isFollowEnabled
+    }
+
+    /** Reconciles the pending reveal request for [target] while keeping paused rechecks non-top-anchored. */
+    private fun updatePendingFollowRequest(target: ConversationTtsFollowTarget) {
         val explicitPending = target.takeIf { explicitRevealTarget == target && evaluatedTarget != target }
         val automaticPending =
             target.takeIf {
@@ -319,17 +171,17 @@ internal class ConversationTtsFollowPolicy private constructor(
                     isSpeaking &&
                     evaluatedTarget != target
             }
-        val requestedTarget = explicitPending ?: automaticPending
+        val pausedRecheckPending = target.takeIf { pausedRecheckTarget == target && evaluatedTarget != target }
+        val requestedTarget = explicitPending ?: automaticPending ?: pausedRecheckPending
         if (requestedTarget != null) {
             if (pendingTarget != requestedTarget) requestRevision++
             pendingTarget = requestedTarget
             pendingDirection = activeDirection
             pendingAnchorAtTop = explicitPending != null
-        } else if (explicitRevealTarget != target) {
+        } else if (explicitRevealTarget != target && pausedRecheckTarget != target) {
             pendingTarget = null
             pendingAnchorAtTop = false
         }
-        showResumeAction = !isFollowEnabled
     }
 
     fun requestExplicitReveal(): Boolean {
@@ -339,6 +191,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         evaluatedTarget = null
         retriedTarget = null
         explicitRevealTarget = target
+        pausedRecheckTarget = null
         prepositionedTarget = null
         correctedTarget = null
         pendingTarget = target
@@ -359,6 +212,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         if (pendingTarget == target) pendingTarget = null
         retriedTarget = null
         explicitRevealTarget = null
+        pausedRecheckTarget = null
     }
 
     fun claimPendingRequest(): ConversationTtsFollowRequest? {
@@ -377,15 +231,22 @@ internal class ConversationTtsFollowPolicy private constructor(
     }
 
     /** A changed clear viewport may clip the same sentence; user scroll ownership still wins. */
-    fun recheckViewport(): Boolean {
-        val target = activeTarget?.takeIf { isFollowEnabled && isSpeaking && !awaitingPreparedPassage } ?: return false
+    fun recheckViewport(allowPaused: Boolean = false): Boolean {
+        val target = activeTarget
+        val eligible = target != null && isFollowEnabled && !awaitingPreparedPassage
+        val hasPausedReveal = explicitRevealTarget == target || pausedRecheckTarget == target
+        val allowedState = isSpeaking || allowPaused || hasPausedReveal
+        if (!eligible || !allowedState) return false
+        val resolvedTarget = requireNotNull(target)
+        val wasExplicit = explicitRevealTarget == resolvedTarget
+        if (allowPaused && !isSpeaking && !wasExplicit) pausedRecheckTarget = resolvedTarget
         evaluatedTarget = null
         retriedTarget = null
         correctedTarget = null
         prepositionedTarget = null
-        pendingTarget = target
+        pendingTarget = resolvedTarget
         pendingDirection = activeDirection
-        pendingAnchorAtTop = explicitRevealTarget == target
+        pendingAnchorAtTop = wasExplicit
         requestRevision++
         return true
     }
@@ -401,13 +262,15 @@ internal class ConversationTtsFollowPolicy private constructor(
         if (!isCurrentTarget(target)) return false
         return if (retriedTarget == target) {
             if (explicitRevealTarget == target) explicitRevealTarget = null
+            if (pausedRecheckTarget == target) pausedRecheckTarget = null
             pendingAnchorAtTop = false
             false
         } else {
             retriedTarget = target
             evaluatedTarget = null
-            // Expansion can move a sentence after the first measured correction.
-            // The single retry must be able to correct its newly placed geometry.
+            // Expansion or an off-target provisional jump can require both
+            // re-prepositioning and re-measuring on the single bounded retry.
+            prepositionedTarget = null
             correctedTarget = null
             pendingTarget = target
             pendingDirection = activeDirection
@@ -418,12 +281,24 @@ internal class ConversationTtsFollowPolicy private constructor(
 
     fun isCurrentTarget(target: ConversationTtsFollowTarget): Boolean {
         val followsCurrentTarget = activeTarget == target && !awaitingPreparedPassage
-        val canReveal = isSpeaking || explicitRevealTarget == target
+        val canReveal = isSpeaking || explicitRevealTarget == target || pausedRecheckTarget == target
         return isFollowEnabled && canReveal && followsCurrentTarget
     }
 
     fun onFollowSucceeded(target: ConversationTtsFollowTarget) {
         if (explicitRevealTarget == target) explicitRevealTarget = null
+        if (pausedRecheckTarget == target) pausedRecheckTarget = null
+    }
+
+    /** Restores a claimed request cancelled mid-flight so paused or transient reveals are not dropped. */
+    fun restoreInterruptedRequest(target: ConversationTtsFollowTarget) {
+        if (!isCurrentTarget(target)) return
+        evaluatedTarget = null
+        prepositionedTarget = null
+        correctedTarget = null
+        pendingTarget = target
+        pendingDirection = activeDirection
+        pendingAnchorAtTop = explicitRevealTarget == target
     }
 
     fun onUserDrag() {
@@ -433,6 +308,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         pendingTarget = null
         pendingAnchorAtTop = false
         explicitRevealTarget = null
+        pausedRecheckTarget = null
     }
 
     fun resumeFollow() {
@@ -450,6 +326,7 @@ internal class ConversationTtsFollowPolicy private constructor(
         pendingAnchorAtTop = false
         retriedTarget = null
         explicitRevealTarget = null
+        pausedRecheckTarget = null
         prepositionedTarget = null
         correctedTarget = null
         isSpeaking = false
@@ -510,65 +387,6 @@ internal class ConversationTtsFollowPolicy private constructor(
     }
 }
 
-internal sealed interface TtsFollowViewportDecision {
-    data object Stay : TtsFollowViewportDecision
-
-    data class ScrollToItemOffset(
-        val offset: Int,
-    ) : TtsFollowViewportDecision
-}
-
-/** Sentence anchor geometry independent of LazyColumn lifetime and recycling. */
-internal object TtsFollowViewport {
-    @Suppress("ReturnCount", "UnusedParameter", "UNUSED_PARAMETER")
-    fun decide(
-        viewportStart: Int,
-        viewportEnd: Int,
-        itemOffset: Int,
-        sentenceTop: Int,
-        sentenceBottom: Int,
-        direction: TtsFollowDirection,
-        anchorAtTop: Boolean,
-        reverseLayout: Boolean = false,
-    ): TtsFollowViewportDecision {
-        if (viewportEnd <= viewportStart || sentenceBottom <= sentenceTop) {
-            return TtsFollowViewportDecision.Stay
-        }
-        if (!anchorAtTop && sentenceTop >= viewportStart && sentenceBottom <= viewportEnd) {
-            return TtsFollowViewportDecision.Stay
-        }
-        // A sentence that is not already fully visible goes to the top of the
-        // viewport, whatever clipped it. Moving by the bottom overflow instead
-        // leaves the sentence hugging the bottom edge, where the next few words
-        // clip again immediately and the reader chases the text down the
-        // screen. Direction is intentionally irrelevant: reverse navigation
-        // should not revive the old bottom/middle-band contract.
-        val offset =
-            if (reverseLayout) {
-                // Reversed offsets start at the row's bottom. In window coordinates the
-                // native item request is clearTop - measuredSentenceTop - itemOffset.
-                viewportStart - sentenceTop - itemOffset
-            } else {
-                sentenceTop - itemOffset - viewportStart
-            }
-        return TtsFollowViewportDecision.ScrollToItemOffset(offset)
-    }
-
-    /** Equal-fraction row estimate retained only for provisional remount positioning. */
-    fun targetItemScrollOffset(
-        viewportSize: Int,
-        itemSize: Int,
-        sentenceIndex: Int,
-        sentenceCount: Int,
-    ): Int {
-        if (viewportSize <= 0) return 0
-        val count = sentenceCount.coerceAtLeast(1)
-        val index = sentenceIndex.coerceIn(0, count - 1)
-        val sentenceOffsetInItem = itemSize.coerceAtLeast(0) * (index.toDouble() / count)
-        return sentenceOffsetInItem.roundToInt()
-    }
-}
-
 private const val TTS_FOLLOW_LAYOUT_TIMEOUT_MS = 750L
 
 private data class CompleteTtsSentenceLayout(
@@ -581,18 +399,21 @@ private suspend fun awaitCompleteTtsSentenceLayout(
     target: ConversationTtsFollowTarget,
     registry: ConversationTtsSentenceLayoutRegistry,
     isCurrentTarget: () -> Boolean,
+    settleFrames: Boolean = true,
 ): CompleteTtsSentenceLayout? =
     withTimeoutOrNull(TTS_FOLLOW_LAYOUT_TIMEOUT_MS) {
-        snapshotFlow {
-            registry.revision
-            val sentenceBounds = registry.completeSentenceBounds(target)
-            val viewportBounds = registry.viewportBoundsInWindow
-            if (!isCurrentTarget() || sentenceBounds == null || viewportBounds == null) {
-                null
-            } else {
-                CompleteTtsSentenceLayout(sentenceBounds, viewportBounds)
-            }
-        }.filterNotNull().first()
+        val initial =
+            snapshotFlow {
+                registry.revision
+                val sentenceBounds = registry.completeSentenceBounds(target)
+                val viewportBounds = registry.viewportBoundsInWindow
+                if (!isCurrentTarget() || sentenceBounds == null || viewportBounds == null) {
+                    null
+                } else {
+                    CompleteTtsSentenceLayout(sentenceBounds, viewportBounds)
+                }
+            }.filterNotNull().first()
+        if (!settleFrames) return@withTimeoutOrNull initial
         // A newly enabled leaf reporter may replay its cached text coordinates
         // before the expanded row is placed. Frame callbacks precede layout;
         // crossing the next callback completes that placement before we reread.
@@ -625,67 +446,44 @@ internal suspend fun followTtsTargetInViewport(
 ): Boolean {
     if (!isCurrentTarget()) return false
     var completed = false
+    val liveContext =
+        TtsLiveFollowContext(target, direction, anchorAtTop, itemKey, listState, timelineViewport, sentenceLayouts)
     val commandCompleted =
-        scrollCoordinator.programmaticJump(
-            targetMessageId = target.messageIdHex,
-            reason = ConversationScrollReason.ReadAloudFollow,
-        ) {
-            var layoutInfo = (timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo)
-            val viewportSize = layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset
+        scrollCoordinator.programmaticJump(target.messageIdHex, ConversationScrollReason.ReadAloudFollow) {
+            val initialLayout = timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo
+            val viewportSize = initialLayout.viewportEndOffset - initialLayout.viewportStartOffset
             if (!isCurrentTarget() || viewportSize <= 0) return@programmaticJump
-            var visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == itemKey }
-            if (visibleTarget == null && claimPreposition()) {
-                val provisionalOffset =
-                    TtsFollowViewport
-                        .targetItemScrollOffset(
-                            viewportSize = viewportSize,
-                            itemSize = estimatedItemHeightPx ?: 0,
-                            sentenceIndex = target.sentenceIndex,
-                            sentenceCount = target.sentenceCount,
-                        ).coerceAtMost(0)
-                if (!animateScrollToItem(targetIndex, provisionalOffset, resolveIndex = resolveTargetIndex)) {
-                    return@programmaticJump
-                }
+            val alreadyMounted = initialLayout.visibleItemsInfo.any { it.key == itemKey }
+            val hadPriorTargetInSession = alreadyMounted && sentenceLayouts.hasPriorReportedTargetInSession(target)
+            if (!alreadyMounted && claimPreposition()) {
+                val mounted =
+                    prepositionOffscreenTarget(
+                        viewportSize,
+                        estimatedItemHeightPx,
+                        target,
+                        initialLayout.reverseLayout,
+                        itemKey,
+                        targetIndex,
+                        listState,
+                        resolveTargetIndex,
+                        initialLayout.beforeContentPadding,
+                    )
+                if (!mounted) return@programmaticJump
             }
             if (!isCurrentTarget()) return@programmaticJump
             val measured =
-                awaitCompleteTtsSentenceLayout(target, sentenceLayouts, isCurrentTarget)
+                awaitCompleteTtsSentenceLayout(target, sentenceLayouts, isCurrentTarget, !hadPriorTargetInSession)
                     ?: return@programmaticJump
             if (!isCurrentTarget()) return@programmaticJump
-            layoutInfo = (timelineViewport?.readingLayoutInfo() ?: listState.layoutInfo)
-            visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == itemKey } ?: return@programmaticJump
-            val viewportStart = layoutInfo.viewportStartOffset
-            val viewportWindowTop = measured.viewportBoundsInWindow.top
-            val sentenceTop =
-                (measured.sentenceBoundsInWindow.top - viewportWindowTop).roundToInt() + viewportStart
-            val sentenceBottom =
-                (measured.sentenceBoundsInWindow.bottom - viewportWindowTop).roundToInt() + viewportStart
-            // The registry's interval, not the list's, bounds the decision: speech may exclude a painted
-            // fade the list still lays out under, and both edges must come from the same accepted measure.
-            val viewportEnd =
-                viewportStart +
-                    measured.viewportBoundsInWindow.height
-                        .roundToInt()
-                        .coerceAtMost(layoutInfo.viewportEndOffset - viewportStart)
-            when (
-                val decision =
-                    TtsFollowViewport.decide(
-                        viewportStart = viewportStart,
-                        viewportEnd = viewportEnd,
-                        itemOffset = visibleTarget.offset,
-                        sentenceTop = sentenceTop,
-                        sentenceBottom = sentenceBottom,
-                        direction = direction,
-                        anchorAtTop = anchorAtTop,
-                        reverseLayout = layoutInfo.reverseLayout,
-                    )
-            ) {
-                TtsFollowViewportDecision.Stay -> completed = true
-                is TtsFollowViewportDecision.ScrollToItemOffset -> {
-                    if (!claimCorrectiveScroll() || !isCurrentTarget()) return@programmaticJump
-                    completed = animateScrollToItem(targetIndex, decision.offset, resolveIndex = resolveTargetIndex)
-                }
-            }
+            completed =
+                applyMeasuredFollowDecision(
+                    measured,
+                    liveContext,
+                    targetIndex,
+                    claimCorrectiveScroll,
+                    isCurrentTarget,
+                    resolveTargetIndex,
+                )
         }
     if (commandCompleted && completed) withFrameNanos { }
     val succeeded =
@@ -698,6 +496,56 @@ internal suspend fun followTtsTargetInViewport(
             )
     if (succeeded) scrollCoordinator.settleReadingAt(currentScrollAnchor())
     return succeeded
+}
+
+/** Applies the final measured viewport decision inside an active follow scroll transaction. */
+@Suppress("LongParameterList")
+private suspend fun ConversationScrollCoordinator.ConversationScrollCommandScope.applyMeasuredFollowDecision(
+    measured: CompleteTtsSentenceLayout,
+    liveContext: TtsLiveFollowContext,
+    targetIndex: Int,
+    claimCorrectiveScroll: () -> Boolean,
+    isCurrentTarget: () -> Boolean,
+    resolveTargetIndex: () -> Int?,
+): Boolean {
+    val layoutInfo = liveContext.timelineViewport?.readingLayoutInfo() ?: liveContext.listState.layoutInfo
+    val visibleTarget = layoutInfo.visibleItemsInfo.firstOrNull { it.key == liveContext.itemKey } ?: return false
+    val viewportStart = layoutInfo.viewportStartOffset
+    // The registry's interval, not the list's, bounds the decision: speech may exclude a painted
+    // fade the list still lays out under, and both edges must come from the same accepted measure.
+    val viewportEnd =
+        viewportStart +
+            measured.viewportBoundsInWindow.height
+                .roundToInt()
+                .coerceAtMost(layoutInfo.viewportEndOffset - viewportStart)
+    val decision =
+        decideForMeasuredSentence(
+            viewportStart,
+            viewportEnd,
+            visibleTarget.offset,
+            measured.sentenceBoundsInWindow,
+            measured.viewportBoundsInWindow.top,
+            liveContext.direction,
+            liveContext.anchorAtTop,
+            layoutInfo.reverseLayout,
+        )
+    return when (decision) {
+        TtsFollowViewportDecision.Stay -> true
+        is TtsFollowViewportDecision.ScrollToItemOffset -> {
+            if (!claimCorrectiveScroll() || !isCurrentTarget()) {
+                false
+            } else {
+                animateScrollToItem(
+                    index = targetIndex,
+                    scrollOffset = decision.offset,
+                    resolveDestination = { resolved ->
+                        resolveLiveFollowDestination(resolved, decision.offset, liveContext)
+                    },
+                    resolveIndex = resolveTargetIndex,
+                )
+            }
+        }
+    }
 }
 
 /** Transport moves across messages before comparing sentence positions within one message. */

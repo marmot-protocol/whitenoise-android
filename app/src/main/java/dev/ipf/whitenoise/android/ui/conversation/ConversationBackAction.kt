@@ -29,27 +29,29 @@ internal fun conversationBackAction(
  * Wait until the IME inset reaches its animation target and holds there,
  * without issuing per-frame scroll writes.
  *
- * Frame-stability alone cannot tell a finished keyboard animation from a
- * gesture-driven drag whose finger merely paused — two equal frames read as
- * "settled" mid-gesture, and the scroll write that follows yanks the list
- * while the user still owns the inset. The animation target only matches the
- * live inset once the IME genuinely stops, so waiting for that equality can
- * never authorize a write inside an active drag. No frame cap: a drag may
- * hold indefinitely, and releasing or cancelling it always converges the
- * inset onto a target, so the wait ends with the gesture. Callers scope this
- * to the IME-open edge, which cancels the wait if the keyboard closes.
+ * A paused drag may hold the inset below its target indefinitely. Count only
+ * consecutive frames at the same target. Foreground callers cancel on close.
+ * A nonzero inset can belong to the previous hide. For a menu, wait for
+ * an opening target before allowing Back to settle at zero.
  */
 internal suspend fun awaitImeInsetAtTarget(
     stableFramesRequired: Int = 2,
+    requireOpen: Boolean = false,
     readInset: () -> Int,
     readTargetInset: () -> Int,
     awaitFrame: suspend () -> Unit,
 ) {
     var stableFrames = 0
+    var previousTarget: Int? = null
+    var returning = !requireOpen || readTargetInset() > 0
     while (true) {
         awaitFrame()
-        stableFrames =
-            if (readInset() == readTargetInset()) stableFrames + 1 else 0
+        val target = readTargetInset()
+        if (previousTarget != target) stableFrames = 0
+        previousTarget = target
+        if (target > 0) returning = true
+        val reached = returning && readInset() == target
+        stableFrames = if (reached) stableFrames + 1 else 0
         if (stableFrames >= stableFramesRequired.coerceAtLeast(1)) return
     }
 }

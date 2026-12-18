@@ -91,7 +91,6 @@ class AccountSwitchFirstFrameDurableAvatarTest {
                     "the source account must hold its stored avatar before switching",
                     AvatarImageLoader.cachedImage(keyA),
                 )
-
                 var snapshot: AccountSwitchLocalSnapshot? = null
                 var destinationCached = false
                 var previousCached = true
@@ -107,7 +106,6 @@ class AccountSwitchFirstFrameDurableAvatarTest {
                             },
                         )
                     }
-
                 assertTrue(activated)
                 assertTrue("B's stored avatar must survive the switch's cache clear", destinationCached)
                 assertTrue("A's stored pixels must not leak into B's session", !previousCached)

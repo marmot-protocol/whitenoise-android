@@ -10,6 +10,7 @@ import re
 import select
 import socket
 import sqlite3
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +36,13 @@ class Ledger:
             raise ValueError("fixture run root must be private and not a symlink")
         self.path = self.root / "ledger.sqlite3"
         self.lock = threading.Lock()
+        # One connection for the server's lifetime. WAL commits append to one file instead of creating, flushing and
+        # deleting a rollback journal per event, so a slow shared disk cannot hold a request past its client's timeout.
+        # NORMAL sync survives the fixture or app process stopping; only a host crash can drop the last commits.
+        self.db = sqlite3.connect(self.path, timeout=5, check_same_thread=False)
+        os.chmod(self.path, 0o600)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=NORMAL")
         with self.connect() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS blobs (
@@ -43,22 +51,21 @@ class Ledger:
                     seq INTEGER PRIMARY KEY, request INTEGER, token TEXT,
                     kind TEXT, value INTEGER, at_ns INTEGER);
             """)
-        os.chmod(self.path, 0o600)
 
     @contextmanager
     def connect(self):
-        """Open a short-lived connection with durable commits and bounded contention."""
-        db = sqlite3.connect(self.path, timeout=5)
-        db.execute("PRAGMA synchronous=FULL")
-        try:
-            with db:
-                yield db
-        finally:
-            db.close()
+        """Serialize every statement on the shared connection and commit it before the caller continues."""
+        with self.lock, self.db:
+            yield self.db
+
+    def close(self):
+        """Wait for an in-flight commit, then refuse late writes so the owner may remove the run root."""
+        with self.lock:
+            self.db.close()
 
     def event(self, request, token, kind, value=0):
         """Append only synthetic tokens and closed metric names; return the sequence."""
-        with self.lock, self.connect() as db:
+        with self.connect() as db:
             cursor = db.execute(
                 "INSERT INTO events(request,token,kind,value,at_ns) VALUES(?,?,?,?,?)",
                 (request, token, kind, value, time.time_ns()),
@@ -67,7 +74,7 @@ class Ledger:
 
     def register(self, token, locator, size):
         """Bind a generated fixture to its private disk file without exporting its hash."""
-        with self.lock, self.connect() as db:
+        with self.connect() as db:
             db.execute("INSERT INTO blobs VALUES(?,?,?)", (token, locator, size))
 
     def blob(self, key):
@@ -203,6 +210,12 @@ class FixtureServer(ThreadingHTTPServer):
         for control in self.controls.values():
             control.release.set()
         super().server_close()
+        self.ledger.close()
+
+    def handle_error(self, request, client_address):
+        """A handler that outlives server_close finds the ledger closed; that is shutdown, not a fixture fault."""
+        if not (self.stopping.is_set() and isinstance(sys.exc_info()[1], sqlite3.ProgrammingError)):
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -1,12 +1,19 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.AgentAnswerWrites
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.agentAnswerWrites
+import dev.ipf.whitenoise.android.state.captureAnswerDraft
 
 /**
  * Hoisted composer text state (#1206). Sharing one instance across the main
@@ -19,15 +26,44 @@ import androidx.compose.ui.text.input.TextFieldValue
 @Stable
 internal class ComposerTextState(
     initial: TextFieldValue,
+    internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
+    internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
 ) {
     private var contentRevision = 0L
     internal val contentGeneration: Long get() = contentRevision
+
+    /** Keep both composer surfaces in step with dictation while a tapped option is being addressed. */
+    internal val agentAnswerPending: Boolean get() = answerWrites.inProgress
 
     /** Direct edits from either composer surface; selection/composition and external restoration do not advance it. */
     var userTextEditRevision by mutableStateOf(0L)
         private set
     val valueState: MutableState<TextFieldValue> = mutableStateOf(initial)
     val preEditState: MutableState<TextFieldValue?> = mutableStateOf(null)
+
+    var editOwnerId by mutableStateOf<String?>(null)
+        private set
+    var focusRequestedForEdit = false
+
+    /** The tap and the composition fallback can both enter. Never overwrite typing between them. */
+    fun beginEdit(
+        id: String,
+        text: String,
+    ) {
+        if (editOwnerId == id) return
+        if (preEditState.value == null) preEditState.value = valueState.value
+        updateValue(TextFieldValue(text, TextRange(text.length)))
+        editOwnerId = id
+        focusRequestedForEdit = false
+    }
+
+    /** Restore the original selection even after switching directly between two edits. */
+    fun finishEdit() {
+        preEditState.value?.let(::updateValue)
+        preEditState.value = null
+        editOwnerId = null
+        focusRequestedForEdit = false
+    }
 
     /**
      * True from the moment an accepted send empties the field until the pill has applied that
@@ -76,6 +112,12 @@ internal class ComposerTextState(
         return { clearAccepted(token) }
     }
 
+    /** Same as [captureCaptionSettlement], returning whether this send still owned and cleared the caption. */
+    fun captureCaptionSettlementOwnership(): () -> Boolean {
+        val token = acceptanceToken()
+        return { clearAccepted(token) }
+    }
+
     /** Applies field state while advancing acceptance ownership only for content edits. */
     fun updateValue(value: TextFieldValue) {
         if (value.text != valueState.value.text) {
@@ -107,4 +149,38 @@ internal class ComposerTextState(
         collapsedBySend = true
         return true
     }
+}
+
+/** Remembers one [ComposerTextState] per [draftKey], recreated from [initialDraft] when [externalRevision] changes. */
+@Composable
+internal fun rememberComposerTextState(
+    draftKey: Any?,
+    initialDraft: TextFieldValue = TextFieldValue(""),
+    externalRevision: Any? = 0,
+): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
+
+/** Bind option taps to the mounted owner, including draft writes that arrive before recomposition. */
+@Composable
+internal fun ConversationController.rememberConversationComposerTextState(
+    initialDraft: TextFieldValue,
+    externalRevision: Any?,
+): ComposerTextState {
+    val account = boundAccountRef
+    val groupId = group.groupIdHex
+    return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
+        ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft)
+    }
+}
+
+/**
+ * Restore the draft on the Cancel tap so the first frame without the Edit pill already shows it.
+ * An outgoing pill cannot cancel a different message that has taken over the editor.
+ */
+internal fun ComposerTextState.cancelEdit(
+    id: String,
+    onCancelEdit: () -> Unit,
+) {
+    if (editOwnerId != id) return
+    finishEdit()
+    onCancelEdit()
 }

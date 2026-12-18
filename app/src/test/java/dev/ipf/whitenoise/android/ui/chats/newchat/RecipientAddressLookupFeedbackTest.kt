@@ -14,11 +14,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Exercises the actual lookup-failure row used by Add members and New group. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class RecipientAddressLookupFeedbackTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

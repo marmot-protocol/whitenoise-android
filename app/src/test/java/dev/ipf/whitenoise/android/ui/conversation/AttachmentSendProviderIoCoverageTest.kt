@@ -36,11 +36,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Staged-send preparation asks the picks' document provider for their MIME type (#3714). The send runs on Main, so
- * every provider getType it makes must run on a background thread while Main keeps running, through the real
- * [ConversationMediaSender.prepareStagedAttachments] seam that composer and collection sends share.
- */
+/** Staged-send preparation asks the picks' document provider for their MIME type (#3714). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
@@ -79,10 +75,7 @@ class AttachmentSendProviderIoCoverageTest {
             assertAllGetTypeOffMain()
         }
 
-    /**
-     * Cancelling the send while the provider is held ends preparation without a result once getType returns. The
-     * failed video pick is what makes preparation classify, and so read the provider, at all.
-     */
+    /** Cancelling the send while the provider is held ends preparation without a result once getType returns. */
     @Test
     fun cancellingWhileTheProviderIsHeldEndsPreparation() =
         providerFixture { sender ->

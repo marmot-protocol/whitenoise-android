@@ -10,36 +10,29 @@ import org.junit.Test
 class ReceivedVoiceTranscriptsTest {
     private val complete = AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, "On my way")
 
-    /** With no explicit choice a message follows the automatic setting; an explicit choice wins either way. */
     @Test
     fun explicitChoiceOverridesAutomaticSetting() {
         val transcripts = ReceivedVoiceTranscripts()
         val automatic = VoiceTranscriptionScope(transcripts, "alice", automatic = true)
         val manual = VoiceTranscriptionScope(transcripts, "alice", automatic = false)
-
         assertTrue(automatic.shown("m1"))
         assertFalse(automatic.requestedExplicitly("m1"))
         assertFalse(manual.shown("m1"))
-
         automatic.setShown("m1", false)
         assertFalse(automatic.shown("m1"))
         assertFalse(automatic.requestedExplicitly("m1"))
-
         manual.setShown("m2", true)
         assertTrue(manual.shown("m2"))
         assertTrue(manual.requestedExplicitly("m2"))
     }
 
-    /** Two accounts in the same group never see each other's transcript or choice. */
     @Test
     fun accountsDoNotShareTranscriptsOrChoices() {
         val transcripts = ReceivedVoiceTranscripts()
         val alice = VoiceTranscriptionScope(transcripts, "alice", automatic = false)
         val bob = VoiceTranscriptionScope(transcripts, "bob", automatic = false)
-
         alice.storeResult("m1:0:1", complete)
         alice.setShown("m1", true)
-
         assertEquals(complete, alice.result("m1:0:1"))
         assertNull(bob.result("m1:0:1"))
         assertFalse(bob.shown("m1"))
@@ -52,12 +45,10 @@ class ReceivedVoiceTranscriptsTest {
         val other = VoiceTranscriptionScope(transcripts, "bob", automatic = false)
         old.storeResult("attachment", complete)
         old.setShown("message", true)
-
         transcripts.forgetAccount("alice")
         old.storeResult("attachment", complete)
         old.setShown("message", true)
         other.storeResult("attachment", complete)
-
         val current = VoiceTranscriptionScope(transcripts, "alice", automatic = false)
         assertNull(current.result("attachment"))
         assertFalse(current.shown("message"))
@@ -75,11 +66,9 @@ class ReceivedVoiceTranscriptsTest {
         removed.setShown("message", true)
         assertNull(other.result("attachment"))
         other.storeResult("attachment", complete)
-
         transcripts.forgetGroup("alice", "removed")
         removed.storeResult("attachment", complete)
         removed.setShown("message", true)
-
         assertNull(removed.result("attachment"))
         assertFalse(removed.shown("message"))
         val reopened = VoiceTranscriptionScope(transcripts, "alice", automatic = false, group = "removed")
@@ -94,12 +83,10 @@ class ReceivedVoiceTranscriptsTest {
         val departing = VoiceTranscriptionScope(transcripts, "alice", automatic = true, group = "departing")
         val other = VoiceTranscriptionScope(transcripts, "alice", automatic = true, group = "playing")
         val otherAccount = VoiceTranscriptionScope(transcripts, "bob", automatic = true, group = "departing")
-
         transcripts.forgetGroup("alice", "departing")
         departing.storeResult("recording", complete)
         other.storeResult("recording", complete)
         otherAccount.storeResult("recording", complete)
-
         assertFalse(departing.active)
         assertNull(departing.result("recording"))
         assertTrue(other.active)
@@ -130,11 +117,9 @@ class ReceivedVoiceTranscriptsTest {
         val old = VoiceTranscriptionScope(transcripts, "alice", automatic = false)
         old.storeResult("attachment", complete)
         old.setShown("message", true)
-
         transcripts.clear()
         old.storeResult("attachment", complete)
         old.setShown("message", true)
-
         val current = VoiceTranscriptionScope(transcripts, "alice", automatic = false)
         assertNull(current.result("attachment"))
         assertFalse(current.shown("message"))
@@ -150,7 +135,6 @@ class ReceivedVoiceTranscriptsTest {
         transcripts.storeResult("b", complete)
         transcripts.storeResult("a", complete)
         transcripts.storeResult("c", complete)
-
         assertEquals(complete, transcripts.result("a"))
         assertNull(transcripts.result("b"))
         assertEquals(complete, transcripts.result("c"))

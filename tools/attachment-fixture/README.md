@@ -61,6 +61,16 @@ scenario emits `background-receipt-process-stop` metrics for its `ReceiptProcess
 stages. These are the last observed inputs, not a diagnosis of why they failed to settle. Deadlines and assertions
 are unchanged; the original timeout is rethrown, and the host retains the metric even without source frames.
 
+For PRs changing the receipt resume test, its waits, runner or checker, CI runs the full campaign with
+`FIXTURE_SCOPE=full-with-receipt-pause`. Set the same variable locally for `controller-background-receipt`.
+Only the new process reports an offline network to MDK for the receiver. Android still admits the file.
+CI also uses this scope when it cannot classify a PR diff.
+The first resumed run must receive two PAUSED responses. At least 60 seconds must pass from each
+response to the next demand or retry. These intervals include admission and scheduling time.
+The fixture restores the network when the same work starts attempt 3. The server ledger must show
+no fetch between the stop and that release.
+Routine runs leave the network unchanged.
+
 The background receipt runner points the disposable emulator's HTTP network
 validation probe at the fixture server on the host loopback alias. Android must
 still validate Wi-Fi, select it as the unmetered default, and notify the app.
@@ -71,7 +81,9 @@ The optional `controller` sender mode configures only the generated group's loop
 
 The `controller-restart` mode force-stops only the isolated emulator fixture package between two instrumentation runs. Generated identities remain in a private fixture directory, then the second process verifies the restored native history and reads exact sent/received bytes ten times each while acquisition is unavailable. It asserts a different process id, keeps the HTTP ledger across both processes, and removes only its generated session after readback. The received reopen timing covers one read; the nine additional received and ten outgoing reads are correctness/bandwidth checks, not additional latency samples. No personal-device app or user data is stopped or cleared.
 
-The `controller-cancel` mode uses the same genuine send, then holds the received HTTP body without EOF. It requires native acknowledgement and a server-recorded disconnect within five seconds, ten ordinary terminal joins and a thirty-second quiet interval with no extra acquisition, followed by an explicit Retry returning exact bytes. The separate `cancellation_checker.py` also enforces measured Java/native memory and overall latency ceilings. Reports remain failed when any event, budget or retry proof is missing. This checks the shared Android cancellation adapter; platform job replacement and external handoff need their own qualification.
+The `controller-cancel` mode uses the same genuine send, then holds the received HTTP body without EOF. It requires native acknowledgement and a server-recorded disconnect within five seconds, ten ordinary terminal joins and a thirty-second quiet interval with no extra acquisition, followed by an explicit Retry returning exact bytes. The separate `cancellation_checker.py` also enforces measured Java/native memory and overall latency ceilings. Its retry result identifies a full restart or range resume from the
+server's response status, offset and written byte count. Reports remain failed when any event, budget
+or retry proof is missing. This checks the shared Android cancellation adapter; platform job replacement and external handoff need their own qualification.
 
 The `controller-resume` and `controller-resume-changed` modes send a generated
 4 MiB file through the shipping Android controller, hold the received ciphertext
@@ -160,12 +172,15 @@ then allowed, which the **host** toggles between stages because changing it kill
 installer and must answer `InstallUnsupported`. `apk_checker.py` requires, per distribution, the exact
 `OpenAttachmentResult` and whether the system installer actually reached the screen. The probe watches the active
 window for the package that handles APK installs after **every** dispatch, whatever status it returned: it waits for an
-installer where one is expected, and otherwise watches for a full second so a launch behind `InvalidPackage`,
+installer where one is expected, and otherwise watches for a full second so a launch behind `SaveOnly`,
 `InstallPermissionRequired` or `InstallUnsupported` is still seen. Each row records `installer_observed_ms`, and the
 checker rejects a row that was not watched long enough. An installer that did appear is dismissed with Back. Nothing is
-ever installed. The server
-ledger must show exactly one acquisition per case across all stages, so a denied or blocked dispatch reuses the
-completed download. Invalid packages must be rejected before any installer launch on every distribution.
+ever installed. The server ledger must show one acquisition per distinct content hash across the base run. The five
+uploads share three hashes, so denied or blocked requests reuse the completed download.
+
+On Zapstore, a conflicting declaration, missing manifest or truncated package must return `SaveOnly` under native
+byte verification. Play blocks all five APK requests with `InstallUnsupported` before archive validation. For every
+blocked request, including a permission denial, the probe must record zero intent attempts and null action and type.
 
 ```bash
 bash scripts/run-controlled-attachment-fixture.sh emulator-5554 Zapstore reference-api30-arm64 controller-apk
@@ -287,6 +302,25 @@ The Pixel profile applies the existing 1500 ms cold / 150 ms retained-read /
 controller, held-cancellation and process-restart modes work with this explicit
 opt-in. A passing physical fixture does not qualify manual UI flows, real platform
 job lifetime or representative large-file performance.
+
+#### Exact ARM64 app and test APKs
+
+If an exact-source pair is unavailable, dispatch **Android Instrumented Tests**
+on the reviewed internal ref with its full source SHA. The build-only job uses
+the existing isolated Zapstore fixture identity, targets ARM64, and retains
+the app, test APK, MarmotKit lock and SHA-256 manifest in one artifact.
+
+```bash
+gh workflow run android-instrumented.yml --repo marmot-protocol/whitenoise-android \
+  --ref "$REVIEWED_REF" -f physical_fixture_sha="$REVIEWED_SHA"
+```
+
+Check the successful run's full source SHA, then verify `SHA256SUMS` and
+`source-sha.txt` in the downloaded artifact. The hosted debug signer is
+disposable. When it differs from the installed isolated fixture's signer,
+both APKs require the same authorized local fixture signer before an in-place
+update. Record the hosted and installed hashes separately. The install runner
+checks package names, signer parity and the final installed hashes.
 
 #### Physical received-APK gate
 

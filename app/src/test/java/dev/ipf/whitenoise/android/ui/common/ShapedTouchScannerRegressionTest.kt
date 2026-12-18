@@ -6,8 +6,7 @@ import org.junit.Test
 
 class ShapedTouchScannerRegressionTest {
     /** Replacing an audited click with a different control in that file invalidates the exception. */
-    @Test
-    fun auditedRoundChildTracksTheControl() {
+    @Test fun auditedRoundChildTracksTheControl() {
         val source =
             """
             fun Tile() {
@@ -25,8 +24,7 @@ class ShapedTouchScannerRegressionTest {
      * A stock indication needs a shaped clip earlier on the modifier that actually draws it, unless it sits
      * directly in the shaped Surface, whose own clip then shapes it.
      */
-    @Test
-    fun rawIndicationRequiresAShapedClip() {
+    @Test fun rawIndicationRequiresAShapedClip() {
         val raw = "Row { Box(Modifier.indication(press, ripple())) }"
         val clipped = "Box(Modifier.then(Modifier.clip(CircleShape)).indication(press, ripple()))"
         assertEquals(listOf("$SHAPED_SURFACE @1"), shapedTouchFindings(surfaceWith(raw)))
@@ -40,8 +38,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** An unused local modifier cannot draw a replacement; applying the local modifier can. */
-    @Test
-    fun aReplacementModifierMustReachAComponent() {
+    @Test fun aReplacementModifierMustReachAComponent() {
         val local = "val feedback = Modifier.shapedPressFeedback(press, CircleShape)"
         assertEquals(listOf("$SHAPED_SURFACE @1"), shapedTouchFindings(surfaceWith("$local; Box(Modifier)")))
         // A named modifier value is never expanded, so applying it does not prove feedback either.
@@ -55,8 +52,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A shaped Surface must actually compose its replacement for the null-indication click. */
-    @Test
-    fun aSurfaceRejectsFeedbackInOptionalOrUncalledContent() {
+    @Test fun aSurfaceRejectsFeedbackInOptionalOrUncalledContent() {
         val feedback = "Box(Modifier.shapedPressFeedback(press, CircleShape))"
         for (content in listOf("if (visible) { $feedback }", "val render = @Composable { $feedback }")) {
             assertEquals(listOf("$SHAPED_SURFACE @1"), shapedTouchFindings(surfaceWith(content)))
@@ -64,8 +60,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** Both entry points can use branched layouts when each branch draws feedback for the same source. */
-    @Test
-    fun feedbackMustBeDrawnInBothBranches() {
+    @Test fun feedbackMustBeDrawnInBothBranches() {
         val pulse = "Modifier.shapedPressFeedback(press, CircleShape)"
         val rendered = "if (available) { Image(bitmap, null, $pulse) } else { Box($pulse) }"
         val target = "Box(Modifier.shapedTouchTarget(press, go))"
@@ -79,8 +74,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A named content lambda cannot be the Surface modifier; the positional modifier is checked in place. */
-    @Test
-    fun shapedSurfaceScansOnlyItsModifier() {
+    @Test fun shapedSurfaceScansOnlyItsModifier() {
         val contentOnly =
             "Surface(shape = CircleShape, content = { Box(Modifier.clickable(onClick = go)) {} })"
         val positional = "Card(\n    Modifier.clickable(onClick = go),\n    content = { Box() },\n)"
@@ -89,8 +83,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** Private wrappers stay in their file even if an unrelated private component shares their name. */
-    @Test
-    fun privateWrapperNamesStayInTheirFile() {
+    @Test fun privateWrapperNamesStayInTheirFile() {
         val privateWrapper =
             """
             private @Composable inline fun Action(onTap: () -> Unit, modifier: Modifier) {
@@ -104,7 +97,6 @@ class ShapedTouchScannerRegressionTest {
         val local = stretchedWrapperFindings(files)
         assertEquals(listOf("$STRETCHED_ICON_BUTTON @4"), local.getValue("First.kt"))
         assertEquals(emptyList<String>(), local.getValue("Second.kt"))
-
         val internalWrapper = privateWrapper.replace("private", "internal")
         val visibleFiles = mapOf("First.kt" to internalWrapper, "Caller.kt" to call, "Second.kt" to unrelated)
         val visible = stretchedWrapperFindings(visibleFiles)
@@ -113,15 +105,13 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A width on a sibling after a semicolon is outside the wrapper's modifier initializer. */
-    @Test
-    fun localModifierEndsAtASemicolon() {
+    @Test fun localModifierEndsAtASemicolon() {
         val source = "val slot = Modifier.size(48.dp); Spacer(Modifier.width(36.dp)); Action(slot)"
         assertEquals(emptyList<String>(), stretchedWrapperCalls(source, mapOf("Action" to setOf(0))))
     }
 
     /** Traversal skips unrelated callback bodies and follows nested then chains in order. */
-    @Test
-    fun onlyAppliedModifierLinksCanClipTheHighlight() {
+    @Test fun onlyAppliedModifierLinksCanClipTheHighlight() {
         val callback = "Modifier.onGloballyPositioned { inspect(Modifier.clip(CircleShape)) }"
         val applied = "Modifier.then(Modifier.clip(CircleShape))"
         val suffix = ".clickable(onClick = go)) { Avatar() }"
@@ -132,8 +122,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** Explicit type arguments keep their commas, while comparisons still separate positional arguments. */
-    @Test
-    fun genericCallsDoNotShiftPositionalModifiers() {
+    @Test fun genericCallsDoNotShiftPositionalModifiers() {
         val source = "IconButton(resolveAction<Pair<Int, String>>(), Modifier.width(36.dp).height(48.dp)) {}"
         assertEquals(listOf("$STRETCHED_ICON_BUTTON @1"), shapedTouchFindings(source))
         val comparisons = topLevelArguments("left < right, top > bottom").map(String::trim)
@@ -143,8 +132,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** Nested comments are ignored through the outer close and preserve the live finding's line. */
-    @Test
-    fun nestedBlockCommentsDoNotExposeFakeCalls() {
+    @Test fun nestedBlockCommentsDoNotExposeFakeCalls() {
         val source =
             """
             /* outer
@@ -157,8 +145,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** The helper always suppresses the default ripple and needs applied feedback for the same source. */
-    @Test
-    fun shapedTouchTargetRequiresMatchingFeedback() {
+    @Test fun shapedTouchTargetRequiresMatchingFeedback() {
         val target = "Box(Modifier.shapedTouchTarget(press, onClick = go))"
         val different = "Box(Modifier.shapedPressFeedback(other, CircleShape))"
         val unused = "val feedback = Modifier.shapedPressFeedback(press, CircleShape)"
@@ -173,8 +160,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A target supplied through a conditional modifier chain still needs feedback when the target is present. */
-    @Test
-    fun aConditionalTouchTargetRequiresFeedback() {
+    @Test fun aConditionalTouchTargetRequiresFeedback() {
         val conditional =
             "Box(Modifier.then(if (canCancel) { " +
                 "Modifier.shapedTouchTarget(press, go) } else { Modifier }))"
@@ -184,8 +170,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A private layout can draw feedback for the same source passed to it with its touch modifier. */
-    @Test
-    fun aWrappedTouchTargetRequiresFeedback() {
+    @Test fun aWrappedTouchTargetRequiresFeedback() {
         val body =
             """
             TouchLayout(press = press, modifier = Modifier.shapedTouchTarget(press, go))
@@ -201,8 +186,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** Feedback must be composed whenever the target exists, including through its content layout. */
-    @Test
-    fun conditionalChildrenAndUncalledLambdasDoNotDrawFeedback() {
+    @Test fun conditionalChildrenAndUncalledLambdasDoNotDrawFeedback() {
         val target = "Box(Modifier.shapedTouchTarget(press, go))"
         val feedback = "Box(Modifier.shapedPressFeedback(press, CircleShape))"
         val optionalContent =
@@ -226,8 +210,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** Forwarded feedback is also required to be drawn by its implementation. */
-    @Test
-    fun anUncalledForwardedLayoutDoesNotDrawFeedback() {
+    @Test fun anUncalledForwardedLayoutDoesNotDrawFeedback() {
         val target = "TouchLayout(press = press, modifier = Modifier.shapedTouchTarget(press, go))"
         val feedback = "Box(Modifier.shapedPressFeedback(press, CircleShape))"
         val header = "fun TouchLayout(press: MutableInteractionSource, modifier: Modifier)"
@@ -238,8 +221,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A target passed in an argument the component never applies as a modifier installs no click, so it fails. */
-    @Test
-    fun aTargetInAnUnappliedArgumentIsReported() {
+    @Test fun aTargetInAnUnappliedArgumentIsReported() {
         val feedback = "Box(Modifier.shapedPressFeedback(press, CircleShape))"
         val header = "fun Tile(ignored: Modifier, press: MutableInteractionSource)"
         val call = "Tile(ignored = Modifier.shapedTouchTarget(press, go), press = press)\n"
@@ -271,8 +253,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** An unbraced `else` arm after a braced `if` arm is still read, so its target can find feedback. */
-    @Test
-    fun anUnbracedElseArmIsRead() {
+    @Test fun anUnbracedElseArmIsRead() {
         val target = "Box(Modifier.then(if (useDefault) { Modifier } else Modifier.shapedTouchTarget(press, go)))"
         val feedback = "Box(Modifier.shapedPressFeedback(press, CircleShape))"
         assertEquals(emptyList<String>(), shapedTouchFindings("$target { $feedback }"))
@@ -280,8 +261,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A quote inside a string template opens a nested literal rather than closing the outer one. */
-    @Test
-    fun stringsInsideTemplatesStayBlank() {
+    @Test fun stringsInsideTemplatesStayBlank() {
         val example = "val example = \"\${\"IconButton(go, Modifier.width(36.dp)) {}\"}\""
         assertEquals(emptyList<String>(), shapedTouchFindings(example, "conversation/composer/Toolbar.kt"))
         val commented = "val example = \"\${/* } */ \"IconButton(go, Modifier.width(36.dp)) {}\"}\""
@@ -312,8 +292,7 @@ class ShapedTouchScannerRegressionTest {
      * A design token proves a radius only when the object its file reaches holds a positive value: by explicit
      * import, this package or a star import, never an object of the same name the file does not import.
      */
-    @Test
-    fun qualifiedRadiiResolveToTheirValues() {
+    @Test fun qualifiedRadiiResolveToTheirValues() {
         val corners = "package ext\nobject Corners {\n    val None = 0.dp\n    val Md = 12.dp\n}"
         val tokens = objectMemberValues(listOf(corners))
         val shape = { radius: String ->
@@ -369,8 +348,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A content lambda passed by name or by position is the Box's content as much as a trailing one is. */
-    @Test
-    fun namedBoxContentIsChecked() {
+    @Test fun namedBoxContentIsChecked() {
         val named = "Box(modifier = Modifier.clickable(onClick = go), content = { Avatar(title) })"
         assertEquals(listOf("$ROUND_CHILD @1"), shapedTouchFindings(named))
         val positional = "Box(Modifier.clickable(onClick = go), Alignment.Center, false, { Avatar(title) })"
@@ -385,8 +363,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** A named clip excuses a click only once it resolves to a rounded shape. */
-    @Test
-    fun aNamedClipMustResolveToARoundedShape() {
+    @Test fun aNamedClipMustResolveToARoundedShape() {
         val box = "Box(Modifier.clip(TileShape).clickable(onClick = go)) { Avatar(title) }"
         assertEquals(listOf("$ROUND_CHILD @2"), shapedTouchFindings("val TileShape = RectangleShape\n$box"))
         assertEquals(emptyList<String>(), shapedTouchFindings("val TileShape = RoundedCornerShape(8.dp)\n$box"))
@@ -409,8 +386,7 @@ class ShapedTouchScannerRegressionTest {
     }
 
     /** Feedback for a source that a local binding in the content shadows observes a different source. */
-    @Test
-    fun aShadowedSourceDrawsNoFeedback() {
+    @Test fun aShadowedSourceDrawsNoFeedback() {
         val feedback = "Box(Modifier.shapedPressFeedback(press, CircleShape))"
         val target = { content: String -> "Box(Modifier.shapedTouchTarget(press, go)) { $content }" }
         val shadowing =

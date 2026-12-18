@@ -7,8 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GroupMemberIdentitySearchTest {
-    @Test
-    fun supportedReferencesNormalizeToTheExistingMdkPublicIdentity() {
+    @Test fun supportedReferencesNormalizeToTheExistingMdkPublicIdentity() {
         listOf(
             MEMBER_NPUB,
             MEMBER_HEX.uppercase(),
@@ -32,8 +31,7 @@ class GroupMemberIdentitySearchTest {
         }
     }
 
-    @Test
-    fun malformedPrivateAndEventReferencesNeverFallBackToNameMatching() {
+    @Test fun malformedPrivateAndEventReferencesNeverFallBackToNameMatching() {
         listOf(
             "npub1",
             MEMBER_NPUB.dropLast(1) + "q",
@@ -57,8 +55,7 @@ class GroupMemberIdentitySearchTest {
         assertNull(GroupMemberIdentitySearch.clipboardInput("nostr:note1event"))
     }
 
-    @Test
-    fun ordinaryNamesRetainSubstringSearchAndWhitespaceHandling() {
+    @Test fun ordinaryNamesRetainSubstringSearchAndWhitespaceHandling() {
         listOf("Alice", "  ali  ", "BOB: WORK", "").forEach { input ->
             assertFalse(GroupMemberIdentitySearch.isIdentityQuery(input))
             assertTrue(GroupMemberIdentitySearch.matches(input, null, MEMBER_HEX, "Alice Bob: work"))

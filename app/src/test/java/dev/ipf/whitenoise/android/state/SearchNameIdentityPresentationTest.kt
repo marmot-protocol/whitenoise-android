@@ -27,6 +27,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
@@ -46,7 +47,7 @@ class SearchNameIdentityPresentationTest {
                     CANONICAL_NPUB
                 }
             val context = ApplicationProvider.getApplicationContext<Context>()
-            val before = appState.profileRevisionForCompose
+            val before = appState.settledProfileRevision
             assertEquals(
                 context.getString(dev.ipf.whitenoise.android.R.string.unknown),
                 appState.contactDisplayNameCached(PEER),
@@ -56,7 +57,7 @@ class SearchNameIdentityPresentationTest {
             appState.warmProfilePresentationsBlocking(listOf(PEER))
 
             assertEquals(1, reads.get())
-            assertNotEquals(before, appState.profileRevisionForCompose)
+            assertNotEquals(before, appState.settledProfileRevision)
             val expected = IdentityFormatter.short(CANONICAL_NPUB, prefix = 10, suffix = 8)
             assertEquals(expected, appState.contactDisplayNameCached(PEER))
             assertEquals(expected, appState.chatMemberTitleCached(PEER))
@@ -82,10 +83,10 @@ class SearchNameIdentityPresentationTest {
             appState.warmProfilePresentationsBlocking(listOf(PEER))
             repeat(100) { assertEquals(unknown, appState.contactDisplayNameCached(PEER)) }
             assertEquals(1, reads.get())
-            val before = appState.profileRevisionForCompose
+            val before = appState.settledProfileRevision
             encoded = CANONICAL_NPUB
             appState.refreshProfile(PEER)
-            assertNotEquals(before, appState.profileRevisionForCompose)
+            assertNotEquals(before, appState.settledProfileRevision)
             assertEquals(2, reads.get())
             assertEquals(IdentityFormatter.short(CANONICAL_NPUB, 10, 8), appState.contactDisplayNameCached(PEER))
         }
@@ -120,14 +121,14 @@ class SearchNameIdentityPresentationTest {
     fun staleRefreshCannotPublishAnIdentityIntoTheCurrentPresentationLifetime() =
         runIdentityPresentationTest {
             val appState = appState { CANONICAL_NPUB }
-            val before = appState.profileRevisionForCompose
+            val before = appState.settledProfileRevision
             appState.refreshProfile(PEER, epoch = -1L)
             val unknown =
                 ApplicationProvider
                     .getApplicationContext<Context>()
                     .getString(dev.ipf.whitenoise.android.R.string.unknown)
             assertEquals(unknown, appState.contactDisplayNameCached(PEER))
-            assertEquals(before, appState.profileRevisionForCompose)
+            assertEquals(before, appState.settledProfileRevision)
         }
 
     @Test
@@ -143,22 +144,22 @@ class SearchNameIdentityPresentationTest {
                 }
             val appState = appState(native = runtime) { null }
             appState.warmProfilePresentationsBlocking(listOf(PEER))
-            val before = appState.profileRevisionForCompose
+            val before = appState.settledProfileRevision
             encoded = CANONICAL_NPUB
             appState.refreshProfile(PEER)
-            assertNotEquals(before, appState.profileRevisionForCompose)
+            assertNotEquals(before, appState.settledProfileRevision)
             assertEquals(2, reads.get())
             assertEquals(IdentityFormatter.short(CANONICAL_NPUB, 10, 8), appState.contactDisplayNameCached(PEER))
 
             val stale = appState(native = runtime) { null }
-            val beforeStale = stale.profileRevisionForCompose
+            val beforeStale = stale.settledProfileRevision
             stale.refreshProfile(PEER, epoch = -1L)
             val unknown =
                 ApplicationProvider
                     .getApplicationContext<Context>()
                     .getString(dev.ipf.whitenoise.android.R.string.unknown)
             assertEquals(unknown, stale.contactDisplayNameCached(PEER))
-            assertEquals(beforeStale, stale.profileRevisionForCompose)
+            assertEquals(beforeStale, stale.settledProfileRevision)
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -225,7 +226,7 @@ class SearchNameIdentityPresentationTest {
                 profileJob = profileScope(appState).coroutineContext[Job]
                 appState.applyAccountSwitchProfileSeed(accountSwitchProfileSeed(PEER, null, null))
                 coolDownProfileRefresh(appState)
-                val before = appState.profileRevisionForCompose
+                val before = appState.settledProfileRevision
                 repeat(20) { appState.requestProfile(PEER) }
                 runCurrent()
                 readStarted.await()
@@ -271,10 +272,10 @@ class SearchNameIdentityPresentationTest {
                     .getApplicationContext<Context>()
                     .getString(dev.ipf.whitenoise.android.R.string.unknown)
             assertEquals(unknown, appState.chatMemberTitleCached(PEER))
-            assertEquals(before, appState.profileRevisionForCompose)
+            assertEquals(before, appState.settledProfileRevision)
         } else {
             assertEquals(IdentityFormatter.short(CANONICAL_NPUB, 10, 8), appState.chatMemberTitleCached(PEER))
-            assertNotEquals(before, appState.profileRevisionForCompose)
+            assertNotEquals(before, appState.settledProfileRevision)
             appState.requestProfile(PEER)
             runCurrent()
         }
@@ -298,6 +299,13 @@ class SearchNameIdentityPresentationTest {
     }
 
     private val createdAppStates = mutableListOf<WhiteNoiseAppState>()
+
+    /** The profile revision once Main has applied the trailing increment of any burst still open. */
+    private val WhiteNoiseAppState.settledProfileRevision: ProfilePresentationRevision
+        get() {
+            shadowOf(Looper.getMainLooper()).idle()
+            return profileRevisionForCompose
+        }
 
     /** Drives Main publication on the test scheduler and joins every created state before restoring Main. */
     @OptIn(ExperimentalCoroutinesApi::class)

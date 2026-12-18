@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -15,22 +17,25 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -41,11 +46,14 @@ import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import dev.ipf.whitenoise.android.ui.common.FailedDeliveryBadge
 import dev.ipf.whitenoise.android.ui.common.InvitationBadge
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.chatRowBadgeDiameter
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
 import dev.ipf.whitenoise.android.ui.common.selectionRowIcon
 import dev.ipf.whitenoise.android.ui.conversation.messages.OutgoingIndicatorIcon
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlin.math.roundToInt
 
 internal const val CHAT_ROW_SELECTION_INDICATOR_TAG = "chat-row-selection-indicator"
 
@@ -160,7 +168,14 @@ private fun ChatRowTextLayout(
         contents =
             listOf(
                 title,
-                { Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { metadata() } },
+                {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        metadata()
+                    }
+                },
                 timestamp,
                 preview,
                 status,
@@ -256,11 +271,40 @@ private fun ChatRowDeliveryGlyph(indicator: OutgoingMessageIndicator) {
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowSelectionIndicator(selected: Boolean) {
-    Checkbox(
-        checked = selected,
-        onCheckedChange = null,
-        modifier = Modifier.size(24.dp).clearAndSetSemantics { testTag = CHAT_ROW_SELECTION_INDICATOR_TAG },
-    )
+    WhiteNoiseSelectionCheckbox(checked = selected, tag = CHAT_ROW_SELECTION_INDICATOR_TAG)
 }
 
 internal fun chatRowSelectionIcon(selected: Boolean): ImageVector = selectionRowIcon(selected)
+
+/** Only the measured leading strip moves; the real row owns selection semantics from the first frame. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ChatRowSelectionStrip(
+    selectionMode: Boolean,
+    selected: Boolean,
+) {
+    val animationsEnabled = rememberSystemAnimationsEnabled()
+    val target = if (selectionMode) 1f else 0f
+    val progress =
+        animateFloatAsState(
+            target,
+            if (animationsEnabled) tween(160) else snap(),
+            label = "chat selection strip",
+        )
+    // Ordinary rows compose no checkbox; an exiting strip stays until its width reaches zero.
+    val exiting by remember(progress) { derivedStateOf { progress.value > 0f } }
+    if (!selectionMode && !exiting) return
+    Layout(
+        content = { ChatRowSelectionIndicator(selected) },
+        modifier = Modifier.clipToBounds(),
+    ) { measurables, constraints ->
+        val indicatorSize = 24.dp.roundToPx()
+        val fullWidth = indicatorSize + 8.dp.roundToPx()
+        val indicator = measurables.single().measure(Constraints.fixed(indicatorSize, indicatorSize))
+        val fraction = if (animationsEnabled) progress.value else target
+        val width = (fullWidth * fraction).roundToInt().coerceIn(0, constraints.maxWidth)
+        layout(width, indicator.height) {
+            indicator.placeRelative(width - fullWidth, 0)
+        }
+    }
+}

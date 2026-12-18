@@ -190,7 +190,6 @@ class GroupCreationStagesTest {
     /** Without MDK's member report, the people missing from the created roster are the ones shown as not added. */
     @Test fun unavailableMemberReportFallsBackToTheCreatedRoster() {
         val owner = GroupCreationSession { true }
-
         assertEquals(AppText.Plain("bob"), owner.takeSkippedMembers(SUBMITTED, listOf("self", "ALICE")) { it })
         assertEquals(
             AppText.Resource(R.string.group_members_not_added_count, listOf(2)),
@@ -204,7 +203,6 @@ class GroupCreationStagesTest {
         val owner = GroupCreationSession { true }
         val outcomes = listOf(MemberResolutionOutcomeFfi("bob", MemberResolutionStatusFfi.MISSING_KEY_PACKAGE, 0u))
         owner.acceptCreatedGroup("accepted", outcomes) { it }
-
         assertEquals(AppText.Plain("bob"), owner.takeSkippedMembers(SUBMITTED, listOf("self", "alice", "bob")) { it })
         assertNull(owner.takeSkippedMembers(SUBMITTED, listOf("self", "alice", "bob")) { it })
     }

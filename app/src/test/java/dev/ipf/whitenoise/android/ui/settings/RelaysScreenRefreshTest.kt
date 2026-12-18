@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
@@ -21,6 +20,7 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.relayListRefreshBatches
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -41,34 +41,24 @@ import java.lang.reflect.Proxy
 class RelaysScreenRefreshTest {
     @get:Rule
     val compose = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val fetches = mutableListOf<Pair<String, List<String>>>()
 
-    /**
-     * An Inbox list the cache never saw is found by Refresh, which then hides Publish missing lists. The fetch goes to
-     * the discovery relays and the cached NIP-65 relay MarmotKit allows, never the plaintext one it would refuse.
-     */
-    @Test
-    fun refreshFindsAnInboxListPublishedElsewhereAndHidesPublish() {
+    /** An Inbox list the cache never saw is found by Refresh, which then hides Publish missing lists. */
+    @Test fun refreshFindsAnInboxListPublishedElsewhereAndHidesPublish() {
         show { relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)) }
         awaitTag(PUBLISH, present = true)
-
         compose.onNodeWithTag(REFRESH).performClick()
-
         awaitTag(PUBLISH, present = false)
         compose.onAllNodesWithText(app.getString(R.string.relay_list_published)).assertCountEquals(2)
         assertEquals(listOf(ACCOUNT_ID to MarmotClient.discoveryRelays + POST), fetches)
     }
 
     /** A failed fetch keeps the cached status and says so, and Retry fetches from the relays again. */
-    @Test
-    fun failedRefreshKeepsTheLastKnownStatusAndRetryFetchesAgain() {
+    @Test fun failedRefreshKeepsTheLastKnownStatusAndRetryFetchesAgain() {
         show { error("relays did not answer") }
         awaitTag(PUBLISH, present = true)
-
         compose.onNodeWithTag(REFRESH).performClick()
-
         awaitTag(RETRY, present = true)
         compose.onNodeWithText(app.getString(R.string.relay_list_refresh_failed)).assertExists()
         compose.onNodeWithText(app.getString(R.string.relay_list_missing)).assertExists()
@@ -77,14 +67,11 @@ class RelaysScreenRefreshTest {
     }
 
     /** More relays than MarmotKit takes in one fetch are asked in batches, and the last batch's status is shown. */
-    @Test
-    fun refreshAsksMoreThanSixteenRelaysInBatches() {
+    @Test fun refreshAsksMoreThanSixteenRelaysInBatches() {
         val cached = (1..10).map { "wss://write$it.example.com" }
         show(cachedNip65 = cached) { relayLists(nip65 = cached, inbox = listOf(INBOX)) }
         awaitTag(PUBLISH, present = true)
-
         compose.onNodeWithTag(REFRESH).performClick()
-
         awaitTag(PUBLISH, present = false)
         val asked = MarmotClient.discoveryRelays + cached
         assertEquals(listOf(asked.take(BATCH), asked.drop(BATCH)), fetches.map { it.second })
@@ -94,8 +81,7 @@ class RelaysScreenRefreshTest {
      * A batch holds each relay MarmotKit allows once, in its spelling, even one the app's publish check refuses, and
      * leaves out the ones MarmotKit would refuse.
      */
-    @Test
-    fun refreshBatchesKeepAllowedRelaysOnceAndSplitAtSixteen() {
+    @Test fun refreshBatchesKeepAllowedRelaysOnceAndSplitAtSixteen() {
         val allowed = (1..BATCH + 1).map { "wss://relay$it.example.com" }
         val classified =
             allowed.map { classification(it) } +
@@ -106,7 +92,6 @@ class RelaysScreenRefreshTest {
                     classification("wss://retired.example.com", policy = RelayEndpointPolicyFfi.RETIRED),
                     classification("not a relay", normalized = null, policy = RelayEndpointPolicyFfi.INVALID),
                 )
-
         assertEquals(
             listOf(allowed.take(BATCH), allowed.drop(BATCH) + CUSTOM_PORT),
             relayListRefreshBatches(classified),
@@ -126,7 +111,7 @@ class RelaysScreenRefreshTest {
                 context = app,
                 draftStore = DraftStore.forContext(app),
                 accountIdHexResolver = { ACCOUNT_ID },
-                accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, ACCOUNT_ID, true, false, false, true, false)),
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
                 activeAccountRef = ACCOUNT_REF,
                 initialMarmotRuntime = AppMarmotRuntime("relays-refresh-test", native(cachedNip65, fetched)),
                 marmotIoDispatcher = Dispatchers.Unconfined,

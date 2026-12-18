@@ -1,11 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-/**
- * A reversed transcript reduced to its measured geometry: index 0 is the newest row, a write places the first visible
- * row's newest edge at minus its scroll offset, and older rows stack above it. Like the real list's `scrollToItem`,
- * which forces a synchronous remeasure, a write is measured at once. Before the first write or [settle] nothing is
- * measured.
- */
+/** A reversed transcript reduced to geometry: index 0 is newest and writes are measured at once. */
 internal class IncomingAppendTestList(
     private val viewportEndPx: Int,
     heightsPx: List<Int>,

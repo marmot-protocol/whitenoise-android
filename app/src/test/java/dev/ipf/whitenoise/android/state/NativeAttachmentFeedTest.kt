@@ -5,11 +5,13 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,11 +65,9 @@ class NativeAttachmentFeedTest {
                 feed.deliver(AttachmentTransferStateFfi.READY)
             }
             val states = mutableListOf<AttachmentTransferStateFfi>()
-
             withTimeout(WAIT_MILLIS) {
                 awaitNativeAttachment(feed = feed, onState = { states += it }) { AttachmentTransferStateFfi.QUEUED }
             }
-
             assertEquals(
                 listOf(
                     AttachmentTransferStateFfi.NOT_REQUESTED,
@@ -87,7 +87,6 @@ class NativeAttachmentFeedTest {
         runBlocking {
             val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
             feed.deliver(AttachmentTransferStateFfi.FAILED)
-
             val failure =
                 assertThrows(NativeAttachmentTerminalException::class.java) {
                     runBlocking {
@@ -96,7 +95,6 @@ class NativeAttachmentFeedTest {
                         }
                     }
                 }
-
             assertEquals(AttachmentTransferStateFfi.FAILED, failure.state)
             assertTrue(feed.closed.get())
         }
@@ -108,7 +106,6 @@ class NativeAttachmentFeedTest {
             val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
             val typed = MarmotKitException.InvalidMediaReference("synthetic integrity failure")
             feed.fail(typed)
-
             val failure =
                 assertThrows(MarmotKitException.InvalidMediaReference::class.java) {
                     runBlocking {
@@ -117,7 +114,6 @@ class NativeAttachmentFeedTest {
                         }
                     }
                 }
-
             assertSame(typed, failure)
             assertTrue(feed.closed.get())
         }
@@ -133,7 +129,6 @@ class NativeAttachmentFeedTest {
                 feed.deliver(AttachmentTransferStateFfi.READY)
             }
             val states = mutableListOf<AttachmentTransferStateFfi>()
-
             withTimeout(WAIT_MILLIS) {
                 awaitNativeAttachment(
                     open = { feed },
@@ -141,15 +136,11 @@ class NativeAttachmentFeedTest {
                     pausedGraceMillis = PAUSE_GRACE_MILLIS,
                 ) { AttachmentTransferStateFfi.PAUSED }
             }
-
             assertEquals(AttachmentTransferStateFfi.READY, states.last())
             assertTrue(feed.closed.get())
         }
 
-    /**
-     * A transfer that resumes after its pause queues for a download slot in the background and keeps being watched,
-     * so READY arriving while every slot is taken ends observation at once and withdraws the queued request (#3819).
-     */
+    /** #3819: a resumed transfer reaching READY while slots are taken ends observation and withdraws its request. */
     @Test
     fun `a resumed transfer reaching ready while its slot request queues finishes at once`() =
         runBlocking {
@@ -160,13 +151,11 @@ class NativeAttachmentFeedTest {
             // The observer must own the only slot first, so "other" can only get it through the pause.
             withTimeout(WAIT_MILLIS) { while (!gate.isAdmitted("paused")) delay(1) }
             val other = async { holdSlot(gate, otherDone) }
-
             withTimeout(WAIT_MILLIS) { while (!gate.isAdmitted("other")) delay(1) }
             feed.deliver(AttachmentTransferStateFfi.DOWNLOADING)
             withTimeout(WAIT_MILLIS) { while (!gate.isQueuedForTest("paused")) delay(1) }
             feed.deliver(AttachmentTransferStateFfi.READY)
             withTimeout(WAIT_MILLIS) { observer.await() }
-
             assertFalse("the queued slot request was withdrawn", gate.isQueuedForTest("paused"))
             assertTrue("the other download still holds the only slot", other.isActive)
             assertTrue(feed.closed.get())
@@ -183,11 +172,9 @@ class NativeAttachmentFeedTest {
             val otherDone = CompletableDeferred<Unit>()
             val observer = async { observeWithSlot(gate, feed) }
             val other = async { holdSlot(gate, otherDone) }
-
             withTimeout(WAIT_MILLIS) { while (!gate.isAdmitted("other")) delay(1) }
             feed.deliver(AttachmentTransferStateFfi.READY)
             withTimeout(WAIT_MILLIS) { observer.await() }
-
             assertTrue("the other download still holds the only slot", other.isActive)
             otherDone.complete(Unit)
             other.await()
@@ -207,31 +194,87 @@ class NativeAttachmentFeedTest {
         awaitNativeAttachment(open = { feed }) { AttachmentTransferStateFfi.PAUSED }
     }
 
-    /** A pause that outlasts the grace ends observation with the paused exception and releases the feed. */
+    /** Measure each worker pause in virtual time, excluding permission settlement and scheduler backoff. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun `a pause that outlasts the grace ends observation`() =
-        runBlocking {
-            val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
-
-            assertThrows(NativeAttachmentPausedException::class.java) {
-                runBlocking {
-                    withTimeout(WAIT_MILLIS) {
-                        awaitNativeAttachment(open = { feed }, pausedGraceMillis = PAUSE_GRACE_MILLIS) {
+    fun `each paused demand waits the full grace before releasing its feed`() =
+        runTest {
+            repeat(2) {
+                val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+                val grace = NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS
+                val start = testScheduler.currentTime
+                val failure =
+                    runCatching {
+                        awaitNativeAttachment(open = { feed }, pausedGraceMillis = grace) {
                             AttachmentTransferStateFfi.PAUSED
                         }
-                    }
+                    }.exceptionOrNull()
+                assertTrue("$failure", failure is NativeAttachmentPausedException)
+                assertEquals(60_000L, testScheduler.currentTime - start)
+                assertTrue(feed.closed.get())
+            }
+        }
+
+    /**
+     * A demand MDK leaves NOT_REQUESTED was never admitted, so no update will follow: observation fails at once and
+     * gives its slot to the next download instead of waiting forever (#4901).
+     */
+    @Test
+    fun `a demand mdk does not admit fails at once and frees its slot`() =
+        runBlocking {
+            val gate = AttachmentDownloadGate(parallelism = 1)
+            val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+
+            val failure =
+                withTimeout(WAIT_MILLIS) {
+                    runCatching {
+                        gate.withPermit("refused", ACCOUNT, AttachmentDownloadPriority.Automatic) {
+                            awaitNativeAttachment(open = { feed }) { AttachmentTransferStateFfi.NOT_REQUESTED }
+                        }
+                    }.exceptionOrNull()
                 }
+
+            assertTrue("$failure", failure is NativeAttachmentNotAdmittedException)
+            assertTrue(feed.closed.get())
+            withTimeout(WAIT_MILLIS) { gate.withPermit("next", ACCOUNT, AttachmentDownloadPriority.Automatic) {} }
+        }
+
+    /**
+     * Once a tap escalates the download during a pause, the grace that ends a lasting pause for durable work no longer
+     * applies: observation keeps waiting past it and follows the transfer to READY (#4901).
+     */
+    @Test
+    fun `a download escalated during its pause keeps waiting past the grace`() =
+        runBlocking {
+            val feed = ScriptedFeed().apply { deliver(AttachmentTransferStateFfi.NOT_REQUESTED) }
+            val escalated = AtomicBoolean(false)
+            launch {
+                delay(PAUSE_GRACE_MILLIS / 2)
+                escalated.set(true)
+                delay(PAUSE_GRACE_MILLIS * 3)
+                feed.deliver(AttachmentTransferStateFfi.DOWNLOADING)
+                feed.deliver(AttachmentTransferStateFfi.READY)
+            }
+            val states = mutableListOf<AttachmentTransferStateFfi>()
+
+            withTimeout(WAIT_MILLIS) {
+                awaitNativeAttachment(
+                    open = { feed },
+                    onState = { states += it },
+                    pausedGraceMillis = PAUSE_GRACE_MILLIS,
+                    escalated = escalated::get,
+                ) { AttachmentTransferStateFfi.PAUSED }
             }
 
-            assertTrue(feed.closed.get())
+            assertEquals(AttachmentTransferStateFfi.READY, states.last())
         }
 
     private companion object {
-        /** Builds one transfer status fixture. */
         fun status(state: AttachmentTransferStateFfi) =
             AttachmentTransferStatusFfi(
                 reference = null,
                 state = state,
+                policyBlockReason = null,
                 attempt = 0u,
                 received = 0u,
                 total = null,

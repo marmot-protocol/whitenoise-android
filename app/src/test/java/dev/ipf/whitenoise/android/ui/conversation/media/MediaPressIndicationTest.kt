@@ -42,6 +42,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.LocalConversationMotionEnabled
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,10 +63,6 @@ class MediaPressIndicationTest {
     @get:Rule val composeRule = createComposeRule()
     private lateinit var inputMode: InputModeManager
 
-    /**
-     * Holding a ready image shows a visible press level with no platform ripple, and cancelling restores it without
-     * opening.
-     */
     @Test
     fun heldReadyImagePressIsVisibleAndCancelRemovesItWithoutOpening() {
         var opens = 0
@@ -81,7 +78,6 @@ class MediaPressIndicationTest {
         assertEquals(0, opens)
     }
 
-    /** A ready image keeps click, long press and keyboard Enter working with the press indication attached. */
     @Test
     fun readyImageKeepsClickLongPressAndKeyboardActions() {
         var opens = 0
@@ -98,10 +94,6 @@ class MediaPressIndicationTest {
         composeRule.runOnIdle { assertEquals(2, opens) }
     }
 
-    /**
-     * Releasing a press keeps focus feedback and cancelling keeps hover feedback, each clearing only on its own end
-     * event.
-     */
     @Test
     fun releaseDoesNotClearFocusAndCancelDoesNotClearHover() {
         val source = MutableInteractionSource()
@@ -129,19 +121,17 @@ class MediaPressIndicationTest {
     fun reusedContentDoesNotKeepThePreviousItemsInteraction() {
         val source = MutableInteractionSource()
         val item = mutableStateOf(0)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.Black) {
-                    val feedback = rememberMediaPressIndication()
-                    ReusableContent(item.value) {
-                        Box(
-                            Modifier
-                                .size(96.dp, 64.dp)
-                                .testTag("image")
-                                .indication(source, feedback)
-                                .background(Color.Blue),
-                        )
-                    }
+        composeRule.setThemed {
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.Black) {
+                val feedback = rememberMediaPressIndication()
+                ReusableContent(item.value) {
+                    Box(
+                        Modifier
+                            .size(96.dp, 64.dp)
+                            .testTag("image")
+                            .indication(source, feedback)
+                            .background(Color.Blue),
+                    )
                 }
             }
         }
@@ -151,23 +141,17 @@ class MediaPressIndicationTest {
         assertBlueLevel(1f)
     }
 
-    /**
-     * A disabled close button keeps its 48dp target and ignores taps, then dispatches with circular feedback once
-     * enabled.
-     */
     @Test
     fun disabledCloseKeepsItsTargetAndDoesNotDispatchThenEnabledCloseDoes() {
         var closes = 0
         val enabled = mutableStateOf(false)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalMediaViewerPressFeedback provides true,
-                    androidx.compose.material3.LocalContentColor provides Color.Black,
-                ) {
-                    Box(Modifier.fillMaxSize().background(Color.White)) {
-                        MediaViewerCloseButton(onDismiss = { closes++ }, enabled = enabled.value)
-                    }
+        composeRule.setThemed {
+            CompositionLocalProvider(
+                LocalMediaViewerPressFeedback provides true,
+                androidx.compose.material3.LocalContentColor provides Color.Black,
+            ) {
+                Box(Modifier.fillMaxSize().background(Color.White)) {
+                    MediaViewerCloseButton(onDismiss = { closes++ }, enabled = enabled.value)
                 }
             }
         }
@@ -189,17 +173,15 @@ class MediaPressIndicationTest {
     fun themeColorChangeKeepsTheExistingFocusState() {
         val source = MutableInteractionSource()
         val tint = mutableStateOf(Color.Black)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides tint.value) {
-                    Box(
-                        Modifier
-                            .size(96.dp, 64.dp)
-                            .testTag("image")
-                            .indication(source, rememberMediaPressIndication())
-                            .background(Color.Blue),
-                    )
-                }
+        composeRule.setThemed {
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides tint.value) {
+                Box(
+                    Modifier
+                        .size(96.dp, 64.dp)
+                        .testTag("image")
+                        .indication(source, rememberMediaPressIndication())
+                        .background(Color.Blue),
+                )
             }
         }
         emit(source, FocusInteraction.Focus())
@@ -211,24 +193,18 @@ class MediaPressIndicationTest {
         assertEquals(0.88f, center.blue, 0.02f)
     }
 
-    /**
-     * A pending image or a reduced-motion host keeps the platform default indication instead of the media press
-     * feedback.
-     */
     @Test
     fun pendingAndReducedMotionImagesKeepTheDefaultIndication() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val default = androidx.compose.foundation.LocalIndication.current
-                CompositionLocalProvider(LocalConversationMotionEnabled provides true) {
-                    MediaViewerThumbnailHost(MediaViewerThumbnailRegistry()) {
-                        assertSame(default, rememberMediaViewerPressIndication(ready = false))
-                    }
+        composeRule.setThemed {
+            val default = androidx.compose.foundation.LocalIndication.current
+            CompositionLocalProvider(LocalConversationMotionEnabled provides true) {
+                MediaViewerThumbnailHost(MediaViewerThumbnailRegistry()) {
+                    assertSame(default, rememberMediaViewerPressIndication(ready = false))
                 }
-                CompositionLocalProvider(LocalConversationMotionEnabled provides false) {
-                    MediaViewerThumbnailHost(MediaViewerThumbnailRegistry()) {
-                        assertSame(default, rememberMediaViewerPressIndication())
-                    }
+            }
+            CompositionLocalProvider(LocalConversationMotionEnabled provides false) {
+                MediaViewerThumbnailHost(MediaViewerThumbnailRegistry()) {
+                    assertSame(default, rememberMediaViewerPressIndication())
                 }
             }
         }
@@ -272,17 +248,15 @@ class MediaPressIndicationTest {
 
     /** Shows a blue box whose press indication is driven by the given interaction source. */
     private fun setControlledFeedback(source: MutableInteractionSource) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.Black) {
-                    Box(
-                        Modifier
-                            .size(96.dp, 64.dp)
-                            .testTag("image")
-                            .indication(source, rememberMediaPressIndication())
-                            .background(Color.Blue),
-                    )
-                }
+        composeRule.setThemed {
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.Black) {
+                Box(
+                    Modifier
+                        .size(96.dp, 64.dp)
+                        .testTag("image")
+                        .indication(source, rememberMediaPressIndication())
+                        .background(Color.Blue),
+                )
             }
         }
     }
@@ -296,13 +270,11 @@ class MediaPressIndicationTest {
         composeRule.waitForIdle()
     }
 
-    /** Asserts the blue channel at the image centre, which press, focus and hover feedback darken. */
     private fun assertBlueLevel(expected: Float) {
         val pixels = composeRule.onNodeWithTag("image").captureToImage().toPixelMap()
         assertEquals(expected, pixels[pixels.width / 2, pixels.height / 2].blue, 0.02f)
     }
 
-    /** Returns whether the view tree contains a platform ripple host view. */
     private fun containsPlatformRipple(view: View): Boolean =
         view.javaClass.name.endsWith(".RippleHostView") ||
             (view is ViewGroup && (0 until view.childCount).any { containsPlatformRipple(view.getChildAt(it)) })

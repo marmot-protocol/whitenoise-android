@@ -1,13 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
@@ -28,13 +24,7 @@ class GroupStateMemberRefreshGateTest {
     @Test
     fun restoredTwoMemberGroupSnapshotPreservesTranscriptChromeAcrossRefresh() =
         runBlocking {
-            val restoredSnapshot =
-                GroupMemberSnapshot(
-                    listOf(
-                        cachedMember("alice", local = true),
-                        cachedMember("bob"),
-                    ),
-                )
+            val restoredSnapshot = GroupMemberSnapshot(listOf(cachedMember("alice", local = true), cachedMember("bob")))
             val firstController =
                 ConversationController(
                     appState = appState(),
@@ -48,7 +38,6 @@ class GroupStateMemberRefreshGateTest {
                         )
                     },
                 )
-
             assertEquals(2, firstController.memberCount)
             assertFalse(firstController.isDm)
             assertFalse(firstController.membersVerified)
@@ -62,7 +51,6 @@ class GroupStateMemberRefreshGateTest {
     @Test
     fun directTranscriptChromeSurvivesRestoredAndUnprojectedOpenings() {
         val restoredSnapshot = twoMemberSnapshot()
-
         val restoredDirectController =
             ConversationController(
                 appState = appState(),
@@ -74,7 +62,6 @@ class GroupStateMemberRefreshGateTest {
         assertTrue(restoredDirectController.isDm)
         assertTrue(restoredDirectController.hasKnownTranscriptPresentation)
         assertTrue(restoredDirectController.usesDirectTranscriptChrome)
-
         val unprojectedUnnamedController =
             ConversationController(
                 appState = appState(),
@@ -107,9 +94,7 @@ class GroupStateMemberRefreshGateTest {
             assertFalse(refreshFailureController.transcriptPresentationNeedsRetry)
             assertTrue(refreshFailureController.usesDirectTranscriptChrome)
 
-            // Account and conversation switches replace the controller. The
-            // replacement derives presentation from its own opening snapshot
-            // instead of inheriting the previous conversation's two-party mode.
+            // A replacement controller derives two-party mode from its own opening snapshot.
             val replacementController = ConversationController(appState = appState(), initialGroup = group())
             assertFalse(replacementController.membersVerified)
             assertFalse(replacementController.hasKnownTranscriptPresentation)
@@ -154,14 +139,11 @@ class GroupStateMemberRefreshGateTest {
                     initialIsDm = true,
                     groupRosterReader = { _, _ -> error("refresh failed") },
                 )
-
             assertFalse(controller.membersVerified)
             assertTrue(controller.isDm)
             assertTrue(controller.hasKnownTranscriptPresentation)
             assertTrue(controller.usesDirectTranscriptChrome)
-
             controller.retryMembers()
-
             assertEquals(GroupRosterLoadState.FAILED, controller.memberRosterState)
             assertFalse(controller.membersVerified)
             assertTrue(controller.isDm)
@@ -185,9 +167,7 @@ class GroupStateMemberRefreshGateTest {
                     },
                 )
             assertTrue(controller.usesDirectTranscriptChrome)
-
             controller.retryMembers()
-
             assertTrue(controller.membersVerified)
             assertFalse(controller.isDm)
             assertFalse(controller.usesDirectTranscriptChrome)
@@ -225,23 +205,18 @@ class GroupStateMemberRefreshGateTest {
                         }
                     },
                 )
-
             assertFalse(controller.membersVerified)
             assertFalse(controller.usesDirectTranscriptChrome)
-
             controller.retryMembers()
             assertFalse(controller.isDm)
             assertEquals(2, controller.memberCount)
             assertTrue(controller.usesDirectTranscriptChrome)
-
             controller.retryMembers()
             assertEquals(3, controller.memberCount)
             assertFalse(controller.usesDirectTranscriptChrome)
-
             controller.retryMembers()
             assertEquals(2, controller.memberCount)
             assertTrue(controller.usesDirectTranscriptChrome)
-
             controller.retryMembers()
             assertEquals(GroupRosterLoadState.READY, controller.memberRosterState)
             assertTrue(controller.usesDirectTranscriptChrome)
@@ -253,9 +228,7 @@ class GroupStateMemberRefreshGateTest {
             var rosterReads = 0
             val controller =
                 ConversationController(
-                    // This test state has no Marmot runtime. Any direct
-                    // groupMlsState/groupDetails call would fail the refresh;
-                    // the injected roster boundary is the only valid read.
+                    // No runtime: direct groupMlsState/groupDetails calls would fail; only the roster boundary reads.
                     appState = appState(),
                     initialGroup = group(),
                     groupRosterReader = { account, groupId ->
@@ -268,9 +241,7 @@ class GroupStateMemberRefreshGateTest {
                         )
                     },
                 )
-
             controller.retryMembers()
-
             assertEquals(1, rosterReads)
             assertEquals(listOf("alice", "bob"), controller.members.map { it.memberIdHex })
             assertEquals(listOf("alice", "bob"), controller.group.admins)
@@ -289,7 +260,6 @@ class GroupStateMemberRefreshGateTest {
                         lifecycle = GroupLifecycleStateFfi.UNRECOVERABLE,
                     ),
             )
-
         assertEquals(SelfMembershipFfi.REMOVED, applied.group.selfMembership)
         assertTrue(applied.group.unrecoverable)
         assertEquals(listOf("bob"), applied.group.admins)
@@ -302,13 +272,9 @@ class GroupStateMemberRefreshGateTest {
             resolveAuthoritativeGroupRoster(
                 currentGroup = group(),
                 roster =
-                    roster(
-                        member("alice", isAdmin = true, isSelf = true, local = true),
-                        memberCount = 2u,
-                    ),
+                    roster(member("alice", isAdmin = true, isSelf = true, local = true), memberCount = 2u),
                 activeAccountIdHex = "alice",
             )
-
         assertEquals(GroupRosterInvariant.MEMBER_COUNT_MISMATCH, resolution.invariant)
     }
 
@@ -326,7 +292,6 @@ class GroupStateMemberRefreshGateTest {
                     ),
                 activeAccountIdHex = "alice",
             )
-
         assertEquals(null, resolution.invariant)
         assertEquals(2, resolution.uniqueMemberCount)
         assertEquals(listOf("alice", "bob"), resolution.applied.members.map { it.memberIdHex.lowercase() })
@@ -348,9 +313,7 @@ class GroupStateMemberRefreshGateTest {
                         )
                     },
                 )
-
             controller.retryMembers()
-
             assertEquals("group", controller.group.groupIdHex)
             assertEquals(listOf("alice"), controller.group.admins)
             assertEquals(SelfMembershipFfi.MEMBER, controller.group.selfMembership)
@@ -365,7 +328,6 @@ class GroupStateMemberRefreshGateTest {
         val previous = group(selfMembership = SelfMembershipFfi.MEMBER)
         val removed = previous.copy(selfMembership = SelfMembershipFfi.REMOVED)
         val left = previous.copy(selfMembership = SelfMembershipFfi.LEFT)
-
         assertTrue(groupStateUpdateRemovesSelf(previous, removed))
         assertTrue(groupStateUpdateRemovesSelf(previous, left))
         val pendingLeave = left.copy(leaveRequestPending = true, leaveRequestedAtMs = 1uL, leaveBlocked = true)
@@ -381,7 +343,6 @@ class GroupStateMemberRefreshGateTest {
     fun deviceRemovalEndsThisDevicesMembership() {
         val previous = group(selfMembership = SelfMembershipFfi.MEMBER)
         val deviceRemoved = previous.copy(selfMembership = SelfMembershipFfi.DEVICE_REMOVED)
-
         assertTrue(deviceRemoved.selfMembership.isNonMember())
         assertTrue(deviceRemoved.isDeviceRemovedCopy())
         assertFalse(previous.copy(selfMembership = SelfMembershipFfi.REMOVED).isDeviceRemovedCopy())
@@ -407,9 +368,7 @@ class GroupStateMemberRefreshGateTest {
                             )
                         },
                     )
-
                 controller.retryMembers()
-
                 assertEquals(membership, controller.group.selfMembership)
                 assertEquals(
                     "$membership roster",
@@ -421,9 +380,7 @@ class GroupStateMemberRefreshGateTest {
             }
         }
 
-    /**
-     * An eviction read keeps a removed device's account in the roster and the shared snapshot, and drops a member's.
-     */
+    /** An eviction read keeps a removed device's account in the roster and snapshot and drops a member's. */
     @Test
     fun evictionKeepsARemovedDevicesAccountAndDropsAMembersAccount() =
         runBlocking {
@@ -440,9 +397,7 @@ class GroupStateMemberRefreshGateTest {
                             throw IllegalStateException("GroupStateError::UseAfterEviction")
                         },
                     )
-
                 controller.retryMembers()
-
                 val expected = if (keepsAccount) listOf("alice", "bob") else listOf("bob")
                 assertEquals("$membership roster", expected, controller.members.map { it.memberIdHex })
                 assertEquals(
@@ -455,33 +410,19 @@ class GroupStateMemberRefreshGateTest {
             }
         }
 
-    /** Builds an app state with alice as the single active account. */
     private fun appState() =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(RosterDraftPersistence()),
+            draftStore = DraftStore(StateBMemoryDrafts()),
             accountIdHexResolver = { it },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "alice",
-                        accountIdHex = "alice",
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount("alice", "alice")),
             activeAccountRef = "alice",
         )
 
     private fun twoMemberSnapshot() =
         GroupMemberSnapshot(
-            listOf(
-                cachedMember("alice", local = true),
-                cachedMember("bob"),
-            ),
+            listOf(cachedMember("alice", local = true), cachedMember("bob")),
         )
 
     private fun roster(
@@ -518,73 +459,32 @@ class GroupStateMemberRefreshGateTest {
     private fun cachedMember(
         memberId: String,
         local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = memberId,
-        account = memberId.takeIf { local },
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = memberId, account = memberId.takeIf { local }, local = local)
 
     private fun chatListRow(conversationKind: ChatConversationKindFfi) =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        stateBChatRow().copy(
             groupIdHex = "group",
-            archived = false,
-            pendingConfirmation = false,
             title = "Group",
             groupName = "Group",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
-            conversationCreatedAt = 0uL,
-            activitySortAt = 0uL,
             updatedAt = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
             conversationKind = conversationKind,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     private fun group(
         selfMembership: SelfMembershipFfi = SelfMembershipFfi.MEMBER,
         name: String = "Group",
-    ) = AppGroupRecordFfi(
+    ) = stateBGroupRecord().copy(
         selfMembership = selfMembership,
         groupIdHex = "group",
         protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint",
         name = name,
         description = "A group",
         admins = listOf("alice"),
-        relays = listOf("wss://relay.example"),
         nostrGroupIdHex = "nostr",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia =
-            AppGroupEncryptedMediaComponentFfi(
-                componentId = 0x8008u,
-                component = "marmot.group.encrypted-media.v1",
-                required = true,
+            stateBEncryptedMedia().copy(
                 version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-                mediaFormat = "encrypted-media-v1",
-                allowedLocatorKinds = listOf("blossom-v1"),
                 defaultBlobEndpoints =
                     listOf(
                         AppBlobEndpointFfi(
@@ -593,30 +493,5 @@ class GroupStateMemberRefreshGateTest {
                         ),
                     ),
             ),
-        archived = false,
-        pendingConfirmation = false,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
-}
-
-private class RosterDraftPersistence : DraftPersistence {
-    private val values = mutableMapOf<String, String>()
-
-    override fun read(): Map<String, String> = values.toMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) {
-        if (value == null) values.remove(key) else values[key] = value
-    }
 }

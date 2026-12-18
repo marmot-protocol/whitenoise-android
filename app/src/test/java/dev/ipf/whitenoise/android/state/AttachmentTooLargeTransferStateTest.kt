@@ -34,7 +34,6 @@ class AttachmentTooLargeTransferStateTest {
         runBlocking {
             val refusal = tooLarge()
             val transfer = coordinator.request("file", load = { throw refusal }) { true }
-
             assertSame(refusal, awaitFailure(transfer))
             assertEquals(AttachmentTransferState.Available, coordinator.state("file", false).value)
         }
@@ -44,7 +43,6 @@ class AttachmentTooLargeTransferStateTest {
     fun unretainedBodyOverTheReadBudgetSettlesNotRetained() =
         runBlocking {
             coordinator.request("file", load = { throw tooLarge() }) { false }.let { awaitFailure(it) }
-
             assertEquals(AttachmentTransferState.NotRetained, coordinator.state("file", false).value)
         }
 
@@ -63,7 +61,6 @@ class AttachmentTooLargeTransferStateTest {
     fun anOrdinaryLoadFailureStillSettlesFailed() =
         runBlocking {
             coordinator.request("file", load = { throw IOException("network") }) { true }.let { awaitFailure(it) }
-
             assertEquals(AttachmentTransferState.Failed, coordinator.state("file", false).value)
         }
 

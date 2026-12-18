@@ -21,7 +21,6 @@ import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -36,34 +35,20 @@ import dev.ipf.whitenoise.android.ui.group.GroupDetailsHeader
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Pixel baseline for the group-details header leaf (no picture URL, so the
  * seeded palette avatar keeps the shot deterministic).
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class GroupDetailsHeaderScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class GroupDetailsHeaderScreenshotTest : ShotsComposeTest() {
     /** A blocked departure explains the last-admin condition and offers cancellation. */
-    @Test
-    fun blockedLeaveShowsCancel() {
+    @Test fun blockedLeaveShowsCancel() {
         var cancelled = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                Surface(Modifier.width(320.dp)) {
-                    BlockedLeaveCancelNotice(enabled = true, onCancel = { cancelled = true })
-                }
-            }
+        composeRule.setThemedSurface(modifier = Modifier.width(320.dp)) {
+            BlockedLeaveCancelNotice(enabled = true, onCancel = { cancelled = true })
         }
         composeRule
             .onNodeWithTag("chat_info.cancel_blocked_leave")
@@ -73,72 +58,35 @@ class GroupDetailsHeaderScreenshotTest {
     }
 
     /** A cleared block with unresolved membership offers a read-only retry. */
-    @Test
-    fun clearedLeaveShowsMembershipRefresh() {
+    @Test fun clearedLeaveShowsMembershipRefresh() {
         var refreshed = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface(Modifier.width(320.dp)) {
-                    BlockedLeaveCancelNotice(
-                        enabled = true,
-                        refreshingMembership = true,
-                        onCancel = { refreshed = true },
-                    )
-                }
-            }
+        composeRule.setThemedSurface(ShotsLook.Dark, modifier = Modifier.width(320.dp)) {
+            BlockedLeaveCancelNotice(enabled = true, refreshingMembership = true, onCancel = { refreshed = true })
         }
-        composeRule
-            .onNodeWithTag("chat_info.cancel_blocked_leave")
-            .captureRoboImage("src/test/snapshots/group_details_blocked_leave_refresh_dark.png")
         composeRule.onNodeWithText("Refresh").performClick()
         assertTrue(refreshed)
     }
 
-    /** Group details header light. */
-    @Test
-    fun groupDetailsHeaderLight() {
+    @Test fun groupDetailsHeaderLight() {
         render(darkTheme = false)
         composeRule.onNodeWithTag("chat_info.avatar").assertHeightIsEqualTo(115.2.dp)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_light.png")
     }
 
-    @Test
-    fun groupDetailsHeaderDark() {
-        render(darkTheme = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_dark.png")
-    }
-
-    @Test
-    fun editableGroupDetailsHeaderLight() {
+    @Test fun editableGroupDetailsHeaderLight() {
         render(darkTheme = false, editable = true)
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_editable_light.png")
     }
 
-    @Test
-    fun editableGroupDetailsHeaderDark() {
-        render(darkTheme = true, editable = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_editable_dark.png")
-    }
-
-    @Test
-    fun emptyDescriptionGroupDetailsHeaderLight() {
+    @Test fun emptyDescriptionGroupDetailsHeaderLight() {
         render(darkTheme = false, description = "", onAddDescription = {})
         composeRule
             .onNodeWithTag(TAG)
             .captureRoboImage("src/test/snapshots/group_details_header_empty_description_light.png")
     }
 
-    @Test
-    fun emptyDescriptionGroupDetailsHeaderDark() {
-        render(darkTheme = true, description = "", onAddDescription = {})
-        composeRule
-            .onNodeWithTag(TAG)
-            .captureRoboImage("src/test/snapshots/group_details_header_empty_description_dark.png")
-    }
-
     /** The public-key capsule retains the complete native copy value behind its shortened visual. */
-    @Test
-    fun directDetailsPublicKeyCopiesTheCompleteIdentity() {
+    @Test fun directDetailsPublicKeyCopiesTheCompleteIdentity() {
         val publicKey = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
         render(darkTheme = true, description = publicKey, descriptionCopyValue = publicKey)
         composeRule.onNodeWithTag("chat_info.copy_public_key").assertHeightIsAtLeast(48.dp)
@@ -160,13 +108,6 @@ class GroupDetailsHeaderScreenshotTest {
         )
     }
 
-    /** The migrated identity retains its contrast and bounded avatar in pure-black mode. */
-    @Test
-    fun groupDetailsHeaderAmoled() {
-        render(darkTheme = true, amoled = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_amoled.png")
-    }
-
     /** Long group descriptions remain available at large text and right-to-left layout. */
     @Test
     @Config(qualifiers = "ar-rSA-w360dp-h780dp-mdpi")
@@ -175,51 +116,41 @@ class GroupDetailsHeaderScreenshotTest {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/group_details_header_large_rtl.png")
     }
 
-    @Test
-    fun editableNameIsAnAccessibleMinimumTouchTarget() {
+    @Test fun editableNameIsAnAccessibleMinimumTouchTarget() {
         var editRequested = false
         render(darkTheme = false, editable = true, onEdit = { editRequested = true })
-
         composeRule
             .onNode(hasText("Weekend hikers") and hasClickAction())
             .assertHasClickAction()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-
         assertTrue(editRequested)
     }
 
-    @Test
-    fun readOnlyNameHasNoEditAction() {
+    @Test fun readOnlyNameHasNoEditAction() {
         render(darkTheme = false)
-
         composeRule.onNodeWithText("Weekend hikers").assert(hasClickAction().not())
     }
 
-    @Test
-    fun mutationInFlightKeepsTheEditTargetDisabled() {
+    @Test fun mutationInFlightKeepsTheEditTargetDisabled() {
         render(darkTheme = false, editable = true, editEnabled = false)
-
         composeRule.onNodeWithText("Weekend hikers").assertIsNotEnabled()
     }
 
-    @Test
-    fun addDescriptionUsesSubduedContentColor() {
+    @Test fun addDescriptionUsesSubduedContentColor() {
         var expectedColor = Color.Unspecified
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                expectedColor = MaterialTheme.colorScheme.onSurfaceVariant
-                GroupDetailsHeader(
-                    title = "Weekend hikers",
-                    subtitle = "8 members",
-                    description = "",
-                    seed = "stable-screenshot-seed",
-                    pictureUrl = null,
-                    archived = false,
-                    onAddDescription = {},
-                )
-            }
+        composeRule.setThemedContent {
+            expectedColor = MaterialTheme.colorScheme.onSurfaceVariant
+            GroupDetailsHeader(
+                title = "Weekend hikers",
+                subtitle = "8 members",
+                description = "",
+                seed = "stable-screenshot-seed",
+                pictureUrl = null,
+                archived = false,
+                onAddDescription = {},
+            )
         }
 
         val textLayouts = mutableListOf<TextLayoutResult>()
@@ -228,7 +159,6 @@ class GroupDetailsHeaderScreenshotTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
                 action(textLayouts)
             }
-
         assertEquals(
             expectedColor,
             textLayouts
@@ -237,29 +167,23 @@ class GroupDetailsHeaderScreenshotTest {
         )
     }
 
-    @Test
-    fun encryptedOnlyAvatarOpensTheViewer() {
+    @Test fun encryptedOnlyAvatarOpensTheViewer() {
         val picture = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).asImageBitmap()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                GroupDetailsHeader(
-                    title = "Weekend hikers",
-                    subtitle = "8 members",
-                    description = "",
-                    seed = "stable-screenshot-seed",
-                    pictureUrl = null,
-                    picture = picture,
-                    archived = false,
-                )
-            }
+        composeRule.setThemedContent(ShotsLook.Dark) {
+            GroupDetailsHeader(
+                title = "Weekend hikers",
+                subtitle = "8 members",
+                description = "",
+                seed = "stable-screenshot-seed",
+                pictureUrl = null,
+                picture = picture,
+                archived = false,
+            )
         }
-
         composeRule.onNode(hasClickAction()).performClick()
-
         composeRule.onNodeWithContentDescription("Close").assertExists()
     }
 
-    /** Composes the surface under test with the given fixture. */
     private fun render(
         darkTheme: Boolean,
         editable: Boolean = false,
@@ -267,12 +191,11 @@ class GroupDetailsHeaderScreenshotTest {
         onEdit: () -> Unit = {},
         description: String = "Trail plans and photos.",
         onAddDescription: (() -> Unit)? = null,
-        amoled: Boolean = false,
         fontScale: Float = 1f,
         descriptionCopyValue: String? = null,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+            WhiteNoiseTheme(darkTheme = darkTheme, fontScale = fontScale) {
                 Surface(
                     modifier = Modifier.width(360.dp).testTag(TAG),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,

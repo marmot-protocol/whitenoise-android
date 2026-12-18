@@ -11,7 +11,7 @@ import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,8 +90,7 @@ class AccountSetupDeviceStepTest {
     }
 
     /** The native row preserves its endpoint and Details does not repeat the sign-in notice. */
-    @Test
-    fun aDatedRecordKeepsItsEndpointAndShowsOneFinding() {
+    @Test fun aDatedRecordKeepsItsEndpointAndShowsOneFinding() {
         val snapshot = foundSignInsSnapshot()
         snapshot.singleDeviceNotice =
             setupDeviceNotice(OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE, listOf(NOON_UTC_2026_03_15))
@@ -109,11 +108,7 @@ class AccountSetupDeviceStepTest {
 
     /** Shows the setup content for [state] with inert callbacks. */
     private fun show(state: AccountSetupState) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "" })
-            }
-        }
+        composeRule.setUiOtherContent { AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "" }) }
     }
 
     /** A device step whose discovery and native finding both report other sign-ins. */

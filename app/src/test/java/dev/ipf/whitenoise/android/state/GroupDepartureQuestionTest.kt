@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
@@ -32,12 +31,7 @@ import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * Leaving as one of several admins steps down first, and MDK may hold that step back (#3289). A departure cancelled
- * while the user is still deciding must withdraw its question and change nothing, rather than demoting and leaving
- * later when someone taps Continue anyway. An admin transfer whose grant already landed must report the partial
- * state when the user waits on the step-down, instead of ending quietly with two admins.
- */
+/** #3289: a cancelled departure withdraws its question; a landed admin grant reports the partial state. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GroupDepartureQuestionTest {
@@ -131,13 +125,11 @@ class GroupDepartureQuestionTest {
             val leave = CoroutineScope(Job()).async(start = CoroutineStart.UNDISPATCHED) { controller.leaveGroup() }
             try {
                 awaitWithMainLooper { state.groupChangeConfirmations.pending != null }
-
                 leave.cancel()
                 awaitWithMainLooper { leave.isCompleted }
             } finally {
                 state.groupChangeConfirmations.pending?.answer(proceed = false)
             }
-
             assertTrue(leave.isCancelled)
             assertNull("the question outlived its departure", state.groupChangeConfirmations.pending)
             assertEquals(1, calls.count { it == "selfDemoteAdminDetailed" })
@@ -166,7 +158,6 @@ class GroupDepartureQuestionTest {
             } finally {
                 state.groupChangeConfirmations.pending?.answer(proceed = false)
             }
-
             assertFalse("waiting after the grant ended the transfer silently", transfer.isCancelled)
             assertFalse(transfer.await())
             val commits = calls.filter { it.endsWith("Detailed") }
@@ -181,12 +172,10 @@ class GroupDepartureQuestionTest {
             val invite =
                 conversationTimelineTestGroup().copy(pendingConfirmation = true, admins = listOf(SELF, OTHER_ADMIN))
             val controller = ConversationController(appState = appState(inviteRuntime(invite)), initialGroup = invite)
-
             assertFalse(controller.declineInviteWithConsent(null))
             assertTrue(controller.inviteDeclineStepDownRequested)
             assertEquals(1, calls.count { it == "declineGroupInvite" })
             assertFalse("selfDemoteAdminDetailed" in calls)
-
             assertTrue(controller.confirmInviteDeclineStepDown())
             assertFalse(controller.inviteDeclineStepDownRequested)
             assertEquals(
@@ -218,7 +207,6 @@ class GroupDepartureQuestionTest {
         runBlocking {
             val invite = conversationTimelineTestGroup().copy(pendingConfirmation = true, admins = listOf(OTHER_ADMIN))
             val controller = ConversationController(appState = appState(inviteRuntime(invite)), initialGroup = invite)
-
             assertTrue(controller.declineInviteWithConsent(null))
             assertFalse(controller.inviteDeclineStepDownRequested)
             assertEquals(1, calls.count { it == "declineGroupInvite" })
@@ -232,10 +220,8 @@ class GroupDepartureQuestionTest {
             val invite =
                 conversationTimelineTestGroup().copy(pendingConfirmation = true, admins = listOf(SELF, OTHER_ADMIN))
             val controller = ConversationController(appState = appState(inviteRuntime(invite)), initialGroup = invite)
-
             assertFalse(controller.declineInviteWithConsent(null))
             controller.cancelInviteDeclineStepDown()
-
             assertFalse(controller.inviteDeclineStepDownRequested)
             assertFalse("a cancelled question still allowed a step-down", controller.confirmInviteDeclineStepDown())
             assertEquals(1, calls.count { it == "declineGroupInvite" })
@@ -251,11 +237,9 @@ class GroupDepartureQuestionTest {
             val invite = conversationTimelineTestGroup().copy(pendingConfirmation = true, admins = listOf(OTHER_ADMIN))
             val runtime = inviteRuntime(invite, requiresSeparateStepDown = true)
             val controller = ConversationController(appState = appState(runtime), initialGroup = invite)
-
             assertFalse(controller.declineInviteWithConsent(null))
             assertTrue(controller.inviteDeclineStepDownRequested)
             assertFalse("the step-down ran without consent", "selfDemoteAdminDetailed" in calls)
-
             assertTrue(controller.confirmInviteDeclineStepDown())
             assertEquals(1, calls.count { it == "selfDemoteAdminDetailed" })
             assertFalse(controller.group.pendingConfirmation)
@@ -273,9 +257,7 @@ class GroupDepartureQuestionTest {
                 )
             val controller = ConversationController(appState = appState(inviteRuntime(invite)), initialGroup = invite)
             assertFalse(controller.declineInviteWithConsent(null))
-
             controller.applyGroupStateForTest(invite.copy(viaWelcomeMessageIdHex = "f2".repeat(32)))
-
             assertFalse(controller.inviteDeclineStepDownRequested)
             assertFalse(controller.confirmInviteDeclineStepDown())
             assertEquals(1, calls.count { it == "declineGroupInvite" })
@@ -340,17 +322,13 @@ class GroupDepartureQuestionTest {
             }
         }
 
-    /**
-     * A sole admin keeps the pending invite and gets the same guidance as Leave in one tap, without a question that
-     * would promise a step-down MDK refuses.
-     */
+    /** A sole admin keeps the pending invite with Leave's guidance, without a step-down question. */
     @Test
     fun soleAdminInviteKeepsTheGroupAdmin() =
         runBlocking {
             val invite = conversationTimelineTestGroup().copy(pendingConfirmation = true, admins = listOf(SELF))
             val state = appState(inviteRuntime(invite))
             val controller = ConversationController(appState = state, initialGroup = invite)
-
             assertFalse(controller.declineInviteWithConsent(null))
             assertFalse(controller.inviteDeclineStepDownRequested)
             assertEquals(0, calls.count { it == "declineGroupInvite" })
@@ -368,11 +346,9 @@ class GroupDepartureQuestionTest {
                 conversationTimelineTestGroup().copy(pendingConfirmation = true, admins = listOf(SELF, OTHER_ADMIN))
             val state = appState(inviteRuntime(invite, lastAdmin = true))
             val controller = ConversationController(appState = state, initialGroup = invite)
-
             assertFalse(controller.declineInviteWithConsent(null))
             assertTrue(controller.inviteDeclineStepDownRequested)
             assertFalse(controller.confirmInviteDeclineStepDown())
-
             assertEquals(2, calls.count { it == "declineGroupInvite" })
             assertTrue(controller.group.pendingConfirmation)
             assertEquals(AppText.Resource(R.string.toast_make_another_admin_before_leaving), state.toast?.title)
@@ -399,7 +375,6 @@ class GroupDepartureQuestionTest {
             val archive = scope.async(start = CoroutineStart.UNDISPATCHED) { controller.setArchived(true) }
             try {
                 awaitWithMainLooper { controller.mutationInFlight }
-
                 assertFalse(controller.confirmInviteDeclineStepDown())
                 assertTrue("a busy lock dropped the user's answer", controller.inviteDeclineStepDownRequested)
                 assertEquals(1, calls.count { it == "declineGroupInvite" })
@@ -456,28 +431,15 @@ class GroupDepartureQuestionTest {
     private fun appState(runtime: MarmotInterface = catchingUpRuntime()) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(NoDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { SELF },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ConversationTimelineTestIds.ACCOUNT_REF,
-                        accountIdHex = SELF,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ConversationTimelineTestIds.ACCOUNT_REF, SELF)),
             activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
             initialMarmotRuntime = AppMarmotRuntime("test", runtime),
         )
 
-    /**
-     * Models both atomic declines and the legacy [requiresSeparateStepDown] refusal. [lastAdmin] is native
-     * authority, which can differ from the roles this device currently shows.
-     */
+    /** Models atomic declines and the legacy [requiresSeparateStepDown] refusal; [lastAdmin] is native authority. */
     private fun inviteRuntime(
         invite: AppGroupRecordFfi,
         holdStepDown: Boolean = false,
@@ -584,18 +546,6 @@ class GroupDepartureQuestionTest {
             AppGroupMemberRecordFfi(OTHER_ADMIN, null, false),
             AppGroupMemberRecordFfi(MEMBER, null, false),
         )
-
-    /** Draft storage that keeps nothing. */
-    private object NoDrafts : DraftPersistence {
-        /** No drafts are ever restored. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Writes are discarded. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         val SELF = ConversationTimelineTestIds.ACCOUNT_ID

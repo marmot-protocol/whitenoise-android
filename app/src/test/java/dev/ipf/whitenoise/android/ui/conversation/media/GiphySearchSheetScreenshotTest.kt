@@ -7,15 +7,13 @@ import android.graphics.Paint
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -25,27 +23,18 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.GiphySearchResult
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures the picker with mock provider results and proves selection forwards the chosen rendition. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h650dp-mdpi")
-class GiphySearchSheetScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h650dp-mdpi")
+class GiphySearchSheetScreenshotTest : ShotsComposeTest() {
     /** Results stay disabled until their own animation is ready, and failed previews cannot send. */
-    @Test
-    fun sendsOnlyAResultWithAPlayablePreview() {
+    @Test fun sendsOnlyAResultWithAPlayablePreview() {
         var selected: String? = null
         val secondPreview = mutableStateOf<GiphyPreviewState>(GiphyPreviewState.Loading)
         val playable = GiphyPreviewState.Playable(fixturePreview())
@@ -54,7 +43,6 @@ class GiphySearchSheetScreenshotTest {
             onSend = { selected = it.media.wireText() },
             preview = { if (it == results.first()) playable else secondPreview.value },
         )
-
         composeRule.onNodeWithContentDescription("Powered by GIPHY").assertIsDisplayed()
         composeRule
             .onNodeWithText(
@@ -78,31 +66,143 @@ class GiphySearchSheetScreenshotTest {
     fun showsRetryInDarkLargeRtl() {
         var retried = false
         render(GiphySearchState.Failed, darkRtl = true, onRetry = { retried = true })
-
         composeRule.onNodeWithText("Retry").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_retry_dark_rtl.png")
         composeRule.onNodeWithText("Retry").performClick()
         composeRule.runOnIdle { assertEquals(true, retried) }
     }
 
-    /** Renders controlled search and preview states with the requested theme, direction, and text scale. */
+    /** Idle shows the opt-in Browse trending GIFs button, and tapping it invokes the trending callback. */
+    @Test fun idleOffersOptInBrowseTrending() {
+        var browsedTrending = false
+        val field = TextFieldState("")
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                Surface {
+                    Column {
+                        WhiteNoiseSheetHeader("Search GIFs", onClose = {})
+                        GiphySearchContent(
+                            searchField = field,
+                            state = GiphySearchState.Idle,
+                            onRetry = {},
+                            onSend = {},
+                            preview = { _, _ -> GiphyPreviewState.Loading },
+                            onBrowseTrending = { browsedTrending = true },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("giphy.browse_trending").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_idle_light.png")
+        composeRule.onNodeWithTag("giphy.browse_trending").performClick()
+        composeRule.runOnIdle { assertEquals(true, browsedTrending) }
+    }
+
+    /** Paginated results show Load more and invoke the next-page callback on tap. */
+    @Test fun paginatedResultsShowLoadMoreFooter() {
+        var loadedMore = false
+        val playable = GiphyPreviewState.Playable(fixturePreview())
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                Surface {
+                    Column {
+                        WhiteNoiseSheetHeader("Search GIFs", onClose = {})
+                        GiphySearchContent(
+                            searchField = TextFieldState("cats"),
+                            state = GiphySearchState.Results(results, hasMore = true),
+                            onRetry = {},
+                            onSend = {},
+                            preview = { _, _ -> playable },
+                            onLoadMore = { loadedMore = true },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("giphy.search.clear").assertIsDisplayed()
+        composeRule.onNodeWithTag("giphy.load_more").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_load_more_light.png")
+        composeRule.onNodeWithTag("giphy.load_more").performClick()
+        composeRule.runOnIdle { assertEquals(true, loadedMore) }
+    }
+
+    /** Idle keeps the opt-in Browse trending GIFs button readable in dark RTL at large font scale. */
+    @Test
+    @Config(qualifiers = "en-w320dp-h650dp-mdpi")
+    fun idleShowsBrowseTrendingInDarkLargeRtl() {
+        render(GiphySearchState.Idle, darkRtl = true, fieldText = "")
+        composeRule.onNodeWithTag("giphy.browse_trending").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_idle_dark_rtl.png")
+    }
+
+    /** The loading-more footer shows a progress indicator under the existing results. */
+    @Test fun loadingMoreFooterShowsProgress() {
+        render(GiphySearchState.Results(results, hasMore = true, loadingMore = true), playable = true)
+        composeRule.onNodeWithTag("giphy.load_more").assertDoesNotExist()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_loading_more_light.png")
+    }
+
+    /** A failed next page offers Retry in the footer, which re-requests the page. */
+    @Test fun failedLoadMoreFooterOffersRetry() {
+        var loadedMore = false
+        render(
+            GiphySearchState.Results(results, hasMore = true, loadMoreFailed = true),
+            playable = true,
+            onLoadMore = { loadedMore = true },
+        )
+        composeRule.onNodeWithTag("giphy.load_more.retry").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_load_more_failed_light.png")
+        composeRule.onNodeWithTag("giphy.load_more.retry").performClick()
+        composeRule.runOnIdle { assertEquals(true, loadedMore) }
+    }
+
+    /** A failed next page stays retryable at large font scale in dark RTL. */
+    @Test
+    @Config(qualifiers = "en-w320dp-h650dp-mdpi")
+    fun failedLoadMoreFooterInDarkLargeRtl() {
+        render(
+            GiphySearchState.Results(results, hasMore = true, loadMoreFailed = true),
+            darkRtl = true,
+            playable = true,
+        )
+        composeRule.onNodeWithTag("giphy.load_more.retry").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_search_load_more_failed_dark_rtl.png")
+    }
+
+    /** Renders the sheet content for [state], optionally with playable previews and a pagination callback. */
     private fun render(
         state: GiphySearchState,
         darkRtl: Boolean = false,
+        fieldText: String = "cats",
+        playable: Boolean = false,
+        onLoadMore: () -> Unit = {},
         onRetry: () -> Unit = {},
         onSend: (GiphySearchResult) -> Unit = {},
         preview: (GiphySearchResult) -> GiphyPreviewState = { GiphyPreviewState.Loading },
     ) {
-        val field = TextFieldState("cats")
+        val field = TextFieldState(fieldText)
         val direction = if (darkRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = darkRtl, fontScale = if (darkRtl) 1.6f else 1f) {
-                    Surface {
-                        Column {
-                            WhiteNoiseSheetHeader("Search GIFs", onClose = {})
-                            GiphySearchContent(field, state, onRetry, onSend, preview = { item, _ -> preview(item) })
-                        }
+            ShotsTheme(
+                darkTheme = darkRtl,
+                fontScale = if (darkRtl) 1.6f else 1f,
+                rtl = direction == LayoutDirection.Rtl,
+            ) {
+                Surface {
+                    Column {
+                        WhiteNoiseSheetHeader("Search GIFs", onClose = {})
+                        GiphySearchContent(
+                            field,
+                            state,
+                            onRetry,
+                            onSend,
+                            preview = { item, _ ->
+                                if (playable) GiphyPreviewState.Playable(fixturePreview()) else preview(item)
+                            },
+                            onLoadMore = onLoadMore,
+                        )
                     }
                 }
             }

@@ -79,8 +79,8 @@ class ComposerToolbarEditorInteractionTest {
         val destination =
             listOf(ComposerShortcut.Files, ComposerShortcut.Paste, ComposerShortcut.Dictation)
                 .map { previewIcon(it).fetchSemanticsNode().boundsInRoot.center }
-                .maxBy { it.y }
-        if (rtl) assertTrue("narrow large-text destination wraps", destination.y > source.y)
+                .minBy { it.y }
+        if (rtl) assertTrue("narrow large-text destination wraps upward", destination.y < source.y)
         composeRule.mainClock.autoAdvance = false
         firstDragFrame { edit.start(camera, source + Offset(-10f, -8f)) }
         val lifted = composeRule.onNodeWithTag("composer.toolbar.lifted.camera")

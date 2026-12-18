@@ -1,19 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.os.Looper
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.DeletionSourceFfi
@@ -22,7 +16,9 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -32,10 +28,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Real attachment bubbles keep the safe poll quote in pending and delivered states. */
 @RunWith(RobolectricTestRunner::class)
@@ -45,22 +39,11 @@ import java.util.TimeZone
 class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
     @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
-    private val originalTimeZone = TimeZone.getDefault()
+    @get:Rule val clock = ShotsClockRule()
 
-    /** Pins timestamp rendering and gives the real timeline dispatcher its authoritative membership. */
-    @Before
-    fun bindRoster() =
-        runTest {
-            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-            pollController.retryMembers()
-        }
+    @Before fun bindRoster() = runTest { pollController.retryMembers() }
 
-    /** No native stream or time-zone override survives a screenshot fixture. */
-    @After
-    fun clearController() {
-        pollController.onCleared()
-        TimeZone.setDefault(originalTimeZone)
-    }
+    @After fun clearController() = pollController.onCleared()
 
     /** Default presentation includes both pending and delivered media discussion. */
     @Test fun pollMediaReplyLight() = render(false)
@@ -74,7 +57,6 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
     /** Large RTL text and AMOLED keep the quote above the poll card without crowding its options. */
     @Test fun pollAsReplyAmoledRtlLarge() = renderPollReply(true)
 
-    /** Renders the shipping timeline rows with native reply metadata for the original poll. */
     private fun render(largeRtl: Boolean) {
         val poll = pollMessage(closed = true)
         retain(poll)
@@ -102,7 +84,6 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
             .captureRoboImage("src/test/snapshots/poll_media_replies_$name.png")
     }
 
-    /** Renders a sent poll that replies to a received message, with the reply metadata MDK projects. */
     private fun renderPollReply(largeRtl: Boolean) {
         val parent = fileTimelineMessage(60, "", caption = "Where should we eat?", attachments = emptyList())
         val source = pollMessage(mine = true)
@@ -135,17 +116,15 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
         items: List<TimelineMessage>,
         largeRtl: Boolean,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                    LocalDensity provides Density(1f, if (largeRtl) 2f else 1f),
-                ) {
-                    Surface(Modifier.width(360.dp).testTag(tag)) {
-                        Column(Modifier.padding(vertical = 16.dp)) {
-                            items.forEach { RealPollMessage(it, menuOpen = false) {} }
-                        }
-                    }
+        composeRule.setFeatureScaledContent(
+            darkTheme = largeRtl,
+            amoled = largeRtl,
+            fontScale = if (largeRtl) 2f else 1f,
+            rtl = largeRtl,
+        ) {
+            Surface(Modifier.width(360.dp).testTag(tag)) {
+                Column(Modifier.padding(vertical = 16.dp)) {
+                    items.forEach { RealPollMessage(it, menuOpen = false) {} }
                 }
             }
         }
@@ -175,10 +154,7 @@ class PollMediaReplyScreenshotTest : PollMessageTestFixtures() {
     private fun awaitFailedTransfers(messageIds: List<String>) {
         val transfers = messageIds.map { pollController.attachmentTransferState(it, 0, false) }
         try {
-            composeRule.waitUntil(5_000) {
-                shadowOf(Looper.getMainLooper()).idle()
-                transfers.all { it.value == AttachmentTransferState.Failed }
-            }
+            composeRule.waitUntilIdleLooper { transfers.all { it.value == AttachmentTransferState.Failed } }
             composeRule.waitForIdle()
         } finally {
             messageIds.forEach { pollController.releaseAttachmentTransferState(it, 0) }

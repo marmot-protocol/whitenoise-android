@@ -165,7 +165,6 @@
     <string name="actions_for">Toiminnot: %1$s</string>
     <string name="chat_folder_name">Kansion nimi</string>
     <string name="folder_manual_hint">Tänne lisätyt keskustelut pysyvät, vaikka ne eivät vastaisi sääntöjä.</string>
-    <string name="folder_rules">Automaattiset säännöt</string>
     <string name="folder_keyword_hint">Vastaa keskustelujen otsikoita tai ryhmien kuvauksia sekä keskusteluja, joissa on joku valituista henkilöistä.</string>
     <string name="folder_rule_hint">Keskustelun on vastattava jotakin henkilöä tai avainsanaa ja sitten kaikkia valittuja luokkia. Ilman henkilöitä tai avainsanoja käytetään pelkkiä luokkia. Poistetut keskustelut palaavat, jos ne vastaavat yhä sääntöjä.</string>
     <string name="folder_preview">Esikatselu</string>
@@ -397,7 +396,7 @@
     <string name="profile_name_from_profile">Nimi (profiilista): %1$s</string>
     <string name="profile_nickname_and_notes">Lempinimi ja muistiinpanot</string>
     <string name="profile_add_nickname_and_notes">Lisää lempinimi ja muistiinpanot</string>
-    <string name="profile_contact_name_hint">Nimi</string>
+    <string name="profile_contact_name_hint">Lempinimi</string>
     <string name="profile_contact_notes_hint">Muistiinpanot</string>
     <string name="profile_contact_editor_private_hint">Lempinimet tallennetaan tälle profiilille tällä laitteella. Ne voivat näkyä Androidin ilmoituksissa myös silloin, kun ilmoitukset peilataan pariksi liitetyille laitteille. Muistiinpanot pysyvät tällä laitteella ja näkyvät vain sinulle. Tyhjennä lempinimi, niin profiilinimi näytetään taas. Lempinimi voi olla enintään 80 merkkiä pitkä.</string>
     <string name="dismiss">Ohita</string>
@@ -572,6 +571,7 @@
     <string name="open_emoji_picker">Avaa emojivalitsin</string>
     <string name="show_keyboard">Näytä näppäimistö</string>
     <string name="emoji_backspace">Poista emoji</string>
+    <string name="double_tap_reaction">Kaksoisnapautuksen reaktio</string>
     <string name="configure_reactions">Muokkaa reaktioita</string>
     <string name="configure_reactions_guidance">Napauta emojia vaihtaaksesi sen.</string>
     <string name="reset">Nollaa</string>
@@ -591,7 +591,7 @@
     <string name="forward_blocked_failed">Yritä liitteen lähetystä uudelleen ennen välittämistä</string>
     <string name="forward_blocked_malformed">Tätä liitettä ei voi välittää</string>
     <string name="forward_blocked_expired">Tämä liite on vanhentunut</string>
-    <string name="forward_blocked_unavailable">Lataa tämä liite ennen välittämistä</string>
+    <string name="forward_blocked_unavailable">Lataa ensin</string>
     <string name="forward_blocked_restricted">Tämän liitteen välittäminen ei ole sallittua</string>
     <string name="forward_blocked_unsupported">Tätä viestiä ei voi välittää</string>
     <string name="forward_blocked_too_long">Tämä viesti on liian pitkä välitettäväksi</string>
@@ -645,7 +645,10 @@
     <string name="share_search_chats">Hae keskusteluista</string>
     <string name="share_no_chats">Ei keskusteluja, joihin jakaa.</string>
     <string name="share_no_matches">Hakuasi vastaavia keskusteluja ei ole.</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d liitettä</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="one">%1$s\n+%2$d liite</item>
+        <item quantity="other">%1$s\n+%2$d liitettä</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="one">Jaa %1$d keskusteluun</item>
         <item quantity="other">Jaa %1$d keskusteluun</item>
@@ -654,7 +657,10 @@
         <item quantity="one">%1$d liite</item>
         <item quantity="other">%1$d liitettä</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">Valmisteltu myös %1$d muuhun keskusteluun</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="one">Valmisteltu myös %1$d muuhun keskusteluun</item>
+        <item quantity="other">Valmisteltu myös %1$d muuhun keskusteluun</item>
+    </plurals>
     <string name="delete">Poista</string>
     <string name="delete_for_me">Poista minulta</string>
     <string name="delete_for_everyone">Poista kaikilta</string>
@@ -833,7 +839,6 @@
     <string name="notification_categories_loading">Ladataan ilmoitusluokkia…</string>
     <string name="toast_notification_scope_update_failed">Tätä ilmoitusasetusta ei voitu päivittää</string>
     <string name="toast_notification_settings_unavailable">Ilmoitusasetuksia ei voitu avata</string>
-    <string name="switching_to_account">Vaihdetaan tiliin %1$s</string>
     <string name="read_only">Vain luku</string>
     <string name="active">Aktiivinen</string>
     <string name="copied">Kopioitu</string>
@@ -898,9 +903,9 @@
     <string name="sign_out">Kirjaudu ulos</string>
     <string name="sign_out_and_wipe">Kirjaudu ulos ja tyhjennä</string>
     <string name="sign_out_sheet_stays_heading">Säilyy tällä laitteella</string>
-    <string name="sign_out_sheet_stays_body">Ryhmät, historia ja luonnokset säilyvät. Identiteetti säilyy laitteen avainnipussa, joten voit kirjautua takaisin tilinvalitsimesta.</string>
+    <string name="sign_out_sheet_stays_body">Ryhmät, historia ja tekstiluonnokset säilyvät. Identiteetti säilyy laitteen avainnipussa, joten voit kirjautua takaisin tilinvalitsimesta.</string>
     <string name="sign_out_sheet_changes_heading">Mikä muuttuu</string>
-    <string name="sign_out_sheet_changes_body">Ilmoitukset loppuvat ja väliaikaiset tiedot tyhjennetään. Voit myös poistaa julkaistut kutsuavaimesi releistä.</string>
+    <string name="sign_out_sheet_changes_body">Ilmoitukset loppuvat, väliaikaiset tiedot tyhjennetään ja lähettämättömät ääniviestit poistetaan. Voit myös poistaa julkaistut kutsuavaimesi releistä.</string>
     <string name="sign_out_and_wipe_sheet_intro">Poistaa tämän tilin pysyvästi tältä laitteelta.</string>
     <string name="sign_out_and_wipe_sheet_destroyed_heading">Mitä tuhotaan</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Viestit ja ryhmien salaustiedot.</string>
@@ -925,8 +930,14 @@
         <item quantity="one">Tyhjennys valmis, %1$d ongelma</item>
         <item quantity="other">Tyhjennys valmis, %1$d ongelmaa</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">Poistuttu %1$d ryhmästä</string>
-    <string name="wipe_outcome_key_packages_deleted">Poistettu %1$d kutsuavainta</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="one">Poistuttu %1$d ryhmästä</item>
+        <item quantity="other">Poistuttu %1$d ryhmästä</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="one">Poistettu %1$d kutsuavain</item>
+        <item quantity="other">Poistettu %1$d kutsuavainta</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">Paikalliset tiedot tyhjennetty</string>
     <string name="wipe_outcome_local_wipe_incomplete">Paikallisten tietojen tyhjennys jäi kesken</string>
     <string name="export_nsec">Vie yksityinen avain</string>
@@ -1057,9 +1068,15 @@
     <string name="notification_channel_mentions_default_description">Androidin oletusilmoitustapa keskustelujen maininnoille</string>
     <string name="chat_list_mention_badge">Sisältää maininnan</string>
     <string name="conversation_jump_to_mention">Siirry mainintaan</string>
+    <string name="conversation_jump_to_mention_label">%1$s, %2$s</string>
     <string name="notification_channel_reactions">Reaktiot</string>
     <string name="notification_channel_reactions_default">Reaktiot · Oletus kaikille keskusteluille</string>
     <string name="notification_channel_reactions_default_description">Androidin oletusilmoitustapa keskustelujen reaktioille</string>
+    <string name="notification_channel_agent_replies">Agenttien vastaukset</string>
+    <string name="notification_channel_agent_replies_default">Agenttien vastaukset · Oletus kaikille keskusteluille</string>
+    <string name="notification_channel_agent_replies_default_description">Androidin oletusilmoitustapa tekoälyagenttien vastauksille keskusteluissa</string>
+    <string name="notification_channel_agent_completions">Agenttien valmistuneet tehtävät</string>
+    <string name="notification_channel_agent_completions_description">Agenttien lopulliset vastaukset pyyntöihisi</string>
     <string name="notification_channel_invites">Kutsut</string>
     <string name="notification_channel_invites_default">Kutsut · Oletus kaikille keskusteluille</string>
     <string name="notification_channel_invites_default_description">Androidin oletusilmoitustapa ryhmäkutsuille ja tervetuloviesteille</string>
@@ -1129,7 +1146,10 @@
     <string name="toast_background_connection_disabled">Taustayhteys poistettu käytöstä</string>
     <string name="toast_couldnt_start_chat">Keskustelua ei voitu aloittaa</string>
     <string name="toast_profile_published">Profiili julkaistu</string>
-    <string name="toast_profile_published_detail">Profiilisi on nyt %1$d releessä.</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="one">Profiilisi on nyt %1$d releessä.</item>
+        <item quantity="other">Profiilisi on nyt %1$d releessä.</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">Profiilia ei voitu julkaista</string>
     <string name="notification_action_unlock_required">Avaa White Noisen lukitus ja yritä uudelleen.</string>
     <string name="toast_send_failed">Lähetys epäonnistui</string>
@@ -1193,7 +1213,8 @@
     <string name="sole_admin_transfer_hint">Olet ainoa ylläpitäjä. Siirrä ylläpito, jotta voit poistua tai luopua roolista.</string>
     <string name="sole_admin_leave_blocked_title">Siirrä ylläpito ensin</string>
     <string name="sole_admin_leave_blocked_message">Olet tämän ryhmän ainoa ylläpitäjä. Siirrä ylläpito toiselle jäsenelle ennen kuin poistut.</string>
-    <string name="transfer_admin_picker_subtitle">Valitse jäsen, josta tulee ylläpitäjä. Luovut roolista heti.</string>
+    <string name="transfer_admin_picker_title">Valitse ylläpitäjä</string>
+    <string name="transfer_admin_picker_subtitle">Kun vahvistat, luovut ylläpitäjän oikeuksista.</string>
     <string name="transfer_admin_no_candidates">Ei muita jäseniä, joille ylläpidon voisi siirtää.</string>
     <string name="toast_couldnt_load_mls_state">MLS-tilaa ei voitu ladata</string>
     <string name="toast_couldnt_load_push_debug_info">Push-toimituksen tietoja ei voitu ladata</string>
@@ -1224,7 +1245,7 @@
     <string name="group_recovery_automatic_failed">Ryhmän synkronointia ei voitu palauttaa.</string>
     <string name="group_recovery_pending_reinvites">Joitakin kutsuja yritetään uudelleen automaattisesti.</string>
     <string name="group_recovery_failed_reinvites">Joitakin kutsuja ei voitu palauttaa. Kutsu kyseiset henkilöt uudelleen ryhmän tiedoista.</string>
-    <string name="group_recovery_review_invitation_from">Tarkista kutsu käyttäjältä %1$s · epoch %2$s</string>
+    <string name="group_recovery_review_invitation_from">Palautustarjous käyttäjältä %1$s</string>
     <string name="group_recovery_check_failed">Ryhmän palautusta ei voitu tarkistaa. Yritä uudelleen.</string>
     <string name="group_convergence_parked">Tämän keskustelun synkronointi pysähtyi. Lähettämäsi viestit odottavat, kunnes se on ajan tasalla.</string>
     <string name="group_sync_delayed">Tämä keskustelu on jäljessä. Uudet viestit voivat viivästyä.</string>
@@ -1245,16 +1266,20 @@
     <string name="diagnostics_invitation_review">Tarkista ja jaa</string>
     <string name="diagnostics_invitation_decline">Ei kiitos</string>
     <string name="history_notice_dismiss_failed">Historiailmoitusta ei voitu sulkea. Yritä uudelleen.</string>
-    <string name="group_rejoin_title">Liitytäänkö ryhmään uudelleen?</string>
-    <string name="group_rejoin_invited_by">Kutsuja: %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">Uudelleen liittyminen korvaa tämän laitteen salaustiedot ryhmässä. Viestihistoriasi säilyy.</string>
-    <string name="group_rejoin_trust_warning">Liity uudelleen vain, jos luotat tähän kutsuun. Pelkkä uudempi ryhmäversio ei tee siitä luotettavaa.</string>
-    <string name="group_rejoin_confirm">Liity ryhmään uudelleen</string>
-    <string name="group_rejoin_decline">Hylkää kutsu</string>
-    <string name="group_rejoin_success">Liityit ryhmään uudelleen.</string>
-    <string name="group_rejoin_failed">Kutsua ei voitu ottaa käyttöön</string>
+    <string name="group_rejoin_title">Palautetaanko tämä ryhmä?</string>
+    <string name="group_rejoin_invited_by">Lähettäjä: %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Korvaa tämän laitteen salaustiedot ryhmässä. Viestisi säilyvät.</string>
+    <string name="group_rejoin_trust_warning">Palauta vain, jos luotat häneen. Uudempi ryhmäversio ei yksin todista mitään.</string>
+    <string name="group_rejoin_confirm">Palauta ryhmä</string>
+    <string name="group_rejoin_decline">Hylkää tarjous</string>
+    <string name="group_rejoin_success">Ryhmä palautettu.</string>
+    <string name="group_rejoin_failed">Palautusta ei voitu viimeistellä. Tarkista ensin keskustelu ja pyydä kutsujalta uusi tarjous, jos tarjous on poissa.</string>
+    <string name="group_rejoin_decline_failed">Tarjousta ei voitu hylätä. Yritä uudelleen.</string>
     <string name="one_member">1 jäsen</string>
-    <string name="members_count">%1$d jäsentä</string>
+    <plurals name="members_count">
+        <item quantity="one">%1$d jäsen</item>
+        <item quantity="other">%1$d jäsentä</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">%1$d valittu</item>
         <item quantity="other">%1$d valittu</item>
@@ -1363,7 +1388,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Valittu</string>
     <string name="review_selection">Tarkista valinta</string>
-    <string name="review_selected_members">Tarkista valitut jäsenet</string>
     <string name="remove_member_named">Poista %1$s</string>
     <string name="select">Valitse</string>
     <plurals name="batch_delete_title">
@@ -1431,6 +1455,7 @@
     <string name="media_tap_to_retry">Yritä uudelleen napauttamalla</string>
     <string name="media_too_large_to_preview">Liian suuri esikatseltavaksi</string>
     <string name="media_too_large_to_preview_hint">Tallenna tai jaa tämä kuva, niin voit katsoa sitä toisella sovelluksella</string>
+    <string name="media_animation_preview_limit_hint">Ylittää automaattisen esikatselun rajan. Toista kerran tässä tai tallenna katsoaksesi sitä toisella sovelluksella.</string>
     <string name="media_tap_to_download">Lataa napauttamalla</string>
     <string name="media_preparing_download">Valmistellaan latausta</string>
     <string name="media_preparing_attachment">Valmistellaan liitettä</string>
@@ -1439,6 +1464,13 @@
     <string name="media_cancelling_download">Perutaan latausta</string>
     <string name="media_cancel_unconfirmed">Peruutusta ei voitu vahvistaa</string>
     <string name="media_download_queued">Jonossa latausta varten</string>
+    <string name="media_queued_short">Jonossa</string>
+    <string name="media_retrying_short">Yritetään uudelleen</string>
+    <string name="media_paused_short">Keskeytetty</string>
+    <string name="media_removed_short">Poistettu</string>
+    <string name="media_unavailable_short">Ei saatavilla</string>
+    <string name="media_cancelling_short">Peruutetaan</string>
+    <string name="media_cancel_failed_short">Peruutus epäonnistui</string>
     <string name="media_download_body_known">%1$s/%2$s</string>
     <string name="media_download_body_unknown">%1$s vastaanotettu</string>
     <string name="media_upload_preparing_body">Valmistellaan %1$s/%2$s</string>
@@ -1500,6 +1532,10 @@
     <string name="media_apk_permission_unavailable">Sovellusten asennuksen järjestelmäasetusta ei voitu avata</string>
     <string name="media_apk_install_unsupported">Tämä versio ei voi asentaa APK-liitteitä. Tallenna tiedosto ja avaa se luotetulla asentimella.</string>
     <string name="media_apk_invalid">Tiedoston nimi viittaa APK:hon, mutta se ei ole kelvollinen Android-paketti</string>
+    <string name="media_apk_install_confirm_title">Asennetaanko sovellus tästä keskustelusta?</string>
+    <string name="media_apk_install_confirm_message">%1$s lähetti tämän Android-sovelluksen. Asennettu sovellus voi käyttää laitettasi ja tietojasi, eikä White Noise voi tarkistaa, mitä se tekee. Asenna sovelluksia vain ihmisiltä, joihin luotat.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">Tämä tiedosto on Android-sovellus. Asennettu sovellus voi käyttää laitettasi ja tietojasi, eikä White Noise voi tarkistaa, mitä se tekee. Asenna sovelluksia vain ihmisiltä, joihin luotat.</string>
+    <string name="media_apk_install_confirm_action">Jatka</string>
     <string name="media_open">Avaa</string>
     <string name="attachment_type_android_package">APK</string>
     <string name="attachment_type_android_package_description">Android-sovelluspaketti</string>
@@ -1606,7 +1642,7 @@
     </plurals>
     <string name="relative_time_yesterday">Eilen</string>
     <string name="media_attachment_add_more">Lisää muita</string>
-    <string name="media_attachment_remove">Poista liite</string>
+    <string name="media_attachment_remove_named">Poista liite: %1$s</string>
     <string name="voice_message_record">Nauhoita ääniviesti pitämällä painettuna</string>
     <string name="voice_message_too_short">Nauhoita pitämällä pidempään</string>
     <string name="voice_message_permission_denied">Nauhoittaminen vaatii mikrofoniluvan</string>
@@ -1673,7 +1709,10 @@
     <string name="dictation_ostt_recommendation_open_failed">Offline Speech to Textiä ei voitu avata Zapstoressa.</string>
     <string name="dictation_finish_title">Lopeta sanelu</string>
     <string name="dictation_finish_manual">Kun valitsen Liitä tai Lähetä</string>
-    <string name="dictation_finish_after_silence">%1$d sekunnin hiljaisuuden jälkeen</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="one">%1$d sekunnin hiljaisuuden jälkeen</item>
+        <item quantity="other">%1$d sekunnin hiljaisuuden jälkeen</item>
+    </plurals>
     <string name="dictation_result_title">Kun valmis</string>
     <string name="dictation_result_paste">Liitä luonnokseen</string>
     <string name="dictation_result_paste_description">Tarkista tai muokkaa tekstiä ennen lähettämistä</string>
@@ -1767,7 +1806,7 @@
     <string name="disappearing_1_hour">1 tunti</string>
     <string name="disappearing_5_minutes">5 minuuttia</string>
     <string name="disappearing_30_seconds">30 sekuntia</string>
-    <string name="disappearing_explainer">Uudet viestit poistetaan kaikilta tämän ajan kuluttua. Lukemattomien viestien aika alkaa kulua, kun ne luetaan.</string>
+    <string name="disappearing_offline_notice">Jos joku on poissa linjoilta viestin lähettämisestä sen ajastimen päättymiseen asti, viesti voi jäädä häneltä saamatta.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d sekunti</item>
         <item quantity="other">%d sekuntia</item>
@@ -1794,11 +1833,14 @@
     <string name="quick_action_video">Video</string>
     <string name="quick_action_add">Lisää</string>
     <string name="quick_action_search">Hae</string>
-    <string name="group_details_subtitle">Ryhmä · %1$d jäsentä</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="one">Ryhmä · %1$d jäsen</item>
+        <item quantity="other">Ryhmä · %1$d jäsentä</item>
+    </plurals>
     <string name="add_group_description">Lisää ryhmän kuvaus</string>
     <string name="see_all_members">Näytä kaikki</string>
     <string name="collapse_long_messages">Tiivistä pitkät viestit</string>
-    <string name="collapse_long_messages_subtitle">Näytä pitkistä viesteistä esikatselu tässä keskustelussa.</string>
+    <string name="collapse_long_messages_subtitle">Näytä pitkistä viesteistä esikatselu.</string>
     <string name="sounds_and_notifications">Äänet ja ilmoitukset</string>
     <string name="notify_all_messages">Kaikki viestit</string>
     <string name="notify_only_mentions">Vain maininnat</string>
@@ -1816,6 +1858,19 @@
     <string name="vibration_pattern_android_override">%1$s · Androidin asetukset</string>
     <string name="chat_muted_badge">Mykistetty</string>
     <string name="search_members">Hae jäseniä</string>
+    <string name="member_list_sort_and_filter">Lajittele ja suodata</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="one">Lajittele ja suodata, %1$d käytössä</item>
+        <item quantity="other">Lajittele ja suodata, %1$d käytössä</item>
+    </plurals>
+    <string name="member_list_sort_by">Lajitteluperuste</string>
+    <string name="member_list_show">Näytä</string>
+    <string name="member_list_sort_default">Oletusjärjestys</string>
+    <string name="member_list_sort_name_ascending">Nimi A–Ö</string>
+    <string name="member_list_sort_name_descending">Nimi Ö–A</string>
+    <string name="member_list_role_all">Kaikki jäsenet</string>
+    <string name="member_list_role_admins">Ylläpitäjät</string>
+    <string name="member_list_role_members">Tavalliset jäsenet</string>
     <string name="recent_chats">Viimeaikaiset keskustelut</string>
     <string name="onboarding_login">Kirjaudu sisään</string>
     <string name="onboarding_sign_up">Rekisteröidy</string>
@@ -1875,6 +1930,8 @@
     <string name="notification_channel_account_security_global">Tilin turvallisuus · Koko sovellus</string>
     <string name="notification_channel_account_security_global_description">Androidin ilmoitusten toiminta tuntemattomille kirjautumisille ja tietoturvavaroituksille</string>
     <string name="chat_bubble_colors">Keskustelukuplien värit</string>
+    <string name="bubble_colors_theme">Teeman värit</string>
+    <string name="bubble_colors_custom">Omat värit</string>
     <string name="custom_emoji">Mukautettu emoji</string>
     <string name="emoji_sets_title">Emojisarjat</string>
     <string name="emoji_sets_account_required">Valitse profiili, niin voit selata ja asentaa emojisarjoja.</string>
@@ -1951,12 +2008,9 @@
     <string name="color_hex">Hex-väri</string>
     <string name="color_hex_error">Syötä kuusi heksadesimaalinumeroa, esimerkiksi #1D4ED8.</string>
     <string name="action_color_detail">Toimintojen korostusväri teemalle %1$s. Taustat ja pinnat pysyvät neutraaleina.</string>
-    <string name="chat_bubble_colors_global_detail">Viestien oletusvärit teemalle %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Ohittaa tämän keskustelun värit kaikissa teemoissa. Palauta, niin käytetään oletuksia: %1$s.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen oletusvärit. Kuplat pysyvät sisältä puhtaan mustina.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Ohittaa tämän keskustelun värit kaikissa teemoissa: ääriviivat AMOLEDissa, täytöt vaaleassa ja tummassa teemassa. Palauta, niin käytetään tilin AMOLED-oletuksia.</string>
+    <string name="chat_bubble_colors_global_detail">Viestien värit teemalle %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen värit. Kuplat pysyvät sisältä puhtaan mustina.</string>
     <string name="more_options">Lisää vaihtoehtoja</string>
-    <string name="reset_to_global_colors">Palauta yleiset värit</string>
     <string name="tts_warning_title">Ulkoinen tekstistä puheeksi -moottori</string>
     <string name="tts_warning_message">Valittu tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat puheen laitteella, asenna RHVoice tai eSpeak NG F-Droidista tai Zapstoresta ja valitse se Asetuksissa.</string>
     <string name="tts_warning_proceed">Puhu silti</string>
@@ -1985,6 +2039,7 @@
     <string name="read_code_literally">Lue koodi kirjaimellisesti</string>
     <string name="tts_bar_pause">Keskeytä lukeminen</string>
     <string name="tts_bar_play">Jatka lukemista</string>
+    <string name="tts_bar_retry">Yritä lukemista uudelleen</string>
     <string name="tts_bar_skip_previous">Edellinen lause</string>
     <string name="tts_bar_skip_next">Seuraava lause</string>
     <string name="tts_bar_previous_message">Edellinen viesti</string>
@@ -2015,15 +2070,14 @@
     <string name="tts_returning_to_passage">Palataan luettavaan kohtaan…</string>
     <string name="tts_resume_follow">Jatka ääneen luetun seuraamista</string>
     <string name="tts_bar_error">Ääneen lukeminen epäonnistui</string>
+    <string name="tts_bar_error_retry">Ääneen lukeminen epäonnistui. Yritä uudelleen napauttamalla.</string>
+    <string name="tts_bar_network_error_retry">Verkkopuhe ei ole käytettävissä. Yritä uudelleen napauttamalla.</string>
+    <string name="tts_bar_focus_error_retry">Toinen sovellus käyttää ääntä. Yritä uudelleen napauttamalla.</string>
     <string name="tts_bar_history_loading">Ladataan lisää viestejä…</string>
     <string name="tts_bar_history_error">Lisää viestejä ei voitu ladata. Yritä uudelleen napauttamalla.</string>
     <string name="tts_auto_read_title">Lue viestit ääneen</string>
     <string name="tts_auto_read_default_global_title">Lue viestit oletuksena ääneen</string>
-    <string name="tts_auto_read_default_global_subtitle">Lukee lukemattomat viestit, kun keskustelu avataan, ellei keskustelulla ole omaa asetusta</string>
-    <string name="tts_auto_read_use_default_off">Käytä oletusta (Pois)</string>
-    <string name="tts_auto_read_use_default_on">Käytä oletusta (Päällä)</string>
-    <string name="tts_auto_read_override_on">Päällä</string>
-    <string name="tts_auto_read_override_off">Pois</string>
+    <string name="tts_auto_read_default_global_subtitle">Lukee lukemattomat viestit ääneen, kun keskustelu avataan.</string>
     <string name="tts_settings_rate_system">Järjestelmä (laitteen asetuksen mukaan)</string>
     <string name="speech_discovering">Tarkistetaan puhemoottoreita…</string>
     <string name="speech_no_engine">Käyttökelpoista puhemoottoria ei ole saatavilla.</string>
@@ -2036,6 +2090,7 @@
     <string name="tts_rate_apply">Käytä</string>
     <string name="connectivity_offline">Offline-tilassa</string>
     <string name="connectivity_connecting">Yhdistetään…</string>
+    <string name="connectivity_catching_up">Haetaan viestejä…</string>
     <string name="connectivity_connected">Yhdistetty</string>
     <string name="amber_signin_waiting_request">Hyväksy identiteettipyyntö allekirjoittajassasi (vaihe 1/2)…</string>
     <string name="amber_signin_waiting_proof">Allekirjoita identiteettitodiste allekirjoittajassasi (vaihe 2/2)…</string>
@@ -2086,6 +2141,7 @@
     <string name="photo_editor_width_large">Suuri</string>
     <string name="photo_editor_width_extra_large">Erittäin suuri</string>
     <string name="photo_editor_quality">Kuvan laatu</string>
+    <string name="photo_editor_quality_level">Kuvan laatu: %1$s</string>
     <string name="photo_editor_quality_sheet_description">Valitse, miten tämä kuva lähetetään.</string>
     <string name="photo_editor_quality_standard">Normaali</string>
     <string name="photo_editor_quality_standard_description">Nopeampi, käyttää vähemmän dataa</string>
@@ -2369,7 +2425,6 @@
     <string name="app_unlock">Avaa lukitus</string>
     <string name="app_unlock_checking">Tarkistetaan sovelluksen suojausta…</string>
     <string name="support_contact_title">White Noisen tuki</string>
-    <string name="support_contact_subtitle">Kysymykset, ongelmat ja ehdotukset</string>
     <string name="support_contact_explainer">Kysy kysymys, ilmoita ongelmasta tai anna palautetta White Noisen tekijöille.</string>
     <string name="support_relays_attention">Profiilin releet vaativat huomiota</string>
     <string name="support_open_relays">Avaa releet</string>
@@ -2416,6 +2471,9 @@
     <string name="folder_move_down">Siirrä alas</string>
     <string name="folder_restore_defaults">Palauta oletuskansiot</string>
     <string name="folder_included_chats">Mukana olevat keskustelut</string>
+    <string name="folder_excluded_chats">Pois jätetyt keskustelut</string>
+    <string name="folder_excluded_unavailable_chat">Keskustelu ei ole saatavilla</string>
+    <string name="folder_excluded_hint">Tästä kansiosta poistetut keskustelut. Poista valinta palauttaaksesi keskustelun.</string>
     <string name="chats">Keskustelut</string>
     <string name="manage_folders">Hallitse kansioita</string>
     <string name="new_message_name_or_npub">Nimi tai npub</string>
@@ -2443,10 +2501,8 @@
     <string name="group_photo_emoji">Luo emojista</string>
     <string name="group_create_solo">Luo ilman muita jäseniä</string>
     <string name="group_continue">Jatka</string>
-    <string name="group_selected_people">Valitut henkilöt</string>
     <string name="group_photo_label">Ryhmän kuva</string>
     <string name="group_photo_reselect">Valitse kuva uudelleen luonnoksen palauttamisen jälkeen tai poista se jatkaaksesi.</string>
-    <string name="group_review_people">Tarkista valitut henkilöt</string>
     <string name="person_profile_title">Käyttäjäprofiili</string>
     <string name="person_groups_in_common">Yhteiset ryhmät</string>
     <string name="person_no_groups_in_common">Ei yhteisiä ryhmiä.</string>
@@ -2472,6 +2528,7 @@
         <item quantity="other">%1$d keskustelurelettä</item>
     </plurals>
     <string name="profile_actions">Profiilin toiminnot</string>
+    <string name="profile_groups_section">Ryhmät</string>
     <string name="group_actions">Ryhmän toiminnot</string>
     <string name="remove_from_group">Poista ryhmästä</string>
     <string name="make_admin_question">Nimitetäänkö %1$s ylläpitäjäksi?</string>
@@ -2507,6 +2564,10 @@
     <string name="giphy_preview_loading">Ladataan esikatselua</string>
     <string name="giphy_preview_unavailable">Esikatselu ei ole saatavilla</string>
     <string name="giphy_send_result">Lähetä GIF: %1$s</string>
+    <string name="giphy_browse_trending">Selaa suosittuja GIFejä</string>
+    <string name="giphy_load_more">Lataa lisää</string>
+    <string name="giphy_load_more_failed">Lisää GIFejä ei voitu ladata</string>
+    <string name="giphy_clear_search">Tyhjennä haku</string>
     <string name="preview_media">Esikatselu</string>
     <string name="cancel_media_changes">Hylkää median muutokset</string>
     <string name="media_included">Mukana</string>
@@ -2626,7 +2687,8 @@
     <string name="profile_notification_precedence">Keskustelun mykistys ja vain maininnat -säännöt ovat ensisijaisia. Seuraavaksi sovelletaan tämän henkilön mykistystä tai mukautettuja Android-asetuksia. ”Käytä oletuksia” palauttaa keskustelun ja yleiset asetukset. Olemassa olevat ilmoitukset säilyttävät alkuperäisen kanavansa.</string>
     <string name="profile_notification_channel_name">%1$s · Ilmoitukset kaikista keskusteluista</string>
     <string name="destination_filter_all">Kaikki keskustelut</string>
-    <string name="destination_filter_selected">Tarkista valitut (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Valitut (%1$d)</string>
     <string name="destination_filter_label">Suodata keskusteluja</string>
     <string name="forward_select_by_folder">Valitse kansion mukaan</string>
     <string name="destination_filter_incomplete">Joitakin keskusteluja voi puuttua. Yritä uudelleen tai valitse Kaikki keskustelut.</string>
@@ -2665,8 +2727,12 @@
     <string name="account_keys_session_running">Tilin istunto käynnissä</string>
     <string name="account_keys_session_stopped">Tilin istunto pysäytetty</string>
     <string name="account_keys_session">Tilin istunto</string>
-    <string name="chat_departure_confirm">Poista %1$d keskustelua tältä laitteelta. Ryhmistä poistutaan ensin.</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="one">Poista %1$d keskustelu tältä laitteelta. Ryhmistä poistutaan ensin.</item>
+        <item quantity="other">Poista %1$d keskustelua tältä laitteelta. Ryhmistä poistutaan ensin.</item>
+    </plurals>
     <string name="chat_departure_forget_dm">Suorat keskustelut lakkaavat saapumasta tänne. Niiden osalta ei lähetetä mitään.</string>
+    <string name="chat_departure_confirm_with_forget_dm">%1$s %2$s</string>
     <string name="chat_departure_result">%1$d valmis · %2$d kesken · %3$d ohitettu. Uusi yritys tarkistaa jäsenyyden uudelleen ja jatkaa vain keskeneräisiä vaiheita.</string>
     <string name="chat_departure_admin_granted">Ylläpito-oikeuksien siirto onnistui. Ryhmästä poistuminen on kesken.</string>
     <string name="reaction_details_loading">Ladataan reaktioita…</string>
@@ -2761,6 +2827,8 @@
     <string name="public_jpeg_previews_privacy">Oletuksena pois. Blossom-JPEG-linkit voivat paljastaa IP-osoitteesi palvelimelle. Käyttää vain rajoittamatonta Wi-Fi-yhteyttä ja kuvien lataussääntöjäsi. Linkit toimivat myös, kun asetus on pois.</string>
     <string name="public_jpeg_preview_image">Linkitetyn JPEG-kuvan esikatselu</string>
     <string name="public_jpeg_preview_save_failed">Asetusta ei voitu tallentaa. Yritä uudelleen.</string>
+    <string name="remote_giphy_auto_load_title">Lataa ulkoiset GIFit automaattisesti</string>
+    <string name="remote_giphy_auto_load_privacy">Oletuksena pois. GIFien lataaminen jakaa IP-osoitteesi ja pyydetyn GIFin GIPHYlle. Käyttää kuvien lataussääntöjäsi. Kun asetus on pois päältä, lataa GIF napauttamalla sitä.</string>
     <string name="appearance_accessibility_preview">Luettavuuden esikatselu</string>
     <string name="appearance_preview_rtl">Esikatsele oikealta vasemmalle -asettelua</string>
     <string name="appearance_preview_large_text">Esikatsele suurempaa tekstiä</string>
@@ -2976,17 +3044,99 @@
     <string name="first_run_account_failed">Tilin luominen epäonnistui. Yritä uudelleen tai kirjaudu tilille, joka sinulla jo on.</string>
     <string name="first_run_search_people">Etsi ihmisiä nimellä tai npubilla</string>
     <string name="first_run_connect_agent">Yhdistä agenttisi</string>
-    <string name="first_run_greeting">Hei, %1$s!</string>
-    <string name="first_run_ready_detail">Tilisi on valmis. Ei puhelinnumeroa, ei sähköpostia, ei odottelua.</string>
+    <string name="first_run_greeting">Hei, %1$s</string>
+    <string name="first_run_instant_setup">Voit alkaa jutella. Kyllä, näin nopeasti.</string>
+    <string name="first_run_quick_tour">Tutustu sovellukseen</string>
+    <string name="first_run_learn_title">Yksityisviestit helposti</string>
+    <string name="learn_example_coffee">Varaan meille pöydän.</string>
     <string name="first_run_change_name">Vaihda nimi</string>
-    <string name="first_run_change_name_detail">Muut näkevät tämän nimen, kun jaat yhteystietosi tai lähetät heille viestin.</string>
     <string name="first_run_find_people">Etsi ihmisiä</string>
     <string name="first_run_share_contact">Jaa yhteystietosi</string>
-    <string name="first_run_say_hi_team">Tervehdi White Noisen tiimiä</string>
-    <string name="first_run_sign_in_existing">Kirjaudu olemassa olevalla tilillä</string>
+    <string name="first_run_say_hi_team">Juttele tiimin kanssa</string>
+    <string name="first_run_sign_in_existing">Käytä nykyistä tiliä</string>
     <string name="first_run_setting_up">Tiliäsi luodaan…</string>
-    <string name="first_run_find_detail">Pyydä ystävältäsi hänen White Noise -yhteystietonsa. Liitä se tähän tai skannaa hänen QR-koodinsa.</string>
-    <string name="first_run_contact_field">Yhteystiedon linkki tai avain</string>
-    <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Tarkista kopioimasi teksti ja yritä uudelleen.</string>
+    <string name="first_run_contact_field">Yhteystietolinkki tai julkinen avain</string>
+    <string name="first_run_contact_invalid">Tämä ei ole White Noise -yhteystieto. Kokeile toimintoa Hae nimellä.</string>
+    <string name="first_run_contact_blocked">Pidä kirjautumistietosi salassa. Käytä julkista avainta tai yhteystietolinkkiä.</string>
     <string name="first_run_search_by_name">Hae nimellä</string>
+    <string name="low_data_mode_title">Vähäisen datan tila</string>
+    <string name="low_data_mode_subtitle">Keskeytä automaattiset lataukset, lähetä pienempää mediaa ja ohita taustaesilataus</string>
+    <string name="low_data_mode_downloads_paused">Keskeytetty vähäisen datan tilan ollessa päällä</string>
+    <string name="low_data_mode_quality_capped">Rajoitettu tasoon Matala vähäisen datan tilan ollessa päällä</string>
+    <string name="explanation_privacy_data_low_data_mode">Vähentää tiedonsiirtoa keskeyttämällä automaattiset medialataukset, rajoittamalla lähetettävien kuvien, ääniviestien ja kameravideoiden laadun matalaksi, poistamalla taustalla tapahtuvan profiilikuvien esilatauksen ja lykkäämällä automaattisia päivitystarkistuksia. Tallennetut asetuksesi palautuvat, kun tila poistetaan käytöstä.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Keskustelun asetukset</string>
+    <string name="group_management_title">Ryhmän hallinta</string>
+    <string name="group_policy_section">Ryhmän käytännöt</string>
+    <string name="group_policy_admin_only_hint">Vain ylläpitäjät voivat muuttaa ryhmän käytäntöjä.</string>
+    <string name="group_reset_device_only_subtitle">Tyhjentää historian ja salaustilan vain tältä laitteelta</string>
+    <string name="chat_abandon_device_only_subtitle">Poistaa tämän keskustelun vain tältä laitteelta; mitään ei lähetetä</string>
+    <string name="profile_mute_in_group_subtitle">Piilota ilmoitukset häneltä tässä ryhmässä</string>
+    <string name="profile_muted_in_group_subtitle">Ilmoitukset häneltä on piilotettu tässä ryhmässä</string>
+    <string name="profile_notes_saved">Muistiinpanot tallennettu</string>
+    <string name="chat_transcript_section">Keskusteluhistoria</string>
+    <string name="group_members_pending_summary">%1$s, %2$d odottaa</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d jäsen</item>
+        <item quantity="other">%1$d jäsentä</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d ryhmä</item>
+        <item quantity="other">%1$d ryhmää</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Yhteystiedon asetukset</string>
+    <string name="profile_contact_settings_subtitle">Ilmoitukset, lempinimi ja muistiinpanot</string>
+    <string name="document_save_cancelled">Tallennus peruttu</string>
+    <string name="document_save_folder_unavailable">Tallennettu kansio ei ole enää käytettävissä. Valitse toinen kohde.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Lataa kerran</string>
+    <string name="media_download_untrusted_sender">Lähettäjä ei ole luotetuissa henkilöissä. Lataa kerran.</string>
+    <string name="download_sender_audience">Automaattiset lataukset lähettäjiltä</string>
+    <string name="download_sender_audience_all">Kaikki lähettäjät</string>
+    <string name="download_sender_audience_all_subtitle">Noudata verkko- ja mediasääntöjä kaikille estämättömille lähettäjille</string>
+    <string name="download_sender_audience_trusted">Vain luotetut henkilöt</string>
+    <string name="download_sender_audience_trusted_subtitle">Vain luotettujen listalla olevien liitteet ladataan automaattisesti. Tyhjä lista estää kaikki etälähettäjät.</string>
+    <string name="download_sender_audience_help">Koskee automaattisia medialatauksia (kuvat, videot, ääni, tiedostot ja luotetun lähteen profiilikuvat) tilille %1$s. Luottaminen sallii median automaattisen käsittelyn verkkosääntöjesi mukaan – se ei vahvista henkilöllisyyttä eikä suojaa mediahaavoittuvuuksilta. Linkkiesikatseluilla, etä-GIFeillä ja Nostr-korteilla on erilliset asetukset.</string>
+    <string name="download_manage_trusted_people">Hallitse luotettuja henkilöitä</string>
+    <string name="download_trusted_people_empty_restricted">Ei luotettuja henkilöitä – automaattiset lataukset estetty kaikilta</string>
+    <string name="download_trusted_people_subtitle">Yksityinen lista tilille %1$s, tallennettu vain tälle laitteelle</string>
+    <string name="download_trusted_people_loading">Ladataan…</string>
+    <string name="download_trusted_people_unavailable">Ei saatavilla – yritä uudelleen napauttamalla</string>
+    <string name="download_trusted_people_save_failed">Luotettujen henkilöiden asetusta ei voitu tallentaa</string>
+    <string name="explanation_privacy_data_sender_audience">Valitse, ladataanko liitteet automaattisesti kaikilta estämättömiltä lähettäjiltä vai vain tälle tilille erikseen luotetuilta henkilöiltä.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Valitse, ketkä lähettäjät saavat käynnistää automaattisen liitteiden latauksen tälle tilille. Tallennetaan yksityisesti tälle laitteelle eikä julkaista Nostriin.</string>
+    <string name="trusted_people_title">Luotetut henkilöt</string>
+    <string name="trusted_people_account_scope">Koskee tiliä %1$s. Tallennetaan yksityisesti tälle laitteelle eikä julkaista Nostriin. Luottaminen sallii median (kuvat, videot, ääni, tiedostot ja luotetun lähteen profiilikuvat) automaattisen käsittelyn verkkosääntöjesi mukaan – ei henkilöllisyyden vahvistamista eikä suojaa haavoittuvuuksilta. Linkkiesikatseluilla, etä-GIFeillä ja Nostr-korteilla on erilliset asetukset.</string>
+    <string name="trusted_people_restricted_empty_notice">Vain luotetut henkilöt on käytössä ja lista on tyhjä. Kaikkien etälähettäjien automaattiset liitelataukset on estetty.</string>
+    <string name="trusted_people_loading">Ladataan luotettuja henkilöitä…</string>
+    <string name="trusted_people_load_failed">Luotettuja henkilöitä ei voitu ladata tälle tilille.</string>
+    <string name="trusted_people_empty">Ei vielä luotettuja henkilöitä</string>
+    <string name="trusted_people_empty_detail">Lisää henkilö julkisella avaimella tai vahvista ehdotus alta salliaksesi heidän liitteidensä automaattisen latauksen.</string>
+    <string name="trusted_people_search_placeholder">Hae nimellä tai julkisella avaimella</string>
+    <string name="trusted_people_add_action">Lisää henkilö</string>
+    <string name="trusted_people_add_title">Lisää luotettu henkilö</string>
+    <string name="trusted_people_add_key_label">Julkinen avain (npub tai hex)</string>
+    <string name="trusted_people_add_invalid_key">Anna kelvollinen npub tai 64-merkkinen hex-avain</string>
+    <string name="trusted_people_add_self_error">Omia viestejäsi ei tarvitse lisätä</string>
+    <string name="trusted_people_add_already_trusted">On jo luotetuissa henkilöissä</string>
+    <string name="trusted_people_confirm_title">Luotetaanko automaattisiin latauksiin?</string>
+    <string name="trusted_people_confirm_body">Salli automaattiset liitteiden ja luotetun lähteen profiilikuvien lataukset henkilöltä %1$s (%2$s) tilille %3$s verkkosääntöjesi mukaan. Tämä sallii automaattisen mediakäsittelyn, ei henkilöllisyyden vahvistamista tai haavoittuvuussuojaa.</string>
+    <string name="trusted_people_confirm_action">Luota henkilöön</string>
+    <string name="trusted_people_remove_action">Poista</string>
+    <string name="trusted_people_remove_cd">Poista %1$s (%2$s) luotetuista henkilöistä</string>
+    <string name="trusted_people_add_cd">Lisää %1$s (%2$s) luotettuihin henkilöihin</string>
+    <string name="trusted_people_suggestions_section">Ehdotukset keskusteluista ja seuratuista</string>
+    <string name="trusted_people_suggestions_help">Keskusteluja ja seurattuja ei koskaan lisätä luotetuiksi automaattisesti. Vahvista henkilö lisätäksesi hänet.</string>
+    <string name="trusted_people_clear_all">Tyhjennä kaikki luotetut henkilöt</string>
+    <string name="trusted_people_clear_all_confirm">Poistetaanko kaikki luotetut henkilöt tililtä %1$s? Kun Vain luotetut henkilöt on valittu, odottavat automaattiset lataukset pysähtyvät; jo ladatut tiedostot pysyvät laitteellasi.</string>
+    <string name="trusted_people_save_failed">Luotettuja henkilöitä ei voitu päivittää</string>
+    <string name="trusted_people_list_section">Luotetut lähettäjät</string>
+    <string name="profile_trusted_auto_download_title">Lataa liitteet automaattisesti</string>
+    <string name="profile_trusted_auto_download_subtitle">Salli tämän henkilön liitteiden ja luotetun lähteen profiilikuvien automaattiset lataukset, kun Vain luotetut henkilöt -tila on käytössä</string>
+    <string name="profile_trusted_auto_download_unavailable">Luotettujen henkilöiden asetusta ei voitu lukea</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d henkilö</item>
+        <item quantity="other">%d henkilöä</item>
+    </plurals>
 </resources>
+

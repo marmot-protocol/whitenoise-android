@@ -1,10 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
 import kotlinx.coroutines.Job
@@ -25,7 +21,6 @@ class TimelineOrderingInversionTest {
                 optimisticKeys = emptySet(),
                 projectedMessageIds = setOf("confirmed"),
             )
-
         assertEquals(setOf("confirmed"), orphaned)
     }
 
@@ -38,7 +33,6 @@ class TimelineOrderingInversionTest {
                 optimisticKeys = setOf("msg:confirmed"),
                 projectedMessageIds = setOf("confirmed"),
             )
-
         assertTrue(orphaned.isEmpty())
     }
 
@@ -51,7 +45,6 @@ class TimelineOrderingInversionTest {
                 // Projection not yet applied — nothing to settle onto.
                 projectedMessageIds = emptySet(),
             )
-
         assertTrue(orphaned.isEmpty())
     }
 
@@ -60,17 +53,14 @@ class TimelineOrderingInversionTest {
         val conversationPreserves = OptimisticSendPositionPreserves()
         conversationPreserves.add("confirmed")
 
-        // AppState hands the same conversation-retained owner to a replacement
-        // controller after the sender's controller leaves the screen.
+        // AppState hands the retained owner to a replacement controller after the sender's leaves.
         val replacementControllerPreserves = conversationPreserves
         assertEquals(setOf("confirmed"), replacementControllerPreserves.snapshot())
-
         val released =
             replacementControllerPreserves.releaseOrphaned(
                 optimisticKeys = emptySet(),
                 projectedMessageIds = setOf("confirmed"),
             )
-
         assertEquals(setOf("confirmed"), released)
         assertTrue(conversationPreserves.snapshot().isEmpty())
     }
@@ -92,11 +82,9 @@ class TimelineOrderingInversionTest {
             val name: String,
             val conversation: String,
         )
-
         val old = AttachedController("old", "group")
         val replacement = AttachedController("replacement", "group")
         val unrelated = AttachedController("unrelated", "other")
-
         assertEquals(
             replacement,
             newestMatchingController(listOf(old, unrelated, replacement)) {
@@ -115,12 +103,10 @@ class TimelineOrderingInversionTest {
                     publications += 1
                 }
             val firstJob = settlementJob
-
             settlementJob =
                 deferTimelinePositionSettlement(backgroundScope, settlementJob) {
                     publications += 1
                 }
-
             assertSame(firstJob, settlementJob)
             assertEquals("the handoff snapshot must remain observable first", 1, publications)
             runCurrent()
@@ -133,7 +119,6 @@ class TimelineOrderingInversionTest {
         val snapshotAssignment = publishBody.indexOf("timeline =")
         val orphanRelease = publishBody.indexOf("releaseOrphanedOptimisticSendPreserves()")
         val settlementSchedule = publishBody.indexOf("scheduleTimelinePositionSettlement()")
-
         assertTrue("timeline snapshot assignment must exist", snapshotAssignment >= 0)
         assertTrue(
             "the confirmed row must publish once with its optimistic position before cleanup",
@@ -150,16 +135,9 @@ class TimelineOrderingInversionTest {
         val uploadBody = conversationControllerSource().functionBody("performMediaUpload")
         val bridgeInsert = uploadBody.indexOf("optimisticMessages[\"msg:\$confirmedId\"]")
         val trackedPreserve =
-            uploadBody.indexOf(
-                "preserveOptimisticDisplayPosition(confirmedId, confirmedId)",
-                startIndex = bridgeInsert,
-            )
-
+            uploadBody.indexOf("preserveOptimisticDisplayPosition(confirmedId, confirmedId)", startIndex = bridgeInsert)
         assertTrue("confirmed media bridge insertion must exist", bridgeInsert >= 0)
-        assertTrue(
-            "media bridge overrides must be registered for orphan cleanup",
-            trackedPreserve > bridgeInsert,
-        )
+        assertTrue("media bridge overrides must be registered for orphan cleanup", trackedPreserve > bridgeInsert)
         assertTrue(
             "media completion must route reconciliation to the attached controller",
             uploadBody.indexOf(
@@ -168,7 +146,6 @@ class TimelineOrderingInversionTest {
             ) >
                 trackedPreserve,
         )
-
         val handoffBody = conversationControllerSource().functionBody("acceptConfirmedMediaHandoff")
         assertTrue(
             "the receiving controller must prune the exact confirmed bridge",
@@ -182,16 +159,13 @@ class TimelineOrderingInversionTest {
 
     @Test
     fun adjacentInversionsCaptureAnOverrideThatReversesEngineOrder() {
-        // "older" carries a display override (200) that renders it below the newer
-        // row, but its engine timeline time (100) is older — the #1578 symptom.
+        // "older" displays below newer (override 200) but its engine time (100) is older: #1578.
         val older = projectedMsg("older", displayedAt = 200uL, timelineAt = 100uL, receivedAt = 100uL, order = 9uL)
         val newer = projectedMsg("newer", displayedAt = 150uL, timelineAt = 150uL, receivedAt = 150uL, order = 0uL)
-
         val inversion =
             adjacentTimelineInversions(
                 listOf(older, newer).sortedWith(::compareTimelineMessages),
             ).single()
-
         assertEquals("newer", inversion.above.record.messageIdHex)
         assertEquals("older", inversion.below.record.messageIdHex)
         assertTrue(inversion.sourceTimelineInverted)
@@ -200,18 +174,15 @@ class TimelineOrderingInversionTest {
 
     @Test
     fun adjacentInversionsCaptureSenderTimeSkewAgainstArrivalOrder() {
-        // A delayed relay delivery: the older-by-send-time row arrived last, so it
-        // is arrival-inverted but NOT source-inverted (faithful engine skew, #3).
+        // A delayed relay delivery is arrival-inverted but not source-inverted (#3).
         val delayedOlder =
             projectedMsg("older", displayedAt = 100uL, timelineAt = 100uL, receivedAt = 200uL, order = 0uL)
         val arrivedFirst =
             projectedMsg("newer", displayedAt = 150uL, timelineAt = 150uL, receivedAt = 100uL, order = 0uL)
-
         val inversion =
             adjacentTimelineInversions(
                 listOf(delayedOlder, arrivedFirst).sortedWith(::compareTimelineMessages),
             ).single()
-
         assertFalse(inversion.sourceTimelineInverted)
         assertTrue(inversion.arrivalInverted)
     }
@@ -222,7 +193,6 @@ class TimelineOrderingInversionTest {
         val newer = projectedMsg("newer", displayedAt = 150uL, timelineAt = 150uL, receivedAt = 150uL, order = 0uL)
         // An optimistic row has no projection yet, so it is never flagged.
         val optimistic = optimisticMsg("optimistic", recordedAt = 200uL, order = 1uL)
-
         assertTrue(adjacentTimelineInversions(listOf(older, newer, optimistic)).isEmpty())
     }
 
@@ -235,47 +205,13 @@ class TimelineOrderingInversionTest {
         order: ULong,
     ): TimelineMessage {
         val projected =
-            TimelineMessageRecordFfi(
-                agentItem = null,
-                agentItemFirstEventMissing = false,
-                clientToken = null,
+            stateBTimelineRecord().copy(
                 messageIdHex = id,
                 sourceMessageIdHex = id,
-                direction = "received",
                 groupIdHex = "g",
                 sender = "s",
-                plaintext = "",
-                contentTokens =
-                    MarkdownDocumentFfi(
-                        truncated = false,
-                        blocks = emptyList(),
-                        blankLinesBefore = ByteArray(0),
-                    ),
-                kind = 9uL,
-                tags = emptyList(),
                 timelineAt = timelineAt,
                 receivedAt = receivedAt,
-                replyToMessageIdHex = null,
-                replyPreview = null,
-                mediaJson = null,
-                media = emptyList(),
-                thread = null,
-                poll = null,
-                groupSystem = null,
-                hasReports = false,
-                edit = null,
-                reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-                deleted = false,
-                deletionSource = DeletionSourceFfi.UNKNOWN,
-                deletedByMessageIdHex = null,
-                invalidationStatus = null,
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                sticker = null,
-                importedFrom = null,
-                recipientConfirmed = false,
-                historyImportProvenance = null,
             )
         return TimelineMessage(
             id = "msg:$id",
@@ -303,26 +239,12 @@ class TimelineOrderingInversionTest {
         id: String,
         recordedAt: ULong,
     ): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        stateBMessageRecord().copy(
             messageIdHex = id,
             direction = "received",
             groupIdHex = "g",
             sender = "s",
-            plaintext = "",
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = recordedAt,
             receivedAt = recordedAt,
-            sticker = null,
         )
 }

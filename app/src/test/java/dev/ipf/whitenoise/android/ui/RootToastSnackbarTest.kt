@@ -33,8 +33,7 @@ class RootToastSnackbarTest {
      * A group-change notice waits while the app is off screen, one the app leaves the screen during is withdrawn
      * without being seen, and only one that runs to the end on screen is retired as seen.
      */
-    @Test
-    fun aGroupChangeNoticeRunsOnlyOnScreen() {
+    @Test fun aGroupChangeNoticeRunsOnlyOnScreen() {
         val state = emptyAppState()
         val host = SnackbarHostState()
         val onScreen = MutableStateFlow(false)
@@ -43,7 +42,6 @@ class RootToastSnackbarTest {
         composeRule.setContent { RootToastSnackbarEffect(state, host, retryLabel = "Retry", onScreen = onScreen) }
         composeRule.runOnIdle { state.presentText(ToastMessage(AppText.Plain("Team"), groupChangeKey = key)) }
         composeRule.runOnIdle { assertNull(host.currentSnackbarData) }
-
         onScreen.value = true
         composeRule.runOnIdle { assertNotNull(host.currentSnackbarData) }
         onScreen.value = false
@@ -52,7 +50,6 @@ class RootToastSnackbarTest {
             assertNotNull(state.toast)
             assertFalse(state.groupChangeNotices.shown.contains(account, "change"))
         }
-
         onScreen.value = true
         composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
         composeRule.runOnIdle {
@@ -62,8 +59,7 @@ class RootToastSnackbarTest {
     }
 
     /** A plain confirmation becomes a transient notice instead of a snackbar, so the screen under it stays steady. */
-    @Test
-    fun aPlainConfirmationBecomesATransientNotice() {
+    @Test fun aPlainConfirmationBecomesATransientNotice() {
         val state = emptyAppState()
         val host = SnackbarHostState()
         composeRule.setContent {
@@ -78,8 +74,7 @@ class RootToastSnackbarTest {
     }
 
     /** Any other toast runs while the app is off screen, so the root timeout retires it without a second showing. */
-    @Test
-    fun otherToastsRunOffScreen() {
+    @Test fun otherToastsRunOffScreen() {
         val state = emptyAppState()
         val host = SnackbarHostState()
         composeRule.setContent {

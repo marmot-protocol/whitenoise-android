@@ -5,8 +5,15 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
@@ -16,6 +23,7 @@ import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
+import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
 import dev.ipf.whitenoise.android.ui.conversation.media.LocalPickMediaDomains
 import dev.ipf.whitenoise.android.ui.conversation.media.aggregateMessageAttachmentSaveSummaries
 import dev.ipf.whitenoise.android.ui.conversation.media.newPendingMediaSlot
@@ -45,6 +53,7 @@ internal fun ConversationBottomBarSlot(
         chrome.routeMorph,
         chrome.density.heldImeBottomDp(chrome.presentedImeBottom),
         chrome.translator,
+        resumeImeBottom = composerResumeImeBottom(focus, chrome),
     ) {
         ConversationBottomBar(
             onReviewAgentItem = actions::reviewAgentItem,
@@ -177,62 +186,48 @@ internal fun ConversationBottomBarSlot(
             onDraftChange = input.draftWriter,
             composerTextState = input.textState,
             composerAttachmentSheet = attachments.sheet,
-            hasPendingAttachments =
-                attachments.mediaSlots.isNotEmpty() ||
-                    attachments.documentUris.isNotEmpty() ||
-                    attachments.imageDropImporting,
+            composerAttachments = attachments,
             attachmentsPreparing = attachments.draftState.isPreparing || attachments.imageDropImporting,
             attachmentContent =
-                if (attachments.mediaSlots.size + attachments.documentUris.size > 0 ||
-                    attachments.collectionPanels != null
-                ) {
-                    {
-                        attachments.collectionPanels?.invoke()
-                        if (attachments.mediaSlots.size + attachments.documentUris.size > 0) {
-                            CompositionLocalProvider(
-                                LocalPickMediaDomains provides
-                                    controller::outgoingMediaTrustDomain,
-                            ) {
-                                dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
-                                    mediaSlots = attachments.mediaSlots,
-                                    documentUris = attachments.documentUris,
-                                    enabled = !attachments.sendClaim.isHeld,
-                                    prepared = attachments.draftState.preparedPreviews(),
-                                    preparing = attachments.draftState.isPreparing,
-                                    preparedDocuments = attachments.draftState.preparedDocuments,
-                                    pdfChoices = attachments.sender.pdfChoices,
-                                    onOpenDocument = { uri ->
-                                        if (!attachments.sendClaim.isHeld && !attachments.draftState.isPreparing) {
-                                            attachments.draftState.preparedDocuments[uri]?.let { prepared ->
-                                                attachments.stagedDocument =
-                                                    dev.ipf.whitenoise.android.ui.conversation.media
-                                                        .ComposerDocumentSelection(uri, prepared)
-                                            }
+                if (attachments.mediaSlots.isNotEmpty() || attachments.documentUris.isNotEmpty()) {
+                    { agentLimits ->
+                        CompositionLocalProvider(
+                            LocalPickMediaDomains provides
+                                controller::outgoingMediaTrustDomain,
+                        ) {
+                            dev.ipf.whitenoise.android.ui.conversation.media.ComposerAttachmentShelf(
+                                mediaSlots = attachments.mediaSlots,
+                                documentUris = attachments.documentUris,
+                                enabled = !attachments.sendClaim.isHeld,
+                                prepared = attachments.draftState.preparedPreviews(),
+                                preparedMedia = attachments.draftState.preparedPhotos,
+                                preparing = attachments.draftState.isPreparing,
+                                preparedDocuments = attachments.draftState.preparedDocuments,
+                                pdfChoices = attachments.sender.pdfChoices,
+                                agentLimits = agentLimits,
+                                onOpenDocument = attachments::openPreparedDocument,
+                                onPreview = { if (!attachments.sendClaim.isHeld) attachments.previewIndex = it },
+                                onRemoveMedia = { slot ->
+                                    if (!attachments.sendClaim.isHeld) {
+                                        attachments.draftState.releasePreparedPhoto(slot)
+                                        attachments.mediaSlots =
+                                            attachments.mediaSlots.filterNot { it.id == slot.id }
+                                    }
+                                },
+                                onRemoveDocument = { index ->
+                                    if (!attachments.sendClaim.isHeld) {
+                                        attachments.documentUris =
+                                            removeStagedDocumentAt(
+                                                attachments.documentUris,
+                                                index,
+                                                attachments.draftState::releasePreparedDocument,
+                                            )
+                                        if (attachments.stagedDocument?.uri !in attachments.documentUris) {
+                                            attachments.stagedDocument = null
                                         }
-                                    },
-                                    onPreview = { if (!attachments.sendClaim.isHeld) attachments.previewIndex = it },
-                                    onRemoveMedia = { slot ->
-                                        if (!attachments.sendClaim.isHeld) {
-                                            attachments.draftState.releasePreparedPhoto(slot)
-                                            attachments.mediaSlots =
-                                                attachments.mediaSlots.filterNot { it.id == slot.id }
-                                        }
-                                    },
-                                    onRemoveDocument = { index ->
-                                        if (!attachments.sendClaim.isHeld) {
-                                            attachments.documentUris =
-                                                removeStagedDocumentAt(
-                                                    attachments.documentUris,
-                                                    index,
-                                                    attachments.draftState::releasePreparedDocument,
-                                                )
-                                            if (attachments.stagedDocument?.uri !in attachments.documentUris) {
-                                                attachments.stagedDocument = null
-                                            }
-                                        }
-                                    },
-                                )
-                            }
+                                    }
+                                },
+                            )
                         }
                     }
                 } else {
@@ -242,7 +237,7 @@ internal fun ConversationBottomBarSlot(
                 actions.confirmAndSend(
                     caption,
                     onResult,
-                    input.textState.captureCaptionSettlement(),
+                    input.textState.captureCaptionSettlementOwnership(),
                 )
             },
             onAfterSend = {
@@ -371,10 +366,45 @@ internal fun ConversationBottomBarSlot(
             recentEmojis = input.recentEmojis.recents,
             onEmojiUsed = { input.recentEmojis.onEmojiUsed(it) },
             onTimelineComposerMeasured = chrome.timelineViewport::onComposerMeasured,
-            onBottomChromeMeasured = { heightPx ->
-                chrome.timelineViewport.onBottomChromeMeasured(heightPx)
-                chrome.bottomChromeHeightObserver.onMeasured(heightPx)
-            },
+            onBottomChromeMeasured = chrome::onBottomChromeMeasured,
         )
+    }
+}
+
+/** Keeps the viewport and the resume snapshot on the same measurement. */
+private fun ConversationBarChrome.onBottomChromeMeasured(heightPx: Int) {
+    timelineViewport.onBottomChromeMeasured(heightPx)
+    bottomChromeHeightObserver.onMeasured(heightPx)
+}
+
+/**
+ * The retained transcript can draw before Android returns an IME inset. Keep the editor at the
+ * paused height so the platform has no obscured caret to pan into view while Compose lifts it.
+ * A shorter keyboard can reclaim the excess as soon as its destination becomes known.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun composerResumeImeBottom(
+    focus: ConversationComposerFocus,
+    chrome: ConversationBarChrome,
+): Int {
+    val snapshot = focus.scrollCoordinator.foregroundSnapshot
+    val cancelled = focus.dismissInProgress || focus.menuIme.policy.resumeRestoreCancelled
+    val paused = snapshot?.composerImeBottom(LocalWindowInfo.current.containerSize) ?: 0
+    if (paused <= 0 || cancelled || chrome.presentedImeBottom != null) return 0
+    val target = WindowInsets.imeAnimationTarget
+    val density = chrome.density
+    return remember(paused, target, density) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val destination = target.getBottom(density)
+            if (destination > 0) minOf(paused, destination) else paused
+        }
+    }.value
+}
+
+/** Open a prepared document in the viewer unless a send or preparation is in flight. */
+private fun ConversationComposerAttachments.openPreparedDocument(uri: android.net.Uri) {
+    if (!sendClaim.isHeld && !draftState.isPreparing) {
+        draftState.preparedDocuments[uri]?.let { stagedDocument = ComposerDocumentSelection(uri, it) }
     }
 }

@@ -18,34 +18,27 @@ class EmojiDataLoadTest {
     }
 
     /** A transient asset failure remains retryable and successful parsing adds the canonical built-ins. */
-    @Test
-    fun loadRetriesAfterTransientReadFailure() {
+    @Test fun loadRetriesAfterTransientReadFailure() {
         var reads = 0
-
         val first =
             EmojiData.load {
                 reads += 1
                 if (reads == 1) error("transient emoji asset read failure")
                 sampleEmojiJson
             }
-
         assertTrue(first.isEmpty())
-
         val second =
             EmojiData.load {
                 reads += 1
                 sampleEmojiJson
             }
-
         assertEquals(listOf("😀") + EmojiShortcodes.builtins, second.map { it.emoji })
         assertEquals(2, reads)
     }
 
     /** Successful parsing is reused without opening the asset again. */
-    @Test
-    fun loadCachesSuccessfulParse() {
+    @Test fun loadCachesSuccessfulParse() {
         var reads = 0
-
         val first =
             EmojiData.load {
                 reads += 1
@@ -56,17 +49,14 @@ class EmojiDataLoadTest {
                 reads += 1
                 error("successful emoji parse should be served from cache")
             }
-
         assertEquals(listOf("😀") + EmojiShortcodes.builtins, first.map { it.emoji })
         assertEquals(first, second)
         assertEquals(1, reads)
     }
 
     /** An empty Unicode dataset still supplies the bundled shortcode registry. */
-    @Test
-    fun loadCachesSuccessfulEmptyParse() {
+    @Test fun loadCachesSuccessfulEmptyParse() {
         var reads = 0
-
         val first =
             EmojiData.load {
                 reads += 1
@@ -77,15 +67,13 @@ class EmojiDataLoadTest {
                 reads += 1
                 error("successful empty emoji parse should be served from cache")
             }
-
         assertEquals(EmojiShortcodes.builtins, first.map { it.emoji })
         assertEquals(first, second)
         assertEquals(1, reads)
     }
 
     /** Brand, shortcode and localized-name search preserve the literal built-in payload. */
-    @Test
-    fun builtinsAreSearchableByNameShortcodeAndBrandWithoutChangingPayload() {
+    @Test fun builtinsAreSearchableByNameShortcodeAndBrandWithoutChangingPayload() {
         val entries = EmojiData.load { sampleEmojiJson }
         assertEquals(listOf(":marmot:"), EmojiData.search(entries, ":marmot:").map { it.emoji })
         assertEquals(

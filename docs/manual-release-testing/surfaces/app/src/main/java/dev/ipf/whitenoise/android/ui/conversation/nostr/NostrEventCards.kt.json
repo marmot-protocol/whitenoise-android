@@ -95,6 +95,15 @@
         ]
       },
       {
+        "surface": "NostrEventCardModel.renderedMetadata",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCards.kt",
+        "anchor": "fun NostrEventCardModel.renderedMetadata(",
+        "test_ids": [
+          "RDR-001",
+          "MED-025"
+        ]
+      },
+      {
         "surface": "LoadedEventSummary",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCards.kt",
         "anchor": "fun LoadedEventSummary(",
@@ -142,6 +151,14 @@
         "anchor": "fun NostrEventCardModel.previewMetadata(",
         "test_ids": [
           "RDR-002"
+        ]
+      },
+      {
+        "surface": "Nostr card copies a relay-hinted reference",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrEventCards.kt",
+        "anchor": "loaded?.card?.shareReference",
+        "test_ids": [
+          "RDR-001"
         ]
       }
     ]

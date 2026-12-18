@@ -19,22 +19,17 @@ class TtsStartupDiscoveryCoverageTest {
     @Test
     fun startupDoesNotDiscoverTts() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = ApplicationProvider.getApplicationContext(),
-                    accounts = listOf(AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false)),
-                    emitStartupNotification = false,
-                    localDisplayName = null,
-                    onUserProfile = { null },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = ApplicationProvider.getApplicationContext(),
+                accounts = listOf(AccountSummaryFfi("self", "11".repeat(32), true, false, false, true, false)),
+                emitStartupNotification = false,
+                localDisplayName = null,
+                onUserProfile = { null },
+            ).use { fixture ->
                 fixture.bootstrap()
-
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertNull("startup must not open a speech engine", ShadowTextToSpeech.getLastTextToSpeechInstance())
                 assertFalse(fixture.appState.readAloud.ttsDiscoveryComplete)
-            } finally {
-                fixture.close()
             }
         }
 }

@@ -11,10 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.SendFailureAttempt
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.dismissSendFailureNotice
@@ -29,64 +26,48 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * A send-failure snackbar is indefinite, so only an explicit dismissal removes it. It must survive
- * everything except the recovery of the very send it reports (#2666). The host binding mirrors the
- * one in `WhiteNoiseApp`: the snackbar is shown for the current toast and torn down with it.
- */
+/** A send-failure snackbar is indefinite, so only an explicit dismissal removes it (#2666). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class SendFailureNoticeDismissalTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Cleaning up a group-image failure must leave a newer unrelated toast visible. */
-    @Test
-    fun scopedToastCleanupPreservesNewerError() {
+    @Test fun scopedToastCleanupPreservesNewerError() {
         val appState = appState()
         presentNotice(appState, R.string.toast_couldnt_prepare_image, "GROUP_IMAGE_PREPARE", null)
         val imageFailure = requireNotNull(appState.toast)
         presentNotice(appState, R.string.toast_couldnt_update_group, "GROUP_UPDATE", null)
         val newerError = requireNotNull(appState.toast)
-
         appState.clearToast(imageFailure)
         assertSame(newerError, appState.toast)
-
         appState.clearToast(newerError)
         assertNull(appState.toast)
     }
 
     /** The notice stays through an unrelated send's recovery and goes when its own send recovers. */
-    @Test
-    fun noticeDisappearsOnlyWhenItsOwnSendRecovers() {
+    @Test fun noticeDisappearsOnlyWhenItsOwnSendRecovers() {
         val appState = appState()
         composeRule.setContent { WhiteNoiseTheme { NoticeHost(appState) } }
-
         composeRule.runOnIdle { presentNotice(appState, R.string.toast_send_failed, "MESSAGE_SEND", ATTEMPT) }
         composeRule.onNodeWithText(sendFailedTitle(), substring = true).assertExists()
-
         composeRule.runOnIdle { appState.dismissSendFailureNotice(ATTEMPT.copy(optimisticKey = "msg:other-send")) }
         composeRule.onNodeWithText(sendFailedTitle(), substring = true).assertExists()
-
         composeRule.runOnIdle { appState.dismissSendFailureNotice(ATTEMPT.copy(groupIdHex = "b4".repeat(32))) }
         composeRule.onNodeWithText(sendFailedTitle(), substring = true).assertExists()
-
         composeRule.runOnIdle { appState.dismissSendFailureNotice(ATTEMPT) }
         composeRule.onNodeWithText(sendFailedTitle(), substring = true).assertDoesNotExist()
     }
 
     /** A notice with no correlated send is never retired by a recovery. */
-    @Test
-    fun uncorrelatedNoticeIsNeverRetiredByARecovery() {
+    @Test fun uncorrelatedNoticeIsNeverRetiredByARecovery() {
         val appState = appState()
         composeRule.setContent { WhiteNoiseTheme { NoticeHost(appState) } }
-
         composeRule.runOnIdle { presentNotice(appState, R.string.toast_couldnt_update_group, "GROUP_UPDATE", null) }
         val title = context.getString(R.string.toast_couldnt_update_group)
         composeRule.onNodeWithText(title, substring = true).assertExists()
-
         composeRule.runOnIdle { appState.dismissSendFailureNotice(ATTEMPT) }
         composeRule.onNodeWithText(title, substring = true).assertExists()
     }
@@ -133,36 +114,12 @@ class SendFailureNoticeDismissalTest {
 
     /** One signed-in account, with no runtime attached. */
     private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(NoDrafts),
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
         )
-
-    /** Draft storage that keeps nothing. */
-    private object NoDrafts : DraftPersistence {
-        /** No drafts are ever restored. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Writes are discarded. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

@@ -27,6 +27,24 @@
         "test_ids": [
           "GRP-018"
         ]
+      },
+      {
+        "surface": "SharedContentDestination",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "fun SharedContentDestination(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-018"
+        ]
+      },
+      {
+        "surface": "SharedContentCategoryTabs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedContentChrome.kt",
+        "anchor": "fun SharedContentCategoryTabs(",
+        "test_ids": [
+          "GRP-001",
+          "GRP-018"
+        ]
       }
     ],
     "settings_controls": [

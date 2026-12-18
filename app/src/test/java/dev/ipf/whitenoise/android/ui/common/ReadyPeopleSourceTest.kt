@@ -10,71 +10,55 @@ import org.junit.Test
  * started before a follow change is dropped. A failed read drops only people the account is known to have unfollowed.
  */
 class ReadyPeopleSourceTest {
-    @Test
-    fun anUnreadSnapshotMarksNobodyReady() {
+    @Test fun anUnreadSnapshotMarksNobodyReady() {
         val source = ReadyPeopleSource(ACCOUNT, SELF)
-
         assertEquals(ReadyPeople.None, source.people)
         assertFalse(source.people.contains(READY))
         assertFalse(source.people.contains(null))
     }
 
-    @Test
-    fun publishedIdsAreReadyExceptTheAccountItself() {
+    @Test fun publishedIdsAreReadyExceptTheAccountItself() {
         val source = ReadyPeopleSource(ACCOUNT, SELF)
-
         source.publish(source.startRead(), listOf(READY, SELF))
-
         assertTrue(source.people.contains(READY))
         assertFalse(source.people.contains(SELF))
         assertFalse(source.people.contains(OTHER))
     }
 
-    @Test
-    fun aReadThatStartedEarlierCannotReplaceALaterAnswer() {
+    @Test fun aReadThatStartedEarlierCannotReplaceALaterAnswer() {
         val source = ReadyPeopleSource(ACCOUNT, SELF)
         val earlier = source.startRead()
         val later = source.startRead()
-
         source.publish(later, listOf(OTHER))
         source.publish(earlier, listOf(READY))
-
         assertTrue(source.people.contains(OTHER))
         assertFalse(source.people.contains(READY))
     }
 
-    @Test
-    fun aLaterReadThatFindsNobodyReadyClearsTheLabel() {
+    @Test fun aLaterReadThatFindsNobodyReadyClearsTheLabel() {
         val source = ReadyPeopleSource(ACCOUNT, SELF)
         source.publish(source.startRead(), listOf(READY))
-
         source.publish(source.startRead(), emptyList())
-
         assertEquals(ReadyPeople.None, source.people)
     }
 
-    @Test
-    fun aReadStartedBeforeAFollowChangeIsDropped() {
+    @Test fun aReadStartedBeforeAFollowChangeIsDropped() {
         var revision = 0L
         val source = ReadyPeopleSource(ACCOUNT, SELF) { revision }
         source.publish(source.startRead(), listOf(OTHER))
         val beforeUnfollow = source.startRead()
-
         revision++
         source.publish(beforeUnfollow, listOf(READY, OTHER))
-
         assertTrue(source.people.contains(OTHER))
         assertFalse(source.people.contains(READY))
         source.publish(source.startRead(), listOf(READY))
         assertTrue(source.people.contains(READY))
     }
 
-    @Test
-    fun aFailedReadAfterAnUnfollowDropsOnlyTheUnfollowedPerson() {
+    @Test fun aFailedReadAfterAnUnfollowDropsOnlyTheUnfollowedPerson() {
         var revision = 0L
         val source = ReadyPeopleSource(ACCOUNT, SELF) { revision }
         source.publish(source.startRead(), listOf(READY, OTHER))
-
         revision++
         source.dropUnfollowed(FollowedPeople.of(listOf(OTHER), SELF, ACCOUNT, relationshipRevision = 0L))
         assertTrue("A list read before the unfollow answers nothing", source.people.contains(READY))
@@ -82,7 +66,6 @@ class ReadyPeopleSourceTest {
         assertTrue("Another account's list answers nothing", source.people.contains(READY))
         source.dropUnfollowed(FollowedPeople.None)
         assertTrue("An unread list answers nothing", source.people.contains(READY))
-
         source.dropUnfollowed(FollowedPeople.of(listOf(OTHER), SELF, ACCOUNT, revision))
         assertFalse(source.people.contains(READY))
         assertTrue(source.people.contains(OTHER))

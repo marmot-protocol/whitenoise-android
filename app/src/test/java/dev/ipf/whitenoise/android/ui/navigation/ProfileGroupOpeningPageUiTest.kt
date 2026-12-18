@@ -20,7 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Exercises the real drawing/input wrapper rather than a duplicate of its geometry. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileGroupOpeningPageUiTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -40,21 +40,19 @@ class ProfileGroupOpeningPageUiTest {
         composeRule.mainClock.autoAdvance = false
         var clicks = 0
         var background = Color.Unspecified
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                background = MaterialTheme.colorScheme.background
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    Box(Modifier.fillMaxSize().background(Color.Magenta)) {
-                        ProfileGroupOpeningPage(Rect(40f, 100f, 300f, 160f), "owner") {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .nativePageBody()
-                                    .background(Color.Red)
-                                    .clickable { clicks++ }
-                                    .testTag("destination"),
-                            )
-                        }
+        composeRule.setUiOtherContent {
+            background = MaterialTheme.colorScheme.background
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                Box(Modifier.fillMaxSize().background(Color.Magenta)) {
+                    ProfileGroupOpeningPage(Rect(40f, 100f, 300f, 160f), "owner") {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .nativePageBody()
+                                .background(Color.Red)
+                                .clickable { clicks++ }
+                                .testTag("destination"),
+                        )
                     }
                 }
             }
@@ -71,12 +69,10 @@ class ProfileGroupOpeningPageUiTest {
 
     @Test fun reducedMotionDoesNotDelayDestinationInput() {
         var clicks = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
-                    ProfileGroupOpeningPage(Rect(40f, 100f, 300f, 160f), "owner") {
-                        Box(Modifier.fillMaxSize().clickable { clicks++ }.testTag("destination"))
-                    }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
+                ProfileGroupOpeningPage(Rect(40f, 100f, 300f, 160f), "owner") {
+                    Box(Modifier.fillMaxSize().clickable { clicks++ }.testTag("destination"))
                 }
             }
         }
@@ -87,12 +83,10 @@ class ProfileGroupOpeningPageUiTest {
     @Test fun offscreenOriginSettlesWithoutInputDelay() {
         var clicks = 0
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                    ProfileGroupOpeningPage(Rect(-100f, -100f, -50f, -50f), "owner") {
-                        Box(Modifier.fillMaxSize().clickable { clicks++ }.testTag("destination"))
-                    }
+        composeRule.setUiOtherContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                ProfileGroupOpeningPage(Rect(-100f, -100f, -50f, -50f), "owner") {
+                    Box(Modifier.fillMaxSize().clickable { clicks++ }.testTag("destination"))
                 }
             }
         }

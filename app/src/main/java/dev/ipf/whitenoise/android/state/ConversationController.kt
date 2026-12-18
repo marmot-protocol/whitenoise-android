@@ -678,7 +678,7 @@ class ConversationController(
     internal suspend fun <T> withMutationLockResult(
         defaultValue: T,
         block: suspend () -> T,
-    ): T = mutationPresentation.runIfIdle(defaultValue, block)
+    ): T = if (group.reinitialized) defaultValue else mutationPresentation.runIfIdle(defaultValue, block = block)
 
     internal val conversationAccountRef = accountRefOverride ?: appState.activeAccountRef
     internal val conversationRuntimeGeneration = appState.runtimeGeneration
@@ -750,17 +750,17 @@ class ConversationController(
 
     internal val mediaUploadSessionEpoch = appState.mediaUploadSessionEpoch()
     internal val messageById = linkedMapOf<String, AppMessageRecordFfi>()
-    internal val timelineRecords = linkedMapOf<String, TimelineMessageRecordFfi>()
+    internal val timelineRecordIndex = TimelineRecordIndex()
+    internal val timelineRecords: Map<String, TimelineMessageRecordFfi> get() = timelineRecordIndex.records
 
     /** Whether [messageIdHex] is an authoritative row of the current window rather than a local optimistic id. */
-    internal fun retainsTimelineRecord(messageIdHex: String): Boolean = timelineRecords.containsKey(messageIdHex)
+    internal fun retainsTimelineRecord(messageIdHex: String): Boolean = messageIdHex in timelineRecords
 
     internal val timelineItemsById = linkedMapOf<String, TimelineMessage>()
-    internal val timelineOrder = mutableListOf<String>()
+    internal val timelineOrder = linkedSetOf<String>()
 
     // Last loaded rows and their display order; same immutable rows always sort the same.
     internal var displayOrderMemo: Pair<List<TimelineMessage>, List<TimelineMessage>>? = null
-
     internal val authoritativeTimelineOrderByMessageId = linkedMapOf<String, ULong>()
     internal val optimisticMessages = appState.optimisticMessages(conversationAccountRef, initialGroup.groupIdHex)
     internal val optimisticSendPhases =
@@ -768,13 +768,7 @@ class ConversationController(
     internal val durableAcceptanceCallbacks =
         appState.durableAcceptanceCallbacks(conversationAccountRef, initialGroup.groupIdHex)
     private val initialTimeline =
-        initialConversationTimeline(
-            preview = initialTimelinePreview,
-            accountIdHex = conversationAccountIdHex,
-            groupIdHex = initialGroup.groupIdHex,
-            pendingConfirmation = group.pendingConfirmation || initialInviteConfirmationUnresolved,
-            optimisticMessages = optimisticMessages.values,
-        )
+        buildInitialTimeline(initialTimelinePreview, initialGroup, initialInviteConfirmationUnresolved)
 
     /** Whether construction had enough complete local UI state to paint a real bubble. */
     val hadInitialTimelineSeed: Boolean = initialTimeline.isNotEmpty()
@@ -906,18 +900,21 @@ class ConversationController(
     internal val inviteStreamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val attachmentPresentation =
         ConversationAttachmentPresentation(
-            appState = appState,
-            accountRef = conversationAccountRef,
-            groupIdHex = initialGroup.groupIdHex,
-            sourceMessageId = { nativeAttachmentSourceId(it) },
-        )
+            appState,
+            conversationAccountRef,
+            initialGroup.groupIdHex,
+            ::nativeAttachmentSourceId,
+        ) { automaticAttachmentHoldForMessage(it) }
     internal val attachmentTransfers: AttachmentTransferCoordinator get() = attachmentPresentation.transfers
 
     /**
-     * Native transfer states idle tiles read once, by `messageId#index`, so a tile scrolled back into view never reads
-     * again. Touched only on the main thread; a failed read is not kept, so the next composition tries again.
+     * Native transfer states idle tiles read, by `messageId#index`, kept until the media cache changes or the user
+     * retries or cancels (#4902). Main-thread only; a failed read is not kept, so the next composition reads again.
      */
-    internal val nativeAttachmentStateReads = HashMap<String, dev.ipf.marmotkit.AttachmentTransferStateFfi>()
+    internal val nativeAttachmentStateReads = HashMap<String, NativeAttachmentStateRead>()
+
+    /** Single-flight registry of seed display-thumbnail warms for this conversation. */
+    internal val displayThumbnailWarms = DisplayThumbnailWarmRegistry()
     private val stickers = appState.stickersFor(conversationAccountRef)
 
     /** The bound account's sticker packs, shared with its other conversations. */
@@ -991,19 +988,19 @@ class ConversationController(
     internal val inboundVisibleHostAttempt = HostPerformanceAttemptSlot()
     internal var inboundVisibleHostGeneration by mutableLongStateOf(0L)
         private set
-    private val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
+    internal val outboundVisibleHostAttempts = HostPerformanceAttemptRegistry()
+    internal val conversationHostStarted = kotlinx.coroutines.flow.MutableStateFlow(ConversationHostStartState())
     internal val foregroundSweepScheduleSignals = Channel<Unit>(Channel.CONFLATED)
+
+    internal fun setConversationHostStarted(started: Boolean) = updateConversationHostStarted(started)
+
     internal var lastForegroundSweepStartedAtMillis = 0L
     internal var hasLoadedOlderPages = false
 
-    // Snapshot of message ids in the deliberately-loaded history window after the
-    // last successful loadOlderPage(). Live Upserts after that are capped separately
-    // so indexes and messageById cannot grow without bound (#1163).
+    // Snapshot of message ids in the loaded history window after loadOlderPage(); live upserts stay bounded (#1163).
     internal val protectedTimelineMessageIds = mutableSetOf<String>()
 
-    // Read watermark seeded from MDK, then updated by visible read requests.
-    // Compose-observable so the jump-to-mention chip follows the engine
-    // watermark rather than the scroll position.
+    // Read watermark seeded from MDK and updated by visible reads so the jump-to-mention chip tracks MDK.
     var lastReadMessageId: String? by
         mutableStateOf(initialChatListRow?.lastReadMessageIdHex?.takeIf { it.isNotBlank() })
         internal set
@@ -1092,11 +1089,11 @@ class ConversationController(
      * chat-list row instead of showing a blank/initials placeholder (#837).
      */
     val avatarUrl: String?
-        get() = group.avatarUrl ?: avatarAccount?.let { appState.contactAvatarSource(it, boundAccountRef) }
+        get() = safeConversationAvatarUrl()
 
-    // Deduped case-insensitively, mirroring the projector's classification —
-    // a hex-casing-drifted duplicate must not inflate the visible headcount.
-    val memberCount: Int get() = GroupProjector.uniqueMemberCount(members)
+    // Deduped case-insensitively like the projector, so hex-casing drift cannot inflate the headcount. Every
+    // visible bubble asks for its DM chrome, so the roster is deduped once per change rather than once per read.
+    val memberCount: Int by derivedStateOf { GroupProjector.uniqueMemberCount(members) }
     val isDm: Boolean
         get() =
             GroupProjector.isDm(latestConversationKind, memberCount, group.name) ||
@@ -1177,19 +1174,19 @@ class ConversationController(
                 selfMembership.isSelfMember(members, conversationAccountIdHex)
 
     val canSendMessages: Boolean
-        // The engine gates all ordinary outbound work while a disband
-        // converges and forever after it lands; mirror that on the composer.
+        // Mirror the engine's outbound gates (membership, invite, blocked DM, disband).
         get() =
             membersVerified &&
                 isSelfMember &&
                 !showsBlockedLeave &&
+                !outboundBlockedByBlockOrInvite &&
                 !group.unrecoverable &&
                 !group.disbanding &&
-                !group.disbanded &&
+                !group.isRetired &&
                 window.allowsSend
 
     val canLeaveGroup: Boolean
-        get() = GroupProjector.canLeaveGroup(group, conversationAccountIdHex, memberCount)
+        get() = !group.isRetired && GroupProjector.canLeaveGroup(group, conversationAccountIdHex, memberCount)
 
     /**
      * Leave-dialog routing from a live roster read. The cached [members] list can
@@ -1405,7 +1402,7 @@ class ConversationController(
             false
         } else {
             pendingProjectionsAwaitingBridge.remove(confirmedId)
-            timelineRecords[confirmedId] = projected
+            putTimelineRecord(confirmedId, projected)
             projectedMessageIds.add(confirmedId)
             val projectedAction = TimelineProjector.toAppMessageRecord(projected)
             messageById[confirmedId] = projectedAction
@@ -1569,29 +1566,26 @@ class ConversationController(
      * pre-edit draft via the `editingMessageId` LaunchedEffect, not by clearing.
      * Set [consumeReply] to false for a separate picker send that must retain the composer's pending reply.
      */
-    suspend fun send(
+    internal suspend fun send(
         text: String,
         onAccepted: () -> Unit = {},
         onTerminalFailure: () -> Unit = {},
         onPresentationAccepted: (String) -> Unit = {},
         consumeReply: Boolean = true,
+        allowEdit: Boolean = true,
+        draft: ComposerTextDraftAdmission? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
         val trimmed = text.trim()
         val account = textSendAccount(text, trimmed) ?: return
-        val editTarget = editingMessageId
-        if (editTarget != null) {
-            submitComposerEdit(editTarget, trimmed)
-            return
+        if (allowEdit) {
+            editingMessageId?.let { return submitComposerEdit(it, trimmed) }
         }
         val replyTarget = replyTargetForSend(replyingTo?.messageIdHex?.takeIf { consumeReply }).getOrElse { return }
         val sendHostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEND)
         val outboundVisibleAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.OUTBOUND_MESSAGE_VISIBLE)
 
-        // WNPerf assigns an opaque process-local operation id only while the
-        // user has explicitly enabled the bounded diagnostic session.
-        val trace = PerformanceDiagnostics.begin(PerformanceOperation.TEXT_SEND)
-        sendTrace(trace, PerformancePhase.ACCEPTED, elapsedMs = 0L, result = PerformanceResult.PENDING)
+        val trace = beginComposerTextSendTrace()
         // Each first send mints its client token here; a manual retry reuses the failed row's token.
         val tempId = UUID.randomUUID().toString()
         outboundVisibleHostAttempts.register(tempId, outboundVisibleAttempt)
@@ -1622,7 +1616,7 @@ class ConversationController(
                     val admission =
                         async(start = CoroutineStart.UNDISPATCHED) {
                             runCatchingCancellable {
-                                publishTextWithRetry(replyTarget, account, trimmed, trace, tempId, row.key)
+                                publishTextWithRetry(replyTarget, account, trimmed, trace, tempId, row.key, draft)
                                     .also { completeDurableAcceptance(row.key) }
                             }
                         }
@@ -1716,6 +1710,8 @@ class ConversationController(
         replyTarget: String? = replyingTo?.messageIdHex,
         replyVersion: Long = replySelectionVersion,
         beforeQueue: () -> Boolean = { true },
+        stageReplyInDraft: Boolean = true,
+        presentationId: String? = null,
     ): QueuedAttachmentSend? {
         if (!canQueue()) return null
         val account =
@@ -1741,19 +1737,12 @@ class ConversationController(
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
         val trimmedCaption = caption?.trim()?.takeIf { it.isNotBlank() }
-        val placeholderName =
-            if (attachments.size == 1) {
-                attachments.first().fileName
-            } else {
-                "${attachments.size} attachments"
-            }
-        val body = trimmedCaption ?: "📎 $placeholderName"
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
                     pendingAttachmentRecord(
                         tempId = tempId,
-                        body = body,
+                        caption = trimmedCaption,
                         attachments = attachments,
                         now = now,
                         replyTarget = target,
@@ -1768,18 +1757,14 @@ class ConversationController(
             outboundVisibleAttempt.cancel()
             return null
         }
-        val reply = target?.let { prepareQueuedMediaReply(account, it, trimmedCaption, attachments) }
-        val replyStagingFailed = target != null && reply == null
-        if (replyStagingFailed || !commitQueuedMediaSource(account, reply, canQueue, beforeQueue)) {
-            outboundVisibleAttempt.cancel()
-            if (replyStagingFailed) appState.present(R.string.media_reply_draft_conflict)
-            return null
-        }
+        val source =
+            admitMediaSource(account, target, trimmedCaption, attachments, canQueue, beforeQueue, stageReplyInDraft)
+                ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
         retainedMediaUploads.put(
             key,
-            RetainedMediaUpload(attachments, trimmedCaption, target, reply?.revision, replyVersion),
+            RetainedMediaUpload(attachments, trimmedCaption, target, source.reply?.revision, replyVersion),
         )
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
@@ -1793,19 +1778,24 @@ class ConversationController(
                 MessageStatus.Pending,
                 timelineOrder = optimisticOrder,
                 retentionAtSendSeconds = retentionAtSendSeconds,
+                presentationId = presentationId ?: key,
             )
         optimisticSendPhases[key] = OptimisticSendPhase.PRE_ACCEPTANCE
         messageById[tempId] = optimistic
         // Do not expose this attempt to an unrelated reveal while preparation is suspended. Once
         // registered, the optimistic row is published synchronously in the same main-thread turn.
-        outboundVisibleHostAttempts.register(tempId, outboundVisibleAttempt)
+        if (presentationId == null) {
+            outboundVisibleHostAttempts.register(tempId, outboundVisibleAttempt)
+        } else {
+            outboundVisibleAttempt.cancel()
+        }
         publishTimelineFromIndexes()
         // Media sends bump the chat-list row like text sends do: the
         // optimistic body is the caption or the attachment placeholder, so the
         // row and the bubble read the same. The engine echo folds by the
         // confirmed id recorded at commit time, so the placeholder never
         // outlives reconciliation.
-        val preview = sentPreview(tempId, body, optimistic.contentTokens, now)
+        val preview = sentPreview(tempId, optimistic.plaintext, optimistic.contentTokens, now)
         appState.boundChats(conversationAccountRef)?.applyOptimisticSentPreview(group.groupIdHex, preview)
         appState.pendingSendDiagnostics.startMediaSend(tempId)
         return QueuedAttachmentSend(account, key, tempId, optimisticOrder, optimistic)
@@ -2270,7 +2260,7 @@ class ConversationController(
                 elapsedMs = 0L,
                 result = PerformanceResult.PENDING,
             )
-            val summary = publishTextWithRetry(replyTarget, account, text, retryTrace, tempId, key)
+            val summary = publishTextWithRetry(replyTarget, account, text, retryTrace, tempId, key, retrying = true)
             completeDurableAcceptance(key)
             if (discardedDuringRetry.remove(key)) {
                 // User discarded mid-flight; drop the result entirely.
@@ -2774,7 +2764,7 @@ class ConversationController(
         val appliedRecords = ArrayList<TimelineMessageRecordFfi>(prepared.rows.size)
         prepared.rows.forEach { row ->
             val record = row.record
-            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - record.messageIdHex
+            retirePendingTimelineRemoval(record.messageIdHex)
             appliedRecords.add(record)
             val reconcilesOptimistic =
                 row.reconcilesOptimistic || (reconcileNewExtendedRecords && record.messageIdHex !in timelineRecords)
@@ -2790,7 +2780,7 @@ class ConversationController(
                 deletedMessageIds = deletedMessageIds - record.messageIdHex
             }
         }
-        appState.requestProfiles(prepared.profileIds)
+        warmPreparedWindowIdentities(prepared)
         if (updatePagination) {
             hasMoreBefore = applied.hasMoreBefore
             hasMoreAfter = applied.hasMoreAfter
@@ -2925,7 +2915,7 @@ class ConversationController(
     /** Removes one projection and every controller-owned index keyed to it. */
     internal fun removeProjectedRecord(messageIdHex: String) {
         val itemId = "msg:$messageIdHex"
-        timelineRecords.remove(messageIdHex)
+        removeTimelineRecord(messageIdHex)
         authoritativeTimelineOrderByMessageId.remove(messageIdHex)
         projectedMessageIds.remove(messageIdHex)
         localTimelineOrderOverrides.remove(messageIdHex)

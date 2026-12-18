@@ -14,13 +14,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.CHAT_FOLDERS_CONTENT_TAG
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,11 +32,10 @@ import org.robolectric.annotation.Config
 
 /** Actual Chats manage action opens the existing native manager and preserves shell-owned folder state on return. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatFolderManageRouteTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    /** Manager works with no chats and return preserves selected native folder. */
     @Test fun managerWorksWithNoChatsAndReturnPreservesSelectedNativeFolder() = route(teardown = false)
 
     /** System Back follows the same Home return route as the visible Back button. */
@@ -47,10 +46,8 @@ class ChatFolderManageRouteTest {
     fun existingFolderDraftBackKeepsManagerOpen() = route(teardown = false, systemBack = true, editExisting = true)
 
     /** New-folder drafts keep their discard confirmation above the manager. */
-    @Test
-    fun newFolderDraftBackKeepsManagerOpen() = route(teardown = false, systemBack = true, editExisting = false)
+    @Test fun newFolderDraftBackKeepsManagerOpen() = route(teardown = false, systemBack = true, editExisting = false)
 
-    /** Teardown dismisses manager and never changes folder membership. */
     @Test fun teardownDismissesManagerAndNeverChangesFolderMembership() = route(teardown = true)
 
     /** No fake folder route/model is supplied: actual native preference/controller/screen owners handle the click. */
@@ -71,7 +68,7 @@ class ChatFolderManageRouteTest {
                 context,
                 DraftStore.forContext(context),
                 { null },
-                listOf(AccountSummaryFfi("a", "aa".repeat(32), true, false, false, true, false)),
+                listOf(UiOtherFixtures.account("a", "aa".repeat(32))),
                 "a",
                 profileReader = { null },
                 profileRefreshRequest = {},
@@ -81,18 +78,16 @@ class ChatFolderManageRouteTest {
         val folder = checkNotNull(app.chatFolderPreferences.createFolder("a", "Work"))
         var selected by mutableStateOf<String?>(folder.id)
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    ChatsScreen(
-                        app,
-                        controller,
-                        {},
-                        { _, _, _, _ -> },
-                        selectedFolderId = selected,
-                        onSelectFolder = { selected = it },
-                        diagnosticsPrompt = { Text("Pending diagnostics consent") },
-                    )
-                }
+            composeRule.setUiOtherContent {
+                ChatsScreen(
+                    app,
+                    controller,
+                    {},
+                    { _, _, _, _ -> },
+                    selectedFolderId = selected,
+                    onSelectFolder = { selected = it },
+                    diagnosticsPrompt = { Text("Pending diagnostics consent") },
+                )
             }
             composeRule.onNodeWithTag("chats.folders").performScrollToIndex(1)
             composeRule.onNodeWithTag("chats.manageFolders").performClick()

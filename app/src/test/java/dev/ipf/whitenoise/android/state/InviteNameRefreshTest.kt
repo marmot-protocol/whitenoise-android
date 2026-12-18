@@ -23,10 +23,8 @@ class InviteNameRefreshTest {
     fun aResolvedNameRewritesTheInviteOnce() {
         val host = FakeHost()
         val refresh = host.refreshWithPostedInvite()
-
         refresh.schedule("alice", named("Alice"))
         refresh.schedule("alice", named("Alicia"))
-
         assertEquals(listOf("Alice"), host.rewrites)
     }
 
@@ -35,7 +33,6 @@ class InviteNameRefreshTest {
     fun anotherSendersNameIsIgnored() {
         val host = FakeHost()
         host.refreshWithPostedInvite().schedule("bob", named("Bob"))
-
         assertEquals(emptyList<String?>(), host.rewrites)
     }
 
@@ -44,10 +41,8 @@ class InviteNameRefreshTest {
     fun aLockedRefreshWaitsForUnlock() {
         val host = FakeHost(locked = true)
         val refresh = host.refreshWithPostedInvite()
-
         refresh.schedule("alice", named("Alice"))
         assertEquals(emptyList<String?>(), host.rewrites)
-
         host.locked = false
         refresh.resumePending()
         assertEquals(listOf("Alice"), host.rewrites)
@@ -60,7 +55,6 @@ class InviteNameRefreshTest {
         gone.refreshWithPostedInvite().schedule("alice", named("Alice"))
         val ended = FakeHost(postCurrent = false)
         ended.refreshWithPostedInvite().schedule("alice", named("Alice"))
-
         assertEquals(emptyList<String?>(), gone.rewrites + ended.rewrites)
     }
 
@@ -69,11 +63,9 @@ class InviteNameRefreshTest {
     fun aDisallowedEnrichmentIsForgotten() {
         val host = FakeHost(enrichmentAllowed = false)
         val refresh = host.refreshWithPostedInvite()
-
         refresh.schedule("alice", named("Alice"))
         host.enrichmentAllowed = true
         refresh.resumePending()
-
         assertEquals(emptyList<String?>(), host.rewrites)
     }
 
@@ -82,11 +74,9 @@ class InviteNameRefreshTest {
     fun aRefusedRewriteOfALiveCardIsRetried() {
         val host = FakeHost(posts = false)
         val refresh = host.refreshWithPostedInvite()
-
         refresh.schedule("alice", named("Alice"))
         host.posts = true
         refresh.schedule("alice", named("Alicia"))
-
         assertEquals(listOf("Alice", "Alicia"), host.rewrites)
     }
 
@@ -98,9 +88,7 @@ class InviteNameRefreshTest {
         runBlocking { permit.acquire() }
         permit.complete(true)
         val refresh = host.refreshWithPostedInvite(permit)
-
         refresh.schedule("alice", named("Alice"))
-
         assertEquals(emptyList<String?>(), host.rewrites)
     }
 
@@ -109,10 +97,8 @@ class InviteNameRefreshTest {
     fun clearingForgetsPostedInvites() {
         val host = FakeHost()
         val refresh = host.refreshWithPostedInvite()
-
         refresh.clear()
         refresh.schedule("alice", named("Alice"))
-
         assertEquals(emptyList<String?>(), host.rewrites)
     }
 
@@ -127,10 +113,8 @@ class InviteNameRefreshTest {
         val rewrites = mutableListOf<String?>()
         override val screenLocked get() = locked
 
-        /** Runs [block] to completion before returning. */
         override fun launch(block: suspend () -> Unit) = runBlocking { block() }
 
-        /** [postCurrent]. */
         override fun isPostCurrent(
             update: NotificationUpdateFfi,
             postEpoch: Long,
@@ -138,7 +122,6 @@ class InviteNameRefreshTest {
             engineMuted: Boolean,
         ) = postCurrent
 
-        /** [enrichmentAllowed]. */
         override fun isEnrichmentAllowed(
             update: NotificationUpdateFfi,
             postEpoch: Long,
@@ -146,10 +129,8 @@ class InviteNameRefreshTest {
             engineMuted: Boolean,
         ) = enrichmentAllowed
 
-        /** [cardActive]. */
         override fun isInviteCardActive(update: NotificationUpdateFfi) = cardActive
 
-        /** Records [resolvedProfileName] and reports [posts]. */
         override suspend fun rewriteInviteCard(
             update: NotificationUpdateFfi,
             resolvedProfileName: String?,

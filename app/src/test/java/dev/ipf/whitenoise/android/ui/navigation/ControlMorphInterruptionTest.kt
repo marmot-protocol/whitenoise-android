@@ -37,11 +37,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Exercises the production geometry clock and actual relay-warning/FAB admission. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 @OptIn(ExperimentalCoroutinesApi::class)
 class ControlMorphInterruptionTest {
     private val scheduler = TestCoroutineScheduler()

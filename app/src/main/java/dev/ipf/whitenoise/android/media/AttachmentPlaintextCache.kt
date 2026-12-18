@@ -28,10 +28,6 @@ internal object AttachmentPlaintextCache {
     // before deleting shared files, and a size trim does not evict the newest of them sooner.
     internal const val SHARED_READER_WINDOW_MILLIS: Long = 10L * 60L * 1000L
 
-    // Path refcounts of files being published or held in use. Concurrent, so a hold taken on the main thread never
-    // waits for a trim deleting large files, and a trim reads it again just before each deletion.
-    private val activePublicationPathCounts = ConcurrentHashMap<String, Int>()
-
     /** Refuses one entry larger than [ENTRY_MAX_BYTES] for any of the bounded attachment cache directories. */
     @Throws(IOException::class)
     fun requireEntryWithinLimit(
@@ -88,17 +84,21 @@ internal object AttachmentPlaintextCache {
         activePublicationPathCounts.merge(file.absolutePath, 1, Int::plus)
     }
 
-    /** Releases one hold on [file]'s path, forgetting the path once its last hold is released. */
-    internal fun unprotectPublicationFile(file: File) {
+    /**
+     * Releases one hold on [file]'s path, forgetting the path once its last hold is released. When
+     * [deleteOnLastRelease] is true, marks the file for off-main deletion as soon as no holds remain.
+     */
+    internal fun unprotectPublicationFile(
+        file: File,
+        deleteOnLastRelease: Boolean = false,
+    ) {
         val path = file.absolutePath
+        if (deleteOnLastRelease) purgeOnReleasePaths += path
         val remaining = activePublicationPathCounts.computeIfPresent(path) { _, count -> (count - 1).takeIf { it > 0 } }
         if (remaining == null && purgeOnReleasePaths.remove(path)) {
             purgeOnReleaseExecutor.execute { deleteNowOrOnRelease(file) }
         }
     }
-
-    // Paths that must not outlive their current holds: their last release deletes them.
-    private val purgeOnReleasePaths = ConcurrentHashMap.newKeySet<String>()
 
     /** Runs the deletion a released hold owes, so a release on the main thread never touches the disk. */
     @VisibleForTesting
@@ -115,22 +115,62 @@ internal object AttachmentPlaintextCache {
             if (activePublicationPathCounts.containsKey(path)) {
                 purgeOnReleasePaths += path
                 // A release that landed between the check and the mark finds nothing owed; settle it here.
-                if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) file.delete()
+                if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
+                    file.delete()
+                    EphemeralPlaybackStore.onFileDeleted(file)
+                }
             } else {
                 purgeOnReleasePaths -= path
                 file.delete()
+                EphemeralPlaybackStore.onFileDeleted(file)
             }
         }
     }
 
-    /** Removes abandoned flat-directory files while respecting exact active publication/capture holds. */
-    internal fun clearUnheldFiles(directory: File) {
+    /**
+     * Removes unheld flat-directory files while respecting exact active holds. When [retireHeld] is true, currently
+     * held files are marked to delete as soon as their last hold releases. When [preserveDrafts] is true, collection
+     * draft sources are skipped.
+     */
+    internal fun clearUnheldFiles(
+        directory: File,
+        retireHeld: Boolean = false,
+        preserveDrafts: Boolean = false,
+        removeEmptyDirectory: Boolean = true,
+        shouldSkip: (File) -> Boolean = { false },
+    ) {
         synchronized(trimLock(directory)) {
-            directory.listFiles()?.filter(File::isFile)?.forEach { file ->
-                if (!activePublicationPathCounts.containsKey(file.absolutePath)) file.delete()
-            }
+            directory
+                .listFiles()
+                ?.filter { it.isFile && (!preserveDrafts || !isCollectionDraftSource(it.name)) }
+                ?.forEach { file ->
+                    if (shouldSkip(file)) return@forEach
+                    val path = file.absolutePath
+                    if (retireHeld) {
+                        // Retire from reusable lookup before inspecting holds so a concurrent live-hold acquisition
+                        // cannot race in after the check while purge identity remains retained until final deletion.
+                        EphemeralPlaybackStore.retireHeldFile(file)
+                    }
+                    if (activePublicationPathCounts.containsKey(path)) {
+                        if (retireHeld) {
+                            purgeOnReleasePaths += path
+                            if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
+                                file.delete()
+                                EphemeralPlaybackStore.onFileDeleted(file)
+                            }
+                        }
+                    } else {
+                        if (!retireHeld) {
+                            EphemeralPlaybackStore.retireHeldFile(file)
+                            if (activePublicationPathCounts.containsKey(path)) return@forEach
+                        }
+                        purgeOnReleasePaths -= path
+                        file.delete()
+                        EphemeralPlaybackStore.onFileDeleted(file)
+                    }
+                }
             // This succeeds only when no held files remain; never recursively delete through a hold.
-            directory.delete()
+            if (removeEmptyDirectory) directory.delete()
         }
     }
 
@@ -153,7 +193,6 @@ internal object AttachmentPlaintextCache {
      * files come and go, and a newer large one replaces it. A displaced oversized entry is evicted before any
      * smaller file. A budget of zero keeps nothing that is not being published or held.
      */
-    @VisibleForTesting
     internal fun trimDirectoryToByteCap(
         directory: File,
         maxBytes: Long,
@@ -194,6 +233,33 @@ internal object AttachmentPlaintextCache {
             evictInOrder(ordered, totalBytes, cap) { entry -> !pinned(entry) }
         }
 }
+
+// Path refcounts of files being published or held in use. Concurrent, so a hold taken on the main thread never
+// waits for a trim deleting large files, and a trim reads it again just before each deletion.
+private val activePublicationPathCounts = ConcurrentHashMap<String, Int>()
+
+// Paths that must not outlive their current holds: their last release deletes them.
+private val purgeOnReleasePaths = ConcurrentHashMap.newKeySet<String>()
+
+/**
+ * Schedules deletion of [file] off the caller's thread: immediately when nothing holds it, otherwise as soon as its
+ * last hold is released. Safe to call on the main thread.
+ */
+internal fun scheduleDeleteCacheFileNowOrOnRelease(file: File) {
+    val path = file.absolutePath
+    purgeOnReleasePaths += path
+    if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
+        AttachmentPlaintextCache.purgeOnReleaseExecutor.execute {
+            AttachmentPlaintextCache.deleteNowOrOnRelease(file)
+        }
+    }
+}
+
+/** A pending stream starts its reader window at handoff. Never queue an age purge against its hold. */
+internal fun sharedMediaReaderStart(file: File): Long? =
+    synchronized(trimLock(file.parentFile)) {
+        if (activePublicationPathCounts.containsKey(file.absolutePath)) null else file.lastModified()
+    }
 
 private val voiceTrimLock = Any()
 private val videoTrimLock = Any()
@@ -296,6 +362,7 @@ private fun evictInOrder(
         if (evictable(entry)) {
             AttachmentPlaintextCache.beforeEvictionForTests?.invoke(entry.file)
             if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                EphemeralPlaybackStore.onFileDeleted(entry.file)
                 totalBytes = (totalBytes - entry.length).coerceAtLeast(0L)
             }
         }

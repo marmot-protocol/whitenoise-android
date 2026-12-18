@@ -65,7 +65,23 @@ internal fun String.hexToBytes(): ByteArray? {
     }
 }
 
-internal fun ByteArray.toHex(): String = joinToString(separator = "") { "%02x".format(it.toInt() and 0xff) }
+/**
+ * Lowercase two-digit hex per byte; a table lookup, since rows name avatars and attachments by digest while
+ * composing.
+ */
+internal fun ByteArray.toHex(): String {
+    val out = CharArray(size * 2)
+    forEachIndexed { index, byte ->
+        val value = byte.toInt() and 0xff
+        out[index * 2] = LOWER_HEX[value ushr NIBBLE_BITS]
+        out[index * 2 + 1] = LOWER_HEX[value and LOW_NIBBLE]
+    }
+    return String(out)
+}
+
+private const val LOWER_HEX = "0123456789abcdef"
+private const val NIBBLE_BITS = 4
+private const val LOW_NIBBLE = 0x0f
 
 private fun String.isHex(expectedLength: Int): Boolean = length == expectedLength && all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 

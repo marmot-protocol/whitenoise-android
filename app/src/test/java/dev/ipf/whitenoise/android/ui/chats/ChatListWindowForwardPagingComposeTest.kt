@@ -27,7 +27,9 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.state.ChatListWindowHandle
 import dev.ipf.whitenoise.android.state.ChatListWindowSet
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.navigation.awaitFrames
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -47,7 +49,7 @@ import org.robolectric.annotation.Config
  * The list is a real lazy list driven by the real paging and anchor effects from the chat list screen.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListWindowForwardPagingComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -55,7 +57,8 @@ class ChatListWindowForwardPagingComposeTest {
     private val model = ModelChatListWindow(ChatListViewFfi.CHATS, totalRows = TOTAL_ROWS)
     private val windows =
         runBlocking {
-            ChatListWindowSet.open("acct") { _, view ->
+            // Window commands answer inline, so every command lands within the frame that issued it.
+            ChatListWindowSet.open("acct", ioDispatcher = Dispatchers.Unconfined) { _, view ->
                 if (view == ChatListViewFfi.CHATS) model else ModelChatListWindow(view, totalRows = 0)
             }
         }
@@ -72,13 +75,13 @@ class ChatListWindowForwardPagingComposeTest {
     fun parkedForwardDemandResumesAfterTheSettledAnchorAndReachesEveryChat() {
         mount()
         val fling = fling(steps = FLING_STEPS)
-        composeRule.waitUntil(timeoutMillis = 20_000) { fling.isCompleted }
+        composeRule.awaitFrames { fling.isCompleted }
         composeRule.waitForIdle()
         assertEquals(CAPPED_ROWS, composeRule.runOnIdle { rows.size })
         assertTrue(windows.hasMoreAfter(ChatListViewFfi.CHATS))
 
         // No further user input: the anchor report after the fling settles is the only fresh state.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        composeRule.awaitFrames {
             composeRule.runOnIdle { rows.contains(rowId(CAPPED_ROWS + 49)) }
         }
 
@@ -87,7 +90,7 @@ class ChatListWindowForwardPagingComposeTest {
             attempts += 1
             val reachedBefore = composeRule.runOnIdle { rows.last() }
             val jump = scrollToLastRow()
-            composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.awaitFrames {
                 jump.isCompleted && composeRule.runOnIdle { rows.last() } != reachedBefore
             }
         }
@@ -112,7 +115,7 @@ class ChatListWindowForwardPagingComposeTest {
         while (previous.last() < TOTAL_ROWS - 1 && gestures < MAX_SLOW_GESTURES) {
             gestures += 1
             val drag = fling(steps = SLOW_GESTURE_ROWS)
-            composeRule.waitUntil(timeoutMillis = 10_000) { drag.isCompleted }
+            composeRule.awaitFrames { drag.isCompleted }
             awaitWindowCommandsSettled()
             val visible = visibleRowIndices()
             assertTrue(
@@ -133,14 +136,25 @@ class ChatListWindowForwardPagingComposeTest {
             listState.layoutInfo.visibleItemsInfo.map { rowIndex(it.key as String) }
         }
 
-    /** Waits until no further window command lands, so a settle's anchor report and any page it triggers are in. */
+    /** Waits until no window command is in flight and an idle pass issues no further one. */
     private fun awaitWindowCommandsSettled() {
-        var last = -1
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        do {
+            val before = model.commandCount
+            composeRule.awaitFrames { pendingCommands == 0 }
             composeRule.waitForIdle()
-            val now = model.commandCount
-            Thread.sleep(SETTLE_PROBE_MS)
-            (now == last).also { last = now }
+        } while (model.commandCount != before || pendingCommands != 0)
+    }
+
+    /** Window commands issued by the effects whose main-thread continuation has not run yet. */
+    @Volatile
+    private var pendingCommands = 0
+
+    private suspend fun <T> tracked(command: suspend () -> T): T {
+        pendingCommands++
+        try {
+            return command()
+        } finally {
+            pendingCommands--
         }
     }
 
@@ -152,7 +166,7 @@ class ChatListWindowForwardPagingComposeTest {
             rowHeightPx = with(LocalDensity.current) { ROW_HEIGHT.toPx() }
             LaunchedEffect(listState) {
                 collectChatListForwardPaging(listState = listState) {
-                    windows.pageForward(ChatListViewFfi.CHATS)?.also { publish() } != null
+                    tracked { windows.pageForward(ChatListViewFfi.CHATS) }?.also { publish() } != null
                 }
             }
             LaunchedEffect(listState) {
@@ -160,7 +174,9 @@ class ChatListWindowForwardPagingComposeTest {
                     listState = listState,
                     searchActive = { false },
                     chatRowKey = { key -> key as? String },
-                ) { rowId -> if (windows.setVisibleAnchor(ChatListViewFfi.CHATS, rowId) != null) publish() }
+                ) { rowId ->
+                    if (tracked { windows.setVisibleAnchor(ChatListViewFfi.CHATS, rowId) } != null) publish()
+                }
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().height(VIEWPORT_HEIGHT)) {
                 items(rows, key = { it }) { id -> Box(Modifier.fillMaxWidth().height(ROW_HEIGHT)) { Text(id) } }
@@ -214,7 +230,6 @@ class ChatListWindowForwardPagingComposeTest {
         const val MAX_PAGE_COMMANDS = 16
         const val SLOW_GESTURE_ROWS = 8
         const val MAX_SLOW_GESTURES = 120
-        const val SETTLE_PROBE_MS = 40L
         const val PUBLISH_LAG_FRAMES = 2
         val ROW_HEIGHT = 48.dp
         val VIEWPORT_HEIGHT = 480.dp

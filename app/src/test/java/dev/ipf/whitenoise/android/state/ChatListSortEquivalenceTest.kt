@@ -1,14 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Random
@@ -32,10 +25,8 @@ class ChatListSortEquivalenceTest {
             val rows = randomRows(random, ROWS_PER_FIXTURE)
             val drafts = randomDrafts(random, rows)
             val draftedAt: (ChatListItem) -> ULong? = { drafts[it.id] }
-
             val actual = sortChatListItems(rows, draftedAt).map { it.id }
             val expected = referenceSort(rows, draftedAt).map { it.id }
-
             assertEquals("fixture $fixture disagreed", expected, actual)
         }
     }
@@ -160,81 +151,31 @@ class ChatListSortEquivalenceTest {
         pinned: Boolean,
         pinnedPosition: UInt?,
         pendingConfirmation: Boolean,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = groupIdHex,
-        archived = false,
         pendingConfirmation = pendingConfirmation,
         title = "Conversation $groupIdHex",
         groupName = "Conversation $groupIdHex",
-        avatarUrl = null,
-        avatar = null,
-        lastMessage = null,
-        unreadCount = 0uL,
-        hasUnread = false,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
         activitySortAt = at,
         updatedAt = at,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
         conversationKind = ChatConversationKindFfi.GROUP,
-        muted = false,
-        mutedUntilMs = null,
         pinned = pinned,
         pinnedPosition = pinnedPosition,
-        lifecycleState = GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private fun group(
         id: String,
         pendingConfirmation: Boolean,
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
+    ) = StateRecords.groupRecord(
         groupIdHex = id,
-        protocolProfile = AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint-$id",
         name = "Conversation $id",
-        description = "",
-        admins = emptyList(),
-        relays = emptyList(),
         nostrGroupIdHex = "nostr-$id",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
-        archived = false,
         pendingConfirmation = pendingConfirmation,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints =
                 listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )

@@ -4,6 +4,8 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
+import dev.ipf.whitenoise.android.core.nostrEventReferenceTokens
+import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -104,6 +106,8 @@ internal data class PreparedWindowApply(
     val departedIds: Set<String>,
     val authoritativeOrder: Map<String, ULong>,
     val profileIds: Set<String>,
+    val mentionBech32s: Set<String> = emptySet(),
+    val eventReferenceTokens: Set<String> = emptySet(),
 )
 
 /** Deterministic work counters plus separately measured preparation and main-commit durations. */
@@ -226,7 +230,17 @@ internal fun prepareWindowApply(
         departedIds = departedIds,
         authoritativeOrder = authoritativeOrder,
         profileIds = profileIds,
+        mentionBech32s =
+            rows.flatMapTo(linkedSetOf()) { markdownDocumentProfileReferenceBech32s(it.record.contentTokens) },
+        eventReferenceTokens = rows.flatMapTo(linkedSetOf()) { nostrEventReferenceTokens(it.record.contentTokens) },
     )
+}
+
+/** A page that holds [messageId] again retires its pending removal, without copying the set for every other row. */
+internal fun ConversationController.retirePendingTimelineRemoval(messageId: String) {
+    if (messageId in pendingTimelineRemovedMessageIds) {
+        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds - messageId
+    }
 }
 
 /**

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,8 +34,7 @@ class AppLockScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** Retry is a request only: repeated requests leave the secure cover visible. */
-    @Test
-    fun retryNeverDismissesTheSecureCover() {
+    @Test fun retryNeverDismissesTheSecureCover() {
         var retries = 0
         composeRule.setContent { WhiteNoiseTheme { AppLockScreen(error = null, onRetry = { retries++ }) } }
         repeat(2) { composeRule.onNodeWithTag("app.unlock").performClick() }
@@ -46,8 +46,7 @@ class AppLockScreenTest {
     }
 
     /** The persisted decision cannot be bypassed with retry, and completion restores the native request action. */
-    @Test
-    fun evaluationKeepsCoverSecureAndDefersRetry() {
+    @Test fun evaluationKeepsCoverSecureAndDefersRetry() {
         val evaluating = mutableStateOf(true)
         var retries = 0
         composeRule.setContent {
@@ -67,8 +66,7 @@ class AppLockScreenTest {
     }
 
     /** Every existing native failure is resolved and announced; no error path removes the lock. */
-    @Test
-    fun cancellationFailureAndUnavailableErrorsRemainRetryable() {
+    @Test fun cancellationFailureAndUnavailableErrorsRemainRetryable() {
         val error = mutableStateOf<AppText?>(null)
         composeRule.setContent { WhiteNoiseTheme { AppLockScreen(error = error.value, onRetry = {}) } }
         listOf(
@@ -81,10 +79,7 @@ class AppLockScreenTest {
             composeRule.runOnIdle { error.value = AppText.Resource(id) }
             composeRule.onNodeWithText(composeRule.activity.getString(id)).assertIsDisplayed()
             composeRule.onNodeWithTag("app.lock.error").assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.LiveRegion,
-                    LiveRegionMode.Polite,
-                ),
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
             )
             composeRule.onNodeWithTag("app.unlock").assertIsDisplayed()
             composeRule.runOnIdle { assertTrue(secure()) }
@@ -92,14 +87,11 @@ class AppLockScreenTest {
     }
 
     /** A lock cover releases only its own secure-window claim when the authenticated owner removes it. */
-    @Test
-    fun disposingLockPreservesAnotherSecureSurface() {
+    @Test fun disposingLockPreservesAnotherSecureSurface() {
         val visible = mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                WindowSecureFlag()
-                if (visible.value) AppLockScreen(error = null, onRetry = {})
-            }
+        composeRule.setUiOtherContent {
+            WindowSecureFlag()
+            if (visible.value) AppLockScreen(error = null, onRetry = {})
         }
         composeRule.runOnIdle { visible.value = false }
         composeRule.onNodeWithTag("app.lock").assertDoesNotExist()
@@ -107,15 +99,13 @@ class AppLockScreenTest {
     }
 
     /** The final lock-window claim is released only after the caller removes the cover. */
-    @Test
-    fun disposingOnlyLockReleasesItsSecureFlag() {
+    @Test fun disposingOnlyLockReleasesItsSecureFlag() {
         val visible = mutableStateOf(true)
         composeRule.setContent { WhiteNoiseTheme { if (visible.value) AppLockScreen(error = null, onRetry = {}) } }
         composeRule.runOnIdle {
             assertTrue(secure())
             visible.value = false
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertFalse(secure()) }
     }
 

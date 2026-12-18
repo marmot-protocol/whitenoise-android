@@ -51,7 +51,7 @@
     <string name="link_device_this_detail">加入已與此帳號連結的裝置。</string>
     <string name="link_device_add_title">新增裝置</string>
     <string name="link_device_add_steps">在新裝置上登入此帳號，並在詢問時選擇連結此裝置。然後在這裡確認表情符號。連結完成前，請讓兩部裝置上的 White Noise 保持開啟。</string>
-    <string name="link_device_external_signer">使用外部簽署應用程式簽署的帳號暫時無法連結裝置。</string>
+    <string name="link_device_signer_approves">你的簽署應用程式會請你批准。</string>
     <string name="link_device_waiting_title">在另一部裝置上開啟 White Noise</string>
     <string name="link_device_waiting_detail">在已登入這個帳號的另一部裝置上開啟 White Noise，在那裡找到連結要求，並讓兩邊的 App 都保持開啟。</string>
     <string name="link_device_compare_title">比較表情符號</string>
@@ -171,9 +171,6 @@
     <string name="link_offer_detail">如果你在其他裝置使用這個帳號，可以連結這部裝置，在這裡查看你的聊天。你需要比對兩部裝置上的表情符號。</string>
     <string name="link_offer_reminder">連結此裝置，即可看到你其他裝置上的聊天。</string>
     <string name="link_request_default_label">新裝置</string>
-    <string name="link_request_options">選項</string>
-    <string name="link_request_options_detail">選擇是否分享聊天及其歷史訊息。</string>
-    <string name="explanation_link_request_options">開啟新裝置接收的內容。</string>
     <string name="device_move_advanced">進階</string>
     <string name="setup_device_link_next">登入後，你可以連結這部裝置，接收其他裝置上的聊天。</string>
     <string name="unlinked_account_remove_for">從此裝置移除 %1$s</string>
@@ -216,15 +213,17 @@
     </plurals>
     <string name="link_request_expired_attempt">%1$s 有裝置嘗試連結。</string>
     <string name="link_consent_requested_at">要求時間：%1$s</string>
-    <string name="link_consent_access">已連結的裝置可以讀取你的聊天、取得聊天記錄，也能以你的名義傳送訊息。</string>
-    <string name="link_consent_have_device">只有你親自在眼前的裝置上開始設定 White Noise，才繼續操作。</string>
+    <string name="link_consent_access">新裝置可以讀取新舊訊息，並以你的名義傳送訊息。</string>
     <string name="link_consent_scam">White Noise 不會聯絡你要求連結裝置或核對表情符號。如果有人要求你這麼做，那是詐騙。</string>
     <string name="link_consent_on_call">你正在通話。詐騙者常在電話中指導受害者連結裝置。</string>
     <string name="link_consent_with_me">新裝置就在我手邊</string>
     <string name="link_consent_did_not_start">這不是我發起的</string>
     <string name="link_consent_someone_asked">有人要求我這麼做</string>
     <string name="link_consent_unlock">解鎖這部手機以核對表情符號</string>
-    <string name="link_consent_lock_required">請先在這部手機上設定螢幕鎖定，再連結裝置。</string>
+    <string name="link_device_auth_title">驗證身分以連結此裝置</string>
+    <string name="device_move_auth_title">驗證身分以移動此裝置</string>
+    <string name="device_detail_remove_auth_title">驗證身分以移除此裝置</string>
+    <string name="devices_repair_auth_title">驗證身分以修復此裝置的連結</string>
     <string name="link_consent_report_guidance">已拒絕連結。請在「裝置」中開啟該登入記錄以回報。</string>
     <string name="link_touch_blocked">另一個應用程式遮住了 White Noise。請關閉它的視窗後再試一次。</string>
 </resources>

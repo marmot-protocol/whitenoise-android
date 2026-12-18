@@ -4,14 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Guards the cap-mismatch regression: when the UI accepts an album whose
- * summed plaintext exceeds [ConversationController.MEDIA_RETAINED_MAX_BYTES],
- * `RetainedMediaUpload` evicts itself out of the LRU during its own `put()`,
- * breaking the retry path. The preflight in `sendAttachments()` must reject
- * the album before the optimistic bubble is written — this test pins the
- * arithmetic that powers that check.
- */
+/** The album preflight rejects sums over [ConversationController.MEDIA_RETAINED_MAX_BYTES] before the bubble. */
 class MediaAlbumPreflightTest {
     @Test
     fun emptyAlbum_doesNotExceedCap() {
@@ -62,10 +55,7 @@ class MediaAlbumPreflightTest {
 
     @Test
     fun manyAttachmentsSummingPastCap_exceedsCap() {
-        // Two halves-of-cap-plus-one in series exceeds without any single
-        // attachment exceeding — the exact mode the document picker enables
-        // with `OpenMultipleDocuments`. The fan-out helper that catches the
-        // single-file case would NOT catch this without the sum check.
+        // Two halves-plus-one exceed the cap together though neither does alone, as multi-document picks can.
         val halfPlusOne = (ConversationController.MEDIA_RETAINED_MAX_BYTES / 2).toInt() + 1
         val attachments =
             listOf(

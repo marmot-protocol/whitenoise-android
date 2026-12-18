@@ -35,30 +35,24 @@ class LinkedDevicesContentTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Before the first read finishes the screen says it is loading and shows no empty note. */
-    @Test
-    fun beforeTheFirstReadTheScreenIsLoading() {
+    @Test fun beforeTheFirstReadTheScreenIsLoading() {
         content(LinkedDeviceRosterState(refreshing = true))
-
         compose.onNodeWithTag(LINKED_DEVICES_LOADING_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LINKED_DEVICES_EMPTY_TAG).assertDoesNotExist()
         compose.onNodeWithTag(LINKED_DEVICES_ERROR_TAG).assertDoesNotExist()
     }
 
     /** An account with nothing linked reads as empty, not as a failure. */
-    @Test
-    fun anEmptyRosterSaysNothingIsLinked() {
+    @Test fun anEmptyRosterSaysNothingIsLinked() {
         content(LinkedDeviceRosterState(roster = LinkedDeviceRoster(null, emptyList(), emptyList())))
-
         compose.onNodeWithText(context.getString(R.string.linked_devices_empty)).assertIsDisplayed()
         compose.onNodeWithTag(LINKED_DEVICES_ERROR_TAG).assertDoesNotExist()
     }
 
     /** A failed first read shows the failure and a retry, never an empty list. */
-    @Test
-    fun aFailedFirstReadShowsTheFailureAndNoEmptyNote() {
+    @Test fun aFailedFirstReadShowsTheFailureAndNoEmptyNote() {
         var retries = 0
         content(LinkedDeviceRosterState(readFailed = true), onRetry = { retries++ })
-
         compose.onNodeWithTag(LINKED_DEVICES_ERROR_TAG).assertIsDisplayed()
         compose.onNodeWithTag(LINKED_DEVICES_EMPTY_TAG).assertDoesNotExist()
         compose.onNodeWithTag(LINKED_DEVICES_LOADING_TAG).assertDoesNotExist()
@@ -67,27 +61,20 @@ class LinkedDevicesContentTest {
     }
 
     /** A failed refresh keeps the rows already read beside the failure. */
-    @Test
-    fun aFailedRefreshKeepsTheRows() {
+    @Test fun aFailedRefreshKeepsTheRows() {
         content(fixtureRosterState().copy(readFailed = true))
-
         compose.onNodeWithTag(LINKED_DEVICES_ERROR_TAG).assertIsDisplayed()
         compose.onNodeWithTag("linked_devices.device.tablet").assertIsDisplayed()
     }
 
-    /** Retry is disabled while a retry is already reading. */
-    @Test
-    fun retryIsDisabledWhileReading() {
+    @Test fun retryIsDisabledWhileReading() {
         content(LinkedDeviceRosterState(readFailed = true, refreshing = true))
-
         compose.onNodeWithTag(LINKED_DEVICES_RETRY_TAG).assertIsNotEnabled()
     }
 
     /** This device, other devices and pending removals each get their own group. */
-    @Test
-    fun devicesAreGroupedByRole() {
+    @Test fun devicesAreGroupedByRole() {
         content(fixtureRosterState())
-
         compose.onNodeWithTag("linked_devices.group.this").assertIsDisplayed()
         compose.onNodeWithTag("linked_devices.group.others").assertIsDisplayed()
         compose.onNodeWithTag("linked_devices.group.removing").assertIsDisplayed()
@@ -95,8 +82,7 @@ class LinkedDevicesContentTest {
     }
 
     /** Completed and inconsistent inventories disappear. An outstanding inventory belongs to its exact slot. */
-    @Test
-    fun progressIsScopedToADeviceAndDisappearsWhenDone() {
+    @Test fun progressIsScopedToADeviceAndDisappearsWhenDone() {
         val self = fixtureDevice("self", isThisDevice = true)
         val sibling = fixtureDevice("sibling")
         val roster = LinkedDeviceRoster(self, listOf(sibling), emptyList())
@@ -111,27 +97,21 @@ class LinkedDevicesContentTest {
         compose.onNodeWithText(adding, substring = true).assertExists()
     }
 
-    /** An account with only this device says no other device is linked. */
-    @Test
-    fun aRosterWithOnlyThisDeviceSaysNoOthersAreLinked() {
+    @Test fun aRosterWithOnlyThisDeviceSaysNoOthersAreLinked() {
         val onlySelf = LinkedDeviceRoster(fixtureDevice("self", isThisDevice = true), emptyList(), emptyList())
         content(LinkedDeviceRosterState(roster = onlySelf))
-
         compose.onNodeWithText(context.getString(R.string.linked_devices_no_others)).assertIsDisplayed()
         compose.onNodeWithTag("linked_devices.group.others").assertDoesNotExist()
     }
 
     /** A device without a name gets the fallback name rather than a blank title. */
-    @Test
-    fun anUnnamedDeviceUsesTheFallbackName() {
+    @Test fun anUnnamedDeviceUsesTheFallbackName() {
         content(fixtureRosterState())
-
         compose.onNodeWithText(context.getString(R.string.linked_devices_unnamed), substring = true).assertIsDisplayed()
     }
 
     /** A device says which device linked it, by name or as unnamed, and says nothing when MDK names no linker. */
-    @Test
-    fun theSummaryNamesTheLinkingDevice() {
+    @Test fun theSummaryNamesTheLinkingDevice() {
         lateinit var named: List<String>
         lateinit var unnamed: List<String>
         lateinit var unknown: List<String>
@@ -142,7 +122,6 @@ class LinkedDevicesContentTest {
         }
         val unnamedDevice = context.getString(R.string.linked_devices_unnamed)
         val prefix = context.getString(R.string.linked_devices_linked_by, "").trim()
-
         compose.runOnIdle {
             assertEquals(true, context.getString(R.string.linked_devices_linked_by, "Phone") in named)
             assertEquals(true, context.getString(R.string.linked_devices_linked_by, unnamedDevice) in unnamed)
@@ -151,8 +130,7 @@ class LinkedDevicesContentTest {
     }
 
     /** The roster row leaves out when and by whom a device was linked, which the device's own page still says. */
-    @Test
-    fun theRosterLeavesLinkHistoryToTheDevicePage() {
+    @Test fun theRosterLeavesLinkHistoryToTheDevicePage() {
         lateinit var row: List<String>
         lateinit var page: List<String>
         val device = fixtureDevice("named", linkedByLabel = "Phone", lastActiveAtSeconds = FIXTURE_LINKED_AT)
@@ -163,7 +141,6 @@ class LinkedDevicesContentTest {
         val linkedBy = context.getString(R.string.linked_devices_linked_by, "Phone")
         val linkedOnPrefix = context.getString(R.string.linked_devices_linked_on, "").trim()
         val lastActivePrefix = context.getString(R.string.linked_devices_last_active, "").trim()
-
         compose.runOnIdle {
             val history = page - row.toSet()
             assertEquals(2, history.size)
@@ -176,8 +153,7 @@ class LinkedDevicesContentTest {
     }
 
     /** A device is drawn as a handheld one, an unnamed platform included, unless its platform names a computer. */
-    @Test
-    fun aDeviceGetsTheGlyphOfItsPlatform() {
+    @Test fun aDeviceGetsTheGlyphOfItsPlatform() {
         assertEquals(R.drawable.ic_device, linkedDeviceIcon(""))
         assertEquals(R.drawable.ic_device, linkedDeviceIcon("Android"))
         assertEquals(R.drawable.ic_device, linkedDeviceIcon("watch"))
@@ -187,8 +163,7 @@ class LinkedDevicesContentTest {
     }
 
     /** A sibling with no counted heartbeat says so, and this device never shows a last-active line. */
-    @Test
-    fun heartbeatLinesFollowWhatMdkObserved() {
+    @Test fun heartbeatLinesFollowWhatMdkObserved() {
         lateinit var self: List<String>
         lateinit var silent: List<String>
         lateinit var seen: List<String>
@@ -199,7 +174,6 @@ class LinkedDevicesContentTest {
         }
         val noActivity = context.getString(R.string.linked_devices_no_activity_seen)
         val lastActivePrefix = context.getString(R.string.linked_devices_last_active, "").trim()
-
         compose.runOnIdle {
             assertEquals(false, self.any { it == noActivity || it.startsWith(lastActivePrefix) })
             assertEquals(true, noActivity in silent)
@@ -209,14 +183,11 @@ class LinkedDevicesContentTest {
     }
 
     /** The state line reports a pending removal first, then the roster's status, then local inactivity. */
-    @Test
-    fun theStateLineFollowsMdksPrecedence() {
+    @Test fun theStateLineFollowsMdksPrecedence() {
         assertNull(linkedDeviceStateLabel(fixtureDevice("a")))
         assertEquals(
             R.string.linked_devices_removal_pending,
-            linkedDeviceStateLabel(
-                fixtureDevice("a", status = LinkedDeviceStatusFfi.LEAVING, removalPending = true),
-            ),
+            linkedDeviceStateLabel(fixtureDevice("a", status = LinkedDeviceStatusFfi.LEAVING, removalPending = true)),
         )
         assertEquals(
             R.string.linked_devices_status_inactive,
@@ -237,21 +208,16 @@ class LinkedDevicesContentTest {
     }
 
     /** The Account hub has no Devices row unless the caller supplies one. */
-    @Test
-    fun theAccountHubOmitsLinkedDevicesByDefault() {
+    @Test fun theAccountHubOmitsLinkedDevicesByDefault() {
         compose.setContent { WhiteNoiseTheme { AccountHubGroup(ProfileReadiness.Loading) {} } }
-
         compose.onNodeWithTag("settings.account.linked_devices").assertDoesNotExist()
     }
 
-    /** With linked devices in the build the Account hub row opens the roster. */
-    @Test
-    fun theAccountHubRowOpensLinkedDevicesWhenSupplied() {
+    @Test fun theAccountHubRowOpensLinkedDevicesWhenSupplied() {
         var opened = 0
         compose.setContent {
             WhiteNoiseTheme { AccountHubGroup(ProfileReadiness.Loading, onOpenLinkedDevices = { opened++ }) {} }
         }
-
         compose.onNodeWithTag("settings.account.linked_devices").performClick()
         compose.runOnIdle { assertEquals(1, opened) }
     }

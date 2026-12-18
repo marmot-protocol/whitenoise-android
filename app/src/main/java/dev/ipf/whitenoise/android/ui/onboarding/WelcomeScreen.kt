@@ -108,6 +108,7 @@ internal fun OnboardingContent(
             amberSignInStage = amberSignInStage,
             onLoginWithAmber = onLoginWithAmber,
             onUseRemoteSigner = onUseRemoteSigner,
+            groupSignerOptions = true,
         )
     } else {
         WelcomeScreen(

@@ -14,7 +14,6 @@ class DraftVideoControlsTest {
         assertEquals(1f, nextPlaybackSpeed(0.5f), 0.001f)
     }
 
-    /** An unrecognized rate falls back to normal speed rather than throwing. */
     @Test
     fun unknownSpeedFallsBackToNormal() {
         assertEquals(1f, nextPlaybackSpeed(3.25f), 0.001f)

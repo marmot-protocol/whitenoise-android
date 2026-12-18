@@ -18,10 +18,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatListUnreadPullTest {
     @get:Rule val rule = createComposeRule()
 
@@ -194,9 +192,7 @@ class ChatListUnreadPullTest {
                             state.firstVisibleItemScrollOffset == 0
                     }, 72f) { activations++ },
                 state = state,
-            ) {
-                items(100) { Text("Chat $it", Modifier.size(48.dp)) }
-            }
+            ) { items(100) { Text("Chat $it", Modifier.size(48.dp)) } }
         }
         rule.onNodeWithTag("list").performTouchInput {
             down(Offset(100f, 20f))
@@ -219,9 +215,7 @@ class ChatListUnreadPullTest {
                     .chatListUnreadPull(true, { true }, 72f, { progress = it }, scopeKey = folder.value) {
                         activations++
                     },
-            ) {
-                items(100) { Text("Chat $it", Modifier.size(48.dp)) }
-            }
+            ) { items(100) { Text("Chat $it", Modifier.size(48.dp)) } }
         }
         rule.onNodeWithTag("list").performTouchInput {
             down(Offset(100f, 20f))
@@ -231,7 +225,6 @@ class ChatListUnreadPullTest {
             assertEquals(1f, progress)
             folder.value = "second"
         }
-        rule.waitForIdle()
         rule.onNodeWithTag("list").performTouchInput { up() }
         rule.runOnIdle {
             assertEquals(0, activations)
@@ -248,9 +241,7 @@ class ChatListUnreadPullTest {
                     .size(300.dp)
                     .testTag("list")
                     .chatListUnreadPull(true, { true }, 72f, { progress = it }) { activations++ },
-            ) {
-                items(100) { Text("Chat $it", Modifier.size(48.dp)) }
-            }
+            ) { items(100) { Text("Chat $it", Modifier.size(48.dp)) } }
         }
         rule.onNodeWithTag("list").performTouchInput {
             down(Offset(100f, 20f))

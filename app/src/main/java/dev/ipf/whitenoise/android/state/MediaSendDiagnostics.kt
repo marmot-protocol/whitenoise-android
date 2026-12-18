@@ -7,7 +7,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceSendStage
 
-/** Retains the native upload outcome and records atomic admission when present. */
+/** Retains the native upload outcome and records a send MDK already owned when present. */
 internal fun DurableComposerMediaUpload.captureForRetry(
     retained: RetainedMediaUpload,
     diagnostics: PendingSendDiagnosticTracker,
@@ -16,6 +16,7 @@ internal fun DurableComposerMediaUpload.captureForRetry(
 ) {
     retained.localAcceptance = acceptance
     retained.recoveredWithoutUpload = recoveredWithoutUpload
+    retained.admitsWithoutDraft = admitsWithoutDraft
     if (acceptance != null) diagnostics.mediaPublishCombined(optimisticId, startedAtMs)
 }
 

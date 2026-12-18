@@ -10,17 +10,28 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AppUpdateRepository(
     context: Context,
-    private val fetchLatestRelease: suspend (String, String?) -> ZapstoreLatestRelease? =
-        ZapstoreReleaseClient()::fetchLatest,
+    fetchLatestRelease: (suspend (String, String?) -> ZapstoreLatestRelease?)? = null,
     private val currentTimeMillis: () -> Long = { System.currentTimeMillis() },
     private val selfUpdateEnabled: Boolean = BuildConfig.SELF_UPDATE_ENABLED,
     private val automaticNetworkAllowed: () -> Boolean = { automaticUpdateNetworkAllowed(context.applicationContext) },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    private val defaultReleaseClient: ZapstoreReleaseClient by lazy { ZapstoreReleaseClient() }
+    internal var fetchIncrementalReleaseOverride:
+        (suspend (String, String?, Long?, Set<String>) -> ZapstoreIncrementalRelease)? = null
+    private val preferIncrementalCheck = AtomicBoolean(false)
+    private val fetchLatestRelease: suspend (String, String?) -> ZapstoreLatestRelease? =
+        fetchLatestRelease ?: ::fetchIncrementalRelease
     private val appContext = context.applicationContext
+    private val cachedInstalledVersion: String by lazy {
+        runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: BuildConfig.VERSION_NAME
+        }.getOrDefault(BuildConfig.VERSION_NAME)
+    }
     private val preferences: SharedPreferences =
         appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
@@ -68,6 +79,7 @@ class AppUpdateRepository(
             if (!selfUpdateEnabled || (automatic && !automaticNetworkAllowed())) return@withContext null
             val checked =
                 AppUpdateAdmission.run(shouldStart = { !automatic || shouldCheck() }) {
+                    preferIncrementalCheck.set(automatic)
                     fetchAndPersist(installedVersion)
                 }
             if (checked) loadInfo(installedVersion) else null
@@ -101,6 +113,58 @@ class AppUpdateRepository(
         }
     }
 
+    /**
+     * Runs an incremental Zapstore query for automatic checks between weekly full reconciliations,
+     * falling back to a full check on manual checks, first run, or when [FULL_RECONCILE_INTERVAL_MS] elapses.
+     */
+    private suspend fun fetchIncrementalRelease(
+        appId: String,
+        installedVersion: String?,
+    ): ZapstoreLatestRelease? {
+        val nowMs = currentTimeMillis()
+        val lastFullSyncMs = preferences.getLong(KEY_LAST_FULL_SYNC_MS, 0L)
+        val dueForFullSync =
+            lastFullSyncMs <= 0L || updateIntervalElapsed(nowMs, lastFullSyncMs, FULL_RECONCILE_INTERVAL_MS)
+        val incremental = preferIncrementalCheck.getAndSet(false) && !dueForFullSync
+        val knownVersions =
+            if (incremental) {
+                preferences.getStringSet(KEY_KNOWN_RELEASE_VERSIONS, null).orEmpty()
+            } else {
+                emptySet()
+            }
+        val sinceSec =
+            if (incremental && knownVersions.isNotEmpty()) {
+                preferences.getLong(KEY_LATEST_RELEASE_CREATED_AT_SEC, 0L).takeIf { it > 0L }
+            } else {
+                null
+            }
+        val fetcher = fetchIncrementalReleaseOverride ?: defaultReleaseClient::fetchLatestIncremental
+        val outcome = fetcher(appId, installedVersion, sinceSec, knownVersions)
+        persistIncrementalCursor(outcome, fullSyncCompleted = sinceSec == null, completedAtMs = nowMs)
+        return outcome.latest
+    }
+
+    /** Persists the verified version set, inclusive `since` watermark, and last full-sync timestamp. */
+    private fun persistIncrementalCursor(
+        outcome: ZapstoreIncrementalRelease,
+        fullSyncCompleted: Boolean,
+        completedAtMs: Long,
+    ) {
+        preferences
+            .edit()
+            .apply {
+                if (outcome.latest == null) {
+                    remove(KEY_KNOWN_RELEASE_VERSIONS)
+                    remove(KEY_LATEST_RELEASE_CREATED_AT_SEC)
+                    remove(KEY_LAST_FULL_SYNC_MS)
+                } else if (outcome.knownVersions.isNotEmpty() && outcome.maxCreatedAtSec != null) {
+                    putStringSet(KEY_KNOWN_RELEASE_VERSIONS, outcome.knownVersions)
+                    putLong(KEY_LATEST_RELEASE_CREATED_AT_SEC, outcome.maxCreatedAtSec)
+                    if (fullSyncCompleted) putLong(KEY_LAST_FULL_SYNC_MS, completedAtMs)
+                }
+            }.apply()
+    }
+
     /** Persists only the bounded, privacy-safe failure report and its retry timestamp. */
     private fun recordFailure(error: Throwable): String {
         val attemptedAt = currentTimeMillis()
@@ -129,10 +193,7 @@ class AppUpdateRepository(
         return loadInfo(installedVersion)
     }
 
-    private fun installedVersionName(): String =
-        runCatching {
-            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName ?: BuildConfig.VERSION_NAME
-        }.getOrDefault(BuildConfig.VERSION_NAME)
+    private fun installedVersionName(): String = cachedInstalledVersion
 
     companion object {
         private const val PREFERENCES_NAME = "darkmatter_app_updates"
@@ -142,8 +203,12 @@ class AppUpdateRepository(
         private const val KEY_LAST_ATTEMPT_ERROR_REPORT = "last_attempt_error_report"
         private const val KEY_DISMISSED_VERSION = "dismissed_version"
         private const val KEY_RELEASES_BEHIND = "releases_behind"
+        private const val KEY_KNOWN_RELEASE_VERSIONS = "known_release_versions"
+        private const val KEY_LATEST_RELEASE_CREATED_AT_SEC = "latest_release_created_at_sec"
+        private const val KEY_LAST_FULL_SYNC_MS = "last_full_sync_ms"
         private const val RELEASES_BEHIND_UNKNOWN = -1
         const val FAILURE_COOLDOWN_MS: Long = 15L * 60L * 1000L
         const val CHECK_INTERVAL_MS: Long = 24L * 60L * 60L * 1000L
+        const val FULL_RECONCILE_INTERVAL_MS: Long = 7L * 24L * 60L * 60L * 1000L
     }
 }

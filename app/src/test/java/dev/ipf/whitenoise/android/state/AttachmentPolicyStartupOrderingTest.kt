@@ -21,9 +21,7 @@ class AttachmentPolicyStartupOrderingTest {
         val appState = source("AppState.kt").readText()
         // The wrapper is an expression body, so read its declaration up to the locked implementation.
         val wrapper =
-            appState
-                .substringAfter("fun startBootstrapRuntime(")
-                .substringBefore("fun startBootstrapRuntimeLocked(")
+            appState.substringAfter("fun startBootstrapRuntime(").substringBefore("fun startBootstrapRuntimeLocked(")
         assertOrdered(wrapper, "withAccountLifetime", "startBootstrapRuntimeLocked()")
         // Runtime construction lives in the locked opener's expression body, so read through to the next helper.
         val bootstrap =
@@ -57,7 +55,6 @@ class AttachmentPolicyStartupOrderingTest {
         assertOrdered(create, "withCurrentAccountLifetime", "createNamedIdentity(initialProfile)")
         val qualify = adapter.functionBody("qualifyOwnedIdentity")
         assertOrdered(qualify, "ownsCreatingRuntime(summary)", "enforceAppOwnedAttachmentAcquisitionPolicy")
-
         val profileSignUp = adapter.functionBody("begin")
         assertTrue(profileSignUp.contains("createOwnedIdentity("))
         assertTrue(profileSignUp.contains("qualify ="))
@@ -78,7 +75,6 @@ class AttachmentPolicyStartupOrderingTest {
         val imported = source("AppIdentityImport.kt").readText().functionBody("activateImportedIdentity")
         assertOrdered(imported, "enforceAppOwnedAttachmentAcquisitionPolicy", "refreshAccounts()")
         assertOrdered(imported, "refreshAccounts()", "activateAccountSession(")
-
         val refresh = source("AppState.kt").readText().functionBody("refreshAccountSnapshot")
         assertTrue(refresh.contains("listAccountsWithAppAttachmentPolicy()"))
     }
@@ -95,13 +91,11 @@ class AttachmentPolicyStartupOrderingTest {
                     transferLimit = 40uL,
                 )
             val writes = mutableListOf<Pair<String, AttachmentDownloadPolicyFfi>>()
-
             enforceAppOwnedAttachmentAcquisitionPolicy(
                 accountRefs = listOf("personal", "personal"),
                 readPolicy = { original },
                 writePolicy = { accountRef, policy -> writes += accountRef to policy },
             )
-
             assertEquals(listOf("personal" to original.copy(automatic = true)), writes)
         }
 
@@ -110,7 +104,6 @@ class AttachmentPolicyStartupOrderingTest {
     fun enabledPolicyDoesNotCauseAWrite() =
         runTest {
             var writes = 0
-
             enforceAppOwnedAttachmentAcquisitionPolicy(
                 accountRefs = listOf("personal"),
                 readPolicy = {
@@ -123,7 +116,6 @@ class AttachmentPolicyStartupOrderingTest {
                 },
                 writePolicy = { _, _ -> writes += 1 },
             )
-
             assertEquals(0, writes)
         }
 
@@ -133,7 +125,6 @@ class AttachmentPolicyStartupOrderingTest {
         runTest {
             val reads = mutableListOf<String>()
             val failure = IllegalStateException("fixture policy write failed")
-
             val thrown =
                 runCatching {
                     enforceAppOwnedAttachmentAcquisitionPolicy(
@@ -145,7 +136,6 @@ class AttachmentPolicyStartupOrderingTest {
                         writePolicy = { _, _ -> throw failure },
                     )
                 }.exceptionOrNull()
-
             assertTrue(thrown === failure)
             assertEquals(listOf("personal"), reads)
         }

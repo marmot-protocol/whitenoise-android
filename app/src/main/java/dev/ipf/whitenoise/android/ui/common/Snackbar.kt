@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.NoticeTier
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.theme.amoledSurfaceBorder
 
 /**
@@ -66,6 +68,7 @@ internal data class ToastSnackbarVisuals(
     val copyText: String? = null,
     val details: String? = null,
     override val actionLabel: String? = null,
+    val kind: TransientNoticeKind = TransientNoticeKind.Confirmation,
 ) : SnackbarVisuals {
     override val withDismissAction: Boolean = tier == NoticeTier.ActionableError
     override val duration: SnackbarDuration =
@@ -75,6 +78,12 @@ internal data class ToastSnackbarVisuals(
             SnackbarDuration.Short
         }
 }
+
+/** Only confirmations and short, single-line information notices without actions can use the bubble. */
+private fun ToastSnackbarVisuals.canShowBubble(): Boolean =
+    tier == NoticeTier.Confirmation &&
+        actionLabel == null &&
+        kind.canShowBubble(overlayInformation = true, hasDetail = details != null) { message }
 
 /**
  * Whether a snackbar should render the Copy affordance (#543, #796). Only
@@ -117,27 +126,19 @@ fun SwipeDismissibleSnackbar(
     overlayConfirmation: Boolean = false,
 ) {
     val visuals = data.visuals as? ToastSnackbarVisuals
-    if (overlayConfirmation && visuals?.tier == NoticeTier.Confirmation && visuals.actionLabel == null) {
-        ConfirmationBubble(visuals.message, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+    if (overlayConfirmation && visuals != null && visuals.canShowBubble()) {
+        val margin = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        ConfirmationBubble(title = visuals.message, modifier = margin, kind = visuals.kind)
         return
     }
-    val dismissState =
-        key(data) {
-            rememberSwipeToDismissBoxState(
-                confirmValueChange = { target ->
-                    if (target != SwipeToDismissBoxValue.Settled) {
-                        data.dismiss()
-                    }
-                    // Let the box animate the snackbar off in the swipe
-                    // direction; data.dismiss() pulls it from the host so it
-                    // does not re-enter once the gesture settles.
-                    true
-                },
-            )
-        }
+    val dismissState = key(data) { rememberSwipeToDismissBoxState() }
     SwipeToDismissBox(
         state = dismissState,
         backgroundContent = {},
+        // Keep the resting shadow while clipping the card as it swipes out of the region.
+        modifier = Modifier.graphicsLayer { clip = dismissState.dismissDirection != SwipeToDismissBoxValue.Settled },
+        // Keep the host alive through the drag and settle, even if the user reverses direction.
+        onDismiss = { data.dismiss() },
     ) {
         val deletionVisuals = (data.visuals as? ToastSnackbarVisuals)?.takeIf { it.details != null }
         if (deletionVisuals != null) {

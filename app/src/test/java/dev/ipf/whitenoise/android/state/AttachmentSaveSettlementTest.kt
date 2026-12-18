@@ -34,11 +34,9 @@ class AttachmentSaveSettlementTest {
                 started.await()
                 val settlement = launch(Dispatchers.Default) { AttachmentSaveSettlement.holding(WIPED) {} }
                 withTimeout(TIMEOUT_MS) { while (!AttachmentSaveSettlement.isSettling(WIPED)) yield() }
-
                 assertRefused()
                 assertEquals("saved", AttachmentSaveSettlement.track(OTHER) { "saved" })
                 assertTrue("settling waits for the running Save", settlement.isActive)
-
                 finish.complete(Unit)
                 running.join()
                 settlement.join()
@@ -58,7 +56,6 @@ class AttachmentSaveSettlementTest {
                     assertEquals("saved", AttachmentSaveSettlement.track(OTHER) { "saved" })
                     "wiped"
                 }
-
             assertEquals("wiped", result)
             assertFalse(AttachmentSaveSettlement.isSettling(WIPED))
             assertEquals("saved", AttachmentSaveSettlement.track(WIPED) { "saved" })

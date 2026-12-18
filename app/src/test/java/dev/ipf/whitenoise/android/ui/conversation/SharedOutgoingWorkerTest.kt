@@ -3,22 +3,19 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.MessageDraftAttachmentFfi
-import dev.ipf.marmotkit.MessageDraftFfi
-import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
-import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.media.sandbox.BindingFixture
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.startDecode
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -40,22 +37,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
 
-/**
- * One draft's picks share one outgoing worker, and no later draft of the same conversation ever reaches it (#3373).
- * Removing some picks keeps the draft and its worker. Emptying the composer, or sending the draft, ends it: the next
- * pick starts a new draft in a fresh worker, and the ended draft's worker retires once its send, which still decodes
- * the just-sent thumbnails in it, has ended.
- */
+/** One draft's picks share one outgoing worker, and no later draft of the same conversation ever reaches it (#3373). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SharedOutgoingWorkerTest {
-    /**
-     * Two picks share their draft's worker, and removing one keeps it. Emptying the composer retires it, and a pick of
-     * the next draft decodes in a fresh worker that holds nothing of the earlier draft. Late work for the emptied
-     * draft's pick, such as a preparation that resumes now, still names that pick's own draft.
-     */
+    /** Two picks share their draft's worker, and removing one keeps it. */
     @Test
     fun aLaterDraftNeverReachesAnEmptiedDraftsWorker() =
         withDraft { controller, owner, fixture, transport ->
@@ -79,11 +67,7 @@ class SharedOutgoingWorkerTest {
             assertEquals(listOf(3), fresh.remote.inputs.toList())
         }
 
-    /**
-     * A sent pick keeps decoding in its draft's worker while its send runs, as its just-sent thumbnail does, while a
-     * pick made during the send starts the next draft elsewhere. The sent draft's worker retires once the send has
-     * ended and its picks have left the composer, and the next draft's later picks never reach it.
-     */
+    /** A sent pick keeps its draft's worker until the send ends; picks made meanwhile start a new draft's worker. */
     @Test
     fun aPickMadeDuringASendNeverReachesTheSentDraftsWorker() =
         withDraft { controller, owner, fixture, transport ->
@@ -119,15 +103,15 @@ class SharedOutgoingWorkerTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val sessions = EditorSessionStore(SharedWorkerStrings)
+        val sessions = EditorSessionStore(NoOpEditorStringStore)
         val app =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(SharedWorkerDrafts),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = ACCOUNT,
-                messageDraftRepository = MessageDraftRepository(SharedWorkerDraftGateway(), sessions, dispatcher),
+                messageDraftRepository = MessageDraftRepository(InMemoryMessageDraftGateway(), sessions, dispatcher),
             )
         val controller = ConversationController(app, conversationTimelineTestGroup())
         val fixture = BindingFixture(context, validReplyAt = { true })
@@ -168,63 +152,4 @@ class SharedOutgoingWorkerTest {
         const val SLOT_D = "slot-d"
         val DOCUMENT_B: Uri = Uri.parse("content://picker/document-b")
     }
-}
-
-/** An in-memory native draft, so removal never reaches the bindings. */
-private class SharedWorkerDraftGateway : MessageDraftGateway {
-    private var current: MessageDraftFfi? = null
-
-    /** The draft last saved, if any. */
-    override fun read(
-        accountRef: String,
-        groupIdHex: String,
-    ): MessageDraftFfi? = current
-
-    /** Keeps the saved draft in memory. */
-    override fun save(
-        accountRef: String,
-        groupIdHex: String,
-        content: String,
-        replyToMessageIdHex: String?,
-        mediaAttachments: List<MessageDraftAttachmentFfi>,
-    ): MessageDraftFfi {
-        val draft = MessageDraftFfi(groupIdHex, content, replyToMessageIdHex, mediaAttachments, 1L, 1L)
-        current = draft
-        return draft
-    }
-
-    /** Forgets the saved draft. */
-    override fun delete(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        current = null
-    }
-
-    /** No other drafts exist. */
-    override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-/** Keeps editor sessions independent of device preferences. */
-private object SharedWorkerStrings : EditorStringStore {
-    /** Nothing stored. */
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    /** Accepts and drops every value. */
-    override fun replaceAll(values: Map<String, String>) = true
-
-    /** Nothing to clear. */
-    override fun clear() = Unit
-}
-
-/** Keeps unrelated composer text persistence in memory. */
-private object SharedWorkerDrafts : DraftPersistence {
-    /** Nothing stored. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Drops every write. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

@@ -1,0 +1,52 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingFieldAction.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "OnboardingFieldAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingFieldAction.kt",
+        "anchor": "fun OnboardingFieldAction(",
+        "test_ids": [
+          "ONB-004",
+          "ONB-006",
+          "ONB-032"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.clear",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingFieldAction.kt",
+        "anchor": "R.string.clear",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-006",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024",
+          "ONB-032"
+        ]
+      },
+      {
+        "surface": "R.string.paste",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingFieldAction.kt",
+        "anchor": "R.string.paste",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-006",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024",
+          "ONB-032"
+        ]
+      }
+    ]
+  }
+}

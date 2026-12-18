@@ -70,43 +70,20 @@ internal fun ComposerConfiguredAction(
     when (shortcut) {
         ComposerShortcut.SendingIdentity, ComposerShortcut.Agent ->
             bindings.slotFor(shortcut, sendingIdentity, enabled)?.invoke(modifier)
-        ComposerShortcut.More -> {
-            Box(
-                Modifier.onGloballyPositioned { coordinates ->
-                    val position = coordinates.positionInWindow()
-                    onAnchor(
-                        IntRect(
-                            position.x.roundToInt(),
-                            position.y.roundToInt(),
-                            position.x.roundToInt() + coordinates.size.width,
-                            position.y.roundToInt() + coordinates.size.height,
-                        ),
-                    )
-                },
-            ) {
-                SlotIconButton(
-                    // Opening the menu commits nothing, its rows recheck their own guards.
-                    onClick = { if (bindings.canEditDraft()) onMore() },
-                    enabled = enabled,
-                    modifier = modifier,
-                ) {
-                    Icon(
-                        painterResource(shortcut.iconRes),
-                        stringResource(shortcut.labelRes),
-                        Modifier.size(ComposerShortcutIconSize),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // The popup and any system Paste fallback belong to the editor that opened them.
-                key(pasteKey) {
-                    val pasteAccepted = rememberSystemPasteGuard(enabled)
-                    attachmentMenu?.invoke(
-                        anchor,
-                        bindings.menuTextShortcuts(onEmoji, onPaste, onDictation, pasteAccepted),
-                    )
-                }
-            }
-        }
+        ComposerShortcut.More ->
+            ComposerMoreShortcutAction(
+                modifier = modifier,
+                bindings = bindings,
+                enabled = enabled,
+                pasteKey = pasteKey,
+                onPaste = onPaste,
+                onMore = onMore,
+                onAnchor = onAnchor,
+                attachmentMenu = attachmentMenu,
+                anchor = anchor,
+                onEmoji = onEmoji,
+                onDictation = onDictation,
+            )
         ComposerShortcut.Emoji ->
             TextEntryEmojiAction(
                 pickerOpen = emojiPickerOpen,
@@ -145,9 +122,89 @@ internal fun ComposerConfiguredAction(
             }
         }
         ComposerShortcut.Translate -> ComposerTranslateAction(modifier, bindings, enabled)
+        ComposerShortcut.Commands -> ComposerCommandsAction(modifier, bindings, enabled)
         ComposerShortcut.JumpTop, ComposerShortcut.JumpBottom ->
             draftJumps?.let { ComposerDraftEdgeAction(shortcut, it, enabled, modifier, onDraftJump) }
         else -> ComposerOptionalShortcutAction(shortcut, modifier, bindings, enabled, onDictation)
+    }
+}
+
+/** Renders the Plus button and anchors the attachment/text-shortcut popup to its window bounds. */
+@Composable
+@Suppress("LongParameterList") // Carries the menu anchor and guarded text-shortcut callbacks for the Plus slot.
+private fun ComposerMoreShortcutAction(
+    modifier: Modifier,
+    bindings: ComposerToolbarBindings,
+    enabled: Boolean,
+    pasteKey: Any?,
+    onPaste: () -> Boolean,
+    onMore: () -> Unit,
+    onAnchor: (IntRect) -> Unit,
+    attachmentMenu: (@Composable (() -> IntRect, ComposerMenuTextShortcuts) -> Unit)?,
+    anchor: () -> IntRect,
+    onEmoji: () -> Unit,
+    onDictation: (() -> Unit)?,
+) {
+    Box(
+        Modifier.onGloballyPositioned { coordinates ->
+            val position = coordinates.positionInWindow()
+            onAnchor(
+                IntRect(
+                    position.x.roundToInt(),
+                    position.y.roundToInt(),
+                    position.x.roundToInt() + coordinates.size.width,
+                    position.y.roundToInt() + coordinates.size.height,
+                ),
+            )
+        },
+    ) {
+        SlotIconButton(
+            // Opening the menu commits nothing, its rows recheck their own guards.
+            onClick = { if (bindings.canEditDraft()) onMore() },
+            enabled = enabled,
+            modifier = modifier,
+        ) {
+            Icon(
+                painterResource(ComposerShortcut.More.iconRes),
+                stringResource(ComposerShortcut.More.labelRes),
+                Modifier.size(ComposerShortcutIconSize),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // The popup and any system Paste fallback belong to the editor that opened them.
+        key(pasteKey) {
+            val pasteAccepted = rememberSystemPasteGuard(enabled)
+            attachmentMenu?.invoke(
+                anchor,
+                bindings.menuTextShortcuts(onEmoji, onPaste, onDictation, pasteAccepted),
+            )
+        }
+    }
+}
+
+/** Toggles the agent slash-command list; tinted while open and gated on draft edits rather than media capture. */
+@Composable
+private fun ComposerCommandsAction(
+    modifier: Modifier,
+    bindings: ComposerToolbarBindings,
+    enabled: Boolean,
+) {
+    val active = bindings.commandsActive()
+    SlotIconButton(
+        onClick = {
+            if (enabled && bindings.canEditDraft()) {
+                bindings.attachmentActions[ComposerShortcut.Commands]?.invoke()
+            }
+        },
+        enabled = enabled,
+        modifier = modifier.semantics { selected = active },
+    ) {
+        Icon(
+            painterResource(ComposerShortcut.Commands.iconRes),
+            stringResource(ComposerShortcut.Commands.labelRes),
+            Modifier.size(ComposerShortcutIconSize),
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -190,7 +247,7 @@ private fun ComposerOptionalShortcutAction(
     val shortcutEnabled = enabled && (shortcut != ComposerShortcut.Dictation || onDictation != null)
     val (originModifier, activate) =
         rememberMeasuredControlClick { origin ->
-            if (shortcutEnabled && bindings.canActivate()) {
+            if (shortcutEnabled && bindings.canInvokeShortcut(shortcut)) {
                 if (shortcut == ComposerShortcut.Dictation) {
                     onDictation?.invoke()
                 } else {
@@ -228,6 +285,7 @@ private fun ComposerOptionalShortcutAction(
 /**
  * Plus-menu text actions follow the toolbar's rule and guards: Emoji edits the draft, so it stays while a dictation
  * runs, Dictate stays while it can queue another recording, and Translate is left out until the transaction ends.
+ * Commands runs the toolbar's own guarded action, so it is offered exactly where an agent lists commands.
  */
 private fun ComposerToolbarBindings.menuTextShortcuts(
     onEmoji: () -> Unit,
@@ -235,6 +293,7 @@ private fun ComposerToolbarBindings.menuTextShortcuts(
     onDictation: (() -> Unit)?,
     pasteAccepted: () -> Boolean,
 ) = ComposerMenuTextShortcuts(
+    onCommands = attachmentActions[ComposerShortcut.Commands],
     onEmoji = { if (canEditDraft()) onEmoji() },
     onPaste = onPaste,
     onDictation =
@@ -259,7 +318,7 @@ private fun ComposerToolbarBindings.slotFor(
     enabled: Boolean,
 ): (@Composable (Modifier) -> Unit)? =
     if (shortcut == ComposerShortcut.Agent) {
-        agent?.let { slot -> { modifier -> slot(modifier, enabled, canActivate) } }
+        agent?.let { slot -> { modifier -> slot(modifier, enabled, canEditDraft) } }
     } else {
         sendingIdentity
     }

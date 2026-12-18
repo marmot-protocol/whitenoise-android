@@ -54,13 +54,11 @@ class SettingsPageMorphScrollCaptureTest {
 
     /** Settled-frame recordings so far: every recording draws the content a second time within one host draw. */
     private val recordings: Int get() = contentDraws - hostDraws
-
     private lateinit var scroll: ScrollState
     private lateinit var scope: CoroutineScope
 
     /** One settings group spanning the page body, so a leave has an outline whose interior replays the page. */
     private val group = Any()
-
     private val groupBounds = Rect(16f, 100f, 344f, 600f)
 
     /** Reports [group] while no transition runs, as a page's measured cards do before every settled draw. */
@@ -146,8 +144,7 @@ class SettingsPageMorphScrollCaptureTest {
     }
 
     /** A drawn scroll frame never records the page; the old per-frame recording recorded each of them. */
-    @Test
-    fun scrollingRecordsNoFrameUntilThePageComesToRest() {
+    @Test fun scrollingRecordsNoFrameUntilThePageComesToRest() {
         val morph = SettingsCardMorph(fullScreen = true)
         mount(morph)
         val duringScroll = scrollFrameByFrame(target = 450)
@@ -161,8 +158,7 @@ class SettingsPageMorphScrollCaptureTest {
     }
 
     /** The leave transition replays the page at the scroll position it settled on, not the live destination. */
-    @Test
-    fun leavingAfterAScrollReplaysThePageWhereTheUserLeftIt() {
+    @Test fun leavingAfterAScrollReplaysThePageWhereTheUserLeftIt() {
         val morph = SettingsCardMorph(fullScreen = true)
         mount(morph)
         rule.runOnIdle {

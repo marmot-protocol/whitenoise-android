@@ -252,6 +252,108 @@ class ComposerImeEditSequenceTest {
         }
     }
 
+    /** A selection-only Gboard step keeps its exact range before the commit batch widens across the chip. */
+    @Test
+    fun backwardKeyboardSelectionCrossesAWholeMentionBeforeCommit() {
+        val mention = "@npub1" + "q".repeat(58)
+        val prefix = "before "
+        val ownerText = "$prefix$mention nice"
+        val anchor = prefix.length + mention.length + 1
+        render(ownerText, highlightMentionChips = true)
+        composeRule.onNode(hasSetTextAction()).performTouchInput { click() }
+        composeRule.waitUntil(10_000) { connection.get() != null }
+        edit { setSelection(anchor, anchor) }
+
+        composeRule.runOnIdle {
+            val input = checkNotNull(connection.get())
+            input.beginBatchEdit()
+            input.beginBatchEdit()
+            input.setSelection(anchor - 2, anchor)
+            input.endBatchEdit()
+            assertEquals(TextRange(anchor), value.selection)
+            input.endBatchEdit()
+        }
+        assertValue(ownerText, TextRange(anchor - 2, anchor), null)
+        edit { setSelection(anchor, anchor) }
+        assertValue(ownerText, TextRange(anchor), null)
+
+        edit { setSelection(prefix.length + 1, anchor) }
+        assertValue(ownerText, TextRange(prefix.length + 1, anchor), null)
+        composeRule.runOnIdle {
+            val input = checkNotNull(connection.get())
+            input.beginBatchEdit()
+            input.setSelection(anchor, anchor)
+            input.deleteSurroundingText(anchor - prefix.length - 1, 0)
+            input.endBatchEdit()
+        }
+        assertValue("${prefix}nice", TextRange(prefix.length), null)
+    }
+
+    /** Cut and Paste on a preserved backward keyboard mention selection copies and restores the whole chip (#5047). */
+    @Test
+    fun preservedKeyboardMentionSelectionCutsAndPastesWholeChip() {
+        val mention = "@npub1" + "q".repeat(58)
+        val prefix = "before "
+        val ownerText = "$prefix$mention nice"
+        val anchor = prefix.length + mention.length + 1
+        render(ownerText, highlightMentionChips = true)
+        val editor = composeRule.onNode(hasSetTextAction())
+        editor.performTouchInput { click() }
+        composeRule.waitUntil(10_000) { connection.get() != null }
+        edit { setSelection(anchor, anchor) }
+        edit { setSelection(prefix.length + 1, anchor) }
+        assertValue(ownerText, TextRange(prefix.length + 1, anchor), null)
+
+        editor.performSemanticsAction(SemanticsActions.CutText)
+        composeRule.waitForIdle()
+        assertValue("${prefix}nice", TextRange(prefix.length), null)
+        composeRule.runOnUiThread {
+            val clipboard = composeRule.activity.getSystemService(ClipboardManager::class.java)
+            val cutText =
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString()
+            assertEquals("$mention ", cutText)
+        }
+
+        editor.performSemanticsAction(SemanticsActions.PasteText)
+        composeRule.waitForIdle()
+        assertValue(ownerText, TextRange(anchor), null)
+    }
+
+    /** Accessibility Copy and Paste on a preserved backward keyboard mention copies and pastes the whole chip. */
+    @Test
+    fun preservedKeyboardMentionSelectionCopiesAndPastesWholeChip() {
+        val mention = "@npub1" + "q".repeat(58)
+        val prefix = "before "
+        val ownerText = "$prefix$mention nice"
+        val anchor = prefix.length + mention.length + 1
+        render(ownerText, highlightMentionChips = true)
+        val editor = composeRule.onNode(hasSetTextAction())
+        editor.performTouchInput { click() }
+        composeRule.waitUntil(10_000) { connection.get() != null }
+        edit { setSelection(anchor, anchor) }
+        edit { setSelection(prefix.length + 1, anchor) }
+        assertValue(ownerText, TextRange(prefix.length + 1, anchor), null)
+
+        editor.performSemanticsAction(SemanticsActions.CopyText)
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val clipboard = composeRule.activity.getSystemService(ClipboardManager::class.java)
+            val copiedText =
+                clipboard.primaryClip
+                    ?.getItemAt(0)
+                    ?.text
+                    ?.toString()
+            assertEquals("$mention ", copiedText)
+        }
+
+        editor.performSemanticsAction(SemanticsActions.PasteText)
+        composeRule.waitForIdle()
+        assertValue("$prefix$mention $mention nice", TextRange(anchor + mention.length + 1), null)
+    }
+
     private fun valueAtMarkedCaret(text: String): TextFieldValue {
         val caret = TextRange(text.indexOf('|'))
         return TextFieldValue(text.replace("|", ""), selection = caret)
@@ -363,6 +465,7 @@ class ComposerImeEditSequenceTest {
         text: String,
         liveIme: Boolean = false,
         expansionMode: ComposerExpansionMode = ComposerExpansionMode.Automatic,
+        highlightMentionChips: Boolean = false,
     ) {
         value = TextFieldValue(text)
         composeRule.setContent {
@@ -388,6 +491,7 @@ class ComposerImeEditSequenceTest {
                             actionColors = accountActionColors(appState = null),
                             textFieldValue = value,
                             readAcceptedValue = { value },
+                            highlightMentionChips = highlightMentionChips,
                             composerFocus = remember { FocusRequester() },
                             emojiPickerOpen = false,
                             onValueChange = { value = repairComposerMentionEdit(value, it, true) },

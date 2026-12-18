@@ -11,11 +11,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Uses the production saved draft owner, native refresh rebase and explicit commit/reset transitions. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ProfileImageDraftRestorationTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -54,14 +52,11 @@ class ProfileImageDraftRestorationTest {
         }
         composeRule.runOnIdle { checkNotNull(remove).invoke() }
         composeRule.runOnIdle { locked.value = true }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             native.value = null
             locked.value = false
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { native.value = "picture-B" }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals("", visible.picture)
             assertEquals("picture-B", visible.banner)
@@ -109,18 +104,15 @@ class ProfileImageDraftRestorationTest {
         if (edited != null) composeRule.runOnIdle { checkNotNull(edit).invoke() }
         if (settleEdit) {
             composeRule.runOnIdle { nativePicture.value = "uploaded-U" }
-            composeRule.waitForIdle()
             composeRule.runOnIdle { checkNotNull(settle).invoke() }
         }
         if (resetEdit) composeRule.runOnIdle { checkNotNull(reset).invoke() }
         composeRule.runOnIdle { locked.value = true }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             nativePicture.value = "picture-B"
             nativeBanner.value = "banner-B"
             locked.value = false
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             val retainsEdit = !settleEdit && !resetEdit
             assertEquals(

@@ -18,20 +18,10 @@ class ReactionDetailsStateTest {
         val confirmed = listOf(row("alice", "👍"), row("bob", "👍"), row("me", "👍"), row("dave", "🔥"))
         assertEquals(4, reactionDetailsParticipants(confirmed, "me", emptyList(), 2uL).size)
         val removed =
-            reactionDetailsParticipants(
-                confirmed,
-                "me",
-                listOf(OptimisticReactionChange("target", "👍", false)),
-                2uL,
-            )
+            reactionDetailsParticipants(confirmed, "me", listOf(OptimisticReactionChange("target", "👍", false)), 2uL)
         assertEquals(listOf("alice", "bob", "dave"), removed.map { it.sender })
         val added =
-            reactionDetailsParticipants(
-                confirmed,
-                "me",
-                listOf(OptimisticReactionChange("target", "👍", true)),
-                2uL,
-            )
+            reactionDetailsParticipants(confirmed, "me", listOf(OptimisticReactionChange("target", "👍", true)), 2uL)
         assertEquals(4, added.size)
         assertEquals("me", added.first().sender)
     }
@@ -93,7 +83,6 @@ class ReactionDetailsStateTest {
             assertEquals(3, state.participants!!.size)
         }
 
-    /** Creates a deterministic complete reactor row. */
     private fun row(
         sender: String,
         emoji: String,

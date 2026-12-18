@@ -1,0 +1,53 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/NativeFeedbackDialog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "NativeFeedbackDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/NativeFeedbackDialog.kt",
+        "anchor": "fun NativeFeedbackDialog(",
+        "test_ids": [
+          "ACC-008",
+          "NAV-007",
+          "NCH-001",
+          "ONB-020",
+          "PRO-001",
+          "PRO-003",
+          "PRO-005"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/NativeFeedbackDialog.kt",
+        "anchor": "R.string.copy",
+        "test_ids": [
+          "ACC-008",
+          "NAV-007",
+          "NCH-001",
+          "ONB-020",
+          "PRO-001",
+          "PRO-003",
+          "PRO-005"
+        ]
+      },
+      {
+        "surface": "R.string.ok",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/NativeFeedbackDialog.kt",
+        "anchor": "R.string.ok",
+        "test_ids": [
+          "ACC-008",
+          "NAV-007",
+          "NCH-001",
+          "ONB-020",
+          "PRO-001",
+          "PRO-003",
+          "PRO-005"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

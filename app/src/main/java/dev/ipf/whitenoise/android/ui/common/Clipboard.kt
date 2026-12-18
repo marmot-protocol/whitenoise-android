@@ -78,12 +78,42 @@ internal fun android.content.ClipboardManager?.withPrimaryClipForPaste(onPaste: 
     return true
 }
 
+/**
+ * Clears the primary clipboard unconditionally. Prefer [clearOwnedSensitiveClipboard] or a caller-specific
+ * ownership check so unrelated or public clipboard contents are never wiped.
+ */
 internal fun clearSensitiveClipboard(context: Context) {
     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         clipboard.clearPrimaryClip()
     } else {
         clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+    }
+}
+
+/**
+ * Clears the primary clipboard only when its readable description carries White Noise's own sensitive-copy markers
+ * written by [copySensitiveToClipboard]. Unmarked clips (public keys or copies from other apps) and background-hidden
+ * clips stay untouched; a timed secret copy still clears at its [SensitiveClipboardClearWorker] deadline.
+ */
+internal fun clearOwnedSensitiveClipboard(context: Context) {
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+    synchronized(sensitiveClipLock) {
+        val metadata =
+            try {
+                clipboard.primaryClipDescription?.extras
+            } catch (_: SecurityException) {
+                null
+            }
+        val ownedSensitive =
+            metadata?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true &&
+                !metadata.getString(COPIED_CLIP_ID_KEY).isNullOrBlank()
+        if (ownedSensitive) {
+            clearSensitiveClipboard(context)
+            runCatching {
+                WorkManager.getInstance(context.applicationContext).cancelUniqueWork(SENSITIVE_CLIP_CLEAR_WORK)
+            }
+        }
     }
 }
 

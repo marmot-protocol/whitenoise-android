@@ -25,9 +25,7 @@ import org.robolectric.util.ReflectionHelpers
 class ClipboardFocusTest {
     @get:Rule val composeRule = createComposeRule()
     private val clipboard =
-        ApplicationProvider
-            .getApplicationContext<Context>()
-            .getSystemService(ClipboardManager::class.java)
+        ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
 
     @After fun clearClipboard() = clipboard.clearPrimaryClip()
 
@@ -44,7 +42,6 @@ class ClipboardFocusTest {
             }
         }
         composeRule.onNodeWithText("Paste available").assertDoesNotExist()
-
         // Simulate an OS clipboard change while backgrounded for which no listener is delivered.
         // Robolectric 4.17 keeps the backing clip static. Set it without invoking
         // setPrimaryClip(), so its listener dispatch cannot mask a missing focus refresh.
@@ -54,7 +51,6 @@ class ClipboardFocusTest {
             ClipData.newPlainText("recipient", "npub1"),
         )
         composeRule.onNodeWithText("Paste available").assertDoesNotExist()
-
         composeRule.runOnIdle { focused.value = true }
         composeRule.onNodeWithText("Paste available").assertExists()
     }

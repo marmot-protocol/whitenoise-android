@@ -11,8 +11,9 @@ internal fun markdownTimestampLabel(
     seconds: Long,
     style: Char,
     now: Long = Instant.now().epochSecond,
+    locale: Locale = Locale.getDefault(),
 ): String {
-    if (style != 'R') return markdownTimestampAbsolute(seconds, style)
+    if (style != 'R') return markdownTimestampAbsolute(seconds, style, locale = locale)
     val amount = timestampRelativeAmount(seconds, now)
     val unit =
         when (amount.unit) {
@@ -23,7 +24,7 @@ internal fun markdownTimestampLabel(
             'm' -> RelativeDateTimeFormatter.RelativeUnit.MINUTES
             else -> RelativeDateTimeFormatter.RelativeUnit.SECONDS
         }
-    return RelativeDateTimeFormatter.getInstance(Locale.getDefault()).format(
+    return RelativeDateTimeFormatter.getInstance(locale).format(
         amount.count.toDouble(),
         if (amount.future) RelativeDateTimeFormatter.Direction.NEXT else RelativeDateTimeFormatter.Direction.LAST,
         unit,

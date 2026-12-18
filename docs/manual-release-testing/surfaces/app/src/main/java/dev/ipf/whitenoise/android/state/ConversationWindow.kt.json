@@ -6,7 +6,7 @@
       {
         "surface": "A bounded history window returns directly to its live newest edge",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationWindow.kt",
-        "anchor": "suspend fun ConversationController.returnToLatestWindow()",
+        "anchor": "suspend fun ConversationController.returnToLatestWindow(",
         "test_ids": [
           "CON-003",
           "CON-005"

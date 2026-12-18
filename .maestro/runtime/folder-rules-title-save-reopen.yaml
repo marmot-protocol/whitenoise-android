@@ -5,12 +5,13 @@ name: folder-rules-title-save-reopen
 - scrollUntilVisible:
     element:
       id: folder.add.
-    direction: UP
+    direction: DOWN
     centerElement: true
 - tapOn:
     id: folder.add.
 - assertVisible:
     id: folder.addField.PARTICIPANTS
+- assertVisible: ^Start with accepted chats outside the archive[.] You can change these filters[.]$
 - scrollUntilVisible:
     element:
       id: folder.addField.TITLE

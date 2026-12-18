@@ -52,7 +52,7 @@
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ScrollEdgeFade.kt",
         "surface": "A link laid out again never clips a scrolling viewport",
-        "anchor": "private fun ScrollEdgeSource.paintsBand(",
+        "anchor": "return verticalEdgeFade(",
         "test_ids": [
           "SCR-002"
         ]

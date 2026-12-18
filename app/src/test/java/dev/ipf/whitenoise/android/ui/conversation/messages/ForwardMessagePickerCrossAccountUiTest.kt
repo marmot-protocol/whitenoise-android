@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -31,11 +32,13 @@ import dev.ipf.whitenoise.android.state.SerializedPendingForwardRequestStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardTargets
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChats
 import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
+import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
@@ -72,21 +75,17 @@ class ForwardMessagePickerCrossAccountUiTest {
     private class InMemoryPendingForwardStore : PendingForwardRequestStore {
         var entry: PendingForwardRequest? = null
 
-        /** Records the saved request in memory. */
         override fun save(request: PendingForwardRequest): Boolean {
             entry = request
             return true
         }
 
-        /** Returns the in-memory entry. */
         override fun load(): PendingForwardRequest? = entry
 
-        /** Clears the entry only when its id matches. */
         override fun remove(requestId: String) {
             if (entry?.requestId == requestId) entry = null
         }
 
-        /** Drops the in-memory entry. */
         override fun clear() {
             entry = null
         }
@@ -94,7 +93,6 @@ class ForwardMessagePickerCrossAccountUiTest {
 
     private val accountB = testAccount(ACCOUNT_B_REF, ACCOUNT_B_HEX)
 
-    /** Builds an app state with two signing accounts and two active-account chats. */
     private fun twoAccountAppState(completeTargets: Boolean = false): WhiteNoiseAppState =
         appStateWithDirectChats(
             GROUP_UNDER_A to PEER_A_ID,
@@ -124,7 +122,6 @@ class ForwardMessagePickerCrossAccountUiTest {
             },
         )
 
-    /** Provides a controller factory pre-bound to the second account. */
     private fun accountBControllerFactory(): Pair<(WhiteNoiseAppState) -> ChatsController, MutableList<String>> {
         val boundAccounts = mutableListOf<String>()
         val factory: (WhiteNoiseAppState) -> ChatsController = { state ->
@@ -133,7 +130,6 @@ class ForwardMessagePickerCrossAccountUiTest {
         return factory to boundAccounts
     }
 
-    /** Hosts the picker content with seeded controller and binder seams. */
     @Suppress("TestFunctionName")
     @androidx.compose.runtime.Composable
     private fun Picker(
@@ -168,27 +164,21 @@ class ForwardMessagePickerCrossAccountUiTest {
         }
     }
 
-    /** The picker defaults to the source account and swaps in the chosen account's chats. */
     @Test
     fun pickerDefaultsToTheSourceAccountAndSwitchingLoadsDestinationScopedChats() {
         val appState = twoAccountAppState()
         val (factory, boundAccounts) = accountBControllerFactory()
         composeRule.setContent { Picker(appState, factory, boundAccounts = boundAccounts) }
-
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).assertIsDisplayed()
         composeRule.onNodeWithText("Person A").assertIsDisplayed()
-
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithTag(SHARE_CHAT_PICKER_ACCOUNT_SHEET_TEST_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
-
+        composeRule.awaitTextDisplayed("Person B")
         assertEquals(listOf(ACCOUNT_B_REF), boundAccounts)
-        composeRule.onNodeWithText("Person B").assertIsDisplayed()
         composeRule.onNodeWithText("Person A").assertDoesNotExist()
     }
 
-    /** Account changes clear selections and confirm carries the explicit destination. */
     @Test
     fun chatSelectionsAreClearedByADestinationAccountChangeAndConfirmCarriesTheDestination() {
         val appState = twoAccountAppState()
@@ -220,30 +210,25 @@ class ForwardMessagePickerCrossAccountUiTest {
                 },
             )
         }
-
         composeRule.onNodeWithText("Person A").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(GROUP_UNDER_A), lastState?.second)
         assertEquals(mapOf(GROUP_UNDER_A to "Person A"), lastState?.third)
-
         val filterTag = "destination.filter.${folder.id}"
         composeRule.onNodeWithTag("destination.filters").performScrollToNode(hasTestTag(filterTag))
         composeRule.onNodeWithTag(filterTag).performClick().assertIsSelected()
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
+        composeRule.awaitTextDisplayed("Person B")
         composeRule.onNodeWithTag("destination.filter.all").assertIsSelected()
         assertEquals(ACCOUNT_B_REF, lastState?.first)
         assertTrue(lastState!!.second.isEmpty())
-
         composeRule.onNodeWithText("Person B").performClick()
         composeRule.onNodeWithText("Forward to 1 chat").performClick()
         composeRule.waitForIdle()
-
         assertEquals(listOf(ACCOUNT_B_REF to listOf(GROUP_UNDER_B)), forwards)
     }
 
-    /** A fresh media-viewer request ID creates its encrypted entry and is discarded when the sheet closes. */
     @Test
     fun sheetMirrorsNewMediaViewerRequestIntoTheStoreAndDiscardsItOnDismiss() {
         val appState = twoAccountAppState()
@@ -259,21 +244,18 @@ class ForwardMessagePickerCrossAccountUiTest {
                 attachments = listOf(ForwardAttachmentSource(0, MediaDownloadIntegrationFixture.reference(1))),
             )
         var dismissed = false
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface {
-                    ForwardMessageSheet(
-                        appState = appState,
-                        payloads = listOf(photo),
-                        sourceAccountRef = ACCOUNT_REF,
-                        originGroupIdHex = ORIGIN_GROUP,
-                        newRequestId = "fresh-media-viewer-request",
-                        onDismiss = { dismissed = true },
-                    )
-                }
+        composeRule.setThemed(darkTheme = true) {
+            Surface {
+                ForwardMessageSheet(
+                    appState = appState,
+                    payloads = listOf(photo),
+                    sourceAccountRef = ACCOUNT_REF,
+                    originGroupIdHex = ORIGIN_GROUP,
+                    newRequestId = "fresh-media-viewer-request",
+                    onDismiss = { dismissed = true },
+                )
             }
         }
-
         composeRule.onNodeWithText("Person A").performClick()
         composeRule.waitForIdle()
         val persisted = requireNotNull(store.entry)
@@ -282,14 +264,12 @@ class ForwardMessagePickerCrossAccountUiTest {
         assertEquals(ORIGIN_GROUP, persisted.originGroupIdHex)
         assertEquals(listOf(GROUP_UNDER_A), persisted.selectedGroupIds)
         assertEquals(listOf(photo), persisted.payloads)
-
         composeRule.onNodeWithContentDescription("Close").performClick()
         composeRule.waitForIdle()
         assertTrue(dismissed)
         assertNull(store.entry)
     }
 
-    /** A restored request preselects its destination and chat selection. */
     @Test
     fun restoredRequestPreselectsItsDestinationAndChats() {
         val appState = twoAccountAppState()
@@ -307,53 +287,45 @@ class ForwardMessagePickerCrossAccountUiTest {
                 selectedGroupIds = listOf(GROUP_UNDER_A),
             )
         assertTrue(store.save(restored))
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface {
-                    ForwardMessageSheet(
-                        appState = appState,
-                        payloads = restored.payloads,
-                        sourceAccountRef = restored.sourceAccountRef,
-                        originGroupIdHex = restored.originGroupIdHex,
-                        onDismiss = {},
-                        restoredRequest = restored,
-                    )
-                }
+        composeRule.setThemed(darkTheme = true) {
+            Surface {
+                ForwardMessageSheet(
+                    appState = appState,
+                    payloads = restored.payloads,
+                    sourceAccountRef = restored.sourceAccountRef,
+                    originGroupIdHex = restored.originGroupIdHex,
+                    onDismiss = {},
+                    restoredRequest = restored,
+                )
             }
         }
-
         composeRule.onNodeWithText("Forward to 1 chat").assertIsDisplayed()
     }
 
-    /** Selections restored for a signed-out destination are dropped, never re-owned. */
     @Test
     fun restoredSelectionsForASignedOutDestinationAreDropped() {
         val appState = twoAccountAppState()
         val (factory, _) = accountBControllerFactory()
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface {
-                    ForwardMessagePickerContent(
-                        appState = appState,
-                        messageCount = 1,
-                        attachmentCount = 0,
-                        originGroupIdHex = ORIGIN_GROUP,
-                        sourceAccountRef = ACCOUNT_REF,
-                        onDismiss = {},
-                        onForward = { _, _ -> true },
-                        initialDestinationAccountRef = "signed-out-account",
-                        initialSelectedGroupIds = listOf(GROUP_UNDER_A),
-                        controllerFactory = factory,
-                    )
-                }
+        composeRule.setThemed(darkTheme = true) {
+            Surface {
+                ForwardMessagePickerContent(
+                    appState = appState,
+                    messageCount = 1,
+                    attachmentCount = 0,
+                    originGroupIdHex = ORIGIN_GROUP,
+                    sourceAccountRef = ACCOUNT_REF,
+                    onDismiss = {},
+                    onForward = { _, _ -> true },
+                    initialDestinationAccountRef = "signed-out-account",
+                    initialSelectedGroupIds = listOf(GROUP_UNDER_A),
+                    controllerFactory = factory,
+                )
             }
         }
-
         composeRule.onNodeWithTag("forward.confirm").assertIsDisplayed()
         composeRule.onNodeWithText("Forward to 1 chat").assertDoesNotExist()
     }
 
-    /** Folder selection and horizontal scroll never transfer to another destination account. */
     @Test
     fun folderSelectionAndScrollAreClearedWhenTheDestinationAccountChanges() {
         val appState = twoAccountAppState(completeTargets = true)
@@ -377,7 +349,6 @@ class ForwardMessagePickerCrossAccountUiTest {
                 includeSecondDestinationChat = true,
             )
         }
-
         composeRule.onNodeWithText("Person A").assertIsDisplayed()
         assertEquals(0f, folderScrollPosition(), 0.1f)
         assertFolderPill(sourceFolders.last())
@@ -387,11 +358,9 @@ class ForwardMessagePickerCrossAccountUiTest {
         assertTrue(folderScrollPosition() > 0f)
         assertEquals(setOf(GROUP_UNDER_A, GROUP_UNDER_A_2), selected.toSet())
         composeRule.onNodeWithText("Forward to 2 chats").assertIsDisplayed()
-
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
         composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
-        composeRule.waitForIdle()
-
+        composeRule.awaitTextDisplayed("Person B")
         assertTrue(selected.isEmpty())
         composeRule.onNodeWithTag("destination.filter.${sourceFolders.first().id}").assertDoesNotExist()
         val destinationFirst = composeRule.onNodeWithTag("destination.filter.${destinationFolders.first().id}")
@@ -406,6 +375,27 @@ class ForwardMessagePickerCrossAccountUiTest {
         appState.chatFolderPreferences.clearAllForAccount(ACCOUNT_B_REF)
     }
 
+    /** A short picker begins at the top after changing sending accounts, even after scrolling. */
+    @Test
+    @Config(qualifiers = "w360dp-h280dp-mdpi")
+    fun destinationListStartsAtTheTopAfterChangingAccounts() {
+        val appState = twoAccountAppState()
+        val (factory, _) = accountBControllerFactory()
+        composeRule.setContent { Picker(appState, factory, includeSecondDestinationChat = true) }
+        val destinations = composeRule.onNodeWithTag("forward.destinations")
+        val scrollPosition = {
+            destinations.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        }
+        composeRule.awaitTextDisplayed("Person A")
+        destinations.performScrollToIndex(1)
+        assertTrue(scrollPosition() > 0f)
+
+        composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
+        composeRule.onNodeWithText(ACCOUNT_B_REF).performClick()
+        composeRule.awaitTextDisplayed("Person B")
+        assertEquals(0f, scrollPosition(), 0.1f)
+    }
+
     /** Persisted origin/stale IDs cannot inflate folder counts, bypass eligibility, or reach submission. */
     @Test
     fun folderBulkRowsCountSelectAndSubmitOnlyCurrentEligibleDestinations() {
@@ -415,9 +405,7 @@ class ForwardMessagePickerCrossAccountUiTest {
                 GROUP_UNDER_A_2 to PEER_A_2_ID,
                 ORIGIN_GROUP to PEER_B_ID,
                 chatListSubscriptions =
-                    completeTargetSubscriptions(
-                        listOf(GROUP_UNDER_A, GROUP_UNDER_A_2, ORIGIN_GROUP),
-                    ),
+                    completeTargetSubscriptions(listOf(GROUP_UNDER_A, GROUP_UNDER_A_2, ORIGIN_GROUP)),
             )
         appState.chatFolderPreferences.clearAllForAccount(ACCOUNT_REF)
         val folder =
@@ -444,7 +432,6 @@ class ForwardMessagePickerCrossAccountUiTest {
                 },
             )
         }
-
         assertFolderPill(hiddenFolder)
         assertFolderPill(folder)
         composeRule.onNodeWithTag("destination.filter.${folder.id}").performClick()
@@ -477,12 +464,10 @@ class ForwardMessagePickerCrossAccountUiTest {
                 )
             }
             assertFolderPill(folder)
-
             composeRule.runOnIdle {
                 assertTrue(store.setChatInFolder(ACCOUNT_REF, folder.id, GROUP_UNDER_A_2, included = false))
             }
             assertFolderPill(folder)
-
             composeRule.runOnIdle {
                 assertTrue(store.setChatInFolder(ACCOUNT_REF, folder.id, GROUP_UNDER_A_2, included = true))
                 assertTrue(store.renameFolder(ACCOUNT_REF, folder.id, "Renamed folder"))
@@ -497,7 +482,6 @@ class ForwardMessagePickerCrossAccountUiTest {
         }
     }
 
-    /** Profile hydration re-evaluates a keyword folder under the active search without remounting. */
     @Test
     fun profileRevisionRefreshesAFilteredKeywordFolder() {
         val appState = twoAccountAppState(completeTargets = true)
@@ -523,13 +507,11 @@ class ForwardMessagePickerCrossAccountUiTest {
         composeRule.onNodeWithTag("forward.searchField").performTextInput("Ready")
         assertFolderPill(folder)
         val initialProfileRevision = appState.profileRevisionForCompose
-
         composeRule.runOnIdle {
             appState.applyAccountSwitchProfileSeed(profileSeed(PEER_A_ID, "Ready A"))
             appState.applyAccountSwitchProfileSeed(profileSeed(PEER_A_2_ID, "Ready A2"))
         }
         composeRule.waitForIdle()
-
         assertTrue(initialProfileRevision != appState.profileRevisionForCompose)
         assertFolderPill(folder)
         composeRule.onNodeWithTag("destination.filter.${folder.id}").performClick()
@@ -542,7 +524,6 @@ class ForwardMessagePickerCrossAccountUiTest {
         appState.chatFolderPreferences.clearAllForAccount(ACCOUNT_REF)
     }
 
-    /** Roster hydration inserts a rule folder in stored order and derives mixed state from live selection. */
     @Test
     fun memberRevisionRefreshesAnOrderedMixedRuleFolder() {
         val appState =
@@ -575,13 +556,11 @@ class ForwardMessagePickerCrossAccountUiTest {
             composeRule.onNodeWithText("Person A").performClick()
             assertFolderPill(rosterFolder)
             val initialMemberRevision = controller.memberSnapshotsRevision
-
             composeRule.runOnIdle {
                 controller.applyLocalGroupDetailsWithRuleMember(GROUP_UNDER_A, PEER_A_ID, "Person A")
                 controller.applyLocalGroupDetailsWithRuleMember(GROUP_UNDER_A_2, PEER_A_2_ID, "Person A2")
             }
             composeRule.waitForIdle()
-
             assertTrue(controller.memberSnapshotsRevision > initialMemberRevision)
             assertFolderPill(rosterFolder)
             val rows = destinationFolderMembershipRows(appState, appState.forwardTargets(), GroupTitleCopy.Default)
@@ -613,7 +592,6 @@ class ForwardMessagePickerCrossAccountUiTest {
             .config[SemanticsProperties.HorizontalScrollAxisRange]
             .value()
 
-    /** Persists real manual folder membership so tests exercise the production row projection. */
     private fun seedFolder(
         appState: WhiteNoiseAppState,
         accountRef: String,
@@ -635,7 +613,6 @@ class ForwardMessagePickerCrossAccountUiTest {
         composeRule.onNodeWithText(folder.name, useUnmergedTree = true).assertExists()
     }
 
-    /** Builds one cache seed that changes the rendered direct-chat title. */
     private fun profileSeed(
         accountIdHex: String,
         displayName: String,
@@ -663,7 +640,6 @@ class ForwardMessagePickerCrossAccountUiTest {
         )
     }
 
-    /** Builds one text payload rooted in the origin group. */
     private fun textPayload() =
         ForwardMessagePayload.Text(
             sourceGroupIdHex = ORIGIN_GROUP,

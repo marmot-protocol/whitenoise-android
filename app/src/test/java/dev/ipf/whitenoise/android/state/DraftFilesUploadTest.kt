@@ -16,8 +16,6 @@ import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
-import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.media.pdf.pdfFixture
@@ -49,10 +47,9 @@ class DraftFilesUploadTest {
         runBlocking {
             val engine = DraftUploadEngine(draft = content("new caption", stored("clip")))
             val captured = engine.revision
-
             val outcome = engine.upload(send("clip"))
 
-            assertEquals(listOf("localSendStatus", "selectedMessageDraft", "read", "upload"), engine.calls)
+            assertEquals(listOf("selectedMessageDraft", "read", "upload"), engine.calls)
             assertSame(captured, engine.uploadRevision)
             assertEquals(listOf("clip"), engine.uploadedIds)
             assertSame(captured, outcome.draftRevision)
@@ -69,10 +66,7 @@ class DraftFilesUploadTest {
                 content("new caption", stored("clip")).copy(replyToMessageIdHex = "a".repeat(64)),
             )) {
                 val engine = DraftUploadEngine(draft = draft)
-
-                val outcome =
-                    engine.upload(send("clip"))
-
+                val outcome = engine.upload(send("clip"))
                 assertEquals(listOf("clip"), engine.uploadedIds)
                 assertFalse("draft $draft must not be saved", "save" in engine.calls)
                 assertNull("draft $draft must not be consumed", outcome.draftRevision)
@@ -91,12 +85,10 @@ class DraftFilesUploadTest {
                 content("new caption", stored("clip").copy(mediaType = "image/png")),
             )) {
                 val engine = DraftUploadEngine(draft = draft)
-
                 val failure =
                     runCatching {
                         engine.upload(send("clip"))
                     }.exceptionOrNull()
-
                 assertTrue("draft $draft must refuse the send", failure is IllegalStateException)
                 assertTrue(engine.uploadedIds.isEmpty())
             }
@@ -108,7 +100,7 @@ class DraftFilesUploadTest {
         runBlocking {
             val engine = DraftUploadEngine(draft = content("typed later", stored("clip")), recovered = true)
 
-            val outcome = engine.upload(send("clip"))
+            val outcome = checkNotNull(engine.marmot.recoveredDraftFilesSend("acct", "group", send("clip"), "t"))
 
             assertTrue(outcome.recoveredWithoutUpload)
             assertEquals(SendAcceptDispositionFfi.ACCEPTED_PENDING, outcome.acceptance?.acceptDisposition)
@@ -120,7 +112,6 @@ class DraftFilesUploadTest {
     @Test
     fun heldIdsRequireEveryAttachmentStored() {
         val draft = content("", stored("a"), stored("extra"), stored("b"))
-
         assertEquals(listOf("a", "b"), heldDraftFileIds(draft, send("a", "b").attachments))
         assertEquals(listOf("b", "a"), heldDraftFileIds(draft, send("b", "a").attachments))
         assertNull(heldDraftFileIds(draft, listOf(storedPick("a"), inlinePick("b"))))
@@ -132,7 +123,6 @@ class DraftFilesUploadTest {
     @Test
     fun onlyAnExactDraftIsConsumable() {
         val upload = send("a", "b")
-
         assertTrue(draftIsExactly(content(" new caption ", stored("a"), stored("b")), upload))
         assertFalse(draftIsExactly(content("new caption", stored("b"), stored("a")), upload))
         assertFalse(draftIsExactly(content("new caption", stored("a"), stored("b"), stored("c")), upload))
@@ -146,9 +136,7 @@ class DraftFilesUploadTest {
         runBlocking {
             val engine = DraftUploadEngine(draft = content("new caption", stored("clip")))
             val captured = engine.revision
-
             engine.marmot.sendComposerDraftFiles("acct", "group", emptyList(), send("clip"), admission(captured))
-
             assertEquals("new caption", engine.admittedCaption)
             assertSame(captured, engine.admittedConsuming)
             assertNull(engine.current)
@@ -164,10 +152,8 @@ class DraftFilesUploadTest {
             val engine = DraftUploadEngine(draft = content("new caption", stored("clip")))
             val outcome = engine.upload(send("clip"))
             engine.saveText("typed later")
-
             val admission = admission(checkNotNull(outcome.draftRevision))
             engine.marmot.sendComposerDraftFiles("acct", "group", emptyList(), send("clip"), admission)
-
             assertEquals("new caption", engine.admittedCaption)
             assertEquals("t", engine.admittedToken)
             assertEquals(content("typed later"), engine.current)
@@ -180,7 +166,6 @@ class DraftFilesUploadTest {
             val engine = DraftUploadEngine(draft = content("new caption", stored("clip")))
             val outcome = engine.upload(send("clip"))
             engine.addAttachment(stored("added"))
-
             engine.marmot.sendComposerDraftFiles(
                 "acct",
                 "group",
@@ -188,7 +173,6 @@ class DraftFilesUploadTest {
                 send("clip"),
                 DraftFilesAdmission(outcome.draftRevision, "t", ownsCaption = { true }),
             )
-
             assertEquals(content("", stored("added")), engine.current)
             assertEquals(
                 listOf(
@@ -205,9 +189,7 @@ class DraftFilesUploadTest {
         runBlocking {
             val engine = DraftUploadEngine(draft = content("typed later", stored("clip")))
             engine.beforeSave = { engine.saveText("typed even later") }
-
             engine.marmot.consumeSentDraftFiles("acct", "group", send("clip"))
-
             assertEquals(content("typed even later"), engine.current)
         }
 
@@ -217,11 +199,10 @@ class DraftFilesUploadTest {
         runBlocking {
             val engine = DraftUploadEngine(draft = null)
             val request = MediaFileUploadRequestFfi(emptyList(), "new caption", send = false, blossomServer = null)
-
             val outcome =
-                engine.marmot.uploadOwnedDraftCopiesWithToken("acct", "group", send("clip"), request, control(), "t")
+                engine.marmot.uploadOwnedDraftCopyFiles("acct", "group", request, control())
 
-            assertEquals(listOf("localSendStatus", "uploadFiles"), engine.calls)
+            assertEquals(listOf("uploadFiles"), engine.calls)
             assertSame(request, engine.uploadedRequest)
             assertNull(outcome.draftRevision)
         }
@@ -245,11 +226,8 @@ class DraftFilesUploadTest {
                     )
                 val request = MediaFileUploadRequestFfi(listOf(attachment), null, send = false, blossomServer = null)
                 val engine = DraftUploadEngine(draft = null)
-                val upload = send("clip")
                 val outcome =
-                    runCatching {
-                        engine.marmot.uploadOwnedDraftCopiesWithToken("acct", "group", upload, request, control(), "t")
-                    }
+                    runCatching { engine.marmot.uploadOwnedDraftCopyFiles("acct", "group", request, control()) }
                 if (bytes === signed) {
                     assertTrue(outcome.exceptionOrNull() is UnverifiedStoredDraftPdf)
                     assertNull(engine.uploadedRequest)
@@ -262,7 +240,7 @@ class DraftFilesUploadTest {
 
     /** Uploads through the selected-revision path using the per-test verification directory. */
     private suspend fun DraftUploadEngine.upload(upload: DraftFilesUpload): DurableComposerMediaUpload =
-        marmot.uploadComposerDraftFilesWithToken("acct", "group", upload, control(), "t", verificationFiles.root)
+        marmot.uploadComposerDraftFiles("acct", "group", upload, control(), verificationFiles.root)
 
     /** The admission for files uploaded from [revision], if any, with the send's token. */
     private fun admission(revision: MessageDraftRevisionFfi?) = DraftFilesAdmission(revision, "t")
@@ -286,9 +264,7 @@ class DraftFilesUploadTest {
             val engine = DraftUploadEngine(draft = content("new caption", stored("clip")))
             val previous = engine.revision
             engine.saveText("new caption")
-
             engine.marmot.sendComposerDraftFiles("acct", "group", emptyList(), send("clip"), admission(previous))
-
             assertEquals(content("new caption"), engine.current)
         }
 
@@ -303,7 +279,6 @@ class DraftFilesUploadTest {
                 val engine = DraftUploadEngine(content("new caption", descriptor), fileBody = bytes)
                 val pick = storedPick("clip").copy(draftFile = DraftStoredFile("clip", bytes.size.toLong()))
                 val upload = DraftFilesUpload(listOf(pick), "new caption")
-
                 val outcome =
                     runCatching {
                         engine.upload(upload)
@@ -331,9 +306,7 @@ class DraftFilesUploadTest {
                 engine.beforeFullRead = {}
                 engine.saveText("later caption")
             }
-
             val outcome = engine.upload(upload)
-
             assertEquals(listOf(descriptor.id), engine.uploadedIds)
             assertSame(engine.revision, engine.uploadRevision)
             assertNull("a draft that moved on is never consumed", outcome.draftRevision)
@@ -350,9 +323,7 @@ class DraftFilesUploadTest {
             val pick = storedPick("clip").copy(draftFile = DraftStoredFile("clip", body.size.toLong()))
             var saves = 0
             engine.beforeFullRead = { engine.saveText("caption ${++saves}") }
-
             val failure = runCatching { engine.upload(DraftFilesUpload(listOf(pick), "caption")) }.exceptionOrNull()
-
             assertTrue(failure is MarmotKitException.MessageDraftRevisionConflict)
             assertEquals(3, saves)
             assertTrue(engine.uploadedIds.isEmpty())
@@ -382,6 +353,15 @@ class DraftFilesUploadTest {
 /** Exercises admission and the shelf refresh through the same real controller that owns an in-flight send. */
 @RunWith(RobolectricTestRunner::class)
 class StoredDraftAcceptanceTest {
+    /** Runs [block] with this app state and cancels its mutation scope afterwards. */
+    private inline fun WhiteNoiseAppState.cancelAfter(block: (WhiteNoiseAppState) -> Unit) {
+        try {
+            block(this)
+        } finally {
+            mutationsScope.cancel()
+        }
+    }
+
     /** Even after expiry, recovery settles the original native ID that MDK accepted before process death. */
     @Test
     fun acceptedCollectionTokenRecoversOriginalFileWithoutConsumingLaterDraft() =
@@ -414,20 +394,11 @@ class StoredDraftAcceptanceTest {
             val now = System.currentTimeMillis()
             val expired = now - ATTACHMENT_COLLECTION_JOURNAL_TTL_MS - 1
             val operation =
-                AttachmentCollectionOperation(
-                    "recovery",
-                    "acct",
-                    "group",
-                    items,
-                    listOf(chunk),
-                    expired,
-                    expired,
-                )
+                AttachmentCollectionOperation("recovery", "acct", "group", items, listOf(chunk), expired, expired)
             try {
                 assertTrue(journal.write(operation))
                 app.restoreCollectionOperations("acct", "group", { true }) { CollectionTokenStatus.ACCEPTED }
                 awaitAttachmentCollectionJournal()
-
                 assertEquals(updatedDraft.copy(mediaAttachments = listOf(replacement, skipped)), engine.current)
                 assertTrue(app.nativeComposerCleanupRevision("acct", "group") > 0)
                 assertTrue(journal.read("acct", "group").isEmpty())
@@ -455,8 +426,7 @@ class StoredDraftAcceptanceTest {
                     fileBacked = true,
                 )
             val engine = DraftUploadEngine(content("caption", attachment))
-            val app = acceptanceAppState(engine)
-            try {
+            acceptanceAppState(engine).cancelAfter { app ->
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val pick =
                     PendingAttachment(ByteArray(0), "video/mp4", "clip.mp4", draftFile = DraftStoredFile("clip", 900L))
@@ -469,15 +439,11 @@ class StoredDraftAcceptanceTest {
                 engine.saveText("caption")
                 retained.draftUploadRevision = engine.revision
                 val reopenedRevision = app.nativeComposerCleanupRevision("acct", group.groupIdHex)
-
                 controller.admitRetainedMedia("acct", emptyList(), retained, "token")
-
                 assertNull(engine.admittedConsuming)
                 assertEquals(content("caption"), engine.current)
                 assertTrue(app.nativeComposerCleanupRevision("acct", group.groupIdHex) > reopenedRevision)
                 assertEquals(0L, app.nativeComposerCleanupRevision("other", group.groupIdHex))
-            } finally {
-                app.mutationsScope.cancel()
             }
         }
 
@@ -519,14 +485,11 @@ class StoredDraftAcceptanceTest {
                 // Keep only the journal state we would have if Android stopped immediately after native acceptance.
                 assertTrue(journal.write(writeAhead))
                 engine.refuseDraftCleanup = false
-                val reopened = acceptanceAppState(engine)
-                try {
+                acceptanceAppState(engine).cancelAfter { reopened ->
                     reopened.restoreCollectionOperations("acct", group.groupIdHex, readable = { false })
                     awaitAttachmentCollectionJournal()
                     assertEquals(updated.copy(mediaAttachments = listOf(newer)), engine.current)
                     assertTrue(journal.read("acct", group.groupIdHex).isEmpty())
-                } finally {
-                    reopened.mutationsScope.cancel()
                 }
             } finally {
                 journal.delete("acct", group.groupIdHex, "stored-one")
@@ -541,8 +504,7 @@ class StoredDraftAcceptanceTest {
             val group = personTestGroup("group", "Team", members = null).group
             val original = draftAttachment("stored-file")
             val engine = DraftUploadEngine(content("sent caption", original))
-            val app = acceptanceAppState(engine)
-            try {
+            acceptanceAppState(engine).cancelAfter { app ->
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val pending =
                     PendingAttachment(
@@ -558,16 +520,12 @@ class StoredDraftAcceptanceTest {
                         draftUploadRevision = revision
                         draftSendClearToken = app.captureDraftForSend("acct", group.groupIdHex)
                     }
-
                 controller.admitRetainedMedia("acct", emptyList(), retained, "exact")
                 awaitAttachmentCollectionJournal()
-
                 assertSame(revision, engine.admittedConsuming)
                 assertEquals("sent caption", engine.admittedCaption)
                 assertNull(engine.current)
                 assertFalse(engine.calls.contains("clear"))
-            } finally {
-                app.mutationsScope.cancel()
             }
         }
 
@@ -580,8 +538,7 @@ class StoredDraftAcceptanceTest {
             val bytes = byteArrayOf(1, 2, 3)
             val engine = DraftUploadEngine(content("sent caption", photo), fileBody = bytes)
             val revision = engine.revision
-            val app = acceptanceAppState(engine)
-            try {
+            acceptanceAppState(engine).cancelAfter { app ->
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val item = PendingAttachment(bytes, photo.mediaType, photo.fileName, nativeDraftAttachmentId = photo.id)
                 val retained =
@@ -589,15 +546,11 @@ class StoredDraftAcceptanceTest {
                         draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
                         draftSendClearToken = app.captureDraftForSend("acct", group.groupIdHex)
                     }
-
                 controller.admitRetainedMedia("acct", emptyList(), retained, "inline-exact")
                 awaitAttachmentCollectionJournal()
-
                 assertSame(revision, engine.admittedConsuming)
                 assertEquals("sent caption", engine.admittedCaption)
                 assertNull(engine.current)
-            } finally {
-                app.mutationsScope.cancel()
             }
         }
 
@@ -610,8 +563,7 @@ class StoredDraftAcceptanceTest {
             val visible = hidden.copy(id = "photo", fileBacked = false, plaintextSize = 3uL)
             val draft = content("newer caption", visible, hidden).copy(replyToMessageIdHex = "new-reply")
             val engine = DraftUploadEngine(draft, fileBody = byteArrayOf(1, 2, 3))
-            val app = acceptanceAppState(engine)
-            try {
+            acceptanceAppState(engine).cancelAfter { app ->
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val rendered =
                     PendingAttachment(
@@ -624,15 +576,11 @@ class StoredDraftAcceptanceTest {
                     RetainedMediaUpload(listOf(rendered), "sent caption").apply {
                         draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
                     }
-
                 controller.admitRetainedMedia("acct", emptyList(), retained, "inline")
                 awaitAttachmentCollectionJournal()
-
                 assertEquals("sent caption", engine.admittedCaption)
                 assertNull(engine.admittedConsuming)
                 assertEquals(draft.copy(mediaAttachments = listOf(hidden)), engine.current)
-            } finally {
-                app.mutationsScope.cancel()
             }
         }
 
@@ -649,8 +597,7 @@ class StoredDraftAcceptanceTest {
                 engine.inlineBody = byteArrayOf(6, 5, 4)
                 engine.saveText("next caption")
             }
-            val app = acceptanceAppState(engine)
-            try {
+            acceptanceAppState(engine).cancelAfter { app ->
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val item = PendingAttachment(bytes, photo.mediaType, photo.fileName, nativeDraftAttachmentId = photo.id)
                 val retained =
@@ -658,14 +605,10 @@ class StoredDraftAcceptanceTest {
                         draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
                         draftSendClearToken = app.captureDraftForSend("acct", group.groupIdHex)
                     }
-
                 controller.admitRetainedMedia("acct", emptyList(), retained, "edited-photo")
                 awaitAttachmentCollectionJournal()
-
                 assertEquals(draft.copy(content = "next caption"), engine.current)
                 assertFalse(engine.calls.contains("clear"))
-            } finally {
-                app.mutationsScope.cancel()
             }
         }
 
@@ -677,11 +620,9 @@ class StoredDraftAcceptanceTest {
             val visible = hidden.copy(id = "photo", fileBacked = false, plaintextSize = 3uL)
             val draft = content("sent caption", visible, hidden)
             val engine = DraftUploadEngine(draft, fileBody = byteArrayOf(1, 2, 3))
-
             stopAfterAcceptance(engine, inlinePick(visible, byteArrayOf(1, 2, 3)), "partial")
             assertEquals(draft, engine.current)
             restartAndReconcile(engine)
-
             assertEquals(content("", hidden), engine.current)
         }
 
@@ -692,11 +633,9 @@ class StoredDraftAcceptanceTest {
             val hidden = draftAttachment("hidden")
             val visible = hidden.copy(id = "photo", fileBacked = false, plaintextSize = 3uL)
             val engine = DraftUploadEngine(content("sent caption", visible, hidden), fileBody = byteArrayOf(1, 2, 3))
-
             stopAfterAcceptance(engine, inlinePick(visible, byteArrayOf(1, 2, 3)), "retyped")
             engine.saveText("sent caption")
             restartAndReconcile(engine)
-
             assertEquals(content("sent caption", hidden), engine.current)
         }
 
@@ -713,12 +652,10 @@ class StoredDraftAcceptanceTest {
                     stored.fileName,
                     draftFile = DraftStoredFile(stored.id, 900L),
                 )
-
             stopAfterAcceptance(engine, pick, "retry")
             assertNull(engine.admittedConsuming)
             assertEquals(content("sent caption", stored), engine.current)
             restartAndReconcile(engine)
-
             assertNull(engine.current)
         }
 
@@ -729,10 +666,8 @@ class StoredDraftAcceptanceTest {
             val visible = draftAttachment("photo").copy(fileBacked = false, plaintextSize = 3uL)
             val hidden = draftAttachment("hidden")
             val engine = DraftUploadEngine(content("sent caption", visible, hidden), fileBody = byteArrayOf(1, 2, 3))
-
             stopAfterAcceptance(engine, inlinePick(visible, byteArrayOf(1, 2, 3)), "unowned", ownsText = false)
             restartAndReconcile(engine)
-
             assertEquals(content("sent caption", hidden), engine.current)
         }
 
@@ -744,8 +679,7 @@ class StoredDraftAcceptanceTest {
             val original = byteArrayOf(1, 2, 3, 4)
             val video = draftAttachment("clip").copy(fileBacked = false, plaintextSize = 4uL)
             val engine = DraftUploadEngine(content("kept text", video), fileBody = original)
-            val app = acceptanceAppState(engine)
-            try {
+            acceptanceAppState(engine).cancelAfter { app ->
                 val controller = ConversationController(appState = app, initialGroup = group)
                 val cleaned =
                     inlinePick(video, original).rememberingNativeDraftBody().copy(plaintextBytes = byteArrayOf(9))
@@ -753,14 +687,10 @@ class StoredDraftAcceptanceTest {
                     RetainedMediaUpload(listOf(cleaned), "sent caption").apply {
                         draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
                     }
-
                 controller.admitRetainedMedia("acct", emptyList(), retained, "scrubbed")
                 awaitAttachmentCollectionJournal()
-
                 assertNull(engine.admittedConsuming)
                 assertEquals(content("kept text"), engine.current)
-            } finally {
-                app.mutationsScope.cancel()
             }
         }
 
@@ -793,7 +723,6 @@ class StoredDraftAcceptanceTest {
                         draftHandling = RetainedDraftHandling.COLLECTION_CHUNK
                         draftSendClearToken = app.captureDraftForSend("acct", group.groupIdHex)
                     }
-
                 controller.admitRetainedMedia("acct", emptyList(), retained, "caption-token")
                 val bound = registry.operations.value["album"]
                 assertEquals("caption-token", bound?.sentCaption?.clientToken)
@@ -802,7 +731,6 @@ class StoredDraftAcceptanceTest {
                     it.withChunkState("c0", CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 2L)
                 }
                 app.finishCollectionDraftCleanup("album")
-
                 assertEquals(content("", waiting), engine.current)
                 val cleaned = checkNotNull(registry.operations.value["album"])
                 assertNull(cleaned.sentCaption)
@@ -931,7 +859,6 @@ private class DraftUploadEngine(
     var admittedCaption: String? = null
     var admittedToken: String? = null
     var admittedConsuming: MessageDraftRevisionFfi? = null
-
     val marmot: MarmotInterface = Engine()
 
     /** Saves [text] over the draft and keeps its attachments, as the composer's text save does. */
@@ -1092,13 +1019,7 @@ private class DraftUploadEngine(
     }
 
     /** A published summary for a recovered send. */
-    private fun summary() =
-        SendSummaryFfi(
-            published = 1u,
-            messageIds = listOf("m"),
-            acceptDisposition = SendAcceptDispositionFfi.PUBLISHED,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
-        )
+    private fun summary() = StateRecords.sendSummary(messageIds = listOf("m"))
 }
 
 /** A fresh draft revision handle that needs no native library. */

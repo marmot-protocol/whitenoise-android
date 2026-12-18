@@ -37,17 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Composer-level coverage for the focused-composer Back contract.
- *
- * Scope boundary: these are JVM/Robolectric tests. They drive real IME window
- * insets through [ViewCompat.dispatchApplyWindowInsets], which is the same
- * state `WindowInsets.ime` and `WindowInsets.imeAnimationTarget` read from, but
- * they cannot reproduce the platform's real ordering between an IME animation,
- * a keyboard-to-voice handoff, and a gesture/predictive Back dispatch. That
- * ordering — and the actual pre-IME Back interception on a physical keyboard —
- * still needs a device pass.
- */
+/** Composer-level coverage for the focused-composer Back contract. Scope boundary: these are JVM/Robolectric tests. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ComposerImeHandoffBackTest {
@@ -59,40 +49,27 @@ class ComposerImeHandoffBackTest {
      * callback so Back reaches it before the IME, invoking that callback must
      * clear focus, and losing focus must release the registration.
      */
-    @Test
-    fun focusedComposerHoldsAnOverlayBackCallbackUntilItLosesFocus() {
+    @Test fun focusedComposerHoldsAnOverlayBackCallbackUntilItLosesFocus() {
         val harness = harness()
-
         harness.focusComposer()
         harness.composer.assertIsFocused()
         assertEquals(OnBackInvokedDispatcher.PRIORITY_OVERLAY, harness.overlayPriority)
         assertNotNull(harness.overlayCallback)
-
         composeRule.runOnIdle { checkNotNull(harness.overlayCallback).onBackInvoked() }
         composeRule.waitForIdle()
-
         harness.composer.assertIsNotFocused()
         assertNull("losing focus must release the overlay registration", harness.overlayCallback)
         assertEquals("Back dismisses the composer, it must not clear the draft", DRAFT, harness.value.text)
     }
 
-    /**
-     * An IME collapse is not a Back press. A keyboard-to-voice handoff drops the
-     * IME insets to zero while the user is still composing, so the draft, the
-     * caret and the overlay registration all have to survive that edge.
-     */
-    @Test
-    fun imeCollapseNeitherInvokesOverlayBackNorDisturbsTheFocusedDraft() {
+    /** An IME collapse is not a Back press. */
+    @Test fun imeCollapseNeitherInvokesOverlayBackNorDisturbsTheFocusedDraft() {
         val harness = harness()
-
         harness.focusComposer()
         val registeredCallback = checkNotNull(harness.overlayCallback)
-
         harness.dispatchImeBottom(300)
         harness.composer.assertIsFocused()
-
         harness.dispatchImeBottom(0)
-
         val caret =
             harness.composer
                 .fetchSemanticsNode()
@@ -109,27 +86,19 @@ class ComposerImeHandoffBackTest {
         )
     }
 
-    @Test
-    fun keyboardDictationFinishCommitAndImeReopenPreserveFocusDraftAndSelection() {
+    @Test fun keyboardDictationFinishCommitAndImeReopenPreserveFocusDraftAndSelection() {
         val harness = harness()
-
         harness.focusComposer()
         harness.dispatchImeBottom(300)
         val registeredCallback = checkNotNull(harness.overlayCallback)
-
         // Third-party keyboard dictation temporarily owns the bottom surface,
         // then commits one large TextFieldValue update before reopening its IME.
         harness.dispatchImeBottom(0)
         composeRule.runOnIdle {
-            harness.value =
-                TextFieldValue(
-                    text = "draft dictated replacement text",
-                    selection = TextRange(16),
-                )
+            harness.value = TextFieldValue(text = "draft dictated replacement text", selection = TextRange(16))
         }
         composeRule.waitForIdle()
         harness.dispatchImeBottom(300)
-
         val caret =
             harness.composer
                 .fetchSemanticsNode()
@@ -146,25 +115,19 @@ class ComposerImeHandoffBackTest {
         )
     }
 
-    @Test
-    fun overlayBackOwnerCanDeferFocusClearUntilTheImeInsetIsZero() {
+    @Test fun overlayBackOwnerCanDeferFocusClearUntilTheImeInsetIsZero() {
         val harness = harness(clearFocusOnBack = false)
-
         harness.focusComposer()
         harness.dispatchImeBottom(300)
         composeRule.runOnIdle { checkNotNull(harness.overlayCallback).onBackInvoked() }
         composeRule.waitForIdle()
-
         harness.composer.assertIsFocused()
         assertEquals(1, harness.backInvocations)
         assertEquals(INITIAL_VALUE, harness.value)
-
         harness.dispatchImeBottom(0)
         harness.composer.assertIsFocused()
-
         composeRule.runOnIdle { harness.focusManager.clearFocus(force = true) }
         composeRule.waitForIdle()
-
         harness.composer.assertIsNotFocused()
         assertEquals(DRAFT, harness.value.text)
     }
@@ -214,7 +177,6 @@ class ComposerImeHandoffBackTest {
         val focusRequester = FocusRequester()
         lateinit var focusManager: FocusManager
         lateinit var view: View
-
         val composer: SemanticsNodeInteraction
             get() = composeRule.onNode(hasSetTextAction())
 

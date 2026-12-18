@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 
 /** Slots report geometry and leave a real hole under the glyph lifted by the stable preview parent. */
@@ -73,7 +74,8 @@ internal fun Modifier.composerPreviewGestures(
     return if (state == null) {
         this
     } else {
-        pointerInput(state) {
+        // The whole preview must draw above its later editor siblings while the icon leaves the row.
+        zIndex(1f).pointerInput(state) {
             try {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { position ->
@@ -88,7 +90,7 @@ internal fun Modifier.composerPreviewGestures(
                         }
                     },
                     onDragEnd = { if (!currentSaving) state.drop() else state.cancelDrag() },
-                    onDragCancel = state::cancelDrag,
+                    onDragCancel = { state.drop(commit = false) },
                 )
             } finally {
                 state.cancelDrag()

@@ -195,7 +195,7 @@ internal class ConversationAttachmentReader(
             else -> {
                 val fileName =
                     if (keepProviderName) {
-                        MediaPipeline.swapExtensionToJpg(queryDisplayName(context.contentResolver, uri) ?: "image.jpg")
+                        OutgoingMediaNames.safeRecompressedJpegFileName(queryDisplayName(context.contentResolver, uri))
                     } else {
                         OutgoingMediaNames.defaultImageFileName(MediaPipeline.RECOMPRESSED_MIME)
                     }

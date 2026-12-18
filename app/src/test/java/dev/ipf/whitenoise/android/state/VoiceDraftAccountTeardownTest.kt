@@ -1,0 +1,121 @@
+package dev.ipf.whitenoise.android.state
+
+import android.os.Looper
+import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
+
+/** Sign-out and wipe wait for a chat's first-bind recovery before deleting voice drafts. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
+internal class VoiceDraftAccountTeardownTest : ExternalSignerSignOutFixture() {
+    /** Sign-out reaches the voice-draft purge while a recovery holds the chat's files and deletes them only after. */
+    @Test
+    fun signOutWaitsForTheChatsRecoveryAndDeletesItsDrafts() =
+        runBlocking {
+            assertTeardownWaitsForRecovery { it.signOutActiveAccount() }
+        }
+
+    /** Sign Out & Wipe reaches the voice-draft purge while a recovery holds the chat's files and deletes them after. */
+    @Test
+    fun wipeWaitsForTheChatsRecoveryAndDeletesItsDrafts() =
+        runBlocking {
+            assertTeardownWaitsForRecovery { it.signOutAndWipeActiveAccount() }
+        }
+
+    /** Holds one chat's recovery on a named-pipe index and checks teardown waits for it before deleting drafts. */
+    private suspend fun assertTeardownWaitsForRecovery(teardown: suspend (WhiteNoiseAppState) -> Any?) =
+        coroutineScope {
+            val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
+            val chat = VoiceNoteKey(accountRef, "ab".repeat(32))
+            val purgeWitness = VoiceNoteKey(accountRef, "cd".repeat(32))
+            val accountDirectory = checkNotNull(store.recordingDirectory(chat).parentFile)
+            store.recordingDirectory(purgeWitness).resolve("voice-cut-off.m4a").writeText("audio")
+            val held = HeldIndex(store.recordingDirectory(chat).resolve("take.json"))
+            val state = appState()
+            try {
+                state.voiceNotes.bind(purgeWitness) { true }
+                withTimeout(SIGNAL_TIMEOUT_MILLIS) { awaitOnMainLooper { state.voiceNotes.hasLostTake(purgeWitness) } }
+                state.voiceNotes.bind(chat) { true }
+                withTimeout(SIGNAL_TIMEOUT_MILLIS) { awaitOnMainLooper { held.isOpened } }
+                val finished = async { teardown(state) }
+                withTimeout(SIGNAL_TIMEOUT_MILLIS) {
+                    awaitOnMainLooper { !state.voiceNotes.hasLostTake(purgeWitness) }
+                }
+                assertFalse("teardown finished while the recovery held the chat's files", finished.isCompleted)
+                assertTrue("the purge deleted drafts while the recovery held them", accountDirectory.isDirectory)
+                held.release()
+                withTimeout(SIGNAL_TIMEOUT_MILLIS) { awaitOnMainLooper { finished.isCompleted } }
+                finished.await()
+                assertFalse("teardown finished before the account's drafts were deleted", accountDirectory.exists())
+            } finally {
+                held.release()
+            }
+        }
+
+    /** Idles the main looper, where the voice owner and teardown resume, until [done] holds. */
+    private suspend fun awaitOnMainLooper(done: () -> Boolean) {
+        while (!done()) {
+            shadowOf(Looper.getMainLooper()).idle()
+            delay(POLL_MILLIS)
+        }
+    }
+
+    /** A named-pipe chat index whose open signals the held recovery; its read blocks until [release]. */
+    private class HeldIndex(
+        private val pipe: File,
+    ) {
+        private val opened = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+        private val writer: Thread
+
+        init {
+            assertTrue(ProcessBuilder("mkfifo", pipe.path).start().waitFor() == 0)
+            writer =
+                thread(isDaemon = true) {
+                    runCatching {
+                        FileOutputStream(pipe).use { out ->
+                            opened.countDown()
+                            released.await()
+                            out.write("{}".toByteArray())
+                        }
+                    }
+                }
+        }
+
+        /** Whether the recovery has opened the index and is blocked reading it. */
+        val isOpened: Boolean get() = opened.count == 0L
+
+        /** Lets the recovery's read finish; opens the read end on a daemon thread if no recovery did. */
+        fun release() {
+            if (released.count == 0L) return
+            released.countDown()
+            val reader = thread(isDaemon = true) { if (!isOpened) runCatching { FileInputStream(pipe).close() } }
+            writer.join(SIGNAL_TIMEOUT_MILLIS)
+            reader.join(SIGNAL_TIMEOUT_MILLIS)
+        }
+    }
+
+    private companion object {
+        const val SIGNAL_TIMEOUT_MILLIS = 10_000L
+        const val POLL_MILLIS = 5L
+    }
+}

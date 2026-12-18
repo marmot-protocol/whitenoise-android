@@ -7,6 +7,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.nostr.toHex
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -121,7 +122,7 @@ internal fun attachmentIdentityDigest(value: String): String =
     MessageDigest
         .getInstance("SHA-256")
         .digest(value.toByteArray())
-        .joinToString("") { byte -> "%02x".format(byte.toInt() and BYTE_MASK) }
+        .toHex()
 
 /** Returns the WorkManager tag used to pause one account's automatic backlog. */
 internal fun attachmentAutomaticAccountTag(accountRef: String): String {
@@ -208,10 +209,17 @@ internal class AttachmentAutomaticPolicyDeferredException(
 /** The native runtime does not hold the live automatic approval yet, so the work retries after its backoff. */
 internal class AttachmentPermissionPendingException : IOException("automatic attachment permission is not applied yet")
 
+/**
+ * Source authorization (group acceptance or sender block state) could not be read for this automatic run.
+ * Extends [IOException] so [AttachmentDownloadWorker] fails closed without starting any network fetch and uses
+ * its bounded transient retry rather than permanently abandoning the download on a temporary read failure.
+ */
+internal class AttachmentSourceUnavailableException(
+    val hold: AutomaticAttachmentHold,
+) : IOException("automatic attachment source check unavailable: ${hold.reason}")
+
 internal typealias PerformDurableAttachmentDownload = suspend (
     WhiteNoiseApplication,
     AttachmentTransferRequest,
     AttachmentDownloadPriority,
 ) -> Boolean
-
-private const val BYTE_MASK = 0xFF

@@ -3,6 +3,7 @@
     <string name="translation_automatic">自動翻譯訊息</string>
     <string name="translation_detect_language">偵測語言</string>
     <string name="translation_target_language">目標語言</string>
+    <string name="settings_search_alias_translation_target">翻譯</string>
     <string name="translation_loading">正在裝置上翻譯…</string>
     <string name="translation_open_engine">開啟 Offline Translator</string>
     <string name="translation_missing_engine">請安裝 Offline Translator 以在此裝置上翻譯。</string>
@@ -11,10 +12,6 @@
     <string name="translation_source_model_missing">請在引擎中安裝來源語言包。</string>
     <string name="translation_engine_failed">翻譯失敗。請檢查引擎中的語言包後重試。</string>
     <string name="translation_recovery_notice">翻譯無法使用。點選翻譯以重試。</string>
-    <string name="translation_inherit">使用全域設定</string>
-    <string name="translation_on">開啟</string>
-    <string name="translation_off">關閉</string>
-    <string name="translation_inherit_language">使用全域目標語言</string>
     <string name="translation_privacy_warning">Offline Translator 可能將訊息和譯文寫入 Android 系統記錄。</string>
     <string name="translation_choose_language">選擇語言</string>
     <string name="translation_unsupported_target">已儲存的目標語言在 Offline Translator 中無法使用。請選擇其他語言。</string>
@@ -27,4 +24,7 @@
     <string name="translation_composer_missing_engine">未安裝翻譯程式。</string>
     <string name="translation_composer_detection_failed">無法辨識語言，請再多輸入一些。</string>
     <string name="translation_search_languages">搜尋語言</string>
+    <string name="translation_connection_failed">無法連線 Offline Translator。請先開啟一次，然後重試。</string>
+    <string name="translation_service_stopped">Offline Translator 已停止或耗時過長。請重試。</string>
+    <string name="translation_incompatible_engine">不支援此版本的 Offline Translator。請更新後重試。</string>
 </resources>

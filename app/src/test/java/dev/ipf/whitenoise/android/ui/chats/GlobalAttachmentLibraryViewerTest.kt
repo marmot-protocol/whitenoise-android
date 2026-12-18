@@ -21,10 +21,8 @@ class GlobalAttachmentLibraryViewerTest {
         )
 
     /** Photos and videos of every chat open as one gallery in result order, starting at the tapped item. */
-    @Test
-    fun galleryCrossesChatsInResultOrder() {
+    @Test fun galleryCrossesChatsInResultOrder() {
         val gallery = checkNotNull(libraryViewerGallery(items, items[2], { true }, ::page))
-
         assertEquals(
             listOf("aa:5", "bb:3", "aa:3", "cc:2", "aa:1"),
             gallery.pages.map { "${it.groupIdHex}:${it.messageIdHex.removePrefix("message-")}" },
@@ -33,31 +31,24 @@ class GlobalAttachmentLibraryViewerTest {
     }
 
     /** Equal message IDs in two chats stay two pages, and the tap starts at the one in its own chat. */
-    @Test
-    fun equalMessageIdsInTwoChatsStayDistinct() {
+    @Test fun equalMessageIdsInTwoChatsStayDistinct() {
         val gallery = checkNotNull(libraryViewerGallery(items, items[3], { true }, ::page))
-
         assertEquals("aa", gallery.pages[gallery.startIndex].groupIdHex)
         assertEquals(2, gallery.startIndex)
     }
 
     /** A chat the library cannot name is left out, and tapping one of its items opens no gallery. */
-    @Test
-    fun unknownChatsAreLeftOut() {
+    @Test fun unknownChatsAreLeftOut() {
         val known = { group: String -> group != "cc" }
-
         val gallery = checkNotNull(libraryViewerGallery(items, items[0], known, ::page))
         assertTrue(gallery.pages.none { it.groupIdHex == "cc" })
         assertNull(libraryViewerGallery(items, items[4], known, ::page))
     }
 
     /** Pages whose item left the results leave the viewer; the rest keep their order. */
-    @Test
-    fun livePagesDropItemsTheLibraryNoLongerLists() {
+    @Test fun livePagesDropItemsTheLibraryNoLongerLists() {
         val pages = checkNotNull(libraryViewerGallery(items, items[0], { true }, ::page)).pages
-
         val live = libraryViewerLivePages(pages, items - items[2] - items[4])
-
         assertEquals(listOf("aa", "aa", "aa"), live.map { it.groupIdHex })
         assertEquals(listOf("message-5", "message-3", "message-1"), live.map { it.messageIdHex })
         assertTrue(libraryViewerLivePages(pages, emptyList()).isEmpty())

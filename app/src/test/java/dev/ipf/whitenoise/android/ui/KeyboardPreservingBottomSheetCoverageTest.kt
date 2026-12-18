@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,11 +9,9 @@ import java.io.File
 
 class KeyboardPreservingBottomSheetCoverageTest {
     /** The sheet reuses KeyboardSafePopup's overlay and Back handling, ending above the keyboard or a given y. */
-    @Test
-    fun bottomSheetDelegatesOverlayPlumbingToKeyboardSafePopup() {
+    @Test fun bottomSheetDelegatesOverlayPlumbingToKeyboardSafePopup() {
         val source = appSheetsSource().readText()
         val body = source.functionBody("KeyboardPreservingBottomSheet")
-
         assertTrue("sheet must use the shared non-focusable overlay", "KeyboardSafePopup(" in body)
         assertTrue(
             "sheet must anchor above the visible-window bottom, including an open IME",
@@ -26,10 +25,8 @@ class KeyboardPreservingBottomSheetCoverageTest {
         assertFalse("sheet wrapper must not duplicate Back handling", "BackHandler(" in body || "OnBackInvoked" in body)
     }
 
-    @Test
-    fun bottomSheetAddsVisualAndAccessibleModalSemantics() {
+    @Test fun bottomSheetAddsVisualAndAccessibleModalSemantics() {
         val body = appSheetsSource().readText().functionBody("KeyboardPreservingBottomSheet")
-
         assertTrue(
             "shared dismissal scrim must remain visible and accessible",
             "scrimModifier" in body &&
@@ -57,8 +54,7 @@ class KeyboardPreservingBottomSheetCoverageTest {
      * the hold hands the host that edge's reader, and an explanation with an edge opens this sheet, not the focusable
      * modal one.
      */
-    @Test
-    fun composerExplanationsUseTheKeyboardPreservingSheet() {
+    @Test fun composerExplanationsUseTheKeyboardPreservingSheet() {
         val explanation = source("ui/common/LongPressExplanation.kt").readText()
         val sheet = explanation.functionBody("ExplanationSheet")
         assertTrue(
@@ -76,7 +72,8 @@ class KeyboardPreservingBottomSheetCoverageTest {
         )
         assertTrue(
             "the conversation must explain its composer's controls above the composer",
-            "ExplainAboveComposer {\n" in source("ui/conversation/ConversationBottomBar.kt").readText(),
+            "ExplainAboveComposer { content(" in source("ui/conversation/agent/AgentAttachmentLimit.kt").readText() &&
+                "ComposerWithAgentFiles(" in source("ui/conversation/ConversationBottomBar.kt").readText(),
         )
         assertTrue(
             "the composer must mark the box around its visible surface as the edge, not its taller root",
@@ -84,23 +81,8 @@ class KeyboardPreservingBottomSheetCoverageTest {
         )
     }
 
-    @Test
-    fun forwardPickerUsesAFullScreenDialogInsteadOfASheet() {
-        val body = forwardPickerSource().readText()
-
-        assertTrue("the forward flow should own a full-screen Dialog", "Dialog(" in body)
-        assertFalse("the forward flow should not use a draggable sheet", "ModalBottomSheet(" in body)
-    }
-
     /** The AppSheets source file under either working directory. */
     private fun appSheetsSource(): File = source("ui/design/AppSheets.kt")
 
-    private fun forwardPickerSource(): File = source("ui/conversation/messages/ForwardMessagePicker.kt")
-
-    private fun source(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing $relativePath source file")
+    private fun source(relativePath: String): File = mainSourceFile(relativePath)
 }

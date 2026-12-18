@@ -176,3 +176,42 @@ internal fun ConversationDictationController.recoverRecognizedDraftResult(
     )
     return result
 }
+
+private const val DICTATION_LEADING_PUNCTUATION = ".,!?;:%)]}。、，！？；：％）］｝】》〉」』؟،؛"
+
+/** Joins provider-final segments without corrupting provider-supplied punctuation. */
+internal fun appendConversationDictationSegment(
+    accumulated: String,
+    segment: String,
+): String {
+    val current = accumulated.trimEnd()
+    val next = segment.trim()
+    return when {
+        next.isEmpty() -> current
+        current.isEmpty() -> next
+        else -> current + (if (next.first() in DICTATION_LEADING_PUNCTUATION) "" else " ") + next
+    }
+}
+
+/** Builds the immutable, conditionally committed request for opt-in send-on-finish delivery. */
+internal fun conversationDictationSendRequest(
+    target: ConversationDictationTarget,
+    transcript: String,
+): ConversationDictationSendRequest? =
+    (
+        mergeConversationDictationTranscript(target.capturedDraft, target.capturedDraft, transcript)
+            as? ConversationDictationMerge.Applied
+    )?.value
+        ?.text
+        ?.trim()
+        ?.takeIf(String::isNotBlank)
+        ?.let { text ->
+            ConversationDictationSendRequest(
+                accountRef = target.accountRef,
+                groupIdHex = target.groupIdHex,
+                replyToMessageIdHex = target.replyToMessageIdHex,
+                expectedDraftRevision = target.capturedDraftRevision,
+                expectedDraftText = target.capturedDraft.text,
+                payload = text,
+            )
+        }

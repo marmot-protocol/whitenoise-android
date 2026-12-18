@@ -8,12 +8,10 @@ import java.io.File
 
 class Media3PlayerViewReleaseCoverageTest {
     /** Every video view detaches its player, and disposal clears the published handle before release. */
-    @Test
-    fun everyVideoPlayerViewDetachesItsPlayerOnRelease() {
+    @Test fun everyVideoPlayerViewDetachesItsPlayerOnRelease() {
         val source = mediaVideoSource()
         val functionName = "VideoViewerPage"
         val body = source.functionBody(functionName)
-
         assertEquals(
             "$functionName must mount exactly one viewer surface",
             1,
@@ -36,18 +34,22 @@ class Media3PlayerViewReleaseCoverageTest {
             Regex("""onDispose\s*\{\s*latestOnPlayerChanged\(null\)\s*exo\.release\(\)\s*}""")
                 .containsMatchIn(body),
         )
+        assertTrue(
+            "$functionName must delegate player creation to createVideoViewerPlayer",
+            "createVideoViewerPlayer(" in body,
+        )
+        val factoryBody = source.functionBody("createVideoViewerPlayer")
         assertEquals(
             "the attachment viewer must use the shared local isolated-player factory",
             1,
-            Regex("localVideoPlayer\\(").findAll(body).count(),
+            Regex("localVideoPlayer\\(").findAll(factoryBody).count(),
         )
         assertLocalFactory(mediaSource("LocalVideoSource.kt").readText())
         assertTrue("attachment viewer must use the isolated decoder", !source.contains("ExoPlayer"))
     }
 
     /** Draft and referenced Nostr video playback detach their views and release their own isolated players. */
-    @Test
-    fun draftAndNetworkViewsDetachWithoutSharingCompressedSourceOwnership() {
+    @Test fun draftAndNetworkViewsDetachWithoutSharingCompressedSourceOwnership() {
         val draft = mediaSource("DraftVideoPreview.kt").readText()
         val retained = draft.functionBody("rememberDraftVideoPlayer")
         assertEquals(1, Regex("localVideoPlayer\\(").findAll(retained).count())
@@ -62,7 +64,6 @@ class Media3PlayerViewReleaseCoverageTest {
             Regex("""onRelease\s*=\s*\{\s*view\s*->\s*view\.player\s*=\s*null\s*}""")
                 .containsMatchIn(surface),
         )
-
         val network = sourceFile("ui/conversation/nostr/NostrVideoPlayer.kt").readText()
         val owner = network.functionBody("rememberNostrVideoPlayer")
         assertEquals(1, Regex("localVideoPlayer\\(").findAll(owner).count())
@@ -86,8 +87,13 @@ class Media3PlayerViewReleaseCoverageTest {
 
     /** Loads every split video presentation source inspected by the release/ownership regression. */
     private fun mediaVideoSource(): String =
-        listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
-            .joinToString("\n") { mediaSource(it).readText() }
+        listOf(
+            "MediaVideo.kt",
+            "MediaVideoGridTile.kt",
+            "MediaVideoCache.kt",
+            "MediaVideoViewer.kt",
+            "EphemeralVideoLifecycle.kt",
+        ).joinToString("\n") { mediaSource(it).readText() }
 
     /** Loads the selected media source fixture for source-level ownership assertions. */
     private fun mediaSource(name: String): File = sourceFile("ui/conversation/media/$name")

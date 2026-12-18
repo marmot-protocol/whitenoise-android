@@ -1,0 +1,88 @@
+package dev.ipf.whitenoise.android.ui.common
+
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.state.PeerKeyDecision
+import dev.ipf.whitenoise.android.state.PeerKeyNotice
+import dev.ipf.whitenoise.android.state.observedPeerKey
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** A warning offers a separate review step. Cancel and hiding never implicitly grant trust. */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class PeerKeyWarningScreenshotTest : ShotsComposeTest() {
+    private val decisions = mutableListOf<PeerKeyDecision>()
+
+    /** Opening review and backing out must be harmless. */
+    @Test
+    fun changedFingerprint() {
+        render(PeerKeyNotice(observedPeerKey(), false))
+        composeRule.onNodeWithText("Ada", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_changed.png")
+        composeRule.onNodeWithText("Review").performClick()
+        composeRule.onNodeWithText("new key fingerprint", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        composeRule.waitForIdle()
+        assertTrue(decisions.isEmpty())
+    }
+
+    /** Even in large RTL text, held invites cannot hide the warning or silently accept a downgrade. */
+    @Test
+    fun missingProofInHeldInvite() {
+        render(PeerKeyNotice(observedPeerKey().copy(observedPqKeyHashHex = null), true))
+        composeRule.onNodeWithTag("peer.key.warning").captureRoboImage("src/test/snapshots/peer_key_held_rtl.png")
+        composeRule.onNodeWithText("Dismiss").assertDoesNotExist()
+        composeRule.onNodeWithText("Review").performClick()
+        composeRule.onNodeWithText("loss of that protection", substring = true).assertIsDisplayed()
+        assertTrue(decisions.isEmpty())
+    }
+
+    /** Long, full-width names cannot displace the verification details on a narrow large-text screen. */
+    @Test
+    fun longNameKeepsVerificationReachable() {
+        render(PeerKeyNotice(observedPeerKey(), true), "安".repeat(80))
+        composeRule.onNodeWithText("安…", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Review").performClick()
+        composeRule.onNodeWithText("A contact’s quantum-safe key changed").assertIsDisplayed()
+        composeRule.onNodeWithText("npub1" + "a".repeat(58), substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
+    }
+
+    /** A missing profile must never attribute an alert to the inviter or interpolate an empty identity. */
+    @Test
+    fun unnamedPeerKeepsGenericTitle() {
+        render(PeerKeyNotice(observedPeerKey(), false), "   ")
+        composeRule.onNodeWithText("A contact’s quantum-safe key changed").assertIsDisplayed()
+    }
+
+    /** Use the production card with a deterministic disposable identity. */
+    private fun render(
+        notice: PeerKeyNotice,
+        name: String = "Ada",
+    ) {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = notice.held) {
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (notice.held) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                    LocalDensity provides Density(LocalDensity.current.density, if (notice.held) 1.5f else 1f),
+                ) {
+                    Surface {
+                        PeerKeyCard(notice, "npub1" + "a".repeat(58), false, false, name) { decisions += it }
+                    }
+                }
+            }
+        }
+    }
+}

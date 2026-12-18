@@ -159,7 +159,6 @@ class AccountWideLocalRemovalTest {
             assertFalse("membership did change", read.hasCurrentMembership)
             assertTrue("an addition keeps the read complete", read.coversCurrentMembership)
             assertTrue(read.chatListItems(emptyList()).any { it.id == SURVIVOR })
-
             fixture.controller.applyChatListSubscriptionUpdate(
                 LOCAL_DELETE_ACCOUNT,
                 dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi.RemoveRow(
@@ -189,11 +188,9 @@ class AccountWideLocalRemovalTest {
             assertTrue(read.preparesCurrentWindow)
             fixture.controller.applyChatListRow(chatRow(SURVIVOR))
             assertTrue("a presented chat entering the window keeps it serving", read.preparesCurrentWindow)
-
             fixture.controller.applyChatListRow(chatRow(ARRIVAL))
             assertTrue("an addition keeps the read complete", read.coversCurrentMembership)
             assertFalse("but the read never saw the new chat", read.preparesCurrentWindow)
-
             fixture.controller.applyChatListSubscriptionUpdate(
                 LOCAL_DELETE_ACCOUNT,
                 dev.ipf.marmotkit.ChatListSubscriptionUpdateFfi.RemoveRow(

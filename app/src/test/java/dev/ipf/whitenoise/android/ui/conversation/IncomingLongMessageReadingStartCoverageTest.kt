@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -45,14 +45,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * #3558 gate: a live incoming append is classified, its production row is measured in the reading viewport, an
- * oversized row lands at its beginning, and that landing becomes a retained reading intent that later appends do not
- * pull back to the newest edge. Short rows, own sends and history readers keep the established tail behaviour.
- */
+/** #3558 gate: an oversized live arrival lands at its beginning and stays a retained reading intent. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -63,10 +58,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES, expectReadingStart = true))
     }
 
-    /**
-     * The landing hides Jump to newest only while it owns the viewport. Once the reader drags away the control comes
-     * back at once, while the finger is still down.
-     */
+    /** The landing hides Jump to newest only while it owns the viewport. */
     @Test
     fun draggingAwayFromALandedTallMessageBringsJumpToNewestBack() {
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES, expectReadingStart = true, dragAfterLanding = true))
@@ -79,19 +71,13 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES / 2, expectReadingStart = true, appearance = appearance))
     }
 
-    /**
-     * A burst whose first tall message is pushed off screen by a second tall one still starts at the first message,
-     * the first newly arrived line the reader has not seen.
-     */
+    /** A first tall arrival pushed offscreen by a second tall one is still where the burst starts. */
     @Test
     fun burstOfTallIncomingMessagesStartsAtTheFirstOne() {
         verifyAppend(AppendCase(bodyLines = TALL_BODY_LINES, expectReadingStart = true, burstLines = TALL_BODY_LINES))
     }
 
-    /**
-     * A burst of short incoming messages that together overflow the viewport keeps following the tail, and its append
-     * is made of exactly one write, the offset-zero tail, with no measuring scroll of its off-screen rows.
-     */
+    /** A short burst overflowing the viewport keeps the tail with exactly one offset-zero write. */
     @Test
     fun burstOfShortIncomingMessagesKeepsFollowingTheTail() {
         verifyAppend(AppendCase(bodyLines = 1, expectReadingStart = false, shortBurstCount = SHORT_BURST_COUNT))
@@ -102,6 +88,32 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
     fun shortIncomingAppendKeepsFollowingTheTail() {
         verifyAppend(AppendCase(bodyLines = 1, expectReadingStart = false))
     }
+
+    /** A placement can race the first measure, or interrupt a shift already moving the previous rows. */
+    @Test
+    fun readingStartRetiresTheActiveOrPendingShiftAndLeavesTheNextAppendArmed() =
+        runTest {
+            val entrance = ConversationTailEntrance(this, rowSpacingPx = 2f)
+            val queue = ConversationIncomingAppendLandingQueue(entrance::snap)
+            val coordinator = ConversationScrollCoordinator(IncomingAppendTestList(600, listOf(80)))
+            for (alreadyMeasured in listOf(false, true)) {
+                val id = if (alreadyMeasured) "measured" else "pending"
+                queue.admit(listOf(row(id)), coordinator.intentToken)
+                entrance.enteringItemId = id
+                if (alreadyMeasured) {
+                    entrance.onEnteringRowMeasured(id, 900)
+                    assertEquals(902f, entrance.shiftPx, 0f)
+                }
+                queue.markOversized()
+                entrance.onEnteringRowMeasured(id, 900)
+                assertEquals("a remeasure cannot restart a retired entrance", 0f, entrance.shiftPx, 0f)
+                queue.retire()
+            }
+            entrance.enteringItemId = "short"
+            entrance.onEnteringRowMeasured("short", 80)
+            assertEquals("a later short row still slides in", 82f, entrance.shiftPx, 0f)
+            entrance.motionEnabled = false
+        }
 
     /** Rows just below, equal to and just above the measured space are told apart by rendered height alone. */
     @Test
@@ -126,10 +138,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             }
         }
 
-    /**
-     * A burst decides over every incoming row it admitted, so its first oversized row keeps the landing even after a
-     * later arrival restarted the follow, and an own send or a changed scroll intent retires the burst.
-     */
+    /** A burst's first oversized row keeps the landing after a follow restart; a send or new intent retires it. */
     @Test
     fun burstKeepsItsFirstRowsUntilIntentChangesOrTheReaderSends() {
         val coordinator = ConversationScrollCoordinator(IncomingAppendTestList(600, listOf(80)))
@@ -147,10 +156,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         assertEquals(listOf("fifth"), queue.admit(listOf(row("fifth")), coordinator.intentToken).map { it.messageId })
     }
 
-    /**
-     * A row under the newest message (a pending membership row) takes space from the arrival: a message that would fit
-     * the viewport alone but not the space above that row lands at its beginning, and one that fits stays at the tail.
-     */
+    /** A row under the newest message takes space from the arrival when deciding whether it is oversized. */
     @Test
     fun aTrailingRowBelowTheNewestMessageCountsAgainstItsSpace() =
         runTest {
@@ -173,10 +179,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             }
         }
 
-    /**
-     * A trailing row only takes space from the newest message: an older burst row that fits the viewport alone is not
-     * oversized because of it, so a burst of rows that each fit still keeps the tail.
-     */
+    /** A trailing row only takes space from the newest message, not from older burst rows. */
     @Test
     fun aTrailingRowDoesNotMakeAnOlderFittingBurstRowOversized() =
         runTest {
@@ -198,10 +201,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             assertEquals(listOf(0 to 0), list.writes)
         }
 
-    /**
-     * A second arrival that restarts the follow while the first one's landing is still measuring joins the same burst:
-     * the interrupted command leaves the scroll intent alone, so the later decision still starts at the first row.
-     */
+    /** A second arrival during the first landing's measurement joins its burst and still starts at the first row. */
     @Test
     fun aLandingInterruptedByASecondArrivalStillStartsAtTheFirstRow() =
         runTest {
@@ -237,10 +237,7 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             assertEquals("first", revealed.anchor.messageId)
         }
 
-    /**
-     * A landing that measured an oversized row and was then cancelled by short arrivals that push that row out of the
-     * layout still starts at it: the burst keeps what the cancelled decision saw, and an own send clears it.
-     */
+    /** A cancelled landing that saw an oversized row still starts there; an own send clears it. */
     @Test
     fun anOversizedRowSeenBeforeACancelledLandingKeepsTheLanding() =
         runTest {
@@ -283,25 +280,6 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             queue.admit(listOf(row("own", mine = true)), coordinator.intentToken)
             assertFalse("an own send clears what the burst saw", queue.oversizedSeen)
         }
-
-    /**
-     * The screen's append path classifies rows, lands through the coordinator and hands the landing to its owner.
-     */
-    @Test
-    fun productionAppendPathRoutesThroughTheIncomingLanding() {
-        val source = productionSource("ConversationScreen.kt").withoutWhitespace()
-        val append =
-            source
-                .substringAfter("LaunchedEffect(controller,latestTimelineItemId,initialTimelineAnchored)")
-                .substringBefore("ConversationViewportStructureEffect(")
-        assertTrue(append.contains("conversationAppendedRows(renderedTimeline,previousId)"))
-        assertTrue(append.contains("controller.isMessageMine(row.record)"))
-        assertTrue(append.contains("incomingAppendLanding.admit("))
-        assertTrue(append.contains("scrollCoordinator.followAppendOrRevealIncomingStart("))
-        assertTrue(append.contains("viewportRestorationOwner.adoptIncomingReadingStart(outcome)"))
-        assertFalse("an append must not bypass the landing decision", append.contains("followTailIfAllowed("))
-        assertTrue(source.contains("remember(controller){ConversationIncomingAppendLandingQueue()}"))
-    }
 
     /** One mounted append: the body size it arrives with, what it must land on, and the appearance it renders in. */
     private data class AppendCase(
@@ -369,6 +347,30 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
             }
         }
     }
+
+    /** The screen's append path classifies rows, lands through the coordinator and hands the landing to its owner. */
+    @Test
+    fun productionAppendPathRoutesThroughTheIncomingLanding() {
+        val source = productionSource("ConversationScreen.kt").withoutWhitespace()
+        val append =
+            source
+                .substringAfter("LaunchedEffect(controller,latestTimelineItemId,initialTimelineAnchored)")
+                .substringBefore("ConversationViewportStructureEffect(")
+        assertTrue(append.contains("conversationAppendedRows(renderedTimeline,previousId)"))
+        assertTrue(append.contains("controller.isMessageMine(row.record)"))
+        assertTrue(append.contains("incomingAppendLanding.admit("))
+        assertTrue(append.contains("scrollCoordinator.followAppendOrRevealIncomingStart("))
+        assertTrue(append.contains("viewportRestorationOwner.adoptIncomingReadingStart(outcome)"))
+        assertFalse("an append must not bypass the landing decision", append.contains("followTailIfAllowed("))
+        val queue = "remember(controller){ConversationIncomingAppendLandingQueue(tailEntrance::snap)}"
+        assertTrue(source.contains(queue))
+    }
+
+    /** Reads a production source file from either the module or the repository root. */
+    private fun productionSource(name: String): String = mainMotionSource("ui/conversation/$name")
+
+    /** Strips every whitespace character so a source check survives reformatting. */
+    private fun String.withoutWhitespace(): String = filterNot(Char::isWhitespace)
 
     /** The incoming rows [case] appends in one publication, oldest first. */
     private fun appendedRows(case: AppendCase): List<TimelineMessageRecordFfi> {
@@ -517,16 +519,6 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         (0 until HISTORY_COUNT.toInt()).map { index ->
             timelineRecord(index.toString(16).padStart(2, '0').repeat(32), (index + 1).toULong(), "body $index")
         }
-
-    /** Reads a production source file from either the module or the repository root. */
-    private fun productionSource(name: String): String =
-        sequenceOf(File("src/main"), File("app/src/main"))
-            .map { File(it, "java/dev/ipf/whitenoise/android/ui/conversation/$name") }
-            .first(File::isFile)
-            .motionOwnerSource()
-
-    /** Strips every whitespace character so a source check survives reformatting. */
-    private fun String.withoutWhitespace(): String = filterNot(Char::isWhitespace)
 
     /** Builds one appended row with its presentation identity. */
     private fun row(

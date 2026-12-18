@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio.tts.speech
 
+import java.util.Locale
+
 internal object ClockSpeech {
     private const val OFFSET_HOUR_END = 3
     private const val OFFSET_MINUTE_START = 4
@@ -10,11 +12,17 @@ internal object ClockSpeech {
     private const val TWO_DIGIT_MINUTE = 10
     private const val MAX_FRACTION_DIGITS = 9
 
+    private val zonePattern = Regex("(Z|[+-][0-9]{2}:[0-9]{2})$")
+    private val clockPattern =
+        Regex("([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\\.([0-9]+))?)?(?: ?([ap])\\.m\\.| ?([AP])M)?")
+    private val durationPattern = Regex("PT(?:([0-9]{1,6})H)?(?:([0-9]{1,6})M)?(?:([0-9]{1,6})S)?")
+    private val durationUnits = listOf("hour", "minute", "second")
+
     fun dateTime(
         day: String,
         time: String,
     ): String? {
-        val zone = Regex("(Z|[+-][0-9]{2}:[0-9]{2})$").find(time)
+        val zone = zonePattern.find(time)
         val body = if (zone == null) time else time.substring(0, zone.range.first)
         val reading = clock(body, false) ?: return null
         return zoneWords(zone?.value)?.let { "$day at $reading$it" }
@@ -46,11 +54,7 @@ internal object ClockSpeech {
         token: String,
         duration: Boolean,
     ): String? {
-        val match =
-            Regex(
-                "([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\\.([0-9]+))?)?(?: ?([ap])\\.m\\.| ?([AP])M)?",
-            ).matchEntire(token)
-                ?: return null
+        val match = clockPattern.matchEntire(token) ?: return null
         val hour = match.groupValues[1].toInt()
         val minute = match.groupValues[2].toInt()
         val seconds = match.groupValues[3].toIntOrNull()
@@ -82,6 +86,7 @@ internal object ClockSpeech {
             }.ifEmpty { "zero seconds" }
     }
 
+    /** Formats validated clock components into natural English speech, avoiding "oh zero" on whole hours. */
     private fun clockWords(
         hour: Int,
         minute: Int,
@@ -90,14 +95,27 @@ internal object ClockSpeech {
         meridiem: String,
     ): String {
         val special = if (minute == 0 && seconds == null) specialHour(hour, meridiem) else null
-        val minuteWords = EnglishNumbers.cardinal(minute.toLong())
-        return special ?: (
-            EnglishNumbers.cardinal(hour.toLong()) + " " +
-                (if (minute < TWO_DIGIT_MINUTE) "oh $minuteWords" else minuteWords) +
-                secondsWords(seconds, fraction) +
-                (if (meridiem.isEmpty()) "" else " ${meridiem.uppercase()} M")
-        )
+        val hourWords = EnglishNumbers.cardinal(hour.toLong())
+        val meridiemWords = if (meridiem.isEmpty()) "" else " ${meridiem.uppercase(Locale.ROOT)} M"
+        val minutePart = minuteWords(hour, minute, seconds, meridiem)
+        return special ?: (hourWords + minutePart + secondsWords(seconds, fraction) + meridiemWords)
     }
+
+    /** Formats the minute segment of a spoken clock time, handling whole hours with and without AM/PM. */
+    private fun minuteWords(
+        hour: Int,
+        minute: Int,
+        seconds: Int?,
+        meridiem: String,
+    ): String =
+        when {
+            minute == 0 && seconds == null && meridiem.isNotEmpty() -> ""
+            minute == 0 && seconds == null && hour <= HALF_DAY_HOURS -> " o'clock"
+            minute == 0 && seconds == null -> " hundred"
+            minute == 0 -> " zero zero"
+            minute < TWO_DIGIT_MINUTE -> " oh ${EnglishNumbers.cardinal(minute.toLong())}"
+            else -> " ${EnglishNumbers.cardinal(minute.toLong())}"
+        }
 
     private fun specialHour(
         hour: Int,
@@ -123,13 +141,13 @@ internal object ClockSpeech {
     // Numeric indices refer to the fixed capture groups in this grammar.
     @Suppress("MagicNumber")
     fun duration(token: String): String? {
-        val match = Regex("PT(?:([0-9]{1,6})H)?(?:([0-9]{1,6})M)?(?:([0-9]{1,6})S)?").matchEntire(token) ?: return null
+        val match = durationPattern.matchEntire(token) ?: return null
         return (1..3)
             .mapNotNull { index ->
                 match.groupValues[index].toLongOrNull()?.let { n ->
                     "${EnglishNumbers.cardinal(
                         n,
-                    )} ${listOf("hour", "minute", "second")[index - 1]}${if (n == 1L) "" else "s"}"
+                    )} ${durationUnits[index - 1]}${if (n == 1L) "" else "s"}"
                 }
             }.joinToString(" ")
             .takeIf { it.isNotEmpty() }

@@ -10,7 +10,7 @@ coroutines:
     active: true
     excludes: ['**/marmotkit/**']
 
-potential-bugs:
+standard-library:
   active: true
   MissingUseCall:
     active: true

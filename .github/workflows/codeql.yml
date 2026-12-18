@@ -1,11 +1,12 @@
 name: CodeQL
 
-# Scans master after merge, weekly and on demand rather than every PR push.
-# No ruleset requires this check, so PRs do not wait for it. A finding on master
-# is fixed through an ordinary PR.
+# Scans develop and master after merge, weekly and on demand rather than every PR
+# push. develop is the default branch, so most code lands there first. No ruleset
+# requires this check, so PRs do not wait for it. A finding is fixed through an
+# ordinary PR.
 on:
   push:
-    branches: [master]
+    branches: [develop, master]
   schedule:
     - cron: '19 4 * * 2'
   workflow_dispatch:
@@ -47,12 +48,12 @@ jobs:
           java-version: '17'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: java-kotlin
           build-mode: manual
@@ -61,14 +62,17 @@ jobs:
       # Each scan extracts shared production code and its flavor-specific code.
       # Compilation must execute under the extractor, even with warm caches.
       # The :benchmark module remains excluded because it contains test drivers.
+      # The extractor runs inside the Kotlin daemon, so the traced compile needs more
+      # heap than the 4 GB that gradle.properties gives ordinary builds.
       - name: Build Java and Kotlin for analysis
         run: >-
           ./gradlew
           :app:compileDev${{ matrix.flavor }}DebugKotlin
+          -Pkotlin.daemon.jvmargs=-Xmx7g
           --no-build-cache --no-daemon --stacktrace
 
       - name: Analyze
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: ${{ matrix.category }}
 

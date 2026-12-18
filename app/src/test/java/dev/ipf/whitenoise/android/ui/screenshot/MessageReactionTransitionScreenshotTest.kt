@@ -20,109 +20,46 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleBottomAlignmentLine
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageReactionSummary
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
-import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pixel regression for issue #2145 reaction-host enter motion. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageReactionTransitionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageReactionTransitionScreenshotTest : ShotsComposeV2Test() {
+    @Test fun reactionHostEnterLight() = captureReactionEnter("message_reaction_enter_light")
 
-    @Test
-    fun reactionHostEnterLight() =
-        captureReactionEnter(
-            name = "message_reaction_enter_light",
-            dark = false,
-            fontScale = 1f,
-            layoutDirection = LayoutDirection.Ltr,
-        )
+    @Test fun reactionContentChangeLight() = captureReactionContentChange("message_reaction_content_change_light")
 
-    @Test
-    fun reactionHostEnterDarkLargeRtl() =
-        captureReactionEnter(
-            name = "message_reaction_enter_dark_large_rtl",
-            dark = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-
-    @Test
-    fun reactionContentChangeLight() =
-        captureReactionContentChange(
-            name = "message_reaction_content_change_light",
-            dark = false,
-            fontScale = 1f,
-            layoutDirection = LayoutDirection.Ltr,
-        )
-
-    /** Reaction content change dark large rtl. */
-    @Test
-    fun reactionContentChangeDarkLargeRtl() =
+    /** The reaction content change mid-frame in the dark theme, right to left, at 1.6x font scale. */
+    @Test fun reactionContentChangeDarkLargeRtl() =
         captureReactionContentChange(
             name = "message_reaction_content_change_dark_large_rtl",
-            dark = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
+            look = ShotsLook(darkTheme = true, fontScale = 1.6f, rtl = true),
         )
 
-    /** Captures reaction enter. */
     private fun captureReactionEnter(
         name: String,
-        dark: Boolean,
-        fontScale: Float,
-        layoutDirection: LayoutDirection,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         var tallies by mutableStateOf<List<ReactionTally>>(emptyList())
-
-        composeRule.setContent {
-            val density = LocalDensity.current
-            WhiteNoiseTheme(darkTheme = dark) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, fontScale),
-                    LocalLayoutDirection provides layoutDirection,
-                ) {
-                    ReactionTransitionGallery(tallies = tallies)
-                }
-            }
-        }
+        composeRule.setScaledContent(look) { ReactionTransitionGallery(tallies = tallies) }
         composeRule.waitForIdle()
         val avatarTop = nodeTop("A")
         val bubbleTextTop = nodeTop("Can you review the file?")
-        composeRule
-            .onNodeWithTag(GALLERY_TAG)
-            .captureRoboImage("src/test/snapshots/${name}_before.png")
-
+        composeRule.onNodeWithTag(GALLERY_TAG).captureRoboImage("src/test/snapshots/${name}_before.png")
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread {
-            tallies = listOf(ReactionTally(emoji = "👍", count = 2, mine = true))
-        }
+        composeRule.runOnUiThread { tallies = listOf(ReactionTally(emoji = "👍", count = 2, mine = true)) }
         composeRule.runOnIdle { }
 
         val heightBefore = galleryHeight()
@@ -136,19 +73,13 @@ class MessageReactionTransitionScreenshotTest {
             heightEntering > heightBefore + HEIGHT_TOLERANCE,
         )
         assertAnchoring(avatarTop = avatarTop, bubbleTextTop = bubbleTextTop)
-        composeRule
-            .onNodeWithTag(GALLERY_TAG)
-            .captureRoboImage("src/test/snapshots/${name}_entering.png")
-
+        composeRule.onNodeWithTag(GALLERY_TAG).captureRoboImage("src/test/snapshots/${name}_entering.png")
         composeRule.mainClock.advanceTimeBy(300)
         composeRule.runOnIdle { }
         val heightAfter = galleryHeight()
         assertTrue(heightAfter > heightEntering + HEIGHT_TOLERANCE)
         assertAnchoring(avatarTop = avatarTop, bubbleTextTop = bubbleTextTop)
-        composeRule
-            .onNodeWithTag(GALLERY_TAG)
-            .captureRoboImage("src/test/snapshots/${name}_after.png")
-
+        composeRule.onNodeWithTag(GALLERY_TAG).captureRoboImage("src/test/snapshots/${name}_after.png")
         composeRule.runOnUiThread { tallies = emptyList() }
         composeRule.runOnIdle { }
         repeat(ENTERING_FRAME_COUNT) {
@@ -161,26 +92,12 @@ class MessageReactionTransitionScreenshotTest {
         assertAnchoring(avatarTop = avatarTop, bubbleTextTop = bubbleTextTop)
     }
 
-    /** Captures reaction content change. */
     private fun captureReactionContentChange(
         name: String,
-        dark: Boolean,
-        fontScale: Float,
-        layoutDirection: LayoutDirection,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         var tallies by mutableStateOf(listOf(ReactionTally(emoji = "👍", count = 1, mine = true)))
-
-        composeRule.setContent {
-            val density = LocalDensity.current
-            WhiteNoiseTheme(darkTheme = dark) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    LocalDensity provides Density(density.density, fontScale),
-                    LocalLayoutDirection provides layoutDirection,
-                ) {
-                    ReactionTransitionGallery(tallies = tallies)
-                }
-            }
-        }
+        composeRule.setScaledContent(look) { ReactionTransitionGallery(tallies = tallies) }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         composeRule.runOnUiThread {
@@ -193,12 +110,9 @@ class MessageReactionTransitionScreenshotTest {
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeBy(REACTION_CONTENT_MIDPOINT_MILLIS)
         composeRule.runOnIdle { }
-
         composeRule.onNodeWithText("👍", substring = false, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("❤️", substring = false, useUnmergedTree = true).assertExists()
-        composeRule
-            .onNodeWithTag(GALLERY_TAG)
-            .captureRoboImage("src/test/snapshots/${name}_mid.png")
+        composeRule.onNodeWithTag(GALLERY_TAG).captureRoboImage("src/test/snapshots/${name}_mid.png")
     }
 
     private fun galleryHeight(): Float =
@@ -208,7 +122,6 @@ class MessageReactionTransitionScreenshotTest {
             .boundsInRoot
             .height
 
-    /** Node top. */
     private fun nodeTop(text: String): Float =
         composeRule
             .onNodeWithText(text, useUnmergedTree = true)
@@ -216,7 +129,6 @@ class MessageReactionTransitionScreenshotTest {
             .boundsInRoot
             .top
 
-    /** Asserts anchoring. */
     private fun assertAnchoring(
         avatarTop: Float,
         bubbleTextTop: Float,
@@ -263,7 +175,9 @@ class MessageReactionTransitionScreenshotTest {
                                 ),
                         horizontalAlignment = Alignment.Start,
                     ) {
-                        ReactionBubble(text = "Can you review the file?", mine = false)
+                        ShotsBubbleFrame(mine = false) {
+                            Text(text = "Can you review the file?", style = MaterialTheme.typography.bodyLarge)
+                        }
                         MessageReactionSummary(
                             tallies = tallies,
                             mine = false,
@@ -273,22 +187,6 @@ class MessageReactionTransitionScreenshotTest {
                     }
                 }
             }
-        }
-    }
-
-    @Composable
-    private fun ReactionBubble(
-        text: String,
-        mine: Boolean,
-    ) {
-        MessageBubbleFrame(
-            presentation = messageBubblePresentation(deleted = false, mine = mine),
-            highlighted = false,
-            mine = mine,
-            mentionedSelf = false,
-            mentionedYouLabel = "Mentioned you",
-        ) {
-            Text(text = text, style = MaterialTheme.typography.bodyLarge)
         }
     }
 

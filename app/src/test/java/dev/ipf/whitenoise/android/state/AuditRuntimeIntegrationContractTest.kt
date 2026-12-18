@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AuditRuntimeIntegrationContractTest {
     /** The readiness marker is emitted after startup and uses persisted upload consent. */
@@ -14,18 +14,11 @@ class AuditRuntimeIntegrationContractTest {
                 .substringAfter("private suspend fun startMarmotWithNotificationListener")
                 .substringBefore("private suspend fun resumeCompletedBootstrap")
         val started =
-            startBody.indexOf(
-                "runtimeStartResult.await().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)",
-            )
+            startBody.indexOf("runtimeStartResult.await().getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)")
         val marker = startBody.indexOf("auditUploadConsent.readyForStartupMarker")
-
         assertTrue(started >= 0)
         assertTrue(marker > started)
     }
 
-    private fun appStateSource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppState.kt")
+    private fun appStateSource(): String = mainSource("state/AppState.kt")
 }

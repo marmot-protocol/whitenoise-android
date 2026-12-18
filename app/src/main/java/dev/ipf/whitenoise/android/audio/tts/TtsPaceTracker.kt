@@ -26,8 +26,10 @@ internal class TtsPaceTracker(
     private var gapOpener: TtsPaceGapOpener? = null
     private var engineHasSpoken = false
     private var bootstrapRetired = false
+    private var hasPersistedForEngine = false
 
     fun resetCalibration() {
+        hasPersistedForEngine = false
         paceCalibrator.reset(storedPace())
     }
 
@@ -75,6 +77,7 @@ internal class TtsPaceTracker(
         gapOpener = null
         engineHasSpoken = false
         bootstrapRetired = false
+        hasPersistedForEngine = false
     }
 
     /**
@@ -125,10 +128,12 @@ internal class TtsPaceTracker(
             return
         }
         bootstrapRetired = true
-        // Persisted on ACCEPTANCE, not on movement: a voice whose pace already
-        // matches the value held has still been measured, and a store that only
-        // remembers changes forgets exactly those voices.
-        timingStore?.setMsPerUnitAt1x(engineKey(), paceCalibrator.msPerUnitAt1x)
+        // Persist once on first acceptance for this engine (so a voice that already matches
+        // the stored value is still recorded as measured), and thereafter only when the pace moves.
+        if (observation == TtsPaceObservation.Moved || !hasPersistedForEngine) {
+            hasPersistedForEngine = true
+            timingStore?.setMsPerUnitAt1x(engineKey(), paceCalibrator.msPerUnitAt1x)
+        }
     }
 
     /**
@@ -154,8 +159,13 @@ internal class TtsPaceTracker(
         if (bootstrapRetired) return
         val elapsedSinceStart = clock() - timing.startedAt
         if (elapsedSinceStart <= TTS_PACE_BOOTSTRAP_LEAD_IN_MS) return
+        val units =
+            gapOpener
+                ?.takeIf { engineQueueLifetime.isCurrent(it.epoch) && it.chunkIndex == chunk.index }
+                ?.units
+                ?: TtsWordTimingEstimate.weightedLengthOf(chunk.text)
         paceCalibrator.observe(
-            unitCount = TtsWordTimingEstimate.weightedLengthOf(chunk.text),
+            unitCount = units,
             elapsedMs = elapsedSinceStart - TTS_PACE_BOOTSTRAP_LEAD_IN_MS,
             rate = timing.rate,
         )

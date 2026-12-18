@@ -12,7 +12,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import dev.ipf.whitenoise.android.notifications.setAppLockScreenVisibleForTest
@@ -38,6 +40,8 @@ internal class MountedContractApp(
     /** Mounts the production root on its ready surface at a single-pane width and always releases its jobs. */
     fun withMountedApp(
         fixture: ReturnFixture = ReturnFixture(),
+        onRequestAppUnlock: () -> Unit = {},
+        shellLifecycle: LifecycleOwner? = null,
         exercise: (ReturnFixture, MainShellStateHolder) -> Unit,
     ) {
         withGlobalSnapshotApply {
@@ -50,13 +54,17 @@ internal class MountedContractApp(
             fixture.appState.setAppInForeground(true)
             composeRule.setContent {
                 if (mounted.value) {
-                    CompositionLocalProvider(LocalWindowLayout provides WindowLayout.fromSize(SINGLE_PANE)) {
+                    CompositionLocalProvider(
+                        LocalWindowLayout provides WindowLayout.fromSize(SINGLE_PANE),
+                        LocalLifecycleOwner provides (shellLifecycle ?: LocalLifecycleOwner.current),
+                    ) {
                         WhiteNoiseTheme {
                             WhiteNoiseApp(
                                 appState = fixture.appState,
                                 mainShellStateHolder = holder,
                                 warmResumeTraceToken = 1,
                                 warmResumeEpoch = 1,
+                                onRequestAppUnlock = onRequestAppUnlock,
                             )
                         }
                     }
@@ -136,7 +144,7 @@ internal class MountedContractApp(
      * Puts [appState] on its ready surface with a bootstrap attempt already in flight, so the root's own bootstrap
      * call attaches to that attempt and never starts a native runtime.
      */
-    private fun seedReadyStartup(
+    internal fun seedReadyStartup(
         appState: WhiteNoiseAppState,
         attempt: CompletableDeferred<Unit>,
     ) {

@@ -13,10 +13,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendSource
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -54,7 +53,6 @@ class ConversationMediaViewerSendMotionTest {
         }
     }
 
-    /** Opening, paging and dismissing media toggle the send guard without recomposing the transcript. */
     @Test
     fun idleMediaOpenPagingAndDismissOnlyRecomposeTheSendGuard() {
         render()
@@ -76,7 +74,6 @@ class ConversationMediaViewerSendMotionTest {
         }
     }
 
-    /** Closing media keeps motion disabled while a separate suppression holds, and re-enables it once both clear. */
     @Test
     fun closingMediaNeverOverridesASeparateMotionSuppression() {
         render()
@@ -143,7 +140,6 @@ class ConversationMediaViewerSendMotionTest {
         assertTrue(motion.enabled)
     }
 
-    /** Builds an open request for a self-sent message with one image attachment, tapping that attachment. */
     private fun request() =
         ConversationMediaViewerOpenRequest(
             messageIdHex = "message",
@@ -151,17 +147,13 @@ class ConversationMediaViewerSendMotionTest {
                 listOf(
                     IndexedValue(
                         0,
-                        MediaAttachmentReferenceFfi(
-                            locators = emptyList(),
+                        attachmentReference(
                             ciphertextSha256 = "aa".repeat(32),
                             plaintextSha256 = "bb".repeat(32),
                             nonceHex = "cc".repeat(12),
                             fileName = "fixture.png",
                             mediaType = "image/png",
-                            version = EncryptedMediaVersionFfi.V1,
-                            sourceEpoch = 1uL,
                             dim = "64x32",
-                            thumbhash = null,
                         ),
                     ),
                 ),

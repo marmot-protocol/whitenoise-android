@@ -37,10 +37,21 @@ internal interface AppAttachmentDownloadsHost {
         plaintext: ByteArray,
     ): Boolean
 
+    /** Begins a host performance telemetry attempt for [operation]. */
     fun beginHostPerformance(operation: HostPerformanceOperationFfi): HostPerformanceAttempt
 
     /** Reads the live automatic-download policy for [accountRef]. */
     fun automaticAttachmentPolicy(accountRef: String): AutomaticAttachmentPolicy
+
+    /**
+     * Checks source authorization (confirmed accepted group and unblocked sender) before automatic attachment
+     * download execution, returning a hold when unauthorized or unreadable.
+     */
+    suspend fun automaticAttachmentSourceHold(
+        accountRef: String,
+        groupIdHex: String,
+        senderAccountIdHex: String?,
+    ): AutomaticAttachmentHold?
 
     /** Starts a native-permission refresh unless one under the latest revision is already applying. */
     fun refreshAfterSettleTimeout()
@@ -153,16 +164,19 @@ internal class AppAttachmentDownloads(
     /**
      * Chooses and owns exactly one network path before any native or legacy acquisition starts. A later explicit tap
      * joins an automatic owner and promotes it instead of starting MarmotKit beside the already-running legacy
-     * download. A [foreground] request, one a visible bubble made, queues ahead of background automatic work.
+     * download. A [foreground] request, one a visible bubble made, queues ahead of background automatic work. Work
+     * [admissible] refuses, which a user Cancel superseded, neither joins nor registers an owner.
      */
+    @Suppress("LongParameterList") // The admission check joins the existing owner identity and priority inputs.
     internal fun memoizedAttachmentAcquisition(
         cacheKey: String,
         request: AttachmentTransferRequest,
         priority: AttachmentDownloadPriority,
         foreground: Boolean = false,
+        admissible: () -> Boolean = { true },
         block: suspend CoroutineScope.() -> AttachmentAcquisitionOutcome,
     ): Deferred<AttachmentAcquisitionOutcome> =
-        inFlightAttachmentAcquisitions.acquire(cacheKey, priority, foreground) {
+        inFlightAttachmentAcquisitions.acquire(cacheKey, priority, foreground, admissible) {
             val owner = this
             val queueAttempt = host.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_QUEUE_WAIT)
             try {
@@ -195,11 +209,21 @@ internal class AppAttachmentDownloads(
     @Suppress("MaxLineLength") // Kept as an expression body by ktlint's formatter.
     internal fun hasActiveAttachmentAcquisition(cacheKey: String): Boolean = inFlightAttachmentAcquisitions.isActive(cacheKey)
 
-    /** Promotes a queued owner and reports whether native work is already admitted for that identity. */
-    internal fun promoteAdmittedAttachmentAcquisition(cacheKey: String): Boolean {
-        attachmentDownloadGate.promote(cacheKey)
+    /**
+     * Promotes a queued owner, marks it escalated so its own demand asks MDK explicitly once it runs, and reports
+     * whether native work is already admitted for that identity.
+     */
+    internal fun promoteAdmittedAttachmentAcquisition(
+        cacheKey: String,
+        admissible: () -> Boolean,
+    ): Boolean {
+        // Marked before the admission read, so an owner admitted in between still sees the tap when its demand runs.
+        inFlightAttachmentAcquisitions.escalate(cacheKey, admissible)
         return attachmentDownloadGate.isAdmitted(cacheKey)
     }
+
+    /** Whether a tap escalated the active acquisition of [cacheKey]. */
+    internal fun acquisitionEscalated(cacheKey: String): Boolean = inFlightAttachmentAcquisitions.isEscalated(cacheKey)
 
     /**
      * Cancels one account-scoped memoized source attempt after its forwarding
@@ -223,26 +247,33 @@ internal class AppAttachmentDownloads(
     }
 
     /**
-     * Runs automatic [download] once the live policy allows [type] and the native runtime holds that approval. A
-     * network change revokes approval before re-evaluating it, and a request that lands in that window is
-     * refused without recording demand, so a refusal is asked again once the host's approval has moved on. A
-     * refusal under an unchanged approval that allows the type is MDK's own final answer, such as a size cap,
-     * and ends the work. A transfer MDK keeps paused, usually because its type was turned off mid-download, is
-     * re-admitted the same way after it frees its download slot.
+     * Runs automatic [download] once the live policy allows [type], the group is confirmed accepted and its
+     * sender is confirmed unblocked, and the native runtime holds that approval. A network change revokes
+     * approval before re-evaluating it, and a request that lands in that window is refused without recording
+     * demand, so a refusal is asked again once the host's approval has moved on. A refusal under an unchanged
+     * approval that allows the type is MDK's own final answer, such as a size cap, and ends the work. A
+     * transfer MDK keeps paused, usually because its type was turned off mid-download, is re-admitted the same
+     * way after it frees its download slot.
      */
     internal suspend fun downloadAutomaticAttachment(
-        accountRef: String,
+        request: AttachmentTransferRequest,
+        senderAccountIdHex: String?,
         type: MediaAutoDownloadType?,
         download: suspend () -> Unit,
     ) {
         repeat(AUTOMATIC_ADMISSION_ATTEMPTS) {
-            val revision = awaitAutomaticAttachmentAdmission(accountRef, type)
+            val revision = awaitAutomaticAttachmentAdmission(request, senderAccountIdHex, type)
             try {
                 download()
                 return
             } catch (blocked: NativeAttachmentTerminalException) {
-                val approvalUnchanged = host.nativeAttachmentPermissions.appliedRevision(accountRef) == revision
-                if (blocked.state != AttachmentTransferStateFfi.POLICY_BLOCKED || approvalUnchanged) throw blocked
+                val currentRevision = host.nativeAttachmentPermissions.appliedRevision(request.accountRef)
+                val refusalMatchesCurrent =
+                    blocked.demandRevision == null || blocked.demandRevision.appliedRevision == currentRevision
+                val approvalUnchanged = currentRevision == revision && refusalMatchesCurrent
+                if (blocked.state != AttachmentTransferStateFfi.POLICY_BLOCKED || approvalUnchanged) {
+                    throw classifyAutomaticPolicyBlock(request, senderAccountIdHex, type, blocked)
+                }
             } catch (_: NativeAttachmentPausedException) {
                 Log.i(INCOMING_ATTACHMENT_TAG, "attachment_work_paused type=${type?.preferenceKey ?: "unknown"}")
             }
@@ -250,28 +281,49 @@ internal class AppAttachmentDownloads(
         throw AttachmentPermissionPendingException()
     }
 
+    private suspend fun classifyAutomaticPolicyBlock(
+        request: AttachmentTransferRequest,
+        senderAccountIdHex: String?,
+        type: MediaAutoDownloadType?,
+        blocked: NativeAttachmentTerminalException,
+    ): Throwable {
+        if (blocked.state != AttachmentTransferStateFfi.POLICY_BLOCKED) return blocked
+        val hold = host.automaticAttachmentSourceHold(request.accountRef, request.groupIdHex, senderAccountIdHex)
+        return hold?.toDurableException(type) ?: blocked
+    }
+
     /**
-     * Holds automatic work to the live policy for [type], then waits until the native runtime holds an approval
-     * that allows [type], and returns that approval's host revision. Live inputs can change before their refresh
-     * runs, so an approval that was merely applied could still be the previous network's denial. An approval
-     * that never lands asks for a fresh one before the work retries. A network hold carries the narrowest network
-     * the policy could allow [type] on, so the worker can wait for it in WorkManager.
+     * Holds automatic work to the live policy for [type] and source authorization (confirmed accepted group
+     * and unblocked sender), then waits until the native runtime holds an approval that allows [type], and
+     * returns that approval's host revision. Live inputs can change before their refresh runs, so an approval
+     * that was merely applied could still be the previous network's denial. An approval that never lands asks
+     * for a fresh one before the work retries. A network hold carries the narrowest network the policy could
+     * allow [type] on, so the worker can wait for it in WorkManager.
      */
     private suspend fun awaitAutomaticAttachmentAdmission(
-        accountRef: String,
+        request: AttachmentTransferRequest,
+        senderAccountIdHex: String?,
         type: MediaAutoDownloadType?,
     ): Long {
-        val policy = host.automaticAttachmentPolicy(accountRef)
-        val hold = if (type == null) AutomaticAttachmentHold.Disabled else policy.hold(type)
-        if (hold != null || type == null) {
-            throw AttachmentAutomaticPolicyDeferredException(
-                type = type,
-                hold = hold ?: AutomaticAttachmentHold.Disabled,
-                networkType = type?.let(policy::networkType) ?: NetworkType.CONNECTED,
-            )
-        }
+        val policy = host.automaticAttachmentPolicy(request.accountRef)
+        val policyHold = if (type == null) AutomaticAttachmentHold.Disabled else policy.hold(type)
+        val deferred =
+            when {
+                policyHold != null || type == null ->
+                    AttachmentAutomaticPolicyDeferredException(
+                        type = type,
+                        hold = policyHold ?: AutomaticAttachmentHold.Disabled,
+                        networkType = type?.let(policy::networkType) ?: NetworkType.CONNECTED,
+                    )
+                else ->
+                    host
+                        .automaticAttachmentSourceHold(request.accountRef, request.groupIdHex, senderAccountIdHex)
+                        ?.toDurableException(type = type)
+            }
+        if (deferred != null) throw deferred
+        val allowedType = checkNotNull(type)
         return withTimeoutOrNull(NATIVE_ATTACHMENT_PERMISSION_SETTLE_MILLIS) {
-            host.nativeAttachmentPermissions.awaitApplied(accountRef) { it.allows(type) }
+            host.nativeAttachmentPermissions.awaitApplied(request.accountRef) { it.allows(allowedType) }
         } ?: run {
             // A refresh still applying under the latest revision is left to land: starting another would revoke and
             // supersede it, and every album worker that timed out together would keep superseding the others.
@@ -279,4 +331,41 @@ internal class AppAttachmentDownloads(
             throw AttachmentPermissionPendingException()
         }
     }
+}
+
+/** Wires [AppAttachmentDownloads] against this app state's caches, policy, and source-authorization guards. */
+internal fun WhiteNoiseAppState.newAppAttachmentDownloads(): AppAttachmentDownloads =
+    AppAttachmentDownloads(mutationsScope, WhiteNoiseAppAttachmentDownloadsHost(this))
+
+/** Delegates [AppAttachmentDownloadsHost] operations to the process-wide [WhiteNoiseAppState]. */
+private class WhiteNoiseAppAttachmentDownloadsHost(
+    private val state: WhiteNoiseAppState,
+) : AppAttachmentDownloadsHost {
+    override val diskMediaCache get() = state.diskMediaCache
+
+    override val nativeAttachmentPermissions get() = state.attachmentPermissionRefresh.permissions
+
+    override fun cachedMediaPlaintext(cacheKey: String) = state.cachedMediaPlaintext(cacheKey)
+
+    override fun cacheMediaPlaintext(
+        cacheKey: String,
+        plaintext: ByteArray,
+    ) = state.cacheMediaPlaintext(cacheKey, plaintext)
+
+    override fun beginHostPerformance(operation: HostPerformanceOperationFfi) = state.beginHostPerformance(operation)
+
+    override fun automaticAttachmentPolicy(accountRef: String) = state.automaticAttachmentPolicy(accountRef)
+
+    override suspend fun automaticAttachmentSourceHold(
+        accountRef: String,
+        groupIdHex: String,
+        senderAccountIdHex: String?,
+    ) = state.automaticAttachmentSourceHold(
+        accountRef = accountRef,
+        groupIdHex = groupIdHex,
+        senderAccountIdHex = senderAccountIdHex,
+        requireSender = true,
+    )
+
+    override fun refreshAfterSettleTimeout() = state.attachmentPermissionRefresh.refreshAfterSettleTimeout()
 }

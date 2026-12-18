@@ -180,7 +180,6 @@ class ViewerGroupPictureSessionTest {
             assertNull(unavailable.source)
         }
 
-    /** Builds an in-memory original source rather than a screenshot/thumbnail fixture. */
     private fun source(): IdentityImageCropSource {
         val preview = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888)
         return IdentityImageCropSource(byteArrayOf(1, 2, 3), preview, EditorPixelSize(20, 20))

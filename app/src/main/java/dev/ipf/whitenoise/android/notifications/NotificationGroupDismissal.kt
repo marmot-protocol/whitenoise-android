@@ -39,6 +39,7 @@ private class NotificationGroupDismissalPlatform(
     private val request: () -> Unit,
 ) {
     private val compat = NotificationManagerCompat.from(context)
+    private val tapTokens = NotificationTapTokens.create(context)
 
     suspend fun attempt(
         target: NotificationGroupChild,
@@ -47,6 +48,7 @@ private class NotificationGroupDismissalPlatform(
         try {
             // Normally Android has already removed the group; absent/replaced cards need no slot.
             if (read(manager).none { UserEventNotificationGroup.child(it) == target }) {
+                revokeActionTokenIfAbsent(target)
                 true
             } else {
                 pacer.awaitSlot()
@@ -58,15 +60,28 @@ private class NotificationGroupDismissalPlatform(
             false
         }
 
+    /** Revokes action tokens once no replacement card is live under this card's tag and id. */
+    private fun revokeActionTokenIfAbsent(target: NotificationGroupChild) {
+        ConversationCardPostSynchronizer.withLock(target.tag, target.id, ConversationCardOp.DISMISS_CANCEL) {
+            if (read(manager).none { it.tag == target.tag && it.id == target.id }) {
+                tapTokens.removeAction(target.tag)
+            }
+        }
+    }
+
     private fun cancelMatching(target: NotificationGroupChild): Boolean =
         ConversationCardPostSynchronizer.withLock(target.tag, target.id, ConversationCardOp.DISMISS_CANCEL) {
             NotificationGroupReconciler.mutate(context, request) {
                 val live = read(manager).firstOrNull { it.tag == target.tag && it.id == target.id }
-                if (live == null || UserEventNotificationGroup.child(live) != target) {
+                if (live == null) {
+                    tapTokens.removeAction(target.tag)
+                    true
+                } else if (UserEventNotificationGroup.child(live) != target) {
                     true
                 } else {
                     compat.cancel(target.tag, target.id)
                     ConversationCardPostedRegistry.clearPosted(target.tag, target.id)
+                    tapTokens.removeAction(target.tag)
                     read(manager).none { UserEventNotificationGroup.child(it) == target }
                 }
             }

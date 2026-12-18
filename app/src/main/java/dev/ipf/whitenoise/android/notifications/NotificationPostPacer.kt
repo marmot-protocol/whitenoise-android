@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.notifications
 
+import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps notification writes under Android's per-app notification rate limit.
@@ -24,8 +27,12 @@ class NotificationPostPacer(
     private var tokens = burstCapacity.toDouble()
     private var lastRefillAtMillis = Long.MIN_VALUE
 
+    @Volatile
+    private var unpacedForTests = false
+
     /** Takes one write token, waiting for the bucket to refill when a burst has used them up; returns the wait. */
     suspend fun awaitSlot(): Long {
+        if (unpacedForTests) return 0L
         val wait =
             mutex.withLock {
                 val now = nowMillis()
@@ -42,6 +49,22 @@ class NotificationPostPacer(
             }
         if (wait > 0) sleep(wait)
         return wait
+    }
+
+    /**
+     * Lets every write through at once while a test fixture owns [shared], and restores a full burst either way, so
+     * no test waits real time on writes it does not count. NotificationPostPacerTest covers pacing itself.
+     */
+    @VisibleForTesting
+    internal suspend fun setUnpacedForTests(unpaced: Boolean) {
+        // A cancelled fixture still restores pacing from its finally block.
+        withContext(NonCancellable) {
+            mutex.withLock {
+                unpacedForTests = unpaced
+                tokens = burstCapacity.toDouble()
+                lastRefillAtMillis = Long.MIN_VALUE
+            }
+        }
     }
 
     private fun refill(now: Long) {

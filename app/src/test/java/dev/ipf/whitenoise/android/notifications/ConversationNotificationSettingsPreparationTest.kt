@@ -298,6 +298,7 @@ class ConversationNotificationSettingsPreparationTest {
             conversationTitle: String,
             vibrationPattern: ConversationVibrationPattern,
             accountRef: String?,
+            groupIdHex: String,
             isWriteAllowed: () -> Boolean,
         ): String? {
             if (!isWriteAllowed()) return null

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
@@ -74,6 +75,7 @@ private val HEX_IDENTIFIER = Regex("[0-9a-fA-F]{64,}")
 private val BECH32_IDENTIFIER = Regex("\\b(npub1|nsec1|nprofile1|note1|nevent1)[0-9a-z]+")
 private val URL_OR_PATH = Regex("https?://\\S+|/data/\\S*")
 private val FIELD_TOKENS = Regex("\\b(details?|group|message|filename|path|report|error|reason)=")
+private val COLLAPSE_WHITESPACE = Regex("\\s+")
 
 /**
  * Strips every identifier and error-text shape release logs must never carry: 64-hex ids, bech32 keys,
@@ -88,7 +90,7 @@ internal fun redactForReleaseLog(text: String): String =
         .replace(FIELD_TOKENS) { "${it.groupValues[1]}:" }
         .replace("Caused by:", "cause:")
         .replace("Exception", "Exc")
-        .replace(Regex("\\s+"), " ")
+        .replace(COLLAPSE_WHITESPACE, " ")
         .trim()
         .take(RELEASE_LOG_NOTE_LIMIT)
 
@@ -138,4 +140,13 @@ internal inline fun <T> observePushState(read: () -> T): T? =
 
 /** Adds host stage attribution after an exception has unwound without retaining its sensitive text. */
 internal fun bootstrapFailure(error: Throwable): ErrorPresentation =
-    privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
+    if (error is AccountWipeCleanupPending) {
+        privacySafeErrorPresentation(
+            "ACCOUNT_WIPE_CLEANUP",
+            error,
+            message = AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete),
+            startupDetail = StartupDiagnostics.failureDetail(),
+        )
+    } else {
+        privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
+    }

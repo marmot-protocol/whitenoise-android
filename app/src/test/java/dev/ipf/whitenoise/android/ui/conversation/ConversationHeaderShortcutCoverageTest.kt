@@ -3,13 +3,13 @@ package dev.ipf.whitenoise.android.ui.conversation
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.state.SCOPED_SETTINGS
+import dev.ipf.whitenoise.android.state.TTS_AUTO_READ
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Header shortcuts reuse the chat details owners instead of copying their commands; timer editing stays in Chat Info.
- */
+/** Header shortcuts reuse the chat details owners' commands; timer editing stays in Chat Info. */
 class ConversationHeaderShortcutCoverageTest {
     // The screen builds the header's inputs; its top bar slot renders the header from them.
     private val topBarSlot = appModuleSource("$UI/conversation/ConversationTopBarSlot.kt")
@@ -23,6 +23,13 @@ class ConversationHeaderShortcutCoverageTest {
     private val detailsSheets = appModuleSource("$UI/group/GroupDetailsSheets.kt")
     private val details = detailsScreen + detailsSheets
     private val overview = appModuleSource("$UI/group/ChatInfoOverview.kt")
+
+    /** The header shows the shortcuts this chat resolves to, so a chat or account choice reaches its header. */
+    @Test
+    fun headerReadsTheChatsResolvedShortcuts() {
+        val read = "appState.headerShortcutsForChat(controller.group.groupIdHex, controller.boundAccountRef).value"
+        assertContains(conversation, "val headerShortcuts = $read")
+    }
 
     /** Header and details mount the same mute control and duration host; only Chat Info hosts the timer editor. */
     @Test
@@ -58,9 +65,7 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(conversation, "onSearch = headerInputs.openSearch")
     }
 
-    /**
-     * Members and Add members open the details pages through the auto-open routes the empty-group prompt already uses.
-     */
+    /** Members and Add members open through the empty-group prompt's auto-open routes. */
     @Test
     fun groupShortcutsReuseTheDetailsRoutes() {
         assertContains(conversation, "autoOpenMembers = openMembersOnDetails")
@@ -74,21 +79,17 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(details, "LaunchedEffect(autoOpenMembers)")
     }
 
-    /** Read aloud in the header and in details read and write the same per-chat override. */
+    /** Read aloud in the header reads and writes the same chat value as the registered Chat settings row. */
     @Test
-    fun headerAndDetailsShareTheReadAloudOverride() {
+    fun headerAndChatSettingsShareTheReadAloudValue() {
         assertContains(conversation, "toggleHeaderReadAloud(appState, controller, on)")
-        for (source in listOf(accountActions, details)) {
-            assertContains(source, "appState.ttsCanOfferPlayback")
-            assertContains(source, "appState.setConversationAutoReadOverride(")
-        }
-        assertContains(accountActions, "resolveConversationAutoRead(")
+        assertContains(accountActions, "appState.ttsCanOfferPlayback")
+        assertContains(accountActions, "appState.ttsAutoReadInGroup(")
+        assertContains(accountActions, "appState.toggleTtsAutoReadInChat(")
+        assertTrue(TTS_AUTO_READ in SCOPED_SETTINGS)
     }
 
-    /**
-     * Mute and Read aloud write through the active account, so a notification-routed open must not offer them
-     * before the switch to the chat's account lands, and the read-aloud write rechecks at tap time.
-     */
+    /** Mute and Read aloud wait for the chat's account to become active and recheck at tap time. */
     @Test
     fun headerAccountActionsWaitForTheChatsAccount() {
         val ownerCheck = "controller.isCurrentGroupMutationOwner(appState, appState.runtimeGeneration)"
@@ -97,6 +98,13 @@ class ConversationHeaderShortcutCoverageTest {
         assertContains(accountActions, "if (headerSettingsOwner && HeaderShortcut.MuteUnmute in headerShortcuts)")
         val toggle = accountActions.substringAfter("fun toggleHeaderReadAloud(").substringBefore("\n}")
         assertContains(toggle, "if (!$ownerCheck) return")
+    }
+
+    /** Agent stays an opt-in header shortcut rather than an always-on top-bar button. */
+    @Test
+    fun agentShortcutLivesInHeaderShortcutsNotStandaloneTopBarButton() {
+        assertContains(topBarSlot, "agentShortcut = input.agentActivity.headerShortcut")
+        assertNotContains(topBarSlot, ".ActivityButton(")
     }
 
     /** Fails with the missing fragment so a moved owner is easy to find. */

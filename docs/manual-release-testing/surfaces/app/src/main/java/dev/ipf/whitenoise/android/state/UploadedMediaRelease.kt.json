@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/UploadedMediaRelease.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Dropped composer upload gives its MDK staging back off Main, signed-out accounts included",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/UploadedMediaRelease.kt",
+        "anchor": "internal fun WhiteNoiseAppState.abandonUploadedMedia(",
+        "test_ids": [
+          "MSG-019"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -6,7 +6,7 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.ViewerSvgDecoder
 import dev.ipf.whitenoise.android.media.sandbox.ViewerSvgRegion
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +26,7 @@ class SvgUtf8RendererTest {
      */
     @Test
     fun utf8NonAsciiTitleAndStandardHeaderPreserveIdentityAndViewerPixels() =
-        runBlocking {
+        runTest {
             IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
             val source =
                 (

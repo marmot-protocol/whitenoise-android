@@ -75,6 +75,21 @@ class ContactPictureStoreTest {
         assertEquals(0, root.walkTopDown().count(File::isFile))
     }
 
+    /** Persists exact emoji in each account and clears only the edited account's nickname. */
+    @Test
+    fun editorKeepsEmojiNicknameAfterReopeningTheStore() {
+        assertTrue(store.save("personal", "contact", "Ⓜ️", "", ContactPictureChange.Keep) { true })
+        assertTrue(store.save("work", "contact", "🉐", "", ContactPictureChange.Keep) { true })
+
+        val reopened = ContactPictureStore(preferences, root)
+        assertEquals("Ⓜ️", reopened.records.nickname("personal", "contact"))
+        assertEquals("🉐", reopened.records.nickname("work", "contact"))
+
+        assertTrue(reopened.save("personal", "contact", "", "", ContactPictureChange.Keep) { true })
+        assertNull(store.records.nickname("personal", "contact"))
+        assertEquals("🉐", store.records.nickname("work", "contact"))
+    }
+
     /** Revoked editor admission and malformed image bytes cannot partially replace saved private details. */
     @Test fun staleOwnerAndInvalidPixelsPreserveAllPreviousFields() {
         save("a", "contact", Color.RED)
@@ -331,12 +346,15 @@ class ContactPictureStoreTest {
         val walked =
             object : SharedPreferences by preferences {
                 /** Holds the walk's record read, made under the lock, until the test releases it. */
-                override fun getAll(): Map<String, *> {
+                override fun getString(
+                    key: String?,
+                    defValue: String?,
+                ): String? {
                     if (Thread.currentThread().stackTrace.any { it.methodName == "unreferencedLocked" }) {
                         walking.countDown()
                         check(release.await(5, TimeUnit.SECONDS)) { "the held walk was never released" }
                     }
-                    return preferences.all
+                    return preferences.getString(key, defValue)
                 }
             }
         val cleaning = ContactPictureStore(walked, root)

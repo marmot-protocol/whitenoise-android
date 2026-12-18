@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,55 +27,44 @@ class ComposerImeSendTimingTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun transcriptCommittedToEmptyComposerSendsBeforeNextRender() {
+    @Test fun transcriptCommittedToEmptyComposerSendsBeforeNextRender() {
         val state = ComposerTextState(TextFieldValue(""))
         val sent = render(state)
-
         commitAndSendBeforeNextRender("Dictated message")
-
         assertEquals(listOf("Dictated message"), sent)
         assertEquals("", state.valueState.value.text)
     }
 
-    @Test
-    fun clearingComposerBeforeSendDoesNotDispatchEmptyText() {
+    @Test fun clearingComposerBeforeSendDoesNotDispatchEmptyText() {
         val state = ComposerTextState(TextFieldValue("Old text"))
         val sent = render(state)
-
         commitAndSendBeforeNextRender("")
-
         assertEquals(emptyList<String>(), sent)
     }
 
-    @Test
-    fun replacingComposerWithWhitespaceBeforeSendDoesNotDispatch() {
+    @Test fun replacingComposerWithWhitespaceBeforeSendDoesNotDispatch() {
         val state = ComposerTextState(TextFieldValue("Old text"))
         val sent = render(state)
-
         commitAndSendBeforeNextRender(" \n ")
-
         assertEquals(emptyList<String>(), sent)
         assertEquals(" \n ", state.valueState.value.text)
     }
 
     private fun render(state: ComposerTextState): MutableList<String> {
         val sent = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { text, accepted ->
-                            sent += text
-                            accepted()
-                        },
-                        textState = state,
-                        enterKeyBehavior = EnterKeyBehavior.SendMessage,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { text, accepted ->
+                        sent += text
+                        accepted()
+                    },
+                    textState = state,
+                    enterKeyBehavior = EnterKeyBehavior.SendMessage,
+                )
             }
         }
         return sent

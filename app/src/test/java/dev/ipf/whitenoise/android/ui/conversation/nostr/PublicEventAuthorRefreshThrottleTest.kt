@@ -36,10 +36,7 @@ class PublicEventAuthorRefreshThrottleTest {
             assertEquals(PublicEventAuthorRefreshThrottle.Refreshed("online"), throttle.refreshing(AUTHOR) { "online" })
         }
 
-    /**
-     * Offline, MDK's `refreshProfile` fails with a MarmotKitException because no relay connects, so the slot is
-     * released and the next card for the author retries once a relay is reachable.
-     */
+    /** A failed offline profile refresh releases the slot so a later card retries. */
     @Test
     fun nativeRefreshFailureWithNoRelayReachableReleasesTheSlot() =
         runTest {

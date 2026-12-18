@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.mainSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -10,7 +11,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Freshness and IME correction must leave a safe retained navigation frame drawable. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -109,26 +109,30 @@ class ConversationWarmResumeNavigationCoverageTest {
             correction.cancelAndJoin()
         }
 
+    private class RecordingWriter : ConversationScrollWriter {
+        override val firstVisibleItemIndex = 0
+
+        override suspend fun scrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) = Unit
+
+        override suspend fun animateScrollToItem(
+            index: Int,
+            scrollOffset: Int,
+        ) = Unit
+    }
+
     @Test
     fun productionResumeReleasesOnlyAdmittedRetainedContentBeforeWaiting() {
-        val source =
-            sequenceOf(File("src/main"), File("app/src/main"))
-                .map {
-                    File(it, "java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreEffects.kt")
-                }.first(File::isFile)
-                .readText()
+        val source = mainSource("ui/conversation/ConversationForegroundRestoreEffects.kt")
         val resume =
             source.substringAfter("val resumeRestoration:").substringBefore("ConversationComposerLifecycleEffect(")
         val actualResume = source.substringAfter("onResume = { restoreFocus, clearFocus ->")
         assertTrue(actualResume.contains("resumeRestoration(restoreFocus)"))
         assertTrue(actualResume.contains("controller.retryInviteAcceptanceAuthority()"))
         assertTrue(resume.contains("onHandoff = { resumeRestoration(false) { } }"))
-        val binding =
-            sequenceOf(File("src/main"), File("app/src/main"))
-                .map {
-                    File(it, "java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundRestoreBinding.kt")
-                }.first(File::isFile)
-                .readText()
+        val binding = mainSource("ui/conversation/ConversationForegroundRestoreBinding.kt")
         val release = resume.indexOf("restore?.releaseMeasuredFrame(")
         assertTrue(release >= 0)
         assertTrue(release < resume.indexOf("awaitConversationForegroundPresentation("))
@@ -156,19 +160,5 @@ class ConversationWarmResumeNavigationCoverageTest {
         assertTrue(preDraw.contains("currentCanPresentRetainedFrame()"))
         assertTrue(preDraw.contains("currentForegroundSettleStateProvider().timelineMeasured"))
         assertTrue(preDraw.indexOf("releaseMeasuredFrame(") < preDraw.indexOf("foregroundPreDrawSignals.trySend(Unit)"))
-    }
-
-    private class RecordingWriter : ConversationScrollWriter {
-        override val firstVisibleItemIndex = 0
-
-        override suspend fun scrollToItem(
-            index: Int,
-            scrollOffset: Int,
-        ) = Unit
-
-        override suspend fun animateScrollToItem(
-            index: Int,
-            scrollOffset: Int,
-        ) = Unit
     }
 }

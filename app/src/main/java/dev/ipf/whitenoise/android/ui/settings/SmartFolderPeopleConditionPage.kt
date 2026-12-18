@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.ui.common.rememberEntityPickerRows
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
@@ -56,8 +57,7 @@ internal const val SMART_FOLDER_PEOPLE_PAGE_TAG = "folder.peoplePage"
 @Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod") // One staged form with its people list.
 internal fun SmartFolderPeopleConditionPage(
     initial: SmartFolderFilter.Condition,
-    people: List<WhiteNoisePickerItem>,
-    resolveKey: suspend (String) -> String?,
+    people: FolderPeople,
     onDismiss: () -> Unit,
     onRemove: (() -> Unit)?,
     onDone: (SmartFolderFilter.Condition) -> Unit,
@@ -75,9 +75,8 @@ internal fun SmartFolderPeopleConditionPage(
     val condition = SmartFolderFilter.Condition(FolderField.PARTICIPANTS, mode, keys.toSet(), not)
     val valid = SmartFolderCodec.valid(SmartFolderFilter.Group(children = listOf(condition)))
     val changed = condition != initial
-    val rows = peopleConditionRows(people, keys)
-    val needle = query.trim()
-    val visible = if (needle.isEmpty()) rows else rows.filter { it.title.contains(needle, ignoreCase = true) }
+    val rows = remember(people.rows, keys) { peopleConditionRows(people.rows, keys) }
+    val visible = rememberEntityPickerRows(rows, query, null, people.appState)
     val title = stringResource(fieldLabel(FolderField.PARTICIPANTS))
     MeasuredPlaybackDialog(
         origin = null,
@@ -125,42 +124,13 @@ internal fun SmartFolderPeopleConditionPage(
                             "folder.mode",
                             Explanation(modeLabel, stringResource(R.string.explanation_organize_cond_mode)),
                         ) { mode = it }
-                        TextButton(
-                            onClick = { optionsExpanded = !optionsExpanded },
-                            modifier =
-                                Modifier
-                                    .testTag("folder.conditionOptions")
-                                    .explainOnLongPress(
-                                        Explanation(
-                                            stringResource(R.string.more_options),
-                                            stringResource(R.string.explanation_organize_cond_options),
-                                        ),
-                                    ),
-                        ) {
-                            FolderButtonLabel(
-                                stringResource(R.string.more_options),
-                                R.drawable.ic_expand_more,
-                                optionsExpanded,
-                            )
-                        }
+                        FolderConditionOptions(
+                            expanded = optionsExpanded,
+                            onToggle = { optionsExpanded = !optionsExpanded },
+                            negated = not,
+                            onNegatedChange = { not = it },
+                        )
                         if (optionsExpanded) {
-                            val negateLabel =
-                                stringResource(
-                                    if (not) {
-                                        R.string.smart_folder_negate_condition
-                                    } else {
-                                        R.string.smart_folder_include_match
-                                    },
-                                )
-                            FolderChoice(
-                                negateLabel,
-                                listOf(
-                                    false to stringResource(R.string.smart_folder_include_match),
-                                    true to stringResource(R.string.smart_folder_negate_condition),
-                                ),
-                                "folder.conditionNot",
-                                Explanation(negateLabel, stringResource(R.string.explanation_organize_cond_not)),
-                            ) { not = it }
                             WhiteNoiseTextField(
                                 state = publicKey,
                                 label = { Text(stringResource(R.string.smart_folder_key)) },
@@ -181,7 +151,7 @@ internal fun SmartFolderPeopleConditionPage(
                                     val input = publicKey.text.toString()
                                     scope.launch {
                                         val hex =
-                                            withContext(Dispatchers.IO) { resolveKey(input) }
+                                            withContext(Dispatchers.IO) { people.resolveKey(input) }
                                                 ?.lowercase(java.util.Locale.ROOT)
                                         invalidKey = !isPubkeyHex(hex)
                                         // People picked while the key resolved may have reached the limit meanwhile.
@@ -215,7 +185,7 @@ internal fun SmartFolderPeopleConditionPage(
                             ) { Text(stringResource(R.string.smart_folder_ignore)) }
                         }
                         Text(
-                            stringResource(R.string.smart_folder_select_people) + " (${keys.size})",
+                            stringResource(R.string.smart_folder_select_people_count, keys.size),
                             style = MaterialTheme.typography.titleSmall,
                             modifier =
                                 Modifier
@@ -265,11 +235,7 @@ internal fun SmartFolderPeopleConditionPage(
 internal fun peopleConditionRows(
     people: List<WhiteNoisePickerItem>,
     keys: List<String>,
-): List<WhiteNoisePickerItem> =
-    people +
-        keys
-            .filter { key -> people.none { it.id == key } }
-            .map { WhiteNoisePickerItem(id = it, title = it.take(KEY_ROW_PREFIX_LENGTH) + "…", avatarSeed = it) }
+): List<WhiteNoisePickerItem> = withSavedPeople(people, keys) { it.take(KEY_ROW_PREFIX_LENGTH) + "…" }
 
 /** Whether a resolved key is a full lower-case hex public key the codec accepts. */
 internal fun isPubkeyHex(hex: String?): Boolean =

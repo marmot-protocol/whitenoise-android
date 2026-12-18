@@ -21,7 +21,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -74,7 +74,6 @@ class MessageActionMenuLayoutTest {
     @Test
     fun maximumMenuUsesTwoBalancedColumnsWithDeleteLast() {
         renderMenu(fontScale = 1f)
-
         val reply = bounds("Reply")
         val edit = bounds("Edit")
         val copy = bounds("Copy")
@@ -83,7 +82,6 @@ class MessageActionMenuLayoutTest {
         listOf("Keep on screen", "Select text", "Share", "Read aloud", "Select", "Info", "Delete").forEach {
             composeRule.onNodeWithText(it, substring = false).assertDoesNotExist()
         }
-
         assertEquals("the first two actions share a row", reply.top, edit.top, 0.5f)
         assertTrue("and sit in different columns", edit.left > reply.left)
         assertEquals("a column keeps one width", reply.width, copy.width, 0.5f)
@@ -91,7 +89,6 @@ class MessageActionMenuLayoutTest {
         assertEquals("More actions takes the slot beside Save", save.top, more.top, 0.5f)
         assertEquals("in the second column", edit.left, more.left, 0.5f)
         assertEquals(edit.width, more.width, 0.5f)
-
         showAllActions()
         val offset = bounds("Reply").top - reply.top
         listOf("Reply" to reply, "Edit" to edit, "Copy" to copy, "Save" to save).forEach { (label, before) ->
@@ -109,7 +106,6 @@ class MessageActionMenuLayoutTest {
         assertEquals("in the next free slot", info.left, fewer.left, 0.5f)
     }
 
-    /** A tap on the stack's empty padding dismisses the actions like the scrim does. */
     @Test
     fun tapOutsideEveryActionTargetDismisses() {
         var dismissals = 0
@@ -121,20 +117,16 @@ class MessageActionMenuLayoutTest {
         val preview = composeRule.onNodeWithTag("message-actions-preview").fetchSemanticsNode().boundsInRoot
         val gapY = preview.bottom - column.top + with(composeRule.density) { 4.dp.toPx() }
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).performTouchInput { click(Offset(1f, gapY)) }
-
         composeRule.waitForIdle()
         assertEquals(1, dismissals)
     }
 
-    /** The preview dismisses when tapped, and still runs none of the menu's actions. */
     @Test
     fun tapOnThePreviewDismisses() {
         var dismissals = 0
         val callbacks = mutableListOf<String>()
         renderMenu(fontScale = 1f, callbacks = callbacks, onDismiss = { dismissals++ })
-
         composeRule.onNodeWithTag("message-actions-preview").performTouchInput { click() }
-
         composeRule.waitForIdle()
         assertEquals(1, dismissals)
         assertTrue(callbacks.isEmpty())
@@ -144,18 +136,15 @@ class MessageActionMenuLayoutTest {
     fun shareActionHasDeterministicMenuPresentation() {
         renderMenu(fontScale = 1f)
         showAllActions()
-
         composeRule
             .onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG)
             .captureRoboImage("src/test/snapshots/message_action_menu_share_light.png")
     }
 
-    /** Large font falls back to one readable column. */
     @Test
     fun largeFontFallsBackToOneReadableColumn() {
         renderMenu(fontScale = 2f, literalCode = true)
         showAllActions()
-
         assertTrue(bounds("Keep on screen").top > bounds("Reply").top)
         assertEquals(bounds("Reply").left, bounds("Keep on screen").left, 0.5f)
         // At this font the column scrolls, so a row further down the list is composed but
@@ -179,22 +168,18 @@ class MessageActionMenuLayoutTest {
         )
     }
 
-    /** Rtl keeps single column command order. */
     @Test
     fun rtlKeepsSingleColumnCommandOrder() {
         renderMenu(fontScale = 1f, layoutDirection = LayoutDirection.Rtl)
-
         assertTrue(bounds("Copy").top > bounds("Reply").top)
         assertEquals(bounds("Copy").right, bounds("Reply").right, 0.5f)
     }
 
-    /** Every maximum variant action invokes its original callback. */
     @Test
     fun everyMaximumVariantActionInvokesItsOriginalCallback() {
         val callbacks = mutableListOf<String>()
         val lifetime = mutableStateOf(0)
         renderMenu(fontScale = 1f, callbacks = callbacks, lifetime = { lifetime.value })
-
         listOf(
             "Edit",
             "Select text",
@@ -218,7 +203,6 @@ class MessageActionMenuLayoutTest {
             composeRule.onNodeWithText(label, substring = false).performScrollTo().performClick()
             composeRule.waitForIdle()
         }
-
         assertEquals(
             listOf(
                 "edit",
@@ -241,7 +225,6 @@ class MessageActionMenuLayoutTest {
     @Test
     fun emojiPickerKeepsMinimumTouchTarget() {
         renderMenu(fontScale = 1f, canReact = true)
-
         val bounds =
             composeRule
                 .onNodeWithContentDescription("Open emoji picker")
@@ -258,14 +241,12 @@ class MessageActionMenuLayoutTest {
     @Test
     fun quickReactionButtonsStayCompactWhenOnlyOneIsAvailable() {
         renderMenu(fontScale = 1f, canReact = true)
-
         val bounds =
             composeRule
                 .onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:👍")
                 .fetchSemanticsNode()
                 .boundsInRoot
         val picker = composeRule.onNodeWithContentDescription("Open emoji picker").fetchSemanticsNode().boundsInRoot
-
         assertEquals(96f, bounds.width, 0.5f)
         assertEquals(48f, bounds.height, 0.5f)
         assertEquals("the pair is a compact centered cluster", 4f, picker.left - bounds.right, 0.5f)
@@ -341,7 +322,6 @@ class MessageActionMenuLayoutTest {
         composeRule.waitForIdle()
     }
 
-    /** Composes the menu under test with the given fixture. */
     private fun renderMenu(
         fontScale: Float,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
@@ -353,60 +333,58 @@ class MessageActionMenuLayoutTest {
         quickReactionEmojis: List<String> = if (canReact) listOf("👍") else emptyList(),
         lifetime: () -> Int = { 0 },
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                    key(lifetime()) {
-                        MessageActionMenu(
-                            expanded = true,
-                            anchorBoundsInWindow = null,
-                            anchorWindowYPx = 8f,
-                            canReply = true,
-                            canReact = canReact,
-                            canDelete = true,
-                            canEdit = true,
-                            canForward = true,
-                            canSelect = true,
-                            canCopyText = true,
-                            canSpeak = true,
-                            canSpeakCodeLiterally = literalCode,
-                            canSelectText = true,
-                            canKeepOnScreen = true,
-                            canShowLess = showLess,
-                            canShare = true,
-                            canSave = true,
-                            quickReactionEmojis = quickReactionEmojis,
-                            onDismissRequest = onDismiss,
-                            onReact = {},
-                            onOpenEmojiPicker = {},
-                            onReply = { callbacks += "reply" },
-                            onEdit = { callbacks += "edit" },
-                            onForward = { callbacks += "forward" },
-                            onSelect = { callbacks += "select" },
-                            onSelectText = { callbacks += "selectText" },
-                            onCopyText = { callbacks += "copy" },
-                            onSpeak = { callbacks += "speak" },
-                            onSpeakCodeLiterally = { callbacks += "literalCode" },
-                            onKeepOnScreen = { callbacks += "keepOnScreen" },
-                            onShowLess = { callbacks += "showLess" },
-                            onShare = { callbacks += "share" },
-                            onSave = { callbacks += "save" },
-                            onInfo = { callbacks += "info" },
-                            onDelete = { callbacks += "delete" },
-                            previewDescription = "A real presentation-only message preview",
-                            preview = {
-                                FocusedTextMessagePreview(
-                                    presentation = messageBubblePresentation(deleted = false, mine = false),
-                                    mine = false,
-                                    text = "A real presentation-only message preview",
-                                    document = null,
-                                    time = "12:34",
-                                    status = dev.ipf.whitenoise.android.state.MessageStatus.Received,
-                                    showStatus = false,
-                                )
-                            },
-                        )
-                    }
+        composeRule.setThemed(fontScale = fontScale) {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                key(lifetime()) {
+                    MessageActionMenu(
+                        expanded = true,
+                        anchorBoundsInWindow = null,
+                        anchorWindowYPx = 8f,
+                        canReply = true,
+                        canReact = canReact,
+                        canDelete = true,
+                        canEdit = true,
+                        canForward = true,
+                        canSelect = true,
+                        canCopyText = true,
+                        canSpeak = true,
+                        canSpeakCodeLiterally = literalCode,
+                        canSelectText = true,
+                        canKeepOnScreen = true,
+                        canShowLess = showLess,
+                        canShare = true,
+                        canSave = true,
+                        quickReactionEmojis = quickReactionEmojis,
+                        onDismissRequest = onDismiss,
+                        onReact = {},
+                        onOpenEmojiPicker = {},
+                        onReply = { callbacks += "reply" },
+                        onEdit = { callbacks += "edit" },
+                        onForward = { callbacks += "forward" },
+                        onSelect = { callbacks += "select" },
+                        onSelectText = { callbacks += "selectText" },
+                        onCopyText = { callbacks += "copy" },
+                        onSpeak = { callbacks += "speak" },
+                        onSpeakCodeLiterally = { callbacks += "literalCode" },
+                        onKeepOnScreen = { callbacks += "keepOnScreen" },
+                        onShowLess = { callbacks += "showLess" },
+                        onShare = { callbacks += "share" },
+                        onSave = { callbacks += "save" },
+                        onInfo = { callbacks += "info" },
+                        onDelete = { callbacks += "delete" },
+                        previewDescription = "A real presentation-only message preview",
+                        preview = {
+                            FocusedTextMessagePreview(
+                                presentation = messageBubblePresentation(deleted = false, mine = false),
+                                mine = false,
+                                text = "A real presentation-only message preview",
+                                document = null,
+                                time = "12:34",
+                                status = dev.ipf.whitenoise.android.state.MessageStatus.Received,
+                                showStatus = false,
+                            )
+                        },
+                    )
                 }
             }
         }

@@ -4,6 +4,8 @@ import android.app.Notification
 import android.os.Process
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +18,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
@@ -180,7 +181,7 @@ class NotificationTimingDeviceEventsTest {
                     deliver(
                         notification {
                             readingKey.countDown()
-                            check(releaseCallback.await(5, TimeUnit.SECONDS))
+                            releaseCallback.awaitSignal()
                         },
                     )
                 } catch (throwable: Throwable) {
@@ -198,9 +199,9 @@ class NotificationTimingDeviceEventsTest {
             }
         try {
             callback.start()
-            assertTrue("Callback did not reach event materialization", readingKey.await(5, TimeUnit.SECONDS))
+            readingKey.awaitSignal("Callback did not reach event materialization")
             transition.start()
-            assertTrue(changingTarget.await(5, TimeUnit.SECONDS))
+            changingTarget.awaitSignal()
             awaitTargetTransition(transition)
         } finally {
             releaseCallback.countDown()
@@ -214,14 +215,9 @@ class NotificationTimingDeviceEventsTest {
 
     /** Requires a real competing transition, not a thread that simply has not been scheduled yet. */
     private fun awaitTargetTransition(transition: Thread) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (transition.isAlive && transition.state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
-            Thread.yield()
+        awaitCondition("Target transition neither finished nor contended with the callback") {
+            !transition.isAlive || transition.state == Thread.State.BLOCKED
         }
-        assertTrue(
-            "Target transition neither finished nor contended with the callback",
-            !transition.isAlive || transition.state == Thread.State.BLOCKED,
-        )
     }
 
     /** Supplies a synthetic framework notification with a controllable key-read boundary. */

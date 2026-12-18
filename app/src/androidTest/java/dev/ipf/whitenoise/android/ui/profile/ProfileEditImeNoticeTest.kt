@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.ui.common.GLOBAL_TRANSIENT_NOTICE_TAG
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertTrue
@@ -92,9 +93,7 @@ class ProfileEditImeNoticeTest {
         assertTheConfirmationSitsUnderTheEditorBarOverTheLiveKeyboard()
 
         composeRule.onNodeWithText(context.getString(R.string.toast_profile_published)).assertIsDisplayed()
-        composeRule
-            .onNodeWithText(context.getString(R.string.toast_profile_published_detail, RELAY_COUNT))
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(publishedDetail).assertIsDisplayed()
         composeRule.onNodeWithTag(NAME_FIELD_TAG).assertIsFocused()
     }
 
@@ -110,9 +109,7 @@ class ProfileEditImeNoticeTest {
             composeRule.onAllNodesWithTag(GLOBAL_TRANSIENT_NOTICE_TAG).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(context.getString(R.string.toast_profile_published)).assertIsDisplayed()
-        composeRule
-            .onNodeWithText(context.getString(R.string.toast_profile_published_detail, RELAY_COUNT))
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(publishedDetail).assertIsDisplayed()
     }
 
     /**
@@ -133,11 +130,15 @@ class ProfileEditImeNoticeTest {
         composeRule.onNodeWithTag(NAME_FIELD_TAG).assertIsFocused()
     }
 
+    /** The detail line `publishProfile` shows for [RELAY_COUNT] relays. */
+    private val publishedDetail: String
+        get() = context.resources.getQuantityString(R.plurals.toast_profile_published_detail, RELAY_COUNT, RELAY_COUNT)
+
     /** Emits the confirmation `publishProfile` emits on success, and reports that success. */
     private fun publishedProfileConfirmation(): Boolean {
         appState.presentTransient(
             AppText.Resource(R.string.toast_profile_published),
-            AppText.Resource(R.string.toast_profile_published_detail, listOf(RELAY_COUNT)),
+            AppText.Plural(R.plurals.toast_profile_published_detail, RELAY_COUNT),
         )
         return true
     }
@@ -166,6 +167,7 @@ class ProfileEditImeNoticeTest {
                 "the keyboard was not up ($keyboard px), so the banner was never competing with it",
                 keyboard >= MINIMUM_REAL_KEYBOARD_PX,
             )
+            assertNameFieldVisible()
             val notice = composeRule.onNodeWithTag(GLOBAL_TRANSIENT_NOTICE_TAG).fetchSemanticsNode().boundsInRoot
             val barBottom = editorBarBottomPx()
             val windowHeight =
@@ -186,6 +188,18 @@ class ProfileEditImeNoticeTest {
             samples += 1
         } while (SystemClock.uptimeMillis() < deadline)
         assertTrue("no sample was taken", samples > 0)
+    }
+
+    /** The entire decorated input must clear the pinned footer while the keyboard is present. */
+    private fun assertNameFieldVisible() {
+        val field = composeRule.onNodeWithTag(NAME_FIELD_TAG).fetchSemanticsNode()
+        val visible = field.boundsInRoot
+        val save = composeRule.onNodeWithTag(SAVE_TAG).fetchSemanticsNode().boundsInRoot
+        val footerTop = save.top - with(composeRule.density) { WhiteNoiseSpacing.PinnedActionInset.toPx() }
+        assertTrue(
+            "the focused Name field (${field.size.height} px) is clipped at $visible above Save $save",
+            visible.height >= field.size.height - TOLERANCE_PX && visible.bottom <= footerTop + TOLERANCE_PX,
+        )
     }
 
     /**

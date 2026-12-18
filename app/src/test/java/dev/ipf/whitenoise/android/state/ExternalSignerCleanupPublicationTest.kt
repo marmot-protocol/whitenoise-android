@@ -44,17 +44,13 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
                 )
             val activation =
                 async {
-                    state.setActiveAccount(
-                        accountRef,
-                        preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION,
-                    )
+                    state.setActiveAccount(accountRef, preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION)
                 }
             try {
                 withTimeout(3_000) { entered.await() }
                 assertEquals(SignOutCompletion.RelayCleanupIncomplete, state.signOutActiveAccount())
                 assertNull(state.activeAccountRef)
                 assertEquals(AppPhase.Onboarding, state.phase)
-
                 release.complete(Unit)
                 assertFalse("the retired activation must not restore the signed-out identity", activation.await())
                 assertNull(state.activeAccountRef)
@@ -85,10 +81,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
                 )
             val activation =
                 async {
-                    state.setActiveAccount(
-                        accountRef,
-                        preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION,
-                    )
+                    state.setActiveAccount(accountRef, preloadPolicy = AccountSwitchPreloadPolicy.STARTUP_RESTORATION)
                 }
             val signOut = async(start = CoroutineStart.LAZY) { state.signOutActiveAccount() }
             try {
@@ -100,16 +93,10 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
                 signOut.start()
                 withTimeout(3_000) { cleanupEntered.await() }
                 profileRelease.complete(Unit)
-                assertFalse(
-                    "cleanup must already fence the older selection",
-                    withTimeout(3_000) { activation.await() },
-                )
+                assertFalse("cleanup must already fence the older selection", withTimeout(3_000) { activation.await() })
                 assertFalse("the account refresh remains held", signOut.isCompleted)
                 cleanupRelease.complete(Unit)
-                assertEquals(
-                    SignOutCompletion.RelayCleanupIncomplete,
-                    withTimeout(3_000) { signOut.await() },
-                )
+                assertEquals(SignOutCompletion.RelayCleanupIncomplete, withTimeout(3_000) { signOut.await() })
                 assertNull(state.activeAccountRef)
                 assertEquals(AppPhase.Onboarding, state.phase)
             } finally {
@@ -126,9 +113,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
         runBlocking {
             listAccountsFailure = RuntimeException("account refresh unavailable")
             val appState = appState()
-
             val completion = appState.signOutActiveAccount(deleteKeyPackages = true)
-
             assertEquals(SignOutCompletion.Complete, completion)
             assertEquals(1, signOutCalls.get())
             assertEquals(1, listAccountsCalls.get())
@@ -146,9 +131,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             val appState = appState()
             retainContactPictures(appState)
             retainComposerExpansion(appState)
-
             val outcome = appState.signOutAndWipeActiveAccount()
-
             assertEquals(wipeOutcome, outcome?.native)
             assertEquals(1, wipeCalls.get())
             assertTrue(listAccountsCalls.get() > 0)
@@ -173,7 +156,6 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             val state = appState(owner)
             retainComposerExpansion(state)
             val phaseBefore = state.phase
-
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, state.signOutActiveAccount())
             assertEquals(0, signOutCalls.get())
             assertEquals(accountRef, state.activeAccountRef)
@@ -181,7 +163,6 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertEquals(phaseBefore, state.phase)
             assertEquals(composerExpansion, state.composerExpansionStateRetention.preferenceFor(accountRef, groupId))
             assertTrue(owner.failedWrites > 0)
-
             failWrites = false
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
             assertEquals(1, signOutCalls.get())
@@ -260,10 +241,7 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             assertEquals(listOf("disable", "signOut"), nativeCallOrder)
         }
 
-    /**
-     * Push bookkeeping that fails once native push is confirmed off — the pending-disable clear that now precedes
-     * the native logout — preserves the completed native sign-out and local cleanup.
-     */
+    /** Push bookkeeping failing after native push is off keeps the completed native sign-out and local cleanup. */
     @Test
     fun postNativePushCleanupFailurePreservesSignOutCompletion() =
         runBlocking {
@@ -283,7 +261,6 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
                     }
                 }
             val state = appState(pushTokenStore = PushTokenStore(corruptAfterSignOut))
-
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
             assertTrue(failedPushReads > 0)
             assertEquals(1, signOutCalls.get())
@@ -361,26 +338,18 @@ internal class ExternalSignerCleanupPublicationTest : ExternalSignerSignOutFixtu
             wipeOutcome =
                 wipeOutcome.copy(
                     localCleanup =
-                        LocalCleanupReportFfi(
-                            completed = false,
-                            reason = "account worker still active",
-                        ),
+                        LocalCleanupReportFfi(completed = false, reason = "account worker still active"),
                 )
             val appState = appState()
             retainComposerExpansion(appState)
             val phaseBefore = appState.phase
-
             val outcome = appState.signOutAndWipeActiveAccount()
-
             assertEquals(wipeOutcome, outcome?.native)
             assertEquals(1, wipeCalls.get())
             assertEquals(0, listAccountsCalls.get())
             assertEquals(listOf(accountRef), appState.accounts.map { it.label })
             assertEquals(accountRef, appState.activeAccountRef)
-            assertEquals(
-                composerExpansion,
-                appState.composerExpansionStateRetention.preferenceFor(accountRef, groupId),
-            )
+            assertEquals(composerExpansion, appState.composerExpansionStateRetention.preferenceFor(accountRef, groupId))
             assertEquals(phaseBefore, appState.phase)
             assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == shortcutId })
         }

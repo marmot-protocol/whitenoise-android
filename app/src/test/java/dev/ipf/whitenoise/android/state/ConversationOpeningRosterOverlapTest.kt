@@ -42,9 +42,7 @@ class ConversationOpeningRosterOverlapTest {
         val controller =
             ConversationController(
                 appState =
-                    conversationTimelineTestAppState(
-                        gatedTimelineOpen(subscriptions.subscriptions, timelineOpenGate),
-                    ),
+                    conversationTimelineTestAppState(gatedTimelineOpen(subscriptions.subscriptions, timelineOpenGate)),
                 initialGroup = group,
                 initialChatListRow = notificationChatListRow(),
                 groupRosterReader = { _, _ ->
@@ -53,11 +51,9 @@ class ConversationOpeningRosterOverlapTest {
                 },
                 startOnConstruction = true,
             )
-
         awaitConversationCondition { rosterReads.get() == 1 }
         assertFalse("the timeline open is still blocked", timelineOpenGate.isCompleted)
         assertTrue("the opening read is not applied before the group state", controller.isLoading)
-
         timelineOpenGate.complete(Unit)
         awaitConversationCondition { controller.membersVerified }
         assertEquals("the overlapped read is reused, not repeated", 1, rosterReads.get())
@@ -80,7 +76,6 @@ class ConversationOpeningRosterOverlapTest {
                 groupRosterReader = { _, _ -> error("roster unavailable") },
                 startOnConstruction = true,
             )
-
         awaitConversationCondition { controller.memberRosterState == GroupRosterLoadState.FAILED }
         assertFalse(controller.membersVerified)
         assertTrue("a notification-routed group offers recovery", controller.transcriptPresentationNeedsRetry)
@@ -100,7 +95,6 @@ class ConversationOpeningRosterOverlapTest {
                 if (rosterReads.incrementAndGet() == 1) throw MarmotKitException.AccountWorkerBusy()
                 conversationTimelineGroupRoster()
             }
-
         awaitConversationCondition { rosterReads.get() == 1 }
         assertFalse("backoff keeps the loading state, not the error", controller.transcriptPresentationNeedsRetry)
         awaitAdvancingMainClock { controller.membersVerified }
@@ -121,7 +115,6 @@ class ConversationOpeningRosterOverlapTest {
                     if (failing.get()) throw MarmotKitException.AccountWorkerBusy()
                     conversationTimelineGroupRoster()
                 }
-
             awaitAdvancingMainClock { controller.memberRosterState == GroupRosterLoadState.FAILED }
             val bounded = GROUP_ROSTER_READ_RETRY_DELAYS_MS.size + 1
             assertEquals("one opening read plus each bounded re-read", bounded, rosterReads.get())
@@ -130,7 +123,6 @@ class ConversationOpeningRosterOverlapTest {
                 controller.rosterBlockReason,
             )
             assertTrue(controller.transcriptPresentationNeedsRetry)
-
             failing.set(false)
             controller.retryMembers()
             awaitConversationCondition { controller.membersVerified }
@@ -147,7 +139,6 @@ class ConversationOpeningRosterOverlapTest {
                 rosterReads.incrementAndGet()
                 conversationTimelineGroupRoster().copy(groupIdHex = "cd".repeat(32))
             }
-
         awaitConversationCondition { controller.memberRosterState == GroupRosterLoadState.INCONSISTENT }
         idleMainClockFor(GROUP_ROSTER_READ_RETRY_DELAYS_MS.sum())
         assertEquals("an invariant failure is not retried", 1, rosterReads.get())
@@ -169,7 +160,6 @@ class ConversationOpeningRosterOverlapTest {
                     rosterReads.incrementAndGet()
                     throw MarmotKitException.AccountWorkerBusy()
                 }
-
             awaitConversationCondition { rosterReads.get() == 1 }
             controller.retryMembers()
             assertEquals(2, rosterReads.get())
@@ -191,7 +181,6 @@ class ConversationOpeningRosterOverlapTest {
                 rosterReads.incrementAndGet()
                 throw MarmotKitException.GroupHydrationPending(group.groupIdHex)
             }
-
         awaitConversationCondition { rosterReads.get() == 1 }
         controller.onCleared()
         idleMainClockFor(GROUP_ROSTER_READ_RETRY_DELAYS_MS.sum())
@@ -219,7 +208,6 @@ class ConversationOpeningRosterOverlapTest {
                     },
                     startOnConstruction = true,
                 )
-
             awaitConversationCondition { controller.membersVerified }
             controller.retryMembers()
             awaitConversationCondition { rosterReads.get() >= 2 }

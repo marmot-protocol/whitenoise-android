@@ -2,10 +2,10 @@ appId: dev.ipf.whitenoise.android.maestrolab
 name: presentation-modal-translation-chat-on
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
-- assertVisible: Use global setting
+- assertVisible: "Offline Translator may write messages and translations to Android system logs."
+- assertVisible: "Default · (On|Off)"
 - assertVisible: "On"
 - assertVisible: "Off"
 - tapOn: "On"
-- tapOn: Close
 - assertVisible:
     id: presentation.complete

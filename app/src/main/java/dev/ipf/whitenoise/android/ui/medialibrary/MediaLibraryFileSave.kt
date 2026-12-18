@@ -4,9 +4,14 @@ import android.content.Context
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentDispatchGuard
+import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentOpener
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentDestinationCancelledException
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentExportOwnerCheck
+import dev.ipf.whitenoise.android.ui.conversation.media.captureAttachmentRemovalFence
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaSaveOutcome
 import dev.ipf.whitenoise.android.ui.conversation.media.saveDocumentWithFallback
 import dev.ipf.whitenoise.android.ui.conversation.media.trackAttachmentSave
@@ -27,19 +32,23 @@ internal suspend fun saveLibraryFile(
 ) {
     val requireOwner = controller.attachmentExportOwnerCheck()
     val outcome =
-        runCatchingCancellable {
-            val saved =
-                trackAttachmentSave(controller.conversationAccountRef) {
-                    saveDocumentWithFallback(
-                        context = context,
-                        source = fetchFile(),
-                        fileName = row.reference.fileName,
-                        mediaType = row.reference.mediaType,
-                        fallback = fallback,
-                        beforePublish = requireOwner,
-                    )
-                }
-            check(saved) { "MediaStore save returned false" }
+        try {
+            runCatchingCancellable {
+                val saved =
+                    trackAttachmentSave(controller.conversationAccountRef) {
+                        saveDocumentWithFallback(
+                            context = context,
+                            source = fetchFile(),
+                            fileName = row.reference.fileName,
+                            mediaType = row.reference.mediaType,
+                            fallback = fallback,
+                            beforePublish = requireOwner,
+                        )
+                    }
+                check(saved) { "MediaStore save returned false" }
+            }
+        } catch (cancelled: DocumentDestinationCancelledException) {
+            Result.failure(cancelled)
         }
     appState.presentMediaSaveOutcome(
         outcome = outcome,
@@ -47,4 +56,29 @@ internal suspend fun saveLibraryFile(
         failureTitleRes = R.string.shared_media_save_failed,
         operationCode = "MEDIA_LIBRARY_FILE_SAVE",
     )
+}
+
+/** Opens a cached shared-media file with a message-removal fence captured before materialization. */
+internal suspend fun openLibraryFileRow(
+    appState: WhiteNoiseAppState,
+    row: SharedMediaRow,
+    fetchFile: suspend () -> File,
+    openAttachment: AttachmentOpener,
+) {
+    val removalFence = captureAttachmentRemovalFence(row.messageIdHex, row.reference.ciphertextSha256)
+    val file =
+        runCatchingCancellable { fetchFile() }
+            .onFailure { error ->
+                appState.presentFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_FILE_OPEN", error)
+            }.getOrNull()
+    if (file != null && removalFence.isCurrent()) {
+        val guard = AttachmentDispatchGuard(canDispatch = removalFence::isCurrent, removalFence = removalFence)
+        runCatchingCancellable {
+            openAttachment(file, row.reference.mediaType, row.reference.fileName, null, guard)
+        }.onSuccess { outcome ->
+            if (removalFence.isCurrent()) appState.presentLibraryFileOpenOutcome(outcome)
+        }.onFailure { error ->
+            appState.presentFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_FILE_OPEN", error)
+        }
+    }
 }

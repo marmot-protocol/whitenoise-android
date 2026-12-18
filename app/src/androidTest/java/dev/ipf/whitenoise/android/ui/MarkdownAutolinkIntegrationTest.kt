@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.ui
 
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -55,6 +58,57 @@ class MarkdownAutolinkIntegrationTest {
             ),
             destinations,
         )
+    }
+
+    /** Exercise the actual native verdict. A flavor alias accepted for intents may still be inert in messages. */
+    @Test
+    fun pinnedParserOwnsChatAliasNavigation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        MarmotAndroid.initialize(context)
+        val root = File(context.cacheDir, "markdown-alias-${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            Marmot(root.absolutePath, emptyList(), marmotDeploymentWhiteNoise()).use { marmot ->
+                listOf("marmot", "whitenoise", "whitenoise-staging").forEach { scheme ->
+                    assertChatRoute(marmot, scheme, opens = true)
+                }
+                listOf("whitenoise-dev", "whitenoise-dev-other").forEach { scheme ->
+                    assertChatRoute(marmot, scheme, opens = false)
+                }
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /** A clickable chat must dispatch its canonical local action exactly once, never a browser URL. */
+    private fun assertChatRoute(
+        marmot: Marmot,
+        scheme: String,
+        opens: Boolean,
+    ) {
+        val source = "[Book club]($scheme://chat/00112233AABBCCDD)"
+        val paragraph = marmot.parseMarkdown(source).blocks.single() as MarkdownBlockFfi.Paragraph
+        val link = paragraph.inlines.single() as MarkdownInlineFfi.Link
+        val actions = mutableListOf<LinkAnnotation>()
+        val text =
+            markdownInlinesToAnnotatedString(
+                paragraph.inlines,
+                SpanStyle(),
+                SpanStyle(),
+                linkListener = { actions += it },
+            )
+        val annotations = text.getLinkAnnotations(0, text.length)
+        assertEquals("Book club", text.text)
+        if (opens) {
+            assertTrue(scheme, link.verdict is MarkdownLinkVerdictFfi.InApp)
+            val tap = annotations.single().item as LinkAnnotation.Clickable
+            checkNotNull(tap.linkInteractionListener).onClick(tap)
+            val target = (actions.single() as LinkAnnotation.Clickable).tag
+            assertEquals(APP_LINK_TAG_PREFIX + "marmot://chat/00112233aabbccdd", target)
+        } else {
+            assertEquals(scheme, MarkdownLinkVerdictFfi.Inert, link.verdict)
+            assertTrue(scheme, annotations.isEmpty())
+        }
     }
 
     @Test

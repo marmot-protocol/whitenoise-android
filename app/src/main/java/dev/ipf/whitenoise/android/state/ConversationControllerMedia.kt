@@ -7,17 +7,14 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
-import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageAttachments
-import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.HEX_MESSAGE_ID
 import dev.ipf.whitenoise.android.state.ConversationController.Companion.albumExceedsRetainedCap
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -57,34 +54,6 @@ internal fun ConversationController.canQueueMediaForAccount(
             appState.mediaUploadSessionEpoch(),
         )
 
-/** Builds the optimistic pending record that carries staged attachments until the send confirms. */
-internal suspend fun ConversationController.pendingAttachmentRecord(
-    tempId: String,
-    body: String,
-    attachments: List<PendingAttachment>,
-    now: ULong,
-    replyTarget: String?,
-): AppMessageRecordFfi =
-    AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = tempId,
-        direction = "sent",
-        groupIdHex = group.groupIdHex,
-        sender = conversationAccountIdHex ?: "",
-        plaintext = body,
-        contentTokens = markdownParser(body),
-        kind = 9uL,
-        tags =
-            attachments.map { MessageTagFfi(listOf("_media_pending", it.fileName, it.mediaType)) } +
-                replyTarget?.let { listOf(MessageProjector.eventTag(it), MessageProjector.quoteTag(it)) }.orEmpty(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = now,
-        receivedAt = now,
-        sticker = null,
-    )
-
 /**
  * Shared upload→publish path for both first send and retry. Reads the
  * compressed bytes from [retainedMediaUploads] (keyed by [key]) so it
@@ -101,7 +70,8 @@ internal suspend fun ConversationController.performMediaUpload(
     optimistic: AppMessageRecordFfi,
 ) {
     val sendHostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEND)
-    val retentionAtSendSeconds = optimisticMessages[key]?.retentionAtSendSeconds
+    val pending = optimisticMessages[key]
+    val retentionAtSendSeconds = pending?.retentionAtSendSeconds
     val uploadJob = appState.trackInFlightMediaUpload(conversationAccountRef, group.groupIdHex, key)
     val diagnostics = appState.pendingSendDiagnostics
     try {
@@ -134,14 +104,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 // Bytes are gone (evicted under cap, or process death) — can't
                 // retry without a re-attach. Leave the bubble Failed and drop
                 // the in-flight marker so a future dispose can clean up.
-                optimisticMessages[key] =
-                    TimelineMessage(
-                        key,
-                        optimistic,
-                        MessageStatus.Failed,
-                        timelineOrder = order,
-                        retentionAtSendSeconds = retentionAtSendSeconds,
-                    )
+                optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
                 optimisticSendPhases[key] = OptimisticSendPhase.FAILED
                 activeUploadKeys.remove(key)
                 failOptimisticChatListPreview(tempId)
@@ -157,7 +120,15 @@ internal suspend fun ConversationController.performMediaUpload(
         discardedDuringRetry.remove(key)
         // Every attempt reports its own transfer from the start, so a Retry never shows the last one's bytes.
         retained.clearTransferProgress()
-        try {
+        runCatchingCancellable(
+            onCancellation = {
+                sendHostAttempt.cancel()
+                if (optimisticSendPhases[key] == OptimisticSendPhase.CANCELLED) {
+                    discardedDuringRetry.remove(key)
+                    trimCancelledSendTombstones()
+                }
+            },
+        ) {
             // Reuse the references if a prior attempt already uploaded the
             // blobs (publish-only failure) — re-uploading would orphan
             // duplicates on the Blossom server.
@@ -186,29 +157,17 @@ internal suspend fun ConversationController.performMediaUpload(
                                 uploadFileBackedRetained(account, key, tempId, retained, startedAtMs)
                             } else {
                                 mediaUploader?.invoke(account, group.groupIdHex, request)
-                                    ?: appState
-                                        .withGroupCommitLock(account, group.groupIdHex) {
-                                            requireOptimisticSendNotCancelled(key)
-                                            val outcome =
-                                                appState.marmotIo(MarmotTraceSection.MEDIA_UPLOAD) {
-                                                    uploadOrAdmitComposerMediaWithToken(
-                                                        account,
-                                                        group.groupIdHex,
-                                                        request,
-                                                        tempId,
-                                                        forceUploadOnly = retained.uploadsBeforeAdmission,
-                                                    )
-                                                }
-                                            outcome.acceptance?.let { recordOptimisticSendAcceptance(key, it) }
-                                            outcome
-                                        }.also { outcome ->
-                                            outcome.captureForRetry(
-                                                retained,
-                                                diagnostics,
+                                    ?: uploadComposerSend(account, key, tempId, retained, startedAtMs) {
+                                        appState.marmotTransfer(MarmotTraceSection.MEDIA_UPLOAD) {
+                                            uploadComposerMediaWithToken(
+                                                account,
+                                                group.groupIdHex,
+                                                request,
                                                 tempId,
-                                                startedAtMs,
+                                                preparedAdmission = retained.uploadsBeforeAdmission,
                                             )
-                                        }.upload
+                                        }
+                                    }
                             }.attachments.map { it.reference }
                         diagnostics.finishMediaUpload(tempId, startedAtMs)
                         uploaded
@@ -219,9 +178,9 @@ internal suspend fun ConversationController.performMediaUpload(
                                             "${retained.attachments.size} attachments",
                                     )
                                 }
-                            }.also { retained.uploadedReferences = it }
+                            }.also { retained.holdUploadedReferences(it, uploadedMediaRelease(account)) }
                     }
-            // Stop before publication after a discard; an unreferenced Blossom blob is inert.
+            // Stop before publication after a discard, which gives the upload's MDK staging back (#4900).
             if (discardedDuringRetry.remove(key)) {
                 discardOptimisticSend(key, tempId, OptimisticSendDiscard.DISCARDED_IN_FLIGHT)
                 trimCancelledSendTombstones()
@@ -231,21 +190,13 @@ internal suspend fun ConversationController.performMediaUpload(
                 retained.localAcceptance
                     ?: run {
                         val startedAtMs = diagnostics.beginMediaPublish(tempId)
-                        appState
-                            .withGroupCommitLock(account, group.groupIdHex) {
-                                requireOptimisticSendNotCancelled(key)
-                                val accepted =
-                                    mediaPublisher?.invoke(account, group.groupIdHex, references, retained.caption)
-                                        ?: admitRetainedMedia(account, references, retained, tempId)
-                                recordOptimisticSendAcceptance(key, accepted)
-                                accepted
-                            }.also { diagnostics.finishMediaPublish(tempId, startedAtMs) }
+                        publishQueuedMedia(account, key, tempId, retained, references)
+                            .also { diagnostics.finishMediaPublish(tempId, startedAtMs) }
                     }
             // Once MDK has accepted the send, no retry uploads again, so large snapshots can go now instead of
             // waiting, possibly offline for hours, for it to settle. Until then a stale-epoch refusal needs them.
             retained.releaseStagedSources(appState::closeStagedUploadSourceOffMain)
-            completeDurableAcceptance(key)
-            if (retained.replyTarget != null && replySelectionVersion == retained.replyVersion) replyingTo = null
+            completeDurableAcceptanceAndClearReply(key, retained)
             sendHostAttempt.success()
             val canonicalId = summary.messageIds.firstOrNull()
             diagnostics.alias(tempId, canonicalId)
@@ -254,9 +205,9 @@ internal suspend fun ConversationController.performMediaUpload(
                 // returns the canonical app-event id, which lets a later
                 // projection settle this exact bubble even when other media
                 // sends are queued at the same time.
-                val acceptedPendingMessageIdHex =
-                    canonicalId?.takeIf(HEX_MESSAGE_ID::matches)
+                val acceptedPendingMessageIdHex = canonicalId?.takeIf(HEX_MESSAGE_ID::matches)
                 diagnostics.recordAcceptedPending(tempId, acceptedPending = true)
+                acceptedPendingMessageIdHex?.let { rebindPendingSharedMediaNow(tempId, it, references) }
                 // A retry can be discarded while the FFI call is suspended.
                 // MDK cannot retract an accepted intent, but the user chose
                 // to discard this local bubble, so don't retain its bytes or
@@ -314,7 +265,7 @@ internal suspend fun ConversationController.performMediaUpload(
             val imetaTags = mediaImetaTagsBuilder(account, group.groupIdHex, references)
             val confirmedId = canonicalId ?: tempId
             diagnostics.mediaTransportComplete(tempId)
-            transferRetentionAtSend(tempId, confirmedId)
+            transferRetentionAtSend(tempId, confirmedId, references)
             appState
                 .boundChats(conversationAccountRef)
                 ?.commitOptimisticSentPreview(group.groupIdHex, tempId, confirmedId)
@@ -413,7 +364,8 @@ internal suspend fun ConversationController.performMediaUpload(
                             MessageStatus.Sent,
                             timelineOrder = order,
                             retentionAtSendSeconds = retentionAtSendSeconds,
-                            presentationId = key,
+                            presentationId = pending?.presentationId ?: key,
+                            bridgedClientToken = tempId,
                         )
                     // Register the bridge through the same tracked preserve path
                     // as text sends so orphan cleanup can release its overrides
@@ -452,17 +404,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 publishTimelineFromIndexes()
             }
             optimisticSendPhases.remove(key)
-        } catch (throwable: Throwable) {
-            // Coroutine cancellation (e.g. leaving the screen) is not a send
-            // failure — rethrow so it isn't surfaced as a Failed bubble/toast.
-            if (throwable is CancellationException) {
-                sendHostAttempt.cancel()
-                if (optimisticSendPhases[key] == OptimisticSendPhase.CANCELLED) {
-                    discardedDuringRetry.remove(key)
-                    trimCancelledSendTombstones()
-                }
-                throw throwable
-            }
+        }.onFailure { throwable ->
             if (throwable is OptimisticSendCancelledException) {
                 sendHostAttempt.cancel()
                 discardedDuringRetry.remove(key)
@@ -497,14 +439,7 @@ internal suspend fun ConversationController.performMediaUpload(
             retained.forgetUploadAfter(throwable)
             // A failed bubble offers Retry, not the bytes of the attempt that failed.
             retained.clearTransferProgress()
-            optimisticMessages[key] =
-                TimelineMessage(
-                    key,
-                    optimistic,
-                    MessageStatus.Failed,
-                    timelineOrder = order,
-                    retentionAtSendSeconds = retentionAtSendSeconds,
-                )
+            optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
             optimisticSendPhases[key] = OptimisticSendPhase.FAILED
             failOptimisticChatListPreview(tempId)
             // Failed bubble shown but bytes are retained for a possible
@@ -520,7 +455,7 @@ internal suspend fun ConversationController.performMediaUpload(
                 PerformanceResult.FAILURE,
             )
             sendHostAttempt.failure()
-            presentSendFailure(appState, throwable, sendFailureAttempt(key))
+            if (throwable !is AgentModelPromptHeld) presentSendFailure(appState, throwable, sendFailureAttempt(key))
         }
     } finally {
         sendHostAttempt.unavailable()
@@ -528,7 +463,8 @@ internal suspend fun ConversationController.performMediaUpload(
     }
 }
 
-private fun ConversationController.mediaUploadSessionStillCurrent(account: String): Boolean =
+/** Checks that a suspended upload continuation still belongs to the active media generation. */
+internal fun ConversationController.mediaUploadSessionStillCurrent(account: String): Boolean =
     shouldAcceptMediaUploadForAccount(
         account,
         mediaUploadSessionEpoch,
@@ -601,23 +537,18 @@ internal suspend fun ConversationController.evictExpiredMediaCaches(
 }
 
 /**
- * Race-fix for own-sent media bubbles: when an outgoing media projection
- * arrives and we reconcile it against the pending `_media_pending`
- * optimistic, we already hold the JPEG bytes in [retainedMediaUploads].
- * Seed L1 plaintext + decoded thumbnail under the projection's cache
- * key so the bubble's `LaunchedEffect` finds bytes immediately —
- * otherwise it would call `downloadAttachment` → empty L1 → empty L2
- * (background disk write hasn't flushed yet) → re-download from
- * Blossom, even though we just uploaded the same bytes.
- *
- * L2 (disk) write is scheduled in the background, same pattern as
- * `downloadAttachment`'s post-fetch path.
+ * Race-fix for own-sent media bubbles: seeds L1/L2 caches and rebinds any pending shared-media entries
+ * onto [projectedMessageIdHex] when a pending optimistic reconciles against its confirmed projection.
  */
 internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
     optimisticKey: String,
     projectedMessageIdHex: String,
+    projectedReferences: List<dev.ipf.marmotkit.MediaAttachmentReferenceFfi> = emptyList(),
 ) {
-    val retained = retainedMediaUploads.get(optimisticKey) ?: return
+    val retained = retainedMediaUploads.get(optimisticKey)
+    val boundRefs = projectedReferences.ifEmpty { retained?.uploadedReferences.orEmpty() }
+    rebindPendingSharedMedia(optimisticKey.removePrefix("msg:"), projectedMessageIdHex, boundRefs)
+    if (retained == null) return
     val account = conversationAccountRef?.takeIf(::mediaUploadSessionStillCurrent) ?: return
     // Seed every attachment under its own (messageId, attachmentIndex)
     // key so the projected album bubble's per-tile cache lookups all
@@ -649,5 +580,17 @@ internal fun ConversationController.handoffOwnMediaCacheOnReconcile(
     if (retained.acceptedPending) {
         retainedMediaUploads.remove(optimisticKey)
         activeUploadKeys.remove(optimisticKey)
+    }
+}
+
+/** Runs durable-acceptance cleanup and clears [replyingTo] only if this send still owned the reply and draft. */
+private fun ConversationController.completeDurableAcceptanceAndClearReply(
+    key: String,
+    retained: RetainedMediaUpload,
+) {
+    val ownsDraft = retained.draftSendClearToken == null || ownsDraftCaption(retained)
+    completeDurableAcceptance(key)
+    if (retained.replyTarget != null && replySelectionVersion == retained.replyVersion && ownsDraft) {
+        replyingTo = null
     }
 }

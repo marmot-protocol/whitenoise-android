@@ -155,7 +155,6 @@ class AuditUploadConsentTest {
                 val native = Native(enabled)
                 val consent = AuditUploadConsent(preferences)
                 consent.prepare(native.runtime)
-
                 val owner = StartupDiagnosticsCloseState()
                 val attempt = checkNotNull(owner.begin(auditRequired = consent.requiresChoice, usageRequired = true))
                 var usageSaved = false
@@ -211,7 +210,6 @@ class AuditUploadConsentTest {
                 assertEquals(listOf(false), native.auditUploadAttempts)
                 assertEquals(receipt, preferences.all)
             }
-
             native.failSettingsRead = false
             consent.prepare(native.runtime)
             assertTrue(consent.requiresChoice)
@@ -227,9 +225,7 @@ class AuditUploadConsentTest {
             AuditUploadConsent(preferences).choose(true)
             val native = Native(enabled = true, failSecondV5Set = true)
             val consent = AuditUploadConsent(preferences)
-
             consent.prepare(native.runtime)
-
             assertTrue(native.enabled)
             assertTrue(consent.granted)
             assertFalse(consent.startupUploadConfigured)

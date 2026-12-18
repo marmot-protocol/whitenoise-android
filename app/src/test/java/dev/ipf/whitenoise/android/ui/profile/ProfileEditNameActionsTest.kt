@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Rule
 import org.junit.Test
@@ -21,26 +21,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 
-/**
- * The name field offers two opposite actions. Suggesting a name and putting back the one already
- * published are different intentions, and before this the only ways back from a suggestion were
- * retyping the name or discarding the whole form.
- */
+/** The name field offers two opposite actions. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class ProfileEditNameActionsTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** With the field untouched there is nothing to restore, so the action stays out of reach. */
-    @Test
-    fun restoreIsDisabledWhileTheNameMatchesTheSavedOne() {
+    @Test fun restoreIsDisabledWhileTheNameMatchesTheSavedOne() {
         renderEditing(saved = SAVED_NAME)
         composeRule.onNodeWithTag("profile.restore_name").assertIsDisplayed().assertIsNotEnabled()
     }
 
     /** A suggestion makes the field differ, which is exactly when restoring becomes meaningful. */
-    @Test
-    fun suggestingANameEnablesRestore() {
+    @Test fun suggestingANameEnablesRestore() {
         renderEditing(saved = SAVED_NAME)
         composeRule.onNodeWithContentDescription("Suggest name").assertExists()
         composeRule.onNodeWithTag("profile.suggest_name").performClick()
@@ -49,8 +43,7 @@ class ProfileEditNameActionsTest {
     }
 
     /** Restoring puts the published name back and disables itself again, without touching the rest. */
-    @Test
-    fun restoringReturnsTheSavedNameAndDisablesItself() {
+    @Test fun restoringReturnsTheSavedNameAndDisablesItself() {
         renderEditing(saved = SAVED_NAME)
         composeRule.onNodeWithTag("profile.suggest_name").performClick()
         composeRule.onNodeWithTag("profile.restore_name").performClick()
@@ -59,8 +52,7 @@ class ProfileEditNameActionsTest {
     }
 
     /** Both actions stay available to a reader who is not editing nothing: they are distinct targets. */
-    @Test
-    fun theTwoActionsAreSeparateTargets() {
+    @Test fun theTwoActionsAreSeparateTargets() {
         renderEditing(saved = SAVED_NAME)
         val restore = composeRule.onNodeWithTag("profile.restore_name").fetchSemanticsNode().boundsInRoot
         val suggest = composeRule.onNodeWithTag("profile.suggest_name").fetchSemanticsNode().boundsInRoot
@@ -73,18 +65,16 @@ class ProfileEditNameActionsTest {
         val account = "0101010101010101010101010101010101010101010101010101010101010101"
         val appState = profilePortTestState(context, "alice", account, marmot = pseudonymEngine())
         val cached = profilePortTestMetadata(saved, "A public profile shared with my contacts.")
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileEditScreen(
-                    appState,
-                    {},
-                    { cached },
-                    { awaitCancellation() },
-                    { true },
-                    resolveAddress = { account },
-                    resolveLightning = { true },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileEditScreen(
+                appState,
+                {},
+                { cached },
+                { awaitCancellation() },
+                { true },
+                resolveAddress = { account },
+                resolveLightning = { true },
+            )
         }
         composeRule.onNodeWithTag("profile.edit").performClick()
         composeRule.onNodeWithTag("profile.restore_name").performScrollTo()

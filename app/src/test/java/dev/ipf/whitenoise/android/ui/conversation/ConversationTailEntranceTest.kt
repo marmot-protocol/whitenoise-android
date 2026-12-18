@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,13 +17,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,12 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * Motion contract for a new newest row while the reader follows the tail: the
- * rows above slide up to their new slots and the new row rises from beneath its
- * own, together, instead of landing in one frame or popping in and then sliding.
- * Layout snaps; what the reader sees is the laid-out top plus the drawn shift.
- */
+/** A new tail row rises from beneath its slot together with the rows above sliding up, never popping in. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
@@ -106,7 +112,7 @@ class ConversationTailEntranceTest {
         assertEquals("the row above is still seen where it was", startTop, seenTop("m3"), 1f)
         assertEquals("the new row is seen just beneath its slot", listBottom, seenTop("m4"), 1f)
 
-        assertRowsEaseUpTogether(startTop)
+        assertRowsEaseUpTogether(harness, startTop)
 
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
@@ -181,7 +187,10 @@ class ConversationTailEntranceTest {
      * Advances through the entrance and checks both rows rise monotonically, as one, through
      * in-between positions. The fifth frame, well inside the 180ms, is recorded as the baseline.
      */
-    private fun assertRowsEaseUpTogether(startTop: Float) {
+    private fun assertRowsEaseUpTogether(
+        harness: TailHarness,
+        startTop: Float,
+    ) {
         var lastAboveTop = seenTop("m3")
         var lastEnteringTop = seenTop("m4")
         var sawIntermediate = false
@@ -191,6 +200,8 @@ class ConversationTailEntranceTest {
                 composeRule
                     .onNodeWithTag(LIST_TAG)
                     .captureRoboImage("src/test/snapshots/conversation_tail_entrance_mid_motion.png")
+                assertEnteringRowPaintedAt(seenTop("m4"))
+                assertTapLandsOnPaintedRow(harness)
             }
             val aboveTop = seenTop("m3")
             val enteringTop = seenTop("m4")
@@ -204,22 +215,56 @@ class ConversationTailEntranceTest {
         assertTrue("the rows must pass through in-between positions", sawIntermediate)
     }
 
+    /** The entering row's paint starts at [top]: the pixel above it belongs to the row before, the one below to it. */
+    private fun assertEnteringRowPaintedAt(top: Float) {
+        val list = composeRule.onNodeWithTag(LIST_TAG)
+        val listTop = list.fetchSemanticsNode().boundsInRoot.top
+        val pixels = list.captureToImage().asAndroidBitmap()
+        val y = (top - listTop).toInt()
+        assertTrue("the entering row is partly in view mid-motion", y in 2 until pixels.height - 2)
+        // The right edge stays clear of the row's label.
+        val x = pixels.width - 4
+        assertEquals("the entering row's paint begins at its seen top", ENTERING.toArgb(), pixels.getPixel(x, y + 2))
+        assertEquals("the row above ends at the same line", RESTING.toArgb(), pixels.getPixel(x, y - 2))
+    }
+
+    /** A tap on the bottom edge of the row above the entering one, where it is painted mid-slide, opens that row. */
+    private fun assertTapLandsOnPaintedRow(harness: TailHarness) {
+        val list = composeRule.onNodeWithTag(LIST_TAG)
+        val listTop = list.fetchSemanticsNode().boundsInRoot.top
+        val y = seenTop("m3") + rowHeightPx - 2f - listTop
+        harness.tapped = null
+        // Down and up in the same instant: the hit test alone decides, before the row slides on beneath the finger.
+        list.performTouchInput {
+            down(Offset(centerX, y))
+            up()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("a tap lands on the row painted under it", "m3", harness.tapped)
+    }
+
     /** Mutable inputs of the reversed-list harness, driven from the test thread. */
-    private class TailHarness {
+    private class TailHarness(
+        val sendMotion: ComposerSendMotion? = null,
+    ) {
         var motionEnabled by mutableStateOf(true)
         var owner by mutableStateOf("account-a")
         var rows by mutableStateOf(listOf("m3", "m2", "m1"))
         var claimedId by mutableStateOf<String?>(null)
+        var measuredComposerPadding by mutableStateOf<Dp?>(null)
         var latestId by mutableStateOf("m3")
         var followedId by mutableStateOf<String?>("m3")
+        var tapped: String? = null
         lateinit var listState: LazyListState
         lateinit var entrance: ConversationTailEntrance
+        lateinit var textMeasurer: TextMeasurer
     }
 
     /** Composes a reversed list whose rows carry the entrance motion, resolved from the harness inputs. */
     private fun setTailContent(
         harness: TailHarness,
         composerPadding: Dp = 0.dp,
+        showHeader: Boolean = false,
     ) {
         composeRule.setContent {
             harness.listState = rememberLazyListState()
@@ -236,13 +281,14 @@ class ConversationTailEntranceTest {
                     ownerKey = harness.owner,
                     tailReached = { harness.listState.firstVisibleItemIndex == 0 },
                 )
+            if (harness.sendMotion != null) harness.textMeasurer = rememberTextMeasurer()
             // The production claim path: one remembered claim source shared with every row's modifier.
             val claim: () -> String? = remember(harness) { { harness.claimedId } }
-            TailEntranceSendClaim(harness.entrance, claim)
+            TailEntranceSendClaim(harness.entrance, claim, harness.sendMotion)
             LazyColumn(
                 state = harness.listState,
                 reverseLayout = true,
-                contentPadding = PaddingValues(bottom = composerPadding),
+                contentPadding = PaddingValues(bottom = harness.measuredComposerPadding ?: composerPadding),
                 modifier = Modifier.fillMaxWidth().height(LIST_HEIGHT).testTag(LIST_TAG),
             ) {
                 items(harness.rows, key = { it }) { id ->
@@ -251,33 +297,167 @@ class ConversationTailEntranceTest {
                             .conversationTailEntranceMotion(harness.entrance, id, claim)
                             .fillMaxWidth()
                             .height(ROW_HEIGHT)
-                            .background(if (id == "m4") Color(0xFF2E7D32) else Color(0xFF37474F))
+                            .background(if (id == "m4") ENTERING else RESTING)
+                            .clickable { harness.tapped = id }
                             .testTag(id),
                     ) {
                         Text(id, color = Color.White)
+                    }
+                }
+                if (showHeader) {
+                    item(key = HEADER_TAG) {
+                        Box(
+                            Modifier
+                                .conversationTailHeaderMotion(harness.entrance, claim)
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .testTag(HEADER_TAG),
+                        )
                     }
                 }
             }
         }
     }
 
-    /** Releasing the send claim settles the coordinated paint, without replay or neighbour overlap. */
+    /** A measured insertion whose destination is rejected before the flight starts keeps its row shift. */
+    @Test
+    fun rejectedSendDestinationReleasesNeighboursGradually() {
+        val motion = ComposerSendMotion().apply { enabled = true }
+        val harness = TailHarness(motion)
+        setTailContent(harness)
+        composeRule.mainClock.autoAdvance = false
+        val before = seenTop("m3")
+        val accepted = "m4"
+        acceptSend(harness, accepted)
+        appendTailRow(harness, accepted, claimed = true)
+        assertEquals(
+            "The inserted row is measured while its neighbour is held",
+            rowHeightPx,
+            harness.entrance.shiftPx,
+            1f,
+        )
+        assertEquals(before, seenTop("m3"), 1f)
+        composeRule.runOnIdle {
+            motion.destinationLayout(accepted, harness.textMeasurer.measure("wrong ink"))
+            harness.claimedId = null
+            assertEquals(null, motion.flight)
+            assertEquals(
+                "Retiring the copy cannot drop the row shift in one frame",
+                rowHeightPx,
+                harness.entrance.shiftPx,
+                1f,
+            )
+        }
+        var previous = before
+        var intermediate = false
+        val settled = before - rowHeightPx
+        repeat(24) {
+            composeRule.mainClock.advanceTimeByFrame()
+            val top = seenTop("m3")
+            assertTrue("The neighbour moves toward its final slot", top <= previous + 0.5f)
+            assertTrue("Visible rows do not overlap during fallback", top + rowHeightPx <= seenTop(accepted) + 1f)
+            if (top < before - 1f && top > settled + 1f) intermediate = true
+            previous = top
+        }
+        assertTrue("The neighbour passes through intermediate positions", intermediate)
+        assertEquals(settled, previous, 1f)
+    }
+
+    /** A cancelled flight must follow the actual native padding while the residual row shift eases out. */
+    @Test fun retiredSendUsesTheLatestNativePadding() = assertRetiredSendPaddingHandoff(progress = 0.5f)
+
+    /** A flight deadline can arrive a frame before the list measures its final composer clearance. */
+    @Test fun finishedSendKeepsItsShiftUntilTheNativePaddingCommits() = assertRetiredSendPaddingHandoff(progress = 1f)
+
+    private fun assertRetiredSendPaddingHandoff(progress: Float) {
+        val motion = ComposerSendMotion().apply { enabled = true }
+        val harness = TailHarness(motion)
+        val viewport = Rect(0f, 0f, 360f, 300f)
+        setTailContent(harness, composerPadding = 40.dp)
+        composeRule.mainClock.autoAdvance = false
+        val before = seenTop("m3")
+        val accepted = "m4"
+        motion.readViewport = {
+            ComposerSendViewportProjection(
+                viewport,
+                harness.listState.layoutInfo.beforeContentPadding
+                    .toFloat(),
+            )
+        }
+        motion.composerTarget = ComposerSendComposerTarget(1L, 20f)
+        acceptSend(harness, accepted, ComposerSendViewportProjection(viewport, 40f))
+        appendTailRow(harness, accepted, claimed = true)
+        composeRule.runOnIdle {
+            runBlocking { checkNotNull(motion.flight).progress.snapTo(progress) }
+        }
+        val inFlight = seenTop("m3")
+        val final = before - rowHeightPx + 20f
+        assertEquals(final + (rowHeightPx - 20f) * (1f - progress), inFlight, 1f)
+        composeRule.runOnIdle {
+            motion.clear("test-retired-flight")
+            harness.claimedId = null
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("Retiring preserves the last painted row position", inFlight, seenTop("m3"), 1f)
+        composeRule.runOnIdle {
+            harness.measuredComposerPadding = 20.dp
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val measured = seenTop("m3")
+        assertTrue("Applying 20 pixels of padding change cannot move the painted row down", measured <= inFlight + 1f)
+        assertTrue("Only the residual displacement may remain after the new measure", measured >= final - 1f)
+        repeat(24) { composeRule.mainClock.advanceTimeByFrame() }
+        assertEquals(final, seenTop("m3"), 1f)
+    }
+
+    /** Creates the same accepted plain-text motion used by the native row claim. */
+    private fun acceptSend(
+        harness: TailHarness,
+        accepted: String,
+        viewport: ComposerSendViewportProjection? = null,
+    ) {
+        composeRule.runOnIdle {
+            val layout = harness.textMeasurer.measure("draft")
+            val bounds = Rect(0f, 0f, layout.size.width.toFloat(), layout.size.height.toFloat())
+            val source =
+                ComposerSendSource(
+                    "draft",
+                    0L,
+                    layout,
+                    bounds,
+                    bounds,
+                    Color.White,
+                    Color.Transparent,
+                    0f,
+                    0f,
+                    0f,
+                    ResolvedTextDirection.Ltr,
+                    viewport = viewport,
+                )
+            assertTrue(checkNotNull(harness.sendMotion).accept(source, accepted, 1L))
+        }
+    }
+
     @Test
     fun retiredSendClaimSettlesItsNeighboursWithoutPaintOverlap() {
         val harness = TailHarness()
-        setTailContent(harness)
+        setTailContent(harness, showHeader = true)
         composeRule.mainClock.autoAdvance = false
         composeRule.waitForIdle()
+        val headerGap = seenTop("m1") - seenTop(HEADER_TAG)
         appendTailRow(harness, "m4", claimed = true)
         val claimedTop = seenTop("m4")
         repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
         assertTrue("claim release must happen during the real tail shift", harness.entrance.shiftPx > 0f)
+        assertEquals("the header follows during a claim", headerGap, seenTop("m1") - seenTop(HEADER_TAG), 1f)
         val aboveBeforeRelease = seenTop("m3")
         composeRule.runOnIdle { harness.claimedId = null }
         composeRule.mainClock.advanceTimeByFrame()
         assertTrue("the retirement precedes the natural tail curve end", harness.entrance.shiftPx > 0f)
         assertEquals("the previously claimed row stays in its canonical slot", claimedTop, seenTop("m4"), 1f)
         assertTrue("the row above advances to its final slot", seenTop("m3") < aboveBeforeRelease)
+        assertEquals("the header settles with its row", headerGap, seenTop("m1") - seenTop(HEADER_TAG), 1f)
         assertTrue(
             "visible whole rows cannot overlap after the claimed ink retires",
             seenTop("m3") + rowHeightPx <= seenTop("m4") + 1f,
@@ -290,6 +470,30 @@ class ConversationTailEntranceTest {
         assertTrue("the next entrance must still move", harness.entrance.shiftPx > 0f)
         assertTrue("the old claimed row participates in the next entrance", seenTop("m4") > claimedTop - rowHeightPx)
         assertEquals("the next entering and older row move together", rowHeightPx, seenTop("m5") - seenTop("m4"), 1f)
+    }
+
+    /** An overlapping tail arrival accumulates the in-flight shift instead of teleporting older rows upward. */
+    @Test
+    fun overlappingTailArrivalAccumulatesInFlightShiftWithoutTeleportingOlderRows() {
+        val harness = TailHarness()
+        setTailContent(harness)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.waitForIdle()
+        appendTailRow(harness, "m4", claimed = false)
+        repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+        val inFlightShift = harness.entrance.shiftPx
+        assertTrue("first entrance must still be shifting: $inFlightShift", inFlightShift > 10f)
+        val olderTopBeforeSecond = seenTop("m3")
+
+        appendTailRow(harness, "m5", claimed = false)
+        assertTrue(
+            "accumulated shift must exceed a single row height: ${harness.entrance.shiftPx}",
+            harness.entrance.shiftPx > rowHeightPx,
+        )
+        assertTrue(
+            "older row must not teleport upward by the prior shift on overlap",
+            seenTop("m3") >= olderTopBeforeSecond - 25f,
+        )
     }
 
     /** A flight accepted a frame before its row publishes still claims that row, so the row never rises under it. */
@@ -362,10 +566,7 @@ class ConversationTailEntranceTest {
         composeRule.mainClock.advanceTimeByFrame()
     }
 
-    /**
-     * Disabling motion mid-entrance settles it at once, a new owner with motion back on never resumes it, and rows
-     * kept across the owner change still move with that owner's next entrance.
-     */
+    /** Disabling motion settles the entrance; a new owner never resumes it but drives its own next entrance. */
     @Test fun liveMotionDisableSettlesAndOwnerReplacementDropsOldEntrance() {
         val harness = TailHarness()
         setTailContent(harness)
@@ -446,7 +647,7 @@ class ConversationTailEntranceTest {
             initialTimelineAnchored = anchored,
         )
 
-    /** Where the reader sees the row: its laid-out position plus the drawn shift, even when clipped. */
+    /** Where the reader sees the row, even when clipped: the entrance moves the row's layer, so this is its paint. */
     private fun seenTop(tag: String): Float =
         composeRule
             .onNodeWithTag(tag)
@@ -458,6 +659,9 @@ class ConversationTailEntranceTest {
 
     private companion object {
         const val LIST_TAG = "tail-entrance-list"
+        const val HEADER_TAG = "tail-entrance-header"
+        val ENTERING = Color(0xFF2E7D32)
+        val RESTING = Color(0xFF37474F)
         const val CAPTURED_FRAME = 4
         val LIST_HEIGHT = 300.dp
         val ROW_HEIGHT = 72.dp

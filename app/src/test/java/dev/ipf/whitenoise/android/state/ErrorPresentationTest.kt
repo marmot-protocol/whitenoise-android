@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.profile.ProfileImageTarget
 import dev.ipf.whitenoise.android.ui.profile.profileImageFailureOperation
@@ -28,11 +29,24 @@ class ErrorPresentationTest {
                 androidVersion = "test",
                 occurredAtUtc = "2026-09-30T00:00:00Z",
             )
-
         assertEquals(AppText.Resource(R.string.amber_identity_already_added), presentation.message)
         assertTrue(presentation.report.contains("error=ALREADY_EXISTS"))
         assertTrue(presentation.report.contains("marmot=DuplicateIdentity"))
         assertFalse(presentation.report.contains(secret))
+    }
+
+    /** An unanswered signer request can be retried. An unconfirmed peer key needs review before inviting. */
+    @Test
+    fun signerAndPeerKeyErrorsHaveDifferentRemedies() {
+        val retry = AppText.Resource(R.string.error_try_again)
+        val unanswered = MarmotKitException.ExternalSignerUnanswered("private account")
+        assertEquals(AppText.Resource(R.string.remote_signer_error_timeout), failureDetail(unanswered, retry))
+        val transitioning = MarmotKitException.GroupDisbanding("private group")
+        assertEquals(AppText.Resource(R.string.toast_group_changing), failureDetail(transitioning, retry))
+        val unconfirmed = MarmotKitException.PeerPqKeyUnconfirmed()
+        assertEquals(AppText.Resource(R.string.peer_key_invite_blocked), failureDetail(unconfirmed, retry))
+        val contactBlocked = AppText.Resource(R.string.peer_key_contact_blocked)
+        assertEquals(contactBlocked, failureDetail(unconfirmed, contactBlocked))
     }
 
     /** An unrelated signer failure keeps the generic visible retry detail. */
@@ -48,7 +62,6 @@ class ErrorPresentationTest {
                 androidVersion = "test",
                 occurredAtUtc = "2026-09-30T00:00:00Z",
             )
-
         assertEquals(AppText.Resource(R.string.error_try_again), presentation.message)
         assertTrue(presentation.report.contains("operation=AMBER_SIGN_IN"))
         assertFalse(presentation.report.contains("private account"))
@@ -57,11 +70,7 @@ class ErrorPresentationTest {
     @Test
     fun identicalTransientCopyStillProducesDistinctNoticeKeys() {
         val title = AppText.Plain("Saved")
-
-        assertNotEquals(
-            TransientNotice(id = 1L, title = title),
-            TransientNotice(id = 2L, title = title),
-        )
+        assertNotEquals(TransientNotice(id = 1L, title = title), TransientNotice(id = 2L, title = title))
     }
 
     @Test
@@ -72,7 +81,6 @@ class ErrorPresentationTest {
                 title = AppText.Plain("Admin removed"),
                 conversation = ConversationNoticeDestination("account-a", "A1B2"),
             )
-
         assertTrue(notice.isForConversation("account-a", "a1b2"))
         assertFalse(notice.isForConversation("account-a", "group-b"))
         assertFalse(notice.isForConversation("account-b", "a1b2"))
@@ -81,7 +89,6 @@ class ErrorPresentationTest {
     @Test
     fun globalNoticeNeverMatchesAConversation() {
         val notice = TransientNotice(id = 1L, title = AppText.Plain("Saved"))
-
         assertFalse(notice.isForConversation("account-a", "group-a"))
     }
 
@@ -97,7 +104,6 @@ class ErrorPresentationTest {
                 androidVersion = "test",
                 occurredAtUtc = "2026-08-10T12:00:00Z",
             )
-
         assertTrue(presentation.message is AppText.Plain)
         assertTrue(presentation.report.contains("operation=GROUP_ADMIN_UPDATE"))
         assertFalse(presentation.report.contains(secret))
@@ -112,7 +118,6 @@ class ErrorPresentationTest {
         migratedOperationsBySource().forEach { (path, operationCodes) ->
             assertMigratedOperations(path, operationCodes, failure, secret)
         }
-
         assertProfileImageOperations(failure, secret)
     }
 
@@ -126,7 +131,7 @@ class ErrorPresentationTest {
             "ui/conversation/media/MediaViewer.kt" to
                 listOf("MEDIA_VIEWER_IMAGE_SHARE", "MEDIA_VIEWER_VIDEO_SHARE"),
             "ui/medialibrary/MediaLibraryVoiceTab.kt" to listOf("MEDIA_LIBRARY_VOICE_LOAD"),
-            "ui/medialibrary/MediaLibrary.kt" to listOf("MEDIA_LIBRARY_FILE_OPEN"),
+            "ui/medialibrary/MediaLibraryFileSave.kt" to listOf("MEDIA_LIBRARY_FILE_OPEN"),
             "ui/medialibrary/LibraryFileShare.kt" to listOf("MEDIA_LIBRARY_FILE_SHARE"),
             "ui/medialibrary/MediaLibraryUrlTab.kt" to listOf("MEDIA_LIBRARY_URL_OPEN"),
         )
@@ -151,12 +156,7 @@ class ErrorPresentationTest {
     ) {
         val profileOperations = profileImageOperations()
         assertEquals(
-            listOf(
-                "PROFILE_IMAGE_PREPARE",
-                "PROFILE_IMAGE_UPLOAD",
-                "PROFILE_BANNER_PREPARE",
-                "PROFILE_BANNER_UPLOAD",
-            ),
+            listOf("PROFILE_IMAGE_PREPARE", "PROFILE_IMAGE_UPLOAD", "PROFILE_BANNER_PREPARE", "PROFILE_BANNER_UPLOAD"),
             profileOperations,
         )
         val profileSource = mainSource("ui/profile/ProfileEditScreen.kt").motionOwnerSource()
@@ -198,12 +198,7 @@ class ErrorPresentationTest {
         assertFalse(presentation.report.contains("user:pass"))
     }
 
-    private fun mainSource(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing source file: $relativePath")
+    private fun mainSource(relativePath: String): File = mainSourceFile(relativePath)
 
     private fun assertCausePreservingFailureHandler(
         source: String,
@@ -214,10 +209,7 @@ class ErrorPresentationTest {
             failurePresentationCalls(source).firstOrNull { candidate ->
                 operationCode in candidate && Regex("""(?:throwable\s*=\s*)?\berror\b""").containsMatchIn(candidate)
             }
-        assertTrue(
-            "Handler for $operationCode in $path must present the caught error",
-            call != null,
-        )
+        assertTrue("Handler for $operationCode in $path must present the caught error", call != null)
     }
 
     private fun failurePresentationCalls(source: String): List<String> =

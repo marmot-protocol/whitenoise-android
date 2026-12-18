@@ -30,8 +30,7 @@ class LocalDeleteSnackbarTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun detailsAndDismissDoNotPerformTheDestructiveRetry() {
+    @Test fun detailsAndDismissDoNotPerformTheDestructiveRetry() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val data = NoticeData(context)
         composeRule.setContent { WhiteNoiseTheme { LocalDeleteSnackbar(data, data.visuals) } }
@@ -46,8 +45,7 @@ class LocalDeleteSnackbarTest {
         assertEquals(1, data.dismissals)
     }
 
-    @Test
-    fun detailsDoNotOfferCopyWhenTheReportIsNotCopyable() {
+    @Test fun detailsDoNotOfferCopyWhenTheReportIsNotCopyable() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val data = NoticeData(context, copyable = false)
         composeRule.setContent { WhiteNoiseTheme { LocalDeleteSnackbar(data, data.visuals) } }
@@ -57,8 +55,7 @@ class LocalDeleteSnackbarTest {
         assertEquals(0, data.retries)
     }
 
-    @Test
-    fun retryUsesTheSnackbarActionExactlyOnce() {
+    @Test fun retryUsesTheSnackbarActionExactlyOnce() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val data = NoticeData(context)
         composeRule.setContent { WhiteNoiseTheme { LocalDeleteSnackbar(data, data.visuals) } }
@@ -67,8 +64,7 @@ class LocalDeleteSnackbarTest {
         assertEquals(0, data.dismissals)
     }
 
-    @Test
-    fun aDismissedOrReplacedNoticeCannotRetryAndTheCurrentActionRunsOnlyOnce() {
+    @Test fun aDismissedOrReplacedNoticeCannotRetryAndTheCurrentActionRunsOnlyOnce() {
         val state = emptyAppState()
         var retries = 0
         val notice = LocalDeleteNotice("account", setOf("group")) { retries++ }

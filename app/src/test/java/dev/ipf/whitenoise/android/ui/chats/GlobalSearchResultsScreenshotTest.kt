@@ -4,33 +4,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.SnippetHighlight
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Global message results (#1944) across themes, RTL with large text, and their loading, empty and error states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class GlobalSearchResultsScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class GlobalSearchResultsScreenshotTest : ShotsComposeV2Test() {
     /** Several matches, two from one chat, with highlight, attachment and filter-only rows, in light. */
     @Test fun resultsLight() = capture("results_light", ended())
 
@@ -51,7 +39,6 @@ class GlobalSearchResultsScreenshotTest {
     /** A later batch failed: loaded rows stay and the boundary offers a retry. */
     @Test fun failureDark() = capture("failure_dark", failed(), dark = true)
 
-    /** Nothing matched the query and its two filters. */
     @Test fun emptyLight() = capture("empty_light", ended(), rows = emptyList(), filterCount = 2)
 
     /** Several batches showed nothing, so reading older messages waits for the user. */
@@ -69,7 +56,6 @@ class GlobalSearchResultsScreenshotTest {
     /** A finished generation with no older rows. */
     private fun ended() = GlobalSearchResultsState(generation = 1, batches = 1, endReached = true)
 
-    /** A generation whose first batch is in flight. */
     private fun loading(): GlobalSearchResultsState {
         val request = GlobalSearchPageRequest(generation = 1, sequence = 0, cursor = null, seenKeys = emptySet())
         return GlobalSearchResultsState(generation = 1, inFlight = request)
@@ -78,7 +64,6 @@ class GlobalSearchResultsScreenshotTest {
     /** A generation whose later batch failed after one loaded. */
     private fun failed() = GlobalSearchResultsState(generation = 1, batches = 1, failed = true)
 
-    /** Renders the result items as the chat list hosts them and records the golden. */
     @Suppress("LongParameterList")
     private fun capture(
         name: String,
@@ -91,21 +76,20 @@ class GlobalSearchResultsScreenshotTest {
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = if (largeRtl) 2f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    Surface(
-                        modifier =
-                            Modifier.width(if (largeRtl) 320.dp else 360.dp).height(680.dp).testTag("results"),
-                    ) {
-                        LazyColumn {
-                            globalSearchResultItems(
-                                GlobalSearchResultsContent(state = state, rows = rows, filterCount = filterCount),
-                            )
-                        }
+                Surface(
+                    modifier =
+                        Modifier.width(if (largeRtl) 320.dp else 360.dp).height(680.dp).testTag("results"),
+                ) {
+                    LazyColumn {
+                        globalSearchResultItems(
+                            GlobalSearchResultsContent(state = state, rows = rows, filterCount = filterCount),
+                        )
                     }
                 }
             }
@@ -137,7 +121,6 @@ class GlobalSearchResultsScreenshotTest {
             ),
         )
 
-    /** One named result. */
     @Suppress("LongParameterList")
     private fun row(
         id: String,

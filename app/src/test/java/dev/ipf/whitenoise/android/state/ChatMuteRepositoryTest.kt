@@ -18,10 +18,8 @@ class ChatMuteRepositoryTest {
         runTest {
             val gateway = FakeChatMuteGateway()
             val repository = ChatMuteRepository(gateway, UnconfinedTestDispatcher(testScheduler))
-
             val mute = async { repository.setMuted("account", "group", 42L) }
             val clear = async { repository.clearMuted("account", "group") }
-
             assertTrue(mute.await().isSuccess)
             assertTrue(clear.await().isSuccess)
             assertEquals(listOf("mute:42", "clear"), gateway.commands)
@@ -33,9 +31,7 @@ class ChatMuteRepositoryTest {
         runTest {
             val gateway = FakeChatMuteGateway().apply { failBeforeCommand = true }
             val repository = ChatMuteRepository(gateway, UnconfinedTestDispatcher(testScheduler))
-
             val result = repository.setMuted("account", "group", null)
-
             assertTrue(result.isFailure)
             assertFalse(gateway.current.muted)
         }
@@ -45,9 +41,7 @@ class ChatMuteRepositoryTest {
         runTest {
             val gateway = FakeChatMuteGateway().apply { failAfterCommand = true }
             val repository = ChatMuteRepository(gateway, UnconfinedTestDispatcher(testScheduler))
-
             val result = repository.setMuted("account", "group", 99L)
-
             assertTrue(result.isSuccess)
             assertEquals(99L, result.getOrThrow().mutedUntilMs)
         }
@@ -56,8 +50,7 @@ class ChatMuteRepositoryTest {
     fun cancellationIsNotConvertedToFailure() =
         runTest {
             val gateway = FakeChatMuteGateway().apply { cancellation = CancellationException("cancel") }
-            ChatMuteRepository(gateway, UnconfinedTestDispatcher(testScheduler))
-                .setMuted("account", "group", null)
+            ChatMuteRepository(gateway, UnconfinedTestDispatcher(testScheduler)).setMuted("account", "group", null)
         }
 }
 

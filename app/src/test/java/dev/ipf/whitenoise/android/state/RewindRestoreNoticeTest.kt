@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupHydrationQuarantineReasonFfi
 import dev.ipf.marmotkit.AppQuarantinedGroupFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
@@ -38,12 +37,7 @@ class RewindRestoreNoticeTest {
     fun theQuarantineListKeepsOnlyRewindRestoreFailures() {
         val restore = AppGroupHydrationQuarantineReasonFfi.REWIND_RESTORE_FAILED
         val other = AppGroupHydrationQuarantineReasonFfi.entries.first { it != restore }
-        val listed =
-            listOf(
-                AppQuarantinedGroupFfi(GROUP, restore),
-                AppQuarantinedGroupFfi(OTHER_GROUP, other),
-            )
-
+        val listed = listOf(AppQuarantinedGroupFfi(GROUP, restore), AppQuarantinedGroupFfi(OTHER_GROUP, other))
         assertEquals(listOf(RewindRestoreFailure(ACCOUNT, GROUP)), rewindRestoreFailures(ACCOUNT, listed))
     }
 
@@ -51,12 +45,10 @@ class RewindRestoreNoticeTest {
     @Test
     fun eachChatShowsOncePerAccount() {
         val state = appState()
-
         state.presentRewindRestoreFailure(RewindRestoreFailure(ACCOUNT, GROUP))
         assertEquals(AppText.Resource(R.string.notice_rewind_restore_title), state.toast?.title)
         assertEquals(AppText.Resource(R.string.quarantine_rewind_restore), state.toast?.detail)
         state.clearToast()
-
         state.presentRewindRestoreFailure(RewindRestoreFailure(ACCOUNT, GROUP.uppercase()))
         assertNull("a repeat for the same chat showed again", state.toast)
         state.presentRewindRestoreFailure(RewindRestoreFailure(ACCOUNT, OTHER_GROUP))
@@ -67,9 +59,7 @@ class RewindRestoreNoticeTest {
     @Test
     fun anAccountThatIsNotSignedInShowsNothing() {
         val state = appState()
-
         state.presentRewindRestoreFailure(RewindRestoreFailure("someone-else", GROUP))
-
         assertNull(state.toast)
     }
 
@@ -80,17 +70,7 @@ class RewindRestoreNoticeTest {
             draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
             accountIdHexResolver = { ACCOUNT_HEX },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT,
-                        accountIdHex = ACCOUNT_HEX,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ACCOUNT, ACCOUNT_HEX)),
             activeAccountRef = ACCOUNT,
         )
 

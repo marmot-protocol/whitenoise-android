@@ -34,49 +34,72 @@ suspend fun ConversationController.editMessage(
     // priority over the now-stale displayed text) so a failure reverts
     // verbatim. Pending drives a brief sending indicator on the bubble.
     val preEditText = optimisticEdits[target]?.preEditText ?: currentDisplayedText(target)
-    optimisticEdits[target] = OptimisticEdit(trimmed, preEditText, MessageStatus.Pending)
+    val attempt = OptimisticEditAttempts.begin(this, target, trimmed, preEditText)
     publishTimelineFromIndexes()
-    try {
+    var publishDispatched = false
+    runCatchingCancellable(
+        onCancellation = {
+            if (!publishDispatched) {
+                val rollback = OptimisticEditAttempts.rollbackBeforeDispatch(this, attempt)
+                if (rollback != null) {
+                    publishTimelineFromIndexes()
+                    if (rollback.restoredFinishedDurable) recoverPendingEditStatus(rollback.targetKey)
+                }
+            } else {
+                OptimisticEditAttempts.markDispatchedCancelled(this, attempt)
+            }
+        },
+    ) {
         appState.withGroupCommitLock(account, group.groupIdHex) {
+            publishDispatched = true
             messageEditPublisher(account, group.groupIdHex, target, trimmed)
         }
-        // Publish accepted: drop the Pending indicator but keep the text
-        // overlay so the bubble doesn't flicker back to the old body in the
-        // gap before the kind-1009 lands in the timeline. The overlay is
-        // pruned once MDK reflects the same latest text.
-        // Only act if this attempt still owns the overlay: if the user
-        // re-edited the same target while this publish was in flight, a
-        // newer Pending overlay (different text) has superseded us, and
-        // flipping it to Sent would wrongly confirm the newer attempt.
-        optimisticEdits[target]
-            ?.takeIf { it.status == MessageStatus.Pending && it.text == trimmed }
-            ?.let { optimisticEdits[target] = it.copy(status = MessageStatus.Sent) }
-        publishTimelineFromIndexes()
-    } catch (throwable: Throwable) {
-        throwable.rethrowIfCancellation()
-        // Revert the displayed body to the pre-edit text and flip the
-        // bubble to Failed, lighting the same retry/discard affordance a
-        // failed send shows. Retry re-runs this edit; discard clears the
-        // overlay and restores the original body. Guarded the same way as
-        // the success path: a newer in-flight attempt's overlay must not be
-        // clobbered back to this stale attempt's Failed/pre-edit text.
-        // MDK refuses an edit of a message this account cannot edit; retrying could never succeed, so the
-        // original body returns instead of a Failed overlay with Retry.
-        val notEditable = throwable is MarmotKitException.InvalidEditTarget
-        optimisticEdits[target]
-            ?.takeIf { it.status == MessageStatus.Pending && it.text == trimmed }
-            ?.let {
-                if (notEditable) {
-                    optimisticEdits.remove(target)
+    }.fold(
+        onSuccess = {
+            // Publish accepted: drop the Pending indicator but keep the text
+            // overlay so the bubble doesn't flicker back to the old body in the
+            // gap before the kind-1009 lands in the timeline. The overlay is
+            // pruned once MDK reflects the same latest text.
+            // Guarded by monotonic attemptId so equal-text concurrent edits cannot alias.
+            val sentOverlay = attempt.overlay.copy(status = MessageStatus.Sent)
+            OptimisticEditAttempts.settle(this, attempt, sentOverlay)
+            val currentKey = optimisticEdits.entries.firstOrNull { it.value.attemptId == attempt.id }?.key
+            if (currentKey != null) {
+                optimisticEdits[currentKey] = sentOverlay
+            }
+            publishTimelineFromIndexes()
+        },
+        onFailure = { throwable ->
+            // Revert the displayed body to the pre-edit text and flip the
+            // bubble to Failed, lighting the same retry/discard affordance a
+            // failed send shows. Guarded by monotonic attemptId so a newer
+            // in-flight attempt's overlay is never clobbered.
+            // MDK refuses an edit of a message this account cannot edit; retrying could never succeed, so the
+            // original body returns instead of a Failed overlay with Retry.
+            val notEditable = throwable is MarmotKitException.InvalidEditTarget
+            val failedOverlay = if (notEditable) null else attempt.overlay.copy(status = MessageStatus.Failed)
+            OptimisticEditAttempts.settle(this, attempt, failedOverlay)
+            val currentKey = optimisticEdits.entries.firstOrNull { it.value.attemptId == attempt.id }?.key
+            if (currentKey != null) {
+                if (failedOverlay == null) {
+                    optimisticEdits.remove(currentKey)
                 } else {
-                    optimisticEdits[target] = OptimisticEdit(trimmed, preEditText, MessageStatus.Failed)
+                    optimisticEdits[currentKey] = failedOverlay
                 }
             }
-        publishTimelineFromIndexes()
-        val detail = if (notEditable) R.string.error_message_not_editable else R.string.error_try_again
-        val title = R.string.toast_couldnt_edit_message
-        appState.presentFailure(title, "MESSAGE_EDIT", throwable, AppText.Resource(detail))
-    }
+            publishTimelineFromIndexes()
+            presentEditFailure(throwable, notEditable)
+        },
+    )
+}
+
+/** Shows the edit failure, naming a message that can no longer be edited. */
+private fun ConversationController.presentEditFailure(
+    throwable: Throwable,
+    notEditable: Boolean,
+) {
+    val detail = if (notEditable) R.string.error_message_not_editable else R.string.error_try_again
+    appState.presentFailure(R.string.toast_couldnt_edit_message, "MESSAGE_EDIT", throwable, AppText.Resource(detail))
 }
 
 /** Transfers the revision to MDK before dismissing the editor, with immutable tokens for safe retries. */
@@ -180,6 +203,7 @@ internal suspend fun ConversationController.retryFailedEdit(
     }
 }
 
+/** Installs a durable pending edit overlay and settles or rolls back its attempt across admission. */
 private suspend fun ConversationController.performPendingEdit(
     account: String,
     target: String,
@@ -188,16 +212,33 @@ private suspend fun ConversationController.performPendingEdit(
     text: String,
 ): Boolean {
     val previous = optimisticEdits[resolvedTarget]?.preEditText ?: currentDisplayedText(resolvedTarget)
-    optimisticEdits[resolvedTarget] = OptimisticEdit(text, previous, MessageStatus.Pending, intent)
+    val attempt = OptimisticEditAttempts.begin(this, resolvedTarget, text, previous, intent)
     publishTimelineFromIndexes()
+    var admissionDispatched = false
+    var restoredTarget: String? = null
     return try {
-        runCatchingCancellable { publishPendingEdit(account, intent, text) }.fold(
-            onSuccess = { summary -> completePendingEditAdmission(intent, summary, text) },
+        runCatchingCancellable(
+            onCancellation = {
+                if (!admissionDispatched) {
+                    val rollback = OptimisticEditAttempts.rollbackBeforeDispatch(this, attempt)
+                    if (rollback != null) {
+                        publishTimelineFromIndexes()
+                        if (rollback.restoredFinishedDurable) restoredTarget = rollback.targetKey
+                    }
+                } else {
+                    OptimisticEditAttempts.markDispatchedCancelled(this, attempt)
+                }
+            },
+        ) {
+            publishPendingEdit(account, intent, text) { admissionDispatched = true }
+        }.fold(
+            onSuccess = { summary -> completePendingEditAdmission(attempt, intent, summary, text) },
             onFailure = { cause ->
                 if (intent.editClientToken in pendingEditPublicationObserved) {
+                    OptimisticEditAttempts.settle(this, attempt, attempt.overlay)
                     true
                 } else {
-                    failPendingEditAdmission(intent, target, account, cause)
+                    failPendingEditAdmission(attempt, intent, target, account, cause)
                     // A message MDK will never let this account edit ends the edit too, so the editor closes.
                     cause is MarmotKitException.InvalidEditTarget
                 }
@@ -206,18 +247,24 @@ private suspend fun ConversationController.performPendingEdit(
     } finally {
         pendingEditAdmissions.remove(intent.editClientToken)
         pendingEditPublicationObserved.remove(intent.editClientToken)
-        optimisticEdits.entries
-            .firstOrNull { it.value.durableIntent == intent }
-            ?.key
-            ?.let(::recoverPendingEditStatus)
+        // A same-text replacement can hold the restored edit's token until this cleanup.
+        restoredTarget?.let(::recoverPendingEditStatus)
+        if (admissionDispatched) optimisticEditEntry(intent)?.key?.let(::recoverPendingEditStatus)
     }
 }
 
+/** The optimistic edit overlay owned by [intent], if any. */
+private fun ConversationController.optimisticEditEntry(intent: DurablePendingEditIntent) =
+    optimisticEdits.entries.firstOrNull { it.value.durableIntent == intent }
+
+/** Acquires the admission mutex in submission order and invokes native pending edit admission. */
 private suspend fun ConversationController.publishPendingEdit(
     account: String,
     intent: DurablePendingEditIntent,
     text: String,
+    onDispatched: () -> Unit = {},
 ) = pendingEditAdmissionMutex.withLock {
+    onDispatched()
     // Preserve this controller's submission order at the local native boundary.
     // Newer UI revisions already own their overlay while this admission waits.
     pendingMessageEditPublisher?.invoke(
@@ -231,12 +278,16 @@ private suspend fun ConversationController.publishPendingEdit(
     }
 }
 
+/** Records the admitted native edit message id onto [attempt] and its live overlay when still owned. */
 private fun ConversationController.completePendingEditAdmission(
+    attempt: OptimisticEditAttempt,
     intent: DurablePendingEditIntent,
     summary: SendSummaryFfi,
     text: String,
 ): Boolean {
-    val current = optimisticEdits.entries.firstOrNull { it.value.durableIntent == intent }
+    val settledOverlay = attempt.overlay.copy(nativeEditMessageId = summary.messageIds.firstOrNull())
+    OptimisticEditAttempts.settle(this, attempt, settledOverlay)
+    val current = optimisticEditEntry(intent)
     if (current != null) {
         optimisticEdits[current.key] = current.value.copy(nativeEditMessageId = summary.messageIds.firstOrNull())
     }
@@ -250,16 +301,20 @@ private fun ConversationController.completePendingEditAdmission(
 
 /** Shows a refused pending edit as Failed with Retry, or restores the original text when MDK says it is final. */
 private fun ConversationController.failPendingEditAdmission(
+    attempt: OptimisticEditAttempt,
     intent: DurablePendingEditIntent,
     target: String,
     account: String,
     cause: Throwable,
 ) {
-    val current = optimisticEdits.entries.firstOrNull { it.value.durableIntent == intent }
+    val current = optimisticEditEntry(intent)
     // A message that can no longer be edited gets its original text back; a Retry could never succeed.
     val notEditable = cause is MarmotKitException.InvalidEditTarget
+    val dropOverlay = notEditable || optimisticMessages["msg:$target"]?.status == MessageStatus.Failed
+    val failedOverlay = if (dropOverlay) null else attempt.overlay.copy(status = MessageStatus.Failed)
+    OptimisticEditAttempts.settle(this, attempt, failedOverlay)
     if (current != null) {
-        if (notEditable || optimisticMessages["msg:$target"]?.status == MessageStatus.Failed) {
+        if (failedOverlay == null) {
             optimisticEdits.remove(current.key)
         } else {
             optimisticEdits[current.key] = current.value.copy(status = MessageStatus.Failed)
@@ -267,9 +322,7 @@ private fun ConversationController.failPendingEditAdmission(
     }
     publishTimelineFromIndexes()
     if (current != null && appState.activeAccountRef == account) {
-        val detail = if (notEditable) R.string.error_message_not_editable else R.string.error_try_again
-        val title = R.string.toast_couldnt_edit_message
-        appState.presentFailure(title, "MESSAGE_EDIT", cause, AppText.Resource(detail))
+        presentEditFailure(cause, notEditable)
     }
 }
 
@@ -282,7 +335,7 @@ internal fun ConversationController.recoverPendingEditStatusForProjection(record
                     (record.clientToken != null && edit.durableIntent?.editClientToken == record.clientToken)
             }.keys
             .toList()
-    recoverPendingEditStatus(record)
+    recoverPendingEditStatus(record.messageIdHex)
     if (record.kind == MESSAGE_EDIT_EVENT_KIND && record.sourceMessageIdHex != null) {
         targets.forEach { target ->
             optimisticEdits[target]?.let { edit ->
@@ -290,24 +343,22 @@ internal fun ConversationController.recoverPendingEditStatusForProjection(record
                     ?.editClientToken
                     ?.takeIf { it in pendingEditAdmissions }
                     ?.let(pendingEditPublicationObserved::add)
-                optimisticEdits[target] =
+                val updated =
                     edit.copy(
                         status = MessageStatus.Sent,
                         nativeEditMessageId = record.messageIdHex,
                     )
+                optimisticEdits[target] = updated
+                OptimisticEditAttempts.updateOverlay(this, updated)
             }
         }
         if (targets.isNotEmpty()) publishTimelineFromIndexes()
     } else {
-        targets.mapNotNull(timelineRecords::get).forEach(::recoverPendingEditStatus)
+        targets.filter(timelineRecords::containsKey).forEach(::recoverPendingEditStatus)
     }
 }
 
 /** Recover native engine ownership or terminal rejection when the target reprojects. */
-private fun ConversationController.recoverPendingEditStatus(record: TimelineMessageRecordFfi) {
-    recoverPendingEditStatus(record.messageIdHex)
-}
-
 private fun ConversationController.recoverPendingEditStatus(target: String) {
     val edit = optimisticEdits[target]
     val intent = edit?.durableIntent
@@ -347,10 +398,7 @@ private suspend fun ConversationController.readPendingEditStatus(
         pendingEditStatusReads.remove(intent.editClientToken)
         // Coalesce native events received during the read, including identical rows.
         if (pendingEditStatusRechecks.remove(intent.editClientToken) && !controllerCleared) {
-            optimisticEdits.entries
-                .firstOrNull { it.value.durableIntent == intent }
-                ?.key
-                ?.let(::recoverPendingEditStatus)
+            optimisticEditEntry(intent)?.key?.let(::recoverPendingEditStatus)
         }
     }
 }

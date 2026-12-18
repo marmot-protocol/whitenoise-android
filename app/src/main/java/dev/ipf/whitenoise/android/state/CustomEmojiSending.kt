@@ -53,14 +53,32 @@ private data class EmojiUploadKey(
  * rejected reference is dropped with [invalidate].
  */
 internal class EmojiUploadCache {
-    private val locks = HashMap<Pair<String, String>, Mutex>()
+    private val locks = HashMap<Pair<String, String>, ChatLock>()
     private val references = LinkedHashMap<EmojiUploadKey, MediaAttachmentReferenceFfi>()
 
-    /** The lock serializing uploads for one chat. */
-    private fun lockFor(
+    /** A chat's mutex and how many callers hold or wait on it, so the entry leaves [locks] with its last user. */
+    private class ChatLock {
+        val mutex = Mutex()
+        var users = 0
+    }
+
+    /** Runs [block] under the lock serializing uploads for one chat, dropping the lock once no caller uses it. */
+    private suspend fun <T> withChatLock(
         account: String,
         group: String,
-    ): Mutex = synchronized(locks) { locks.getOrPut(account to group) { Mutex() } }
+        block: suspend () -> T,
+    ): T {
+        val key = account to group
+        val lock = synchronized(locks) { locks.getOrPut(key) { ChatLock() }.also { it.users++ } }
+        try {
+            return lock.mutex.withLock { block() }
+        } finally {
+            synchronized(locks) { if (--lock.users == 0) locks.remove(key) }
+        }
+    }
+
+    /** How many chats currently hold or await an upload lock; zero when idle. */
+    internal val lockCount: Int get() = synchronized(locks) { locks.size }
 
     /**
      * One reference per distinct image in [artwork], uploading only those not already cached. The
@@ -68,14 +86,18 @@ internal class EmojiUploadCache {
      * chat evicting them while this upload runs cannot fail a valid send. The result is assembled from
      * that snapshot plus the fresh uploads, and only then is the shared cache touched and trimmed.
      */
+    @Suppress("LongParameterList") // Upload seam separates Blossom transfers onto marmotTransfer from local admission.
     suspend fun referencesFor(
         engine: MarmotInterface,
         account: String,
         group: String,
         artwork: List<LocalEmojiArtwork>,
         currentEpoch: suspend () -> ULong,
+        uploadArtwork: suspend (List<LocalEmojiArtwork>) -> List<MediaAttachmentReferenceFfi> = {
+            engine.uploadEmojiArtwork(account, group, it)
+        },
     ): Map<String, MediaAttachmentReferenceFfi> =
-        lockFor(account, group).withLock {
+        withChatLock(account, group) {
             val epoch = currentEpoch()
 
             /** The cache key of the image with digest [sha] under the epoch this send was prepared in. */
@@ -90,7 +112,7 @@ internal class EmojiUploadCache {
                         hit == null
                     }
                 }
-            val uploaded = if (missing.isEmpty()) emptyList() else engine.uploadEmojiArtwork(account, group, missing)
+            val uploaded = if (missing.isEmpty()) emptyList() else uploadArtwork(missing)
             val fresh = missing.zip(uploaded) { emoji, reference -> emoji.sha256 to reference }.toMap()
             // Build the result first from the snapshot, so no eviction can remove a reference this send needs.
             val result = artwork.associate { it.sha256 to (fresh[it.sha256] ?: cached.getValue(it.sha256)) }
@@ -110,7 +132,7 @@ internal class EmojiUploadCache {
         account: String,
         group: String,
     ) {
-        lockFor(account, group).withLock {
+        withChatLock(account, group) {
             synchronized(references) { references.keys.removeAll { it.account == account && it.group == group } }
         }
     }
@@ -175,15 +197,17 @@ typealias EmojiPublishLock = suspend (suspend () -> SendSummaryFfi) -> SendSumma
  * Uploads (or reuses) the images, wrapping any failure as [EmojiUploadFailure] because nothing has
  * been published at that point. Cancellation passes through.
  */
+@Suppress("LongParameterList")
 private suspend fun MarmotInterface.uploadStage(
     cache: EmojiUploadCache,
     account: String,
     group: String,
     artwork: List<LocalEmojiArtwork>,
     currentEpoch: suspend () -> ULong,
+    uploadArtwork: suspend (List<LocalEmojiArtwork>) -> List<MediaAttachmentReferenceFfi>,
 ): Map<String, MediaAttachmentReferenceFfi> =
     try {
-        cache.referencesFor(this, account, group, artwork, currentEpoch)
+        cache.referencesFor(this, account, group, artwork, currentEpoch, uploadArtwork)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (
@@ -208,11 +232,12 @@ private suspend fun MarmotInterface.attemptEmojiSend(
     currentEpoch: suspend () -> ULong,
     ensureCurrent: suspend () -> Unit,
     publishLock: EmojiPublishLock,
+    uploadArtwork: suspend (List<LocalEmojiArtwork>) -> List<MediaAttachmentReferenceFfi>,
     extraTags: List<List<String>>,
     publish: suspend (List<MediaAttachmentReferenceFfi>, List<List<String>>) -> SendSummaryFfi,
 ): SendSummaryFfi {
     ensureCurrent()
-    val referenceBySha = uploadStage(cache, account, group, artwork, currentEpoch)
+    val referenceBySha = uploadStage(cache, account, group, artwork, currentEpoch, uploadArtwork)
     ensureCurrent()
     val tags = emojiTags(artwork, referenceBySha) + extraTags
     checkEmojiTagBytes(tags)
@@ -232,13 +257,12 @@ private suspend fun MarmotInterface.attemptEmojiSend(
 }
 
 /**
- * Sends [text] as a chat message carrying the images of the emoji it uses: upload-only first, then
- * one tagged media send whose caption is the text. Limits are checked before any upload. An upload
+ * Durably admits [text] and its emoji artwork as one tagged media message under [clientToken].
+ * A retry checks native ownership before uploading. Limits are checked before any upload. An upload
  * failure is an [EmojiUploadFailure] (nothing published). A reference MDK rejects is re-uploaded
  * once, then reported as [EmojiChatChangedException]. [ensureCurrent] runs after the upload and
  * throws when the account, chat or send was cancelled meanwhile, and runs again inside [publishLock].
- * A failure of the send itself
- * propagates unchanged, because the event may have reached a relay.
+ * If the admission response is interrupted, native status resolves any recorded acceptance.
  */
 @Suppress("LongParameterList")
 internal suspend fun MarmotInterface.sendTextWithCustomEmoji(
@@ -247,12 +271,21 @@ internal suspend fun MarmotInterface.sendTextWithCustomEmoji(
     text: String,
     artwork: List<LocalEmojiArtwork>,
     cache: EmojiUploadCache,
+    clientToken: String,
     currentEpoch: suspend () -> ULong = { groupMlsState(account, group).epoch },
     ensureCurrent: suspend () -> Unit = {},
     publishLock: EmojiPublishLock = { it() },
     replyTarget: String? = null,
-): SendSummaryFfi =
-    sendCustomEmojiArtwork(
+    probeExistingAdmission: Boolean = false,
+    uploadArtwork: suspend (List<LocalEmojiArtwork>) -> List<MediaAttachmentReferenceFfi> = {
+        uploadEmojiArtwork(account, group, it)
+    },
+): SendSummaryFfi {
+    if (probeExistingAdmission) {
+        ensureCurrent()
+        recoveredLocalSend(account, group, clientToken)?.let { return it }
+    }
+    return sendCustomEmojiArtwork(
         account,
         group,
         artwork,
@@ -260,8 +293,14 @@ internal suspend fun MarmotInterface.sendTextWithCustomEmoji(
         currentEpoch,
         ensureCurrent,
         publishLock,
+        uploadArtwork = uploadArtwork,
         extraTags = replyTarget?.let { listOf(listOf("e", it), listOf("q", it)) }.orEmpty(),
-    ) { attachments, tags -> sendTaggedMedia(account, group, attachments, text, tags) }
+    ) { attachments, tags ->
+        admitLocalSend(account, group, clientToken, probeExistingAdmission = false) {
+            submitTaggedMedia(account, group, attachments, text, tags, clientToken)
+        }
+    }
+}
 
 /** Carries one reaction's original artwork and emoji tag through MDK's kind-7 media reaction API. */
 @Suppress("LongParameterList")
@@ -275,6 +314,9 @@ internal suspend fun MarmotInterface.sendReactionWithCustomEmoji(
     currentEpoch: suspend () -> ULong = { groupMlsState(account, group).epoch },
     ensureCurrent: suspend () -> Unit = {},
     publishLock: EmojiPublishLock = { it() },
+    uploadArtwork: suspend (List<LocalEmojiArtwork>) -> List<MediaAttachmentReferenceFfi> = {
+        uploadEmojiArtwork(account, group, it)
+    },
 ): SendSummaryFfi {
     if (emoji.length > REACTION_CONTENT_MAX_CHARS) {
         throw EmojiSendLimitException("reaction content exceeds the native limit")
@@ -287,6 +329,7 @@ internal suspend fun MarmotInterface.sendReactionWithCustomEmoji(
         currentEpoch,
         ensureCurrent,
         publishLock,
+        uploadArtwork = uploadArtwork,
     ) { attachments, tags ->
         reactWithMedia(account, group, target, emoji, tags, attachments)
     }
@@ -302,6 +345,7 @@ private suspend fun MarmotInterface.sendCustomEmojiArtwork(
     currentEpoch: suspend () -> ULong,
     ensureCurrent: suspend () -> Unit,
     publishLock: EmojiPublishLock,
+    uploadArtwork: suspend (List<LocalEmojiArtwork>) -> List<MediaAttachmentReferenceFfi>,
     extraTags: List<List<String>> = emptyList(),
     publish: suspend (List<MediaAttachmentReferenceFfi>, List<List<String>>) -> SendSummaryFfi,
 ): SendSummaryFfi {
@@ -321,6 +365,7 @@ private suspend fun MarmotInterface.sendCustomEmojiArtwork(
                 currentEpoch,
                 ensureCurrent,
                 publishLock,
+                uploadArtwork,
                 extraTags,
                 publish,
             )

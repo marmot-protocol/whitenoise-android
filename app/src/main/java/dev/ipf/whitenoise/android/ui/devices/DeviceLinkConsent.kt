@@ -3,22 +3,23 @@
 package dev.ipf.whitenoise.android.ui.devices
 
 import android.app.Activity
-import android.app.KeyguardManager
-import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-import android.hardware.biometrics.BiometricPrompt
 import android.media.AudioManager
-import android.os.CancellationSignal
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,10 +33,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -54,13 +55,17 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
+import dev.ipf.whitenoise.android.ui.common.SecretSurfaceProtection
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -90,15 +95,11 @@ internal fun DeviceLinkConsentDialog(
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
     val shownAt = rememberShownUptime()
-    Dialog(
-        onDismissRequest = watcher::close,
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-                securePolicy = SecureFlagPolicy.SecureOn,
-            ),
+    DeviceFullScreenDialog(
+        onDismiss = watcher::close,
+        securePolicy = SecureFlagPolicy.SecureOn,
     ) {
+        SecretSurfaceProtection()
         ProtectDialogInput {
             Box(Modifier.ignoringTouchesBefore(shownAt)) {
                 if (request.repeated) {
@@ -128,6 +129,12 @@ internal fun DeviceLinkConsentDialog(
     }
 }
 
+/**
+ * Presents the anti-scam consent step before revealing the emoji comparison, requiring fresh biometric-or-PIN
+ * verification when a screen lock is configured (failing closed on prompt/Keystore errors and re-locking on `ON_STOP`),
+ * while allowing phones without a screen lock to proceed.
+ */
+@Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkConsentGate(
     prompt: DeviceLinkPromptFfi,
@@ -135,6 +142,7 @@ internal fun DeviceLinkConsentGate(
     stillCurrent: () -> Boolean,
     onClose: () -> Unit,
     onReport: () -> Unit,
+    createPrompt: (Activity?) -> DeviceLinkCredentialPrompt = ::DeviceLinkCredentialPrompt,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
     val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
@@ -145,7 +153,7 @@ internal fun DeviceLinkConsentGate(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = context.findActivity()
-    val device = remember(activity, prompt.promptId, comparing.code) { DeviceLinkCredentialPrompt(activity) }
+    val device = remember(activity, prompt.promptId, comparing.code) { createPrompt(activity) }
     DisposableEffect(device) { onDispose(device::cancel) }
     var verified by remember(prompt.promptId, comparing.code) { mutableStateOf(false) }
     var error by remember(prompt.promptId, comparing.code) { mutableStateOf<Int?>(null) }
@@ -174,10 +182,14 @@ internal fun DeviceLinkConsentGate(
                 if (currentCall.canContinue && canReveal()) {
                     device.request { outcome ->
                         if (canReveal()) {
-                            verified = outcome == CredentialOutcome.Verified
+                            verified = outcome.allowsAction
                             error =
-                                R.string.link_consent_lock_required.takeIf {
-                                    outcome == CredentialOutcome.Unavailable
+                                when (outcome) {
+                                    CredentialOutcome.Unavailable -> R.string.link_device_action_failed
+                                    CredentialOutcome.Verified,
+                                    CredentialOutcome.NoCredentialConfigured,
+                                    CredentialOutcome.Cancelled,
+                                    -> null
                                 }
                         }
                     }
@@ -279,6 +291,7 @@ private suspend fun WhiteNoiseAppState.awaitLinkReportVisibility(
         }
     }.filterNotNull().first()
 
+/** Full-screen consent step shown before emoji comparison: profile card, access summary, scam callout, and actions. */
 @Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkConsentPage(
@@ -307,44 +320,116 @@ internal fun DeviceLinkConsentPage(
                     .padding(padding)
                     .whiteNoiseVerticalScroll()
                     .padding(WhiteNoiseSpacing.CompactScreenMargin),
-            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Section),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Avatar(
-                    title = profile.name,
-                    seed = profile.seed,
-                    size = 40.dp,
-                    pictureUrl = profile.avatarUrl,
-                    pictureDomain = AvatarImageLoader.publicProfiles(),
-                )
-                Column {
-                    Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.link_consent_requested_at, time),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            Text(stringResource(R.string.link_consent_access))
-            Text(stringResource(R.string.link_consent_have_device))
-            Text(stringResource(R.string.link_consent_scam))
+            DeviceLinkConsentProfileCard(profile = profile, time = time)
+            Text(
+                text = stringResource(R.string.link_consent_access),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            WhiteNoiseCallout(
+                text = stringResource(R.string.link_consent_scam),
+                icon = R.drawable.ic_warning,
+            )
             if (onCall) {
-                Text(stringResource(R.string.link_consent_on_call), color = MaterialTheme.colorScheme.error)
+                WhiteNoiseCallout(
+                    text = stringResource(R.string.link_consent_on_call),
+                    icon = R.drawable.ic_warning,
+                    isError = true,
+                )
             }
-            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            WhiteNoiseButton(
-                onClick = onContinue,
-                enabled = canContinue,
-                modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_WITH_ME_TAG),
-            ) { Text(stringResource(R.string.link_consent_with_me)) }
-            TextButton(
-                onClick = onReport,
-                modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_DID_NOT_START_TAG),
-            ) { Text(stringResource(R.string.link_consent_did_not_start)) }
-            TextButton(
-                onClick = onReport,
-                modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_SOMEONE_ASKED_TAG),
-            ) { Text(stringResource(R.string.link_consent_someone_asked)) }
+            error?.let {
+                WhiteNoiseCallout(
+                    text = stringResource(it),
+                    icon = R.drawable.ic_error,
+                    isError = true,
+                )
+            }
+            DeviceLinkConsentActions(
+                canContinue = canContinue,
+                onContinue = onContinue,
+                onReport = onReport,
+            )
+        }
+    }
+}
+
+/** Summarizes the profile and request timestamp on a quiet card at the top of consent. */
+@Composable
+private fun DeviceLinkConsentProfileCard(
+    profile: DeviceLinkConsentProfile,
+    time: String,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = amoledOutlineBorder(),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            modifier = Modifier.padding(WhiteNoiseSpacing.CompactScreenMargin),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Avatar(
+                title = profile.name,
+                seed = profile.seed,
+                size = 44.dp,
+                pictureUrl = profile.avatarUrl,
+                pictureDomain = AvatarImageLoader.publicProfiles(),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.link_consent_requested_at, time),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Primary proceed action above the two anti-scam report actions. */
+@Composable
+private fun DeviceLinkConsentActions(
+    canContinue: Boolean,
+    onContinue: () -> Unit,
+    onReport: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WhiteNoiseButton(
+            onClick = onContinue,
+            enabled = canContinue,
+            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_WITH_ME_TAG),
+        ) { Text(stringResource(R.string.link_consent_with_me), textAlign = TextAlign.Center) }
+        WhiteNoiseOutlinedButton(
+            onClick = onReport,
+            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_DID_NOT_START_TAG),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_block),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.link_consent_did_not_start), textAlign = TextAlign.Center)
+        }
+        WhiteNoiseOutlinedButton(
+            onClick = onReport,
+            modifier = Modifier.fillMaxWidth().testTag(DEVICE_LINK_SOMEONE_ASKED_TAG),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_record_voice_over),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.link_consent_someone_asked), textAlign = TextAlign.Center)
         }
     }
 }
@@ -365,80 +450,9 @@ private fun linkCallWarning(
     return LinkCallWarning(onCall, warnedAt, !onCall || now - warnedAt >= CALL_CONSENT_DELAY_MS)
 }
 
+/** Reports whether the device is currently in a voice or VoIP call. */
 private fun AudioManager?.isInCall(): Boolean =
     when (this?.mode) {
         AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION -> true
         else -> false
     }
-
-private enum class CredentialOutcome {
-    Verified,
-    Cancelled,
-    Unavailable,
-}
-
-/** A system challenge scoped to this presentation. A retired or superseded callback cannot reveal a code. */
-private class DeviceLinkCredentialPrompt(
-    private val activity: Activity?,
-) {
-    private var active: CancellationSignal? = null
-
-    fun request(onResult: (CredentialOutcome) -> Unit) {
-        if (active != null) return
-        val host = activity?.takeUnless { it.isFinishing || it.isDestroyed }
-        if (host?.getSystemService(KeyguardManager::class.java)?.isDeviceSecure != true) {
-            onResult(CredentialOutcome.Unavailable)
-            return
-        }
-        val session = CancellationSignal()
-        active = session
-
-        fun finish(result: CredentialOutcome) {
-            if (active !== session) return
-            active = null
-            onResult(result)
-        }
-        runCatching {
-            BiometricPrompt
-                .Builder(host)
-                .setTitle(host.getString(R.string.link_consent_unlock))
-                .setAllowedAuthenticators(DEVICE_CREDENTIAL)
-                .build()
-                .authenticate(
-                    session,
-                    host.mainExecutor,
-                    object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                            val credential = BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
-                            val outcome =
-                                if (result.authenticationType == credential) {
-                                    CredentialOutcome.Verified
-                                } else {
-                                    CredentialOutcome.Cancelled
-                                }
-                            finish(outcome)
-                        }
-
-                        override fun onAuthenticationError(
-                            errorCode: Int,
-                            errString: CharSequence,
-                        ) {
-                            finish(
-                                if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) {
-                                    CredentialOutcome.Unavailable
-                                } else {
-                                    CredentialOutcome.Cancelled
-                                },
-                            )
-                        }
-                    },
-                )
-        }.onFailure { finish(CredentialOutcome.Unavailable) }
-    }
-
-    fun cancel() {
-        val session = active
-        active = null
-        session?.cancel()
-    }
-}

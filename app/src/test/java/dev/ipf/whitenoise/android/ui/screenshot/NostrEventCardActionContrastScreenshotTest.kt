@@ -33,37 +33,28 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Uses the actual outgoing bubble palette, which differs from the app's button/accent palette. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h800dp-mdpi")
-class NostrEventCardActionContrastScreenshotTest {
+@Config(qualifiers = "en-w360dp-h800dp-mdpi")
+class NostrEventCardActionContrastScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
     private var foreground = Color.Unspecified
     private var plays = 0
 
-    @Test
-    fun darkOutgoingMediaControlsAreVisibleAndUseBubbleForeground() {
+    @Test fun darkOutgoingMediaControlsAreVisibleAndUseBubbleForeground() {
         media(dark = true, amoled = false, suffix = "dark")
     }
 
-    @Test
-    fun lightOutgoingMediaControlsAreVisibleAndUseBubbleForeground() {
+    @Test fun lightOutgoingMediaControlsAreVisibleAndUseBubbleForeground() {
         media(dark = false, amoled = false, suffix = "light")
     }
 
-    @Test
-    fun amoledOutgoingMediaControlsAreVisibleAndUseBubbleForeground() {
+    @Test fun amoledOutgoingMediaControlsAreVisibleAndUseBubbleForeground() {
         media(dark = true, amoled = true, suffix = "amoled")
     }
 
-    @Test
-    fun expansionOnAWhiteOutgoingBubbleUsesItsForeground() {
+    @Test fun expansionOnAWhiteOutgoingBubbleUsesItsForeground() {
         render(dark = true, amoled = false) {
             NostrEventCardLayout(140.dp, onExpand = {}) { Box(Modifier.height(220.dp)) }
         }

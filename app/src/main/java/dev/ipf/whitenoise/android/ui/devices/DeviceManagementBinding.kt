@@ -14,6 +14,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.DeviceRepairConfirmationRequired
 import dev.ipf.whitenoise.android.state.DeviceRepairPublicationFailed
+import dev.ipf.whitenoise.android.state.DeviceSecuritySignals
+import dev.ipf.whitenoise.android.state.LinkedDeviceAction
 import dev.ipf.whitenoise.android.state.LinkedDeviceActionFailure
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementController
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementNative
@@ -21,6 +23,7 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
 import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewNative
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.deviceGroupRefusal
 import dev.ipf.whitenoise.android.state.markSignInMine
 import dev.ipf.whitenoise.android.state.presentFailure
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +88,10 @@ internal class RuntimeLinkedDeviceManagement(
             io {
                 DeviceLinkOffers.shared(appState.appContext).repair(account.accountIdHex).reset(
                     discard = { resetDeviceGroupForRepair(accountRef) },
-                    rotate = { rotateKeyPackage(accountRef) },
+                    rotate = {
+                        rotateKeyPackage(accountRef)
+                        DeviceSecuritySignals.notifyChanged()
+                    },
                 )
             }
         }
@@ -203,7 +209,13 @@ internal fun DeviceManagementFailureEffect(
                         is DeviceRepairConfirmationRequired -> R.string.device_repair_confirm_again
                         else -> R.string.device_action_failed
                     }
-                appState.presentFailure(title, "LINKED_DEVICE_ACTION", deviceFailure.cause)
+                if (deviceFailure.action == LinkedDeviceAction.Repair &&
+                    deviceGroupRefusal(deviceFailure.cause) == "no_device_group"
+                ) {
+                    appState.present(R.string.device_repair_not_needed)
+                } else {
+                    appState.presentFailure(title, "LINKED_DEVICE_ACTION", deviceFailure.cause)
+                }
             }
         }
         management.devices.failureShown()

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nostr_event_type_highlight">重點摘錄</string>
+    <string name="nostr_highlight_quote_label">引文</string>
+    <string name="nostr_highlight_context_label">上下文</string>
+    <string name="nostr_highlight_comment_label">評論</string>
+    <string name="nostr_highlight_author_label">署名作者</string>
+    <string name="nostr_highlight_source_label">來源</string>
+    <string name="nostr_highlight_open_source">開啟來源</string>
+    <string name="nostr_highlight_copy_source">複製來源</string>
+    <string name="nostr_highlight_read_action">閱讀重點摘錄</string>
+</resources>

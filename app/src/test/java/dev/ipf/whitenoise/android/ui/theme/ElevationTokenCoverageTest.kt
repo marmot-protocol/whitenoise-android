@@ -1,24 +1,19 @@
 package dev.ipf.whitenoise.android.ui.theme
 
 import dev.ipf.whitenoise.android.appModuleFile
+import dev.ipf.whitenoise.android.mainKotlinFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Shadows and tonal tints come from one scale (#4101). Feature code names the kind of surface through
- * [WhiteNoiseElevation] — or a Material default such as `MenuDefaults.ShadowElevation` — and never writes a
- * number, so floating controls, menus and dialogs lift the same distance everywhere.
- */
+/** Shadows and tonal tints come from one scale (#4101). */
 class ElevationTokenCoverageTest {
     /** No elevation literal remains outside the theme package. */
-    @Test
-    fun featureCodeTakesEveryElevationFromTheScale() {
+    @Test fun featureCodeTakesEveryElevationFromTheScale() {
         val root = appModuleFile(SOURCE_ROOT)
         val literals =
-            root
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" && THEME_PACKAGE !in it.invariantSeparatorsPath }
+            mainKotlinFiles()
+                .filter { THEME_PACKAGE !in it.invariantSeparatorsPath }
                 .flatMap { file ->
                     val lines = file.readLines().map { it.substringBefore("//") }
                     lines.mapIndexedNotNull { index, line ->
@@ -37,8 +32,7 @@ class ElevationTokenCoverageTest {
     }
 
     /** The pattern catches arguments, constants, branches and elevation calls, so the scan cannot pass vacuously. */
-    @Test
-    fun literalPatternFindsArgumentsAndConstants() {
+    @Test fun literalPatternFindsArgumentsAndConstants() {
         listOf(
             "shadowElevation = 2.dp,",
             "tonalElevation = 0.dp",
@@ -59,8 +53,7 @@ class ElevationTokenCoverageTest {
     }
 
     /** The scale stays on Material 3's six levels, with floating controls on level 3 and menus on level 2. */
-    @Test
-    fun scaleUsesMaterialLevels() {
+    @Test fun scaleUsesMaterialLevels() {
         val levels =
             listOf(
                 WhiteNoiseElevation.Level0,

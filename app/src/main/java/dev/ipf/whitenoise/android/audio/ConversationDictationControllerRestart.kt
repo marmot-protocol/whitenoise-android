@@ -6,6 +6,46 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companio
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PERMISSION_RETRY_DELAY_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS
 
+/** Rechecks target availability, provider availability, and microphone access before a restart. */
+@Suppress("ReturnCount") // Keep every revocable precondition in one fail-closed boundary.
+private fun ConversationDictationController.verifyRestartPreconditions(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+): Boolean {
+    val targetStillAvailable =
+        try {
+            targetAvailable(target, allowDetachedReply = true)
+        } catch (_: RuntimeException) {
+            if (state.sessionId == sessionId) {
+                failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)
+            }
+            return false
+        }
+    if (state.sessionId != sessionId || finishRequested) return false
+    if (!targetStillAvailable) {
+        abortSessionPreservingTranscript("target_unavailable")
+        return false
+    }
+    val failure =
+        try {
+            if (!platform.recognitionAvailable()) {
+                ConversationDictationFailure.ProviderUnavailable
+            } else {
+                recognitionPermissionFailure().takeUnless {
+                    it == ConversationDictationFailure.ProviderAccessRejected
+                }
+            }
+        } catch (_: RuntimeException) {
+            ConversationDictationFailure.Unknown
+        }
+    if (state.sessionId != sessionId || finishRequested) return false
+    if (failure != null) {
+        failOrRetainTranscript(sessionId, target, failure)
+        return false
+    }
+    return true
+}
+
 /** Keeps manual dictation alive through silence while bounding broken automatic sessions. */
 internal fun ConversationDictationController.restartAfterNoSpeech(
     sessionId: Long,
@@ -19,7 +59,8 @@ internal fun ConversationDictationController.restartAfterNoSpeech(
     val ordinarySilence = readyDurationMillis != null && readyDurationMillis >= ORDINARY_SILENCE_MILLIS
     // Manual completion keeps the logical session alive through rapid provider empty finals.
     val rapid = !manualNoSpeech && !ordinarySilence
-    if (restart.noteNoSpeech(rapid, MAX_CONSECUTIVE_RAPID_EMPTY_GENERATIONS)) {
+    val maxRapidEmpty = ConversationDictationController.MAX_CONSECUTIVE_RAPID_EMPTY_GENERATIONS
+    if (restart.noteNoSpeech(rapid, maxRapidEmpty)) {
         failOrRetainTranscript(
             sessionId,
             target,
@@ -31,42 +72,12 @@ internal fun ConversationDictationController.restartAfterNoSpeech(
 }
 
 /** Retries one code-9 denial only after fresh native-mode safety checks. */
-@Suppress("ReturnCount", "CyclomaticComplexMethod") // Keep retry fencing and failure mapping in one decision.
 internal fun ConversationDictationController.recoverPermissionFailure(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
-    val targetStillAvailable =
-        try {
-            targetAvailable(target)
-        } catch (_: RuntimeException) {
-            if (state.sessionId == sessionId) {
-                failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)
-            }
-            return
-        }
-    if (state.sessionId != sessionId || finishRequested) return
-    if (!targetStillAvailable) {
-        abortSessionPreservingTranscript("target_unavailable")
-        return
-    }
-    val retryFailure =
-        try {
-            when {
-                !platform.recognitionAvailable() -> ConversationDictationFailure.ProviderUnavailable
-                else ->
-                    recognitionPermissionFailure().takeUnless {
-                        it == ConversationDictationFailure.ProviderAccessRejected
-                    }
-            }
-        } catch (_: RuntimeException) {
-            ConversationDictationFailure.Unknown
-        }
-    if (state.sessionId != sessionId || finishRequested) return
-    if (retryFailure != null) {
-        failOrRetainTranscript(sessionId, target, retryFailure)
-        return
-    }
+    // Keep retry fencing and failure mapping in one decision.
+    if (!verifyRestartPreconditions(sessionId, target)) return
     unresolvedRecognitionFailure = ConversationDictationFailure.ProviderAccessRejected
     if (!restart.takePermissionRetry()) {
         // A service that keeps rejecting an otherwise granted caller cannot serve app-owned
@@ -99,7 +110,8 @@ internal fun ConversationDictationController.recoverProviderDisconnect(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
-    val delayMillis = restart.nextDisconnectDelay(PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS)
+    val disconnectDelays = ConversationDictationController.PROVIDER_DISCONNECT_RETRY_DELAYS_MILLIS
+    val delayMillis = restart.nextDisconnectDelay(disconnectDelays)
     if (delayMillis == null) {
         failOrRetainTranscript(sessionId, target, ConversationDictationFailure.ProviderDisconnected)
         return
@@ -139,49 +151,11 @@ internal fun ConversationDictationController.scheduleRestart(
 }
 
 /** Rechecks every revocable native precondition after the delay and before reacquiring capture. */
-@Suppress("ReturnCount", "CyclomaticComplexMethod") // Keep every revocable precondition in one fail-closed boundary.
 internal fun ConversationDictationController.resumeRecognitionAfterDelay(
     sessionId: Long,
     target: ConversationDictationTarget,
 ) {
-    val targetStillAvailable =
-        try {
-            targetAvailable(target)
-        } catch (_: RuntimeException) {
-            if (state.sessionId == sessionId) {
-                failOrRetainTranscript(sessionId, target, ConversationDictationFailure.Unknown)
-            }
-            return
-        }
-    if (state.sessionId != sessionId || finishRequested) return
-    if (!targetStillAvailable) {
-        abortSessionPreservingTranscript("target_unavailable")
-        return
-    }
-    val failure =
-        try {
-            when {
-                !platform.recognitionAvailable() -> ConversationDictationFailure.ProviderUnavailable
-                else ->
-                    when (platform.microphoneAccess()) {
-                        ConversationDictationMicrophoneAccess.Granted -> null
-                        ConversationDictationMicrophoneAccess.RuntimePermissionRequired ->
-                            ConversationDictationFailure.PermissionDenied
-                        ConversationDictationMicrophoneAccess.AppOpDenied ->
-                            ConversationDictationFailure.PermissionPermanentlyDenied
-                        ConversationDictationMicrophoneAccess.MicrophoneMuted ->
-                            ConversationDictationFailure.MicrophoneMuted
-                    }
-            }
-        } catch (_: RuntimeException) {
-            ConversationDictationFailure.Unknown
-        }
-    if (state.sessionId != sessionId || finishRequested) return
-    if (failure != null) {
-        failOrRetainTranscript(sessionId, target, failure)
-        return
-    }
-    startRecognition(sessionId, target)
+    if (verifyRestartPreconditions(sessionId, target)) startRecognition(sessionId, target)
 }
 
 internal fun ConversationDictationController.cancelPendingRestart() {

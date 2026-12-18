@@ -12,8 +12,10 @@ import dev.ipf.whitenoise.android.state.nativeSenderFilter
 import dev.ipf.whitenoise.android.state.page
 import dev.ipf.whitenoise.android.state.searchableTimelineRecord
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 // One page per FFI round trip — large enough to cross a long history in a few
@@ -109,49 +111,51 @@ private suspend fun scanHistoryForNeedle(
     readPage: HistoryPageReader,
     constraints: MessageSearchConstraints?,
 ): List<ConversationSearchMatch>? {
-    val ciNeedle = needle.lowercase(Locale.ROOT)
-    return paginateHistoryMatches { cursorBefore, cursorMessageId ->
-        val page =
-            runCatching {
-                readPage(
-                    account,
-                    TimelineMessageQueryFfi
-                        .page(
-                            groupIdHex = groupIdHex,
-                            search = needle.takeIf { it.isNotEmpty() },
-                            before = cursorBefore,
-                            beforeMessageId = cursorMessageId,
-                            after = null,
-                            afterMessageId = null,
-                            limit = HISTORY_SEARCH_PAGE_SIZE,
-                        )
-                        // One selected sender, such as By me (#3349), is filtered natively by MDK; the host check
-                        // below still applies every constraint, so several senders stay correct.
-                        .copy(sender = nativeSenderFilter(constraints?.senderIds)),
-                )
-            }.getOrElse { throwable ->
-                // A cancelled scan must propagate, not resolve to a value the
-                // caller could publish over a newer query's results.
-                if (throwable is CancellationException) throw throwable
-                return@paginateHistoryMatches null
-            }
-        val nowMillis = System.currentTimeMillis()
-        val matches =
-            page.messages
-                .filter {
-                    !isRetentionExpiredForSearch(it, nowMillis) &&
-                        ChatListMessageSearch.isEligibleMatch(
-                            searchableTimelineRecord(it),
-                            ciNeedle,
-                            constraints,
-                            bodyScanLimit = Int.MAX_VALUE,
-                        )
-                }.map { it.timelineAt to it.messageIdHex }
-        val oldest =
-            page.messages
-                .minWithOrNull(compareBy({ it.timelineAt }, { it.messageIdHex }))
-                ?.let { it.timelineAt to it.messageIdHex }
-        HistoryScanPage(matches = matches, oldest = oldest, hasMoreBefore = page.hasMoreBefore)
+    return withContext(Dispatchers.Default) {
+        val ciNeedle = needle.lowercase(Locale.ROOT)
+        paginateHistoryMatches { cursorBefore, cursorMessageId ->
+            val page =
+                runCatching {
+                    readPage(
+                        account,
+                        TimelineMessageQueryFfi
+                            .page(
+                                groupIdHex = groupIdHex,
+                                search = needle.takeIf { it.isNotEmpty() },
+                                before = cursorBefore,
+                                beforeMessageId = cursorMessageId,
+                                after = null,
+                                afterMessageId = null,
+                                limit = HISTORY_SEARCH_PAGE_SIZE,
+                            )
+                            // One selected sender, such as By me (#3349), is filtered natively by MDK; the host check
+                            // below still applies every constraint, so several senders stay correct.
+                            .copy(sender = nativeSenderFilter(constraints?.senderIds)),
+                    )
+                }.getOrElse { throwable ->
+                    // A cancelled scan must propagate, not resolve to a value the
+                    // caller could publish over a newer query's results.
+                    if (throwable is CancellationException) throw throwable
+                    return@paginateHistoryMatches null
+                }
+            val nowMillis = System.currentTimeMillis()
+            val matches =
+                page.messages
+                    .filter {
+                        !isRetentionExpiredForSearch(it, nowMillis) &&
+                            ChatListMessageSearch.isEligibleMatch(
+                                searchableTimelineRecord(it),
+                                ciNeedle,
+                                constraints,
+                                bodyScanLimit = Int.MAX_VALUE,
+                            )
+                    }.map { it.timelineAt to it.messageIdHex }
+            val oldest =
+                page.messages
+                    .minWithOrNull(compareBy({ it.timelineAt }, { it.messageIdHex }))
+                    ?.let { it.timelineAt to it.messageIdHex }
+            HistoryScanPage(matches = matches, oldest = oldest, hasMoreBefore = page.hasMoreBefore)
+        }
     }
 }
 

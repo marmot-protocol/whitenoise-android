@@ -25,8 +25,6 @@ import dev.ipf.whitenoise.android.ui.settings.toggleQuickFilter
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
-@org.robolectric.annotation.Config(sdk = [36])
 class SmartFolderMatchingTest {
     private val agent = "a".repeat(64)
     private val other = "b".repeat(64)
@@ -583,6 +581,9 @@ class SmartFolderMatchingTest {
         leaveBlocked = false,
         disbanding = false,
         disbanded = false,
+        reinitialized = false,
+        successorGroupIdHex = null,
+        successorStatus = null,
         disbandRequest = null,
     )
 

@@ -49,7 +49,7 @@ internal suspend fun translateWithPrivacyGate(
     if (engine.trust == TranslationTrust.NETWORK_CAPABLE && acknowledgedIdentity != engine.identity) {
         throw TranslationException(TranslationFailure.CONSENT_REQUIRED)
     }
-    return engine.translate(text, source, target).also {
+    return translateKeepingProtectedSpans(text) { engine.translate(it, source, target) }.also {
         if (it.isBlank() || it.length > MAX_TRANSLATION_TEXT) throw TranslationException(TranslationFailure.ENGINE)
     }
 }

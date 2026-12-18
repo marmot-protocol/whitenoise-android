@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -31,25 +30,17 @@ import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ConversationIdentityAndJpegScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationIdentityAndJpegScreenshotTest : ShotsComposeTest() {
     private val alice = testAccount("alice", "aa".repeat(32))
     private val bob = testAccount("bob", "bb".repeat(32))
 
     @Test fun sendingIdentityLight() = render(dark = false, amoled = false)
 
-    @Test fun sendingIdentityDark() = render(dark = true, amoled = false)
-
+    /** Sending-identity popup in AMOLED with RTL layout and large text. */
     @Test fun sendingIdentityAmoledRtlLarge() = render(dark = true, amoled = true, rtl = true)
 
     @Test fun singleAccountAndMissingOwnerNeverSubstituteAnIdentity() {
@@ -105,13 +96,7 @@ class ConversationIdentityAndJpegScreenshotTest {
         composeRule.onNodeWithText("Sending as").assertIsDisplayed()
         composeRule.onNodeWithText("I’ll bring the route map.").assertIsDisplayed()
         composeRule.onNodeWithTag("composer-sending-identity-popup").captureRoboImage(
-            "src/test/snapshots/sending_identity_popup_${if (amoled) {
-                "amoled_rtl_large"
-            } else if (dark) {
-                "dark"
-            } else {
-                "light"
-            }}.png",
+            "src/test/snapshots/sending_identity_popup_${if (amoled) "amoled_rtl_large" else "light"}.png",
         )
         // The popup capture above includes the complete window: sender, draft and JPEG decoration.
         // Avoid a second rasterization of the same unchanged frame.

@@ -13,7 +13,6 @@ class ChatListWindowCursorTest {
     @Test
     fun acceptsOnlyNewerSequencesFromTheSameGeneration() {
         val cursor = ChatListWindowCursor(snapshot(sequence = 3uL))
-
         assertFalse(cursor.accept(snapshot(sequence = 3uL)))
         assertFalse(cursor.accept(snapshot(sequence = 2uL)))
         assertTrue(cursor.accept(snapshot(sequence = 4uL)))
@@ -26,7 +25,6 @@ class ChatListWindowCursorTest {
     fun foreignGenerationRequiresReopen() {
         val cursor = ChatListWindowCursor(snapshot(sequence = 1uL))
         val foreign = snapshot(sequence = 9uL, generation = "other")
-
         assertTrue(cursor.requiresReopen(foreign))
         assertFalse(cursor.accept(foreign))
         assertEquals(1uL, cursor.sequence)

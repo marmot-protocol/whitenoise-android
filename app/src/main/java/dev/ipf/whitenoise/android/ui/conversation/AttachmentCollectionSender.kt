@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
+import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.AttachmentCollectionRegistry
@@ -50,10 +51,10 @@ internal class CollectionRun(
     preparedImages: Map<String, PendingAttachment> = emptyMap(),
     preparedDocuments: Map<Uri, PendingAttachment> = emptyMap(),
     val draftClear: DraftSendClearToken? = null,
-    val onFirstSeeded: () -> Unit = {},
     private val pickScope: String? = null,
     /** PDFs the person chose to send with their metadata, for this run only; a resumed run asks again. */
     val keepPdfMetadata: Set<Uri> = emptySet(),
+    val releasedModelChoices: AgentModelPromptChoices? = null,
 ) {
     /**
      * The pick an item's slot id or document URI is drafted under: unchanged for a send from the composer, scoped to
@@ -63,9 +64,6 @@ internal class CollectionRun(
 
     private val images = java.util.concurrent.ConcurrentHashMap(preparedImages)
     private val documents = java.util.concurrent.ConcurrentHashMap(preparedDocuments)
-
-    /** Whether this run already revealed its first queued chunk. */
-    var revealed: Boolean = false
 
     /** The composer's prepared bytes for one visual item, if it had any. */
     fun preparedImage(itemId: String): PendingAttachment? = images[itemId]
@@ -216,6 +214,8 @@ internal class AttachmentCollectionSender(
                         SystemClock.elapsedRealtime(),
                         replyTarget = null,
                         replyVersion = 0L,
+                        presentationId = operation.presentationId(chunk),
+                        releasedModelChoices = run.releasedModelChoices.takeIf { chunk.carriesCaption },
                     ).singleOrNull()
         } finally {
             val adopted = adoptedStagedSources(current.controller, listOfNotNull(seeded))
@@ -242,10 +242,6 @@ internal class AttachmentCollectionSender(
             return appState.withdrawUnrecorded(current.controller, queued, run.operationId, chunk.id, storageFailed)
         }
         run.release(chunk.itemIds, operation.items.filter { it.id in chunk.itemIds }.map { Uri.parse(it.uri) })
-        if (!run.revealed) {
-            run.revealed = true
-            run.onFirstSeeded()
-        }
         current.controller.uploadQueued(queued) { onChunkAccepted(run, chunk) }
     }
 

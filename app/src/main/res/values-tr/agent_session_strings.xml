@@ -32,6 +32,7 @@
     <string name="agent_approval_declined">Reddedildi</string>
     <string name="agent_approval_expired">Artık gerekmiyor</string>
     <string name="agent_request_sent">%1$s bekleniyor.</string>
+    <string name="agent_request_unanswered">Henüz yanıt yok. Tekrar deneyin.</string>
     <string name="agent_question_send">Yanıtı gönder</string>
     <string name="agent_question_single_choice">Birini seç</string>
     <string name="agent_question_multiple_choice">İstediğin kadarını seç</string>
@@ -76,6 +77,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, seni bekliyor. Ajan seçenekleri</string>
     <string name="agent_selector_description_waiting">%1$s, yanıt bekliyor. Ajan seçenekleri</string>
     <string name="agent_selector_details">Ajan ayrıntıları</string>
+    <string name="agent_selector_more_settings">Diğer ayarlar</string>
     <string name="agent_selector_loading">Yükleniyor…</string>
     <string name="agent_selector_description_unknown">%1$s. Ajan seçenekleri</string>
     <string name="composer_agent_commands">Ajan komutları</string>
@@ -89,6 +91,33 @@
         <item quantity="one">%1$d istek sana ihtiyaç duyuyor</item>
         <item quantity="other">%1$d istek sana ihtiyaç duyuyor</item>
     </plurals>
+    <string name="agent_working_two">%1$s ve %2$s çalışıyor</string>
+    <plurals name="agent_working_many">
+        <item quantity="one">%1$d ajan çalışıyor</item>
+        <item quantity="other">%1$d ajan çalışıyor</item>
+    </plurals>
+    <string name="agent_working_show_stops">Her ajanın durdurma düğmesini göster</string>
+    <string name="agent_working_description">Çalışıyor: %1$s</string>
     <string name="agent_needs_you_review">İncele</string>
     <string name="agent_needs_you_review_description">%1$s ajanının isteğini incele</string>
+    <string name="agent_selector_description_several">Bu sohbette %1$d ajan var. Ajan seçenekleri</string>
+    <string name="agent_selector_description_several_waiting_for_you">Bu sohbette %1$d ajan var, %2$s seni bekliyor. Ajan seçenekleri</string>
+    <string name="agent_selector_description_several_waiting">Bu sohbette %1$d ajan var, %2$s yanıt bekliyor. Ajan seçenekleri</string>
+    <string name="agent_overview_no_session_status">Etkin oturum yok</string>
+    <string name="agent_overview_no_session_message">Bu ajan için oturum kontrolleri henüz kullanılamıyor. Sohbet etkinliğini görmek için aşağıdan Etkinlik bölümünü açın.</string>
+    <string name="agent_account_badge_label">Ajan</string>
+    <string name="agent_account_badge_description">Yapay zekâ ajanı</string>
+    <string name="agent_setting_suggestions">Öneriler. Kullanılabilirlik aracıya bağlıdır.</string>
+    <string name="agent_setting_no_choices">Bu aracı henüz seçenek paylaşmadı.</string>
+    <string name="agent_attachment_cant_read_one">%1$s bu dosyayı okuyamıyor</string>
+    <string name="agent_attachment_cant_read_all">%1$s bu dosyaların tümünü okuyamıyor</string>
+    <string name="agent_attachment_some_agents_cant_read">Bazı ajanlar bu dosyaların tümünü okuyamıyor</string>
+    <string name="agent_model_change_pending">%1$s adlı ajanın %2$s modelini onaylaması bekleniyor.</string>
+    <string name="agent_model_change_unconfirmed">%1$s, bir sonraki tur için %2$s modelini henüz onaylamadı.</string>
+    <string name="agent_model_next_prompt">%1$s, bir sonraki turda %2$s modelini kullanacak.</string>
+    <string name="agent_model_wait_for_turn">%1$s, mevcut tur bittikten sonra %2$s modelini kullanacak.</string>
+    <string name="agent_model_follow_up_selected">Gönderdiğiniz mesaj %1$s adlı ajanın mevcut turuna eklenecek. %2$s modeli bir sonraki turda kullanılacak.</string>
+    <string name="agent_model_follow_up">Mevcut turda devam et</string>
+    <string name="agent_model_use_current">%1$s modelini kullan</string>
+    <string name="agent_model_send_wait">Göndermeden önce ajanın modelini kontrol edin</string>
 </resources>

@@ -1,0 +1,284 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "folder_show_when_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_show_when_empty",
+        "test_ids": [
+          "FLD-005"
+        ]
+      },
+      {
+        "surface": "chat_folder_chat_count",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.plurals.chat_folder_chat_count",
+        "test_ids": [
+          "FLD-004"
+        ]
+      },
+      {
+        "surface": "ChatFolderEditContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun ChatFolderEditContent(",
+        "test_ids": [
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017",
+          "FLD-003",
+          "FLD-007",
+          "PRO-010"
+        ]
+      },
+      {
+        "surface": "smart_folder_filters",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.smart_folder_filters",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "FolderOverview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun FolderOverview(",
+        "test_ids": [
+          "FLD-017",
+          "FLD-009"
+        ]
+      },
+      {
+        "surface": "FolderIdentity",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun FolderIdentity(",
+        "test_ids": [
+          "SET-009",
+          "FLD-011"
+        ]
+      },
+      {
+        "surface": "FolderDelete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun FolderDelete(",
+        "test_ids": [
+          "SET-009",
+          "FLD-013"
+        ]
+      },
+      {
+        "surface": "FolderPreview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun FolderPreview(",
+        "test_ids": [
+          "FLD-004",
+          "FLD-017",
+          "FLD-018"
+        ]
+      },
+      {
+        "surface": "FolderDisclosure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun FolderDisclosure(",
+        "test_ids": [
+          "FLD-007",
+          "FLD-017",
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "FolderIncludeAll",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun FolderIncludeAll(",
+        "test_ids": [
+          "FLD-001",
+          "FLD-003",
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "FolderVisibility",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun FolderVisibility(",
+        "test_ids": [
+          "FLD-005"
+        ]
+      },
+      {
+        "surface": "FolderSortChoices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "fun FolderSortChoices(",
+        "test_ids": [
+          "FLD-007"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:chat_folder_name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.chat_folder_name",
+        "test_ids": [
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017",
+          "FLD-003"
+        ]
+      },
+      {
+        "surface": "setting:folder_edit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_edit",
+        "test_ids": [
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017",
+          "FLD-003"
+        ]
+      },
+      {
+        "surface": "setting:folder_new_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_new_title",
+        "test_ids": [
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017",
+          "FLD-003"
+        ]
+      },
+      {
+        "surface": "setting:folder_loaded_preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_loaded_preview",
+        "test_ids": [
+          "SET-009",
+          "FLD-001",
+          "FLD-002",
+          "ACC-017",
+          "FLD-003"
+        ]
+      },
+      {
+        "surface": "setting:folder_delete_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_delete_action",
+        "test_ids": [
+          "SET-009",
+          "ACC-017"
+        ]
+      },
+      {
+        "surface": "R.string.folder_sort_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_sort_title",
+        "test_ids": [
+          "FLD-007"
+        ]
+      },
+      {
+        "surface": "R.string.folder_sort_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_sort_hint",
+        "test_ids": [
+          "FLD-007",
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.folder_all_active",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_all_active",
+        "test_ids": [
+          "FLD-001",
+          "FLD-003",
+          "FLD-017"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Scroll boundaries: ChatFolderEditScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "WhiteNoiseLazyColumn(",
+        "test_ids": [
+          "SCR-001",
+          "SCR-002",
+          "SCR-003",
+          "SCR-004"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_folder_delete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.explanation_organize_folder_delete",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_folder_include_all",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.explanation_organize_folder_include_all",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_folder_preview",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.explanation_organize_folder_preview",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_organize_folder_show_when_empty",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.explanation_organize_folder_show_when_empty",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "appearance",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.appearance",
+        "test_ids": [
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "folder_filters_help",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.folder_filters_help",
+        "test_ids": [
+          "SET-057"
+        ]
+      },
+      {
+        "surface": "smart_folder_quick_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.smart_folder_quick_collapsed",
+        "test_ids": [
+          "FLD-017"
+        ]
+      },
+      {
+        "surface": "smart_folder_quick_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt",
+        "anchor": "R.string.smart_folder_quick_expanded",
+        "test_ids": [
+          "FLD-017"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

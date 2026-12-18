@@ -47,6 +47,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
@@ -102,6 +103,7 @@ internal data class ReactionDetailsReadState(
     val failed: Boolean = false,
     val hasSnapshot: Boolean = true,
     val viewerAccountId: String? = null,
+    val viewerAccountRef: String? = null,
     val onRetry: () -> Unit = {},
     val tallyArtworkIds: Map<String, String?> = emptyMap(),
 )
@@ -112,17 +114,39 @@ internal data class ReactionDetailsReadState(
  * Opening upward, it clears [summaryClearance], the height of the reactions just above its host.
  */
 @Composable
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun ReactionDetailsSheet(
     participants: List<ReactionParticipant>,
     appState: WhiteNoiseAppState,
     onRemoveOwnReaction: ((String) -> Unit)?,
     onDismissRequest: () -> Unit,
     readState: ReactionDetailsReadState =
-        ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
+        ReactionDetailsReadState(
+            viewerAccountId = appState.activeAccount?.accountIdHex,
+            viewerAccountRef = appState.activeAccountRef,
+        ),
     initialEmoji: String? = null,
     summaryClearance: Dp = ReactionDetailsSummaryClearance,
+    horizontalAlignment: ReactionDetailsHorizontalAlignment = ReactionDetailsHorizontalAlignment.Center,
+    allowRemoteAvatarFetch: (String) -> Boolean = { sender ->
+        !appState.runtimeMirrors.blocks.isBlockedOrUnresolved(appState.activeAccountRef, sender)
+    },
 ) {
-    val placement = rememberReactionDetailsPlacement(ReactionDetailsWindowMargin, summaryClearance)
+    val measuredContentWidth =
+        rememberReactionDetailsMeasuredContentWidth(
+            participants = participants,
+            appState = appState,
+            viewerAccountId = readState.viewerAccountId,
+            viewerAccountRef = readState.viewerAccountRef,
+        )
+    val placement =
+        rememberReactionDetailsPlacement(
+            margin = ReactionDetailsWindowMargin,
+            summaryClearance = summaryClearance,
+            horizontalMargin = ReactionDetailsHorizontalMargin,
+            horizontalAlignment = horizontalAlignment,
+            measuredContentWidth = measuredContentWidth,
+        )
     val dismissLabel = stringResource(R.string.dismiss)
     val title = stringResource(R.string.reactions)
     KeyboardSafePopup(
@@ -139,8 +163,7 @@ internal fun ReactionDetailsSheet(
     ) {
         Box(
             Modifier
-                .padding(horizontal = ReactionDetailsWindowMargin)
-                .widthIn(max = ReactionDetailsMaxWidth)
+                .widthIn(max = placement.maxWidth)
                 .heightIn(max = placement.maxHeight)
                 .semantics {
                     isTraversalGroup = true
@@ -153,6 +176,7 @@ internal fun ReactionDetailsSheet(
                 onRemoveOwnReaction = onRemoveOwnReaction,
                 readState = readState,
                 initialEmoji = initialEmoji,
+                allowRemoteAvatarFetch = allowRemoteAvatarFetch,
             )
         }
     }
@@ -161,14 +185,20 @@ internal fun ReactionDetailsSheet(
 /** Renders complete reactor snapshots, preserving filters during refresh and offering Retry after failed reads. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun ReactionDetailsContent(
     participants: List<ReactionParticipant>,
     appState: WhiteNoiseAppState,
     onRemoveOwnReaction: ((String) -> Unit)?,
     readState: ReactionDetailsReadState =
-        ReactionDetailsReadState(viewerAccountId = appState.activeAccount?.accountIdHex),
+        ReactionDetailsReadState(
+            viewerAccountId = appState.activeAccount?.accountIdHex,
+            viewerAccountRef = appState.activeAccountRef,
+        ),
     initialEmoji: String? = null,
+    allowRemoteAvatarFetch: (String) -> Boolean = { sender ->
+        !appState.runtimeMirrors.blocks.isBlockedOrUnresolved(appState.activeAccountRef, sender)
+    },
 ) {
     var selectedEmoji by remember { mutableStateOf(initialEmoji) }
     LaunchedEffect(participants, selectedEmoji) {
@@ -196,7 +226,7 @@ internal fun ReactionDetailsContent(
                 .fillMaxWidth()
                 .fadingVerticalScroll()
                 .padding(ReactionDetailsCardPadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(ReactionDetailsSectionSpacing),
         ) {
             ReactionDetailsReadStatus(readState.loading, readState.failed, readState.hasSnapshot, readState.onRetry)
             if (readState.hasSnapshot) {
@@ -208,7 +238,14 @@ internal fun ReactionDetailsContent(
                     onSelectedEmoji = { selectedEmoji = it },
                 )
             }
-            ReactionParticipantList(visibleParticipants, appState, readState.viewerAccountId, onRemoveOwnReaction)
+            ReactionParticipantList(
+                visibleParticipants,
+                appState,
+                readState.viewerAccountId,
+                readState.viewerAccountRef,
+                onRemoveOwnReaction,
+                allowRemoteAvatarFetch,
+            )
         }
     }
 }
@@ -220,7 +257,9 @@ private fun ReactionParticipantList(
     participants: List<ReactionParticipant>,
     appState: WhiteNoiseAppState,
     viewerAccountId: String?,
+    viewerAccountRef: String?,
     onRemoveOwnReaction: ((String) -> Unit)?,
+    allowRemoteAvatarFetch: (String) -> Boolean,
 ) {
     WhiteNoiseLazyColumn(
         modifier = Modifier.fillMaxWidth().heightIn(max = ReactionDetailsListMaxHeight),
@@ -233,7 +272,9 @@ private fun ReactionParticipantList(
             ReactionParticipantRow(
                 participant = participant,
                 appState = appState,
+                accountRef = viewerAccountRef,
                 mine = isMine,
+                allowRemoteAvatarFetch = allowRemoteAvatarFetch(participant.sender),
                 onRemove =
                     if (isMine && onRemoveOwnReaction != null) {
                         { onRemoveOwnReaction(participant.emoji) }
@@ -255,11 +296,21 @@ private fun ReactionDetailsReadStatus(
     onRetry: () -> Unit,
 ) {
     if (loading) {
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        if (!hasSnapshot) Text(stringResource(R.string.reaction_details_loading))
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = ReactionDetailsRowHorizontalPadding),
+        )
+        if (!hasSnapshot) {
+            Text(
+                stringResource(R.string.reaction_details_loading),
+                modifier = Modifier.padding(horizontal = ReactionDetailsRowHorizontalPadding),
+            )
+        }
     }
     if (failed) {
-        Text(stringResource(R.string.reaction_details_load_failed))
+        Text(
+            stringResource(R.string.reaction_details_load_failed),
+            modifier = Modifier.padding(horizontal = ReactionDetailsRowHorizontalPadding),
+        )
         TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
     }
 }
@@ -275,8 +326,9 @@ private fun ReactionFilterChips(
     onSelectedEmoji: (String?) -> Unit,
 ) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = ReactionDetailsRowHorizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(ReactionDetailsChipSpacing),
+        verticalArrangement = Arrangement.spacedBy(ReactionDetailsChipSpacing),
     ) {
         WhiteNoiseFilterChip(
             selected = selectedEmoji == null,
@@ -303,15 +355,15 @@ private fun ReactionFilterChips(
 private fun ReactionParticipantRow(
     participant: ReactionParticipant,
     appState: WhiteNoiseAppState,
+    accountRef: String?,
     mine: Boolean,
+    allowRemoteAvatarFetch: Boolean,
     onRemove: (() -> Unit)?,
 ) {
     val shortIdentity =
-        appState.shortNpub(participant.sender).ifBlank {
-            IdentityFormatter.short(participant.sender, prefix = 10, suffix = 8)
-        }
+        appState.shortNpub(participant.sender).ifBlank { IdentityFormatter.short(participant.sender, 10, 8) }
     val npub = appState.npubForDisplay(participant.sender)
-    val displayName = appState.displayName(participant.sender).ifBlank { shortIdentity }
+    val displayName = appState.displayNameForAccount(accountRef, participant.sender).ifBlank { shortIdentity }
     val headline: @Composable () -> Unit = {
         if (!mine && abbreviatesPublicKey(displayName, npub)) {
             PublicKeyCopyText(displayName, npub, style = MaterialTheme.typography.bodyLarge, keyboardFocusable = true)
@@ -326,29 +378,15 @@ private fun ReactionParticipantRow(
     }
     val removeHint = stringResource(R.string.reaction_tap_to_remove)
     val subtitle = if (mine) removeHint.takeIf { onRemove != null } else shortIdentity.takeUnless { it == displayName }
-    val supporting: (@Composable () -> Unit)? =
-        subtitle?.let { text ->
-            {
-                if (!mine && abbreviatesPublicKey(text, npub)) {
-                    PublicKeyCopyText(
-                        text,
-                        npub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        keyboardFocusable = true,
-                    )
-                } else {
-                    ReactionParticipantSupportingText(text)
-                }
-            }
-        }
+    val supporting = reactionParticipantSupporting(mine, subtitle, npub)
     val leading: @Composable () -> Unit = {
         PersonAvatar(
             title = displayName,
             seed = participant.sender,
             size = 40.dp,
-            pictureUrl = appState.contactAvatarSource(participant.sender),
+            pictureUrl = appState.contactAvatarSource(participant.sender, accountRef = accountRef),
             followedAccount = participant.sender,
+            allowRemoteFetch = allowRemoteAvatarFetch,
         )
     }
     val trailing: @Composable () -> Unit = {
@@ -358,40 +396,29 @@ private fun ReactionParticipantRow(
             style = MaterialTheme.typography.headlineSmall,
         )
     }
-    val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    if (mine && onRemove != null) {
-        ListItem(
-            onClick = onRemove,
-            modifier = Modifier.fillMaxWidth(),
-            shapes = WhiteNoiseListItemDefaults.shapes(),
-            colors = colors,
-            leadingContent = leading,
-            supportingContent = supporting,
-            trailingContent = trailing,
-            content = headline,
-        )
-    } else {
-        val (profileModifier, profileClick) =
-            rememberMeasuredControlClick { origin ->
-                appState.presentProfile(appState.npub(participant.sender), origin = origin)
-            }
-        ListItem(
-            onClick = profileClick,
-            modifier = Modifier.fillMaxWidth().then(profileModifier),
-            shapes = WhiteNoiseListItemDefaults.shapes(),
-            colors = colors,
-            leadingContent = leading,
-            supportingContent = supporting,
-            trailingContent = trailing,
-            content = headline,
-        )
-    }
+    val (profileModifier, profileClick) =
+        rememberMeasuredControlClick { origin ->
+            appState.presentAccountProfileAsync(participant.sender, origin = origin)
+        }
+    val rowModifier =
+        if (mine && onRemove != null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().then(profileModifier)
+    ListItem(
+        onClick = if (mine && onRemove != null) onRemove else profileClick,
+        modifier = rowModifier,
+        shapes = WhiteNoiseListItemDefaults.shapes(),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        contentPadding = ReactionDetailsRowPadding,
+        leadingContent = leading,
+        supportingContent = supporting,
+        trailingContent = trailing,
+        content = headline,
+    )
 }
 
 /** Renders secondary reactor context without competing with the display name. */
 @Composable
 @Suppress("FunctionNaming")
-private fun ReactionParticipantSupportingText(text: String) {
+internal fun ReactionParticipantSupportingText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
@@ -403,16 +430,17 @@ private fun ReactionParticipantSupportingText(text: String) {
 
 private val REACTION_BUBBLE_EDGE_INSET = 12.dp
 
-/** Keeps the card off the screen edges and system bars, like the long-press menu. */
+/** Keeps the card off the system bars vertically, like the long-press menu. */
 private val ReactionDetailsWindowMargin = 16.dp
-
-/** Compact width on phones; tablets keep a menu-sized card instead of a full-width panel. */
-private val ReactionDetailsMaxWidth = 420.dp
 
 /** A message's one-row summary sits above the anchor; a card opening upward clears it to keep the reactions visible. */
 internal val ReactionDetailsSummaryClearance = 36.dp
 
-private val ReactionDetailsCardPadding = 12.dp
+private val ReactionDetailsCardPadding = 8.dp
+private val ReactionDetailsRowHorizontalPadding = 4.dp
+private val ReactionDetailsRowPadding = PaddingValues(horizontal = ReactionDetailsRowHorizontalPadding, vertical = 4.dp)
+private val ReactionDetailsSectionSpacing = 6.dp
+private val ReactionDetailsChipSpacing = 6.dp
 
 /** About four and a half rows, so a longer list visibly scrolls inside the compact card. */
 private val ReactionDetailsListMaxHeight = 300.dp

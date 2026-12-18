@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,17 +30,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
+import dev.ipf.whitenoise.android.ui.chats.NewMessageFlowLaunch
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.conversation.LocalMeasuredPenDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
-import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
-import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
@@ -80,7 +77,7 @@ internal class NewMessageSearchFocus(
     fun take(): Boolean = pending.also { pending = false }
 }
 
-internal val LocalNewMessageFocusSearch = staticCompositionLocalOf<NewMessageSearchFocus?> { null }
+internal val LocalNewMessageLaunch = staticCompositionLocalOf<NewMessageFlowLaunch?> { null }
 
 /** Prototype discovery hierarchy driven exclusively by the caller's current native result state. */
 @Composable
@@ -103,7 +100,7 @@ internal fun NewMessageContent(
 ) {
     val query = queryState.text.toString()
     val busy = creatingHex != null
-    val focusSearch = LocalNewMessageFocusSearch.current
+    val focusSearch = LocalNewMessageLaunch.current?.searchFocus
     val searchFocus = remember { FocusRequester() }
     SettingsScaffold(
         topBarActions = { StartingAccountIndicator(startingAs) },
@@ -179,50 +176,41 @@ private fun NewMessageActionGroup(
         if (friendsEntry != null) {
             row("friends") { context -> FriendsOnMarmotEntryLink(context, friendsEntry, actions.friends, !busy) }
         }
-        row("new_group") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.new_group),
-                actions.newGroup,
-                modifier = Modifier.performanceTestTag(PerformanceTestTags.NEW_GROUP),
-                enabled = !busy,
-                leading = { SettingsLeadingIcon(R.drawable.ic_group_add) },
-            )
-        }
-        row("scan_qr") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.new_message_connect_qr),
-                actions.scanQr,
-                enabled = !busy && connectQrEnabled,
-                leading = { SettingsLeadingIcon(R.drawable.ic_qr_code_scanner) },
-            )
-        }
-        row("invite") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.new_message_invite_friend),
-                actions.invite,
-                enabled = !busy,
-                leading = { SettingsLeadingIcon(R.drawable.ic_share) },
-            )
-        }
-        row("agent_settings") { context ->
-            SettingsLink(
-                context,
-                stringResource(R.string.new_message_talk_to_agent),
-                actions.agentSettings,
-                modifier = Modifier.testTag("new_message.agentSettings"),
-                explanation = stringResource(R.string.explanation_new_message_talk_to_agent),
-                enabled = !busy && !inviteShareInProgress,
-                leading = { SettingsLeadingIcon(R.drawable.ic_ai_agents) },
-            )
-        }
+        linkRow(
+            "new_group",
+            R.string.new_group,
+            actions.newGroup,
+            iconRes = R.drawable.ic_group_add,
+            modifier = Modifier.performanceTestTag(PerformanceTestTags.NEW_GROUP),
+            enabled = !busy,
+        )
+        linkRow(
+            "scan_qr",
+            R.string.new_message_connect_qr,
+            actions.scanQr,
+            iconRes = R.drawable.ic_qr_code_scanner,
+            enabled = !busy && connectQrEnabled,
+        )
+        linkRow(
+            "invite",
+            R.string.new_message_invite_friend,
+            actions.invite,
+            iconRes = R.drawable.ic_share,
+            enabled = !busy,
+        )
+        linkRow(
+            "agent_settings",
+            R.string.new_message_talk_to_agent,
+            actions.agentSettings,
+            iconRes = R.drawable.ic_ai_agents,
+            explanationRes = R.string.explanation_new_message_talk_to_agent,
+            modifier = Modifier.testTag("new_message.agentSettings"),
+            enabled = !busy && !inviteShareInProgress,
+        )
     }
 }
 
 /** Native interactive row with prototype segmented surfaces and the existing followed state. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming", "LongParameterList", "LongMethod")
 internal fun NewMessagePersonRow(
@@ -237,25 +225,18 @@ internal fun NewMessagePersonRow(
     val (personModifier, personClick) = rememberMeasuredControlClick(onClick)
     val (profileModifier, profileClick) = rememberMeasuredControlClick(onLongClick)
     val candidate = person.candidate
-    val key = personKeyPlacement(candidate.displayName, person.subtitle, candidate.npub)
-    PersonRow(
-        title = candidate.displayName,
-        subtitle = key.subtitle,
-        avatarSeed = candidate.accountIdHex,
-        avatarUrl = person.avatarUrl,
+    RecipientPersonRow(
+        person = person,
         modifier =
             personModifier
                 .then(profileModifier)
                 .testTag("creation.person.${candidate.accountIdHex}"),
         index = index,
         count = count,
-        isFollowed = candidate.isFollowing,
         readyAccount = candidate.accountIdHex,
         enabled = enabled,
         onClick = personClick,
         onLongClick = profileClick,
-        publicKey = key.publicKey,
-        publicKeyInTitle = key.inTitle,
         trailing =
             if (creating) {
                 {
@@ -267,7 +248,6 @@ internal fun NewMessagePersonRow(
             } else {
                 null
             },
-        avatarDomain = AvatarImageLoader.publicProfiles(),
     )
 }
 

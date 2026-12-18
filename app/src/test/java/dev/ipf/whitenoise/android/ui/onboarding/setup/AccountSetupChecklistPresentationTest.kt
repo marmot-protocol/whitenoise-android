@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -29,21 +29,19 @@ class AccountSetupChecklistPresentationTest {
     /** Readiness never ignores a saved cancellation even if a malformed snapshot also sets ready. */
     @Test fun pendingCancellationCannotOpenChats() {
         val snapshot = setupSnapshot(ready = true).copy(cancellationPending = true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AccountSetupContent(
-                    AccountSetupState(snapshot),
-                    {},
-                    { _, _, _ -> },
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            AccountSetupContent(
+                AccountSetupState(snapshot),
+                {},
+                { _, _, _ -> },
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                { "Quiet Otter" },
+            )
         }
         composeRule.onNodeWithTag("setup-open-chats").assertIsNotEnabled()
     }
@@ -51,21 +49,8 @@ class AccountSetupChecklistPresentationTest {
     /** Native work disables navigation into actions; a later ready snapshot can enable the primary. */
     @Test fun busyRowsDoNotExposeDecisionsAndFreshReadyUpdatesTheButton() {
         val state = mutableStateOf(AccountSetupState(snapshot = setupSnapshot(), busy = true))
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AccountSetupContent(
-                    state.value,
-                    {},
-                    { _, _, _ -> },
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            AccountSetupContent(state.value, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
         }
         composeRule.onNodeWithTag("setup-step-PROFILE").assertDoesNotExist()
         composeRule.onNodeWithTag("setup-open-chats").assertDoesNotExist()
@@ -79,21 +64,19 @@ class AccountSetupChecklistPresentationTest {
     fun shortLargeFontViewportKeepsLastCheckpointAndNativeActionReachable() {
         var calls = 0
         val snapshot = setupSnapshot(OnboardingStepFfi.KEY_PACKAGE, listOf(OnboardingActionFfi.RECONNECT_SIGNER))
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                AccountSetupContent(
-                    AccountSetupState(snapshot),
-                    { calls++ },
-                    { _, _, _ -> },
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            AccountSetupContent(
+                AccountSetupState(snapshot),
+                { calls++ },
+                { _, _, _ -> },
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                { "Quiet Otter" },
+            )
         }
         composeRule.onNodeWithTag("setup-action-RECONNECT_SIGNER").scrollToIfScrollable().performClick()
         assertEquals(1, calls)
@@ -108,21 +91,8 @@ class AccountSetupChecklistPresentationTest {
                 busy = true,
                 editor = SetupEditor(3uL, OnboardingStepFfi.PROFILE, OnboardingActionFfi.EDIT_PROFILE),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AccountSetupContent(
-                    state,
-                    {},
-                    { _, _, _ -> },
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    { exits++ },
-                    { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, { exits++ }, { "Quiet Otter" })
         }
         composeRule.onNodeWithContentDescription("Back").performClick()
         assertEquals(1, exits)
@@ -153,21 +123,8 @@ class AccountSetupChecklistPresentationTest {
                         ),
                 ),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AccountSetupContent(
-                    state.value,
-                    {},
-                    { _, _, _ -> },
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    {},
-                    { "Quiet Otter" },
-                )
-            }
+        composeRule.setUiOtherContent {
+            AccountSetupContent(state.value, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
         }
         composeRule.onNode(hasSetTextAction() and hasText("Alice")).performTextReplacement("Private draft")
         composeRule.runOnIdle {

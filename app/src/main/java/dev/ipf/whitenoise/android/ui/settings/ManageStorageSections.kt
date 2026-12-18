@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.StorageAction
 import dev.ipf.whitenoise.android.state.StorageMigration
 import dev.ipf.whitenoise.android.state.StorageUsage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -44,17 +45,15 @@ internal fun LazyListScope.storageUsageItems(
         item(key = "storage.usage.failed") {
             SettingsCallout(stringResource(R.string.storage_load_failed), isError = true)
             SettingsGroup {
-                row("retry") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.storage_retry),
-                        onClick = onRefresh,
-                        enabled = state.available && !state.busy,
-                        modifier = Modifier.testTag("storage.retry"),
-                        explanation = stringResource(R.string.explanation_privacy_storage_retry),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
-                    )
-                }
+                actionRow(
+                    "retry",
+                    R.string.storage_retry,
+                    onRefresh,
+                    iconRes = R.drawable.ic_replay,
+                    explanationRes = R.string.explanation_privacy_storage_retry,
+                    modifier = Modifier.testTag("storage.retry"),
+                    enabled = state.available && !state.busy,
+                )
             }
         }
     }
@@ -150,21 +149,20 @@ internal fun LazyListScope.storageKeepMediaItems(
     item(key = "search.ManageStorage.5") { SettingsSection(stringResource(R.string.storage_automatic_cleanup)) }
     item(key = "search.ManageStorage.6") {
         SettingsGroup(modifier = Modifier.testTag("storage.keep_media")) {
-            row("keep") { context ->
-                SettingsLink(
-                    context = context,
-                    title = stringResource(R.string.storage_keep_media),
-                    onClick = { dialogs.keepPicker.value = true },
-                    value =
-                        state.keepMedia?.let { stringResource(it.labelRes) }
-                            ?: stringResource(keepMediaPlaceholder(state.keepMediaFailed)),
-                    enabled = state.available && !state.busy && state.keepMedia != null,
-                    busy = state.action is StorageAction.SetKeepMedia,
-                    modifier = Modifier.testTag("storage.keep_media.action"),
-                    explanation = stringResource(R.string.explanation_privacy_storage_keep_media),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_history) },
-                )
-            }
+            linkRow(
+                "keep",
+                R.string.storage_keep_media,
+                { dialogs.keepPicker.value = true },
+                iconRes = R.drawable.ic_history,
+                explanationRes = R.string.explanation_privacy_storage_keep_media,
+                value = {
+                    state.keepMedia?.let { stringResource(it.labelRes) }
+                        ?: stringResource(keepMediaPlaceholder(state.keepMediaFailed))
+                },
+                modifier = Modifier.testTag("storage.keep_media.action"),
+                enabled = state.available && !state.busy && state.keepMedia != null,
+                busy = state.action is StorageAction.SetKeepMedia,
+            )
         }
     }
 }
@@ -249,6 +247,7 @@ private fun StorageChatRow(
                         seed = it.selectedAvatarSeed ?: it.group.groupIdHex,
                         size = StorageChatAvatarSize,
                         durableAvatar = it.selectedAvatarAsset,
+                        durableAvatarIsPersonPicture = it.selectedPresentation?.avatarSource?.isPeerSourced() == true,
                     )
                 }
             },

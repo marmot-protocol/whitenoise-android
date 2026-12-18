@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -247,7 +248,7 @@ class ZapstoreReleaseClientTest {
 
     @Test
     fun fetchEventsCancellationDoesNotResumeAndCancelsOnce() =
-        runBlocking {
+        runTest {
             val relay = enqueueRelay { _, _ -> }
             val fetch =
                 async(start = CoroutineStart.UNDISPATCHED) {

@@ -9,6 +9,7 @@
         "anchor": "fun TimelineRow(",
         "test_ids": [
           "CON-002",
+          "CON-077",
           "MSG-001",
           "MSG-040"
         ]
@@ -26,15 +27,16 @@
       {
         "surface": "Reaction motion follows actual action read-only admission",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt",
-        "anchor": "controller.group.pendingConfirmation",
+        "anchor": "val readOnly = gate != ComposerGate.COMPOSER",
         "test_ids": [
+          "CON-022",
           "MSG-041"
         ]
       },
       {
-        "surface": "Sender changes and compact activity boundaries",
+        "surface": "Message groups and compact activity boundaries",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt",
-        "anchor": "conversationBubbleSenderChanges(",
+        "anchor": "conversationBubbleBoundary(",
         "test_ids": [
           "MSG-043"
         ]

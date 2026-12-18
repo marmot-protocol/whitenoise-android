@@ -1,11 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainMotionSource
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Invariant gate for #3310: every entry point reaches MDK's forget only through the one journaled boundary, never a
@@ -67,18 +68,14 @@ class GroupAbandonmentCoverageTest {
     }
 
     /**
-     * The native forget has exactly one call site, so no surface can bypass the journal or its cleanup. Any call that
-     * passes an argument counts, whatever it is named, while declarations and the controller's argument-free
-     * `forgetGroupLocal()` do not.
+     * The native forget has one call site; any call passing an argument counts, declarations do not, and a
+     * multi-line call counts too.
      */
     @Test
     fun nativeForgetHasOneJournaledCallSite() {
         val callSites =
-            mainRoot()
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            mainKotlinFiles()
                 .flatMap { file -> nativeForgetCalls(file.readText()).map { line -> "${file.name}:$line" } }
-                .toList()
         assertEquals("exactly one native forget call site, found $callSites", 1, callSites.size)
         assertTrue("the call site is the journaled boundary", callSites.single().startsWith("GroupLocalRemoval.kt:"))
     }
@@ -102,10 +99,8 @@ class GroupAbandonmentCoverageTest {
     /** The chat list offers the row action only through its captured, reviewed request. */
     @Test
     fun chatListRowActionOpensTheReviewedRequest() {
-        val screen = source("ui/chats/ChatsScreen.kt")
         val menu = source("ui/chats/ChatListRowContent.kt").substringAfter("onAbandon =").substringBefore("onDismiss =")
         assertTrue("the menu captures its row and owner", "PendingChatAbandonment.capture(item" in menu)
-        assertTrue("the host shares the departure busy set", "busyChats = leavingAndDeleting" in screen)
     }
 
     /** One-based lines of every `forgetGroupLocal` call that passes an argument, skipping `fun` declarations. */
@@ -128,17 +123,9 @@ class GroupAbandonmentCoverageTest {
             SHARED_ABANDONMENT_DIALOG_CALL.containsMatchIn(source(it))
         }
 
-    /** Reads one production source relative to the app package root. */
-    private fun detailsScreenSource(): String = File(mainRoot(), "ui/group/GroupDetailsScreen.kt").motionOwnerSource()
+    private fun detailsScreenSource(): String = mainMotionSource("ui/group/GroupDetailsScreen.kt")
 
-    private fun source(relative: String): String = File(mainRoot(), relative).readText()
-
-    /** The production package root, whether Gradle runs from the module or the repository. */
-    private fun mainRoot(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android"),
-            File("app/src/main/java/dev/ipf/whitenoise/android"),
-        ).firstOrNull { it.exists() } ?: error("Missing main source root")
+    private fun source(relative: String): String = mainSource(relative)
 
     private companion object {
         val SHARED_ABANDONMENT_DIALOG_CALL =

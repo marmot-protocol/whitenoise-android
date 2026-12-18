@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -20,14 +18,12 @@ class ConversationDerivedRowUnreadTest {
         // anchor must land on the older *chat* row (index 0), stepping over
         // the received kind-1009 edit at index 1.
         val timeline = listOf(chat("c1"), edit("e1"), chat("c2"))
-
         assertEquals(0, firstUnreadReceivedIndex(timeline, unreadCount = 2))
     }
 
     @Test
     fun firstUnread_skipsReceivedGroupSystemRows() {
         val timeline = listOf(chat("c1"), groupSystem("g1"), chat("c2"))
-
         assertEquals(0, firstUnreadReceivedIndex(timeline, unreadCount = 2))
     }
 
@@ -36,14 +32,12 @@ class ConversationDerivedRowUnreadTest {
         // A window holding nothing but derived rows can't satisfy any unread
         // count — signal "use the bottom" (-1), never anchor on an edit.
         val timeline = listOf(edit("e1"), groupSystem("g1"))
-
         assertEquals(-1, firstUnreadReceivedIndex(timeline, unreadCount = 1))
     }
 
     @Test
     fun unreadCount_editRowsAfterTheAnchorAreNotCounted() {
         val timeline = listOf(chat("c1"), edit("e1"), chat("c2"), edit("e2"))
-
         assertEquals(1, countUnreadIncoming(timeline, readAnchorMessageId = "c1"))
     }
 
@@ -52,11 +46,7 @@ class ConversationDerivedRowUnreadTest {
         // A row that would otherwise qualify but carries a blank id must not
         // produce a jump target the UI can't scroll to.
         val timeline = listOf(chat(""), chat("c2"))
-
-        assertEquals(
-            listOf("c2"),
-            unreadReceivedMentionIds(timeline, readAnchorMessageId = null) { true },
-        )
+        assertEquals(listOf("c2"), unreadReceivedMentionIds(timeline, readAnchorMessageId = null) { true })
     }
 
     // ---- helpers ------------------------------------------------------------
@@ -75,28 +65,7 @@ class ConversationDerivedRowUnreadTest {
         TimelineMessage(
             id = "msg:$id",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
-                    messageIdHex = id,
-                    direction = "received",
-                    groupIdHex = "group",
-                    sender = "peer",
-                    plaintext = "body-$id",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = kind,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
-                ),
+                StateRecords.messageRecord(messageIdHex = id, sender = "peer", plaintext = "body-$id", kind = kind),
             status = MessageStatus.Received,
         )
 }

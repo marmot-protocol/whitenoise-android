@@ -19,6 +19,8 @@ internal class LinkedDeviceNotices(
     private val preferences: SharedPreferences,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
+    private val mutationLock = Any()
+
     // Bumped on every write so composables that read a dismissal are redrawn.
     private var revision by mutableIntStateOf(0)
 
@@ -71,16 +73,43 @@ internal class LinkedDeviceNotices(
         revision++
     }
 
-    /** Forgets every dismissal kept for [account], as when the account is removed from this device. */
+    /** Forgets every dismissal kept for [account], committed synchronously when the account leaves this device. */
     fun forgetAccount(account: String) {
-        val prefix = account.lowercase() + SEPARATOR
-        val keys =
-            preferences.all.keys.filter {
-                it.removePrefix(POST_LINK_PREFIX).removePrefix(READY_PREFIX).startsWith(prefix)
+        val target = account.lowercase()
+        removeMatchingAccounts(throwOnCommitFailure = false) { it == target }
+    }
+
+    /** Durably forgets dismissals for every account [removeAccount] selects. */
+    fun removeAccounts(removeAccount: (String) -> Boolean) {
+        removeMatchingAccounts(throwOnCommitFailure = true, removeAccount = removeAccount)
+    }
+
+    private fun removeMatchingAccounts(
+        throwOnCommitFailure: Boolean,
+        removeAccount: (String) -> Boolean,
+    ) {
+        synchronized(mutationLock) {
+            val keys =
+                preferences.all.keys.filter { key ->
+                    val body =
+                        when {
+                            key.startsWith(POST_LINK_PREFIX) -> key.removePrefix(POST_LINK_PREFIX)
+                            key.startsWith(READY_PREFIX) -> key.removePrefix(READY_PREFIX)
+                            else -> null
+                        }
+                    val account = body?.substringBeforeLast(SEPARATOR, "")?.takeIf(String::isNotEmpty)
+                    account != null && removeAccount(account)
+                }
+            if (keys.isEmpty()) return
+            val editor = preferences.edit()
+            keys.forEach(editor::remove)
+            val saved = editor.commit()
+            if (!saved) {
+                check(!throwOnCommitFailure) { "linked device notice cleanup not saved" }
+                return
             }
-        if (keys.isEmpty()) return
-        preferences.edit { keys.forEach(::remove) }
-        revision++
+            revision++
+        }
     }
 
     /** The preference holding the post-link dismissal for [account] and [slotIdHex]. */
@@ -105,20 +134,28 @@ internal class LinkedDeviceNotices(
         private const val SEPARATOR = ":"
 
         @Volatile
-        private var shared: LinkedDeviceNotices? = null
+        private var shared: Pair<Context, LinkedDeviceNotices>? = null
 
         /** The one store for the process, so the chat list, the chat and Settings see the same dismissals. */
-        fun shared(context: Context): LinkedDeviceNotices =
-            shared ?: synchronized(this) {
-                shared ?: LinkedDeviceNotices(
-                    context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
-                ).also { shared = it }
+        fun shared(context: Context): LinkedDeviceNotices {
+            val app = context.applicationContext
+            shared?.takeIf { it.first === app }?.second?.let { return it }
+            return synchronized(this) {
+                shared?.takeIf { it.first === app }?.second
+                    ?: LinkedDeviceNotices(
+                        app.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+                    ).also { shared = app to it }
             }
+        }
     }
 }
 
-/** Forgets a wiped [account]'s link requests and the linked-device notices it put away. */
-internal fun WhiteNoiseAppState.forgetDeviceLinkState(account: String) {
+/** Forgets a wiped [account]'s link requests, linked-device notices, and offer/repair state. */
+internal fun WhiteNoiseAppState.forgetDeviceLinkState(
+    account: String,
+    accountIdHex: String? = null,
+) {
     deviceLinkRequests.forgetAccount(account)
     LinkedDeviceNotices.shared(appContext).forgetAccount(account)
+    accountIdHex?.let { DeviceLinkOffers.shared(appContext).forgetAccount(it) }
 }

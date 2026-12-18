@@ -5,6 +5,14 @@
     "source_coverage": [
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineLayout.kt",
+        "surface": "Message group boundaries use a larger interval than rows within a group",
+        "anchor": "val CONVERSATION_MESSAGE_GROUP_EXTRA_SPACING",
+        "test_ids": [
+          "MSG-043"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineLayout.kt",
         "surface": "Resting timeline padding contains no mention runway",
         "anchor": "internal fun conversationTimelineContentPadding(",
         "test_ids": [

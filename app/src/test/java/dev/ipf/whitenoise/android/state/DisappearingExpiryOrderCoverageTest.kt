@@ -25,7 +25,6 @@ class DisappearingExpiryOrderCoverageTest {
         val projectedIndex = body.indexOf("loadedProjectedRows()")
         val rawIdDedupIndex = body.indexOf("distinctBy { it.record.messageIdHex }")
         val displayOrderIndex = body.indexOf("orderTimelineMessagesForDisplay(")
-
         assertTrue(
             "loadedTimelineMessagesInDisplayOrder must order rows with orderTimelineMessagesForDisplay",
             displayOrderIndex >= 0,
@@ -55,7 +54,6 @@ class DisappearingExpiryOrderCoverageTest {
         val sweep = appModuleSource(STATE_DIR + "ConversationControllerExpirySweep.kt")
         val readState = appModuleSource(STATE_DIR + "ConversationControllerReadState.kt")
         val controller = appModuleSource(STATE_DIR + "ConversationController.kt")
-
         val orderedSites =
             mapOf(
                 "publishTimelineFromIndexesInternal" to projection.functionBody("publishTimelineFromIndexesInternal"),
@@ -74,7 +72,6 @@ class DisappearingExpiryOrderCoverageTest {
             "expiryOrderFor must preserve first-occurrence ordering via firstMessageOrder(",
             "firstMessageOrder(" in sweep.functionBody("expiryOrderFor"),
         )
-
         val perRowSites =
             mapOf(
                 "retainedExpiryRow" to sweep.functionBody("retainedExpiryRow"),
@@ -99,7 +96,6 @@ class DisappearingExpiryOrderCoverageTest {
         val controller = appModuleSource(STATE_DIR + "ConversationController.kt")
         val readState = appModuleSource(STATE_DIR + "ConversationControllerReadState.kt")
         val localExpiryRow = sweep.functionBody("localExpiryRow")
-
         assertTrue(
             "localExpiryRow must defer send-time expiry from the visit-start cursor and timestamp",
             "lastReadMessageId = visitStartRead.value?.messageId" in localExpiryRow &&
@@ -161,7 +157,6 @@ class DisappearingExpiryOrderCoverageTest {
                 timelineOrderViolations(file),
             )
         }
-
         val projection = appModuleSource(STATE_DIR + "ConversationControllerProjection.kt")
         val insertBody = projection.functionBody("insertTimelineItemId")
         assertTrue(

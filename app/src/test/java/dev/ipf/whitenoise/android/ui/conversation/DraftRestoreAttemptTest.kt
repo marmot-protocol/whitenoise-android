@@ -212,10 +212,7 @@ class DraftRestoreAttemptTest {
             assertEquals(emptyList<String>(), presentationFiles())
         }
 
-    /**
-     * A shelf entry whose picker URI can no longer be read is relinked to its app-owned copy, while a second entry
-     * whose URI still reads is left alone and copies nothing.
-     */
+    /** An unreadable picker URI is relinked to its app copy; a readable sibling is left alone. */
     @Test
     fun unreadableMatchedEntryIsRelinkedAndReadableOneIsKept() =
         runTest {
@@ -273,10 +270,7 @@ private data class RestoreUnderTest(
     val read: RevisionedMessageDraft,
 )
 
-/**
- * Names each presentation file after its attachment id in [directory]; [linkable] false gives no URI, and [unreadable]
- * names the shelf URIs that can no longer be opened.
- */
+/** Names presentation files by attachment id; [linkable] false gives no URI, [unreadable] lists dead URIs. */
 private class FolderPresentation(
     private val directory: File,
     private val linkable: Boolean,

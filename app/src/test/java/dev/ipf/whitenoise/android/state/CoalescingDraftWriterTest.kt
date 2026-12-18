@@ -25,9 +25,7 @@ class CoalescingDraftWriterTest {
                 persistStarted.countDown()
                 releasePersist.await()
             }
-
         writer.write("chat", "draft")
-
         assertTrue(persistStarted.await(5, TimeUnit.SECONDS))
         assertEquals(mapOf("chat" to "draft"), writer.read())
         releasePersist.countDown()
@@ -51,7 +49,6 @@ class CoalescingDraftWriterTest {
                     releaseFirstPersist.await()
                 }
             }
-
         writer.write("a", "first")
         assertTrue(firstPersistStarted.await(5, TimeUnit.SECONDS))
         writer.write("a", "latest")
@@ -59,12 +56,8 @@ class CoalescingDraftWriterTest {
         writer.write("b", null)
         releaseFirstPersist.countDown()
         writer.flush()
-
         assertEquals(
-            listOf(
-                mapOf("a" to "first"),
-                mapOf("a" to "latest"),
-            ),
+            listOf(mapOf("a" to "first"), mapOf("a" to "latest")),
             synchronized(persisted) { persisted.toList() },
         )
     }
@@ -82,13 +75,11 @@ class CoalescingDraftWriterTest {
                 }
                 durable = snapshot
             }
-
         writer.write("a", "first")
         assertTrue(firstPersistStarted.await(5, TimeUnit.SECONDS))
         writer.write("a", "latest")
         releaseFirstPersist.countDown()
         writer.flush()
-
         assertEquals(mapOf("a" to "latest"), durable)
     }
 }

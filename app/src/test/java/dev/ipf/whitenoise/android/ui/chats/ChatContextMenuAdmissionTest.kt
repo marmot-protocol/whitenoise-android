@@ -6,7 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import dev.ipf.whitenoise.android.ui.common.dispatchNativePopupBack
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** A displayed command must recheck ownership at dispatch, independently of recomposition timing. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ChatContextMenuAdmissionTest {
     @get:Rule val composeRule = createComposeRule()
     private val current = AtomicBoolean(true)
@@ -25,13 +25,10 @@ class ChatContextMenuAdmissionTest {
     private var actions = 0
     private var dismissals = 0
 
-    /** Stale delete dismisses without dispatching. */
     @Test fun staleDeleteDismissesWithoutDispatching() = rejectStaleCommand("Delete")
 
-    /** Stale pin dismisses without dispatching. */
     @Test fun stalePinDismissesWithoutDispatching() = rejectStaleCommand("Pin")
 
-    /** Back dismisses without dispatching. */
     @Test fun backDismissesWithoutDispatching() {
         render()
         composeRule.onNode(isPopup()).dispatchNativePopupBack()
@@ -53,34 +50,32 @@ class ChatContextMenuAdmissionTest {
 
     /** Composes the surface under test with the given fixture. */
     private fun render() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatContextMenu(
-                    hasUnread = false,
-                    canMarkUnread = true,
-                    archived = false,
-                    muted = false,
-                    pinned = false,
-                    showPinToggle = true,
-                    showMovePinnedUp = false,
-                    showMovePinnedDown = false,
-                    onMarkRead = { actions++ },
-                    onMarkUnread = { actions++ },
-                    onAddToFolder = { actions++ },
-                    onArchiveToggle = { actions++ },
-                    onMuteToggle = { actions++ },
-                    onPinToggle = { actions++ },
-                    onMovePinned = { actions++ },
-                    onSelect = { actions++ },
-                    onDelete = { actions++ },
-                    onDismiss = {
-                        expanded.value = false
-                        dismissals++
-                    },
-                    expanded = expanded.value,
-                    canRunAction = current::get,
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatContextMenu(
+                hasUnread = false,
+                canMarkUnread = true,
+                archived = false,
+                muted = false,
+                pinned = false,
+                showPinToggle = true,
+                showMovePinnedUp = false,
+                showMovePinnedDown = false,
+                onMarkRead = { actions++ },
+                onMarkUnread = { actions++ },
+                onAddToFolder = { actions++ },
+                onArchiveToggle = { actions++ },
+                onMuteToggle = { actions++ },
+                onPinToggle = { actions++ },
+                onMovePinned = { actions++ },
+                onSelect = { actions++ },
+                onDelete = { actions++ },
+                onDismiss = {
+                    expanded.value = false
+                    dismissals++
+                },
+                expanded = expanded.value,
+                canRunAction = current::get,
+            )
         }
     }
 }

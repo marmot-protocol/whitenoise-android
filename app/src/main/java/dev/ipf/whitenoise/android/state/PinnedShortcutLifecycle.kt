@@ -52,28 +52,44 @@ internal suspend fun WhiteNoiseAppState.removePinnedConversationShortcuts(
     groupIdHex: String,
 ) {
     withContext(Dispatchers.IO) {
+        val inventory = conversationAlertPreferences.resources
+        val earlier = inventory.predecessors(accountRef, groupIdHex)
+        val pending = earlier.intersect(inventory.pending(accountRef))
+        val captures =
+            pending.map { id ->
+                runCatchingCancellable {
+                    withContext(Dispatchers.Main.immediate) { check(retireCaptureTarget(accountRef, id)) }
+                }
+            }
         synchronized(UserEventNotificationGroup.mutationLock) {
-            // Channels go first so shortcut removal cannot soft-delete one with its private name intact. If they
-            // fail, revoke credentials and relabel shortcuts until the journal retry deletes channels first.
-            val channelsResult =
-                runCatching {
-                    check(deleteConversationNotificationChannels(appContext, accountRef, groupIdHex)) {
-                        "Conversation notification channel cleanup incomplete"
+            fun cleanPlatformChat(id: String) {
+                // Delete the channel first so removing the shortcut cannot retain its private name.
+                val channelsResult =
+                    runCatching {
+                        check(deleteConversationNotificationChannels(appContext, accountRef, id)) {
+                            "Conversation notification channel cleanup incomplete"
+                        }
                     }
-                }
-            val shortcutsResult =
-                if (channelsResult.isSuccess) {
-                    runCatching { PinnedConversationShortcuts(appContext).removeGroup(accountRef, groupIdHex) }
-                } else {
-                    val revocationResult =
-                        runCatching { PinnedConversationTokens.create(appContext).revokeGroup(accountRef, groupIdHex) }
-                    runCatching { PinnedConversationShortcuts(appContext).relabelGroup(accountRef, groupIdHex) }
-                        .onFailure { appStateDebug(it) { "conversation shortcut relabel failed" } }
-                    revocationResult
-                }
-            forgetNotificationConversationShortcut(accountRef, groupIdHex)
-            shortcutsResult.getOrThrow()
-            channelsResult.getOrThrow()
+                val shortcutsResult =
+                    if (channelsResult.isSuccess) {
+                        runCatching { PinnedConversationShortcuts(appContext).removeGroup(accountRef, id) }
+                    } else {
+                        val revocationResult =
+                            runCatching { PinnedConversationTokens.create(appContext).revokeGroup(accountRef, id) }
+                        runCatching { PinnedConversationShortcuts(appContext).relabelGroup(accountRef, id) }
+                            .onFailure { appStateDebug(it) { "conversation shortcut relabel failed" } }
+                        revocationResult
+                    }
+                forgetNotificationConversationShortcut(accountRef, id)
+                shortcutsResult.getOrThrow()
+                channelsResult.getOrThrow()
+            }
+
+            val targets = earlier + groupIdHex
+            val results = targets.map { id -> runCatching { cleanPlatformChat(id) } }
+            results.forEach { it.getOrThrow() }
+            captures.forEach { it.getOrThrow() }
+            check(inventory.forget(accountRef, targets))
         }
     }
 }
@@ -206,4 +222,23 @@ internal suspend fun <T> WhiteNoiseAppState.withRevokedPinnedTarget(
     accountRef: String,
     groupIdHex: String? = null,
     remove: suspend () -> T,
-): T = PinnedConversationTokens.create(appContext).withRemovalRevoked(accountRef, groupIdHex, remove)
+): T {
+    val tokens = PinnedConversationTokens.create(appContext)
+    val runRevoked: suspend () -> T = {
+        tokens.withRemovalRevoked(accountRef, groupIdHex) {
+            if (groupIdHex != null) {
+                withContext(Dispatchers.IO) {
+                    conversationAlertPreferences.resources
+                        .predecessors(accountRef, groupIdHex)
+                        .forEach { tokens.revokeGroup(accountRef, it) }
+                }
+            }
+            remove()
+        }
+    }
+    return if (groupIdHex == null) {
+        accountSession.teardownSuppression.suppressing(accountRef, runRevoked)
+    } else {
+        runRevoked()
+    }
+}

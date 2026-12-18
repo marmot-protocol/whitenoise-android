@@ -12,49 +12,28 @@ import org.junit.Test
 
 /** Regression coverage for #1835 and #1840's reaction window during roster hydration. */
 class CanAcceptReactionTest {
+    private val owner = ReactionMutationTarget("account", TARGET) { true }
+
     @Test
     fun acceptsPositiveMembershipSeedBeforeLiveRosterHydrates() {
-        assertTrue(
-            acceptsReaction(
-                membersVerified = false,
-                isSelfMember = false,
-                seededSelfMember = true,
-            ),
-        )
+        assertTrue(acceptsReaction(membersVerified = false, isSelfMember = false, seededSelfMember = true))
     }
 
     @Test
     fun rejectsVerifiedRemovalDespitePositiveSeed() {
-        assertFalse(
-            acceptsReaction(
-                membersVerified = true,
-                isSelfMember = false,
-                seededSelfMember = true,
-            ),
-        )
+        assertFalse(acceptsReaction(membersVerified = true, isSelfMember = false, seededSelfMember = true))
     }
 
     @Test
     fun rejectsLocalSelfLeaveDespitePositiveSeed() {
         assertFalse(
-            acceptsReaction(
-                membersVerified = false,
-                isSelfMember = false,
-                seededSelfMember = true,
-                selfLeft = true,
-            ),
+            acceptsReaction(membersVerified = false, isSelfMember = false, seededSelfMember = true, selfLeft = true),
         )
     }
 
     @Test
     fun rejectsUnknownMembershipAndMissingAccount() {
-        assertFalse(
-            acceptsReaction(
-                membersVerified = false,
-                isSelfMember = false,
-                seededSelfMember = false,
-            ),
-        )
+        assertFalse(acceptsReaction(membersVerified = false, isSelfMember = false, seededSelfMember = false))
         assertFalse(acceptsReaction(accountRef = null))
     }
 
@@ -69,10 +48,8 @@ class CanAcceptReactionTest {
     @Test
     fun latestReactionIntentRendersImmediately() {
         val optimistic = linkedMapOf<String, OptimisticReactionChange>()
-
         optimistic["intent"] = OptimisticReactionChange(TARGET, "👍", add = true)
         assertTrue(renderTallies(optimistic).single().mine)
-
         optimistic["intent"] = OptimisticReactionChange(TARGET, "👍", add = false)
         assertTrue(renderTallies(optimistic).isEmpty())
     }
@@ -84,7 +61,7 @@ class CanAcceptReactionTest {
             val key = TARGET to "👍"
             val conflator = ReactionIntentConflator()
             val commits = mutableListOf<Boolean>()
-            val first = conflator.submit(key, desiredMine = true)
+            val first = conflator.submit(key, desiredMine = true, owner = owner)
             val drain =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     drainReactionIntent(
@@ -92,15 +69,13 @@ class CanAcceptReactionTest {
                         conflator = conflator,
                         initialMine = false,
                         settleDelayMillis = 1L,
-                    ) { desiredMine ->
-                        commits += desiredMine
+                    ) { intent ->
+                        commits += intent.desiredMine
                     }
                 }
-
             assertTrue(first.shouldDrain)
-            assertFalse(conflator.submit(key, desiredMine = false).shouldDrain)
+            assertFalse(conflator.submit(key, desiredMine = false, owner = owner).shouldDrain)
             val outcome = drain.await() as ReactionIntentDrainOutcome.Settled
-
             assertTrue(commits.isEmpty())
             assertFalse(outcome.mutated)
             assertFalse(outcome.finalMine)
@@ -114,26 +89,19 @@ class CanAcceptReactionTest {
             val conflator = ReactionIntentConflator()
             val commitStarted = CompletableDeferred<Unit>()
             val releaseFailure = CompletableDeferred<Unit>()
-            conflator.submit(key, desiredMine = true)
+            conflator.submit(key, desiredMine = true, owner = owner)
             val drain =
                 async(start = CoroutineStart.UNDISPATCHED) {
-                    drainReactionIntent(
-                        key = key,
-                        conflator = conflator,
-                        initialMine = false,
-                        settleDelayMillis = 0L,
-                    ) {
+                    drainReactionIntent(key = key, conflator = conflator, initialMine = false, settleDelayMillis = 0L) {
                         commitStarted.complete(Unit)
                         releaseFailure.await()
                         error("superseded")
                     }
                 }
-
             commitStarted.await()
-            assertFalse(conflator.submit(key, desiredMine = false).shouldDrain)
+            assertFalse(conflator.submit(key, desiredMine = false, owner = owner).shouldDrain)
             releaseFailure.complete(Unit)
             val outcome = drain.await() as ReactionIntentDrainOutcome.Settled
-
             assertFalse(outcome.finalMine)
             assertFalse(outcome.mutated)
         }
@@ -147,7 +115,7 @@ class CanAcceptReactionTest {
             val addStarted = CompletableDeferred<Unit>()
             val releaseAdd = CompletableDeferred<Unit>()
             val commits = mutableListOf<Boolean>()
-            conflator.submit(key, desiredMine = true)
+            conflator.submit(key, desiredMine = true, owner = owner)
             val drain =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     drainReactionIntent(
@@ -155,20 +123,18 @@ class CanAcceptReactionTest {
                         conflator = conflator,
                         initialMine = false,
                         settleDelayMillis = 0L,
-                    ) { desiredMine ->
-                        commits += desiredMine
-                        if (desiredMine) {
+                    ) { intent ->
+                        commits += intent.desiredMine
+                        if (intent.desiredMine) {
                             addStarted.complete(Unit)
                             releaseAdd.await()
                         }
                     }
                 }
-
             addStarted.await()
-            assertFalse(conflator.submit(key, desiredMine = false).shouldDrain)
+            assertFalse(conflator.submit(key, desiredMine = false, owner = owner).shouldDrain)
             releaseAdd.complete(Unit)
             val outcome = drain.await() as ReactionIntentDrainOutcome.Settled
-
             assertEquals(listOf(true, false), commits)
             assertFalse(outcome.finalMine)
             assertTrue(outcome.mutated)
@@ -179,14 +145,12 @@ class CanAcceptReactionTest {
     fun busyReactionMutationRetriesWithoutSurfacingFailure() =
         runTest {
             var attempts = 0
-
             val result =
                 retryBusyReactionMutation(retryDelayMillis = 0L) {
                     attempts += 1
                     if (attempts < 3) throw MarmotKitException.RuntimeBusy()
                     "committed"
                 }
-
             assertEquals("committed", result)
             assertEquals(3, attempts)
         }
@@ -201,12 +165,8 @@ class CanAcceptReactionTest {
         val confirmed =
             mapOf(
                 TARGET to
-                    mapOf(
-                        "👍" to setOf(ACCOUNT.uppercase()),
-                        "🔥" to setOf("another-account"),
-                    ),
+                    mapOf("👍" to setOf(ACCOUNT.uppercase()), "🔥" to setOf("another-account")),
             )
-
         val confirmedKeys =
             confirmedOptimisticReactionKeys(
                 activeAccountIdHex = ACCOUNT,
@@ -214,7 +174,6 @@ class CanAcceptReactionTest {
                 confirmedSendersByTarget = confirmed,
                 references = null,
             )
-
         assertEquals(setOf("mine"), confirmedKeys)
         confirmedKeys.forEach(optimistic::remove)
         assertEquals(setOf("other"), optimistic.keys)

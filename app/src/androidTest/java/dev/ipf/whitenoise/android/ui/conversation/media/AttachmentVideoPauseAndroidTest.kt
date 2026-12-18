@@ -17,6 +17,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.waitUntil
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -101,35 +102,43 @@ class AttachmentVideoPauseAndroidTest {
         }
     }
 
-    /** Home stops active playback; returning keeps both the stop and a pre-existing user pause. */
+    /** Home retires the ephemeral file and stops playback; returning rematerializes paused at the saved position. */
     @Test
     fun homeReturnRetainsPositionAndNeverResumesPlayingOrUserPausedVideo() {
         val player = openPlayingVideo()
+        onMain { everRequestedPlayback = false }
         assertTrue(device.pressHome())
         awaitStopped(player)
         val stoppedAt = onMain { player.currentPosition }
         returnToViewer()
-        assertPausedAt(player, stoppedAt)
+        val resumed = awaitReplacementPausedAt(previous = player, expectedMs = stoppedAt)
+        assertPausedAt(resumed, stoppedAt)
 
-        onMain { player.seekTo(USER_SEEK_MS) }
+        onMain {
+            everRequestedPlayback = false
+            resumed.seekTo(USER_SEEK_MS)
+        }
+        awaitPausedSeek(resumed, USER_SEEK_MS)
         assertTrue(device.pressHome())
-        awaitStopped(player)
+        awaitStopped(resumed)
         returnToViewer()
-        awaitPausedSeek(player, USER_SEEK_MS)
-        assertPausedAt(player, USER_SEEK_MS)
-        onMain { player.play() }
-        await("explicit user play") { onMain { player.isPlaying } }
+        val reopened = awaitReplacementPausedAt(previous = resumed, expectedMs = USER_SEEK_MS)
+        assertPausedAt(reopened, USER_SEEK_MS)
+        onMain { reopened.play() }
+        await("explicit user play") { onMain { reopened.isPlaying } }
     }
 
-    /** Screen off reaches STOP, and unlock returns to the same silent player and position. */
+    /** Screen off retires the ephemeral file and pauses; unlock rematerializes paused at the saved position. */
     @Test
     fun screenLockAndUnlockKeepTheMountedVideoPaused() {
         val player = openPlayingVideo()
+        onMain { everRequestedPlayback = false }
         device.sleep()
         awaitStopped(player)
         val stoppedAt = onMain { player.currentPosition }
         returnToViewer()
-        assertPausedAt(player, stoppedAt)
+        val resumed = awaitReplacementPausedAt(previous = player, expectedMs = stoppedAt)
+        assertPausedAt(resumed, stoppedAt)
     }
 
     /** Delivers Android's protected disconnect/reconnect broadcasts to Media3's real registered receiver. */
@@ -181,20 +190,17 @@ class AttachmentVideoPauseAndroidTest {
 
     /** Requires an actually replaced, decoded player and rejects even a brief autoplay request. */
     private fun assertFileReplacementStaysPaused(previous: Player) {
+        val pausedAt = onMain { previous.currentPosition }
         onMain { everRequestedPlayback = false }
         fixture.replaceCurrentPlaybackFile()
-        fixture.awaitCondition("the refreshed file to replace the player") { fixture.currentPlayer() !== previous }
-        fixture.awaitFirstFrame()
-        val replacement = fixture.currentPlayer()
-        assertNotSame(previous, replacement)
-        assertFalse("file replacement briefly restarted playback", onMain { everRequestedPlayback })
-        assertPausedAt(replacement, 0L)
+        val replacement = awaitReplacementPausedAt(previous = previous, expectedMs = pausedAt)
+        assertPausedAt(replacement, pausedAt)
         onMain { replacement.play() }
         await("explicit play after file replacement") { onMain { replacement.isPlaying } }
         fixture.replaceCurrentPlaybackFile()
         fixture.awaitCondition("explicit play intent to survive another file replacement") {
-            val resumed = fixture.currentPlayer()
-            resumed !== replacement && onMain { resumed.isPlaying }
+            val resumed = fixture.currentPlayerOrNull()
+            resumed != null && resumed !== replacement && onMain { resumed.isPlaying }
         }
     }
 
@@ -298,6 +304,30 @@ class AttachmentVideoPauseAndroidTest {
         composeRule.waitForIdle()
     }
 
+    /** Waits for a replaced ephemeral clip to mount paused at [expectedMs] without brief autoplay. */
+    private fun awaitReplacementPausedAt(
+        previous: Player,
+        expectedMs: Long,
+    ): Player {
+        fixture.awaitCondition("a fresh player after ephemeral replacement") {
+            val current = fixture.currentPlayerOrNull()
+            current != null && current !== previous
+        }
+        fixture.awaitFirstFrame()
+        val replacement = fixture.currentPlayer()
+        assertNotSame(previous, replacement)
+        await("restored paused position ${expectedMs}ms on replacement player") {
+            onMain {
+                assertNull("restored seek failed", replacement.playerError)
+                assertFalse("foreground return or replacement briefly requested playback", everRequestedPlayback)
+                replacement.playbackState == Player.STATE_READY &&
+                    !replacement.playWhenReady &&
+                    abs(replacement.currentPosition - expectedMs) <= POSITION_TOLERANCE_MS
+            }
+        }
+        return replacement
+    }
+
     /** The position commits when the isolated decoder returns the requested paused frame. */
     private fun awaitPausedSeek(
         player: Player,
@@ -350,11 +380,7 @@ class AttachmentVideoPauseAndroidTest {
         description: String,
         condition: () -> Boolean,
     ) {
-        val deadline = SystemClock.uptimeMillis() + TIMEOUT_MS
-        while (!condition()) {
-            check(SystemClock.uptimeMillis() < deadline) { "Timed out waiting for $description" }
-            SystemClock.sleep(POLL_MS)
-        }
+        check(waitUntil(TIMEOUT_MS, POLL_MS, condition)) { "Timed out waiting for $description" }
     }
 }
 

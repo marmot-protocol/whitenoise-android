@@ -31,7 +31,10 @@ internal fun conversationImagePriorityEffect(controller: ConversationController)
     }
 }
 
-/** Resolves cold cache metadata off-main and lets a rejected payload revoke its stale availability hint. */
+/**
+ * Resolves cold cache metadata off-main and lets a rejected payload revoke its stale availability hint. A display-only
+ * seed ([seeded]) keys its own hint, so the authoritative row that replaces it probes the cache afresh.
+ */
 @Composable
 internal fun rememberImageAttachmentCacheAvailability(
     controller: ConversationController,
@@ -39,14 +42,15 @@ internal fun rememberImageAttachmentCacheAvailability(
     attachmentIndex: Int,
     sourceEpoch: ULong,
     alreadyDecoded: Boolean,
+    seeded: Boolean = false,
 ): ImageCacheAvailability {
     val cached =
-        remember(controller, messageIdHex, attachmentIndex, sourceEpoch) {
+        remember(controller, messageIdHex, attachmentIndex, sourceEpoch, seeded) {
             mutableStateOf(alreadyDecoded || controller.hasCachedAttachment(messageIdHex, attachmentIndex))
         }
     val resolved =
-        remember(controller, messageIdHex, attachmentIndex, sourceEpoch) { mutableStateOf(cached.value) }
-    LaunchedEffect(controller, messageIdHex, attachmentIndex, sourceEpoch) {
+        remember(controller, messageIdHex, attachmentIndex, sourceEpoch, seeded) { mutableStateOf(cached.value) }
+    LaunchedEffect(controller, messageIdHex, attachmentIndex, sourceEpoch, seeded) {
         if (!cached.value) {
             cached.value =
                 runCatchingCancellable {
@@ -86,6 +90,7 @@ internal suspend fun localAttachmentBytes(
     attachmentIndex: Int,
     mine: Boolean,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
+    previewMediaType: String = "image/*",
 ): ByteArray? {
     val retained =
         if (mine) {
@@ -100,5 +105,5 @@ internal suspend fun localAttachmentBytes(
     // automatic downloads are off or the network is unavailable, without starting any transfer.
     return retained
         ?: controller.cachedAttachmentPlaintext(messageIdHex, attachmentIndex, maxBytes)
-        ?: controller.retainedNativeAttachmentBytes(messageIdHex, attachmentIndex, maxBytes)
+        ?: controller.retainedNativeAttachmentBytes(messageIdHex, attachmentIndex, maxBytes, previewMediaType)
 }

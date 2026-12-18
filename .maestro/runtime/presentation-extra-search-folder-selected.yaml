@@ -9,6 +9,6 @@ name: presentation-extra-search-folder-selected
 - tapOn: Fixture folder
 - assertVisible:
     text: Fixture folder
-- tapOn: Done
+- tapOn: "Done( \\(\\d+\\))?"
 - assertVisible:
     id: presentation.complete

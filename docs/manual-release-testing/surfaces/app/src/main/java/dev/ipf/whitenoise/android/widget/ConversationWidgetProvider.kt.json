@@ -50,6 +50,14 @@
         "test_ids": [
           "SET-035"
         ]
+      },
+      {
+        "surface": "R.string.profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetProvider.kt",
+        "anchor": "R.string.profile",
+        "test_ids": [
+          "SET-035"
+        ]
       }
     ]
   },

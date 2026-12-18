@@ -1,0 +1,24 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-trust-signin
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    id: "sign_in.reject"
+- tapOn:
+    id: "sign_in.reject"
+- assertVisible:
+    id: "sign_in.reject.confirm"
+- tapOn:
+    id: "confirmation.cancel"
+- assertNotVisible:
+    id: "sign_in.reject.confirm"
+- assertVisible:
+    id: "sign_in.reject"
+- tapOn:
+    id: "sign_in.reject"
+- assertVisible:
+    id: "sign_in.reject.confirm"
+- tapOn:
+    id: "sign_in.reject.confirm"
+- assertVisible:
+    id: "presentation.complete"

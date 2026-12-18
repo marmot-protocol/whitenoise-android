@@ -13,8 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BubblePresentationTest {
-    private val sampleNpub =
-        "npub180cvv07t2zynsj7gmj4hu77davwc9x7kx00c7m92fw4wwjfn3z2qly42e0"
+    private val sampleNpub = "npub180cvv07t2zynsj7gmj4hu77davwc9x7kx00c7m92fw4wwjfn3z2qly42e0"
 
     private val tokens =
         BubblePresentationTokens(
@@ -41,7 +40,6 @@ class BubblePresentationTest {
         )
     }
 
-    /** Local publish failures retain ordinary message chrome while suppressing contradictory status. */
     @Test
     fun localPublishFailureKeepsOrdinaryChromeButNoDeliveryGlyph() {
         // #1747: the body and normal chrome are retained, and the delivery
@@ -60,22 +58,11 @@ class BubblePresentationTest {
         )
         // A delivered row still shows its glyph.
         assertTrue(
-            shouldShowMessageStatus(
-                mine = true,
-                deleted = false,
-                presentation = TimelineInvalidationPresentation.None,
-            ),
+            shouldShowMessageStatus(mine = true, deleted = false, presentation = TimelineInvalidationPresentation.None),
         )
-
         assertEquals(
-            InvalidationWarningPlacement(
-                fileFooter = "Delivery not confirmed",
-                outerBubble = null,
-            ),
-            placeInvalidationWarning(
-                warning = "Delivery not confirmed",
-                fileCardOwnsFooter = true,
-            ),
+            InvalidationWarningPlacement(fileFooter = "Delivery not confirmed", outerBubble = null),
+            placeInvalidationWarning(warning = "Delivery not confirmed", fileCardOwnsFooter = true),
         )
     }
 
@@ -83,14 +70,8 @@ class BubblePresentationTest {
     @Test
     fun invalidationWarningWithoutAFileFooterKeepsItsOuterBubbleOwner() {
         assertEquals(
-            InvalidationWarningPlacement(
-                fileFooter = null,
-                outerBubble = "Some history may be unavailable",
-            ),
-            placeInvalidationWarning(
-                warning = "Some history may be unavailable",
-                fileCardOwnsFooter = false,
-            ),
+            InvalidationWarningPlacement(fileFooter = null, outerBubble = "Some history may be unavailable"),
+            placeInvalidationWarning(warning = "Some history may be unavailable", fileCardOwnsFooter = false),
         )
         assertEquals(
             InvalidationWarningPlacement(fileFooter = null, outerBubble = null),
@@ -103,7 +84,6 @@ class BubblePresentationTest {
         val persistedFailure =
             timelineInvalidationPresentation("FutureReason") ==
                 TimelineInvalidationPresentation.PersistedFailure
-
         assertEquals(
             BubblePresentation(
                 backgroundArgb = tokens.errorBackgroundArgb,
@@ -130,12 +110,10 @@ class BubblePresentationTest {
         )
     }
 
-    /** AMOLED keeps its black fill and renders a custom bubble colour as the outline. */
     @Test
     fun amoledCustomColorKeepsBlackBackgroundAndUsesCustomBorder() {
         val defaultPresentation = resolveBubblePresentationArgb(false, true, true, null, tokens)
         val customPresentation = resolveBubblePresentationArgb(false, true, true, 0xFF336699, tokens)
-
         assertEquals(OPAQUE_BLACK_ARGB, defaultPresentation.backgroundArgb)
         assertNull(defaultPresentation.borderOverrideArgb)
         assertEquals(OPAQUE_BLACK_ARGB, customPresentation.backgroundArgb)
@@ -150,7 +128,6 @@ class BubblePresentationTest {
     @Test
     fun customColorGetsWcagReadableContentColor() {
         val presentation = resolveBubblePresentationArgb(false, false, false, 0xFF777777, tokens)
-
         assertTrue(contrastRatio(presentation.contentArgb, presentation.backgroundArgb) >= WCAG_AA_NORMAL_TEXT_CONTRAST)
         assertNull(presentation.borderOverrideArgb)
     }
@@ -158,7 +135,6 @@ class BubblePresentationTest {
     @Test
     fun customColorKeepsSemanticMentionAccent() {
         val presentation = resolveBubblePresentationArgb(false, false, false, 0xFF336699, tokens)
-
         assertEquals(0xFF006780, presentation.mentionAccentArgb)
     }
 
@@ -179,45 +155,28 @@ class BubblePresentationTest {
         )
     }
 
-    /** Keeps prose before a valid profile reference in the ordinary message presentation path. */
+    /** Keeps prose before or after a valid profile reference in the ordinary message path. */
     @Test
     fun npubWithFreeTextKeepsTheMessageBodyVisible() {
-        val body = "Please follow this profile\nnostr:$sampleNpub"
-        val sharedUser = parseSharedUserFromText(body)
-
-        assertNull(sharedUser)
-        assertEquals(
-            body,
-            messageBodyTextToRender(
-                displayedBody = body,
-                deleted = false,
-                persistedFailure = false,
-                structuredShareOwnsBody = sharedUser != null,
-                hasPendingMediaName = false,
-                hasConfirmedMedia = false,
-                mediaCaption = null,
-            ),
-        )
-    }
-
-    /** Keeps prose after a valid profile reference in the same ordinary message path. */
-    @Test
-    fun npubBeforeFreeTextKeepsTheMessageBodyVisible() {
-        val body = "nostr:$sampleNpub\nPlease follow this profile"
-        val sharedUser = parseSharedUserFromText(body)
-
-        assertNull(sharedUser)
-        assertEquals(
-            body,
-            messageBodyTextToRender(
-                displayedBody = body,
-                deleted = false,
-                persistedFailure = false,
-                structuredShareOwnsBody = sharedUser != null,
-                hasPendingMediaName = false,
-                hasConfirmedMedia = false,
-                mediaCaption = null,
-            ),
-        )
+        listOf(
+            "Please follow this profile\nnostr:$sampleNpub",
+            "nostr:$sampleNpub\nPlease follow this profile",
+        ).forEach { body ->
+            val sharedUser = parseSharedUserFromText(body)
+            assertNull(body, sharedUser)
+            assertEquals(
+                body,
+                body,
+                messageBodyTextToRender(
+                    displayedBody = body,
+                    deleted = false,
+                    persistedFailure = false,
+                    structuredShareOwnsBody = sharedUser != null,
+                    hasPendingMediaName = false,
+                    hasConfirmedMedia = false,
+                    mediaCaption = null,
+                ),
+            )
+        }
     }
 }

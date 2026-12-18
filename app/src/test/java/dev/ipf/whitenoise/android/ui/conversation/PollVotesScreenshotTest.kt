@@ -3,15 +3,9 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.PollOptionResultFfi
@@ -19,21 +13,14 @@ import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.PollTypeFfi
 import dev.ipf.whitenoise.android.state.PollVoteRow
 import dev.ipf.whitenoise.android.state.PollVotesPhase
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Per-voter results across themes, RTL, large text and every paging state. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class PollVotesScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class PollVotesScreenshotTest : ShotsComposeV2Test() {
     private val rows =
         listOf(
             PollVoteRow("0a".repeat(32), listOf("Soup")),
@@ -43,7 +30,6 @@ class PollVotesScreenshotTest {
 
     private val names = mapOf("0a".repeat(32) to "Amina", "0b".repeat(32) to "Bilal", "0c".repeat(32) to "Chidi")
 
-    /** Renders [PollVotesContent] on the sheet surface and captures it to [path]. */
     private fun capture(
         path: String,
         darkTheme: Boolean = false,
@@ -52,15 +38,13 @@ class PollVotesScreenshotTest {
         fontScale: Float = 1f,
         content: @Composable () -> Unit,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                    LocalDensity provides Density(1f, fontScale),
-                ) {
-                    Surface(Modifier.width(360.dp).testTag("poll-votes")) { content() }
-                }
-            }
+        composeRule.setFeatureScaledContent(
+            darkTheme = darkTheme,
+            amoled = amoled,
+            fontScale = fontScale,
+            rtl = rtl,
+        ) {
+            Surface(Modifier.width(360.dp).testTag("poll-votes")) { content() }
         }
         composeRule.onNodeWithTag("poll-votes").captureRoboImage("src/test/snapshots/$path.png")
     }
@@ -103,7 +87,6 @@ class PollVotesScreenshotTest {
             Votes(PollVotesPhase.LOADING, voters = emptyList())
         }
 
-    /** An unanswered poll says so. */
     @Test fun votesEmpty() =
         capture("poll_votes_empty_amoled", darkTheme = true, amoled = true) {
             Votes(voters = emptyList())
@@ -130,26 +113,9 @@ class PollVotesScreenshotTest {
     /** The card offers View votes beside the participant count once someone has voted. */
     @Test fun cardWithViewVotesLight() =
         capture("poll_card_view_votes_light") {
-            PollCard(
-                poll =
-                    PollProjectionFfi(
-                        question = "Lunch?",
-                        options =
-                            listOf(PollOptionResultFfi("a", "Soup", 2uL), PollOptionResultFfi("b", "Salad", 1uL)),
-                        pollType = PollTypeFfi.SINGLE_CHOICE,
-                        participants = 3uL,
-                        localSelection = listOf("a"),
-                        creator = "0a".repeat(32),
-                        endsAt = null,
-                        open = true,
-                    ),
-                canVote = true,
-                onVote = {},
-                onViewVotes = {},
-            )
+            PollCard(poll = votedCard(), canVote = true, onVote = {}, onViewVotes = {})
         }
 
-    /** A poll with votes, so the participants row offers View votes. */
     private fun votedCard() =
         PollProjectionFfi(
             question = "Lunch?",

@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 /** Exercises the shipping presentation owner: local reads never manufacture durable transfer demand. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class RetainedAttachmentDownloadAdmissionTest {
     private val dispatcher = StandardTestDispatcher()
     private val request = qualifiedRequest()
@@ -54,11 +54,7 @@ class RetainedAttachmentDownloadAdmissionTest {
         preferences.interactiveWrites.clear()
     }
 
-    /**
-     * Releases only the synthetic owner's work and cache, draining cancelled work before resetting Main.
-     *
-     * Tolerates a partial [setUp], so its original failure is the one reported.
-     */
+    /** Releases only the synthetic owner's work and cache; tolerates a partial [setUp]. */
     @After
     fun tearDown() {
         try {
@@ -75,9 +71,7 @@ class RetainedAttachmentDownloadAdmissionTest {
         runTest(dispatcher) {
             val expected = byteArrayOf(1, 2, 3)
             fixture.state.cacheMediaPlaintext(request.cacheKey(), expected)
-
             assertArrayEquals(expected, read())
-
             assertNoNewDownload()
         }
 
@@ -87,9 +81,7 @@ class RetainedAttachmentDownloadAdmissionTest {
         runTest(dispatcher) {
             val expected = byteArrayOf(4, 5, 6)
             fixture.disk.put(request.cacheKey(), expected)
-
             assertArrayEquals(expected, read())
-
             assertNoNewDownload()
         }
 
@@ -100,9 +92,7 @@ class RetainedAttachmentDownloadAdmissionTest {
             val expected = byteArrayOf(7, 8, 9)
             fixture.retainNatively(0, expected)
             preferences.interactiveWrites.clear()
-
             assertArrayEquals(expected, read())
-
             assertTrue(fixture.calls.isEmpty())
             assertFalse(preferences.interactiveWrites.any { it.isNotEmpty() })
             assertEquals(0, fixture.explicitDemands.get())
@@ -117,7 +107,6 @@ class RetainedAttachmentDownloadAdmissionTest {
             assertTrue(preferences.interactiveWrites.any { it.isNotEmpty() })
             assertTrue(fixture.state.hasInteractive(request))
             assertFalse(result.isCompleted)
-
             val expected = byteArrayOf(10, 11)
             pending.succeed(expected)
             assertArrayEquals(expected, result.await())
@@ -132,9 +121,7 @@ class RetainedAttachmentDownloadAdmissionTest {
             val result = async { read() }
             fixture.entered.receive()
             assertTrue(fixture.state.hasInteractive(request))
-
             result.cancelAndJoin()
-
             assertTrue(fixture.state.hasInteractive(request))
             assertEquals(1, fixture.calls.size)
         }
@@ -148,7 +135,6 @@ class RetainedAttachmentDownloadAdmissionTest {
             pending.observed.await()
             val failure = java.io.IOException("synthetic fetch failure")
             pending.fail(failure)
-
             val received = result.await().exceptionOrNull()
             assertTrue(received is java.io.IOException)
             assertEquals(failure.message, received?.message)

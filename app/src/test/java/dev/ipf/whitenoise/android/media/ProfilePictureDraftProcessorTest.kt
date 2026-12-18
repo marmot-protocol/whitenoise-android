@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.core.MAX_ANIMATED_PROFILE_AVATAR_EDGE
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -88,7 +89,7 @@ class ProfilePictureDraftProcessorTest {
     /** A photo-picker GIF is sniffed by content and uploaded intact; a PNG pick is not treated as one. */
     @Test
     fun pickedGifIsReadBoundedAndKept() =
-        runBlocking {
+        runTest {
             val gif = uriOf("pick.png", twoFrameGif(2, 2))
             val png = uriOf("pick.gif", pngBytes())
 
@@ -113,7 +114,7 @@ class ProfilePictureDraftProcessorTest {
     /** A missing provider file is not a GIF and fails through the existing unsupported path. */
     @Test
     fun unreadablePickIsNotAGif() =
-        runBlocking {
+        runTest {
             val missing = Uri.fromFile(File(context.cacheDir, "missing.gif"))
 
             assertFalse(ProfilePictureDraftProcessor.isGifSource(context.contentResolver, missing))

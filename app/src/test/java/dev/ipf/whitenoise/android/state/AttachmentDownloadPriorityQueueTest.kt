@@ -28,7 +28,6 @@ class AttachmentDownloadPriorityQueueTest {
                             }
                         }
                     }
-
                 assertEquals(listOf("file-0", "file-1", "file-2"), started)
                 assertTrue(gate.promote("file-9"))
                 assertTrue(gate.promote("file-0"))
@@ -66,12 +65,10 @@ class AttachmentDownloadPriorityQueueTest {
                             }
                         }
                     }
-
                 assertTrue(gate.promote("tap-0"))
                 assertTrue(gate.promote("tap-0"))
                 firstRelease.complete(Unit)
                 (listOf(first, automatic) + interactive).awaitAll()
-
                 assertEquals(listOf("active", "tap-0", "tap-1", "tap-2", "automatic", "tap-3"), started)
             }
         }
@@ -109,7 +106,6 @@ class AttachmentDownloadPriorityQueueTest {
                         }
                     }
                 gate.promote("promoted")
-
                 assertEquals(1, gate.cancelQueuedAutomatic(ACCOUNT))
                 release.complete(Unit)
                 active.await()
@@ -151,15 +147,12 @@ class AttachmentDownloadPriorityQueueTest {
                             releaseOther.await()
                         }
                     }
-
                 assertEquals(listOf("first", "other"), started)
                 assertFalse(replacement.isCompleted)
-
                 first.cancel()
                 first.join()
                 replacement.await()
                 assertEquals(listOf("first", "other", "replacement"), started)
-
                 releaseOther.complete(Unit)
                 other.await()
             }
@@ -193,7 +186,6 @@ class AttachmentDownloadPriorityQueueTest {
                             started += "late-tap"
                         }
                     }
-
                 published.await()
                 assertTrue(gate.promote("late-tap"))
                 val earlierAutomatic =
@@ -204,7 +196,6 @@ class AttachmentDownloadPriorityQueueTest {
                     }
                 allowRegistration.complete(Unit)
                 releaseActive.complete(Unit)
-
                 active.await()
                 promoted.await()
                 earlierAutomatic.await()
@@ -221,7 +212,6 @@ class AttachmentDownloadPriorityQueueTest {
                 repeat(AttachmentDownloadGate.MAX_INTERACTIVE_BURST) { index ->
                     gate.withPermit("warm-tap-$index", ACCOUNT, AttachmentDownloadPriority.Interactive) {}
                 }
-
                 val releaseHolder = CompletableDeferred<Unit>()
                 val started = mutableListOf<String>()
                 val holder =
@@ -243,12 +233,10 @@ class AttachmentDownloadPriorityQueueTest {
                             started += "tap"
                         }
                     }
-
                 releaseHolder.complete(Unit)
                 holder.await()
                 tapped.await()
                 automatic.await()
-
                 assertEquals(listOf("holder", "tap", "automatic"), started)
             }
         }

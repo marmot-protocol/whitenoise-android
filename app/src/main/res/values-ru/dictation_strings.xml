@@ -12,7 +12,12 @@
     <string name="dictation_ostt_recommendation_open_failed">Не удалось открыть Offline Speech to Text в Zapstore.</string>
     <string name="dictation_finish_title">Завершение диктовки</string>
     <string name="dictation_finish_manual">Когда я выберу «Вставить» или «Отправить»</string>
-    <string name="dictation_finish_after_silence">После %1$d секунд тишины</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="one">После %1$d секунды тишины</item>
+        <item quantity="few">После %1$d секунд тишины</item>
+        <item quantity="many">После %1$d секунд тишины</item>
+        <item quantity="other">После %1$d секунд тишины</item>
+    </plurals>
     <string name="dictation_result_title">После завершения</string>
     <string name="dictation_result_paste">Вставить в черновик</string>
     <string name="dictation_result_paste_description">Проверить или изменить текст перед отправкой</string>
@@ -26,16 +31,10 @@
     <string name="dictation_recovery_open">Открыть приложение</string>
     <string name="dictation_recovery_expired_title">Диктовку можно восстановить в приложении</string>
     <string name="dictation_recovery_expired_text">Фоновая защита завершена. Откройте White Noise для восстановления сохранённой диктовки.</string>
-    <string name="dictation_incomplete_title">Неполная диктовка</string>
-    <string name="dictation_incomplete_text">Расшифровка остановилась до завершения. Проверьте распознанный текст в черновике перед отправкой.</string>
-    <string name="dictation_send_recognized_text">Отправить распознанный текст</string>
-    <string name="dictation_remaining_audio">Оставшееся аудио диктовки</string>
     <string name="dictation_stopped_remaining">Запись остановлена. Часть аудио не расшифрована.</string>
-    <string name="dictation_remaining_explanation">Повторная попытка расшифровывает сохранённое аудио без записи и отправки. Аудио временное и может быть потеряно, если Android остановит приложение.</string>
-    <string name="dictation_retry_remaining">Повторить расшифровку аудио</string>
-    <string name="dictation_keep_later">Оставить на потом</string>
-    <string name="dictation_discard_remaining">Удалить нерасшифрованное аудио? Текст в поле ввода останется.</string>
     <string name="dictation_finishing_microphone">Закрытие микрофона…</string>
     <string name="dictation_audio_state_unavailable">Не удалось проверить сохранённое аудио. Сохраните его и попробуйте снова.</string>
     <string name="dictation_original_conversation">Завершите диктовку в исходном разговоре.</string>
+    <string name="dictation_provider_missing">Установите Offline Speech to Text, чтобы диктовать на этом устройстве.</string>
+    <string name="dictation_provider_setup_needed">Откройте Offline Speech to Text один раз, чтобы завершить настройку, и повторите попытку.</string>
 </resources>

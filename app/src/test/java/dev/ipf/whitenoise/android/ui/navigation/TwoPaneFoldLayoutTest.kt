@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
@@ -32,41 +33,47 @@ import org.robolectric.annotation.Config
 
 /** A half-open foldable puts the chat list and the conversation on either side of the hinge (#3685). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w800dp-h700dp-mdpi")
+@Config(qualifiers = "en-w800dp-h700dp-mdpi")
 class TwoPaneFoldLayoutTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** On a seamless fold the divider sits on the fold and each pane fills its own side. */
-    @Test
-    fun eachPaneFillsItsOwnSideOfTheFold() {
+    @Test fun eachPaneFillsItsOwnSideOfTheFold() {
         mountFrame(hinge(400.dp, 400.dp))
-
         assertPanes(list = 0.dp to 400.dp, conversation = 400.dp to 800.dp)
     }
 
     /** A hinge with a physical gap leaves the gap empty. */
-    @Test
-    fun neitherPaneIsDrawnUnderAHinge() {
+    @Test fun neitherPaneIsDrawnUnderAHinge() {
         mountFrame(hinge(390.dp, 410.dp))
-
         assertPanes(list = 0.dp to 390.dp, conversation = 410.dp to 800.dp)
     }
 
     /** Right to left, the list fills the right side of the fold, whatever its width. */
-    @Test
-    fun rightToLeftPutsTheListOnTheRightOfTheFold() {
+    @Test fun rightToLeftPutsTheListOnTheRightOfTheFold() {
         mountFrame(hinge(340.dp, 340.dp), LayoutDirection.Rtl)
-
         assertPanes(list = 340.dp to 800.dp, conversation = 0.dp to 340.dp)
     }
 
     /** Fold bounds are window coordinates; a frame inset from the window keeps the regular split. */
-    @Test
-    fun aFrameNarrowerThanTheWindowIgnoresTheFold() {
-        mountFrame(hinge(400.dp, 400.dp), frameWidth = 700.dp)
-
-        assertPanes(list = 0.dp to 300.dp, conversation = 300.dp to 700.dp)
+    @Test fun aFrameNarrowerThanTheWindowIgnoresTheFold() {
+        val frameWidth = 700.dp
+        val regularSplit =
+            with(Density(1f)) {
+                chatPaneSplit(
+                    width = frameWidth.roundToPx(),
+                    dividerWidth = 1.dp.roundToPx(),
+                    proportion = PaneProportion(shortWindow = false),
+                    folds = emptyList(),
+                    layoutDirection = LayoutDirection.Ltr,
+                )
+            }
+        mountFrame(hinge(400.dp, 400.dp), frameWidth = frameWidth)
+        assertPanes(
+            list = 0.dp to regularSplit.listWidth.dp,
+            conversation = regularSplit.conversationStart.dp to frameWidth,
+        )
     }
 
     private fun hinge(
@@ -101,9 +108,7 @@ class TwoPaneFoldLayoutTest {
         TwoPaneChatFrame(
             twoPane = listBesideConversation(LocalWindowLayout.current, LocalWindowFolds.current),
             listPane = { Text("list") },
-        ) {
-            Box(Modifier.fillMaxSize().testTag(CONVERSATION_TAG))
-        }
+        ) { Box(Modifier.fillMaxSize().testTag(CONVERSATION_TAG)) }
     }
 
     private fun assertPanes(

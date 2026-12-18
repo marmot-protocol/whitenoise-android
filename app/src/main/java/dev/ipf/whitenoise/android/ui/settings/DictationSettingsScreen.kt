@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,10 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
 import dev.ipf.whitenoise.android.audio.VOICE_RECOGNITION_SERVICE_SETTING
@@ -33,6 +31,7 @@ import dev.ipf.whitenoise.android.state.discoverDictationProviders
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
 import dev.ipf.whitenoise.android.ui.common.SpeechChoiceDialog
+import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 
 /** Which dictation picker is open. */
@@ -55,7 +54,6 @@ internal fun DictationSettingsScreen(
 ) {
     val context = LocalContext.current
     val preferences by appState.conversationDictationPreferences.state.collectAsState()
-    val lifecycleOwner = LocalLifecycleOwner.current
     var refreshToken by remember { mutableIntStateOf(0) }
     var picker by rememberSaveable { mutableStateOf<DictationSetting?>(null) }
     var providerSheetOpen by remember { mutableStateOf(false) }
@@ -68,14 +66,7 @@ internal fun DictationSettingsScreen(
             isOfflineSpeechToTextInstalled(context)
         }
 
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) refreshToken++
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME) { refreshToken++ }
     LaunchedEffect(appState, refreshToken, preferences.providerSelection) {
         providerResolved = false
         verifiedOfflineProvider = runCatchingCancellable { resolveOfflineProvider(context, appState) }.getOrNull()
@@ -90,20 +81,16 @@ internal fun DictationSettingsScreen(
             if (!osttInstalled) {
                 item(key = "search.DictationSettings.2") {
                     SettingsGroup(modifier = Modifier.testTag("dictation.ostt_recommendation.group")) {
-                        row("open") { rowContext ->
-                            SettingsAction(
-                                context = rowContext,
-                                title = stringResource(R.string.dictation_ostt_recommendation_title),
-                                subtitle = stringResource(R.string.dictation_ostt_recommendation_summary),
-                                onClick = {
-                                    osttOpenFailed = !openOfflineSpeechToTextListing(context)
-                                },
-                                leading = {
-                                    SettingsLeadingIcon(R.drawable.ic_download)
-                                },
-                                explanation = stringResource(R.string.explanation_appearance_dictation_ostt),
-                            )
-                        }
+                        actionRow(
+                            "open",
+                            R.string.dictation_ostt_recommendation_title,
+                            {
+                                osttOpenFailed = !openOfflineSpeechToTextListing(context)
+                            },
+                            iconRes = R.drawable.ic_download,
+                            explanationRes = R.string.explanation_appearance_dictation_ostt,
+                            subtitleRes = R.string.dictation_ostt_recommendation_summary,
+                        )
                     }
                 }
                 if (osttOpenFailed) {
@@ -122,53 +109,46 @@ internal fun DictationSettingsScreen(
                     destination = SettingsDetail.Dictation,
                     surface = "dictation-preferences",
                 ) {
-                    row("provider") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.dictation_provider_title),
-                            onClick = { providerSheetOpen = true },
-                            explanation = stringResource(R.string.explanation_appearance_dictation_provider),
-                            value =
-                                preferences.providerSelection?.let { "${it.appName} — ${it.engineName}" }
-                                    ?: stringResource(R.string.dictation_provider_automatic),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_mic) },
-                        )
-                    }
-                    row("pause_other_audio") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = stringResource(R.string.dictation_pause_other_audio_title),
-                            checked = preferences.pauseOtherAudio,
-                            onCheckedChange = appState.conversationDictationPreferences::setPauseOtherAudio,
-                            modifier = Modifier.testTag("dictation.pause_other_audio"),
-                            subtitle = stringResource(R.string.dictation_pause_other_audio_subtitle),
-                            explanation = stringResource(R.string.explanation_appearance_dictation_pause_other_audio),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_pause) },
-                        )
-                    }
-                    row("finish") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = stringResource(R.string.dictation_finish_title),
-                            onClick = { picker = DictationSetting.Finish },
-                            explanation = stringResource(R.string.explanation_appearance_dictation_finish),
-                            value = dictationFinishLabel(preferences.finishAfterSilenceMillis),
-                            leading = { SettingsLeadingIcon(R.drawable.ic_timer_off) },
-                        )
-                    }
+                    linkRow(
+                        "provider",
+                        R.string.dictation_provider_title,
+                        { providerSheetOpen = true },
+                        iconRes = R.drawable.ic_mic,
+                        explanationRes = R.string.explanation_appearance_dictation_provider,
+                        value = {
+                            preferences.providerSelection?.let { "${it.appName} — ${it.engineName}" }
+                                ?: stringResource(R.string.dictation_provider_automatic)
+                        },
+                    )
+                    switchRow(
+                        "pause_other_audio",
+                        R.string.dictation_pause_other_audio_title,
+                        preferences.pauseOtherAudio,
+                        appState.conversationDictationPreferences::setPauseOtherAudio,
+                        iconRes = R.drawable.ic_pause,
+                        explanationRes = R.string.explanation_appearance_dictation_pause_other_audio,
+                        subtitleRes = R.string.dictation_pause_other_audio_subtitle,
+                        modifier = Modifier.testTag("dictation.pause_other_audio"),
+                    )
+                    linkRow(
+                        "finish",
+                        R.string.dictation_finish_title,
+                        { picker = DictationSetting.Finish },
+                        iconRes = R.drawable.ic_timer_off,
+                        explanationRes = R.string.explanation_appearance_dictation_finish,
+                        value = { dictationFinishLabel(preferences.finishAfterSilenceMillis) },
+                    )
                     // Only automatic completion consults this, so it has nothing to say while
                     // Paste and Send are the only things that can end a dictation.
                     if (preferences.finishAfterSilenceMillis != null) {
-                        row("result") { context ->
-                            SettingsLink(
-                                context = context,
-                                title = stringResource(R.string.dictation_result_title),
-                                onClick = { picker = DictationSetting.Result },
-                                explanation = stringResource(R.string.explanation_appearance_dictation_result),
-                                value = stringResource(dictationDeliveryLabel(preferences.silenceDeliveryMode)),
-                                leading = { SettingsLeadingIcon(R.drawable.ic_input) },
-                            )
-                        }
+                        linkRow(
+                            "result",
+                            R.string.dictation_result_title,
+                            { picker = DictationSetting.Result },
+                            iconRes = R.drawable.ic_input,
+                            explanationRes = R.string.explanation_appearance_dictation_result,
+                            value = { stringResource(dictationDeliveryLabel(preferences.silenceDeliveryMode)) },
+                        )
                     }
                 }
             }
@@ -181,15 +161,13 @@ internal fun DictationSettingsScreen(
             }
             item(key = "search.DictationSettings.6") {
                 SettingsGroup(modifier = Modifier.testTag("dictation.system.group")) {
-                    row("android_settings") { rowContext ->
-                        SettingsAction(
-                            context = rowContext,
-                            title = stringResource(R.string.speech_android_settings),
-                            onClick = { settingsFailed = !openVoiceInputSettings(context) },
-                            leading = { SettingsLeadingIcon(R.drawable.ic_open_in_new) },
-                            explanation = stringResource(R.string.explanation_appearance_dictation_android_settings),
-                        )
-                    }
+                    actionRow(
+                        "android_settings",
+                        R.string.speech_android_settings,
+                        { settingsFailed = !openVoiceInputSettings(context) },
+                        iconRes = R.drawable.ic_open_in_new,
+                        explanationRes = R.string.explanation_appearance_dictation_android_settings,
+                    )
                 }
             }
             if (settingsFailed) {
@@ -277,7 +255,8 @@ private fun DictationProviderExplainer(
 @Composable
 private fun dictationFinishLabel(finishAfterSilenceMillis: Long?): String =
     finishAfterSilenceMillis?.let {
-        stringResource(R.string.dictation_finish_after_silence, it / MILLIS_PER_SECOND)
+        val seconds = (it / MILLIS_PER_SECOND).toInt()
+        pluralStringResource(R.plurals.dictation_finish_after_silence, seconds, seconds)
     } ?: stringResource(R.string.dictation_finish_manual)
 
 /** What automatic completion does with the transcript. */

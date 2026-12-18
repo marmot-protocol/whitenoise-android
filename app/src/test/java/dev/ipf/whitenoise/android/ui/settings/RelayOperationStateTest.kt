@@ -16,8 +16,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RelayOperationStateTest {
     /** Claiming publication prevents add, restore and role edits until its deferred native work finishes. */
-    @Test
-    fun pendingPublicationRejectsConcurrentEdits() =
+    @Test fun pendingPublicationRejectsConcurrentEdits() =
         runTest {
             val state = RelayOperationState()
             val completion = CompletableDeferred<Unit>()
@@ -44,8 +43,7 @@ class RelayOperationStateTest {
         }
 
     /** A cancelled in-flight operation releases the gate so a later explicit retry can run. */
-    @Test
-    fun cancellationReleasesTheOperation() =
+    @Test fun cancellationReleasesTheOperation() =
         runTest {
             val state = RelayOperationState()
             var job: Job? = null
@@ -62,8 +60,7 @@ class RelayOperationStateTest {
         }
 
     /** A native failure propagates without leaving the UI permanently busy. */
-    @Test
-    fun operationFailureReleasesTheGate() =
+    @Test fun operationFailureReleasesTheGate() =
         runTest {
             val state = RelayOperationState()
             var failure: Throwable? = null
@@ -77,8 +74,7 @@ class RelayOperationStateTest {
         }
 
     /** A failed launcher does not strand a claim before the operation has even started. */
-    @Test
-    fun launchFailureReleasesTheGate() {
+    @Test fun launchFailureReleasesTheGate() {
         val state = RelayOperationState()
         val result = runCatching { state.launch(launcher = { error("launch failed") }) {} }
         assertEquals("launch failed", result.exceptionOrNull()?.message)

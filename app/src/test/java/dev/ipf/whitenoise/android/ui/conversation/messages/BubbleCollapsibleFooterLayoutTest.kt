@@ -30,6 +30,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,23 +52,19 @@ class BubbleCollapsibleFooterLayoutTest {
     @Test
     fun tallBodyUsesOneStableCollapsedHeight() {
         val measuredHeights = mutableListOf<Int>()
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                BubbleCollapsibleFooterLayout(
-                    maxBodyHeight = 96.dp,
-                    readMore = { Text("Read more", Modifier.testTag("read-more")) },
-                    footer = { Text("7:19 PM") },
-                    modifier = Modifier.onSizeChanged { measuredHeights += it.height },
-                ) {
-                    Column {
-                        repeat(20) { Text("Long body line $it") }
-                    }
+        composeRule.setThemed {
+            BubbleCollapsibleFooterLayout(
+                maxBodyHeight = 96.dp,
+                readMore = { Text("Read more", Modifier.testTag("read-more")) },
+                footer = { Text("7:19 PM") },
+                modifier = Modifier.onSizeChanged { measuredHeights += it.height },
+            ) {
+                Column {
+                    repeat(20) { Text("Long body line $it") }
                 }
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("read-more").assertIsDisplayed()
         assertTrue("the collapsed bubble must be measured", measuredHeights.isNotEmpty())
         assertEquals(
@@ -79,79 +76,70 @@ class BubbleCollapsibleFooterLayoutTest {
 
     @Test
     fun shortBodyDoesNotDisplayReadMore() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                BubbleCollapsibleFooterLayout(
-                    maxBodyHeight = 96.dp,
-                    readMore = { Text("Read more", Modifier.testTag("read-more")) },
-                    footer = { Text("7:19 PM") },
-                ) {
-                    Text("Short body")
-                }
+        composeRule.setThemed {
+            BubbleCollapsibleFooterLayout(
+                maxBodyHeight = 96.dp,
+                readMore = { Text("Read more", Modifier.testTag("read-more")) },
+                footer = { Text("7:19 PM") },
+            ) {
+                Text("Short body")
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("read-more").assertIsNotDisplayed()
     }
 
     @Test
     fun bodyExactlyAtRaisedLineCapDoesNotCollapse() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val textStyle = MaterialTheme.typography.bodyLarge
-                val cap =
-                    with(LocalDensity.current) {
-                        (textStyle.lineHeight.toPx() * MESSAGE_COLLAPSE_LINE_LIMIT).toDp()
-                    }
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    BubbleCollapsibleFooterLayout(
-                        maxBodyHeight = cap,
-                        readMore = { Text("Read more", Modifier.testTag("read-more")) },
-                        footer = { Text("7:19 PM") },
-                    ) {
-                        Text(
-                            renderedLines(MESSAGE_COLLAPSE_LINE_LIMIT),
-                            style = textStyle,
-                            maxLines = MESSAGE_COLLAPSE_LINE_LIMIT + 1,
-                            modifier = Modifier.width(200.dp),
-                        )
-                    }
+        composeRule.setThemed {
+            val textStyle = MaterialTheme.typography.bodyLarge
+            val cap =
+                with(LocalDensity.current) {
+                    (textStyle.lineHeight.toPx() * MESSAGE_COLLAPSE_LINE_LIMIT).toDp()
+                }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                BubbleCollapsibleFooterLayout(
+                    maxBodyHeight = cap,
+                    readMore = { Text("Read more", Modifier.testTag("read-more")) },
+                    footer = { Text("7:19 PM") },
+                ) {
+                    Text(
+                        renderedLines(MESSAGE_COLLAPSE_LINE_LIMIT),
+                        style = textStyle,
+                        maxLines = MESSAGE_COLLAPSE_LINE_LIMIT + 1,
+                        modifier = Modifier.width(200.dp),
+                    )
                 }
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("read-more").assertIsNotDisplayed()
     }
 
     @Test
     fun bodyJustPastRaisedLineCapCollapses() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                val textStyle = MaterialTheme.typography.bodyLarge
-                val cap =
-                    with(LocalDensity.current) {
-                        (textStyle.lineHeight.toPx() * MESSAGE_COLLAPSE_LINE_LIMIT).toDp()
-                    }
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    BubbleCollapsibleFooterLayout(
-                        maxBodyHeight = cap,
-                        readMore = { Text("Read more", Modifier.testTag("read-more")) },
-                        footer = { Text("7:19 PM") },
-                    ) {
-                        Text(
-                            renderedLines(MESSAGE_COLLAPSE_LINE_LIMIT + 1),
-                            style = textStyle,
-                            maxLines = MESSAGE_COLLAPSE_LINE_LIMIT + 1,
-                            modifier = Modifier.width(200.dp),
-                        )
-                    }
+        composeRule.setThemed {
+            val textStyle = MaterialTheme.typography.bodyLarge
+            val cap =
+                with(LocalDensity.current) {
+                    (textStyle.lineHeight.toPx() * MESSAGE_COLLAPSE_LINE_LIMIT).toDp()
+                }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                BubbleCollapsibleFooterLayout(
+                    maxBodyHeight = cap,
+                    readMore = { Text("Read more", Modifier.testTag("read-more")) },
+                    footer = { Text("7:19 PM") },
+                ) {
+                    Text(
+                        renderedLines(MESSAGE_COLLAPSE_LINE_LIMIT + 1),
+                        style = textStyle,
+                        maxLines = MESSAGE_COLLAPSE_LINE_LIMIT + 1,
+                        modifier = Modifier.width(200.dp),
+                    )
                 }
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("read-more").performScrollTo().assertIsDisplayed()
     }
 
@@ -183,7 +171,6 @@ class BubbleCollapsibleFooterLayoutTest {
             }
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag("read-more").performScrollTo().assertIsDisplayed()
     }
 
@@ -192,23 +179,19 @@ class BubbleCollapsibleFooterLayoutTest {
         var layoutHeight = 0
         var readMoreHeight = 0
         var footerHeight = 0
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                BubbleCollapsibleFooterLayout(
-                    maxBodyHeight = 96.dp,
-                    readMore = { Text("Read more", Modifier.onSizeChanged { readMoreHeight = it.height }) },
-                    footer = { Text("7:19 PM", Modifier.onSizeChanged { footerHeight = it.height }) },
-                    modifier = Modifier.onSizeChanged { layoutHeight = it.height },
-                ) {
-                    Column {
-                        repeat(20) { Text("Long body line $it") }
-                    }
+        composeRule.setThemed {
+            BubbleCollapsibleFooterLayout(
+                maxBodyHeight = 96.dp,
+                readMore = { Text("Read more", Modifier.onSizeChanged { readMoreHeight = it.height }) },
+                footer = { Text("7:19 PM", Modifier.onSizeChanged { footerHeight = it.height }) },
+                modifier = Modifier.onSizeChanged { layoutHeight = it.height },
+            ) {
+                Column {
+                    repeat(20) { Text("Long body line $it") }
                 }
             }
         }
         composeRule.waitForIdle()
-
         val bodyCap = with(composeRule.density) { 96.dp.roundToPx() }
         assertEquals(bodyCap + maxOf(readMoreHeight, footerHeight), layoutHeight)
     }
@@ -218,26 +201,22 @@ class BubbleCollapsibleFooterLayoutTest {
         var layoutHeight = 0
         var readMoreHeight = 0
         var footerHeight = 0
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                BubbleCollapsibleFooterLayout(
-                    maxBodyHeight = 96.dp,
-                    readMore = { Text("Read more", Modifier.onSizeChanged { readMoreHeight = it.height }) },
-                    footer = { Text("7:19 PM", Modifier.onSizeChanged { footerHeight = it.height }) },
-                    modifier =
-                        Modifier
-                            .width(24.dp)
-                            .onSizeChanged { layoutHeight = it.height },
-                ) {
-                    Column {
-                        repeat(20) { Text("Long body line $it") }
-                    }
+        composeRule.setThemed {
+            BubbleCollapsibleFooterLayout(
+                maxBodyHeight = 96.dp,
+                readMore = { Text("Read more", Modifier.onSizeChanged { readMoreHeight = it.height }) },
+                footer = { Text("7:19 PM", Modifier.onSizeChanged { footerHeight = it.height }) },
+                modifier =
+                    Modifier
+                        .width(24.dp)
+                        .onSizeChanged { layoutHeight = it.height },
+            ) {
+                Column {
+                    repeat(20) { Text("Long body line $it") }
                 }
             }
         }
         composeRule.waitForIdle()
-
         val bodyCap = with(composeRule.density) { 96.dp.roundToPx() }
         assertEquals(bodyCap + readMoreHeight + footerHeight, layoutHeight)
     }
@@ -246,30 +225,26 @@ class BubbleCollapsibleFooterLayoutTest {
     fun suppliedLastLineWidthKeepsShortBodyFooterInline() {
         var layoutHeight = 0
         var contentHeight = 0
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                BubbleCollapsibleFooterLayout(
-                    maxBodyHeight = 96.dp,
-                    readMore = { Text("Read more") },
-                    footer = { Text("7:19 PM") },
-                    modifier =
-                        Modifier
-                            .width(140.dp)
-                            .onSizeChanged { layoutHeight = it.height },
-                    lastLineWidth = { with(composeRule.density) { 16.dp.roundToPx() } },
-                ) {
-                    Spacer(
-                        Modifier
-                            .width(120.dp)
-                            .height(32.dp)
-                            .onSizeChanged { contentHeight = it.height },
-                    )
-                }
+        composeRule.setThemed {
+            BubbleCollapsibleFooterLayout(
+                maxBodyHeight = 96.dp,
+                readMore = { Text("Read more") },
+                footer = { Text("7:19 PM") },
+                modifier =
+                    Modifier
+                        .width(140.dp)
+                        .onSizeChanged { layoutHeight = it.height },
+                lastLineWidth = { with(composeRule.density) { 16.dp.roundToPx() } },
+            ) {
+                Spacer(
+                    Modifier
+                        .width(120.dp)
+                        .height(32.dp)
+                        .onSizeChanged { contentHeight = it.height },
+                )
             }
         }
         composeRule.waitForIdle()
-
         assertEquals(contentHeight, layoutHeight)
     }
 
@@ -277,25 +252,21 @@ class BubbleCollapsibleFooterLayoutTest {
     fun emptyFooterDoesNotReserveInlineGap() {
         var layoutWidth = 0
         var contentWidth = 0
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                BubbleCollapsibleFooterLayout(
-                    maxBodyHeight = 96.dp,
-                    readMore = { Text("Read more") },
-                    footer = {},
-                    modifier = Modifier.onSizeChanged { layoutWidth = it.width },
-                ) {
-                    Spacer(
-                        Modifier
-                            .size(width = 40.dp, height = 20.dp)
-                            .onSizeChanged { contentWidth = it.width },
-                    )
-                }
+        composeRule.setThemed {
+            BubbleCollapsibleFooterLayout(
+                maxBodyHeight = 96.dp,
+                readMore = { Text("Read more") },
+                footer = {},
+                modifier = Modifier.onSizeChanged { layoutWidth = it.width },
+            ) {
+                Spacer(
+                    Modifier
+                        .size(width = 40.dp, height = 20.dp)
+                        .onSizeChanged { contentWidth = it.width },
+                )
             }
         }
         composeRule.waitForIdle()
-
         assertEquals(contentWidth, layoutWidth)
     }
 
@@ -303,29 +274,25 @@ class BubbleCollapsibleFooterLayoutTest {
     fun emptyFooterDoesNotReserveCollapsedRowGap() {
         var layoutWidth = 0
         var readMoreWidth = 0
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                BubbleCollapsibleFooterLayout(
-                    maxBodyHeight = 20.dp,
-                    readMore = {
-                        Spacer(
-                            Modifier
-                                .size(width = 40.dp, height = 12.dp)
-                                .onSizeChanged { readMoreWidth = it.width },
-                        )
-                    },
-                    footer = {},
-                    modifier = Modifier.onSizeChanged { layoutWidth = it.width },
-                ) {
-                    Column {
-                        repeat(3) { Spacer(Modifier.size(width = 10.dp, height = 20.dp)) }
-                    }
+        composeRule.setThemed {
+            BubbleCollapsibleFooterLayout(
+                maxBodyHeight = 20.dp,
+                readMore = {
+                    Spacer(
+                        Modifier
+                            .size(width = 40.dp, height = 12.dp)
+                            .onSizeChanged { readMoreWidth = it.width },
+                    )
+                },
+                footer = {},
+                modifier = Modifier.onSizeChanged { layoutWidth = it.width },
+            ) {
+                Column {
+                    repeat(3) { Spacer(Modifier.size(width = 10.dp, height = 20.dp)) }
                 }
             }
         }
         composeRule.waitForIdle()
-
         assertEquals(readMoreWidth, layoutWidth)
     }
 
@@ -352,19 +319,14 @@ class BubbleCollapsibleFooterLayoutTest {
             }
         }
         composeRule.waitForIdle()
-
         val bodyCap = with(composeRule.density) { 8.dp.roundToPx() }
         val captureFile = File.createTempFile("clipped-body", ".png")
         composeRule
             .onNodeWithTag("clipped-body")
-            .captureRoboImage(
-                captureFile,
-                RoborazziOptions(taskType = RoborazziTaskType.Record),
-            )
+            .captureRoboImage(captureFile, RoborazziOptions(taskType = RoborazziTaskType.Record))
         val image = BitmapFactory.decodeFile(captureFile.absolutePath)
         val footerGapPixel = image.getPixel(image.width / 2, bodyCap)
         captureFile.delete()
-
         assertEquals(Color.Black.toArgb(), footerGapPixel)
     }
 

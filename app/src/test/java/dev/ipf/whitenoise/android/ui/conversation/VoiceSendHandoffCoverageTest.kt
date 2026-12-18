@@ -7,11 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A reviewed voice note has one owner. The review releases it in the same turn it is seeded and passes no durable
- * callback; every review action is gated on `!sending`; sending renders a visible indicator, not only semantics
- * (#3956).
- */
+/** A reviewed voice note has one owner. */
 class VoiceSendHandoffCoverageTest {
     /** The sender settles the review at seed for replies too, so no failed reply leaves two live Send paths. */
     @Test
@@ -46,7 +42,9 @@ class VoiceSendHandoffCoverageTest {
         assertTrue(review.functionBody("discardByUser").contains("!isSending"))
         val composer = source("ui/conversation/composer/VoiceReviewComposer.kt")
         assertFalse("the UI never calls the internal discard", composer.contains("review.discard(clip)"))
-        assertTrue(composer.functionBody("VoiceReviewComposerContent").contains("if (!sending) {"))
+        // The review's Discard accessibility action is offered only while Send is not preparing.
+        assertTrue(composer.functionBody("VoiceReviewComposerContent").contains("discardLabel.takeUnless { sending }"))
+        assertTrue(composer.functionBody("voiceReviewSemantics").contains("if (discardLabel != null) {"))
     }
 
     /** Sending is drawn on the review's Send disc and on the pending bubble, not only announced. */

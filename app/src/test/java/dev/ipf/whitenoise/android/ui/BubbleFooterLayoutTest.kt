@@ -13,8 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BubbleFooterLayoutTest {
-    @Test
-    fun inlineFooterRespectsParentMinimumWidth() {
+    @Test fun inlineFooterRespectsParentMinimumWidth() {
         assertEquals(
             220,
             bubbleFooterInlineWidth(
@@ -28,8 +27,7 @@ class BubbleFooterLayoutTest {
         )
     }
 
-    @Test
-    fun inlineFooterStillWrapsToNaturalWidthWithoutMinimumWidth() {
+    @Test fun inlineFooterStillWrapsToNaturalWidthWithoutMinimumWidth() {
         assertEquals(
             90,
             bubbleFooterInlineWidth(
@@ -43,16 +41,14 @@ class BubbleFooterLayoutTest {
         )
     }
 
-    @Test
-    fun translatedEditedLabelWrapsBeforeTheTerminalStatusAndTime() {
+    @Test fun translatedEditedLabelWrapsBeforeTheTerminalStatusAndTime() {
         assertEquals(listOf(listOf(0), listOf(1, 2)), footerItemRows(listOf(120, 14, 32), maxWidth = 130, gap = 3))
         assertEquals(listOf(listOf(0, 1, 2)), footerItemRows(listOf(36, 14, 32), maxWidth = 130, gap = 3))
         assertEquals(emptyList<List<Int>>(), footerItemRows(emptyList(), maxWidth = 130, gap = 3))
     }
 
     /** A footer forced onto its own row reserves no unused Read more row width. */
-    @Test
-    fun forcedCollapsedRowsKeepOnlyTheirIndependentWidths() {
+    @Test fun forcedCollapsedRowsKeepOnlyTheirIndependentWidths() {
         assertEquals(151, bubbleCollapsedFooterWidth(110, 76, 151, 0, 280, 8, allowInline = false))
         assertEquals(235, bubbleCollapsedFooterWidth(110, 76, 151, 0, 280, 8))
         assertEquals(280, bubbleCollapsedFooterWidth(280, 76, 151, 0, 280, 8, allowInline = false))
@@ -60,8 +56,7 @@ class BubbleFooterLayoutTest {
     }
 
     /** Warning/recovery footers stay below the body even when its last line is very short. */
-    @Test
-    fun terminalFooterCannotRiseIntoEarlierBodyLines() {
+    @Test fun terminalFooterCannotRiseIntoEarlierBodyLines() {
         val geometry =
             bubbleInlineFooterGeometry(
                 textWidth = 220,
@@ -82,8 +77,7 @@ class BubbleFooterLayoutTest {
     }
 
     /** The timestamp and its glyph share the last line's baseline rather than hanging off the block. */
-    @Test
-    fun inlineFooterSitsOnTheLastLineBaseline() {
+    @Test fun inlineFooterSitsOnTheLastLineBaseline() {
         val geometry =
             bubbleInlineFooterGeometry(
                 textWidth = 120,
@@ -97,7 +91,6 @@ class BubbleFooterLayoutTest {
                 minWidth = 0,
                 gap = 8,
             )
-
         assertEquals(7, geometry.y)
         assertEquals(geometry.y + 12, 19)
         assertEquals(186, geometry.width)
@@ -106,8 +99,7 @@ class BubbleFooterLayoutTest {
     }
 
     /** A footer that would overflow the line's width drops below the text with half the gap above it. */
-    @Test
-    fun inlineFooterDropsBelowWhenTheLineHasNoRoom() {
+    @Test fun inlineFooterDropsBelowWhenTheLineHasNoRoom() {
         val geometry =
             bubbleInlineFooterGeometry(
                 textWidth = 300,
@@ -121,15 +113,13 @@ class BubbleFooterLayoutTest {
                 minWidth = 0,
                 gap = 8,
             )
-
         assertEquals(52, geometry.y)
         assertEquals(300, geometry.width)
         assertEquals(68, geometry.height)
     }
 
     /** A line whose baseline sits above the footer's own cannot host it without clipping the glyph. */
-    @Test
-    fun inlineFooterDropsBelowWhenTheLineBaselineIsTooHigh() {
+    @Test fun inlineFooterDropsBelowWhenTheLineBaselineIsTooHigh() {
         val geometry =
             bubbleInlineFooterGeometry(
                 textWidth = 40,
@@ -143,13 +133,11 @@ class BubbleFooterLayoutTest {
                 minWidth = 0,
                 gap = 8,
             )
-
         assertEquals(16, geometry.y)
         assertEquals(32, geometry.height)
     }
 
-    @Test
-    fun collapsedFooterKeepsBodyWidthWhenBodyIsWiderThanBottomRow() {
+    @Test fun collapsedFooterKeepsBodyWidthWhenBodyIsWiderThanBottomRow() {
         assertEquals(
             180,
             bubbleCollapsedFooterWidth(
@@ -163,8 +151,7 @@ class BubbleFooterLayoutTest {
         )
     }
 
-    @Test
-    fun collapsedFooterWidensToFitReadMoreAndTimestampRow() {
+    @Test fun collapsedFooterWidensToFitReadMoreAndTimestampRow() {
         assertEquals(
             122,
             bubbleCollapsedFooterWidth(
@@ -178,8 +165,7 @@ class BubbleFooterLayoutTest {
         )
     }
 
-    @Test
-    fun collapsedFooterRespectsParentMinimumAndMaximumWidths() {
+    @Test fun collapsedFooterRespectsParentMinimumAndMaximumWidths() {
         assertEquals(
             220,
             bubbleCollapsedFooterWidth(
@@ -204,44 +190,21 @@ class BubbleFooterLayoutTest {
         )
     }
 
-    @Test
-    fun collapsedFooterReportsWhenBottomRowFits() {
-        assertTrue(
-            collapsedFooterFitsOnOneRow(
-                containerWidth = 122,
-                readMoreWidth = 64,
-                footerWidth = 50,
-                gap = 8,
-            ),
-        )
-        assertFalse(
-            collapsedFooterFitsOnOneRow(
-                containerWidth = 96,
-                readMoreWidth = 64,
-                footerWidth = 50,
-                gap = 8,
-            ),
-        )
+    @Test fun collapsedFooterReportsWhenBottomRowFits() {
+        assertTrue(collapsedFooterFitsOnOneRow(containerWidth = 122, readMoreWidth = 64, footerWidth = 50, gap = 8))
+        assertFalse(collapsedFooterFitsOnOneRow(containerWidth = 96, readMoreWidth = 64, footerWidth = 50, gap = 8))
     }
 
-    @Test
-    fun collapsedFooterMetricsAlignAvailableBaselines() {
+    @Test fun collapsedFooterMetricsAlignAvailableBaselines() {
         val metrics =
-            collapsedFooterRowMetrics(
-                readMoreHeight = 20,
-                readMoreBaseline = 15,
-                footerHeight = 12,
-                footerBaseline = 9,
-            )
-
+            collapsedFooterRowMetrics(readMoreHeight = 20, readMoreBaseline = 15, footerHeight = 12, footerBaseline = 9)
         assertEquals(20, metrics.height)
         assertEquals(0, metrics.readMoreY)
         assertEquals(6, metrics.footerY)
         assertEquals(metrics.readMoreY + 15, metrics.footerY + 9)
     }
 
-    @Test
-    fun collapsedFooterMetricsCenterWhenBaselineUnavailable() {
+    @Test fun collapsedFooterMetricsCenterWhenBaselineUnavailable() {
         val metrics =
             collapsedFooterRowMetrics(
                 readMoreHeight = 20,
@@ -249,7 +212,6 @@ class BubbleFooterLayoutTest {
                 footerHeight = 12,
                 footerBaseline = 9,
             )
-
         assertEquals(20, metrics.height)
         assertEquals(0, metrics.readMoreY)
         assertEquals(4, metrics.footerY)

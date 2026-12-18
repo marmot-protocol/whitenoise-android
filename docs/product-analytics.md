@@ -2,7 +2,10 @@
 
 Android uses MDK's product analytics collector and stock self-hosted Aptabase. The
 host configures both exporters before native startup, supplies a finite event
-catalogue, and never persists its own consent receipt or delivery queue.
+catalogue, and never persists its own consent receipt or delivery queue. Android
+never gates host performance recording on the usage-sharing decision; MDK owns
+OTLP export consent while keeping local performance snapshots available for
+diagnostics and audit logs.
 
 ## Configuration
 
@@ -125,31 +128,56 @@ An HTTP success response or “Ready to share” status is not evidence of persi
    Help Improve White Noise sheet on Chats. Create a group, add a synthetic
    member, and send one message. Background the app and resume it so MDK flushes
    its aggregate window. Note the UTC start and end of the test and the synthetic
-   group size. MDK stamps summaries with the start of their 15-minute window, so
-   a 17:08 action persists as 17:00. Give the operator the build details and the
-   test interval widened to the start of every 15-minute window it overlaps; do
-   not send the account key. The operator confirms that `mdk_session_started` and at least one of
+   group size. MDK stamps summaries with the start of their 15-minute window
+   and rounds direct events such as `mdk_session_started` down to the minute.
+   Give the operator the build details and the bounds of all UTC windows the
+   test overlaps. For a test at 17:08, query from 17:00 inclusive to 17:15
+   exclusive. Keep the account key private. The operator confirms that
+   `mdk_session_started` and at least one of
    `mdk_onboarding_step`, `mdk_account_summary` or `mdk_group_summary` persisted
-   in the staging application with Android platform, the expected app version,
-   and only catalogue properties.
-4. **Consent.** Run each phase in its own 15-minute window, during a period
-   with no other staging testing, and record each window in UTC:
-   - On the same install, revoke sharing, repeat one group action and relaunch.
-     In the next window, regrant, repeat the action, and background the app.
-   - On a fresh synthetic install, decline the sheet and perform one group
-     action. In the next window, turn on **Share usage and telemetry** in
-     Diagnostics & Improvements,
-     repeat the action, and background the app.
+   in the staging application with Android platform, the expected app version
+   without its staging suffix, and only catalogue properties. Also confirm the
+   `mdk_group_summary` with `operation=create` for this test's group in the
+   recorded window, with no other staging testing during it, or record the
+   check as pending.
+4. **Consent.** Run each phase in its own 15-minute window beginning on a UTC
+   quarter-hour boundary. Record both bounds for each window and use a
+   period with no other staging testing. Open the consent control before the
+   off window. Save and timestamp the choice at the start of the off window,
+   with all consented test activity in earlier windows.
+   - On the same install, revoke sharing. Repeat one group action and relaunch
+     in that off window. After the relaunch, perform one different group action
+     while sharing is still off. Keep the app running until the regrant window.
+   - On a fresh synthetic install, decline the sheet. Perform one group action
+     in that off window.
+   - After each off window, turn on **Share usage and telemetry** in Diagnostics
+     & Improvements in a separate window. Background the app without a group
+     action. Repeat one permitted group action and background the app in the
+     following window.
 
-   The operator confirms that events exist for both regrant windows and that
-   none carry the start of a revoked or declined window. Run
+   After both regrants, the operator queries by recorded event time from each
+   window's start (inclusive) to its end (exclusive). The two off windows,
+   including the minutes when the choices were saved, must contain zero Android
+   events for the tested version. Check that each regrant-only window holds
+   an `mdk_runtime_summary` with `operation=coverage`, which confirms delivery
+   in that window. Require zero group, account or onboarding summaries in the
+   regrant-only window. Repeat the phase or record consent as
+   pending if the coverage row is missing. Check that the following windows
+   report the permitted operations once each, and that the group action
+   performed after the revoke relaunch never appears. If earlier events share
+   a bucket and make attribution ambiguous, repeat the isolated check or record
+   it as pending. Run
    `HostTimingConsentDeviceTest` on a disposable emulator for the
    registry-expansion and renewed-consent cases.
 5. **Production smoke.** Agree a short window with the operator first. Repeat
-   step 3 once with a synthetic account on the production build, and widen the
-   query interval to the window starts as in step 3. The operator
-   confirms the events persisted in the production application and that no
-   staging events reached it.
+   step 3 once with a synthetic account on the production build. Calculate the
+   query's UTC bounds from the production test interval as in step 3. The
+   operator confirms those events persisted in the production application. For
+   staging isolation, query the production application separately over the
+   recorded staging smoke and consent windows for Android rows with
+   `environment=staging`, after ingestion has drained. Staging and production
+   report the same app version, so do not key this check on the version. Zero
+   rows is a pass.
 6. **Operator receipt.** The operator confirms the deployed Aptabase version,
    180-day retention covering events, derived sessions, exports and backups,
    and that ingest, proxy and container logs do not retain IP addresses or app
@@ -160,12 +188,14 @@ for any check that could not run. Keep keys, account identifiers, IP addresses
 and raw event rows out of the receipt.
 
 ```text
-Aptabase qualification — <version> (<version code>, <commit>)
-MDK: <artifact-id>            Recorded: <UTC date>
+Aptabase qualification — <UTC date>
+Staging build: <version> (<version code>, <commit>) — MDK <artifact-id>
+Production build: <version> (<version code>, <commit>) — MDK <artifact-id>
 Configuration (staging / production):  pass | fail | pending
 Staging persisted events:              pass | fail | pending — <events seen>
 Consent (decline, revoke, relaunch, regrant, no replay): pass | fail | pending
 Production persisted events:           pass | fail | pending
+Staging isolation in production:       pass | fail | pending
 Retention 180 days (events, sessions, exports, backups): pass | fail | pending
 Log minimization (ingest, proxy, containers): pass | fail | pending
 Coverage: opted-in observations only. Setup abandoned before the consent

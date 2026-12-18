@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.notifications
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 
@@ -75,17 +74,10 @@ private fun accountedConversationShortcutIds(
             }
         }
         addAll(groupChannelShortcutIds(accountRef, knownGroupIds))
-        runCatching {
-            val flags =
-                ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or
-                    ShortcutManagerCompat.FLAG_MATCH_CACHED or
-                    ShortcutManagerCompat.FLAG_MATCH_PINNED
-            ShortcutManagerCompat.getShortcuts(appContext, flags)
-        }.getOrDefault(emptyList())
-            .filter { shortcut ->
-                val scope = shortcut.extras?.getString(CONVERSATION_SHORTCUT_ACCOUNT_SCOPE_EXTRA)
-                !scope.isNullOrBlank() && isConversationShortcutId(shortcut.id)
-            }.flatMapTo(this) { channelShortcutIdsFromShortcutId(it.id) }
+        runCatching { allConversationShortcuts(appContext) }
+            .getOrDefault(emptyList())
+            .filter { !it.extras?.getString(CONVERSATION_SHORTCUT_ACCOUNT_SCOPE_EXTRA).isNullOrBlank() }
+            .flatMapTo(this) { channelShortcutIdsFromShortcutId(it.id) }
     }
 
 /**
@@ -121,19 +113,17 @@ private fun retainLocked(
     val sweepPending = prefs.contains(LEGACY_SWEEP_PENDING_KEY)
     val staleKeys = prefs.all.keys.filter { key -> key !in retainedKeys && key != LEGACY_SWEEP_PENDING_KEY }
     val ownersPruned = staleKeys.isEmpty() || pruneStaleAccountChannelsAndOwners(appContext, prefs, staleKeys)
-    val retainedIds = retainedConversationShortcutIds(prefs, retainedKeys)
+    val retainedIds = retainedKeys.flatMapTo(HashSet(), prefs::storedChannelShortcutIds)
     // A remaining read-only account owns no conversation channels; a signer that joined since may own
     // unrecorded ones, so a pending sweep waits until no signing account is present.
     val sweepUnowned = !signingAccountRemains && (retainedKeys.isEmpty() || sweepPending)
     val departedShortcuts =
-        runCatching {
-            departedAccountShortcuts(appContext, retainedScopes, sweepUnowned)
-        }.getOrNull()
+        runCatching { departedAccountShortcuts(appContext, retainedScopes, sweepUnowned) }.getOrNull()
     val departedIds = departedShortcuts.orEmpty().flatMapTo(HashSet()) { channelShortcutIdsFromShortcutId(it.id) }
     val orphansDeleted =
         deleteMatchingNotificationChannels(appContext) { channel ->
             isOrphanProfileChannel(channel, retainedKeys) ||
-                isOrphanConversationChannel(channel, sweepUnowned, retainedIds, departedIds)
+                isOrphanConversationChannel(channel, departedIds, retainedIds, sweepUnowned)
         }
     // Remove shortcuts only after their channels are gone, and keep retrying if inventory or removal fails.
     val shortcutsRemoved =
@@ -148,14 +138,16 @@ private fun retainLocked(
     }
 }
 
-/** Every conversation shortcut id variant recorded under the retained accounts' owner keys. */
-private fun retainedConversationShortcutIds(
-    prefs: SharedPreferences,
-    retainedKeys: Set<String>,
-): Set<String> =
-    retainedKeys.flatMapTo(HashSet()) { key ->
-        prefs.getStringSet(key, emptySet()).orEmpty().flatMap(::channelShortcutIdsFromShortcutId)
-    }
+/** A `:conv:` channel of a departed account's shortcut, or an unowned one while [sweepUnowned] holds. */
+private fun isOrphanConversationChannel(
+    channel: NotificationChannel,
+    departedIds: Set<String>,
+    retainedIds: Set<String>,
+    sweepUnowned: Boolean,
+): Boolean {
+    val convShortcut = conversationChannelShortcutId(channel) ?: return false
+    return convShortcut in departedIds || (sweepUnowned && convShortcut !in retainedIds)
+}
 
 /** Contact channel ids embed sha256(account), so a channel of an account no longer retained is an orphan. */
 private fun isOrphanProfileChannel(
@@ -167,34 +159,16 @@ private fun isOrphanProfileChannel(
     return rest != channel.id && accountHash.length == SHA256_HEX_LENGTH && accountHash !in retainedKeys
 }
 
-/** A `:conv:` channel of a departed account's shortcut, or an unowned one while [sweepUnowned] holds. */
-private fun isOrphanConversationChannel(
-    channel: NotificationChannel,
-    sweepUnowned: Boolean,
-    retainedIds: Set<String>,
-    departedIds: Set<String>,
-): Boolean {
-    val convShortcut = conversationChannelShortcutId(channel) ?: return false
-    return convShortcut in departedIds || (sweepUnowned && convShortcut !in retainedIds)
-}
-
 /** Finds shortcuts from departed accounts and, during a last-signer sweep, unscoped legacy shortcuts. */
 private fun departedAccountShortcuts(
     appContext: Context,
     retainedScopes: Set<String>,
     includeUnscopedLegacy: Boolean,
-): List<ShortcutInfoCompat> {
-    val flags =
-        ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or
-            ShortcutManagerCompat.FLAG_MATCH_CACHED or
-            ShortcutManagerCompat.FLAG_MATCH_PINNED
-    val shortcuts = ShortcutManagerCompat.getShortcuts(appContext, flags)
-    return shortcuts.filter { shortcut ->
+): List<ShortcutInfoCompat> =
+    allConversationShortcuts(appContext).filter { shortcut ->
         val scope = shortcut.extras?.getString(CONVERSATION_SHORTCUT_ACCOUNT_SCOPE_EXTRA)
-        val departed = if (scope.isNullOrBlank()) includeUnscopedLegacy else scope !in retainedScopes
-        isConversationShortcutId(shortcut.id) && departed
+        if (scope.isNullOrBlank()) includeUnscopedLegacy else scope !in retainedScopes
     }
-}
 
 /** Disables pinned copies and removes dynamic and cached copies of [shortcuts]. */
 private fun removeDepartedShortcuts(
@@ -206,7 +180,7 @@ private fun removeDepartedShortcuts(
     val pinned = shortcuts.filter { it.isPinned }
     if (pinned.isNotEmpty()) {
         val redacted = pinned.map { genericNotificationShortcut(appContext, it) }
-        check(ShortcutManagerCompat.updateShortcuts(appContext, redacted)) { "Could not redact retired shortcuts" }
+        check(ConversationShortcutWrites.update(appContext, redacted)) { "Could not redact retired shortcuts" }
         ShortcutManagerCompat.disableShortcuts(appContext, pinned.map { it.id }, "")
     }
     ShortcutManagerCompat.removeDynamicShortcuts(appContext, ids)

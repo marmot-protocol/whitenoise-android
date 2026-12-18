@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.Manifest
 import android.app.Notification
-import android.app.NotificationManager
-import android.content.Context
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter.EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX
@@ -17,7 +15,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -27,31 +24,21 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /** The production presenter/coordinator against the OS tray, with controlled settling and failures. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class LocalNotificationGroupSummaryTest {
-    private val context: Context get() = RuntimeEnvironment.getApplication()
-    private val manager: NotificationManager get() = context.getSystemService(NotificationManager::class.java)
-
+class LocalNotificationGroupSummaryTest : LocalNotificationPresenterConversationHarness() {
     @Before
-    fun setUp() {
-        manager.cancelAll()
-        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    override fun setUp() {
         NotificationGroupReconciler.shared(context).close()
-        NotificationChannels.ensureChannels(context)
-    }
-
-    @After
-    fun tearDown() {
-        ConversationCardPostSynchronizer.testHook = null
-        manager.cancelAll()
+        super.setUp()
     }
 
     @Test
@@ -120,20 +107,7 @@ class LocalNotificationGroupSummaryTest {
             val fixture = GroupFixture(context, backgroundScope)
             val original = fixture.send("account-a", "group-a", "legacy-message")
             fixture.coordinator.close()
-            val extras =
-                android.os.Bundle(original.extras).apply {
-                    remove(EXTRA_GENERATION)
-                    remove(UserEventNotificationGroup.EXTRA_CHILD)
-                }
-            manager.notify(
-                "account-a|group-a",
-                0,
-                NotificationCompat
-                    .Builder(context, original)
-                    .setGroup(null)
-                    .setExtras(extras)
-                    .build(),
-            )
+            repostAsLegacyCard("account-a|group-a", 0, original)
             val unrelated =
                 NotificationCompat
                     .Builder(context, NotificationChannelSpec.APP_UPDATES.id)
@@ -176,23 +150,9 @@ class LocalNotificationGroupSummaryTest {
             val original = fixture.send("account-a", "group-a", "legacy-mention", mention = true)
             fixture.coordinator.close()
             val key = LocalNotificationFormatter.mentionDismissalKey("account-a", "group-a")
-            val legacyExtras =
-                android.os.Bundle(original.extras).apply {
-                    remove(EXTRA_GENERATION)
-                    remove(UserEventNotificationGroup.EXTRA_CHILD)
-                }
-            manager.notify(
-                key.tag,
-                key.id,
-                NotificationCompat
-                    .Builder(context, original)
-                    .setGroup(null)
-                    .setExtras(legacyExtras)
-                    .build(),
-            )
+            repostAsLegacyCard(key.tag, key.id, original)
             val cutoff = manager.activeNotifications.single { it.tag == key.tag }.postTime
-            org.robolectric.shadows.ShadowSystemClock
-                .advanceBy(1, java.util.concurrent.TimeUnit.SECONDS)
+            ShadowSystemClock.advanceBy(1, TimeUnit.SECONDS)
             val restored = NotificationGroupReconciler(context, backgroundScope, fixture.pacer)
             restored.request()
             settle()
@@ -285,100 +245,17 @@ class LocalNotificationGroupSummaryTest {
     @Test
     fun aNewMessageWaitingOnThePacerSurvivesAGroupSwipeOfTheSameConversation() =
         runTest {
-            val fixture = GroupFixture(context, backgroundScope)
-            fixture.send("account-a", "group-a", "shown")
-            settle()
-            val intent = shadowOf(requireNotNull(fixture.summary()).deleteIntent).savedIntent
-            val waiting = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val paced =
-                NotificationPostPacer(burstCapacity = 1, nowMillis = { 0L }, sleep = {
-                    waiting.complete(Unit)
-                    release.await()
-                })
-            paced.awaitSlot()
-            val presenter =
-                LocalNotificationPresenter(
-                    context,
-                    shortcutPublisher = {},
-                    postPacer = paced,
-                    nowMillis = { fixture.now + 6_000 },
-                    groupReconciliation = fixture.coordinator::request,
-                    avatarBitmapResolver = { null },
-                    enrichmentLauncher = { block -> backgroundScope.launch { block() } },
-                )
-            val pending =
-                async {
-                    presenter.show(
-                        alertBudgetUpdate("not-yet-shown", fixture.now + 6_000, false, "account-a", "group-a"),
-                        shortNpub = { it },
-                    )
-                }
-            try {
-                waiting.await()
-                dismissNotificationGroupGenerations(
-                    context,
-                    requireNotNull(UserEventNotificationGroup.dismissalChildren(intent)),
-                    fixture.pacer,
-                    request = fixture.coordinator::request,
-                )
-                release.complete(Unit)
-                assertTrue(pending.await())
-                val live = manager.activeNotifications.single { it.tag == "account-a|group-a" }.notification
-                assertEquals("not-yet-shown", live.extras.getString(EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX))
-            } finally {
-                release.complete(Unit)
-            }
+            val (posted, live) = runPacedShowAcrossGroupSwipe(silentUpdate = false)
+            assertTrue(posted)
+            assertEquals("not-yet-shown", live.extras.getString(EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX))
         }
 
     @Test
     fun aNewSilentMessageWaitingOnThePacerSurvivesAGroupSwipeOfTheSameConversation() =
         runTest {
-            val fixture = GroupFixture(context, backgroundScope)
-            fixture.send("account-a", "group-a", "shown")
-            settle()
-            val intent = shadowOf(requireNotNull(fixture.summary()).deleteIntent).savedIntent
-            val waiting = CompletableDeferred<Unit>()
-            val release = CompletableDeferred<Unit>()
-            val paced =
-                NotificationPostPacer(burstCapacity = 1, nowMillis = { 0L }, sleep = {
-                    waiting.complete(Unit)
-                    release.await()
-                })
-            paced.awaitSlot()
-            val presenter =
-                LocalNotificationPresenter(
-                    context,
-                    shortcutPublisher = {},
-                    postPacer = paced,
-                    nowMillis = { fixture.now + 6_000 },
-                    groupReconciliation = fixture.coordinator::request,
-                    avatarBitmapResolver = { null },
-                    enrichmentLauncher = { block -> backgroundScope.launch { block() } },
-                )
-            val pending =
-                async {
-                    presenter.show(
-                        alertBudgetUpdate("not-yet-shown", fixture.now + 6_000, false, "account-a", "group-a"),
-                        silentUpdate = true,
-                        shortNpub = { it },
-                    )
-                }
-            try {
-                waiting.await()
-                dismissNotificationGroupGenerations(
-                    context,
-                    requireNotNull(UserEventNotificationGroup.dismissalChildren(intent)),
-                    fixture.pacer,
-                    request = fixture.coordinator::request,
-                )
-                release.complete(Unit)
-                assertTrue(pending.await())
-                val live = manager.activeNotifications.single { it.tag == "account-a|group-a" }.notification
-                assertEquals("not-yet-shown", live.extras.getString(EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX))
-            } finally {
-                release.complete(Unit)
-            }
+            val (posted, live) = runPacedShowAcrossGroupSwipe(silentUpdate = true)
+            assertTrue(posted)
+            assertEquals("not-yet-shown", live.extras.getString(EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX))
         }
 
     @Test
@@ -411,23 +288,15 @@ class LocalNotificationGroupSummaryTest {
             val replacement =
                 NotificationCompat
                     .Builder(context, old)
-                    .addExtras(android.os.Bundle().apply { putString(EXTRA_GENERATION, "new-generation") })
+                    .addExtras(Bundle().apply { putString(EXTRA_GENERATION, "new-generation") })
                     .build()
             ConversationCardPostSynchronizer.testHook =
-                object : ConversationCardTestHook {
-                    override fun onBarrier(
-                        op: ConversationCardOp,
-                        barrier: ConversationCardBarrier,
-                        notificationTag: String,
-                        notificationId: Int,
-                    ) {
-                        if (op == ConversationCardOp.MARK_REPLY_HANDLED &&
-                            barrier == ConversationCardBarrier.AFTER_READ
-                        ) {
-                            manager.notify(key.tag, key.id, replacement)
-                        }
-                    }
-                }
+                ConversationCardRaceFixture.onBarrierHook(
+                    CardBarrierSpec(
+                        op = ConversationCardOp.MARK_REPLY_HANDLED,
+                        barrier = ConversationCardBarrier.AFTER_READ,
+                    ),
+                ) { _, _ -> manager.notify(key.tag, key.id, replacement) }
             assertFalse(fixture.presenter.markDirectReplyHandled(key.tag, key.id, "synthetic reply"))
             val live = manager.activeNotifications.single { it.tag == key.tag && it.id == key.id }.notification
             assertEquals("new-generation", live.extras.getString(EXTRA_GENERATION))
@@ -443,40 +312,25 @@ class LocalNotificationGroupSummaryTest {
                 NotificationCompat
                     .Builder(context, original)
                     .addExtras(
-                        android.os.Bundle().apply {
+                        Bundle().apply {
                             putString(EXTRA_GENERATION, "later-generation")
                             putString(EXTRA_CONVERSATION_CARD_MESSAGE_ID_HEX, "later-visible")
                         },
                     ).build()
             ConversationCardPostSynchronizer.testHook =
-                object : ConversationCardTestHook {
-                    override fun onBarrier(
-                        op: ConversationCardOp,
-                        barrier: ConversationCardBarrier,
-                        notificationTag: String,
-                        notificationId: Int,
-                    ) {
-                        if (barrier == ConversationCardBarrier.BEFORE_PLATFORM_WRITE) {
-                            // Simulate the summary callback after the show precheck and a newer OS card.
-                            manager.notify(notificationTag, notificationId, replacement)
-                        }
-                    }
+                ConversationCardRaceFixture.onBarrierHook(
+                    CardBarrierSpec(barrier = ConversationCardBarrier.BEFORE_PLATFORM_WRITE),
+                ) { notificationTag, notificationId ->
+                    // Simulate the summary callback after the show precheck and a newer OS card.
+                    manager.notify(notificationTag, notificationId, replacement)
                 }
             fixture.now += 6_000
             assertFalse(
                 fixture.presenter.show(
-                    alertBudgetUpdate(
-                        "original",
-                        fixture.now,
-                        false,
-                        "account-a",
-                        "group-a",
-                    ),
+                    alertBudgetUpdate("original", fixture.now, false, "account-a", "group-a"),
                     silentUpdate = true,
                     replaceCurrentMessage = true,
-                    shortNpub = {
-                        it
-                    },
+                    shortNpub = { it },
                 ),
             )
             val live = manager.activeNotifications.single { it.tag == "account-a|group-a" }.notification
@@ -491,7 +345,7 @@ class LocalNotificationGroupSummaryTest {
             val fixture = GroupFixture(context, backgroundScope)
             val original = fixture.send("account-a", "group-a", "original")
             val staleTray = manager.activeNotifications
-            val presenter =
+            val stalePresenter =
                 LocalNotificationPresenter(
                     context,
                     shortcutPublisher = {},
@@ -501,24 +355,17 @@ class LocalNotificationGroupSummaryTest {
                     activeNotificationsProvider = { staleTray },
                 )
             ConversationCardPostSynchronizer.testHook =
-                object : ConversationCardTestHook {
-                    override fun onBarrier(
-                        op: ConversationCardOp,
-                        barrier: ConversationCardBarrier,
-                        notificationTag: String,
-                        notificationId: Int,
-                    ) {
-                        if (barrier == ConversationCardBarrier.BEFORE_PLATFORM_WRITE) {
-                            // The receiver marks the displayed lease before asynchronous OS removal.
-                            NotificationCardGenerations.dismiss(
-                                requireNotNull(original.extras.getString(EXTRA_GENERATION)),
-                            )
-                            manager.cancel(notificationTag, notificationId)
-                        }
-                    }
+                ConversationCardRaceFixture.onBarrierHook(
+                    CardBarrierSpec(barrier = ConversationCardBarrier.BEFORE_PLATFORM_WRITE),
+                ) { notificationTag, notificationId ->
+                    // The receiver marks the displayed lease before asynchronous OS removal.
+                    NotificationCardGenerations.dismiss(
+                        requireNotNull(original.extras.getString(EXTRA_GENERATION)),
+                    )
+                    manager.cancel(notificationTag, notificationId)
                 }
             assertFalse(
-                presenter.show(
+                stalePresenter.show(
                     alertBudgetUpdate("original", fixture.now, false, "account-a", "group-a"),
                     silentUpdate = true,
                     replaceCurrentMessage = true,
@@ -544,9 +391,8 @@ class LocalNotificationGroupSummaryTest {
                     fixture.pacer,
                     read = { platform ->
                         platform.activeNotifications
-                            .filter {
-                                !hideChildren || UserEventNotificationGroup.child(it) == null
-                            }.toTypedArray()
+                            .filter { !hideChildren || UserEventNotificationGroup.child(it) == null }
+                            .toTypedArray()
                     },
                     cancel = { compat, tag, id ->
                         summaryCancels++
@@ -566,7 +412,7 @@ class LocalNotificationGroupSummaryTest {
                 fixture.send("account-b", "group-b", "new")
                 assertNotNull(fixture.summary())
                 coordinator.request()
-                ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(600))
+                ShadowSystemClock.advanceBy(Duration.ofMillis(600))
                 advanceTimeBy(600)
                 runCurrent()
                 assertEquals(0, summaryCancels)
@@ -583,8 +429,77 @@ class LocalNotificationGroupSummaryTest {
             }
         }
 
+    private fun repostAsLegacyCard(
+        tag: String,
+        id: Int,
+        original: Notification,
+    ) {
+        val extras =
+            Bundle(original.extras).apply {
+                remove(EXTRA_GENERATION)
+                remove(UserEventNotificationGroup.EXTRA_CHILD)
+            }
+        manager.notify(
+            tag,
+            id,
+            NotificationCompat
+                .Builder(context, original)
+                .setGroup(null)
+                .setExtras(extras)
+                .build(),
+        )
+    }
+
+    private suspend fun TestScope.runPacedShowAcrossGroupSwipe(silentUpdate: Boolean): Pair<Boolean, Notification> {
+        val fixture = GroupFixture(context, backgroundScope)
+        fixture.send("account-a", "group-a", "shown")
+        settle()
+        val intent = shadowOf(requireNotNull(fixture.summary()).deleteIntent).savedIntent
+        val waiting = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val paced =
+            NotificationPostPacer(burstCapacity = 1, nowMillis = { 0L }, sleep = {
+                waiting.complete(Unit)
+                release.await()
+            })
+        paced.awaitSlot()
+        val pacedPresenter =
+            LocalNotificationPresenter(
+                context,
+                shortcutPublisher = {},
+                postPacer = paced,
+                nowMillis = { fixture.now + 6_000 },
+                groupReconciliation = fixture.coordinator::request,
+                avatarBitmapResolver = { null },
+                enrichmentLauncher = { block -> backgroundScope.launch { block() } },
+            )
+        val pending =
+            async {
+                pacedPresenter.show(
+                    alertBudgetUpdate("not-yet-shown", fixture.now + 6_000, false, "account-a", "group-a"),
+                    silentUpdate = silentUpdate,
+                    shortNpub = { it },
+                )
+            }
+        try {
+            waiting.await()
+            dismissNotificationGroupGenerations(
+                context,
+                requireNotNull(UserEventNotificationGroup.dismissalChildren(intent)),
+                fixture.pacer,
+                request = fixture.coordinator::request,
+            )
+            release.complete(Unit)
+            val posted = pending.await()
+            val live = manager.activeNotifications.single { it.tag == "account-a|group-a" }.notification
+            return posted to live
+        } finally {
+            release.complete(Unit)
+        }
+    }
+
     private fun TestScope.settle() {
-        ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2_000))
+        ShadowSystemClock.advanceBy(Duration.ofMillis(2_000))
         advanceTimeBy(2_000)
         runCurrent()
     }

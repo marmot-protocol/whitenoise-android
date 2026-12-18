@@ -1,0 +1,37 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt",
+  "legacy_sha256": "89fc1568fd9429c617dee15d26e75e6f149ab9ccf0c28a1d04008138a57cc553",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "WindowSecureFlag",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt",
+        "anchor": "fun WindowSecureFlag(",
+        "test_ids": [
+          "AXY-001"
+        ]
+      },
+      {
+        "surface": "SecretSurfaceProtection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt",
+        "anchor": "fun SecretSurfaceProtection(",
+        "test_ids": [
+          "SET-074",
+          "ACC-010",
+          "ACC-011"
+        ]
+      },
+      {
+        "surface": "SecureSecretSurface",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/WindowSecureFlag.kt",
+        "anchor": "fun SecureSecretSurface(",
+        "test_ids": [
+          "SET-074",
+          "ACC-010",
+          "ACC-011"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -16,45 +16,38 @@ import org.junit.Test
  */
 class ChatDepartureBudgetTest {
     /** Work that outlasts the budget only because a question was open still finishes and returns its value. */
-    @Test
-    fun timeSpentOnAnOpenQuestionDoesNotCount() =
+    @Test fun timeSpentOnAnOpenQuestionDoesNotCount() =
         runTest {
             val result =
                 withNativeTimeoutOrNull(BUDGET_MILLIS, paused = { testScheduler.currentTime < QUESTION_MILLIS }) {
                     delay(QUESTION_MILLIS + BUDGET_MILLIS / 2)
                     "left"
                 }
-
             assertEquals("left", result)
         }
 
     /** Without a question the budget still ends work that never settles, on time. */
-    @Test
-    fun theBudgetStillEndsWorkThatNeverSettles() =
+    @Test fun theBudgetStillEndsWorkThatNeverSettles() =
         runTest {
             val result =
                 withNativeTimeoutOrNull(BUDGET_MILLIS, paused = { false }) {
                     delay(QUESTION_MILLIS)
                     "left"
                 }
-
             assertNull(result)
             assertEquals(BUDGET_MILLIS, testScheduler.currentTime)
         }
 
     /** Waiting on the question reaches the step as the same declined change, never as an unfinished timeout. */
-    @Test
-    fun aDeclinedChangeLeavesTheBudgetUnchanged() =
+    @Test fun aDeclinedChangeLeavesTheBudgetUnchanged() =
         runTest {
             val refusal = MarmotKitException.GroupCatchingUp(GROUP)
-
             val failure =
                 runCatching {
                     withNativeTimeoutOrNull(BUDGET_MILLIS, paused = { false }) {
                         throw GroupChangeDeclinedException(refusal)
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is GroupChangeDeclinedException)
             assertSame(refusal, (failure as GroupChangeDeclinedException).refusal)
         }

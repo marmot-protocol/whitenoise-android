@@ -69,10 +69,8 @@ class TtsTransportBarTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    /** Label. */
     private fun label(resId: Int): String = app.getString(resId)
 
-    /** Four distinct navigation actions invoke their own callbacks. */
     @Test
     fun fourDistinctNavigationActionsInvokeTheirOwnCallbacks() {
         val clicks = mutableListOf<String>()
@@ -279,7 +277,6 @@ class TtsTransportBarTest {
             .assertIsDisplayed()
     }
 
-    /** Paused state offers play without losing navigation. */
     @Test
     fun pausedStateOffersPlayWithoutLosingNavigation() {
         var resumed = false
@@ -296,7 +293,6 @@ class TtsTransportBarTest {
         assertEquals(true, resumed)
     }
 
-    /** Error state disables navigation but keeps stop. */
     @Test
     fun errorStateDisablesNavigationButKeepsStop() {
         var stopped = false
@@ -316,6 +312,45 @@ class TtsTransportBarTest {
         composeRule.onNodeWithText(label(R.string.tts_bar_error)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(label(R.string.tts_bar_stop)).performClick()
         assertEquals(true, stopped)
+    }
+
+    /** Recoverable paused errors keep navigation, Stop, clickable Retry banner, and polite announcement. */
+    @Test
+    fun pausedWithRecoverableErrorOffersRetryNavigationStopAndPoliteAnnouncement() {
+        var retries = 0
+        var bodyTaps = 0
+        var stopped = false
+        var skippedNext = false
+        renderBar(
+            state =
+                pausedTts(1, 4, 0, 3, "Preview", sentenceIndex = 1, sentenceCount = 2).copy(
+                    error = TtsError.AudioFocusDenied,
+                ),
+            onResume = { retries += 1 },
+            onNextSentence = { skippedNext = true },
+            onStop = { stopped = true },
+            onBodyClick = { bodyTaps += 1 },
+            historyEdge = TtsHistoryEdgeState.Failed(TtsHistoryDirection.Older),
+        )
+
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_skip_previous)).assertIsEnabled()
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_skip_next)).assertIsEnabled().performClick()
+        composeRule.onNodeWithContentDescription(label(R.string.more_options)).assertIsEnabled()
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_play)).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_retry)).assertIsEnabled().performClick()
+        // Active paused playback error takes precedence over a stale history-edge failure and retries on tap.
+        composeRule.onNodeWithText(label(R.string.tts_bar_history_error)).assertDoesNotExist()
+        composeRule
+            .onNodeWithText(label(R.string.tts_bar_focus_error_retry))
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .performClick()
+        composeRule.onNodeWithContentDescription(label(R.string.tts_bar_stop)).assertIsEnabled().performClick()
+
+        assertEquals(2, retries)
+        assertEquals(0, bodyTaps)
+        assertTrue(skippedNext)
+        assertTrue(stopped)
     }
 
     @Test
@@ -376,7 +411,6 @@ class TtsTransportBarTest {
         assertTrue(selections.isEmpty())
     }
 
-    /** Applied custom rate updates the visible control immediately. */
     @Test
     fun appliedCustomRateUpdatesTheVisibleControlImmediately() {
         composeRule.setContent {
@@ -407,7 +441,6 @@ class TtsTransportBarTest {
         composeRule.onNodeWithContentDescription(description).assertIsDisplayed()
     }
 
-    /** Narrow width and large font keep every action reachable. */
     @Test
     fun narrowWidthAndLargeFontKeepEveryActionReachable() {
         renderBar(
@@ -439,7 +472,6 @@ class TtsTransportBarTest {
         }
     }
 
-    /** Pending edge load disables navigation and announces the loading state. */
     @Test
     fun pendingEdgeLoadDisablesNavigationAndAnnouncesTheLoadingState() {
         renderBar(
@@ -461,7 +493,6 @@ class TtsTransportBarTest {
         composeRule.onNodeWithContentDescription(label(R.string.tts_bar_stop)).assertIsEnabled()
     }
 
-    /** One chunk no range completion animates progress before dismissal. */
     @Test
     fun oneChunkNoRangeCompletionAnimatesProgressBeforeDismissal() {
         composeRule.mainClock.autoAdvance = false
@@ -510,7 +541,6 @@ class TtsTransportBarTest {
         composeRule.onNodeWithTag(BAR_TAG).assertDoesNotExist()
     }
 
-    /** Short window caps transport and scrolls to every native action. */
     @Test
     @Config(sdk = [36], qualifiers = "w320dp-h240dp-mdpi")
     fun shortWindowCapsTransportAndScrollsToEveryNativeAction() {
@@ -585,7 +615,6 @@ class TtsTransportBarTest {
             messageProgressGeneration = 1L,
         )
 
-    /** Single sentence terminal state. */
     private fun singleSentenceTerminalState() =
         idleTts(
             chunkIndex = 1,
@@ -599,7 +628,6 @@ class TtsTransportBarTest {
             messageProgressGeneration = 1L,
         )
 
-    /** Failed edge load keeps navigation enabled for retry and shows the error. */
     @Test
     fun failedEdgeLoadKeepsNavigationEnabledForRetryAndShowsTheError() {
         var previousTaps = 0
@@ -665,7 +693,6 @@ class TtsTransportBarTest {
         return composeRule.onNodeWithText(label(resId))
     }
 
-    /** Rate control description. */
     private fun rateControlDescription(): String {
         val rateLabel = ttsRateLabel(1.0f, Locale.US)
         return app.getString(R.string.tts_bar_rate_control, rateLabel)

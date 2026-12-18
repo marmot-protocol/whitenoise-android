@@ -28,8 +28,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -46,30 +46,26 @@ class SettingsComponentsSemanticsTest {
     val composeRule = createComposeRule()
 
     /** The label and switch area activate one row action, with one accessible switch owner. */
-    @Test
-    fun entireSwitchRowChangesCallerStateExactlyOncePerActivation() {
+    @Test fun entireSwitchRowChangesCallerStateExactlyOncePerActivation() {
         val checked = mutableStateOf(false)
         val requests = mutableListOf<Boolean>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("theme") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = "Use dark theme",
-                            checked = checked.value,
-                            onCheckedChange = {
-                                requests += it
-                                checked.value = it
-                            },
-                            modifier = Modifier.testTag(SWITCH),
-                            leading = null,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("theme") { context ->
+                    SettingsSwitch(
+                        context = context,
+                        title = "Use dark theme",
+                        checked = checked.value,
+                        onCheckedChange = {
+                            requests += it
+                            checked.value = it
+                        },
+                        modifier = Modifier.testTag(SWITCH),
+                        leading = null,
+                    )
                 }
             }
         }
-
         val row = composeRule.onNodeWithTag(SWITCH)
         composeRule.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(1)
         row
@@ -85,38 +81,34 @@ class SettingsComponentsSemanticsTest {
     }
 
     /** Loading and disabled controls neither mutate preferences nor present an enabled switch. */
-    @Test
-    fun busyAndDisabledRowsRejectPointerActivation() {
+    @Test fun busyAndDisabledRowsRejectPointerActivation() {
         var requests = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("disabled") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = "Disabled option",
-                            checked = false,
-                            onCheckedChange = { requests++ },
-                            enabled = false,
-                            modifier = Modifier.testTag("disabled"),
-                            leading = null,
-                        )
-                    }
-                    row("busy") { context ->
-                        SettingsSwitch(
-                            context = context,
-                            title = "Saving option",
-                            checked = true,
-                            onCheckedChange = { requests++ },
-                            busy = true,
-                            modifier = Modifier.testTag("busy"),
-                            leading = null,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("disabled") { context ->
+                    SettingsSwitch(
+                        context = context,
+                        title = "Disabled option",
+                        checked = false,
+                        onCheckedChange = { requests++ },
+                        enabled = false,
+                        modifier = Modifier.testTag("disabled"),
+                        leading = null,
+                    )
+                }
+                row("busy") { context ->
+                    SettingsSwitch(
+                        context = context,
+                        title = "Saving option",
+                        checked = true,
+                        onCheckedChange = { requests++ },
+                        busy = true,
+                        modifier = Modifier.testTag("busy"),
+                        leading = null,
+                    )
                 }
             }
         }
-
         listOf("disabled", "busy").forEach { tag ->
             composeRule.onNodeWithTag(tag).assertIsNotEnabled().performTouchInput { click() }
         }
@@ -124,28 +116,24 @@ class SettingsComponentsSemanticsTest {
     }
 
     /** Link activation remains caller-owned and is blocked while its operation is busy. */
-    @Test
-    fun linkActivationIsBlockedDuringBusyState() {
+    @Test fun linkActivationIsBlockedDuringBusyState() {
         val busy = mutableStateOf(false)
         var activations = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("appearance") { context ->
-                        SettingsLink(
-                            context = context,
-                            title = "Appearance",
-                            onClick = { activations++ },
-                            busy = busy.value,
-                            modifier = Modifier.testTag(LINK),
-                            trailing = { Text("Custom end control", Modifier.testTag("custom-end")) },
-                            leading = null,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("appearance") { context ->
+                    SettingsLink(
+                        context = context,
+                        title = "Appearance",
+                        onClick = { activations++ },
+                        busy = busy.value,
+                        modifier = Modifier.testTag(LINK),
+                        trailing = { Text("Custom end control", Modifier.testTag("custom-end")) },
+                        leading = null,
+                    )
                 }
             }
         }
-
         composeRule
             .onNodeWithTag(LINK)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
@@ -162,24 +150,20 @@ class SettingsComponentsSemanticsTest {
     }
 
     /** Removing an earlier visible entry retains the surviving row's keyed composition identity. */
-    @Test
-    fun hidingEarlierRowPreservesFollowingContentIdentity() {
+    @Test fun hidingEarlierRowPreservesFollowingContentIdentity() {
         val showEarlier = mutableStateOf(true)
         var nextIdentity = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    if (showEarlier.value) {
-                        row("earlier") { Text("Earlier option") }
-                    }
-                    row("survivor") {
-                        val identity = remember { ++nextIdentity }
-                        Text("Row identity $identity")
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                if (showEarlier.value) {
+                    row("earlier") { Text("Earlier option") }
+                }
+                row("survivor") {
+                    val identity = remember { ++nextIdentity }
+                    Text("Row identity $identity")
                 }
             }
         }
-
         composeRule.onNodeWithText("Row identity 1").assertExists()
         composeRule.runOnIdle { showEarlier.value = false }
         composeRule.onNodeWithText("Earlier option").assertDoesNotExist()
@@ -188,27 +172,23 @@ class SettingsComponentsSemanticsTest {
     }
 
     /** A row that loses both neighbors must become a closed singleton, not keep its middle-row seams. */
-    @Test
-    fun collapsingToOneRowRecomputesConnectedShape() {
+    @Test fun collapsingToOneRowRecomputesConnectedShape() {
         val expanded = mutableStateOf(true)
         var survivorShape: ConnectedRowShape? = null
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                SettingsGroup {
-                    if (expanded.value) {
-                        row("before") { Text("Before") }
-                    }
-                    row("survivor") { context ->
-                        survivorShape = context.shapes.shape as ConnectedRowShape
-                        Text("Survivor")
-                    }
-                    if (expanded.value) {
-                        row("after") { Text("After") }
-                    }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true) {
+            SettingsGroup {
+                if (expanded.value) {
+                    row("before") { Text("Before") }
+                }
+                row("survivor") { context ->
+                    survivorShape = context.shapes.shape as ConnectedRowShape
+                    Text("Survivor")
+                }
+                if (expanded.value) {
+                    row("after") { Text("After") }
                 }
             }
         }
-
         composeRule.runOnIdle {
             assertEquals(false, survivorShape?.first)
             assertEquals(false, survivorShape?.last)
@@ -221,38 +201,34 @@ class SettingsComponentsSemanticsTest {
     }
 
     /** A grouped choice row selects on tap, exposes one radio target, and ignores taps while disabled. */
-    @Test
-    fun groupedChoiceRowSelectsOnceAndRejectsDisabledTaps() {
+    @Test fun groupedChoiceRowSelectsOnceAndRejectsDisabledTaps() {
         val selected = mutableStateOf("system")
         var disabledTaps = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    listOf("system", "light").forEach { mode ->
-                        row(mode) { context ->
-                            SettingsChoice(
-                                context = context,
-                                title = mode,
-                                selected = selected.value == mode,
-                                onClick = { selected.value = mode },
-                                modifier = Modifier.testTag(mode),
-                            )
-                        }
-                    }
-                    row("locked") { context ->
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                listOf("system", "light").forEach { mode ->
+                    row(mode) { context ->
                         SettingsChoice(
                             context = context,
-                            title = "locked",
-                            selected = false,
-                            onClick = { disabledTaps++ },
-                            enabled = false,
-                            modifier = Modifier.testTag("locked"),
+                            title = mode,
+                            selected = selected.value == mode,
+                            onClick = { selected.value = mode },
+                            modifier = Modifier.testTag(mode),
                         )
                     }
                 }
+                row("locked") { context ->
+                    SettingsChoice(
+                        context = context,
+                        title = "locked",
+                        selected = false,
+                        onClick = { disabledTaps++ },
+                        enabled = false,
+                        modifier = Modifier.testTag("locked"),
+                    )
+                }
             }
         }
-
         composeRule.onAllNodes(isSelectable(), useUnmergedTree = true).assertCountEquals(3)
         composeRule.onNodeWithTag("system").assertIsSelected()
         composeRule
@@ -266,24 +242,21 @@ class SettingsComponentsSemanticsTest {
     }
 
     /** Destructive actions remain single accessible buttons and reject activation when disabled. */
-    @Test
-    fun actionRowActivatesOnceAndRejectsDisabledTaps() {
+    @Test fun actionRowActivatesOnceAndRejectsDisabledTaps() {
         val enabled = mutableStateOf(true)
         var requests = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("action") { context ->
-                        SettingsAction(
-                            context,
-                            "Remove",
-                            { requests++ },
-                            modifier = Modifier.testTag("action"),
-                            enabled = enabled.value,
-                            destructive = true,
-                            leading = null,
-                        )
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("action") { context ->
+                    SettingsAction(
+                        context,
+                        "Remove",
+                        { requests++ },
+                        modifier = Modifier.testTag("action"),
+                        enabled = enabled.value,
+                        destructive = true,
+                        leading = null,
+                    )
                 }
             }
         }
@@ -301,28 +274,21 @@ class SettingsComponentsSemanticsTest {
     }
 
     /** Every row type hands its leading slot the row's activation state, so glyphs dim with the title. */
-    @Test
-    fun leadingSlotDimsWheneverTheRowRejectsActivation() {
+    @Test fun leadingSlotDimsWheneverTheRowRejectsActivation() {
         val seen = mutableMapOf<String, Boolean>()
         val probe: (String) -> @Composable () -> Unit = { key -> { seen[key] = LocalSettingsRowEditable.current } }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                SettingsGroup {
-                    row("switch_enabled") { SettingsSwitch(it, "a", false, {}, leading = probe("switch_enabled")) }
-                    row("switch_disabled") {
-                        SettingsSwitch(it, "b", false, {}, enabled = false, leading = probe("switch_disabled"))
-                    }
-                    row("switch_busy") {
-                        SettingsSwitch(it, "c", false, {}, busy = true, leading = probe("switch_busy"))
-                    }
-                    row("link_busy") { SettingsLink(it, "d", {}, busy = true, leading = probe("link_busy")) }
-                    row("link_disabled") {
-                        SettingsLink(it, "e", {}, enabled = false, leading = probe("link_disabled"))
-                    }
-                    row("action_enabled") { SettingsAction(it, "f", {}, leading = probe("action_enabled")) }
-                    row("action_disabled") {
-                        SettingsAction(it, "g", {}, enabled = false, leading = probe("action_disabled"))
-                    }
+        composeRule.setUiOtherContent {
+            SettingsGroup {
+                row("switch_enabled") { SettingsSwitch(it, "a", false, {}, leading = probe("switch_enabled")) }
+                row("switch_disabled") {
+                    SettingsSwitch(it, "b", false, {}, enabled = false, leading = probe("switch_disabled"))
+                }
+                row("switch_busy") { SettingsSwitch(it, "c", false, {}, busy = true, leading = probe("switch_busy")) }
+                row("link_busy") { SettingsLink(it, "d", {}, busy = true, leading = probe("link_busy")) }
+                row("link_disabled") { SettingsLink(it, "e", {}, enabled = false, leading = probe("link_disabled")) }
+                row("action_enabled") { SettingsAction(it, "f", {}, leading = probe("action_enabled")) }
+                row("action_disabled") {
+                    SettingsAction(it, "g", {}, enabled = false, leading = probe("action_disabled"))
                 }
             }
         }

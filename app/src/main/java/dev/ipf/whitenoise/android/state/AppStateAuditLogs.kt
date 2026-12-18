@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 @Suppress("ReturnCount") // Each engine/cache failure is a distinct fail-closed export outcome.
 suspend fun WhiteNoiseAppState.prepareAuditLogArchiveForExport(): java.io.File? {
     val sourcePaths =
-        runCatching { marmotIo { auditLogFiles().map { it.path } } }
+        runCatching { marmotIo { auditLogExportCandidates(auditLogFiles()).map { it.path } } }
             .getOrElse {
                 if (it is CancellationException) throw it
                 present(R.string.toast_couldnt_export_audit_logs)
@@ -59,7 +59,7 @@ suspend fun WhiteNoiseAppState.deleteAuditLogs(): Boolean {
             withContext(Dispatchers.IO) { clearAuditAndDictationLogShares(appContext.cacheDir) }
         }.onFailure { cacheFailure = it }.getOrDefault(false)
     val files =
-        runCatching { marmotIo { auditLogFiles() } }
+        runCatching { marmotIo { auditLogFiles().filter { it.fileName != KEY_REVEAL_AUDIT_FILE } } }
             .getOrElse {
                 if (it is CancellationException) throw it
                 presentFailure(R.string.toast_couldnt_delete_audit_logs, "AUDIT_LOG_DELETE", it)

@@ -208,4 +208,92 @@ class AgentOverviewModelTest {
         assertNull(sessionTitleGroupName(" \n ", "Agent"))
         assertNull(sessionTitleGroupName("Fix the greeting", " Fix the greeting "))
     }
+
+    /** Opening Agent details for a specific agent with no session keeps it unavailable instead of picking another. */
+    @Test
+    fun explicitRequestForMissingAgentStaysUnavailableWithoutFallingBackToAnotherAgent() {
+        val agentA = overview(events = Int.MAX_VALUE)
+        val agentC =
+            agentA.copy(
+                session = agentA.session.copy(rowId = "session-c", agentPubkeyHex = "cc".repeat(32)),
+            )
+
+        assertEquals(
+            AgentOverviewSelection.Unavailable(OTHER_ID),
+            resolveAgentOverviewSelection(listOf(agentA), selectedHex = OTHER_ID, displayedHex = null),
+        )
+        assertEquals(
+            AgentOverviewSelection.Unavailable(OTHER_ID),
+            resolveAgentOverviewSelection(listOf(agentA, agentC), selectedHex = OTHER_ID, displayedHex = null),
+        )
+        val agentB =
+            agentA.copy(
+                session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID),
+            )
+        assertEquals(
+            AgentOverviewSelection.Overview(agentB),
+            resolveAgentOverviewSelection(
+                listOf(agentA, agentB),
+                selectedHex = OTHER_ID.uppercase(),
+                displayedHex = null,
+            ),
+        )
+    }
+
+    /**
+     * When no agent was explicitly requested, or an already-displayed agent disappears, selection falls back cleanly.
+     */
+    @Test
+    fun displayedAgentDisappearingFallsBackToRemainingOverview() {
+        val agentA = overview(events = Int.MAX_VALUE)
+        val agentB =
+            agentA.copy(
+                session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID),
+            )
+
+        assertEquals(
+            AgentOverviewSelection.Overview(agentA),
+            resolveAgentOverviewSelection(listOf(agentA, agentB), selectedHex = null, displayedHex = null),
+        )
+        assertEquals(
+            AgentOverviewSelection.Overview(agentA),
+            resolveAgentOverviewSelection(listOf(agentA), selectedHex = OTHER_ID, displayedHex = OTHER_ID.uppercase()),
+        )
+    }
+
+    /**
+     * Opened from an agent's More settings, the overview stays on that agent: shown while it has a session, and
+     * unavailable rather than another agent's after it leaves, also when no agent is left.
+     */
+    @Test
+    fun pinnedAgentThatLeavesStaysUnavailableInsteadOfFallingBack() {
+        val agentA = overview(events = Int.MAX_VALUE)
+        val agentB =
+            agentA.copy(
+                session = agentA.session.copy(rowId = "session-b", agentPubkeyHex = OTHER_ID),
+            )
+
+        assertEquals(
+            AgentOverviewSelection.Overview(agentB),
+            resolveAgentOverviewSelection(listOf(agentA, agentB), OTHER_ID, displayedHex = null, pinned = true),
+        )
+        assertEquals(
+            AgentOverviewSelection.Unavailable(OTHER_ID),
+            resolveAgentOverviewSelection(listOf(agentA), OTHER_ID, displayedHex = OTHER_ID, pinned = true),
+        )
+        assertEquals(
+            AgentOverviewSelection.Unavailable(OTHER_ID),
+            resolveAgentOverviewSelection(emptyList(), OTHER_ID, displayedHex = OTHER_ID, pinned = true),
+        )
+        // Switching agents explicitly moves the pin to the agent the person picked.
+        assertEquals(
+            AgentOverviewSelection.Overview(agentA),
+            resolveAgentOverviewSelection(listOf(agentA), agentA.agentPubkeyHex, OTHER_ID, pinned = true),
+        )
+        // The general overview, opened without an agent, still shows the first one.
+        assertEquals(
+            AgentOverviewSelection.Overview(agentA),
+            resolveAgentOverviewSelection(listOf(agentA), selectedHex = null, displayedHex = null, pinned = false),
+        )
+    }
 }

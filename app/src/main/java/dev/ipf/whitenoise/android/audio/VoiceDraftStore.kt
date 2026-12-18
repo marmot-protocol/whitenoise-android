@@ -1,10 +1,13 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.media.VideoMetadataScrubber
+import dev.ipf.whitenoise.android.media.VideoScrubResult
 import dev.ipf.whitenoise.android.ui.conversation.composer.voiceReviewRecoveryOwner
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** One chat's voice-note scope; its directory name is hashed, so no account or chat id is stored in clear. */
 internal data class VoiceNoteKey(
@@ -36,8 +39,10 @@ internal sealed interface VoiceDraftRecovery {
 
 /**
  * Keeps each chat's unsent voice take in private no-backup storage until it is sent or discarded, with no expiry,
- * like a text draft. Recording writes `voice-*.m4a` into the chat's directory; a finished take is renamed to
- * `take-*.m4a` beside `take.json`, so the recorder's 24-hour temp sweep never matches a draft.
+ * like a text draft. Recording writes `voice-*.m4a` into the chat's directory; a finished take is encrypted with
+ * Keystore-backed AES-256-GCM into `take-*.enc` beside `take.json` and the plaintext recording is deleted, so
+ * recovery's removal of unfinished `voice-*` files never matches a draft. Legacy plaintext `take-*.m4a` drafts
+ * are migrated one-way into `take-*.enc` on recovery.
  */
 @Suppress("TooManyFunctions") // Keep transactions and recovery in one storage owner.
 internal class VoiceDraftStore(
@@ -52,7 +57,7 @@ internal class VoiceDraftStore(
     /** Where the recorder writes this chat's live take. */
     fun recordingDirectory(key: VoiceNoteKey): File = directory(key).apply { mkdirs() }
 
-    /** Adopts a finalized recorder file as the chat's draft, replacing any older draft. */
+    /** Encrypts and adopts a finalized recorder file as the chat's draft, replacing any older draft. */
     @Suppress("ReturnCount") // Failed writes stop before the next transaction step.
     fun commit(
         key: VoiceNoteKey,
@@ -61,20 +66,88 @@ internal class VoiceDraftStore(
         stopReason: VoiceRecordingStopReason?,
     ): VoiceDraft? {
         if (!canRecord(key)) return null
-        val dir = recordingDirectory(key)
-        if (!finishConsumption(dir)) return null
-        val target = File(dir, "$TAKE_PREFIX${System.nanoTime()}.$TAKE_EXTENSION")
-        val draft = VoiceDraft(target, durationMs, stopReason)
-        val pending = File(dir, PENDING_METADATA)
-        // Journal the target before moving the audio. Recovery can finish publishing it
-        // once the target exists, while an interrupted move leaves the previous draft valid.
-        if (!writeMetadata(pending, draft)) return null
-        if (!file.renameTo(target)) {
-            pending.delete()
-            return null
+        val dir = directory(key)
+        return synchronized(chatLockFor(dir)) {
+            dir.mkdirs()
+            if (!finishConsumption(dir)) return@synchronized null
+            if (VideoMetadataScrubber.scrub(file) !is VideoScrubResult.Scrubbed) {
+                file.delete()
+                return@synchronized null
+            }
+            val target = File(dir, "$TAKE_PREFIX${System.nanoTime()}.$ENCRYPTED_EXTENSION")
+            val draft = VoiceDraft(target, durationMs, stopReason)
+            val pending = File(dir, PENDING_METADATA)
+            // Journal the target before encrypting the audio. Recovery can finish publishing it
+            // once the target exists, while an interrupted write leaves the previous draft valid.
+            if (!writeMetadata(pending, draft)) return@synchronized null
+            if (!VoiceDraftCipher.encryptToFile(file, target)) {
+                pending.delete()
+                target.delete()
+                return@synchronized null
+            }
+            file.delete()
+            publishPending(dir, draft)
+            draft
         }
-        publishPending(dir, draft)
-        return draft
+    }
+
+    /**
+     * Lock in path order so two concurrent upgrades cannot deadlock. Only finished takes participate.
+     * A complete pending index is recoverable after process death, even if its final rename fails.
+     */
+    fun moveDraft(
+        old: VoiceNoteKey,
+        head: VoiceNoteKey,
+    ): Boolean {
+        if (old.accountRef != head.accountRef || old == head) return false
+        val from = directory(old)
+        val to = directory(head)
+        val (first, second) = listOf(from, to).sortedBy { it.path }
+        return synchronized(chatLockFor(first)) {
+            synchronized(chatLockFor(second)) {
+                transferLocked(from, to)
+            }
+        }
+    }
+
+    /**
+     * The source index is the transfer journal. Both directories share the same private filesystem.
+     * Stage only ciphertext under the same basename, then atomically move the index into the
+     * destination's pending slot. A restart can recover exactly one side of that rename, even
+     * if cleanup fails or the successor is sent or discarded before the inventory is updated.
+     */
+    @Suppress("ReturnCount")
+    private fun transferLocked(
+        from: File,
+        to: File,
+    ): Boolean {
+        if (!finishConsumption(from) || !finishConsumption(to)) return false
+        val pending = readMetadata(from, PENDING_METADATA)
+        if (pending != null && !publishPending(from, pending)) return false
+        val original = readMetadata(from) ?: return !File(from, METADATA).exists()
+        // A stale index must not become readable as soon as the staged file appears.
+        if (File(to, PENDING_METADATA).isFile || File(to, METADATA).isFile) return false
+        if (!to.isDirectory && !to.mkdirs()) return false
+        val source = indexedTransferSource(from, original) ?: return false
+        val target = File(to, source.file.name)
+        if (!VoiceDraftCipher.rewrap(source.file, target)) return false
+        if (!File(from, METADATA).renameTo(File(to, PENDING_METADATA))) {
+            target.delete()
+            return false
+        }
+        source.file.delete()
+        publishPending(to, source.copy(file = target))
+        return true
+    }
+
+    /** Only hand off an index that names the final encrypted take in its own directory. */
+    private fun indexedTransferSource(
+        from: File,
+        original: VoiceDraft,
+    ): VoiceDraft? {
+        if (original.file.parentFile != from || !original.file.name.startsWith(TAKE_PREFIX)) return null
+        val source = migrateLegacyPlaintextDraft(from, original)
+        return source.takeIf { VoiceDraftCipher.isEncryptedDraft(it.file) && readMetadata(from)?.file == it.file }
     }
 
     /** Records why capture stopped on its own, or clears it once the chat has explained it. */
@@ -83,32 +156,106 @@ internal class VoiceDraftStore(
         draft: VoiceDraft,
         reason: VoiceRecordingStopReason?,
     ): VoiceDraft {
-        val updated = draft.copy(stopReason = reason)
-        if (draft.file.isFile) {
-            val dir = directory(key)
-            val index = if (readMetadata(dir, PENDING_METADATA)?.file == draft.file) PENDING_METADATA else METADATA
-            writeMetadata(File(dir, index), updated)
+        val dir = directory(key)
+        return synchronized(chatLockFor(dir)) {
+            val updated = draft.copy(stopReason = reason)
+            if (draft.file.isFile && consumptionMarkers(dir).none(File::isFile)) {
+                // A callback from a retired owner must never re-index leftover ciphertext.
+                val pending = readMetadata(dir, PENDING_METADATA)
+                if ((pending ?: readMetadata(dir))?.file == draft.file) {
+                    val index = if (pending == null) METADATA else PENDING_METADATA
+                    writeMetadata(File(dir, index), updated)
+                }
+            }
+            updated
         }
-        return updated
     }
 
-    /** Reads the chat's draft. An unfinished recorder file means the process died mid-take: it is deleted as lost. */
+    /**
+     * Reads the chat's draft. An unfinished recorder file means the process died mid-take: it is deleted as lost. Like
+     * [draftDirectories] it reads only the disk, never the eviction fence, so any thread may run it; check [canRecord]
+     * on the fence owner's thread first.
+     */
     fun recover(key: VoiceNoteKey): VoiceDraftRecovery {
-        if (!canRecord(key)) return VoiceDraftRecovery.None
         val dir = directory(key)
-        val unfinished = dir.listFiles { file -> file.name.startsWith(RECORDING_PREFIX) }.orEmpty()
-        unfinished.forEach { it.delete() }
-        return if (consumptionMarkers(dir).any(File::isFile)) {
-            finishConsumption(dir)
-            VoiceDraftRecovery.None
-        } else {
-            val pending = readMetadata(dir, PENDING_METADATA)
-            if (pending != null) publishPending(dir, pending) else File(dir, PENDING_METADATA).delete()
-            val draft = pending ?: readMetadata(dir)
-            when {
-                draft != null -> VoiceDraftRecovery.Ready(draft)
-                unfinished.isNotEmpty() -> VoiceDraftRecovery.Lost
-                else -> VoiceDraftRecovery.None
+        return synchronized(chatLockFor(dir)) {
+            val unfinished = dir.listFiles { file -> file.name.startsWith(RECORDING_PREFIX) }.orEmpty()
+            unfinished.forEach { it.delete() }
+            dir
+                .listFiles { file -> file.name.startsWith(TAKE_PREFIX) && file.name.endsWith(".tmp") }
+                .orEmpty()
+                .forEach { it.delete() }
+            if (consumptionMarkers(dir).any(File::isFile)) {
+                finishConsumption(dir)
+                VoiceDraftRecovery.None
+            } else {
+                val pending = readMetadata(dir, PENDING_METADATA)
+                if (pending != null) publishPending(dir, pending) else File(dir, PENDING_METADATA).delete()
+                val draft = (pending ?: readMetadata(dir))?.let { migrateLegacyPlaintextDraft(dir, it) }
+                when {
+                    draft != null -> VoiceDraftRecovery.Ready(draft)
+                    unfinished.isNotEmpty() -> VoiceDraftRecovery.Lost
+                    else -> VoiceDraftRecovery.None
+                }
+            }
+        }
+    }
+
+    /** One-way migration of a legacy plaintext `take-*.m4a` draft into an authenticated `take-*.enc` file. */
+    @Suppress("ReturnCount")
+    private fun migrateLegacyPlaintextDraft(
+        dir: File,
+        draft: VoiceDraft,
+    ): VoiceDraft {
+        if (VoiceDraftCipher.isEncryptedDraft(draft.file)) return draft
+        val target = File(dir, "$TAKE_PREFIX${System.nanoTime()}.$ENCRYPTED_EXTENSION")
+        val migrated = draft.copy(file = target)
+        val pending = File(dir, PENDING_METADATA)
+        if (!writeMetadata(pending, migrated)) return draft
+        if (!VoiceDraftCipher.encryptToFile(draft.file, target)) {
+            pending.delete()
+            target.delete()
+            return draft
+        }
+        publishPending(dir, migrated)
+        draft.file.delete()
+        return migrated
+    }
+
+    /** Chat directory names holding an unmigrated legacy plaintext draft; filter with [withoutFenced] on Main. */
+    fun legacyDraftDirectories(): Set<String> {
+        val candidates = HashSet<String>()
+        root.listFiles().orEmpty().forEach { account ->
+            account.listFiles().orEmpty().forEach { dir ->
+                if (!dir.isDirectory || dir.name.startsWith(EVICTED_PREFIX)) return@forEach
+                synchronized(chatLockFor(dir)) {
+                    if (!dir.isDirectory || consumptionMarkers(dir).any(File::isFile)) return@synchronized
+                    val draft = readMetadata(dir, PENDING_METADATA) ?: readMetadata(dir) ?: return@synchronized
+                    if (!VoiceDraftCipher.isEncryptedDraft(draft.file)) candidates += dir.name
+                }
+            }
+        }
+        return candidates
+    }
+
+    /**
+     * Eagerly migrates legacy plaintext `take-*.m4a` drafts off Main under each chat's per-directory lock,
+     * serialized with [recover], [commit], and [delete] for that chat without blocking other chats.
+     */
+    fun migrateLegacyDrafts(allowedChats: Set<String>? = null) {
+        root.listFiles().orEmpty().forEach { account ->
+            account.listFiles().orEmpty().forEach { dir ->
+                if (!dir.isDirectory || dir.name.startsWith(EVICTED_PREFIX)) return@forEach
+                if (allowedChats != null && dir.name !in allowedChats) return@forEach
+                if (allowedChats == null && evictionPending(dir.name)) return@forEach
+                synchronized(chatLockFor(dir)) {
+                    if (!dir.isDirectory || consumptionMarkers(dir).any(File::isFile)) return@synchronized
+                    val pending = readMetadata(dir, PENDING_METADATA)
+                    val draft = pending ?: readMetadata(dir) ?: return@synchronized
+                    if (!VoiceDraftCipher.isEncryptedDraft(draft.file)) {
+                        migrateLegacyPlaintextDraft(dir, draft)
+                    }
+                }
             }
         }
     }
@@ -133,16 +280,18 @@ internal class VoiceDraftStore(
         accepted: Boolean,
     ): Boolean {
         val dir = directory(key)
-        val pending = readMetadata(dir, PENDING_METADATA)?.file
-        val current = pending ?: readMetadata(dir)?.file
-        if (current != file) return false
-        val marker = File(dir, CONSUMED)
-        val marked = runCatching { marker.createNewFile() || marker.isFile }.getOrDefault(false)
-        if (!marked && !(accepted && runCatching { file.renameTo(File(dir, ACCEPTED)) }.getOrDefault(false))) {
-            return false
+        return synchronized(chatLockFor(dir)) {
+            val pending = readMetadata(dir, PENDING_METADATA)?.file
+            val current = pending ?: readMetadata(dir)?.file
+            if (current != file) return@synchronized false
+            val marker = File(dir, CONSUMED)
+            val marked = runCatching { marker.createNewFile() || marker.isFile }.getOrDefault(false)
+            if (!marked && !(accepted && runCatching { file.renameTo(File(dir, ACCEPTED)) }.getOrDefault(false))) {
+                return@synchronized false
+            }
+            finishConsumption(dir)
+            true
         }
-        finishConsumption(dir)
-        return true
     }
 
     /** The hashed directory name of [key], as listed by [draftDirectories]. */
@@ -174,22 +323,34 @@ internal class VoiceDraftStore(
     /** Removes the chat's whole directory, for a chat that left the account. */
     fun purge(key: VoiceNoteKey): Boolean {
         val dir = directory(key)
-        return dir.deleteRecursively() && Files.notExists(dir.toPath())
+        return synchronized(chatLockFor(dir)) {
+            dir.deleteRecursively() && Files.notExists(dir.toPath())
+        }
     }
 
     /**
-     * How many times [quarantine] has run, so an index walk that overlapped one knows its listing may name a directory
-     * that has since left the active path. Read and written on the thread that owns the eviction fence.
+     * How many [quarantine]s have finished, so an index walk that overlapped one knows its listing may name a directory
+     * that has since left the active path. Read and written on the thread that owns the eviction fence, which still
+     * fences the chat while its quarantine runs on a worker.
      */
     var isolations = 0
         private set
 
-    /** Atomically moves an evicted directory away from the path a rejoined chat will use. */
-    fun quarantine(key: VoiceNoteKey): Boolean {
+    /** Counts a finished [quarantine]; call on the thread that owns the eviction fence, before lifting the fence. */
+    fun noteIsolation() {
         isolations++
+    }
+
+    /**
+     * Atomically moves an evicted directory away from the path a rejoined chat will use. Pure disk work: the caller
+     * keeps the chat fenced until it has called [noteIsolation].
+     */
+    fun quarantine(key: VoiceNoteKey): Boolean {
         val dir = directory(key)
-        val retired = File(dir.parentFile, "$EVICTED_PREFIX${UUID.randomUUID()}")
-        return dir.renameTo(retired) || Files.notExists(dir.toPath())
+        return synchronized(chatLockFor(dir)) {
+            val retired = File(dir.parentFile, "$EVICTED_PREFIX${UUID.randomUUID()}")
+            dir.renameTo(retired) || Files.notExists(dir.toPath())
+        }
     }
 
     /** Deletes only isolated directories, even when a chat now has new drafts at its original path. */
@@ -210,6 +371,11 @@ internal class VoiceDraftStore(
     /** Removes every draft of a signed-out or wiped account and reports whether its directory is gone. */
     fun purgeAccount(accountRef: String): Boolean {
         val dir = accountDirectory(accountRef)
+        dir.listFiles().orEmpty().forEach { chatDir ->
+            synchronized(chatLockFor(chatDir)) {
+                chatDir.deleteRecursively()
+            }
+        }
         return dir.deleteRecursively() && Files.notExists(dir.toPath())
     }
 
@@ -230,17 +396,24 @@ internal class VoiceDraftStore(
 
     private fun draftFiles(dir: File): List<File> =
         dir
-            .listFiles { file -> file.name.startsWith(TAKE_PREFIX) && file.name.endsWith(".$TAKE_EXTENSION") }
-            .orEmpty()
+            .listFiles { file ->
+                file.name.startsWith(TAKE_PREFIX) &&
+                    (
+                        file.name.endsWith(".$ENCRYPTED_EXTENSION") ||
+                            file.name.endsWith(".$TAKE_EXTENSION") ||
+                            file.name.endsWith(".tmp")
+                    )
+            }.orEmpty()
             .toList()
 
+    /** A transfer must retire any older index before it can hand off the current one. */
     private fun publishPending(
         dir: File,
         draft: VoiceDraft,
-    ) {
-        if (File(dir, PENDING_METADATA).renameTo(File(dir, METADATA))) {
-            draftFiles(dir).filter { it != draft.file }.forEach { it.delete() }
-        }
+    ): Boolean {
+        if (!File(dir, PENDING_METADATA).renameTo(File(dir, METADATA))) return false
+        draftFiles(dir).filter { it != draft.file }.forEach { it.delete() }
+        return true
     }
 
     private fun writeMetadata(
@@ -280,6 +453,7 @@ internal class VoiceDraftStore(
         }.getOrNull()
 
     companion object {
+        private val chatLocks = ConcurrentHashMap<String, Any>()
         private const val CONSUMED = "take.consumed"
         private const val ACCEPTED = "take.accepted"
         private const val METADATA = "take.json"
@@ -287,6 +461,18 @@ internal class VoiceDraftStore(
         private const val EVICTED_PREFIX = "evicted-"
         private const val TAKE_PREFIX = "take-"
         private const val RECORDING_PREFIX = "voice-"
+        private const val ENCRYPTED_EXTENSION = VoiceDraftCipher.ENCRYPTED_EXTENSION
         private val TAKE_EXTENSION = VoiceRecorder.FILE_EXTENSION
+
+        private fun chatLockFor(dir: File): Any {
+            val key = runCatching { dir.canonicalPath }.getOrElse { dir.absolutePath }
+            return chatLocks.computeIfAbsent(key) { Any() }
+        }
+
+        /** True when [file] is an encrypted voice draft envelope. */
+        fun isEncryptedDraft(file: File): Boolean = VoiceDraftCipher.isEncryptedDraft(file)
+
+        /** Reads plaintext M4A bytes for [file], decrypting in memory when [file] is an encrypted draft. */
+        fun readAudioBytes(file: File): ByteArray? = VoiceDraftCipher.readAudioBytes(file)
     }
 }

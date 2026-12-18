@@ -15,8 +15,7 @@ import org.junit.Test
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MediaLibraryLifecycleTest {
     /** Recomposition with an A-bound controller while B is active must not construct another A pager. */
-    @Test
-    fun reboundActiveAccountCannotAdmitTheOldController() {
+    @Test fun reboundActiveAccountCannotAdmitTheOldController() {
         assertEquals("A", attachmentLibraryAccount("A", "A"))
         assertNull(attachmentLibraryAccount("A", "B"))
         assertNull(attachmentLibraryAccount("A", null))
@@ -24,8 +23,7 @@ class MediaLibraryLifecycleTest {
     }
 
     /** A good read replaces the categories, a failed one keeps the last answer, and a first failure offers all. */
-    @Test
-    fun failedCategoryReadsNeverHideAttachments() {
+    @Test fun failedCategoryReadsNeverHideAttachments() {
         val documents = setOf(dev.ipf.marmotkit.AttachmentCategoryFfi.FILE)
         val audio = setOf(dev.ipf.marmotkit.AttachmentCategoryFfi.AUDIO)
         assertEquals(audio, mergeSharedCategories(read = audio, previous = documents))
@@ -38,8 +36,7 @@ class MediaLibraryLifecycleTest {
     }
 
     /** Off-window removals still wake the library, while other accounts and groups cannot refresh it. */
-    @Test
-    fun oldRowInvalidationUsesAccountAndGroupProjectionWakeup() {
+    @Test fun oldRowInvalidationUsesAccountAndGroupProjectionWakeup() {
         val event =
             dev.ipf.marmotkit.MarmotEventFfi.ProjectionUpdated(
                 dev.ipf.marmotkit.RuntimeProjectionUpdateFfi(
@@ -65,8 +62,7 @@ class MediaLibraryLifecycleTest {
     }
 
     /** Disposal fences even a native read that returns after its coroutine was cancelled. */
-    @Test
-    fun routeDisposalCancelsAndFencesLatePage() =
+    @Test fun routeDisposalCancelsAndFencesLatePage() =
         runTest {
             val released = CompletableDeferred<Unit>()
             val source = GroupAttachmentFixture(listOf(historyEntry(1)))
@@ -92,8 +88,7 @@ class MediaLibraryLifecycleTest {
         }
 
     /** The account, group and runtime predicates each independently reject old responses. */
-    @Test
-    fun accountGroupAndRuntimeChangesFenceLatePages() =
+    @Test fun accountGroupAndRuntimeChangesFenceLatePages() =
         runTest {
             listOf("account", "group", "runtime").forEach { owner ->
                 var current = owner
@@ -113,8 +108,7 @@ class MediaLibraryLifecycleTest {
         }
 
     /** Borrowed cursors stay alive until an in-flight native call has returned, even on disposal. */
-    @Test
-    fun disposalDoesNotCloseBorrowedCursorDuringRead() =
+    @Test fun disposalDoesNotCloseBorrowedCursorDuringRead() =
         runTest {
             val source = GroupAttachmentFixture((30 downTo 0).map { historyEntry(it) })
             val pager = GroupAttachmentPager(source)

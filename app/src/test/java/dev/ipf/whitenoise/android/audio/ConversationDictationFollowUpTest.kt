@@ -272,8 +272,8 @@ class ConversationDictationFollowUpTest {
                     drafts[group] = value
                     0L
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
                 targetAvailable = { _, group -> group !in removed },
             ).apply {

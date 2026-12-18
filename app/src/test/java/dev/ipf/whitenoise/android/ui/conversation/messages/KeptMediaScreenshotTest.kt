@@ -2,39 +2,27 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Deterministic kept-media card coverage across type, availability, themes and typography. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class KeptMediaScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class KeptMediaScreenshotTest : ShotsComposeV2Test() {
     /** Audio without a caption has a useful compact reference in light theme. */
-    @Test
-    fun audioOnlyLight() = capture("kept_audio_light", "audio/ogg", "Voice note.ogg")
+    @Test fun audioOnlyLight() = capture("kept_audio_light", "audio/ogg", "Voice note.ogg")
 
     /** A captioned image uses only the supplied cached preview. */
     @Test
     fun captionedLocalImageDark() = capture("kept_image_dark", "image/png", "Sketch.png", dark = true, local = true)
 
     /** A failed file remains recognizable in AMOLED instead of becoming a blank card. */
-    @Test
-    fun unavailableFileAmoled() =
+    @Test fun unavailableFileAmoled() =
         capture(
             "kept_file_failed_amoled",
             "application/pdf",
@@ -44,8 +32,7 @@ class KeptMediaScreenshotTest {
         )
 
     /** Narrow RTL at large font keeps the media type and source action readable. */
-    @Test
-    fun audioRtlLargeText() =
+    @Test fun audioRtlLargeText() =
         capture(
             "kept_audio_rtl_large",
             "audio/ogg",
@@ -77,25 +64,28 @@ class KeptMediaScreenshotTest {
             }
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = failed, fontScale = if (rtl) 2f else 1f) {
-                    KeptMediaTestHost(item, presentationOverride = { presentation ->
-                        presentation.copy(
-                            attachments =
-                                presentation.attachments.map {
-                                    it.copy(
-                                        thumbnail = thumbnail,
-                                        statusLabel =
-                                            when {
-                                                failed -> "Download failed. Open the original to retry"
-                                                local -> "Available on this device"
-                                                else -> it.statusLabel
-                                            },
-                                    )
-                                },
-                        )
-                    })
-                }
+            ShotsTheme(
+                darkTheme = dark,
+                amoled = failed,
+                fontScale = if (rtl) 2f else 1f,
+                rtl = direction == LayoutDirection.Rtl,
+            ) {
+                KeptMediaTestHost(item, presentationOverride = { presentation ->
+                    presentation.copy(
+                        attachments =
+                            presentation.attachments.map {
+                                it.copy(
+                                    thumbnail = thumbnail,
+                                    statusLabel =
+                                        when {
+                                            failed -> "Download failed. Open the original to retry"
+                                            local -> "Available on this device"
+                                            else -> it.statusLabel
+                                        },
+                                )
+                            },
+                    )
+                })
             }
         }
         composeRule.waitForIdle()

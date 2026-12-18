@@ -52,38 +52,39 @@ internal class EraseAllAppDataState {
  */
 internal suspend fun WhiteNoiseAppState.eraseEveryAccount(
     wipe: suspend (AccountSummaryFfi) -> AccountWipeCompletion? = { wipeAccountForErase(it) },
-): EraseAllOutcome? {
-    val listed = runCatchingCancellable { marmotIo { listAccounts() } }.getOrElse { return null }
-    val active = activeAccountRef
-    val ordered = listed.sortedBy { it.label == active }
-    val names = ordered.associate { it.label to accountDisplayNameCached(it.accountIdHex) }
-    val completions =
-        ordered.associate { account ->
-            val completion =
-                try {
-                    runCatchingCancellable { wipe(account) }.getOrNull()
-                } finally {
-                    // Cleanup after the removal is published can still throw.
-                    retireDeviceUnlinkedNotice(account.label)
-                }
-            account.label to completion
-        }
-    val remaining = runCatchingCancellable { marmotIo { listAccounts() } }.getOrNull()?.map { it.label }?.toSet()
-    return EraseAllOutcome(
-        accounts =
-            ordered.map { account ->
-                val completion = completions[account.label]
-                val wipedLocally = completion?.native?.localCleanup?.completed == true
-                ErasedAccount(
-                    label = account.label,
-                    name = names.getValue(account.label),
-                    erased = remaining?.let { account.label !in it } ?: wipedLocally,
-                    report = completion?.report,
-                )
-            },
-        accountsRemain = remaining?.isNotEmpty(),
-    )
-}
+): EraseAllOutcome? =
+    accountSession.teardownSuppression.suppressingAll {
+        val listed = runCatchingCancellable { marmotIo { listAccounts() } }.getOrElse { return@suppressingAll null }
+        val active = activeAccountRef
+        val ordered = listed.sortedBy { it.label == active }
+        val names = ordered.associate { it.label to accountDisplayNameCached(it.accountIdHex) }
+        val completions =
+            ordered.associate { account ->
+                val completion =
+                    try {
+                        runCatchingCancellable { wipe(account) }.getOrNull()
+                    } finally {
+                        // Cleanup after the removal is published can still throw.
+                        retireDeviceUnlinkedNotice(account.label)
+                    }
+                account.label to completion
+            }
+        val remaining = runCatchingCancellable { marmotIo { listAccounts() } }.getOrNull()?.map { it.label }?.toSet()
+        EraseAllOutcome(
+            accounts =
+                ordered.map { account ->
+                    val completion = completions[account.label]
+                    val wipedLocally = completion?.native?.localCleanup?.completed == true
+                    ErasedAccount(
+                        label = account.label,
+                        name = names.getValue(account.label),
+                        erased = remaining?.let { account.label !in it } ?: wipedLocally,
+                        report = completion?.report,
+                    )
+                },
+            accountsRemain = remaining?.isNotEmpty(),
+        )
+    }
 
 /** Wipes one account under the account lifetime, as a manual Sign Out & Wipe of that account does. */
 private suspend fun WhiteNoiseAppState.wipeAccountForErase(account: AccountSummaryFfi): AccountWipeCompletion? {
@@ -94,8 +95,8 @@ private suspend fun WhiteNoiseAppState.wipeAccountForErase(account: AccountSumma
 
 /**
  * Whether an erase run started and has not yet ended with an account kept, so a process that died once every account
- * was gone, before Android cleared the app's data, finishes on the next launch. Android's clear removes this flag
- * with everything else.
+ * was gone, before Android cleared the app's data, can resume on the next launch. Android's clear removes the
+ * mark and cleanup report with everything else.
  */
 internal val WhiteNoiseAppState.eraseAllFinishing: Boolean
     get() = preferences.getBoolean(ERASE_ALL_FINISHING_KEY, false)
@@ -109,7 +110,7 @@ internal fun WhiteNoiseAppState.markEraseAllFinishing(): Boolean = preferences.c
  * the last account, would save the mark and the next launch would clear Android's data.
  */
 internal fun SharedPreferences.commitEraseAllFinishingMark(): Boolean {
-    if (edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()) return true
+    if (edit().remove(PENDING_ERASE_CLEANUP_KEY).putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()) return true
     edit().remove(ERASE_ALL_FINISHING_KEY).commit()
     return false
 }
@@ -123,9 +124,13 @@ internal suspend fun WhiteNoiseAppState.accountsLeftAfterErase(): Boolean? {
     return accounts.isNotEmpty()
 }
 
-/** Drops a stale finishing mark once an account exists again, so a later launch never clears that account's data. */
+/** Drops the recovery record once an account exists again, so a later launch never clears that account's data. */
 internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
-    preferences.edit().remove(ERASE_ALL_FINISHING_KEY).commit()
+    preferences
+        .edit()
+        .remove(ERASE_ALL_FINISHING_KEY)
+        .remove(PENDING_ERASE_CLEANUP_KEY)
+        .commit()
 }
 
 /**

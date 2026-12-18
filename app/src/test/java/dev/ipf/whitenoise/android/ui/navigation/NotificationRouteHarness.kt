@@ -2,12 +2,8 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.content.Context
 import android.content.Intent
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
@@ -21,10 +17,10 @@ import dev.ipf.whitenoise.android.notifications.NotificationNavigation
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.notifications.routeInboundIntent
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import java.lang.reflect.InvocationTargetException
@@ -101,18 +97,6 @@ internal class AccountActivationHold {
     }
 }
 
-/** In-memory drafts, because no draft persistence participates in notification routing. */
-internal object NoopRouteDraftPersistence : DraftPersistence {
-    /** No persisted drafts exist. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Discards the write. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
 /**
  * The two-account notification route shared by the shell-level and whole-app route tests: one engine
  * fake, one app state around it and one parsed tap. Extracted so a test that mounts the whole app does
@@ -143,7 +127,7 @@ internal object NotificationRouteHarness {
     ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(NoopRouteDraftPersistence),
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
             accountIdHexResolver = { null },
             accounts = NotificationScenario.accounts(),
             activeAccountRef = SOURCE_ACCOUNT,
@@ -243,9 +227,7 @@ internal object NotificationRouteHarness {
         check(groupIdHex == SHARED_GROUP) { "projection read used the wrong group" }
         if (accountRef == TARGET_ACCOUNT) {
             gate.preloadStarted.countDown()
-            check(gate.releasePreload.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                "preload gate timed out"
-            }
+            check(gate.releasePreload.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "preload gate timed out" }
             gate.projectionReadCount.incrementAndGet()
             if (!gate.projectionAvailable) {
                 throw NoSuchElementException("notification chat-list projection unavailable")
@@ -290,12 +272,7 @@ internal object NotificationRouteHarness {
             NotificationNavigation.parse(intent) { parsedNotificationKey, tapToken, _ ->
                 parsedNotificationKey == notificationKey && tapToken == TAP_TOKEN
             }
-        return routeInboundIntent(
-            parsedTarget = parsed,
-            shareRequest = null,
-            dataString = null,
-            current = current,
-        )
+        return routeInboundIntent(parsedTarget = parsed, shareRequest = null, dataString = null, current = current)
     }
 
     /** The two-member roster of the shared group: the target account itself and one peer who sent the messages. */
@@ -303,10 +280,7 @@ internal object NotificationRouteHarness {
         GroupRosterFfi(
             groupIdHex = SHARED_GROUP,
             members =
-                listOf(
-                    rosterMember(TARGET_ID, accountRef = TARGET_ACCOUNT, isSelf = true),
-                    rosterMember(PEER_ID),
-                ),
+                listOf(rosterMember(TARGET_ID, accountRef = TARGET_ACCOUNT, isSelf = true), rosterMember(PEER_ID)),
             epoch = 1uL,
             rosterRevision = 1uL,
             selfMembership = SelfMembershipFfi.MEMBER,
@@ -362,48 +336,11 @@ internal object NotificationRouteHarness {
 
     /** The shared group's record, a member group both local accounts belong to. */
     fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = SHARED_GROUP,
+        UiOtherFixtures.groupRecord(SHARED_GROUP, "e4".repeat(32)).copy(
             protocolProfile = AppProtocolProfileFfi.CURRENT,
             endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Shared group",
-            description = "",
-            admins = emptyList(),
             relays = listOf("wss://relay.example"),
-            nostrGroupIdHex = "e4".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
 }

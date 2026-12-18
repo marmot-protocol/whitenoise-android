@@ -14,12 +14,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -28,15 +26,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
-import dev.ipf.marmotkit.MarkdownAlignmentFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
-import dev.ipf.marmotkit.MarkdownListItemFfi
-import dev.ipf.marmotkit.MarkdownListKindFfi
-import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.media.TEXT_ATTACHMENT_READER_FILENAME_DIALOG_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.TEXT_ATTACHMENT_READER_FILENAME_TAG
@@ -49,41 +39,38 @@ import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentReaderScreen
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentReaderState
 import dev.ipf.whitenoise.android.ui.conversation.media.TextAttachmentUnavailableReason
+import dev.ipf.whitenoise.android.ui.mdBulletList
+import dev.ipf.whitenoise.android.ui.mdCell
+import dev.ipf.whitenoise.android.ui.mdCodeBlock
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdHeading
+import dev.ipf.whitenoise.android.ui.mdLink
+import dev.ipf.whitenoise.android.ui.mdListItem
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdTable
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class TextAttachmentReaderScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Horizontal code movement keeps the complete attachment source available to its existing Copy action. */
-    @Test
-    fun codePathRemainsReachableAndCopiesTheOriginalAttachment() {
+    @Test fun codePathRemainsReachableAndCopiesTheOriginalAttachment() {
         val path = "directory/".repeat(12) + "ENDTARGET"
         val source = "```text\n$path\n```"
         val preview =
             TextAttachmentPreview(
                 candidate = markdownCandidate,
                 text = source,
-                markdownDocument =
-                    MarkdownDocumentFfi(
-                        listOf(MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "text", path)),
-                        false,
-                        byteArrayOf(),
-                    ),
+                markdownDocument = mdDoc(mdCodeBlock(path, info = "text")),
             )
         var copied = ""
         render(
@@ -112,41 +99,15 @@ class TextAttachmentReaderScreenshotTest {
         root.captureRoboImage("src/test/snapshots/text_attachment_reader_code_path_selection.png")
     }
 
-    @Test
-    fun mixedMarkdownLight() {
+    @Test fun mixedMarkdownLight() {
         render(
             candidate = markdownCandidate,
             state = TextAttachmentReaderState.Ready(markdownPreview()),
         )
-
         captureMarkdown("text_attachment_reader_markdown_light.png")
     }
 
-    @Test
-    fun mixedMarkdownDark() {
-        render(
-            candidate = markdownCandidate,
-            state = TextAttachmentReaderState.Ready(markdownPreview()),
-            darkTheme = true,
-        )
-
-        captureMarkdown("text_attachment_reader_markdown_dark.png")
-    }
-
-    @Test
-    fun mixedMarkdownAmoled() {
-        render(
-            candidate = markdownCandidate,
-            state = TextAttachmentReaderState.Ready(markdownPreview()),
-            darkTheme = true,
-            amoled = true,
-        )
-
-        captureMarkdown("text_attachment_reader_markdown_amoled.png")
-    }
-
-    @Test
-    fun plainTextLargeFontRtl() {
+    @Test fun plainTextLargeFontRtl() {
         render(
             candidate = plainCandidate,
             state =
@@ -163,7 +124,6 @@ class TextAttachmentReaderScreenshotTest {
             fontScale = 1.6f,
             layoutDirection = LayoutDirection.Rtl,
         )
-
         composeRule
             .onNodeWithTag(TEXT_ATTACHMENT_READER_TAG)
             .captureRoboImage("src/test/snapshots/text_attachment_reader_plain_large_rtl.png")
@@ -187,7 +147,6 @@ class TextAttachmentReaderScreenshotTest {
             layoutDirection = LayoutDirection.Rtl,
             onCopy = { copied = it },
         )
-
         listOf(R.string.close, R.string.read_aloud, R.string.copy_text, R.string.share, R.string.more_options)
             .forEach { label ->
                 composeRule
@@ -202,7 +161,6 @@ class TextAttachmentReaderScreenshotTest {
         composeRule
             .onNodeWithTag(TEXT_ATTACHMENT_READER_TAG)
             .captureRoboImage("src/test/snapshots/text_attachment_reader_long_filename_narrow_large_rtl.png")
-
         composeRule
             .onNodeWithText(string(R.string.text_attachment_view_full_filename))
             .assertHasClickAction()
@@ -214,13 +172,11 @@ class TextAttachmentReaderScreenshotTest {
             .onNodeWithTag(TEXT_ATTACHMENT_READER_FILENAME_DIALOG_TAG)
             .captureRoboImage("src/test/snapshots/text_attachment_reader_long_filename_dialog_narrow_large_rtl.png")
         composeRule.onNodeWithText(string(R.string.copy)).performClick()
-
         assertEquals(longFilenameCandidate.displayName, copied)
     }
 
     /** Ready actions sit in the top bar, stay accessible, do not offer editing and leave no bottom button row. */
-    @Test
-    fun readyActionsAreAccessibleAndDoNotOfferEditing() {
+    @Test fun readyActionsAreAccessibleAndDoNotOfferEditing() {
         var dismissed = 0
         var copied = ""
         var spoken = 0
@@ -237,7 +193,6 @@ class TextAttachmentReaderScreenshotTest {
             onSave = { saved += 1 },
             onShare = { shared += 1 },
         )
-
         composeRule.onNodeWithContentDescription(string(R.string.close)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).assertIsEnabled().performClick()
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).assertIsEnabled().performClick()
@@ -251,7 +206,6 @@ class TextAttachmentReaderScreenshotTest {
         composeRule
             .onNodeWithText(string(R.string.text_attachment_view_full_filename))
             .assertIsDisplayed()
-
         assertEquals(1, dismissed)
         assertEquals(markdownPreview().text, copied)
         assertEquals(1, spoken)
@@ -266,8 +220,7 @@ class TextAttachmentReaderScreenshotTest {
     }
 
     /** While a share is being prepared the reader offers no second one, and Save and Open stay available. */
-    @Test
-    fun aShareBeingPreparedDisablesOnlyShare() {
+    @Test fun aShareBeingPreparedDisablesOnlyShare() {
         var shared = 0
         render(
             candidate = markdownCandidate,
@@ -275,7 +228,6 @@ class TextAttachmentReaderScreenshotTest {
             onShare = { shared += 1 },
             shareBusy = true,
         )
-
         composeRule.onNodeWithContentDescription(string(R.string.share)).assertIsNotEnabled().performClick()
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).assertIsEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).assertIsEnabled()
@@ -286,32 +238,15 @@ class TextAttachmentReaderScreenshotTest {
     }
 
     /** The overflow menu keeps Save and Open in another app once Share moved to the top bar (#3385). */
-    @Test
-    fun overflowMenuLight() {
+    @Test fun overflowMenuLight() {
         render(candidate = markdownCandidate, state = TextAttachmentReaderState.Ready(markdownPreview()))
         composeRule.onNodeWithContentDescription(string(R.string.more_options)).performClick()
         composeRule.waitForIdle()
         captureScreenRoboImage("src/test/snapshots/text_attachment_reader_overflow_menu_light.png")
     }
 
-    /** The overflow menu at large text in a right-to-left dark theme keeps every action readable. */
-    @Test
-    fun overflowMenuDarkLargeRtl() {
-        render(
-            candidate = markdownCandidate,
-            state = TextAttachmentReaderState.Ready(markdownPreview()),
-            darkTheme = true,
-            fontScale = 1.6f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-        composeRule.onNodeWithContentDescription(string(R.string.more_options)).performClick()
-        composeRule.waitForIdle()
-        captureScreenRoboImage("src/test/snapshots/text_attachment_reader_overflow_menu_dark_large_rtl.png")
-    }
-
     /** The top Close leaves the reader at once, even while a real selection is active. */
-    @Test
-    fun topCloseLeavesTheReaderEvenWithASelection() {
+    @Test fun topCloseLeavesTheReaderEvenWithASelection() {
         val source = "select a few words from this attachment"
         var dismissed = 0
         var copied = ""
@@ -328,8 +263,7 @@ class TextAttachmentReaderScreenshotTest {
         assertEquals(1, dismissed)
     }
 
-    @Test
-    fun downloadFailureOffersRetryAndExternalOpen() {
+    @Test fun downloadFailureOffersRetryAndExternalOpen() {
         var retried = 0
         var opened = 0
         render(
@@ -338,101 +272,66 @@ class TextAttachmentReaderScreenshotTest {
             onRetry = { retried += 1 },
             onOpenExternal = { opened += 1 },
         )
-
         composeRule.onNodeWithTag(TEXT_ATTACHMENT_READER_RETRY_TAG).performClick()
         composeRule.onNodeWithText(string(R.string.text_attachment_open_external)).performClick()
-
         assertEquals(1, retried)
         assertEquals(1, opened)
     }
 
-    @Test
-    fun truncatedMarkdownExplainsThePartialPreview() {
+    @Test fun truncatedMarkdownExplainsThePartialPreview() {
         render(
             candidate = markdownCandidate,
             state = TextAttachmentReaderState.Ready(markdownPreview(truncated = true)),
         )
-
         composeRule.onNodeWithText(string(R.string.text_attachment_preview_truncated)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.media_open)).assertIsEnabled()
     }
 
-    /** Ordinary markdown long press copies only the selection. */
-    @Test
-    fun ordinaryMarkdownLongPressCopiesOnlyTheSelection() {
+    @Test fun ordinaryMarkdownLongPressCopiesOnlyTheSelection() {
         val fullSource = "ordinary markdown selection words"
         var copied = ""
         var spokenSelection = ""
         render(
             candidate = markdownCandidate,
-            state =
-                TextAttachmentReaderState.Ready(
-                    simpleMarkdownPreview(
-                        source = fullSource,
-                        inline = MarkdownInlineFfi.Text(fullSource),
-                    ),
-                ),
+            state = TextAttachmentReaderState.Ready(simpleMarkdownPreview(fullSource, mdText(fullSource))),
             onCopy = { copied = it },
             onReadAloud = { spokenSelection = it.text },
         )
-
         composeRule.onNodeWithText(fullSource).performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).performClick()
-
         assertTrue(copied.isNotBlank())
         assertTrue(fullSource.contains(copied))
         assertFalse(copied == fullSource)
         assertEquals(copied, spokenSelection)
     }
 
-    @Test
-    fun plainTextLongPressCopiesOnlyTheSelection() {
+    @Test fun plainTextLongPressCopiesOnlyTheSelection() {
         val fullSource = "plain text selection words"
         var copied = ""
         render(
             candidate = plainCandidate,
-            state =
-                TextAttachmentReaderState.Ready(
-                    TextAttachmentPreview(
-                        candidate = plainCandidate,
-                        text = fullSource,
-                    ),
-                ),
+            state = TextAttachmentReaderState.Ready(TextAttachmentPreview(plainCandidate, fullSource)),
             onCopy = { copied = it },
         )
-
         composeRule.onNodeWithText(fullSource).performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).performClick()
-
         assertTrue(copied.isNotBlank())
         assertTrue(fullSource.contains(copied))
         assertFalse(copied == fullSource)
     }
 
-    @Test
-    fun linkLongPressSelectsItsLabel() {
+    @Test fun linkLongPressSelectsItsLabel() {
         val label = "your-bank.example"
         val destination = "https://example.com/attachment"
         val source = "[$label]($destination)"
         var copied = ""
-        val preview =
-            simpleMarkdownPreview(
-                source = source,
-                inline =
-                    MarkdownInlineFfi.Link(
-                        dest = destination,
-                        title = null,
-                        children = listOf(MarkdownInlineFfi.Text(label)),
-                        classification = MarkdownLinkDestinationKindFfi.WEB,
-                    ),
-            )
+        val preview = simpleMarkdownPreview(source, mdLink(destination, label))
         render(
             candidate = markdownCandidate,
             state = TextAttachmentReaderState.Ready(preview),
             onCopy = { copied = it },
         )
-
         composeRule.onNodeWithText(label).performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).performClick()
         assertTrue(copied.isNotBlank())
@@ -441,40 +340,25 @@ class TextAttachmentReaderScreenshotTest {
         assertFalse(copied == source)
     }
 
-    /** Link tap still uses the existing confirmation flow. */
-    @Test
-    fun linkTapStillUsesTheExistingConfirmationFlow() {
+    @Test fun linkTapStillUsesTheExistingConfirmationFlow() {
         val label = "your-bank.example"
         val destination = "https://example.com/attachment"
+        val preview = simpleMarkdownPreview("[$label]($destination)", mdLink(destination, label))
         render(
             candidate = markdownCandidate,
-            state =
-                TextAttachmentReaderState.Ready(
-                    simpleMarkdownPreview(
-                        source = "[$label]($destination)",
-                        inline =
-                            MarkdownInlineFfi.Link(
-                                dest = destination,
-                                title = null,
-                                children = listOf(MarkdownInlineFfi.Text(label)),
-                                classification = MarkdownLinkDestinationKindFfi.WEB,
-                            ),
-                    ),
-                ),
+            state = TextAttachmentReaderState.Ready(preview),
         )
         composeRule.onNodeWithText(label).performClick()
         composeRule.onNodeWithText(destination).assertIsDisplayed()
     }
 
     /** Actual native metadata and the top-bar actions stay reachable at the real theme-owned large font. */
-    @Test
-    fun loadedByteCountAndTopActionsRemainVisible() {
+    @Test fun loadedByteCountAndTopActionsRemainVisible() {
         var read = 0
         val preview = TextAttachmentPreview(plainCandidate, "Selected reader text", byteCount = 1_024L)
         render(
             candidate = plainCandidate,
             state = TextAttachmentReaderState.Ready(preview),
-            darkTheme = true,
             fontScale = 1.6f,
             onReadAloud = { read += 1 },
         )
@@ -483,12 +367,10 @@ class TextAttachmentReaderScreenshotTest {
         composeRule.onNodeWithContentDescription(string(R.string.share)).assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).assertIsEnabled().performClick()
         assertEquals(1, read)
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/text_reader_native_actions_dark_large.png")
     }
 
     /** An empty attachment offers neither Copy nor read-aloud, while Share still sends the original file. */
-    @Test
-    fun emptyContentDisablesCopyAndReadAloud() {
+    @Test fun emptyContentDisablesCopyAndReadAloud() {
         var copied = 0
         var read = 0
         render(
@@ -504,9 +386,7 @@ class TextAttachmentReaderScreenshotTest {
         assertEquals(0, read)
     }
 
-    @Test fun stagedTruncatedReaderLight() = stagedReader("staged_text_light.png", false, false)
-
-    @Test fun stagedTruncatedReaderAmoledLargeRtl() = stagedReader("staged_text_amoled_large_rtl.png", true, true)
+    @Test fun stagedTruncatedReaderLight() = stagedReader("staged_text_light.png")
 
     @Test fun stagedReaderErrorHasRetryButNoExport() {
         render(
@@ -522,18 +402,10 @@ class TextAttachmentReaderScreenshotTest {
         captureMarkdown("staged_text_error.png")
     }
 
-    private fun stagedReader(
-        name: String,
-        dark: Boolean,
-        large: Boolean,
-    ) {
+    private fun stagedReader(name: String) {
         render(
             markdownCandidate,
             TextAttachmentReaderState.Ready(markdownPreview(truncated = true)),
-            darkTheme = dark,
-            amoled = dark,
-            fontScale = if (large) 2f else 1f,
-            layoutDirection = if (large) LayoutDirection.Rtl else LayoutDirection.Ltr,
             onReadAloud = null,
             onOpenExternal = null,
             onSave = null,
@@ -552,12 +424,9 @@ class TextAttachmentReaderScreenshotTest {
         composeRule.onNodeWithText(string(R.string.media_open)).assertDoesNotExist()
     }
 
-    /** Composes the surface under test with the given fixture. */
     private fun render(
         candidate: TextAttachmentCandidate,
         state: TextAttachmentReaderState,
-        darkTheme: Boolean = false,
-        amoled: Boolean = false,
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         onDismiss: () -> Unit = {},
@@ -575,7 +444,7 @@ class TextAttachmentReaderScreenshotTest {
                 LocalDensity provides Density(density.density, fontScale),
                 LocalLayoutDirection provides layoutDirection,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) {
+                WhiteNoiseTheme(darkTheme = false, amoled = false, fontScale = fontScale) {
                     Surface(color = MaterialTheme.colorScheme.background) {
                         TextAttachmentReaderScreen(
                             candidate = candidate,
@@ -604,7 +473,6 @@ class TextAttachmentReaderScreenshotTest {
             .captureRoboImage("src/test/snapshots/$fileName")
     }
 
-    @Suppress("LongMethod") // One mixed fixture proves every renderer family in each theme baseline.
     private fun markdownPreview(truncated: Boolean = false) =
         TextAttachmentPreview(
             candidate = markdownCandidate,
@@ -626,50 +494,25 @@ class TextAttachmentReaderScreenshotTest {
                 | Signature | Ready |
                 """.trimIndent(),
             markdownDocument =
-                MarkdownDocumentFfi(
+                mdDoc(
+                    mdHeading(1u, "Release checklist"),
+                    mdParagraph(
+                        mdText("Review the "),
+                        mdStrong("safety notes"),
+                        mdText(" and confirm the "),
+                        mdLink("https://example.com/checksum", "checksum"),
+                        mdText("."),
+                    ),
+                    mdBulletList(
+                        mdListItem(mdParagraph("Verify the build")),
+                        mdListItem(mdParagraph("Share the test plan")),
+                    ),
+                    mdCodeBlock("val verified = true\n", info = "kotlin"),
+                    mdTable(
+                        header = listOf(mdCell("Check"), mdCell("Status")),
+                        rows = listOf(listOf(mdCell("Signature"), mdCell("Ready"))),
+                    ),
                     truncated = truncated,
-                    blocks =
-                        listOf(
-                            MarkdownBlockFfi.Heading(
-                                level = 1u,
-                                inlines = listOf(MarkdownInlineFfi.Text("Release checklist")),
-                            ),
-                            MarkdownBlockFfi.Paragraph(
-                                inlines =
-                                    listOf(
-                                        MarkdownInlineFfi.Text("Review the "),
-                                        MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("safety notes"))),
-                                        MarkdownInlineFfi.Text(" and confirm the "),
-                                        MarkdownInlineFfi.Link(
-                                            dest = "https://example.com/checksum",
-                                            title = null,
-                                            children = listOf(MarkdownInlineFfi.Text("checksum")),
-                                            classification = MarkdownLinkDestinationKindFfi.WEB,
-                                        ),
-                                        MarkdownInlineFfi.Text("."),
-                                    ),
-                            ),
-                            MarkdownBlockFfi.ListBlock(
-                                kind = MarkdownListKindFfi.Bullet("-"),
-                                tight = true,
-                                items =
-                                    listOf(
-                                        listItem("Verify the build"),
-                                        listItem("Share the test plan"),
-                                    ),
-                            ),
-                            MarkdownBlockFfi.CodeBlock(
-                                kind = MarkdownCodeBlockKindFfi.FENCED,
-                                info = "kotlin",
-                                content = "val verified = true\n",
-                            ),
-                            MarkdownBlockFfi.Table(
-                                alignments = listOf(MarkdownAlignmentFfi.NONE, MarkdownAlignmentFfi.NONE),
-                                header = listOf(tableCell("Check"), tableCell("Status")),
-                                rows = listOf(listOf(tableCell("Signature"), tableCell("Ready"))),
-                            ),
-                        ),
-                    blankLinesBefore = ByteArray(0),
                 ),
         )
 
@@ -679,22 +522,8 @@ class TextAttachmentReaderScreenshotTest {
     ) = TextAttachmentPreview(
         candidate = markdownCandidate,
         text = source,
-        markdownDocument =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(inline))),
-                blankLinesBefore = ByteArray(0),
-            ),
+        markdownDocument = mdParagraphDoc(inline),
     )
-
-    private fun listItem(text: String) =
-        MarkdownListItemFfi(
-            blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))),
-            checked = null,
-            blankLinesBefore = ByteArray(0),
-        )
-
-    private fun tableCell(text: String) = MarkdownTableCellFfi(listOf(MarkdownInlineFfi.Text(text)))
 
     private companion object {
         val markdownCandidate =

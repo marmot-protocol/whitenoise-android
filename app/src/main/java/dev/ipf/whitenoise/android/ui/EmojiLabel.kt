@@ -38,7 +38,7 @@ internal fun EmojiLabel(
         }
     if (!hasArtwork) {
         Text(
-            text = text + suffix,
+            text = if (suffix.isEmpty()) text else text + suffix,
             modifier = modifier,
             color = color,
             fontWeight = fontWeight,

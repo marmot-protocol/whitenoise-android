@@ -21,15 +21,14 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 internal class ComposerPhoneWidthRowsTest : DictationNavigationRenderFixture() {
     /** Releases the preview voice controller the production shell holds between tests. */
     @After
     fun releaseVoiceFixture() = releasePreviewVoiceController()
 
     /** A 360 dp phone gives the editor its own line above the shortcut row. */
-    @Test
-    fun fourShortcutsPutTheEditorAboveThemOnA360DpPhone() {
+    @Test fun fourShortcutsPutTheEditorAboveThemOnA360DpPhone() {
         render(configured = true, startImmediately = false)
         val (editor, shortcuts) = editorAndShortcuts()
         shortcuts.forEach { group ->

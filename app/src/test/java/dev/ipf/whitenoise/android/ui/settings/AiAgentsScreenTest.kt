@@ -23,13 +23,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MemberRefFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -48,7 +48,6 @@ import org.robolectric.annotation.Config
 class AiAgentsScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val copies = mutableListOf<Pair<String, String>>()
     private var documentationOpens = true
@@ -57,18 +56,15 @@ class AiAgentsScreenTest {
     private var copySucceeds = true
 
     /** A checked key must match the current input before it can open a profile. */
-    @Test
-    fun replacingCheckedAgentKeyRequiresCheckingTheNewInput() {
+    @Test fun replacingCheckedAgentKeyRequiresCheckingTheNewInput() {
         val opened = mutableListOf<String>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AgentKeyReviewScreen(
-                    ownAccountId = "own",
-                    normalizeReference = { if (it == TEST_NPUB) MemberRefFfi("agent", "agent", TEST_NPUB) else null },
-                    onBack = {},
-                    onOpenProfile = { opened += it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            AgentKeyReviewScreen(
+                ownAccountId = "own",
+                normalizeReference = { if (it == TEST_NPUB) MemberRefFfi("agent", "agent", TEST_NPUB) else null },
+                onBack = {},
+                onOpenProfile = { opened += it },
+            )
         }
         val input = composeRule.onNodeWithTag("ai_agents.key_input")
         val action = composeRule.onNodeWithTag("ai_agents.key_action")
@@ -76,13 +72,11 @@ class AiAgentsScreenTest {
         input.performTextReplacement(TEST_NPUB)
         action.performClick()
         composeRule.onNodeWithText(app.getString(R.string.ai_agent_open_profile)).assertExists()
-
         input.performTextReplacement("npub1invalid")
         action.performClick()
         composeRule.onNodeWithText(app.getString(R.string.ai_agent_key_invalid)).assertExists()
         composeRule.onNodeWithText(app.getString(R.string.ai_agent_open_profile)).assertDoesNotExist()
         composeRule.runOnIdle { assertTrue(opened.isEmpty()) }
-
         input.performTextReplacement(TEST_NPUB)
         action.performClick()
         action.performClick()
@@ -90,8 +84,7 @@ class AiAgentsScreenTest {
     }
 
     /** Only a valid public reference for another account can continue to the profile. */
-    @Test
-    fun checkAgentKeyRejectsOwnAndNonPublicReferences() {
+    @Test fun checkAgentKeyRejectsOwnAndNonPublicReferences() {
         val hex = "1".repeat(64)
         val normalize: (String) -> MemberRefFfi? = { input ->
             when (input) {
@@ -110,12 +103,9 @@ class AiAgentsScreenTest {
     }
 
     /** The primary button copies the one setup prompt, carrying the complete active public key, and announces it. */
-    @Test
-    fun copySetupPromptWritesThePromptWithTheActiveKey() {
+    @Test fun copySetupPromptWritesThePromptWithTheActiveKey() {
         render()
-
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsEnabled().performClick()
-
         val prompt = app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW)
         assertTrue(prompt.contains(TEST_NPUB))
         composeRule.runOnIdle { assertEquals(listOf(app.getString(R.string.ai_agents) to prompt), copies) }
@@ -124,56 +114,41 @@ class AiAgentsScreenTest {
     }
 
     /** A refused retry clears the earlier Copied label while still attempting the copy. */
-    @Test
-    fun failedPromptCopyAfterSuccessClearsTheCopiedLabel() {
+    @Test fun failedPromptCopyAfterSuccessClearsTheCopiedLabel() {
         render()
-
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
         composeRule.onNodeWithTag("ai_agents.feedback").assertExists()
-
         copySucceeds = false
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
-
         composeRule.onNodeWithTag("ai_agents.feedback").assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(2, copies.size) }
     }
 
-    /** A refused public key copy clears the earlier Public key copied confirmation. */
-    @Test
-    fun failedPublicKeyCopyAfterSuccessClearsTheCopiedConfirmation() {
+    @Test fun failedPublicKeyCopyAfterSuccessClearsTheCopiedConfirmation() {
         render()
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_public_key"))
         composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
         composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertExists()
-
         copySucceeds = false
         composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
-
         composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(2, copies.size) }
     }
 
     /** Copy public key writes the complete key while the row shows it once, abbreviated. */
-    @Test
-    fun copyPublicKeyWritesTheCompleteKeyWhileTheRowStaysShort() {
+    @Test fun copyPublicKeyWritesTheCompleteKeyWhileTheRowStaysShort() {
         render()
-
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_public_key"))
         composeRule.onNodeWithText(ABBREVIATED_NPUB).assertExists()
         composeRule.onNodeWithText(TEST_NPUB, substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag("ai_agents.copy_public_key").performClick()
-
-        composeRule.runOnIdle {
-            assertEquals(listOf(app.getString(R.string.public_key) to TEST_NPUB), copies)
-        }
+        composeRule.runOnIdle { assertEquals(listOf(app.getString(R.string.public_key) to TEST_NPUB), copies) }
         composeRule.onNodeWithText(app.getString(R.string.public_key_copied)).assertExists()
     }
 
     /** Works with names all nine harnesses on a quiet surface that offers no action. */
-    @Test
-    fun worksWithListsEveryHarnessWithoutActions() {
+    @Test fun worksWithListsEveryHarnessWithoutActions() {
         render()
-
         assertEquals(
             listOf("Claude Code", "Codex", "Cursor", "OpenCode", "Hermes", "OpenClaw", "Goose", "Pi", "Antigravity"),
             agentHarnesses.map { it.name },
@@ -193,10 +168,8 @@ class AiAgentsScreenTest {
     }
 
     /** The guide row is a button that states whether the hand-off started or failed. */
-    @Test
-    fun documentationHandOffStatesBothOutcomes() {
+    @Test fun documentationHandOffStatesBothOutcomes() {
         render()
-
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
         val docs = composeRule.onNodeWithTag("ai_agents.docs").fetchSemanticsNode()
         assertEquals(Role.Button, docs.config[SemanticsProperties.Role])
@@ -204,10 +177,8 @@ class AiAgentsScreenTest {
             listOf(app.getString(R.string.ai_agents_setup_guide)),
             docs.config[SemanticsProperties.Text].map { it.text },
         )
-
         composeRule.onNodeWithTag("ai_agents.docs").performClick()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_guide_opened)).assertExists()
-
         documentationOpens = false
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
         composeRule.onNodeWithTag("ai_agents.docs").performClick()
@@ -223,15 +194,12 @@ class AiAgentsScreenTest {
     @Config(qualifiers = "en-w360dp-h780dp-mdpi")
     fun outcomesStayOnScreenAtLargeFontOnAPhoneHeightScreen() {
         render(fontScale = 2f)
-
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
         assertWhollyInList(composeRule.onNodeWithText(app.getString(R.string.ai_agents_prompt_copied)))
-
         documentationOpens = false
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.docs"))
         composeRule.onNodeWithTag("ai_agents.docs").performClick()
         assertWhollyInList(composeRule.onNodeWithText(app.getString(R.string.ai_agents_setup_guide_failed)))
-
         // The guide's outcome replaced the prompt's: back at the prompt button, no confirmation remains.
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("ai_agents.copy_setup_prompt"))
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsDisplayed()
@@ -247,24 +215,20 @@ class AiAgentsScreenTest {
     }
 
     /** A repeated tap re-creates the polite live region, so TalkBack announces the same outcome again. */
-    @Test
-    fun repeatedCopyReplacesTheAnnouncedOutcome() {
+    @Test fun repeatedCopyReplacesTheAnnouncedOutcome() {
         render()
         val button = composeRule.onNodeWithTag("ai_agents.copy_setup_prompt")
-
         button.performClick()
         val first = composeRule.onNodeWithTag("ai_agents.feedback").fetchSemanticsNode()
         assertEquals(LiveRegionMode.Polite, first.config[SemanticsProperties.LiveRegion])
         button.performClick()
         val second = composeRule.onNodeWithTag("ai_agents.feedback").fetchSemanticsNode()
-
         assertNotEquals(first.id, second.id)
         assertEquals(LiveRegionMode.Polite, second.config[SemanticsProperties.LiveRegion])
     }
 
     /** Columns are counted in whole pixels, so each cell fits the widest name word on any density. */
-    @Test
-    fun harnessColumnsKeepEveryCellWideEnough() {
+    @Test fun harnessColumnsKeepEveryCellWideEnough() {
         assertEquals(3, harnessColumns(availablePx = 300, cellPx = 96, spacingPx = 6))
         assertEquals(2, harnessColumns(availablePx = 300, cellPx = 97, spacingPx = 6))
         assertEquals(1, harnessColumns(availablePx = 100, cellPx = 97, spacingPx = 6))
@@ -272,10 +236,8 @@ class AiAgentsScreenTest {
     }
 
     /** Without a usable public key the screen explains recovery and no setup action can run. */
-    @Test
-    fun withoutAPublicKeySetupIsExplainedAndDisabled() {
+    @Test fun withoutAPublicKeySetupIsExplainedAndDisabled() {
         render(npub = null)
-
         composeRule.onNodeWithTag("ai_agents.public_key_unavailable").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.ai_agents_public_key_unavailable)).assertExists()
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").assertIsNotEnabled().performClick()
@@ -291,29 +253,21 @@ class AiAgentsScreenTest {
     }
 
     /** Back returns to Settings through the caller, once per tap. */
-    @Test
-    fun backInvokesTheCallerOncePerTap() {
+    @Test fun backInvokesTheCallerOncePerTap() {
         render()
-
         composeRule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
-
         composeRule.runOnIdle { assertEquals(1, backCount) }
     }
 
     /** The screen copies the active account's prompt to the system clipboard and opens the key review page. */
-    @Test
-    fun screenCopiesTheReviewedPromptToTheSystemClipboard() {
+    @Test fun screenCopiesTheReviewedPromptToTheSystemClipboard() {
         clearClipboard()
         var reviewRequests = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AiAgentsScreen(appState = appStateWithNpub(TEST_NPUB), onBack = {}, onReviewKey = { reviewRequests++ })
-            }
+        composeRule.setUiOtherContent {
+            AiAgentsScreen(appState = appStateWithNpub(TEST_NPUB), onBack = {}, onReviewKey = { reviewRequests++ })
         }
-
         composeRule.onNodeWithTag("ai_agents.copy_setup_prompt").performClick()
         composeRule.waitForIdle()
-
         assertEquals(
             app.getString(R.string.ai_agents_setup_prompt, TEST_NPUB, WhiteNoiseUrls.AGENT_SETUP_GUIDE_RAW),
             clipboardText(),
@@ -328,48 +282,36 @@ class AiAgentsScreenTest {
         npub: String? = TEST_NPUB,
         fontScale: Float = 1f,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                AiAgentsContent(
-                    npub = npub,
-                    onBack = { backCount++ },
-                    onCopy = { label, value ->
-                        copies += label to value
-                        copySucceeds
-                    },
-                    onOpenDocs = {
-                        documentationHandOffs++
-                        documentationOpens
-                    },
-                )
-            }
+        composeRule.setUiOtherContent(fontScale = fontScale) {
+            AiAgentsContent(
+                npub = npub,
+                onBack = { backCount++ },
+                onCopy = { label, value ->
+                    copies += label to value
+                    copySucceeds
+                },
+                onOpenDocs = {
+                    documentationHandOffs++
+                    documentationOpens
+                },
+            )
         }
     }
 
     private fun appStateWithNpub(npub: String): WhiteNoiseAppState {
         val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
+            UiOtherFixtures.appState(
+                app,
+                ACCOUNT_REF,
                 accounts = listOf(activeAccount()),
-                activeAccountRef = ACCOUNT_REF,
+                draftStore = DraftStore.forContext(app),
             )
         seedNpub(appState, ACCOUNT_HEX, npub)
         return appState
     }
 
     /** Builds the running, locally signing test account summary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)
 
     /** Puts [npub] in the app state's private npub cache for [accountIdHex], bypassing native encoding. */
     private fun seedNpub(

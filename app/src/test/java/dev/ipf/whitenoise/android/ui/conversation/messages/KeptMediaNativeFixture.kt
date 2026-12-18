@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.localAssetFixture
 import kotlinx.coroutines.channels.Channel
 import java.lang.reflect.Proxy
 import java.nio.file.Files
@@ -22,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec
 internal class KeptMediaNativeFixture(
     state: WhiteNoiseAppState,
     initial: AttachmentTransferStateFfi,
-    localAsset: () -> AttachmentLocalAssetFfi = { AttachmentLocalAssetFfi(null, 0u) },
+    localAsset: () -> AttachmentLocalAssetFfi = { localAssetFixture(null, 0u) },
 ) {
     private val feeds = CopyOnWriteArrayList<Channel<AttachmentTransferSnapshotFfi>>()
     private lateinit var latest: AttachmentTransferSnapshotFfi
@@ -61,10 +62,10 @@ internal class KeptMediaNativeFixture(
             .set(state, AppMarmotRuntime("kept-media-test", boundary))
     }
 
-    /** Publishes state owned by native work without starting any host transfer. */
     fun publish(phase: AttachmentTransferStateFfi) {
         synchronized(feeds) {
-            latest = AttachmentTransferSnapshotFfi(listOf(AttachmentTransferStatusFfi(null, phase, 1u, 0u, null, null)))
+            val status = AttachmentTransferStatusFfi(null, phase, null, 1u, 0u, null, null)
+            latest = AttachmentTransferSnapshotFfi(listOf(status))
             feeds.forEach { it.trySend(latest) }
         }
     }
@@ -89,12 +90,10 @@ internal class KeptMediaNativeFixture(
         /** Waits for the next synthetic native replacement. */
         override suspend fun next(): AttachmentTransferSnapshotFfi? = snapshots.receiveCatching().getOrNull()
 
-        /** Wakes the observer on disposal. */
         override fun cancel() {
             snapshots.close()
         }
 
-        /** Releases the fake observation channel. */
         override fun close() {
             snapshots.close()
         }

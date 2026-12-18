@@ -3,9 +3,12 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -16,17 +19,20 @@ import java.util.concurrent.atomic.AtomicReference
 internal class NativeAttachmentPermissions {
     private val revision = AtomicLong()
     private val runtimeOwner = AtomicReference<Any?>()
-    private val updates = Mutex()
+    internal val updates = Mutex()
     private val applied = MutableStateFlow(AppliedPermissions(revision = 0L, accounts = emptyMap()))
 
     /** The revision whose refresh is still applying, or 0 when none is. */
     private val inFlight = AtomicLong()
 
     /** The permission the native runtime holds for each account under one host revision. */
-    private data class AppliedPermissions(
+    internal data class AppliedPermissions(
         val revision: Long,
         val accounts: Map<String, AttachmentAutomaticPermissionFfi>,
     )
+
+    internal val appliedSnapshot: StateFlow<AppliedPermissions>
+        get() = applied
 
     /** Network callback equivalence is scoped to one runtime, revision and signed-in account set. */
     private data class NetworkRefresh(
@@ -158,21 +164,26 @@ internal class NativeAttachmentPermissions {
         expectedOwner: Any,
         engine: MarmotInterface,
         accounts: List<String>,
-        evaluate: suspend (String) -> AttachmentAutomaticPermissionFfi,
+        evaluate: suspend (String) -> NativeFetchPlan,
     ): Set<String> =
         updates.withLock {
             val failed = mutableSetOf<String>()
             for (account in accounts.distinct()) {
-                if (!isCurrent(expectedRevision, expectedOwner)) break
+                if (!isCurrent(expectedRevision, expectedOwner)) return@withLock failed
                 try {
-                    val generation = engine.beginAttachmentPermissionUpdate(account)
-                    val permission = evaluate(account)
-                    if (isCurrent(expectedRevision, expectedOwner)) {
-                        if (engine.setAttachmentAutomaticPermission(account, generation, permission)) {
-                            markApplied(expectedRevision, account, permission)
-                        } else {
-                            failed += account
-                        }
+                    val generation = engine.beginNetworkClassUpdate(account)
+                    val plan = evaluate(account)
+                    if (!isCurrent(expectedRevision, expectedOwner)) return@withLock failed
+                    plan.prepare(engine, account)
+                    // Native policy I/O can outlive a network switch queued behind this refresh.
+                    val unchanged = isCurrent(expectedRevision, expectedOwner) && plan == evaluate(account)
+                    if (unchanged &&
+                        isCurrent(expectedRevision, expectedOwner) &&
+                        engine.setRuntimeNetworkClass(account, generation, plan.network)
+                    ) {
+                        markApplied(expectedRevision, account, plan.permission)
+                    } else {
+                        failed += account
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -201,6 +212,30 @@ internal class NativeAttachmentPermissions {
     }
 }
 
+/** Snapshot of the applied native automatic permission for one account under one host revision. */
+internal data class AppliedAccountPermission(
+    val revision: Long,
+    val permission: AttachmentAutomaticPermissionFfi?,
+) {
+    /** True when the native runtime currently holds an applied permission allowing [type]. */
+    fun allows(type: MediaAutoDownloadType): Boolean = permission?.allows(type) == true
+}
+
+/** Current applied permission snapshot for [account], with null permission while revoked or not yet applied. */
+internal fun NativeAttachmentPermissions.appliedState(account: String): AppliedAccountPermission {
+    val current = appliedSnapshot.value
+    return AppliedAccountPermission(current.revision, current.accounts[account])
+}
+
+/** Reactive stream of applied permission revisions and values for [account]. */
+internal fun NativeAttachmentPermissions.appliedStateFlow(account: String): Flow<AppliedAccountPermission> =
+    appliedSnapshot
+        .map { AppliedAccountPermission(it.revision, it.accounts[account]) }
+        .distinctUntilChanged()
+
+/** Serializes direct durable fetch-policy writes against network-class category refreshes. */
+internal suspend fun <T> NativeAttachmentPermissions.lockPolicy(run: suspend () -> T): T = updates.withLock { run() }
+
 /** Whether this applied permission lets MDK fetch [type] automatically. */
 internal fun AttachmentAutomaticPermissionFfi.allows(type: MediaAutoDownloadType): Boolean =
     when (type) {
@@ -210,13 +245,17 @@ internal fun AttachmentAutomaticPermissionFfi.allows(type: MediaAutoDownloadType
         MediaAutoDownloadType.Document -> files
     }
 
-/** Denies unvalidated connections and user-paused accounts before applying the restrictive network matrix. */
+/** Denies unvalidated connections, system savers, and paused accounts before applying the network matrix. */
 internal fun MediaAutoDownloadMatrix.nativePermission(
     networkTypes: Set<MediaAutoDownloadNetwork>,
     validated: Boolean,
     paused: Boolean,
+    systemSaverRestricted: Boolean = false,
 ): AttachmentAutomaticPermissionFfi {
-    fun allowed(type: MediaAutoDownloadType): Boolean = validated && !paused && shouldAutoDownload(type, networkTypes)
+    fun allowed(type: MediaAutoDownloadType): Boolean {
+        if (!validated || paused || systemSaverRestricted) return false
+        return shouldAutoDownload(type, networkTypes)
+    }
     return AttachmentAutomaticPermissionFfi(
         images = allowed(MediaAutoDownloadType.Image),
         videos = allowed(MediaAutoDownloadType.Video),
@@ -232,4 +271,5 @@ internal data class AttachmentPermissionNetworkSnapshot(
     val hasActiveNetwork: Boolean,
     val hasValidatedInternet: Boolean,
     val networkTypes: Set<MediaAutoDownloadNetwork>,
+    val systemSaverRestricted: Boolean = false,
 )

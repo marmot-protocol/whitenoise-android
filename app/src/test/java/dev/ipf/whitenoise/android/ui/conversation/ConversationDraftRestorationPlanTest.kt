@@ -99,11 +99,7 @@ class ConversationDraftRestorationPlanTest {
         assertEquals(mapOf(freshUri to inputs.preparedDocuments.getValue(freshUri)), projected.inputs.preparedDocuments)
     }
 
-    /**
-     * A shelf restored from saved state after the process died: a stored video still points at its picker URI, whose
-     * grant is gone, beside a second attachment. The video is relinked to its app-owned copy in place, and the second
-     * attachment keeps its URI.
-     */
+    /** After process death a revoked-grant video is relinked to its app copy in place; its sibling keeps its URI. */
     @Test
     fun savedStateStoredVideoIsRelinkedInPlaceBesideASecondAttachment() {
         val video = attachment("video", "video/mp4")
@@ -144,10 +140,7 @@ class ConversationDraftRestorationPlanTest {
         assertFalse(pickerUri in projected.inputs.preparedDocuments)
     }
 
-    /**
-     * The screen's merge of a restore that relinked a saved-state video and document keeps each copy where its old
-     * entry stood, beside entries that kept their URIs, so preview and a collection send read the copies.
-     */
+    /** Relinked video and document copies keep their old shelf positions beside entries that kept their URIs. */
     @Test
     fun relinkedEntriesReachTheComposerInPlaceThroughTheScreenMerge() {
         val video = attachment("video", "video/mp4")

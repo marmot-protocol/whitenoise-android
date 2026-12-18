@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
+import dev.ipf.whitenoise.android.readableInboundIntent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -110,15 +111,17 @@ class AmberSignerRelayActivity : ComponentActivity() {
     ) {
         if (finishingSignerResult) return
         finishingSignerResult = true
-        if (!resultOk) {
-            completeSignerResult(resultOk, signerData, AmberSignerRelay.consumeHandledSignerPackage(requestId))
+        val safeData = readableInboundIntent(signerData)
+        val acceptedOk = resultOk && (signerData == null || safeData != null)
+        if (!acceptedOk) {
+            completeSignerResult(false, safeData, AmberSignerRelay.consumeHandledSignerPackage(requestId))
             return
         }
         resultScope.launch {
             val handledSignerPackage =
                 AmberSignerRelay.awaitHandledSignerPackage(requestId, CHOOSER_SELECTION_TIMEOUT_MS)
             AmberSignerRelay.consumeHandledSignerPackage(requestId)
-            completeSignerResult(resultOk, signerData, handledSignerPackage)
+            completeSignerResult(true, safeData, handledSignerPackage)
         }
     }
 

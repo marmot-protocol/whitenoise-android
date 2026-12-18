@@ -34,27 +34,24 @@ internal object CalendarSpeech {
             LocalDate.of(year, month, day)
         }.getOrNull()?.let { "${months[month - 1]} ${EnglishNumbers.ordinal(day)}, ${EnglishNumbers.year(year)}" }
 
+    private val isoDatePattern = Regex("([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T(.+))?")
+    private val weekDatePattern = Regex("([0-9]{4})-W([0-9]+)-([0-9]+)")
+    private val numericDatePattern = Regex("([0-9]{1,2})[/.]([0-9]{1,2})[/.]([0-9]{2}|[0-9]{4})")
+    private val monthFirstDatePattern =
+        Regex("([A-Za-z]+) ([0-9]{1,2})(?:st|nd|rd|th)?(?:[–-]([0-9]{1,2}))?,? ([0-9]{4})")
+    private val dayFirstDatePattern = Regex("([0-9]{1,2}) ([A-Za-z]+) ([0-9]{4})")
+    private val partialDatePattern = Regex("([0-9]{4})-([0-9]{2,3})")
+
     fun recognize(
         token: String,
         context: SpeechContext,
-    ): String? {
-        val rules =
-            listOf(
-                Regex("([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T(.+))?") to { match: MatchResult -> isoDate(match) },
-                Regex("([0-9]{4})-W([0-9]+)-([0-9]+)") to { match: MatchResult -> weekDate(match) },
-                Regex("([0-9]{1,2})[/.]([0-9]{1,2})[/.]([0-9]{2}|[0-9]{4})") to
-                    { match: MatchResult -> numericDate(match, context) },
-                Regex("([A-Za-z]+) ([0-9]{1,2})(?:st|nd|rd|th)?(?:[–-]([0-9]{1,2}))?,? ([0-9]{4})") to
-                    { match: MatchResult -> monthFirstDate(match) },
-                Regex("([0-9]{1,2}) ([A-Za-z]+) ([0-9]{4})") to { match: MatchResult -> dayFirstDate(match) },
-                Regex("([0-9]{4})-([0-9]{2,3})") to { match: MatchResult -> partialDate(match, context) },
-            )
-        val rule =
-            rules.firstNotNullOfOrNull { (pattern, parse) ->
-                pattern.matchEntire(token)?.let { match -> { parse(match) } }
-            }
-        return rule?.invoke()
-    }
+    ): String? =
+        isoDatePattern.matchEntire(token)?.let(::isoDate)
+            ?: weekDatePattern.matchEntire(token)?.let(::weekDate)
+            ?: numericDatePattern.matchEntire(token)?.let { numericDate(it, context) }
+            ?: monthFirstDatePattern.matchEntire(token)?.let(::monthFirstDate)
+            ?: dayFirstDatePattern.matchEntire(token)?.let(::dayFirstDate)
+            ?: partialDatePattern.matchEntire(token)?.let { partialDate(it, context) }
 
     // Numeric indices refer to the fixed capture groups in this grammar.
     @Suppress("MagicNumber")

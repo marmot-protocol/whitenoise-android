@@ -19,9 +19,30 @@ internal data class AgentSelectorEntry(
     val session: String? = null,
     /** The owner's name for this install of the agent, when its session gives one. */
     val label: String? = null,
-    /** Names of the members who may prompt, when the agent lists some and the viewer is not among them. */
-    val promptHolders: List<String> = emptyList(),
-)
+    /**
+     * Names of the members who may prompt, when the agent lists members and the viewer is not among them.
+     * Empty when the agent lists nobody; null when anyone or the viewer may prompt.
+     */
+    val promptHolders: List<String>? = null,
+    /** True while the viewer's messages go to this agent, mentioning it first. */
+    val targeted: Boolean = false,
+    /** Whether remote profile-image fetches are allowed for this agent in the current conversation. */
+    val allowRemoteAvatarFetch: Boolean = true,
+) {
+    /** Current model name reported by the agent's session, if any. */
+    val modelValue: String?
+        get() = settings.firstOrNull { it.setting.id == AGENT_MODEL_SETTING_ID }?.setting?.value
+
+    /**
+     * The composer popup's quick settings: Model and Reasoning effort when the viewer may change them, in the session's
+     * order. Every other setting, and a read-only Model or effort, stays in the agent's overview under More settings.
+     */
+    val quickSettings: List<AgentSelectorSetting>
+        get() = settings.filter { it.opensOptions && it.setting.id in AGENT_QUICK_SETTING_IDS }
+}
+
+/** The settings the composer's agent menu offers directly: the model and its reasoning effort. */
+private val AGENT_QUICK_SETTING_IDS = setOf(AGENT_MODEL_SETTING_ID, "effort")
 
 /** A session setting in the menu; [enabled] says whether the viewer may change it now. */
 @Immutable
@@ -29,8 +50,8 @@ internal data class AgentSelectorSetting(
     val setting: AgentSessionSetting,
     val enabled: Boolean,
 ) {
-    /** True when the row opens the setting's options. A setting without options only shows its value. */
-    val opensOptions: Boolean get() = enabled && setting.options.isNotEmpty()
+    /** Keep choice controls reachable while the agent is still publishing its list. */
+    val opensOptions: Boolean get() = enabled && !setting.needsPath
 }
 
 /** An agent's overview with the time of its newest session or turn, which breaks ties between equally urgent agents. */
@@ -38,6 +59,12 @@ internal data class AgentSelectorSetting(
 internal data class AgentSelectorAgent(
     val overview: AgentOverview,
     val lastActivityAt: ULong,
+)
+
+/** The mark an agent's button last showed and the session it showed it for. */
+internal data class SeenAgentMark(
+    val session: String,
+    val lab: AgentLab?,
 )
 
 /** A known agent of the chat, with its read overview once a read has found its session. */
@@ -123,3 +150,71 @@ internal fun agentSelectorSettings(
         AgentSelectorSetting(setting, canSend && overview.body.rights.allowsChange(setting, viewerPubkeyHex))
     }
 }
+
+/** Navigation depth inside the composer's agent popup: Root (single agent or agent list) -> Agent -> Options. */
+internal sealed interface AgentSelectorPage {
+    val depth: Int
+
+    data object Root : AgentSelectorPage {
+        override val depth: Int = 0
+    }
+
+    data class Agent(
+        val pubkeyHex: String,
+    ) : AgentSelectorPage {
+        override val depth: Int = 1
+    }
+
+    data class Options(
+        val agent: String,
+        val session: String?,
+        val setting: String,
+    ) : AgentSelectorPage {
+        override val depth: Int = 2
+    }
+}
+
+/** Resolved page ready for rendering against the current live [AgentSelectorEntry] list. */
+internal sealed interface ResolvedAgentPage {
+    val key: AgentSelectorPage
+
+    data object Root : ResolvedAgentPage {
+        override val key: AgentSelectorPage = AgentSelectorPage.Root
+    }
+
+    data class Agent(
+        override val key: AgentSelectorPage.Agent,
+        val entry: AgentSelectorEntry,
+    ) : ResolvedAgentPage
+
+    data class Options(
+        override val key: AgentSelectorPage.Options,
+        val entry: AgentSelectorEntry,
+        val setting: AgentSessionSetting,
+    ) : ResolvedAgentPage
+}
+
+internal fun List<AgentSelectorEntry>.resolvePage(target: AgentSelectorPage): ResolvedAgentPage? =
+    when (target) {
+        AgentSelectorPage.Root -> ResolvedAgentPage.Root
+        is AgentSelectorPage.Agent ->
+            firstOrNull { it.pubkeyHex.equals(target.pubkeyHex, ignoreCase = true) }
+                ?.takeIf { size > 1 }
+                ?.let { ResolvedAgentPage.Agent(target, it) }
+        is AgentSelectorPage.Options ->
+            resolveSetting(target.agent, target.session, target.setting)
+                ?.let { (entry, setting) -> ResolvedAgentPage.Options(target, entry, setting) }
+    }
+
+internal fun List<AgentSelectorEntry>.fallbackPage(page: AgentSelectorPage): AgentSelectorPage =
+    (page as? AgentSelectorPage.Options)
+        ?.takeIf { size > 1 }
+        ?.let { opt ->
+            firstOrNull { it.pubkeyHex.equals(opt.agent, ignoreCase = true) }
+                ?.let { AgentSelectorPage.Agent(it.pubkeyHex) }
+        } ?: AgentSelectorPage.Root
+
+internal fun parentPageFor(
+    entries: List<AgentSelectorEntry>,
+    agentPubkeyHex: String,
+): AgentSelectorPage = if (entries.size > 1) AgentSelectorPage.Agent(agentPubkeyHex) else AgentSelectorPage.Root

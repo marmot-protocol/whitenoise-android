@@ -35,16 +35,15 @@ internal data class DraftFilesUpload(
  * is saved. The returned revision is the draft the send may consume on admission, and only when it held exactly this
  * send: these files, in order, under the send's caption and with no reply. A save that moves the draft while its
  * files are checked, such as the next message being typed, is followed: the draft is read and checked again.
+ * A send MDK already owns is found first by [recoveredDraftFilesSend].
  */
-internal suspend fun MarmotInterface.uploadComposerDraftFilesWithToken(
+internal suspend fun MarmotInterface.uploadComposerDraftFiles(
     account: String,
     group: String,
     upload: DraftFilesUpload,
     control: MediaFileTransferControlFfi,
-    token: String,
     verificationDirectory: File,
 ): DurableComposerMediaUpload {
-    recoveredDraftFilesSend(account, group, upload, token)?.let { return it }
     var moved: MarmotKitException.MessageDraftRevisionConflict? = null
     repeat(MAX_DRAFT_UPLOAD_READS) {
         try {
@@ -58,7 +57,7 @@ internal suspend fun MarmotInterface.uploadComposerDraftFilesWithToken(
     throw checkNotNull(moved)
 }
 
-/** One attempt of [uploadComposerDraftFilesWithToken] against the draft as it is selected now. */
+/** One attempt of [uploadComposerDraftFiles] against the draft as it is selected now. */
 private suspend fun MarmotInterface.uploadSelectedDraftFiles(
     account: String,
     group: String,
@@ -83,18 +82,16 @@ private suspend fun MarmotInterface.uploadSelectedDraftFiles(
 
 /**
  * Uploads the private copies a failed send of stored draft files took of them, through [request], so a retry needs
- * nothing the draft still holds. Admission stays with [sendComposerDraftFiles], as for an upload from the draft.
+ * nothing the draft still holds. Admission stays with [sendComposerDraftFiles], as for an upload from the draft, and a
+ * send MDK already owns is found first by [recoveredDraftFilesSend].
  */
-internal suspend fun MarmotInterface.uploadOwnedDraftCopiesWithToken(
+internal suspend fun MarmotInterface.uploadOwnedDraftCopyFiles(
     account: String,
     group: String,
-    upload: DraftFilesUpload,
     request: MediaFileUploadRequestFfi,
     control: MediaFileTransferControlFfi,
-    token: String,
 ): DurableComposerMediaUpload {
     require(!request.send) { "owned draft copies upload before admission" }
-    recoveredDraftFilesSend(account, group, upload, token)?.let { return it }
     verifyCopiedDraftPdfMetadata(request)
     return DurableComposerMediaUpload(
         upload = uploadMediaFiles(account, group, request, control),
@@ -104,7 +101,7 @@ internal suspend fun MarmotInterface.uploadOwnedDraftCopiesWithToken(
 }
 
 /** A send MDK already owns under [token], with what it left in the draft consumed, or null when there is none. */
-private fun MarmotInterface.recoveredDraftFilesSend(
+internal fun MarmotInterface.recoveredDraftFilesSend(
     account: String,
     group: String,
     upload: DraftFilesUpload,
@@ -118,8 +115,12 @@ private fun MarmotInterface.recoveredDraftFilesSend(
 /**
  * Publishes a retained send. A stored-file send can consume its unchanged, fully matching upload revision.
  * An exact inline selection can consume its matching revision only while it still owns the caption.
- * Partial composer selections and collection chunks admit independently of the native draft.
- * Captured replies and callers without explicit composer ownership keep their existing admission paths.
+ * Every media reply (draftless voice/contact replies and captured composer-shelf photo/file replies) admits directly
+ * to its captured reply target via `sendPreparedMediaReplyWithClientToken` under its client token, consuming a
+ * captured draft revision only while unchanged and replying to the same target so Retry still succeeds if the
+ * composer draft moved (#4902).
+ * Partial composer selections, collection chunks and sends no draft described as they uploaded admit independently
+ * of the native draft. Draft-matched legacy sends keep their existing admission path.
  */
 internal suspend fun MarmotInterface.publishRetainedMedia(
     account: String,
@@ -150,6 +151,26 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                     consumingDraft = consuming,
                 )
             }
+        // Every media reply admits directly to its captured target under its client token (#4902).
+        // Voice/contact replies pass consumingDraft = null; captured shelf photo/file replies pass replyRevision so
+        // MDK consumes the draft only while unchanged and replying to the same target, never blocking Retry.
+        retained.admitsPreparedReply ->
+            admitLocalSend(account, group, admission.token) {
+                sendPreparedMediaReplyWithClientToken(
+                    account,
+                    group,
+                    requireNotNull(retained.replyTarget),
+                    references,
+                    retained.caption,
+                    admission.token,
+                    consumingDraft = retained.replyRevision,
+                )
+            }
+        // A draft-less voice note or contact card is its own snapshot; a draft saved during its upload stays.
+        retained.admitsWithoutDraft ->
+            admitLocalSend(account, group, admission.token) {
+                sendPreparedMediaWithClientToken(account, group, references, retained.caption, admission.token, null)
+            }
         else ->
             sendComposerMedia(
                 account,
@@ -157,7 +178,6 @@ internal suspend fun MarmotInterface.publishRetainedMedia(
                 references,
                 retained.caption,
                 admission.token,
-                replyRevision = retained.replyRevision,
             )
     }
 

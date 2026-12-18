@@ -5,6 +5,7 @@
 
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -79,13 +83,42 @@ internal const val FULL_SCREEN_LOADING_MESSAGE_TEST_TAG = "full-screen-loading-m
 internal const val STARTUP_LOADING_TEST_TAG = "startup-loading"
 internal const val WARM_RESUME_USEFUL_SURFACE_TEST_TAG = "warm-resume-useful-surface"
 
-/** Marks a rendered, interactive destination rather than the shell's possibly blank root. */
+/**
+ * Marks a rendered, interactive destination rather than the shell's possibly blank root, and notifies
+ * Android's [androidx.activity.FullyDrawnReporter] once [reportDrawnReady] holds on the first drawn frame.
+ */
 @Composable
-internal fun WarmResumeUsefulSurface(content: @Composable () -> Unit) {
+internal fun WarmResumeUsefulSurface(
+    reportDrawnReady: () -> Boolean = { true },
+    content: @Composable () -> Unit,
+) {
+    // Keep one stable predicate identity so recompositions never dispose ReportDrawnWhen's active reporter early.
+    val latestReportDrawnReady by rememberUpdatedState(reportDrawnReady)
+    val stableReportDrawnReady = remember { { latestReportDrawnReady() } }
+    ReportDrawnWhen(stableReportDrawnReady)
     Box(Modifier.fillMaxSize().testTag(WARM_RESUME_USEFUL_SURFACE_TEST_TAG)) {
         content()
     }
 }
+
+/**
+ * Whether [MainShell] has moved past any blank notification/share preload placeholder onto a usable destination,
+ * reporting ready as soon as a notification destination commits its first readable frame even while the deferred
+ * chat-list bind is still held.
+ */
+internal fun mainShellReportDrawnReady(
+    inboundRoutePending: Boolean,
+    notificationRouteOwnsShell: Boolean,
+    notificationDestinationCommitted: Boolean,
+    notificationFirstFramePending: Boolean,
+    visibleShareRequest: Boolean,
+): Boolean =
+    when {
+        visibleShareRequest -> true
+        inboundRoutePending || notificationFirstFramePending -> false
+        notificationRouteOwnsShell -> notificationDestinationCommitted
+        else -> true
+    }
 
 /**
  * Keeps supplemental status or a dismissible partial outcome visible in the notice region, on the shared spacing and

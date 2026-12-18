@@ -22,7 +22,6 @@ import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
@@ -34,10 +33,10 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
@@ -235,7 +234,7 @@ class TimelineRowTwoMemberGroupChromeTest {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence()),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { it },
                 accounts =
                     listOf(
@@ -277,27 +276,20 @@ class TimelineRowTwoMemberGroupChromeTest {
     }
 
     /** Builds the received timeline message rendered by each chrome test. */
-    private fun timelineMessage(): TimelineMessage {
-        val record =
-            AppMessageRecordFfi(
-                invalidated = false,
-                messageIdHex = MESSAGE_ID,
-                direction = "received",
-                groupIdHex = GROUP_ID,
-                sender = SENDER_ID,
-                plaintext = MESSAGE_TEXT,
-                contentTokens = document(MESSAGE_TEXT),
-                kind = 9uL,
-                tags = emptyList(),
-                sourceEpoch = 1uL,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
-            )
-        return TimelineMessage(id = "msg:$MESSAGE_ID", record = record, status = MessageStatus.Received)
-    }
+    private fun timelineMessage() =
+        TimelineMessage(
+            id = "msg:$MESSAGE_ID",
+            record =
+                ConversationCoreRecords.received(
+                    MESSAGE_ID,
+                    MESSAGE_TEXT,
+                    sender = SENDER_ID,
+                    groupIdHex = GROUP_ID,
+                    contentTokens = document(MESSAGE_TEXT),
+                    sourceEpoch = 1uL,
+                ),
+            status = MessageStatus.Received,
+        )
 
     private fun document(text: String) =
         MarkdownDocumentFfi(
@@ -382,18 +374,12 @@ class TimelineRowTwoMemberGroupChromeTest {
             disbanding = false,
             disbandRequest = null,
             disbanded = false,
+            reinitialized = false,
+            successorGroupIdHex = null,
+            successorStatus = null,
             welcomerAccountIdHex = null,
             viaWelcomeMessageIdHex = null,
         )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

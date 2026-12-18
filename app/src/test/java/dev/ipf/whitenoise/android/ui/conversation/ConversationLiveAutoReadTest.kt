@@ -1,9 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.audio.tts.TtsState
-import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -217,37 +214,14 @@ class ConversationLiveAutoReadTest {
         playback: ConversationLivePlayback = ConversationLivePlayback.Idle,
     ): List<String> = arrivals(timeline, attached, visible, enabled, playback).map { it.record.messageIdHex }
 
-    /** Builds a received message with the given id and timeline order. */
     private fun message(
         id: String,
         timelineOrder: ULong,
     ): TimelineMessage =
-        TimelineMessage(
-            id = "msg:$id",
-            record =
-                AppMessageRecordFfi(
-                    invalidated = false,
-                    messageIdHex = id,
-                    direction = "received",
-                    groupIdHex = "group",
-                    sender = "alice",
-                    plaintext = "text-$id",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = 9uL,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = timelineOrder,
-                    receivedAt = timelineOrder,
-                    sticker = null,
-                ),
-            status = MessageStatus.Received,
+        ConversationCoreRecords.receivedRow(
+            id,
+            "text-$id",
+            recordedAt = timelineOrder,
             timelineOrder = timelineOrder,
         )
 }

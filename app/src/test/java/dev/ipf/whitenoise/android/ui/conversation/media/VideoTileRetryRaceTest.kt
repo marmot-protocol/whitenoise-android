@@ -38,7 +38,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.requestAttachmentRetry
 import dev.ipf.whitenoise.android.state.timelineAppMessage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -79,15 +79,11 @@ class VideoTileRetryRaceTest {
     private var opens = 0
     private var cacheProbe by mutableStateOf<VideoAttachmentCacheProbe>(::cachedVideoAttachmentFile)
 
-    /** Retains a native Failed snapshot while deliberately delaying its old plaintext waiter. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
         controller =
-            ConversationController(
-                fixture.state,
-                conversationTimelineTestGroup().copy(groupIdHex = request.groupIdHex),
-            )
+            ConversationController(fixture.state, conversationTimelineTestGroup().copy(groupIdHex = request.groupIdHex))
         WhiteNoiseAppState::class.java.getDeclaredField("suppression").apply { isAccessible = true }.set(
             fixture.state,
             NotificationSuppression().onForeground().onActiveConversation(request.groupIdHex, request.accountRef),
@@ -101,7 +97,6 @@ class VideoTileRetryRaceTest {
         readyFile = File.createTempFile("video-retry-", ".mp4", context.cacheDir).apply { writeBytes(byteArrayOf(1)) }
     }
 
-    /** Releases a deliberately held result before disposing this test's controller and native boundary. */
     @After
     fun tearDown() {
         oldResult.completeExceptionally(IOException("fixture closed"))
@@ -110,7 +105,6 @@ class VideoTileRetryRaceTest {
         readyFile.delete()
     }
 
-    /** A native Retry restarts the single-video waiter even before its local failure flag arrives. */
     @Test
     fun bubbleRetryBeforeLocalFailureReplacesOldWaiter() = assertRetry(album = false, lateFailure = true)
 
@@ -118,15 +112,12 @@ class VideoTileRetryRaceTest {
     @Test
     fun albumRetryBeforeLocalFailureReplacesOldWaiter() = assertRetry(album = true, lateFailure = true)
 
-    /** An already-delivered local failure still admits exactly one native retry. */
     @Test
     fun bubbleRetryAfterLocalFailureAdmitsOnce() = assertRetry(album = false, lateFailure = false)
 
-    /** Album retries cannot admit twice when both native and local failure are visible. */
     @Test
     fun albumRetryAfterLocalFailureAdmitsOnce() = assertRetry(album = true, lateFailure = false)
 
-    /** Rejected admission must retain the failed bubble and must neither open a viewer nor start another waiter. */
     @Test
     fun bubbleRejectedRetryDoesNotRestartOrOpen() = assertRejectedRetry(album = false)
 
@@ -162,20 +153,18 @@ class VideoTileRetryRaceTest {
     fun bubbleUploadFailureDiscIsOneRetryButton() {
         val messageIdHex = MediaDownloadIntegrationFixture.request(1).messageIdHex
         var uploadRetries = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MediaVideoBubble(
-                    item = localTimelineMessage(timelineAppMessage(messageIdHex)),
-                    attachmentIndex = 0,
-                    reference = MediaDownloadIntegrationFixture.reference(1).copy(mediaType = "video/mp4"),
-                    controller = controller,
-                    appState = fixture.state,
-                    onOpenConversationMedia = { opens++ },
-                    mine = true,
-                    uploadFailed = true,
-                    onRetryUpload = { uploadRetries++ },
-                )
-            }
+        composeRule.setThemed {
+            MediaVideoBubble(
+                item = localTimelineMessage(timelineAppMessage(messageIdHex)),
+                attachmentIndex = 0,
+                reference = MediaDownloadIntegrationFixture.reference(1).copy(mediaType = "video/mp4"),
+                controller = controller,
+                appState = fixture.state,
+                onOpenConversationMedia = { opens++ },
+                mine = true,
+                uploadFailed = true,
+                onRetryUpload = { uploadRetries++ },
+            )
         }
         composeRule.waitForIdle()
         assertDiscIsOneRetryButton(messageIdHex, text(R.string.media_upload_failed))
@@ -266,34 +255,32 @@ class VideoTileRetryRaceTest {
                 if (resolutions == 1) oldResult.await() else readyFile
             }
         }
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (album) {
-                    MediaVideoGridTile(
-                        messageIdHex = request.messageIdHex,
-                        attachmentIndex = 0,
-                        reference = reference,
-                        controller = controller,
-                        appState = fixture.state,
-                        mine = false,
-                        onTap = { opens++ },
-                        overflowCount = 0,
-                        modifier = Modifier.size(160.dp).testTag(TILE_TAG),
-                        videoFileResolver = resolver,
-                    )
-                } else {
-                    MediaVideoBubble(
-                        item = localTimelineMessage(timelineAppMessage(request.messageIdHex)),
-                        attachmentIndex = 0,
-                        reference = reference,
-                        controller = controller,
-                        appState = fixture.state,
-                        mine = false,
-                        onOpenConversationMedia = { opens++ },
-                        videoFileResolver = resolver,
-                        cacheFileProbe = cacheProbe,
-                    )
-                }
+        composeRule.setThemed {
+            if (album) {
+                MediaVideoGridTile(
+                    messageIdHex = request.messageIdHex,
+                    attachmentIndex = 0,
+                    reference = reference,
+                    controller = controller,
+                    appState = fixture.state,
+                    mine = false,
+                    onTap = { opens++ },
+                    overflowCount = 0,
+                    modifier = Modifier.size(160.dp).testTag(TILE_TAG),
+                    videoFileResolver = resolver,
+                )
+            } else {
+                MediaVideoBubble(
+                    item = localTimelineMessage(timelineAppMessage(request.messageIdHex)),
+                    attachmentIndex = 0,
+                    reference = reference,
+                    controller = controller,
+                    appState = fixture.state,
+                    mine = false,
+                    onOpenConversationMedia = { opens++ },
+                    videoFileResolver = resolver,
+                    cacheFileProbe = cacheProbe,
+                )
             }
         }
         // A tap while the off-main cache probe is unresolved deliberately starts nothing.
@@ -303,7 +290,6 @@ class VideoTileRetryRaceTest {
         composeRule.runOnIdle { assertEquals("a download tap opened the video", 0, opens) }
     }
 
-    /** Taps the same affordance that downloads a video not on the device and opens one that is. */
     private fun tapVideo(album: Boolean) {
         if (album) {
             composeRule.onNodeWithTag(TILE_TAG).performTouchInput { click() }
@@ -312,10 +298,8 @@ class VideoTileRetryRaceTest {
         }
     }
 
-    /** The video's play disc, merged with the glyph it labels. */
     private fun disc(messageIdHex: String) = composeRule.onNodeWithTag(videoAttachmentOpenTestTag(messageIdHex, 0))
 
-    /** The disc is a 48 dp Retry button labelled with [description], and nothing inside it takes a click of its own. */
     private fun assertDiscIsOneRetryButton(
         messageIdHex: String,
         description: String,

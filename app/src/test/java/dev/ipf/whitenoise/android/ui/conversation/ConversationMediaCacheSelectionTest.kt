@@ -1,12 +1,24 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -16,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -34,13 +47,19 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
+import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
+import dev.ipf.whitenoise.android.ui.conversation.messages.KEPT_MESSAGE_CARD_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
+import dev.ipf.whitenoise.android.ui.medialibrary.buildVisibleSharedMediaTiles
+import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
+import dev.ipf.whitenoise.android.ui.medialibrary.toGalleryViewerPages
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -51,10 +70,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * App-wide media cache changes refresh the affected selected messages, kept media cards, and viewer actions
- * without invalidating the conversation root.
- */
+/** Media cache changes refresh selections, cards and viewer actions without invalidating the root. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -145,33 +161,156 @@ class ConversationMediaCacheSelectionTest {
         assertNull(surface.selectedMessages[MEDIA_ID]?.action?.forwardBlockedReason)
     }
 
-    /** The media viewer's Forward action still follows the cache once the lookup leaves the remember key. */
+    /** The album menu and selection bar explain the same unavailable attachment as the viewer. */
     @Test
-    fun viewerForwardFollowsTheCache() {
-        val conversation = conversation()
-        val page = MediaViewerPage(MEDIA_ID, 0, LOCATORLESS_PHOTO, mine = false, SENDER, recordedAt = 2uL)
-        composeRule.setContent {
-            val actions = rememberMediaViewerForwardActions(conversation, conversation.appState)
-            Text(if (actions.canForward(page)) "forwardable" else "blocked")
-        }
-        composeRule.onNodeWithText("blocked").assertExists()
+    fun menuAndSelectionExplainTheMissingAlbumFile() {
+        val surface = ConversationSurfaceState()
+        val conversation = mountScreen(surface, ALBUM)
         composeRule.runOnIdle { cacheMediaBytes(conversation) }
+        composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).performTouchInput { longClick() }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val reason = context.getString(R.string.forward_blocked_unavailable)
+        val forward = context.getString(R.string.forward)
+        awaitMediaActions(forward, context.getString(R.string.more_message_actions))
+        composeRule.messageAction(forward).performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText(reason).assertIsDisplayed()
+        composeRule.messageAction(context.getString(R.string.select)).performScrollTo().performClick()
+        val selectionReason = context.getString(R.string.forward_blocked_selection, reason)
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText("forwardable").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(selectionReason).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithText(selectionReason).assertIsDisplayed()
+    }
+
+    /** Exercise both production page projections and the picker that outlives the viewer. */
+    @Test fun conversationViewerForwardsTheWholeAlbumAfterDownload() = verifyAlbumViewer(library = false)
+
+    /** The shared media entry point forwards the same album once its missing file arrives. */
+    @Test fun sharedMediaViewerForwardsTheWholeAlbumAfterDownload() = verifyAlbumViewer(library = true)
+
+    /** Checks the explanation before download and the resulting picker payload after download. */
+    private fun verifyAlbumViewer(library: Boolean) {
+        val conversation = mountAlbumViewer(library)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val reason = context.getString(R.string.forward_blocked_unavailable)
+        val forward = composeRule.onNodeWithTag(VIEWER_FORWARD)
+        composeRule.onNodeWithText(reason).assertDoesNotExist()
+        forward.assertIsDisplayed().assert(hasStateDescription(reason)).performClick()
+        composeRule.onNodeWithText(reason).assertIsDisplayed()
+        composeRule.onNodeWithTag("forward.title").assertDoesNotExist()
+        composeRule.runOnIdle { cacheMediaBytes(conversation, 1) }
+        awaitForwardEnabled()
+        composeRule.onNodeWithText(reason).assertDoesNotExist()
+        val firstPageActionId = forward.fetchSemanticsNode().id
+        val first = context.getString(R.string.media_viewer_page_position, 1, 2)
+        val second = context.getString(R.string.media_viewer_page_position, 2, 2)
+        composeRule.onNode(hasStateDescription(first)).performTouchInput { swipeLeft() }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasStateDescription(second)).fetchSemanticsNodes().isNotEmpty()
+        }
+        // A page change must retire the previous accessibility action. Compose cannot click a detached node.
+        assertNotEquals(firstPageActionId, forward.fetchSemanticsNode().id)
+        composeRule.onNodeWithTag("forward.title").assertDoesNotExist()
+        val beforeEviction = requireNotNull(forward.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        composeRule.runOnIdle {
+            conversation.appState.removeMediaMemoryCacheEntry(cacheKey(conversation, 0))
+            beforeEviction()
+        }
+        composeRule.waitUntil(5_000) {
+            val blocked = hasTestTag(VIEWER_FORWARD) and hasStateDescription(reason)
+            composeRule.onAllNodes(blocked).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(reason).assertDoesNotExist()
+        composeRule.onNodeWithTag("forward.title").assertDoesNotExist()
+        composeRule.runOnIdle { cacheMediaBytes(conversation) }
+        awaitForwardEnabled()
+        forward.assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
+        val attachments = context.resources.getQuantityString(R.plurals.forward_attachment_count, 2, 2)
+        composeRule.onNodeWithText(attachments, substring = true).assertIsDisplayed()
+        composeRule.runOnIdle { conversation.appState.removeMediaMemoryCacheEntry(cacheKey(conversation, 0)) }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithTag("forward.title").fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** A callback captured while enabled cannot open another account's picker. */
+    @Test
+    fun changedAccountRetiresViewerForward() {
+        val conversation = mountAlbumViewer(library = true)
+        composeRule.runOnIdle { cacheMediaBytes(conversation, 1) }
+        awaitForwardEnabled()
+        val forward = composeRule.onNodeWithTag(VIEWER_FORWARD)
+        val click = requireNotNull(forward.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        composeRule.runOnIdle {
+            conversation.appState.switchMediaSessionForTest("another-account")
+            click()
+        }
+        composeRule.onNodeWithTag("forward.title").assertDoesNotExist()
+        forward.assertDoesNotExist()
+    }
+
+    /** Waits for the viewer to observe the new cache entry and enable Forward. */
+    private fun awaitForwardEnabled() {
+        composeRule.waitUntil(5_000) {
+            val ready = isEnabled() and SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription)
+            composeRule.onAllNodes(hasTestTag(VIEWER_FORWARD) and ready).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Hold image decoding apart from cache admission so only explicit downloads change eligibility. */
+    private fun mountAlbumViewer(library: Boolean): ConversationController {
+        val conversation = testChat(ALBUM)
+        composeRule.runOnIdle { cacheMediaBytes(conversation) }
+        val tiles =
+            buildVisibleSharedMediaTiles(
+                conversation.timeline,
+                conversation.boundAccountIdHex,
+                emptySet(),
+                emptySet(),
+                100uL,
+            ).visuals
+        val pages = if (library) tiles.toGalleryViewerPages() else tiles.toConversationViewerPages()
+        var open by mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                val actions = rememberMediaViewerForwardActions(conversation, conversation.appState)
+                if (open && library) {
+                    FullScreenMediaViewer(
+                        controller = conversation,
+                        appState = conversation.appState,
+                        pages = pages,
+                        startIndex = 0,
+                        onDismiss = { open = false },
+                        forwardActions = actions,
+                        imageBytes = { kotlinx.coroutines.awaitCancellation() },
+                    )
+                } else if (open) {
+                    ConversationMediaViewer(
+                        controller = conversation,
+                        appState = conversation.appState,
+                        conversationVisualPages = pages,
+                        messageIdHex = MEDIA_ID,
+                        attachments = ALBUM.withIndex().toList(),
+                        tappedAttachmentIndex = 0,
+                        sender = pages.first().sender,
+                        recordedAt = pages.first().recordedAt,
+                        mine = false,
+                        onDismiss = { open = false },
+                        forwardActions = actions,
+                        imageBytes = { kotlinx.coroutines.awaitCancellation() },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        return conversation
     }
 
     /** Long-presses the media message and chooses Select, as a reader starts a batch selection. */
     private fun selectMediaThroughItsActions() {
         composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).performTouchInput { longClick() }
-        // Robolectric must render the recorded media layer before its actions become visible.
-        composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).captureToImage()
         val select = ApplicationProvider.getApplicationContext<Context>().getString(R.string.select)
         val more = ApplicationProvider.getApplicationContext<Context>().getString(R.string.more_message_actions)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(select).fetchSemanticsNodes().isNotEmpty() ||
-                composeRule.onAllNodesWithText(more).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitMediaActions(select, more)
         composeRule
             .messageAction(select)
             .performScrollTo()
@@ -185,45 +324,64 @@ class ConversationMediaCacheSelectionTest {
     fun keptMediaCardStillObservesCacheChanges() {
         val conversation = mountScreen(ConversationSurfaceState())
         composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).performTouchInput { longClick() }
-        // Robolectric must render the recorded media layer before its actions become visible.
-        composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID)).captureToImage()
         val keep = ApplicationProvider.getApplicationContext<Context>().getString(R.string.floating_keep)
         val more = ApplicationProvider.getApplicationContext<Context>().getString(R.string.more_message_actions)
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(more).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitMediaActions(more)
         composeRule.messageAction(keep).performScrollTo().performClick()
-        composeRule.waitForIdle()
+        // Keep runs after the overlay finishes returning the message to the transcript.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(KEPT_MESSAGE_CARD_TAG).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.mainClock.autoAdvance = false
+        settleCompositions(KEPT_ATTACHMENT_SOURCE)
         val keptRuns =
             countCompositions(KEPT_ATTACHMENT_SOURCE) {
-                composeRule.runOnIdle { cacheMediaBytes(conversation) }
+                composeRule.runOnIdle {
+                    cacheMediaBytes(conversation)
+                    Snapshot.sendApplyNotifications()
+                }
                 composeRule.mainClock.advanceTimeByFrame()
                 composeRule.waitForIdle()
             }
         assertTrue("the kept card's attachment did not re-run for its own download", keptRuns > 0)
     }
 
-    /** Caches the media message's only attachment, as a completed download would. */
-    private fun cacheMediaBytes(conversation: ConversationController) {
-        val key =
-            mediaCacheKey(
-                requireNotNull(conversation.boundAccountRef),
-                conversation.group.groupIdHex,
-                MEDIA_ID,
-                attachmentIndex = 0,
-            )
-        assertTrue(conversation.appState.cacheMediaPlaintext(key, byteArrayOf(1, 2, 3)))
+    /** Draws the natural media and, if the capture succeeds, its compact preview before using the menu. */
+    private fun awaitMediaActions(vararg labels: String) {
+        val row = composeRule.onNodeWithTag(messageBubbleRowTestTag(MEDIA_ID))
+        composeRule.waitUntil(5_000) {
+            row.captureToImage()
+            labels.any { label ->
+                composeRule
+                    .onAllNodesWithText(label)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+        }
+    }
+
+    /** Identifies one album item in the active conversation’s media cache. */
+    private fun cacheKey(
+        conversation: ConversationController,
+        index: Int,
+    ) = mediaCacheKey(requireNotNull(conversation.boundAccountRef), conversation.group.groupIdHex, MEDIA_ID, index)
+
+    /** Makes one attachment available without starting a network download. */
+    private fun cacheMediaBytes(
+        conversation: ConversationController,
+        index: Int = 0,
+    ) {
+        assertTrue(conversation.appState.cacheMediaPlaintext(cacheKey(conversation, index), byteArrayOf(1, 2, 3)))
     }
 
     /** Starts a conversation over two text messages around one locator-less media message. */
-    private fun conversation(): ConversationController {
+    private fun testChat(refs: List<MediaAttachmentReferenceFfi> = listOf(LOCATORLESS_PHOTO)): ConversationController {
         val group = conversationTimelineTestGroup()
         val records =
             listOf(
                 timelineRecord("a1".repeat(32), 1uL, "First message"),
                 timelineRecord(MEDIA_ID, 2uL, plaintext = "").copy(
-                    media = MessageAttachments.acceptedOutcomes(listOf(LOCATORLESS_PHOTO)),
+                    media = MessageAttachments.acceptedOutcomes(refs),
                     sourceEpoch = LOCATORLESS_PHOTO.sourceEpoch,
                 ),
                 timelineRecord("a3".repeat(32), 3uL, "Last message"),
@@ -244,8 +402,11 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /** Mounts the production conversation route with a test-owned surface state. */
-    private fun mountScreen(surface: ConversationSurfaceState): ConversationController {
-        val conversation = conversation()
+    private fun mountScreen(
+        surface: ConversationSurfaceState,
+        photos: List<MediaAttachmentReferenceFfi> = listOf(LOCATORLESS_PHOTO),
+    ): ConversationController {
+        val conversation = testChat(photos)
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
         val latest = conversation.timeline.last().record
@@ -288,9 +449,8 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /**
-     * Advances frames until [QUIET_FRAMES] in a row recompose nothing in [source], pausing briefly in real time between
-     * them. Initial loads that mounting starts off the main thread can land well after `waitForIdle`, and one landing
-     * inside a counting window would be miscounted as a recomposition the window caused.
+     * Advances until [QUIET_FRAMES] frames in a row recompose nothing in [source]. Mount starts loads off the main
+     * thread that can land after `waitForIdle`; the short real pause lets them land before counting starts (#3886).
      */
     private fun settleCompositions(source: String) {
         var quiet = 0
@@ -355,7 +515,7 @@ class ConversationMediaCacheSelectionTest {
         const val SETTLE_PAUSE_MS = 25L
         const val KEPT_ATTACHMENT_SOURCE = "(KeptAttachmentPresentations.kt:"
         val MEDIA_ID = "a2".repeat(32)
-        val SENDER = "cc".repeat(32)
+        const val VIEWER_FORWARD = "conversation.media.viewer.forward"
 
         /** A received photo with no remote locator, so only cached plaintext makes it forwardable. */
         val LOCATORLESS_PHOTO =
@@ -370,6 +530,16 @@ class ConversationMediaCacheSelectionTest {
                 sourceEpoch = 1uL,
                 dim = null,
                 thumbhash = null,
+            )
+
+        val ALBUM =
+            listOf(
+                LOCATORLESS_PHOTO,
+                LOCATORLESS_PHOTO.copy(
+                    fileName = "second.png",
+                    ciphertextSha256 = "f1".repeat(32),
+                    plaintextSha256 = "f2".repeat(32),
+                ),
             )
     }
 }

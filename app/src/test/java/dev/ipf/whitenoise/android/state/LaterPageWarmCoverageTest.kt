@@ -57,30 +57,21 @@ class LaterPageWarmCoverageTest {
     fun olderPageWithManyCardsHasEveryCardRead() {
         val cards = manyCards()
         val newest = timelineRecord(NEWEST_ID, (MANY_CARDS + 1).toULong(), plaintext = "plain newest")
-        val fixture =
-            EventCardConversationFixture(
-                composeRule = composeRule,
-                snapshotPage = timelinePage(newest).copy(hasMoreBefore = true),
-                backwardsPage = timelinePage(*(cards + newest).toTypedArray()),
-                cacheRead = {},
-            )
-        try {
+        EventCardConversationFixture(
+            composeRule = composeRule,
+            snapshotPage = timelinePage(newest).copy(hasMoreBefore = true),
+            backwardsPage = timelinePage(*(cards + newest).toTypedArray()),
+            cacheRead = {},
+        ).use { fixture ->
             val advanced = fixture.pageOlder()
             fixture.awaitIdleCondition { advanced.value != null && fixture.composed.size >= MANY_CARDS }
-
             val states = fixture.composed.map(::describe)
             assertFalse("no card composes Loading", LOADING in states)
             assertEquals(MANY_CARDS, states.filter { it.startsWith(LOADED) }.toSet().size)
-        } finally {
-            fixture.close()
         }
     }
 
-    /**
-     * A dense older page whose first batch of cards is read and whose next batch never answers: the page is applied at
-     * the budget, not later, with every row's Markdown from the one parse, the cards nearest the reader (the page's
-     * newest) read first and composed Loaded, and only the unread ones left to resolve themselves.
-     */
+    /** A budget-cut read applies at the budget with one parse, reading the cards nearest the reader first. */
     @Test
     fun readCutShortKeepsItsParseAndItsNearestCards() {
         val later = CountDownLatch(1)
@@ -99,7 +90,6 @@ class LaterPageWarmCoverageTest {
             fixture.awaitIdleCondition { fixture.cacheReads.get() >= 2 }
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS + 1L))
             fixture.awaitIdleCondition { advanced.value != null && fixture.composed.size >= MANY_CARDS }
-
             assertEquals("each card message is parsed once", MANY_CARDS, fixture.cardParses.get())
             val loaded =
                 fixture.composed
@@ -114,10 +104,7 @@ class LaterPageWarmCoverageTest {
         }
     }
 
-    /**
-     * A message edited from one card to another while its first card is read: the newer window names the second card
-     * under the same message id, so that card is read too, and it first composes Loaded.
-     */
+    /** A message edited to another card during the read has the new card read too, composing Loaded. */
     @Test
     fun messageEditedDuringTheReadHasItsNewCardRead() {
         val read = CountDownLatch(1)
@@ -138,10 +125,8 @@ class LaterPageWarmCoverageTest {
                     page = timelinePage(edited.copy(plaintext = "nostr:$SECOND_NOTE"), newest),
                     frame = MarmotWindowTestFakes.conversationFrame("Timeline group"),
                 )
-
             read.countDown()
             fixture.awaitIdleCondition { advanced.value != null && fixture.composed.isNotEmpty() }
-
             assertEquals(listOf("$LOADED $SECOND_EVENT_ID"), fixture.composed.map(::describe).distinct())
         } finally {
             read.countDown()
@@ -149,10 +134,7 @@ class LaterPageWarmCoverageTest {
         }
     }
 
-    /**
-     * A read whose binding call only returns after the budget ran out is dropped, and its diagnostic line still reports
-     * how long that binding call took, not zero.
-     */
+    /** A read dropped after the budget still reports its binding call's duration, not zero. */
     @Test
     fun droppedReadStillReportsItsBindingTime() {
         PerformanceDiagnostics.stop()
@@ -171,10 +153,8 @@ class LaterPageWarmCoverageTest {
             fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 }
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS + 1L))
             fixture.awaitIdleCondition { advanced.value != null }
-
             read.countDown()
             fixture.awaitIdleCondition { droppedWarmLines().isNotEmpty() }
-
             val duration =
                 DURATION
                     .find(droppedWarmLines().single())
@@ -209,10 +189,8 @@ class LaterPageWarmCoverageTest {
             timelineRecord(index.toString(16).padStart(64, 'c'), index.toULong(), "nostr:$note")
         }
 
-    /** The event id of the [index]th card. */
     private fun eventIdOf(index: Int): String = index.toString(16).padStart(64, '0')
 
-    /** The dropped later-page card reads recorded so far. */
     private fun droppedWarmLines(): List<String> =
         PerformanceDiagnostics.exportLines().filter { " phase=event_card_page_warm " in it && " result=dropped " in it }
 

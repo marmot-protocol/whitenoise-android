@@ -15,7 +15,6 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class DictationDiagnosticStoreTest {
@@ -383,14 +382,14 @@ class DictationDiagnosticStoreTest {
         val store =
             DictationDiagnosticStore(folder.newFolder(), "abcdef012", nowMillis = {
                 entered.countDown()
-                check(release.await(5, TimeUnit.SECONDS))
+                release.awaitSignal()
                 System.currentTimeMillis()
             })
         DictationDiagnosticRecorder(store, queueCapacity, timeoutSeconds).use { recorder ->
             try {
                 recorder.setEnabled(true)
                 recorder.record("event=session_started session=1")
-                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                entered.awaitSignal()
                 if (saturate) recorder.record("event=session_started session=2")
                 val snapshot = recorder.snapshot()
                 val manifest = JSONObject(snapshot.getValue("dictation-manifest.json").decodeToString())

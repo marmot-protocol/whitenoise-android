@@ -28,7 +28,6 @@ import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
@@ -65,7 +64,6 @@ import org.robolectric.annotation.Config
 class ScreenRecompositionScopingTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Ensures no composition tracer remains installed after each test. */
@@ -97,7 +95,6 @@ class ScreenRecompositionScopingTest {
                 assertEquals(0, listState.firstVisibleItemIndex)
                 assertEquals(initialOffset, listState.firstVisibleItemScrollOffset)
             }
-
             val counts = mutableMapOf<String, Int>()
             val screenRuns =
                 countComposableRuns("ChatsScreen", counts) {
@@ -109,7 +106,6 @@ class ScreenRecompositionScopingTest {
                         }
                     }
                 }
-
             assertEquals("Offset changes within row 0 recomposed ChatsScreen: $counts", 0, screenRuns)
         } finally {
             composeRule.runOnIdle { controller.onCleared() }
@@ -201,7 +197,6 @@ class ScreenRecompositionScopingTest {
                 }
             }
             composeRule.onNodeWithTag("chats.list").assertExists()
-
             val counts = mutableMapOf<String, Int>()
             val screenRuns =
                 countComposableRuns("ChatsScreen", counts) {
@@ -210,7 +205,6 @@ class ScreenRecompositionScopingTest {
                         composeRule.waitForIdle()
                     }
                 }
-
             assertEquals("Profile updates recomposed ChatsScreen: $counts", 0, screenRuns)
         } finally {
             composeRule.runOnIdle { controller.onCleared() }
@@ -227,25 +221,21 @@ class ScreenRecompositionScopingTest {
         val controller = ChatsController(appState)
         controller.items = listOf(directChatItem())
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    Surface {
-                        ChatsScreen(
-                            appState = appState,
-                            controller = controller,
-                            onOpenSettings = {},
-                            onOpenGroup = { _, _, _, _ -> },
-                        )
-                    }
+            composeRule.setUiOtherContent {
+                Surface {
+                    ChatsScreen(
+                        appState = appState,
+                        controller = controller,
+                        onOpenSettings = {},
+                        onOpenGroup = { _, _, _, _ -> },
+                    )
                 }
             }
             assertTrue("The row shows the seeded name", shows(PEER_OLD_NAME))
-
             composeRule.runOnIdle {
                 appState.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_HEX, null, PEER_NEW_NAME, null))
             }
             composeRule.waitForIdle()
-
             assertTrue("The row did not take the new name", shows(PEER_NEW_NAME))
             assertFalse("The row kept the old name", shows(PEER_OLD_NAME))
         } finally {
@@ -255,8 +245,7 @@ class ScreenRecompositionScopingTest {
     }
 
     /** An ordinary keyboard open and close leaves the app root outside the IME observation. */
-    @Test
-    fun ordinaryImeAnimationDoesNotRecomposeWhiteNoiseApp() {
+    @Test fun ordinaryImeAnimationDoesNotRecomposeWhiteNoiseApp() {
         val pendingAttempt = CompletableDeferred<Unit>()
         val appState = createRootAppState(pendingAttempt)
         val shell = MainShellStateHolder(appState, SavedStateHandle())
@@ -269,7 +258,6 @@ class ScreenRecompositionScopingTest {
             composeRule.mainClock.advanceTimeBy(BOOTSTRAP_SETTLE_MS)
             composeRule.waitForIdle()
             dispatchWindowInsets(rootView, imeBottomPx = 0)
-
             val counts = mutableMapOf<String, Int>()
             val appRuns =
                 countComposableRuns("WhiteNoiseApp", counts) {
@@ -277,7 +265,6 @@ class ScreenRecompositionScopingTest {
                         dispatchWindowInsets(rootView, imeBottomPx = bottomPx)
                     }
                 }
-
             assertEquals("Ordinary IME visibility must stay outside WhiteNoiseApp ($counts)", 0, appRuns)
         } finally {
             pendingAttempt.complete(Unit)
@@ -287,14 +274,9 @@ class ScreenRecompositionScopingTest {
     }
 
     /** ChatFolderPills ignores header overlap deltas on the same side of its scroll threshold. */
-    @Test
-    fun chatFolderPillsRecomposesOnlyWhenCrossingScrollThreshold() {
+    @Test fun chatFolderPillsRecomposesOnlyWhenCrossingScrollThreshold() {
         lateinit var scrollState: TopAppBarState
-        val chips =
-            listOf(
-                ChatFolderChipModel("f1", null, "Work", 0),
-                ChatFolderChipModel("f2", null, "Friends", 1),
-            )
+        val chips = listOf(ChatFolderChipModel("f1", null, "Work", 0), ChatFolderChipModel("f2", null, "Friends", 1))
         composeRule.setContent {
             val state = rememberTopAppBarState(initialHeightOffsetLimit = -100f)
             scrollState = state
@@ -314,7 +296,6 @@ class ScreenRecompositionScopingTest {
             }
         }
         composeRule.waitForIdle()
-
         val belowThresholdRuns =
             countComposableRuns("ChatFolderPills") {
                 for (offset in listOf(-0.2f, -0.5f, -0.8f)) {
@@ -323,14 +304,12 @@ class ScreenRecompositionScopingTest {
                 }
             }
         assertEquals("Below-threshold scroll deltas recomposed ChatFolderPills", 0, belowThresholdRuns)
-
         val crossThresholdRuns =
             countComposableRuns("ChatFolderPills") {
                 composeRule.runOnIdle { scrollState.contentOffset = -20f }
                 composeRule.waitForIdle()
             }
         assertTrue("Crossing the scroll threshold must recompose ChatFolderPills", crossThresholdRuns > 0)
-
         val aboveThresholdRuns =
             countComposableRuns("ChatFolderPills") {
                 for (offset in listOf(-40f, -60f, -80f, -100f)) {
@@ -342,8 +321,7 @@ class ScreenRecompositionScopingTest {
     }
 
     /** PersonProfileBottomAction ignores header overlap deltas until crossing the scrolled boundary. */
-    @Test
-    fun personProfileBottomActionRecomposesOnlyWhenCrossingScrollThreshold() {
+    @Test fun personProfileBottomActionRecomposesOnlyWhenCrossingScrollThreshold() {
         lateinit var scrollState: TopAppBarState
         composeRule.setContent {
             val state = rememberTopAppBarState(initialHeightOffsetLimit = -100f, initialContentOffset = -20f)
@@ -352,17 +330,12 @@ class ScreenRecompositionScopingTest {
             WhiteNoiseTheme {
                 Surface {
                     CompositionLocalProvider(LocalWhiteNoiseHeaderScroll provides behavior) {
-                        PersonProfileBottomAction(
-                            label = "Message",
-                            onClick = {},
-                            enabled = true,
-                        )
+                        PersonProfileBottomAction(label = "Message", onClick = {}, enabled = true)
                     }
                 }
             }
         }
         composeRule.waitForIdle()
-
         val sameSideRuns =
             countComposableRuns("PersonProfileBottomAction") {
                 for (offset in listOf(-40f, -60f, -80f, -100f)) {
@@ -371,7 +344,6 @@ class ScreenRecompositionScopingTest {
                 }
             }
         assertEquals("Same-side scroll deltas recomposed PersonProfileBottomAction", 0, sameSideRuns)
-
         val crossRuns =
             countComposableRuns("PersonProfileBottomAction") {
                 composeRule.runOnIdle { scrollState.contentOffset = 0f }
@@ -401,12 +373,10 @@ class ScreenRecompositionScopingTest {
 
     /** Creates an active-account [WhiteNoiseAppState] for mounting [ChatsScreen] without native startup. */
     private fun createChatsAppState(): WhiteNoiseAppState =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(InMemoryDraftPersistence),
-            accountIdHexResolver = { null },
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
             accounts = listOf(activeAccount()),
-            activeAccountRef = ACCOUNT_REF,
         )
 
     /** Creates an onboarding-phase [WhiteNoiseAppState] whose seeded bootstrap attempt avoids native startup. */
@@ -414,7 +384,7 @@ class ScreenRecompositionScopingTest {
         val appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(InMemoryDraftPersistence),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = "",
@@ -428,16 +398,7 @@ class ScreenRecompositionScopingTest {
     }
 
     /** Returns the running active account summary for [ChatsScreen]. */
-    private fun activeAccount(): AccountSummaryFfi =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount(): AccountSummaryFfi = UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_HEX)
 
     /** Builds a distinct non-archived chat row for [ChatsScreen] pixel-scroll testing. */
     private fun chatItem(index: Int): ChatListItem {
@@ -546,16 +507,4 @@ class ScreenRecompositionScopingTest {
         val PIXEL_SCROLL_OFFSETS = listOf(4, 12, 24, 36, 48)
         val IME_ANIMATION_FRAMES = listOf(10, 30, 48, 60, 120, 240, 420, 600, 420, 240, 120, 60, 48, 24, 0)
     }
-}
-
-/** No-op draft persistence keeping test drafts strictly in memory. */
-private object InMemoryDraftPersistence : DraftPersistence {
-    /** Returns no persisted drafts at startup. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Ignores persistence writes in the in-memory test store. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

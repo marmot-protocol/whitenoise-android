@@ -5,22 +5,32 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Reads a speech engine's current voices for the per-sentence offline-voice check. */
 fun interface TtsVoiceCatalogue {
     /** What the playback engine's voice catalogue holds now. May block, so call it off the main thread. */
     fun read(): TtsVoiceRead
+
+    /** Pre-opens the catalogue connection off the main thread when playback begins, without reading voices. */
+    fun warmUp() = Unit
 }
 
 /** The outcome of one catalogue read. */
 sealed interface TtsVoiceRead {
-    /** The voices the playback engine lists now. */
-    class Listed(
+    /** The voices the playback engine lists now, plus any fresh post-read services snapshot. */
+    class Listed internal constructor(
         val voices: Collection<Voice>,
-    ) : TtsVoiceRead
+        internal val postReadServices: TtsServicesSnapshot?,
+    ) : TtsVoiceRead {
+        constructor(voices: Collection<Voice>) : this(voices, null)
+    }
 
     /**
      * Android could have bound another engine for the catalogue connection, so it cannot vouch for the playback
@@ -52,6 +62,14 @@ class ConnectedTtsVoiceCatalogue(
     private val readyTimeoutMs: Long = CATALOGUE_READY_TIMEOUT_MS,
     private val closeOn: Executor = Dispatchers.IO.asExecutor(),
 ) : TtsVoiceCatalogue {
+    /** Optional single-pass snapshot supplier used when [fallbackEngines] reads platform PM/Settings. */
+    @Volatile
+    internal var captureServices: (() -> TtsServicesSnapshot)? = null
+
+    /** Executor used to open new framework catalogue connections under [readyTimeoutMs]. */
+    @Volatile
+    internal var openOn: Executor = Dispatchers.IO.asExecutor()
+
     private val lock = Any()
 
     /** Written under [lock]. */
@@ -64,14 +82,33 @@ class ConnectedTtsVoiceCatalogue(
      * reconnects.
      */
     private var connection: CatalogueConnection? = null
+    private var pendingOpen: PendingCatalogueOpen? = null
+
+    /** True while an abandoned framework constructor is wedged and blocking new catalogue opens on this handle. */
+    internal val hasAbandonedOpen: Boolean
+        get() = synchronized(lock) { pendingOpen?.abandoned == true }
+
+    /**
+     * Pre-opens the catalogue connection off the caller's thread when playback is about to begin, only while
+     * [enginePackage] is the sole bindable engine. Never reads voices and never opens after [release].
+     */
+    override fun warmUp() {
+        synchronized(lock) { if (released || connection != null) return }
+        if (reachesOnlyEnginePackage().first) {
+            currentOrConnect()
+        } else {
+            discard(synchronized(lock) { connection })
+        }
+    }
 
     /**
      * Waits a bounded time for the connection, then reads its catalogue. A connection that failed to start, or that
      * Android could have bound to another engine, is closed, and the next check opens a fresh one.
      */
     override fun read(): TtsVoiceRead {
+        val engineOnly = reachesOnlyEnginePackage().first
         val current =
-            if (reachesOnlyEnginePackage()) {
+            if (engineOnly) {
                 currentOrConnect()
             } else {
                 discard(synchronized(lock) { connection })
@@ -79,14 +116,15 @@ class ConnectedTtsVoiceCatalogue(
             }
         val voices = current?.read(readyTimeoutMs)
         // Rechecked after the read, so a connection survives only while no other engine could have been bound.
-        val verified = current != null && reachesOnlyEnginePackage()
+        val postRead = if (current != null) reachesOnlyEnginePackage() else engineOnly to null
+        val verified = postRead.first
         if (current != null && (current.failed || !verified)) discard(current)
         return when {
             // A read that was in flight when its engine was replaced answers for a connection that is gone.
             released -> TtsVoiceRead.Unreadable
             !verified -> TtsVoiceRead.EngineUnverified
             voices == null -> TtsVoiceRead.Unreadable
-            else -> TtsVoiceRead.Listed(voices)
+            else -> TtsVoiceRead.Listed(voices, postRead.second)
         }
     }
 
@@ -95,32 +133,114 @@ class ConnectedTtsVoiceCatalogue(
      * even on the main thread: Android makes the shutdown wait for that read, so the shutdown runs on [closeOn].
      */
     fun release() {
-        val last =
+        val (last, pending) =
             synchronized(lock) {
                 released = true
-                connection.also { connection = null }
+                connection.also { connection = null } to pendingOpen.also { pendingOpen = null }
             }
         last?.let { closeOn.execute(it::close) }
+        pending?.let(::abandonPendingOpen)
     }
 
     /**
-     * The open connection, or a new one when there is none. The new one opens outside [lock], since Android may bind
-     * its service synchronously there, and a [release] meanwhile must not wait for it. It is kept only while this
-     * catalogue is still active and no other check installed one first, otherwise it is closed off the caller's thread.
+     * Opens a new connection off [lock] with a bounded timeout so a wedged framework bind during warm-up or read
+     * cannot strand the caller indefinitely. One in-flight open is shared across concurrent callers; an abandoned open
+     * blocks duplicate binds until it finishes and closes its late connection exactly once.
      */
     private fun currentOrConnect(): CatalogueConnection? {
-        // Release clears the connection, so a released catalogue returns null here.
-        synchronized(lock) { if (released || connection != null) return connection }
-        val fresh = connect()
-        val installed = synchronized(lock) { if (released) null else connection ?: fresh.also { connection = it } }
-        if (installed !== fresh) closeOn.execute(fresh::close)
-        return installed
+        val pending = acquireOrStartPendingOpen() ?: return synchronized(lock) { if (released) null else connection }
+        return awaitCatalogueOpen(pending)?.let { fresh ->
+            var shouldCloseFresh = false
+            val installed =
+                synchronized(lock) {
+                    if (pendingOpen === pending) pendingOpen = null
+                    if (released || pending.abandoned) {
+                        if (!pending.closed) {
+                            pending.closed = true
+                            shouldCloseFresh = true
+                        }
+                        null
+                    } else {
+                        connection ?: fresh.also {
+                            connection = it
+                            pending.adopted = true
+                        }
+                    }
+                }
+            if (shouldCloseFresh) closeOn.execute(fresh::close)
+            installed
+        }
     }
 
-    /** Whether Android can bind no engine but [enginePackage] for this connection. A failed lookup proves nothing. */
-    private fun reachesOnlyEnginePackage(): Boolean {
-        val bindable = runCatching(fallbackEngines).getOrNull()
-        return reachesOnly(bindable, enginePackage, requested = enginePackage)
+    private fun acquireOrStartPendingOpen(): PendingCatalogueOpen? =
+        synchronized(lock) {
+            val active = pendingOpen
+            when {
+                released || connection != null -> null
+                active != null -> active.takeUnless { it.abandoned }
+                else -> {
+                    val created =
+                        PendingCatalogueOpen(
+                            CompletableFuture.supplyAsync(
+                                { CatalogueConnection(context, factory, enginePackage) },
+                                openOn,
+                            ),
+                        )
+                    pendingOpen = created
+                    created
+                }
+            }
+        }
+
+    private fun awaitCatalogueOpen(pending: PendingCatalogueOpen): CatalogueConnection? =
+        try {
+            pending.future.get(readyTimeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            abandonPendingOpen(pending)
+            null
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            abandonPendingOpen(pending)
+            null
+        } catch (_: ExecutionException) {
+            synchronized(lock) { if (pendingOpen === pending) pendingOpen = null }
+            null
+        }
+
+    private fun abandonPendingOpen(pending: PendingCatalogueOpen) {
+        val shouldAbandon =
+            synchronized(lock) {
+                if (pending.adopted || pending.abandoned) {
+                    false
+                } else {
+                    pending.abandoned = true
+                    true
+                }
+            }
+        if (!shouldAbandon) return
+        pending.future.whenComplete { late, error ->
+            val shouldClose =
+                synchronized(lock) {
+                    if (pendingOpen === pending) pendingOpen = null
+                    if (pending.adopted || pending.closed) {
+                        false
+                    } else {
+                        pending.closed = true
+                        true
+                    }
+                }
+            if (shouldClose && error == null && late != null) {
+                closeOn.execute(late::close)
+            }
+        }
+    }
+
+    /** Whether Android can bind no engine but [enginePackage], plus any single-pass services snapshot captured. */
+    private fun reachesOnlyEnginePackage(): Pair<Boolean, TtsServicesSnapshot?> {
+        val provider = captureServices
+        val snapshot = provider?.let { runCatching(it).getOrNull() }
+        val bindable = if (provider != null) snapshot?.bindable else runCatching(fallbackEngines).getOrNull()
+        return reachesOnly(bindable, enginePackage, requested = enginePackage) to snapshot
     }
 
     /** Stops using [stale], if it is still the current connection, and closes it off the caller's thread. */
@@ -129,9 +249,6 @@ class ConnectedTtsVoiceCatalogue(
         synchronized(lock) { if (connection === stale) connection = null }
         closeOn.execute(stale::close)
     }
-
-    /** Opens one catalogue connection to [enginePackage]. */
-    private fun connect() = CatalogueConnection(context, factory, enginePackage)
 
     private companion object {
         const val CATALOGUE_READY_TIMEOUT_MS = 5_000L
@@ -150,8 +267,7 @@ private class CatalogueConnection(
     @Volatile
     private var startStatus: Int? = null
 
-    @Volatile
-    private var closed = false
+    private val closed = AtomicBoolean(false)
 
     /** Set when the start was not reported in time or a read answered nothing; the next check reconnects. */
     @Volatile
@@ -180,15 +296,21 @@ private class CatalogueConnection(
     fun read(timeoutMs: Long): Collection<Voice>? {
         val started = tts != null && ready.await(timeoutMs, TimeUnit.MILLISECONDS)
         if (tts != null && !started) unusable = true
-        val usable = tts?.takeIf { started && startStatus == TextToSpeech.SUCCESS && !closed }
+        val usable = tts?.takeIf { started && startStatus == TextToSpeech.SUCCESS && !closed.get() }
         return usable?.let { connection ->
             runCatching { connection.voices }.getOrNull().also { voices -> if (voices == null) unusable = true }
         }
     }
 
-    /** Shuts the framework connection down. */
+    /** Shuts the framework connection down at most once. */
     fun close() {
-        closed = true
-        tts?.shutdown()
+        if (closed.compareAndSet(false, true)) tts?.shutdown()
     }
 }
+
+private class PendingCatalogueOpen(
+    val future: CompletableFuture<CatalogueConnection>,
+    var abandoned: Boolean = false,
+    var adopted: Boolean = false,
+    var closed: Boolean = false,
+)

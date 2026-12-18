@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,8 +42,7 @@ class AndroidNotificationSettingsLinkTest {
     }
 
     /** Without an app notification page, the link opens the app's details page instead of crashing. */
-    @Test
-    fun missingAppNotificationPageFallsBackToAppDetails() {
+    @Test fun missingAppNotificationPageFallsBackToAppDetails() {
         val details =
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                 .setData(Uri.fromParts("package", app.packageName, null))
@@ -56,18 +55,14 @@ class AndroidNotificationSettingsLinkTest {
                     }
             }
         shadowOf(app.packageManager).addResolveInfoForIntent(details, handler)
-
         openAndroidNotificationSettings()
-
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(app).nextStartedActivity?.action)
         assertNull(ShadowToast.getTextOfLatestToast())
     }
 
     /** With no settings page at all, the link reports that settings are unavailable instead of crashing. */
-    @Test
-    fun noSettingsPageShowsTheUnavailableNotice() {
+    @Test fun noSettingsPageShowsTheUnavailableNotice() {
         openAndroidNotificationSettings()
-
         assertNull(shadowOf(app).nextStartedActivity)
         assertEquals(
             app.getString(R.string.toast_notification_settings_unavailable),
@@ -78,13 +73,7 @@ class AndroidNotificationSettingsLinkTest {
     /** Taps Android notification settings on the real screen while only resolvable activities can start. */
     private fun openAndroidNotificationSettings() {
         val state =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "missing-account",
-            )
+            UiOtherFixtures.appState(app, "missing-account", draftStore = DraftStore.forContext(app))
         composeRule.setContent { WhiteNoiseTheme { NotificationsScreen(appState = state, onBack = {}) } }
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag(LINK))
         shadowOf(app).checkActivities(true)

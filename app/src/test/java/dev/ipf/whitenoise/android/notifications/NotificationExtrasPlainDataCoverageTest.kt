@@ -134,6 +134,8 @@ class NotificationExtrasPlainDataCoverageTest {
             context,
             groupReconciliation = {},
             quickReactionChoices = { CHOICES },
+            // Chip artwork decodes for real; the shipped 250 ms budget can lapse on a loaded runner.
+            emojiArtworkTimeoutMs = 5_000L,
         ).also(LocalNotificationPresenter::ensureChannels)
 
     private fun postConversationCard(

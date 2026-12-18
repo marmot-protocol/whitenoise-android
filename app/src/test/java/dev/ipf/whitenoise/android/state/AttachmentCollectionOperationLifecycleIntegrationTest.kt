@@ -160,7 +160,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             fixture.send(images, documents, caption = "  holiday  ")
             awaitUntil("all chunks published") { fixture.calls.publishes.size == 19 }
             awaitUntil("operation finished") { fixture.operation == null }
-
             val uploaded = fixture.calls.uploads
             assertEquals(images.map { it.second.fileName } + documents.map { it.second.fileName }, uploaded.flatten())
             assertTrue(uploaded.all { it.size <= ATTACHMENT_CHUNK_MAX_ITEMS })
@@ -202,13 +201,11 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertEquals(2, fixture.calls.uploads.size)
             assertEquals(1, fixture.calls.publishes.size)
             assertTrue("the record survives a block", fixture.journalFiles.isNotEmpty())
-
             val operation = requireNotNull(fixture.operation)
             val blocked = requireNotNull(operation.nextChunk)
             fixture.controller.retryCollectionChunk(operation.id, blocked.id)
             fixture.controller.retryCollectionChunk(operation.id, blocked.id)
             awaitUntil("operation finished") { fixture.operation == null }
-
             assertEquals("the failed chunk's upload is reused", 3, fixture.calls.uploads.size)
             assertEquals(listOf("doc-0.pdf", "doc-1.pdf", "doc-2.pdf"), fixture.calls.uploads.flatten())
             assertEquals(3, fixture.calls.publishes.size)
@@ -226,7 +223,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val token = requireNotNull(blocked.clientToken)
             repeat(3) { fixture.controller.retryCollectionChunk(operation.id, blocked.id) }
             awaitUntil("operation finished") { fixture.operation == null }
-
             assertEquals(listOf(listOf("doc-0.pdf"), listOf("doc-1.pdf")), fixture.calls.uploads)
             assertEquals(2, fixture.calls.publishes.size)
             assertTrue(
@@ -248,11 +244,9 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertEquals(MessageStatus.Failed, failed.status)
             assertTrue(fixture.controller.pendingAttachmentsList(token).isNotEmpty())
             fixture.controller.retainedMediaUploads.remove(key)
-
             fixture.controller.retryFailedSend(failed)
             fixture.controller.retryFailedSend(failed)
             awaitUntil("retry finished") { fixture.operation == null }
-
             assertFalse(fixture.controller.optimisticMessages.containsKey(key))
             assertEquals(picks.map { it.second.fileName }, fixture.calls.uploads.flatten())
             assertEquals(2, fixture.calls.publishes.size)
@@ -271,9 +265,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val failed = fixture.controller.optimisticMessages.getValue(key)
             fixture.registry.update(operation.id) { it.copy(paused = true) }
             fixture.controller.retainedMediaUploads.remove(key)
-
             fixture.controller.retryFailedSend(failed)
-
             val notice = requireNotNull(fixture.state.transientNotice)
             assertEquals(AppText.Resource(R.string.attachment_collection_paused, listOf(1, 2)), notice.title)
             assertTrue(notice.isForConversation(operation.accountRef, operation.groupIdHex))
@@ -312,9 +304,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertTrue(fixture.registry.start(cleanup))
             fixture.controller.retainedMediaUploads.remove(failed.id)
             fixture.state.clearToast()
-
             fixture.controller.retryFailedSend(failed)
-
             assertEquals(AppText.Resource(R.string.toast_reattach_to_retry_media), fixture.state.toast?.title)
             assertEquals(cleanup, fixture.operation)
             assertEquals(MessageStatus.Failed, fixture.controller.optimisticMessages[failed.id]?.status)
@@ -333,10 +323,8 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val key = collectionChunkKey(requireNotNull(failed.clientToken))
             fixture.controller.retainedMediaUploads.remove(key)
             assertTrue(File(requireNotNull(picks.first().first.path)).delete())
-
             fixture.controller.retryCollectionChunk(operation.id, failed.id)
             awaitUntil("retry finished") { fixture.operation == null }
-
             assertFalse(fixture.controller.optimisticMessages.containsKey(key))
             assertEquals(listOf(listOf(picks.last().second.fileName)), fixture.calls.uploads)
             assertEquals(listOf("Caption survives"), fixture.calls.publishes)
@@ -392,7 +380,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
                 val failed = requireNotNull(fixture.operation?.nextChunk)
                 assertNull(failed.clientToken)
                 assertTrue(blockedWrite.delete())
-
                 fixture.controller.retryCollectionChunk(operation.id, failed.id)
                 awaitUntil("retry finished") { fixture.operation == null }
                 assertEquals(listOf(listOf(attachment.fileName)), fixture.calls.uploads)
@@ -413,7 +400,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val blocked = requireNotNull(operation.nextChunk)
             fixture.controller.skipCollectionChunk(operation.id, blocked.id)
             awaitUntil("operation finished") { fixture.operation == null }
-
             assertEquals(listOf("doc-0.pdf", "doc-2.pdf"), fixture.calls.uploads.flatten())
             assertEquals(2, fixture.calls.publishes.size)
         }
@@ -427,7 +413,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             val operation = requireNotNull(fixture.operation)
             fixture.controller.cancelCollection(operation.id)
             awaitUntil("operation finished") { fixture.operation == null }
-
             assertEquals(listOf("doc-0.pdf"), fixture.calls.uploads.flatten())
             assertEquals(1, fixture.calls.publishes.size)
             assertTrue(fixture.journalFiles.isEmpty())
@@ -440,7 +425,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
         lifecycle(onPublish = { state, attempt -> if (attempt == 1) endMediaUploadSession(state) }) { fixture ->
             fixture.send(images = emptyList(), documents = List(3) { document(it) })
             awaitUntil("operation paused") { fixture.operation?.phase == CollectionOperationPhase.PAUSED }
-
             assertEquals(1, fixture.calls.uploads.size)
             assertEquals(1, fixture.calls.publishes.size)
             assertEquals(1, fixture.operation?.published)
@@ -502,7 +486,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
                     .copy(updatedAtMs = System.currentTimeMillis())
             journal.write(recorded)
             journal.write(base.copy(id = "never-accepted"))
-
             fixture.state.restoreCollectionOperations(
                 account,
                 group,
@@ -511,7 +494,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
                     if (token == "token-1") CollectionTokenStatus.ACCEPTED else CollectionTokenStatus.NOT_ACCEPTED
                 },
             )
-
             val restored = requireNotNull(fixture.registry.operations.value["previous-process"])
             assertNull(fixture.registry.operations.value["never-accepted"])
             assertEquals(CollectionOperationPhase.PAUSED, restored.phase)
@@ -559,7 +541,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
                     .withChunkState(first, CollectionChunkState.UPLOADING, CollectionItemState.UPLOADING, 1L)
                     .copy(updatedAtMs = System.currentTimeMillis()),
             )
-
             fixture.state.restoreCollectionOperations(
                 account,
                 group,
@@ -572,7 +553,6 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
                 fixture.registry.operations.value["unknown-first-token"]
                     ?.phase,
             )
-
             fixture.registry.discard("unknown-first-token")
             assertTrue("the unresolved token keeps its draft IDs", fixture.operation != null)
             fixture.sender.resumeCollection("unknown-first-token") { CollectionTokenStatus.NOT_ACCEPTED }
@@ -586,7 +566,7 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
         }
 
     private companion object {
-        const val AWAIT_ROUNDS = 500
-        const val AWAIT_SLEEP_MS = 10L
+        const val AWAIT_ROUNDS = 5_000
+        const val AWAIT_SLEEP_MS = 1L
     }
 }

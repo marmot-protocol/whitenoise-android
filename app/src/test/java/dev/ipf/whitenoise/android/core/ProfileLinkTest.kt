@@ -28,7 +28,7 @@ class ProfileLinkTest {
     @Test
     fun parsesMarmotWhiteNoiseNostrAndBareNpubPayloads() {
         assertEquals(ProfileLink(sampleNpub), ProfileLink.parse("marmot://profile/$sampleNpub"))
-        assertEquals(ProfileLink(sampleNpub), ProfileLink.parse("marmot://profile/$sampleNpub?from=qr"))
+        assertEquals(ProfileLink(sampleNpub, fromQr = true), ProfileLink.parse("marmot://profile/$sampleNpub?from=qr"))
         assertEquals(ProfileLink(sampleNpub), ProfileLink.parse("marmot://$sampleNpub"))
         // whitenoise:// stays recognized for inbound/legacy links.
         assertEquals(ProfileLink(sampleNpub), ProfileLink.parse("whitenoise://profile/$sampleNpub"))
@@ -50,6 +50,8 @@ class ProfileLinkTest {
         // fail to be recognized even if a future flavor adds a new scheme.
         val generated = ProfileLink(sampleNpub).uri
         assertEquals(ProfileLink(sampleNpub), ProfileLink.parse(generated))
+        val generatedQr = ProfileLink(sampleNpub).qrUri
+        assertEquals(ProfileLink(sampleNpub, fromQr = true), ProfileLink.parse(generatedQr))
     }
 
     @Test

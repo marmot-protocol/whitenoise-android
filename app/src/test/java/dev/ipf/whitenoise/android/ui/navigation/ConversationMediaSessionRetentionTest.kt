@@ -3,14 +3,13 @@ package dev.ipf.whitenoise.android.ui.navigation
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +29,7 @@ import org.robolectric.annotation.Config
 
 /** Retained conversation ownership across account changes that occur before the shell recomposes. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 class ConversationMediaSessionRetentionTest {
     /** Coalesced account switches retire the old media owner while keeping the visible route and scroll anchor. */
     @Test
@@ -41,12 +40,12 @@ class ConversationMediaSessionRetentionTest {
             val accounts =
                 listOf(activeAccount(), activeAccount().copy(label = SECOND_ACCOUNT_REF, accountIdHex = "b".repeat(64)))
             val state =
-                WhiteNoiseAppState(
-                    context = ApplicationProvider.getApplicationContext<Context>(),
-                    draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
-                    accountIdHexResolver = { ref -> accounts.firstOrNull { it.label == ref }?.accountIdHex },
+                UiOtherFixtures.appState(
+                    ApplicationProvider.getApplicationContext<Context>(),
+                    ACCOUNT_REF,
                     accounts = accounts,
-                    activeAccountRef = ACCOUNT_REF,
+                    accountIdHexResolver = { ref -> accounts.firstOrNull { it.label == ref }?.accountIdHex },
+                    draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                 )
             val holder = MainShellStateHolder(state, SavedStateHandle(), MainShellProcessState(state))
             try {
@@ -76,7 +75,6 @@ class ConversationMediaSessionRetentionTest {
                 val preload = AccountSwitchPreloadPolicy.STARTUP_RESTORATION
                 assertTrue(state.setActiveAccount(SECOND_ACCOUNT_REF, preloadPolicy = preload))
                 assertTrue(state.setActiveAccount(ACCOUNT_REF, preloadPolicy = preload))
-
                 assertSame(chats, holder.chatsController(ACCOUNT_REF, state.runtimeGeneration))
                 val replacement =
                     holder.conversationController(selected.group.groupIdHex, ACCOUNT_REF, state.runtimeGeneration, 0) {
@@ -95,16 +93,7 @@ class ConversationMediaSessionRetentionTest {
         }
 
     /** Builds a running local signer for the account-switch boundary. */
-    private fun activeAccount() =
-        AccountSummaryFfi(
-            label = ACCOUNT_REF,
-            accountIdHex = "a".repeat(64),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount() = UiOtherFixtures.account(ACCOUNT_REF, "a".repeat(64))
 
     private companion object {
         const val ACCOUNT_REF = "warm-resume-account"

@@ -57,29 +57,40 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     val groupId = groupIdHex.trim()
     val account = activeAccountRef
     if (target.isEmpty() || groupId.isEmpty() || account == null) return null
+    val runtime = runtimeGeneration
+    val stillCurrent = { activeAccountRef == account && runtimeGeneration == runtime }
     return runCatchingCancellable {
         // The lock is released only while the user decides, and held again for the acknowledgement and retry.
-        withGroupCommitLock(account, groupId) {
-            runGroupChange(
-                account,
-                groupId,
-                actionLabel = R.string.make_admin,
-                affectedMemberIds = listOf(target),
-            ) {
-                val result =
-                    marmotIo(MarmotTraceSection.PROMOTE_ADMIN) {
-                        promoteAdminDetailed(account, groupId, target)
-                    }
-                chatsController?.applyProfileGroupDetails(account, result.details)
+        val promoted =
+            withGroupCommitLock(account, groupId) {
+                if (!stillCurrent()) return@withGroupCommitLock false
+                runGroupChange(
+                    account,
+                    groupId,
+                    actionLabel = R.string.make_admin,
+                    affectedMemberIds = listOf(target),
+                ) {
+                    val result =
+                        marmotIo(MarmotTraceSection.PROMOTE_ADMIN) {
+                            promoteAdminDetailed(account, groupId, target)
+                        }
+                    if (stillCurrent()) chatsController?.applyProfileGroupDetails(account, result.details)
+                }
+                true
             }
+        if (promoted && stillCurrent()) {
+            presentConversationTransient(
+                accountRef = account,
+                groupIdHex = groupId,
+                titleRes = R.string.toast_admin_added,
+            )
+        } else {
+            null
         }
-        presentConversationTransient(
-            accountRef = account,
-            groupIdHex = groupId,
-            titleRes = R.string.toast_admin_added,
-        )
     }.onFailure { error ->
-        presentFailure(R.string.toast_couldnt_update_admin, "PROFILE_GROUP_ADMIN_UPDATE", error)
+        if (stillCurrent()) {
+            presentFailure(R.string.toast_couldnt_update_admin, "PROFILE_GROUP_ADMIN_UPDATE", error)
+        }
     }.getOrNull()
 }
 

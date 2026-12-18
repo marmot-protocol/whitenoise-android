@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +28,6 @@ class GroupChangeAdmissionCoverageTest {
                         Triple(file.name, index + 1, admittedBodies.filter { index - it.first in 1..WINDOW })
                     }
             }
-
         assertTrue("no guarded group change found; the gate is reading the wrong sources", calls.size >= MIN_CALLS)
         val unguarded = calls.filter { (_, _, bodies) -> bodies.isEmpty() }
         assertTrue(
@@ -37,10 +37,7 @@ class GroupChangeAdmissionCoverageTest {
         )
     }
 
-    /**
-     * runGroupChange holds the group's commit lock for the acknowledgement and retry, so a change it runs must not take
-     * that lock again, which would deadlock. Callers take it outside, as the controllers do.
-     */
+    /** runGroupChange holds the commit lock, so no change it runs may take that lock again. */
     @Test
     fun noGroupChangeTakesTheCommitLockInside() {
         val nested =
@@ -107,12 +104,7 @@ class GroupChangeAdmissionCoverageTest {
     }
 
     /** Production Kotlin sources under the app package. */
-    private fun sources(): List<File> =
-        listOf(File("src/main/java"), File("app/src/main/java"))
-            .first(File::isDirectory)
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .toList()
+    private fun sources(): List<File> = appMainKotlinFiles()
 
     private companion object {
         /** Binding methods whose MDK operation runs the group-change admission check (mdk#2258, mdk#2255). */

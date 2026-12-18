@@ -288,6 +288,7 @@ internal fun ChatsController.initialDirectPeerProfileIds(
     }
 }
 
+/** Applies initial member-ID projections to the chat list cache and schedules off-main npub pre-warms. */
 internal fun ChatsController.applyInitialMemberIdProjections(
     projections: List<AppGroupMemberIdsFfi>,
     activeAccountIdHex: String?,
@@ -319,8 +320,9 @@ internal fun ChatsController.applyInitialMemberIdProjections(
                 updatedRemovedGroupIds - groupIdHex
             }
         if (requestProfileRefresh) {
-            members.map { it.memberIdHex }.forEach(appState::requestProfile)
+            requestChatListRosterProfiles(groupIdHex, members, activeAccountIdHex)
         }
+        appState.preWarmNpubs(members.map { it.memberIdHex })
         presentationMembersByGroup = presentationMembersByGroup - groupIdHex
         memberFetches.forget(groupIdHex)
     }

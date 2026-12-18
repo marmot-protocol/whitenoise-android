@@ -12,54 +12,47 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class PersonGroupsMembershipLifetimeTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test
-    fun disposedVisitCallbacksStayRetiredWhenTheSamePersonIsMountedAgain() {
+    @Test fun disposedVisitCallbacksStayRetiredWhenTheSamePersonIsMountedAgain() {
         val appState = emptyAppState()
         val mounted = mutableStateOf(true)
         var adds = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                if (mounted.value) {
-                    PersonGroupsMembershipContent(
-                        appState = appState,
-                        account = null,
-                        personHex = "cc".repeat(32),
-                        personName = "River",
-                        groups = emptyList(),
-                        ownerIsCurrent = { true },
-                        onFeedback = {},
-                        onMembershipChanged = {},
-                        rows = emptyList(),
-                        unresolved = false,
-                        onBack = {},
-                        onOpen = {},
-                        onAdd = { adds++ },
-                        onRetry = {},
-                        avatar = { null },
-                    )
-                }
+        rule.setUiOtherContent {
+            if (mounted.value) {
+                PersonGroupsMembershipContent(
+                    appState = appState,
+                    account = null,
+                    personHex = "cc".repeat(32),
+                    personName = "River",
+                    groups = emptyList(),
+                    ownerIsCurrent = { true },
+                    onFeedback = {},
+                    onMembershipChanged = {},
+                    rows = emptyList(),
+                    unresolved = false,
+                    onBack = {},
+                    onOpen = {},
+                    onAdd = { adds++ },
+                    onRetry = {},
+                    avatar = { null },
+                )
             }
         }
         val oldAdd = addButton().captureClickCallbackForReplay()
         rule.runOnIdle { mounted.value = false }
-        rule.waitForIdle()
         rule.runOnIdle { mounted.value = true }
-        rule.waitForIdle()
         rule.runOnIdle {
             oldAdd()
             assertEquals(0, adds)
@@ -68,39 +61,35 @@ class PersonGroupsMembershipLifetimeTest {
         rule.runOnIdle { assertEquals(1, adds) }
     }
 
-    @Test
-    fun knownMembershipRowsDoNotBecomeUnavailableWhileAdministrationIsAbsent() {
+    @Test fun knownMembershipRowsDoNotBecomeUnavailableWhileAdministrationIsAbsent() {
         val appState = emptyAppState()
         val item = chatListItemFromProjection(chatRow("cc".repeat(32)))
-        rule.setContent {
-            WhiteNoiseTheme {
-                PersonGroupsMembershipContent(
-                    appState = appState,
-                    account = null,
-                    personHex = "dd".repeat(32),
-                    personName = "River",
-                    groups = listOf(item),
-                    ownerIsCurrent = { true },
-                    onFeedback = {},
-                    onMembershipChanged = {},
-                    rows = listOf(PersonSharedGroupRow(item.id, "Friends")),
-                    unresolved = false,
-                    onBack = {},
-                    onOpen = {},
-                    onAdd = {},
-                    onRetry = {},
-                    avatar = { null },
-                )
-            }
+        rule.setUiOtherContent {
+            PersonGroupsMembershipContent(
+                appState = appState,
+                account = null,
+                personHex = "dd".repeat(32),
+                personName = "River",
+                groups = listOf(item),
+                ownerIsCurrent = { true },
+                onFeedback = {},
+                onMembershipChanged = {},
+                rows = listOf(PersonSharedGroupRow(item.id, "Friends")),
+                unresolved = false,
+                onBack = {},
+                onOpen = {},
+                onAdd = {},
+                onRetry = {},
+                avatar = { null },
+            )
         }
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         rule.onNodeWithText(context.getString(R.string.person_group_memberships_unavailable)).assertDoesNotExist()
         rule.onNodeWithText("Friends").assertExists()
     }
 
-    @Test
-    fun committedRemovalRefreshesParentAfterChildRetiresWithoutChildFeedback() =
-        runBlocking {
+    @Test fun committedRemovalRefreshesParentAfterChildRetiresWithoutChildFeedback() =
+        runTest {
             val state = MembershipVisitState(PersonProfileOwner { true })
             state.busy = true
             state.owner.dispose()

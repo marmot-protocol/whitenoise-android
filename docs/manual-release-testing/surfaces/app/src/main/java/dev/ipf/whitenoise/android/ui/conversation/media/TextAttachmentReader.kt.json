@@ -191,10 +191,11 @@
       {
         "surface": "Readable active document speech at scroll edge",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt",
-        "anchor": "fadeEnabled = playback == null",
+        "anchor": "fadeEnabled = !hasActivePassage",
         "test_ids": [
           "MED-010",
-          "MED-056"
+          "MED-056",
+          "TTS-001"
         ]
       },
       {

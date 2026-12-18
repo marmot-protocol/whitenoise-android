@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.R
@@ -21,14 +20,11 @@ import java.net.InetAddress
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class KeyPackageDeletionRelayTest {
-    /**
-     * Exercises the release regression: a public source outside the editable-relay allowlist reaches native deletion.
-     */
+    /** #2412: a resolved sender name rewrites a posted invite card once, never after it left the tray. */
     @Test
     fun externalOnlyPublicSourceReachesDeletionBoundary() =
         runBlocking {
             var deletedThrough: List<String>? = null
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://relay.example"),
@@ -36,7 +32,6 @@ class KeyPackageDeletionRelayTest {
                     resolve = { arrayOf(publicAddress()) },
                     delete = { deletedThrough = it },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(listOf("wss://relay.example"), deletedThrough)
         }
@@ -47,7 +42,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             val resolvedHosts = mutableListOf<String>()
             var deletedThrough: List<String>? = null
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays =
@@ -66,7 +60,6 @@ class KeyPackageDeletionRelayTest {
                     },
                     delete = { deletedThrough = it },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(listOf("relay.example", "private.example"), resolvedHosts)
             assertEquals(listOf("wss://relay.example"), deletedThrough)
@@ -78,7 +71,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             var resolverCalled = false
             var deleteCalled = false
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("https://relay.example", "wss://127.0.0.1", "not a relay"),
@@ -89,7 +81,6 @@ class KeyPackageDeletionRelayTest {
                     },
                     delete = { deleteCalled = true },
                 )
-
             assertEquals(KeyPackageDeletionResult.NoUsableRelay, result)
             assertFalse(resolverCalled)
             assertFalse(deleteCalled)
@@ -100,7 +91,6 @@ class KeyPackageDeletionRelayTest {
     fun hostnameResolvingToPrivateAddressFailsBeforeDeletion() =
         runBlocking {
             var deleteCalled = false
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://private.example"),
@@ -108,7 +98,6 @@ class KeyPackageDeletionRelayTest {
                     resolve = { arrayOf(loopbackAddress()) },
                     delete = { deleteCalled = true },
                 )
-
             assertEquals(KeyPackageDeletionResult.NoUsableRelay, result)
             assertFalse(deleteCalled)
         }
@@ -124,7 +113,6 @@ class KeyPackageDeletionRelayTest {
                     ipv6(0x20, 0x01, 0, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
                     ipv6(0x20, 0x02, 8, 8, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
                 )
-
             unsafeAnswers.forEach { unsafe ->
                 var deleteCalled = false
                 val result =
@@ -134,7 +122,6 @@ class KeyPackageDeletionRelayTest {
                         resolve = { arrayOf(publicAddress(), unsafe) },
                         delete = { deleteCalled = true },
                     )
-
                 assertEquals(unsafe.hostAddress, KeyPackageDeletionResult.NoUsableRelay, result)
                 assertFalse(unsafe.hostAddress, deleteCalled)
             }
@@ -145,7 +132,6 @@ class KeyPackageDeletionRelayTest {
     fun unavailableResolutionRemainsDistinctAndDoesNotDelete() =
         runBlocking {
             var deleteCalled = false
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://offline.example"),
@@ -153,7 +139,6 @@ class KeyPackageDeletionRelayTest {
                     resolve = { null },
                     delete = { deleteCalled = true },
                 )
-
             assertEquals(KeyPackageDeletionResult.HostVerificationUnavailable, result)
             assertFalse(deleteCalled)
         }
@@ -163,7 +148,6 @@ class KeyPackageDeletionRelayTest {
     fun oneVerifiedSourceAllowsDeletionWhenAnotherResolverIsUnavailable() =
         runBlocking {
             var deletedThrough: List<String>? = null
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://online.example", "wss://offline.example"),
@@ -171,7 +155,6 @@ class KeyPackageDeletionRelayTest {
                     resolve = { host -> if (host == "online.example") arrayOf(publicAddress()) else null },
                     delete = { deletedThrough = it },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(listOf("wss://online.example"), deletedThrough)
         }
@@ -181,7 +164,6 @@ class KeyPackageDeletionRelayTest {
     fun retryUsesTheSameCanonicalSourceSetWithoutAndroidOwnedState() =
         runBlocking {
             val attempts = mutableListOf<List<String>>()
-
             repeat(2) {
                 val result =
                     deleteKeyPackageThroughSafeSourceRelays(
@@ -192,7 +174,6 @@ class KeyPackageDeletionRelayTest {
                     )
                 assertEquals(KeyPackageDeletionResult.Deleted, result)
             }
-
             assertEquals(
                 listOf(listOf("wss://relay.example"), listOf("wss://relay.example")),
                 attempts,
@@ -212,14 +193,12 @@ class KeyPackageDeletionRelayTest {
                     accounts = listOf(activeAccount(ACCOUNT_B)),
                     activeAccountRef = ACCOUNT_B,
                 )
-
             val deleted =
                 appState.deleteKeyPackage(
                     accountRef = ACCOUNT_A,
                     eventIdHex = "ab".repeat(32),
                     sourceRelays = listOf("wss://relay.example"),
                 )
-
             assertFalse(deleted)
         }
 
@@ -232,7 +211,6 @@ class KeyPackageDeletionRelayTest {
             var deletedAccount: String? = null
             var deletedEvent: String? = null
             var deletedRelays: List<String>? = null
-
             val deleted =
                 appState.deleteKeyPackageWithDependencies(
                     accountRef = ACCOUNT_A,
@@ -246,15 +224,11 @@ class KeyPackageDeletionRelayTest {
                         deletedRelays = relays
                     },
                 )
-
             assertTrue(deleted)
             assertEquals(ACCOUNT_A, deletedAccount)
             assertEquals(EVENT_ID, deletedEvent)
             assertEquals(listOf("wss://relay.external.example"), deletedRelays)
-            assertEquals(
-                AppText.Resource(R.string.toast_key_package_deleted),
-                appState.transientNotice?.title,
-            )
+            assertEquals(AppText.Resource(R.string.toast_key_package_deleted), appState.transientNotice?.title)
         }
 
     /** Ensures unsafe-only inventory produces cause-specific recovery copy with no copyable sensitive detail. */
@@ -263,7 +237,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val appState = activeAppState(context)
-
             val deleted =
                 appState.deleteKeyPackageWithDependencies(
                     accountRef = ACCOUNT_A,
@@ -281,12 +254,8 @@ class KeyPackageDeletionRelayTest {
                     resolve = { error("unsafe sources must not reach DNS") },
                     delete = { _, _, _ -> error("unsafe sources must not reach deletion") },
                 )
-
             assertFalse(deleted)
-            assertEquals(
-                AppText.Resource(R.string.error_no_safe_key_package_source_relay),
-                appState.toast?.detail,
-            )
+            assertEquals(AppText.Resource(R.string.error_no_safe_key_package_source_relay), appState.toast?.detail)
             assertFalse(appState.toast?.copyable ?: true)
         }
 
@@ -296,7 +265,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val appState = activeAppState(context)
-
             val deleted =
                 appState.deleteKeyPackageWithDependencies(
                     accountRef = ACCOUNT_A,
@@ -306,13 +274,9 @@ class KeyPackageDeletionRelayTest {
                     resolve = { null },
                     delete = { _, _, _ -> error("unverified hosts must not reach deletion") },
                 )
-
             assertFalse(deleted)
             assertEquals(AppText.Resource(R.string.toast_couldnt_delete_key_package), appState.toast?.title)
-            assertEquals(
-                AppText.Resource(R.string.error_couldnt_verify_relay_hosts),
-                appState.toast?.detail,
-            )
+            assertEquals(AppText.Resource(R.string.error_couldnt_verify_relay_hosts), appState.toast?.detail)
             assertFalse(appState.toast?.copyable ?: true)
         }
 
@@ -321,7 +285,6 @@ class KeyPackageDeletionRelayTest {
     fun cancellationAtDeletionBoundaryPropagates() =
         runBlocking {
             var cancellationPropagated = false
-
             try {
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://relay.example"),
@@ -332,7 +295,6 @@ class KeyPackageDeletionRelayTest {
             } catch (_: CancellationException) {
                 cancellationPropagated = true
             }
-
             assertTrue(cancellationPropagated)
         }
 
@@ -341,7 +303,6 @@ class KeyPackageDeletionRelayTest {
     fun deletionFailureIsReturnedWithoutChangingItsCause() =
         runBlocking {
             val failure = IllegalStateException("no acknowledgement")
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://relay.example"),
@@ -349,7 +310,6 @@ class KeyPackageDeletionRelayTest {
                     resolve = { arrayOf(publicAddress()) },
                     delete = { throw failure },
                 )
-
             assertTrue(result is KeyPackageDeletionResult.Failed)
             assertSame(failure, (result as KeyPackageDeletionResult.Failed).cause)
         }
@@ -359,7 +319,6 @@ class KeyPackageDeletionRelayTest {
     fun nativeRetiredPeerCannotVetoAnAllowedSource() =
         runBlocking {
             var deletedThrough: List<String>? = null
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://relay.example", "wss://relay.damus.io"),
@@ -380,7 +339,6 @@ class KeyPackageDeletionRelayTest {
                     resolve = { arrayOf(publicAddress()) },
                     delete = { deletedThrough = it },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(listOf("wss://relay.example"), deletedThrough)
         }
@@ -391,7 +349,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             val sources = (0 until 20).map { "wss://relay-$it.example" }
             var deletedThrough: List<String>? = null
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = sources,
@@ -399,7 +356,6 @@ class KeyPackageDeletionRelayTest {
                     resolve = { arrayOf(publicAddress()) },
                     delete = { deletedThrough = it },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(sources.take(16), deletedThrough)
         }
@@ -411,7 +367,6 @@ class KeyPackageDeletionRelayTest {
             val sources = (0 until 300).map { "wss://relay-$it.example" }
             var classifiedCount = 0
             var resolveCount = 0
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = sources,
@@ -425,7 +380,6 @@ class KeyPackageDeletionRelayTest {
                     },
                     delete = {},
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(256, classifiedCount)
             assertEquals(16, resolveCount)
@@ -438,7 +392,6 @@ class KeyPackageDeletionRelayTest {
             val blocked = (0 until 16).map { "wss://blocked-$it.example" }
             val safe = "wss://safe.example:8443"
             var deletedThrough: List<String>? = null
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = blocked + safe,
@@ -448,7 +401,6 @@ class KeyPackageDeletionRelayTest {
                     },
                     delete = { deletedThrough = it },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(listOf(safe), deletedThrough)
         }
@@ -459,7 +411,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             val source = "wss://relay.example:8443/path"
             var deletedThrough: List<String>? = null
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf(source),
@@ -467,7 +418,6 @@ class KeyPackageDeletionRelayTest {
                     resolve = { arrayOf(publicAddress()) },
                     delete = { deletedThrough = it },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(listOf(source), deletedThrough)
         }
@@ -478,7 +428,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             var resolves = 0
             var deletedThrough: List<String>? = null
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://relay.example/one", "wss://relay.example/two"),
@@ -489,7 +438,6 @@ class KeyPackageDeletionRelayTest {
                     },
                     delete = { deletedThrough = it },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(1, resolves)
             assertEquals(listOf("wss://relay.example/one", "wss://relay.example/two"), deletedThrough)
@@ -501,7 +449,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             var active = true
             var deleteCalled = false
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://relay.example"),
@@ -513,7 +460,6 @@ class KeyPackageDeletionRelayTest {
                     accountStillActive = { active },
                     delete = { deleteCalled = true },
                 )
-
             assertEquals(KeyPackageDeletionResult.Superseded, result)
             assertFalse(deleteCalled)
         }
@@ -524,7 +470,6 @@ class KeyPackageDeletionRelayTest {
         runBlocking {
             var active = true
             var resolverCalled = false
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://relay.example"),
@@ -539,7 +484,6 @@ class KeyPackageDeletionRelayTest {
                     accountStillActive = { active },
                     delete = { error("must not delete") },
                 )
-
             assertEquals(KeyPackageDeletionResult.Superseded, result)
             assertFalse(resolverCalled)
         }
@@ -549,7 +493,6 @@ class KeyPackageDeletionRelayTest {
     fun accountSwitchDuringNativeCallSuppressesSuccessPresentation() =
         runBlocking {
             var active = true
-
             val result =
                 deleteKeyPackageThroughSafeSourceRelays(
                     sourceRelays = listOf("wss://relay.example"),
@@ -558,7 +501,6 @@ class KeyPackageDeletionRelayTest {
                     accountStillActive = { active },
                     delete = { active = false },
                 )
-
             assertEquals(KeyPackageDeletionResult.Superseded, result)
         }
 
@@ -578,7 +520,6 @@ class KeyPackageDeletionRelayTest {
                     accountStillActive = { active },
                     delete = { error("classification failed before deletion") },
                 )
-
             assertEquals(KeyPackageDeletionResult.Superseded, result)
         }
 
@@ -598,7 +539,6 @@ class KeyPackageDeletionRelayTest {
                         error("old account publication failure")
                     },
                 )
-
             assertEquals(KeyPackageDeletionResult.Superseded, result)
         }
 
@@ -619,7 +559,6 @@ class KeyPackageDeletionRelayTest {
                         accountStillActive = { active },
                         delete = { error("no usable source remains") },
                     )
-
                 assertEquals(KeyPackageDeletionResult.Superseded, result)
             }
         }
@@ -679,16 +618,7 @@ class KeyPackageDeletionRelayTest {
         }
 
     /** Creates a running local-signing account with the requested label. */
-    private fun activeAccount(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = "12".repeat(32),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun activeAccount(label: String) = stateBAccount(label, "12".repeat(32))
 
     private companion object {
         const val ACCOUNT_A = "personal"

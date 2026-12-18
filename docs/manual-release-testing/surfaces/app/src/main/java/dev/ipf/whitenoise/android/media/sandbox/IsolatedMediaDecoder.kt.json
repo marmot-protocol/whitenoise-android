@@ -27,6 +27,22 @@
           "GRP-035",
           "MED-032"
         ]
+      },
+      {
+        "surface": "A still image the app holds as a file is lent to the isolated decoder read-only instead of read onto the heap",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedMediaDecoder.kt",
+        "anchor": "fun fileDecoder()",
+        "test_ids": [
+          "SET-048"
+        ]
+      },
+      {
+        "surface": "App memory trims reach the isolated media workers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedMediaDecoder.kt",
+        "anchor": "fun trimMemory(uiHidden: Boolean)",
+        "test_ids": [
+          "MED-084"
+        ]
       }
     ]
   },

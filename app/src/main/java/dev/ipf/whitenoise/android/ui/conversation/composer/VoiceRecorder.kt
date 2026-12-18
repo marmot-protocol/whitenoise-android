@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.SlotIconButton
+import dev.ipf.whitenoise.android.ui.navigation.rememberComposerFabHiddenPress
 
 /**
  * Hold-to-record voice button. Press → start; release → stop and review.
@@ -54,6 +55,7 @@ internal fun MicHoldButton(
 ) {
     val latestHoldStart by rememberUpdatedState(onHoldStart)
     val latestCanStart by rememberUpdatedState(canStart)
+    val hiddenPress = rememberComposerFabHiddenPress()
     val haptics = LocalHapticFeedback.current
     val cancelThresholdDp = 120.dp
     val lockThresholdDp = 80.dp
@@ -81,14 +83,12 @@ internal fun MicHoldButton(
                     .width(slotWidth)
                     .height(48.dp)
                     .semantics { contentDescription = label }
-                    .onGloballyPositioned { coordinates ->
-                        // Cancel lies across the composer from the microphone, in either layout direction.
-                        val center = coordinates.positionInRoot().x + coordinates.size.width / 2f
-                        val rootWidth = coordinates.findRootCoordinates().size.width
-                        controller.hold.aimCancel(if (center > rootWidth / 2f) -1f else 1f)
-                    }.pointerInput(controller) {
+                    .aimVoiceCancel(controller)
+                    .pointerInput(controller) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            // A press on the still-hidden handoff content only settles the morph.
+                            if (hiddenPress(down.uptimeMillis)) return@awaitEachGesture
                             if (!latestCanStart()) return@awaitEachGesture
                             latestHoldStart()
                             val started = controller.start()
@@ -170,6 +170,14 @@ internal fun MicHoldButton(
         }
     }
 }
+
+/** Cancel lies across the composer from the microphone, in either layout direction. */
+private fun Modifier.aimVoiceCancel(controller: dev.ipf.whitenoise.android.audio.VoiceRecordingController): Modifier =
+    onGloballyPositioned { coordinates ->
+        val center = coordinates.positionInRoot().x + coordinates.size.width / 2f
+        val rootWidth = coordinates.findRootCoordinates().size.width
+        controller.hold.aimCancel(if (center > rootWidth / 2f) -1f else 1f)
+    }
 
 /** The prototype's five-bar voice glyph: 2dp bars of 6/12/18/12/6dp, 2dp apart, inside a 24dp box. */
 @Composable

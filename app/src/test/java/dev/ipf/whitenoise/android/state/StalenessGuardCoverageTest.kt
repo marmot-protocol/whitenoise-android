@@ -4,6 +4,7 @@ import dev.ipf.whitenoise.android.chatsControllerFiles
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerFiles
 import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.notificationDeliveryControllerFiles
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
 import org.junit.Assert.assertFalse
@@ -17,7 +18,6 @@ class StalenessGuardCoverageTest {
     fun latestWinsStateUsesTheSharedPrimitive() {
         val sources = productionSources()
         val joined = sources.values.joinToString("\n")
-
         listOf(
             "NotificationPostEpoch",
             "GroupRosterRefreshGeneration",
@@ -25,7 +25,6 @@ class StalenessGuardCoverageTest {
         ).forEach { legacyType ->
             assertFalse("legacy staleness primitive must stay deleted: $legacyType", legacyType in joined)
         }
-
         val migratedOwners =
             mapOf(
                 "AppState.kt" to
@@ -38,10 +37,7 @@ class StalenessGuardCoverageTest {
                     ),
                 "MessageForwarding.kt" to listOf("dismissals"),
                 "ChatsController.kt" to
-                    listOf(
-                        "bindLifetime",
-                        "memberCacheLifetime",
-                    ),
+                    listOf("bindLifetime", "memberCacheLifetime"),
                 "ConversationController.kt" to
                     listOf(
                         "memberRosterRefreshGeneration",
@@ -63,7 +59,6 @@ class StalenessGuardCoverageTest {
                 assertTrue("$fileName must route $owner through StalenessGuard", owner in source)
             }
         }
-
         assertTrue(
             "the guard must state its one atomic concurrency posture",
             "AtomicLong" in sources.getValue("StalenessGuard.kt") &&
@@ -200,11 +195,7 @@ class StalenessGuardCoverageTest {
                 "ConversationController.kt:applyTimelinePage" to
                     listOf("timelineWindowGeneration.advance", "timelineWindowGeneration.isCurrent"),
                 "ConversationController.kt:beginMemberRosterRefresh" to
-                    listOf(
-                        "accountTeardownRequested",
-                        "controllerCleared",
-                        "memberRosterRefreshGeneration.advance",
-                    ),
+                    listOf("accountTeardownRequested", "controllerCleared", "memberRosterRefreshGeneration.advance"),
                 "ConversationController.kt:refreshMembers" to
                     listOf(
                         "beginMemberRosterRefresh",
@@ -271,7 +262,6 @@ class StalenessGuardCoverageTest {
                 assertTrue("$path must retain $marker", marker in body)
             }
         }
-
         val departure = productionSource("ChatsControllerDeparture.kt").functionSection("departJoinedChat")
         val read = departure.indexOf("marmotIo { groupDetails(")
         val fence = departure.indexOf("if (!attempt.isCurrent()) return false")
@@ -280,12 +270,10 @@ class StalenessGuardCoverageTest {
             "departure must recheck the captured owner after reading roles",
             read >= 0 && read < fence && fence < resolve,
         )
-
         assertTrue(
             "pin movement needs its owner fence after settlement read and before projection",
             productionSource("ChatListBatchActions.kt").hasPinMoveSettlementFence(),
         )
-
         val permissions = productionSource("AppAttachmentPermissionRefresh.kt")
         val apply = permissions.functionSection("applyNativeAttachmentPermissions")
         val update = apply.indexOf("permissions.update(")
@@ -295,7 +283,6 @@ class StalenessGuardCoverageTest {
             "native approval needs a current revision after updating and before publication",
             update >= 0 && update < current && current < publish,
         )
-
         val exemptions =
             mapOf(
                 // NotificationJobSlot coalesces every canceller behind one monitor-owned completion.
@@ -366,6 +353,12 @@ class StalenessGuardCoverageTest {
                 // One admitted timeline subscription consumes and publishes its ordered windows serially.
                 "ConversationController.kt:runTimelineSubscriptionPipeline" to
                     "single-owner ordered subscription pipeline",
+                // One admitted group-state subscription publishes updates serially under teardown check.
+                "ConversationController.kt:runGroupStateSubscriptionLoop" to
+                    "single-owner ordered group-state subscription loop",
+                // Runs only inside bind()'s active attempt and checks isActiveBindEpoch(epoch) per event.
+                "ChatsController.kt:receiveLiveGroupUpdates" to
+                    "bind-epoch-checked live group stream consumer",
                 // Handle identity is compared under the subscription monitor before clearing.
                 "ConversationTimelineSession.kt:closeTimeline" to "identity-checked handle teardown",
                 // Delete rollback is conditional on its optimistic tombstone and the commit is group-serialized.
@@ -405,7 +398,6 @@ class StalenessGuardCoverageTest {
             "every exemption must explain why no latest-wins guard is required",
             exemptions.values.all { it.isNotBlank() },
         )
-
         val guardedNames = guardedPaths.keys
         val candidates =
             asyncPublicationCandidates("AppState.kt", appState) +
@@ -481,7 +473,6 @@ class StalenessGuardCoverageTest {
                 "AvatarImageLoader.kt" to listOf("preWarmQueuedGeneration"),
                 "AccountUnreadStore.kt" to listOf("revision"),
             )
-
         requiredExemptions.forEach { (fileName, fields) ->
             val source = productionSource(fileName)
             val lines = source.lineSequence().toList()
@@ -515,7 +506,6 @@ class StalenessGuardCoverageTest {
                 ownerIsCurrent()
             }
             """.trimIndent()
-
         val first = source.functionSection("firstHelper")
         assertTrue("the helper must retain its own persistence boundary", "persistBackgroundConnectionEnabled" in first)
         assertFalse("a later helper cannot satisfy this helper's ownership guard", "ownerIsCurrent" in first)
@@ -579,8 +569,15 @@ class StalenessGuardCoverageTest {
                 return@mapNotNullTo null
             }
             val suspensionIndex =
-                listOf("withContext(", ".await()", "awaitAll()", "delay(", "marmotIo {")
-                    .map(body::indexOf)
+                listOf(
+                    "withContext(",
+                    ".await()",
+                    "awaitAll()",
+                    "delay(",
+                    "marmotIo {",
+                    "marmotTransfer {",
+                    "marmotTransfer(",
+                ).map(body::indexOf)
                     .filter { it >= 0 }
                     .minOrNull()
                     ?: return@mapNotNullTo null
@@ -656,22 +653,12 @@ class StalenessGuardCoverageTest {
 
     /** Locates one production source from either the module or repository working directory. */
     private fun packageSource(fileName: String): String {
-        val packages =
-            listOf(
-                "state",
-                "audio/tts",
-                "core",
-                "media/editor",
-                "notifications",
-            )
+        val packages = listOf("state", "audio/tts", "core", "media/editor", "notifications")
+        val root = mainSourceFile()
         return packages
             .asSequence()
-            .flatMap { packageName ->
-                sequenceOf(
-                    File("src/main/java/dev/ipf/whitenoise/android/$packageName/$fileName"),
-                    File("app/src/main/java/dev/ipf/whitenoise/android/$packageName/$fileName"),
-                )
-            }.firstOrNull(File::isFile)
+            .map { packageName -> File(root, "$packageName/$fileName") }
+            .firstOrNull(File::isFile)
             ?.readText()
             ?: error("Missing production source $fileName")
     }

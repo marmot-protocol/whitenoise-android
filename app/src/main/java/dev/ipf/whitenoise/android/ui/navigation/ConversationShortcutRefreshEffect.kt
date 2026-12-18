@@ -51,4 +51,4 @@ internal fun ConversationShortcutRefreshEffect(
     }
 }
 
-private const val SHORTCUT_REFRESH_COALESCE_MILLIS = 100L
+private const val SHORTCUT_REFRESH_COALESCE_MILLIS = 500L

@@ -362,6 +362,78 @@ class MediaReplyDraftTest {
             assertFalse(calls.contains("selectedMessageDraft"))
         }
 
+    /**
+     * A draftless voice or contact reply admits directly to its captured target via
+     * sendPreparedMediaReplyWithClientToken with consumingDraft = null and never reads or writes composer drafts.
+     */
+    @Test
+    fun draftlessMediaReplyAdmitsWithoutReadingOrConsumingComposerDraft() =
+        runTest {
+            val calls = mutableListOf<String>()
+            val engine =
+                nativeBoundary { method, args ->
+                    calls += method
+                    when (method) {
+                        "localSendStatus" -> null
+                        "sendPreparedMediaReplyWithClientToken" -> {
+                            assertEquals("account", args[0])
+                            assertEquals("group", args[1])
+                            assertEquals("target", args[2])
+                            assertEquals("caption", args[4])
+                            assertEquals("token", args[5])
+                            assertNull("draftless reply must consume no draft", args[6])
+                            LocalSendAcceptanceFfi("token", "reply")
+                        }
+                        else -> error("Draftless reply must not call: $method")
+                    }
+                }
+            val retained = RetainedMediaUpload(listOf(attachment()), "caption", replyTarget = "target")
+            assertTrue(retained.admitsPreparedReply)
+            assertTrue(retained.uploadsBeforeAdmission)
+            val admission = DraftFilesAdmission(consuming = null, token = "token")
+            val summary = engine.publishRetainedMedia("account", "group", emptyList(), retained, admission)
+            assertEquals(listOf("reply"), summary.messageIds)
+            assertEquals(1, calls.count { it == "sendPreparedMediaReplyWithClientToken" })
+            assertTrue(calls.none { it.contains("Draft", ignoreCase = true) })
+        }
+
+    /**
+     * A composer-shelf photo or file reply admits via sendPreparedMediaReplyWithClientToken with its captured draft
+     * revision as consumingDraft, so MDK consumes the draft only while unchanged and still admits Retry after draft
+     * edits (#4902).
+     */
+    @Test
+    fun shelfMediaReplyAdmitsThroughPreparedReplyWithCapturedDraft() =
+        runTest {
+            val captured = revision()
+            val calls = mutableListOf<String>()
+            val engine =
+                nativeBoundary { method, args ->
+                    calls += method
+                    when (method) {
+                        "localSendStatus" -> null
+                        "sendPreparedMediaReplyWithClientToken" -> {
+                            assertEquals("account", args[0])
+                            assertEquals("group", args[1])
+                            assertEquals("target", args[2])
+                            assertEquals("caption", args[4])
+                            assertEquals("token", args[5])
+                            assertSame(captured, args[6])
+                            LocalSendAcceptanceFfi("token", "reply")
+                        }
+                        else -> error("Shelf reply must not call: $method")
+                    }
+                }
+            val retained = RetainedMediaUpload(listOf(attachment()), "caption", "target", captured)
+            assertTrue(retained.admitsPreparedReply)
+            assertTrue(retained.uploadsBeforeAdmission)
+            val admission = DraftFilesAdmission(consuming = null, token = "token")
+            val summary = engine.publishRetainedMedia("account", "group", emptyList(), retained, admission)
+            assertEquals(listOf("reply"), summary.messageIds)
+            assertEquals(1, calls.count { it == "sendPreparedMediaReplyWithClientToken" })
+            assertFalse(calls.contains("sendMessageDraftWithClientToken"))
+        }
+
     /** Exercises the real admission seam with native staging order independent of outbound order. */
     private fun assertAttachmentAdmission(
         nativeAttachments: List<Pair<String, PendingAttachment>>,

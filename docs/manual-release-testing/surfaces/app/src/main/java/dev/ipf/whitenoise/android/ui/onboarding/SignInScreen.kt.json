@@ -10,6 +10,32 @@
         "test_ids": [
           "ONB-001"
         ]
+      },
+      {
+        "surface": "SignInRecoveryConsentDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
+        "anchor": "fun SignInRecoveryConsentDialog(",
+        "test_ids": [
+          "ONB-001"
+        ]
+      },
+      {
+        "surface": "SignerOptions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
+        "anchor": "fun SignerOptions(",
+        "test_ids": [
+          "ONB-004",
+          "ONB-005"
+        ]
+      },
+      {
+        "surface": "amberSignInLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
+        "anchor": "fun amberSignInLabel(",
+        "test_ids": [
+          "ONB-004",
+          "ONB-005"
+        ]
       }
     ],
     "settings_controls": [
@@ -31,20 +57,6 @@
         "surface": "R.string.amber_signin_waiting_request",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
         "anchor": "R.string.amber_signin_waiting_request",
-        "test_ids": [
-          "ONB-001",
-          "ONB-004",
-          "ONB-005",
-          "ONB-008",
-          "ONB-009",
-          "ONB-011",
-          "ONB-024"
-        ]
-      },
-      {
-        "surface": "R.string.cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
-        "anchor": "R.string.cancel",
         "test_ids": [
           "ONB-001",
           "ONB-004",
@@ -115,6 +127,20 @@
         "surface": "R.string.sign_in_error_public_key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
         "anchor": "R.string.sign_in_error_public_key",
+        "test_ids": [
+          "ONB-001",
+          "ONB-004",
+          "ONB-005",
+          "ONB-008",
+          "ONB-009",
+          "ONB-011",
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "R.string.cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
+        "anchor": "R.string.cancel",
         "test_ids": [
           "ONB-001",
           "ONB-004",

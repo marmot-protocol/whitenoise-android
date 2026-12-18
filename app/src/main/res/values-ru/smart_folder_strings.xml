@@ -1,12 +1,14 @@
 <resources>
     <string name="smart_folder_start">Сбросить фильтры</string>
+    <string name="smart_folder_clear">Убрать фильтры</string>
     <string name="smart_folder_all">Все условия</string>
     <string name="smart_folder_any">Любое условие</string>
-    <string name="smart_folder_not">НЕ</string>
+    <string name="smart_folder_condition_summary">%1$s: %2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">НЕ · %1$s</string>
     <string name="smart_folder_not_hint">Исключать чаты, соответствующие этой группе</string>
     <string name="smart_folder_add">Добавить фильтр</string>
     <string name="smart_folder_group">Добавить группу</string>
-    <string name="smart_folder_empty">Нет автоматических совпадений. Добавьте условие или включите чаты вручную.</string>
     <string name="smart_folder_remove_group">Удалить группу</string>
     <string name="smart_folder_ignore">Удалить фильтр</string>
     <string name="smart_folder_present">Есть</string>
@@ -28,6 +30,7 @@
     <string name="smart_folder_direct">Личный чат</string>
     <string name="smart_folder_chat_group">Групповой чат</string>
     <string name="smart_folder_select_people">Выбрать участников</string>
+    <string name="smart_folder_select_people_count">Выбрать участников (%1$d)</string>
     <string name="smart_folder_key">Открытый ключ (npub или hex)</string>
     <string name="smart_folder_add_key">Добавить открытый ключ</string>
     <string name="smart_folder_invalid_key">Введите действительный открытый ключ.</string>
@@ -66,17 +69,14 @@
     <string name="smart_folder_always_include">Всегда включать чаты</string>
     <string name="smart_folder_read_help">Всё прочитано не означает, что агент закончил работу.</string>
   <string name="folder_show_when_empty">Показывать пустую папку</string>
-  <string name="smart_folder_quick_start">Использовать быстрые фильтры</string>
-  <string name="smart_folder_quick_hint">Выберите один из двух вариантов, чтобы ограничить список чатов. Нажмите на него ещё раз, чтобы убрать это ограничение. Кнопка «Сохранить» применяет изменения.</string>
-  <string name="smart_folder_quick_accepted">Только принятые чаты. Сброс сохраняет это ограничение; изменить его можно в разделе «Дополнительно».</string>
-  <string name="smart_folder_quick_not_accepted">Принятые чаты: Нет. Сброс сохраняет это ограничение; изменить его можно в разделе «Дополнительно».</string>
-  <string name="smart_folder_quick_reset">Сбросить быстрые фильтры</string>
+  <string name="folder_loaded_preview">Просмотр загруженных чатов</string>
+  <string name="folder_manual_only">Только выбранные чаты</string>
+  <string name="folder_filters_help">Выберите, какие чаты добавлять автоматически.</string>
+  <string name="folder_first_filter_hint">Изначально учитываются принятые чаты вне архива. Эти фильтры можно изменить.</string>
   <string name="smart_folder_quick_unread">Непрочитанные</string>
   <string name="smart_folder_quick_not_muted">Не заглушён</string>
   <string name="smart_folder_quick_not_pinned">Не закреплён</string>
   <string name="smart_folder_quick_not_archived">Не в архиве</string>
-  <string name="smart_folder_quick_neutral">Ничего не выбрано</string>
-  <string name="smart_folder_quick_state">%1$s: %2$s</string>
   <string name="smart_folder_quick_expanded">Развёрнуто</string>
   <string name="smart_folder_quick_collapsed">Свёрнуто</string>
 </resources>

@@ -208,6 +208,7 @@ class ShareFileImporterTest {
             for (mode in CancelledProvider.entries) {
                 val stalled = Uri.parse("content://external/stalled")
                 val closed = java.util.concurrent.CountDownLatch(1)
+                val deadline = ManualDeadlineDispatcher()
                 val importer =
                     ShareFileImporter(
                         files,
@@ -216,10 +217,11 @@ class ShareFileImporterTest {
                             if (uri != stalled) {
                                 ByteArrayInputStream(byteArrayOf(1))
                             } else {
-                                cancelledSource(mode, signal, closed)
+                                cancelledSource(mode, signal, closed, deadline)
                             }
                         },
                         timeoutMs = 1_000,
+                        ioDispatcher = deadline,
                     )
                 val result = importer.import(request(listOf(source, stalled)))
                 assertEquals(mode.name, listOf(ShareImportError.Interrupted), result.payload.importErrors)
@@ -228,22 +230,29 @@ class ShareFileImporterTest {
                 assertEquals(1L, files.metadata(result.payload.streamUris.single())!!.getLong("size"))
                 assertEquals(1, root.listFiles()!!.count { it.extension == "bin" })
                 assertEquals(0L, closed.count)
+                assertEquals(1_000L, deadline.requestedMs)
             }
         }
 
-    /** Blocks open or read until cancellation; its close latch proves the partial provider was released. */
+    /**
+     * Blocks open or read until cancellation; the import deadline expires only once the provider is blocked, and
+     * its close latch proves the partial provider was released.
+     */
     private fun cancelledSource(
         mode: CancelledProvider,
         signal: android.os.CancellationSignal,
         closed: java.util.concurrent.CountDownLatch,
+        deadline: ManualDeadlineDispatcher,
     ): InputStream {
         if (mode == CancelledProvider.OPEN) {
             signal.setOnCancelListener { closed.countDown() }
+            deadline.expire()
             check(closed.await(5, java.util.concurrent.TimeUnit.SECONDS))
             throw android.os.OperationCanceledException()
         }
         return object : InputStream() {
             override fun read(): Int {
+                deadline.expire()
                 check(closed.await(5, java.util.concurrent.TimeUnit.SECONDS))
                 if (mode == CancelledProvider.IO) throw java.io.IOException("Closed provider")
                 return -1
@@ -252,6 +261,45 @@ class ShareFileImporterTest {
             override fun close() {
                 closed.countDown()
             }
+        }
+    }
+
+    /**
+     * Runs the importer on real I/O threads but holds its `withTimeout` deadline until the test expires it, so the
+     * timeout fires while the stalled provider is blocked instead of after a wall-clock wait.
+     */
+    @OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+    private class ManualDeadlineDispatcher :
+        kotlinx.coroutines.CoroutineDispatcher(),
+        kotlinx.coroutines.Delay {
+        private val timeouts = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+
+        @Volatile var requestedMs = -1L
+
+        override fun dispatch(
+            context: kotlin.coroutines.CoroutineContext,
+            block: Runnable,
+        ) = kotlinx.coroutines.Dispatchers.IO
+            .dispatch(context, block)
+
+        override fun scheduleResumeAfterDelay(
+            timeMillis: Long,
+            continuation: kotlinx.coroutines.CancellableContinuation<Unit>,
+        ): Unit = error("The importer must not delay; only its deadline is manual")
+
+        override fun invokeOnTimeout(
+            timeMillis: Long,
+            block: Runnable,
+            context: kotlin.coroutines.CoroutineContext,
+        ): kotlinx.coroutines.DisposableHandle {
+            requestedMs = timeMillis
+            timeouts += block
+            return kotlinx.coroutines.DisposableHandle { timeouts.remove(block) }
+        }
+
+        /** Fires the pending import deadline; later reads of the cancelled source find nothing left to fire. */
+        fun expire() {
+            timeouts.poll()?.run()
         }
     }
 

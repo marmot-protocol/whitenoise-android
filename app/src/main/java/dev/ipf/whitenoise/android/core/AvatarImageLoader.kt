@@ -16,21 +16,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @Suppress("TooManyFunctions") // Cohesive process-wide avatar cache, fetch, and lifecycle boundary.
 object AvatarImageLoader {
-    private const val MAX_AVATAR_BYTES = 2 * 1024 * 1024
     private const val MAX_AVATAR_DIMENSION = PROFILE_AVATAR_MAX_DIMENSION
 
-    // A full-width 2:1 banner is stretched across the whole screen, so the
-    // avatar cap would leave it upscaled from 512x256 (#2762). Its decode is
-    // bounded by its own fetch ceiling here, and by the dimension and byte
-    // budgets the shared helpers below apply.
-    private const val MAX_BANNER_BYTES = 4 * 1024 * 1024
-
-    // Byte-budgeted cache, one budget per decode variant. With ~1MB worst-case
-    // decoded avatar and typical <400KB, 16MB holds dozens of avatars without
-    // unbounded memory growth — the size this cache has always been. Banners get
-    // their own 8MB rather than a share of that, because a single banner entry
-    // can be worth eight avatars and a combined LRU would let a run of them
-    // evict the avatar working set by plain recency (#2762).
+    // Partitioned byte-budgeted caches (#2762): 16MB avatars and 8MB banners.
     private const val AVATAR_CACHE_SIZE_BYTES = 16 * 1024 * 1024
     private const val BANNER_CACHE_SIZE_BYTES = 8 * 1024 * 1024
     private const val FAILURE_TTL_MS = 60_000L
@@ -47,10 +35,10 @@ object AvatarImageLoader {
     private val publications = AvatarCachePublications()
     private val cache =
         PartitionedProfileImageCache(AVATAR_CACHE_SIZE_BYTES, BANNER_CACHE_SIZE_BYTES, publications::published)
-    private val inFlight = mutableMapOf<String, AvatarInFlightRequest>()
+    private val inFlight = mutableMapOf<ProfileFetchKey, AvatarInFlightRequest>()
 
     // staleness-exempt: captured request-lifetime tokens for bounded queued work, not a counter owner.
-    private val preWarmQueuedGeneration = mutableMapOf<String, Long>()
+    private val preWarmQueuedGeneration = mutableMapOf<ProfileFetchKey, Long>()
     private val failureExpiresAt = AvatarFailureExpiryCache(FAILURE_CACHE_MAX_ENTRIES)
 
     // Encoded GIF bytes behind an already-cached first frame, so a visible surface can animate
@@ -61,27 +49,25 @@ object AvatarImageLoader {
             sizeOf = { it.size },
             maxEntryBytes = MAX_AVATAR_BYTES.toLong(),
         )
-    private var profileImageFetcher: (suspend (String, ULong) -> ByteArray)? = null
+    private var profileImageFetcher: ProfileImageFetcher? = null
 
     /** The account whose public-profile domain decodes kind-0 pictures, attached by the app state. */
     @Volatile private var activeAccount: () -> String? = { null }
 
-    // Bumped by clear(); fetches launched under an older generation discard
-    // their results so a logout/account-switch can't be re-polluted by an
-    // in-flight request that was already on the network.
+    // Bumped by clear(); older in-flight fetches discard results so logout/account switches stay isolated.
     private val cacheLifetime = StalenessGuard()
 
     // Observable presentation token; the guard remains authoritative for async publication.
     private val observedCacheLifetime = mutableLongStateOf(cacheLifetime.capture())
     private val requestLifetime = StalenessGuard()
 
-    /**
-     * Attach the process-owned Marmot profile-image fetch. MDK owns URL
-     * validation, DNS pinning, redirect validation, timeouts, and byte bounds;
-     * this loader owns only request deduplication, decoding, and the memory
-     * cache used by Android presentation surfaces.
-     */
+    /** Adapts in-memory image fixtures that do not use an account or open a network connection. */
     internal fun attachProfileImageFetcher(fetcher: suspend (String, ULong) -> ByteArray) {
+        attachScopedFetcher { _, _, url, max, _ -> fetcher(url, max) }
+    }
+
+    /** Installs the process-owned MDK fetcher and wakes views that were waiting for startup. */
+    internal fun attachScopedFetcher(fetcher: ProfileImageFetcher) {
         val becameAvailable =
             synchronized(lock) {
                 val wasUnavailable = profileImageFetcher == null
@@ -136,12 +122,14 @@ object AvatarImageLoader {
     suspend fun load(
         url: String,
         domain: MediaTrustDomain = declaredOrUnique(),
+        owner: String? = null,
+        publicUrl: Boolean = false,
     ): ImageBitmap? =
         if (PrivateContactAvatarLoader.isPrivate(url)) {
-            PrivateContactAvatarLoader.load(url)
+            PrivateContactAvatarLoader.load(url, profileOwner = owner)
         } else {
             load(
-                request = avatarRequest(url, domain),
+                request = avatarRequest(url, domain, owner).copy(publicUrl = publicUrl),
                 expectedGeneration = null,
                 fetchLane = AvatarFetchLane.REGULAR,
             )
@@ -159,9 +147,11 @@ object AvatarImageLoader {
         url: String,
         targetWidthPx: Int,
         domain: MediaTrustDomain = declaredOrUnique(),
+        owner: String? = null,
+        publicUrl: Boolean = false,
     ): ImageBitmap? =
         load(
-            request = bannerRequest(url, targetWidthPx, domain),
+            request = bannerRequest(url, targetWidthPx, domain, owner).copy(publicUrl = publicUrl),
             expectedGeneration = null,
             fetchLane = AvatarFetchLane.REGULAR,
         )
@@ -173,7 +163,7 @@ object AvatarImageLoader {
         domain: MediaTrustDomain = declaredOrUnique(),
     ): ImageBitmap? {
         synchronized(lock) { failureExpiresAt.remove(bannerRequest(url, targetWidthPx, domain).cacheKey) }
-        return loadBanner(url, targetWidthPx, domain)
+        return loadBanner(url, targetWidthPx, domain, publicUrl = true)
     }
 
     /** Synchronous banner counterpart to [peek]; an avatar-sized entry never satisfies it. */
@@ -185,74 +175,48 @@ object AvatarImageLoader {
         return synchronized(lock) { cache.get(bannerRequest(key, targetWidthPx, MediaTrustDomain.Unique).cacheKey) }
     }
 
-    /** The avatar-variant request for [url], whose cache key stays the bare URL. */
-    private fun avatarRequest(
-        url: String,
-        domain: MediaTrustDomain,
-    ) = ProfileImageRequest(
-        url = url,
-        variant = ProfileImageVariant.AVATAR,
-        maxDimension = MAX_AVATAR_DIMENSION,
-        maxBytes = MAX_AVATAR_BYTES,
-        domain = domain,
-    )
-
-    /** The banner-variant request for [url] at the bucket [targetWidthPx] rounds up into. */
-    private fun bannerRequest(
-        url: String,
-        targetWidthPx: Int,
-        domain: MediaTrustDomain,
-    ) = ProfileImageRequest(
-        url = url,
-        variant = ProfileImageVariant.BANNER,
-        maxDimension = profileBannerDecodeDimension(targetWidthPx),
-        maxBytes = MAX_BANNER_BYTES,
-        domain = domain,
-    )
-
     /**
-     * Queue an avatar fetch without delaying the caller. Chat/profile projection
-     * uses this ahead of notification delivery so the first shortcut/person icon
-     * can take the synchronous cache path. Work is URL-deduplicated, bounded to a
-     * small network fan-out, and generation-guarded so account teardown cannot be
-     * followed by an old queued warm repopulating the cache. The decode serves only [domain].
+     * Queue an avatar fetch in [domain] without delaying the caller. Rechecks [allowPreWarm] before queuing
+     * and both [allowPreWarm] and [allowRemoteFetch] off-main before and after network permit admission.
      */
+    @Suppress("LongParameterList") // Domain, ownership, and synchronous/off-main pre-warm admission predicates.
     fun preWarm(
         url: String?,
         domain: MediaTrustDomain = declaredOrUnique(),
+        owner: String? = null,
+        publicUrl: Boolean = false,
+        allowPreWarm: (() -> Boolean)? = null,
+        allowRemoteFetch: (() -> Boolean)? = null,
     ) {
-        val key = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val key = url?.trim()?.takeIf { it.isNotEmpty() && allowPreWarm?.invoke() != false } ?: return
+        val queued = avatarRequest(key, domain, owner).copy(publicUrl = publicUrl)
         val scheduledGeneration =
             synchronized(lock) {
                 val nowMillis = System.currentTimeMillis()
-                if (cache.get(key) != null ||
-                    isFailureFresh(key, nowMillis) ||
-                    inFlight.containsKey(key) ||
-                    preWarmQueuedGeneration.containsKey(key) ||
-                    preWarmQueuedGeneration.size >= PREWARM_MAX_QUEUED
-                ) {
-                    return
-                }
-                requestLifetime.capture().also { preWarmQueuedGeneration[key] = it }
+                val busy = inFlight.containsKey(queued.flight) || preWarmQueuedGeneration.containsKey(queued.flight)
+                val full = preWarmQueuedGeneration.size >= PREWARM_MAX_QUEUED
+                val cached = cache.get(key) != null || isFailureFresh(key, nowMillis)
+                if (cached || busy || full) return
+                requestLifetime.capture().also { preWarmQueuedGeneration[queued.flight] = it }
             }
+        val ioAllowed: () -> Boolean = { allowPreWarm?.invoke() != false && allowRemoteFetch?.invoke() != false }
         scope.launch {
             try {
-                // Admit speculative work before it is registered in `inFlight`.
-                // A demand for a URL behind this queue can therefore start its
-                // own fetch through the reserved lane instead of joining a
-                // deferred that has not acquired network capacity yet.
+                if (!AvatarPreWarmPolicy.allowed() || !ioAllowed()) return@launch
                 fetchGate.withPreWarmAdmission {
+                    if (!ioAllowed()) return@withPreWarmAdmission
                     load(
-                        request = avatarRequest(key, domain),
+                        request = queued,
                         expectedGeneration = scheduledGeneration,
                         fetchLane = AvatarFetchLane.PREWARM_ADMITTED,
                         waitForDetachedFetch = true,
+                        allowRemoteFetch = ioAllowed,
                     )
                 }
             } finally {
                 synchronized(lock) {
-                    if (preWarmQueuedGeneration[key] == scheduledGeneration) {
-                        preWarmQueuedGeneration.remove(key)
+                    if (preWarmQueuedGeneration[queued.flight] == scheduledGeneration) {
+                        preWarmQueuedGeneration.remove(queued.flight)
                     }
                 }
             }
@@ -268,7 +232,8 @@ object AvatarImageLoader {
         waitForDetachedFetch: Boolean = false,
         expectedCacheLifetime: Long? = null,
         abandonable: Boolean = false,
-        fetchImage: suspend (ProfileImageRequest) -> AvatarImageFetchResult = ::fetch,
+        allowRemoteFetch: (() -> Boolean)? = null,
+        fetchStep: AvatarFetchStep<AvatarImageFetchResult> = AvatarFetchStep.Single { fetch(request) },
     ): ImageBitmap? {
         val url = request.cacheKey
         val pending =
@@ -280,12 +245,10 @@ object AvatarImageLoader {
                     return@synchronized CompletedAvatarRequest(null)
                 }
                 cache.get(url)?.let { return@synchronized CompletedAvatarRequest(it) }
-                if (isFailureFresh(url, System.currentTimeMillis())) {
+                if (allowRemoteFetch?.invoke() == false || isFailureFresh(url, System.currentTimeMillis())) {
                     return@synchronized CompletedAvatarRequest(null)
                 }
-                inFlight[url]?.let {
-                    // A prewarm admission is only for starting new regular-lane work.
-                    // Do not hold it while an existing demand fetch finishes.
+                inFlight[request.flight]?.let {
                     return@synchronized if (fetchLane == AvatarFetchLane.PREWARM_ADMITTED) {
                         CompletedAvatarRequest(null)
                     } else {
@@ -293,32 +256,25 @@ object AvatarImageLoader {
                         PendingAvatarRequest(it, abandonable)
                     }
                 }
-                val inFlightRequest = AvatarInFlightRequest(url, abandonable)
+                val inFlightRequest = AvatarInFlightRequest(request.flight, abandonable)
                 val deferred = inFlightRequest.result
-                inFlight[url] = inFlightRequest
+                inFlight[request.flight] = inFlightRequest
                 val launchedGeneration = cacheLifetime.capture()
                 val launchedRequest = requestLifetime.capture()
                 scope.launch {
                     try {
-                        // Gate the detached fetch itself, not the caller awaiting
-                        // its result. clear() completes result waiters immediately
-                        // but cannot end a blocking socket read; the fetch permit
-                        // remains held until the socket returns.
                         val fetchResult =
                             runCatching {
-                                fetchGate.withPermit(fetchLane) {
-                                    if (skipsFetch(launchedGeneration, launchedRequest, fetchLane, inFlightRequest)) {
-                                        AvatarImageFetchResult.Unavailable
-                                    } else {
-                                        fetchImage(request)
-                                    }
+                                val unavailable = AvatarImageFetchResult.Unavailable
+                                fetchGate.execute(fetchLane, request.domain, fetchStep, unavailable) {
+                                    val r = inFlightRequest
+                                    skipsFetch(launchedGeneration, launchedRequest, fetchLane, r, allowRemoteFetch)
                                 }
                             }.getOrElse { AvatarImageFetchResult.Failed }
                         val image = (fetchResult as? AvatarImageFetchResult.Success)?.image
                         synchronized(lock) {
                             if (!isCurrentRequest(launchedGeneration, launchedRequest)) {
-                                // Teardown or recovery retired this work, including late failures.
-                                inFlight.remove(url, inFlightRequest)
+                                inFlight.remove(request.flight, inFlightRequest)
                                 deferred.complete(null)
                                 return@launch
                             }
@@ -330,27 +286,14 @@ object AvatarImageLoader {
                                 }
                                 AvatarImageFetchResult.Failed -> {
                                     val nowMillis = System.currentTimeMillis()
-                                    failureExpiresAt.recordFailure(
-                                        url = url,
-                                        expiresAtMillis = nowMillis + FAILURE_TTL_MS,
-                                        nowMillis = nowMillis,
-                                    )
+                                    failureExpiresAt.recordFailure(url, nowMillis + FAILURE_TTL_MS, nowMillis)
                                 }
                                 AvatarImageFetchResult.Unavailable -> Unit
                             }
-                            inFlight.remove(url, inFlightRequest)
-                            // Complete INSIDE the lock so any concurrent `load(url)`
-                            // that enters the synchronized block sees a consistent
-                            // (cache hit OR fresh failure-fresh state OR pending
-                            // entry) — never the gap of "removed from inFlight + not
-                            // yet completed" that would let a second fetch slip in
-                            // for the same URL.
+                            inFlight.remove(request.flight, inFlightRequest)
                             deferred.complete(image)
                         }
                     } finally {
-                        // Separate from `result`: clear() deliberately wakes UI
-                        // waiters early, while speculative admission must remain
-                        // occupied until the detached socket has actually stopped.
                         inFlightRequest.fetchCompleted.complete(Unit)
                     }
                 }
@@ -360,21 +303,20 @@ object AvatarImageLoader {
     }
 
     /**
-     * Whether the detached fetch should not run: its lifetime was retired, or it is a stored avatar decode that only
-     * abandonable callers asked for, such as chat-list rows, and that reached its slot after all of them left. Each
-     * stored decode can start an isolated worker for its conversation, about half a second where workers are
-     * exec-spawned, so a queue of abandoned rows would hold up the screen the user moved to. A notification or
-     * private-contact read is not abandonable, so its decode still lands in the cache. The entry leaves [inFlight]
-     * under the same lock its joiners take, so a later caller starts a fresh decode rather than joining the skipped
-     * one. A skip records no failure, so the avatar loads normally when its row is shown again.
+     * Whether the detached fetch should not run: its lifetime was retired, [allowRemoteFetch] denied remote I/O
+     * after permit acquisition (recorded as unavailable with no failure cooldown), or an abandonable stored decode
+     * has no remaining waiters.
      */
     private fun skipsFetch(
         launchedGeneration: Long,
         launchedRequest: Long,
         lane: AvatarFetchLane,
         request: AvatarInFlightRequest,
+        allowRemoteFetch: (() -> Boolean)? = null,
     ): Boolean {
-        if (!isCurrentRequest(launchedGeneration, launchedRequest)) return true
+        if (!isCurrentRequest(launchedGeneration, launchedRequest) || allowRemoteFetch?.invoke() == false) {
+            return true
+        }
         return lane == AvatarFetchLane.STORED &&
             synchronized(lock) {
                 val abandoned = request.abandonable && request.waiters.get() == 0
@@ -442,16 +384,16 @@ object AvatarImageLoader {
     internal fun waitingPublicationKeyCount(): Int = synchronized(lock) { publications.waitingKeyCount }
 
     /** Whether [key] still has a fetch or decode in flight, so tests can wait for a skip without sleeping. */
-    internal fun isInFlightForTest(key: String): Boolean = synchronized(lock) { inFlight.containsKey(key) }
+    internal fun isInFlightForTest(key: String) = synchronized(lock) { inFlight.keys.any { it.cacheKey == key } }
 
-    /**
-     * The encoded GIF behind [url]'s cached first frame, or null for a static, uncached or evicted
-     * image. Surfaces animate only from these bytes, so they never fetch or decode a URL themselves.
-     */
-    fun peekAnimatedSource(url: String?): ByteArray? {
-        val key = url ?: return null
-        return synchronized(lock) { animatedSources.get(key) }
-    }
+    /** Whether [key] still has a queued pre-warm job pending completion, even if denied before inFlight. */
+    internal fun isPreWarmQueuedForTest(key: String): Boolean =
+        synchronized(lock) {
+            preWarmQueuedGeneration.keys.any { it.cacheKey == key }
+        }
+
+    /** Encoded GIF behind [url]'s cached first frame, or null when static, uncached, or evicted. */
+    fun peekAnimatedSource(url: String?): ByteArray? = url?.let { synchronized(lock) { animatedSources.get(it) } }
 
     /** Classification belongs to the same bounded first-frame entry, even after encoded bytes are evicted. */
     internal fun cachedAnimationClassification(key: String): Boolean? = synchronized(lock) { cache.isAnimated(key) }
@@ -535,11 +477,15 @@ object AvatarImageLoader {
     suspend fun loadBitmap(
         url: String,
         domain: MediaTrustDomain = declaredOrUnique(),
+        owner: String? = null,
+        publicUrl: Boolean = false,
+        allowRemoteFetch: (() -> Boolean)? = null,
     ): android.graphics.Bitmap? =
         load(
-            request = avatarRequest(url, domain),
+            request = avatarRequest(url, domain, owner).copy(publicUrl = publicUrl),
             expectedGeneration = null,
             fetchLane = AvatarFetchLane.NOTIFICATION,
+            allowRemoteFetch = allowRemoteFetch,
         )?.asAndroidBitmap()
 
     /** Releases LRU references without invalidating displayed pixels, deduplicated work or account fences. */
@@ -621,11 +567,16 @@ object AvatarImageLoader {
         url: String,
         maxBytes: Int,
         measureAvatar: Boolean = false,
+        viewer: String? = activeAccount(),
+        owner: String? = null,
+        publicUrl: Boolean = false,
     ): AvatarByteFetchResult {
         if (maxBytes <= 0 || PrivateContactAvatarLoader.isPrivate(url)) return AvatarByteFetchResult.Failed
         val fetcher = synchronized(lock) { profileImageFetcher } ?: return AvatarByteFetchResult.Unavailable
         if (measureAvatar) AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE)
-        val bytes = fetcher(url, maxBytes.toULong())
+        val bytes =
+            fetcher(viewer, owner, url, maxBytes.toULong(), publicUrl)
+                ?: return AvatarByteFetchResult.Unavailable
         return if (bytes.size <= maxBytes) AvatarByteFetchResult.Success(bytes) else AvatarByteFetchResult.Failed
     }
 
@@ -635,7 +586,7 @@ object AvatarImageLoader {
      * is still the static decode every other consumer (notifications, shortcuts) already uses.
      */
     private suspend fun fetch(request: ProfileImageRequest): AvatarImageFetchResult =
-        when (val result = fetchBytes(request.url, request.maxBytes, request.variant == ProfileImageVariant.AVATAR)) {
+        when (val result = fetchProfileBytes(request)) {
             is AvatarByteFetchResult.Success ->
                 decode(result.bytes, request.variant, request.maxDimension, request.domain)
                     ?.asImageBitmap()
@@ -691,14 +642,15 @@ object AvatarImageLoader {
             expectedCacheLifetime = lifetime,
             fetchLane = AvatarFetchLane.STORED,
             abandonable = abandonable,
-            fetchImage = { request ->
-                AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE)
-                val bytes = readBytes()
-                bytes
-                    ?.let { decode(it, request.variant, request.maxDimension, request.domain)?.asImageBitmap() }
-                    ?.let { AvatarImageFetchResult.Success(it, profileAvatarAnimationSource(bytes)) }
-                    ?: AvatarImageFetchResult.Unavailable
-            },
+            fetchStep =
+                AvatarFetchStep.StoredReadAndDecode(
+                    { AvatarCacheDiagnostics.fetch(AvatarCacheKind.PROFILE).let { readBytes() } },
+                ) { bytes ->
+                    decode(bytes, ProfileImageVariant.AVATAR, MAX_AVATAR_DIMENSION, domain)
+                        ?.asImageBitmap()
+                        ?.let { AvatarImageFetchResult.Success(it, profileAvatarAnimationSource(bytes)) }
+                        ?: AvatarImageFetchResult.Unavailable
+                },
         )
 
     /**
@@ -771,7 +723,7 @@ private class CompletedAvatarRequest(
  */
 private class AvatarInFlightRequest(
     /** The [AvatarImageLoader] cache key this request is registered under while in flight. */
-    val key: String,
+    val key: ProfileFetchKey,
     /** Whether every caller so far may leave it unfinished; any other caller clears this under the loader lock. */
     @Volatile var abandonable: Boolean,
 ) {

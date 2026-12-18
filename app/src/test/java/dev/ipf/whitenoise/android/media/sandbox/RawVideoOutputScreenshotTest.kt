@@ -6,23 +6,16 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Actual production Canvas path: fit, black bars and asymmetric quadrant orientation after rotation.
  * Raw video has no text, theme, font-scale or RTL-dependent geometry. These goldens do not qualify HDR decoding.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
-class RawVideoOutputScreenshotTest {
-    /** Landscape Frame Fits Landscape Surface With Black Letterbox. */
-    @Test
-    fun landscapeFrameFitsLandscapeSurfaceWithBlackLetterbox() {
+class RawVideoOutputScreenshotTest : ShotsRobolectricTest() {
+    @Test fun landscapeFrameFitsLandscapeSurfaceWithBlackLetterbox() =
         capture(
             320,
             240,
@@ -31,11 +24,8 @@ class RawVideoOutputScreenshotTest {
             intArrayOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW),
             "raw_video_landscape_letterbox",
         )
-    }
 
-    /** Landscape Frame Fits Portrait Surface Without Stretching. */
-    @Test
-    fun landscapeFrameFitsPortraitSurfaceWithoutStretching() {
+    @Test fun landscapeFrameFitsPortraitSurfaceWithoutStretching() =
         capture(
             240,
             320,
@@ -44,11 +34,8 @@ class RawVideoOutputScreenshotTest {
             intArrayOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW),
             "raw_video_portrait_letterbox",
         )
-    }
 
-    /** Clockwise Quarter Turn Fits Portrait Surface With Black Pillarbox. */
-    @Test
-    fun clockwiseQuarterTurnFitsPortraitSurfaceWithBlackPillarbox() {
+    @Test fun clockwiseQuarterTurnFitsPortraitSurfaceWithBlackPillarbox() =
         capture(
             240,
             320,
@@ -57,11 +44,8 @@ class RawVideoOutputScreenshotTest {
             intArrayOf(Color.BLUE, Color.RED, Color.YELLOW, Color.GREEN),
             "raw_video_portrait_rotation_90",
         )
-    }
 
-    /** Counter Clockwise Quarter Turn Fits Landscape Surface With Black Pillarbox. */
-    @Test
-    fun counterClockwiseQuarterTurnFitsLandscapeSurfaceWithBlackPillarbox() {
+    @Test fun counterClockwiseQuarterTurnFitsLandscapeSurfaceWithBlackPillarbox() =
         capture(
             320,
             240,
@@ -70,7 +54,6 @@ class RawVideoOutputScreenshotTest {
             intArrayOf(Color.GREEN, Color.YELLOW, Color.RED, Color.BLUE),
             "raw_video_landscape_rotation_270",
         )
-    }
 
     /** Captures the rendered fixture into the deterministic screenshot assertion path. */
     @Suppress("LongParameterList") // Independent expected geometry and colors for each renderer case.

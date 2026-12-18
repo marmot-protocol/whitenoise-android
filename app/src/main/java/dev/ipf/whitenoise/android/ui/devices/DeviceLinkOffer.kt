@@ -6,12 +6,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
@@ -19,7 +23,8 @@ import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkOfferStage
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.start
+import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 
 internal const val DEVICE_LINK_OFFER_TAG = "device_link.offer"
@@ -29,12 +34,19 @@ internal const val DEVICE_LINK_REMINDER_LINK_TAG = "device_link.reminder.link"
 internal const val DEVICE_LINK_REMINDER_DISMISS_TAG = "device_link.reminder.dismiss"
 
 /**
- * The account this device may offer to link: the active one, signed in, signing with a key held here. Linking is
- * not offered yet for accounts that sign through an external signer app.
+ * The account this device may offer to link: the active one, signed in, signing with a key held here or through an
+ * external signer app.
  */
 private fun WhiteNoiseAppState.linkOfferAccount(): String? {
-    val account = activeAccount?.takeIf { it.localSigning && !it.signedOut }
+    val account = activeAccount?.takeIf { it.isSignedInSigningAccount() }
     return account?.accountIdHex
+}
+
+/** Each host observes changes on its own snapshot, including stages written by another screen. */
+@Composable
+private fun DeviceLinkOffers.observedStage(accountIdHex: String): DeviceLinkOfferStage? {
+    val revision by stageRevision.collectAsState()
+    return remember(this, accountIdHex, revision) { stage(accountIdHex) }
 }
 
 /**
@@ -53,9 +65,10 @@ internal fun DeviceLinkOfferHost(
     val accountsRead = appState.accountListLoaded
     LaunchedEffect(accountIds, accountsRead) { if (accountsRead) offers.retainAccounts(accountIds) }
     val accountIdHex = appState.linkOfferAccount()?.takeUnless { blocked } ?: return
-    if (offers.linkingFor == accountIdHex) {
+    val linkingFor by offers.linkingAccount.collectAsState()
+    if (linkingFor == accountIdHex) {
         DeviceLinkOfferSteps(appState, offers)
-    } else if (offers.stage(accountIdHex) == DeviceLinkOfferStage.Offer) {
+    } else if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Offer) {
         DeviceLinkOfferDialog(
             onLink = { offers.openLinking(accountIdHex) },
             onNotNow = { offers.postpone(accountIdHex) },
@@ -74,6 +87,8 @@ private fun DeviceLinkOfferSteps(
     offers: DeviceLinkOffers,
 ) {
     val controller = rememberDeviceLinkController(appState) ?: return
+    val scope = rememberCoroutineScope()
+    val auth = rememberLinkedDevicesAuth(appState, controller, controller.accountRef to appState.runtimeGeneration)
     val failureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkOfferSettled(appState, controller)
     LaunchedEffect(controller) {
@@ -81,14 +96,41 @@ private fun DeviceLinkOfferSteps(
         val state = controller.link?.newDevice
         val startable = !controller.linkReadFailed && !state.inProgress() && state !is NewDeviceLinkStateFfi.Linked
         // Only the tap that opened the steps starts a request. Redrawn steps show MDK's state, ended or not.
-        if (offers.takeStartRequest() && startable) controller.start()
+        if (offers.takeStartRequest() && startable) authorizeDeviceLinkStart(scope, controller, auth)
     }
-    Dialog(
-        onDismissRequest = offers::closeLinking,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    DeviceFullScreenDialog(
+        onDismiss = offers::closeLinking,
+        securePolicy = SecureFlagPolicy.SecureOn,
     ) {
-        LinkThisDeviceRoute(controller, onClose = offers::closeLinking, failureMessage = failureMessage)
+        ProtectDialogInput {
+            LinkThisDeviceRoute(
+                controller = controller,
+                onClose = offers::closeLinking,
+                failureMessage = failureMessage,
+                externalSigner = appState.signsExternally(controller.accountRef),
+                onStartNewLink = { authorizeDeviceLinkStart(scope, controller, auth) },
+            )
+        }
     }
+}
+
+/** Shared full-screen edge-to-edge modal dialog used by linked-device alerts and flows. */
+@Composable
+internal fun DeviceFullScreenDialog(
+    onDismiss: () -> Unit,
+    securePolicy: SecureFlagPolicy = SecureFlagPolicy.Inherit,
+    content: @Composable () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties =
+            DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+                securePolicy = securePolicy,
+            ),
+        content = content,
+    )
 }
 
 /**
@@ -141,7 +183,7 @@ internal fun DeviceLinkOfferDialog(
 internal fun DeviceLinkReminder(appState: WhiteNoiseAppState) {
     val accountIdHex = appState.linkOfferAccount()?.takeIf { linkedDevicesAvailable() } ?: return
     val offers = remember { DeviceLinkOffers.shared(appState.appContext) }
-    if (offers.stage(accountIdHex) == DeviceLinkOfferStage.Reminder) {
+    if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Reminder) {
         DeviceLinkReminderBanner(
             onLink = { offers.openLinking(accountIdHex) },
             onDismiss = { offers.clear(accountIdHex) },

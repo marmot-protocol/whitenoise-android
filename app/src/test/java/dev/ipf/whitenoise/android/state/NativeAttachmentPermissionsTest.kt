@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentAutomaticPermissionFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.RuntimeNetworkClassFfi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -13,6 +14,9 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class NativeAttachmentPermissionsTest {
+    /** Run lease ordering tests against a validated network unless a test supplies its own state. */
+    private fun AttachmentAutomaticPermissionFfi.online() = NativeFetchPlan(this, RuntimeNetworkClassFfi.UNMETERED)
+
     /** Duplicate effective callbacks must not revoke the native lease; real identity/input changes still do. */
     @Test
     fun networkCallbacksReuseOnlyCurrentSuccessfulOrApplyingInputs() =
@@ -24,8 +28,8 @@ class NativeAttachmentPermissionsTest {
             val engine =
                 nativeBoundary { method, _ ->
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> "generation-${++begins}"
-                        "setAttachmentAutomaticPermission" -> {
+                        "beginNetworkClassUpdate" -> "generation-${++begins}"
+                        "setRuntimeNetworkClass" -> {
                             sets += 1
                             accept
                         }
@@ -48,12 +52,12 @@ class NativeAttachmentPermissionsTest {
                 owner: Any = runtime,
             ) {
                 val next = permissions.beginNetworkRefresh(input, setOf("a"), owner) ?: return
-                permissions.update(next, owner, engine, listOf("a")) { allow }
+                permissions.update(next, owner, engine, listOf("a")) { allow.online() }
                 permissions.endRefresh(next)
             }
             val seed = requireNotNull(permissions.beginNetworkRefresh(snapshot, setOf("a"), runtime))
             assertEquals(null, permissions.beginNetworkRefresh(snapshot, setOf("a"), runtime))
-            permissions.update(seed, runtime, engine, listOf("a")) { allow }
+            permissions.update(seed, runtime, engine, listOf("a")) { allow.online() }
             permissions.endRefresh(seed)
             apply()
             assertEquals(1, begins)
@@ -84,7 +88,7 @@ class NativeAttachmentPermissionsTest {
             assertEquals(10, begins)
             // A changed signed-in account set must revoke even with the same platform inputs.
             val changed = requireNotNull(permissions.beginNetworkRefresh(snapshot, setOf("a", "b"), runtime))
-            permissions.update(changed, runtime, engine, listOf("a", "b")) { allow }
+            permissions.update(changed, runtime, engine, listOf("a", "b")) { allow.online() }
             permissions.endRefresh(changed)
             assertEquals(12, begins)
             assertEquals(null, permissions.beginNetworkRefresh(snapshot, setOf("b", "a"), runtime))
@@ -101,8 +105,8 @@ class NativeAttachmentPermissionsTest {
             val engine =
                 nativeBoundary { method, _ ->
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> "generation"
-                        "setAttachmentAutomaticPermission" -> {
+                        "beginNetworkClassUpdate" -> "generation"
+                        "setRuntimeNetworkClass" -> {
                             sets += 1
                             true
                         }
@@ -112,7 +116,7 @@ class NativeAttachmentPermissionsTest {
             val first = requireNotNull(permissions.beginNetworkRefresh(snapshot, setOf("a"), runtime))
             permissions.update(first, runtime, engine, listOf("a")) {
                 permissions.invalidate(runtime)
-                AttachmentAutomaticPermissionFfi(true, true, true, true)
+                AttachmentAutomaticPermissionFfi(true, true, true, true).online()
             }
             permissions.endRefresh(first)
             assertEquals(0, sets)
@@ -138,13 +142,13 @@ class NativeAttachmentPermissionsTest {
             val engine =
                 nativeBoundary { method, _ ->
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> "generation"
-                        "setAttachmentAutomaticPermission" -> true
+                        "beginNetworkClassUpdate" -> "generation"
+                        "setRuntimeNetworkClass" -> true
                         else -> error(method)
                     }
                 }
             owner.update(revision, runtime, engine, listOf("a", "b")) {
-                AttachmentAutomaticPermissionFfi(true, true, true, true)
+                AttachmentAutomaticPermissionFfi(true, true, true, true).online()
             }
             owner.endRefresh(revision)
             assertTrue(requireNotNull(owner.beginNetworkRefresh(original, setOf("a", "b"), runtime)) > revision)
@@ -171,10 +175,7 @@ class NativeAttachmentPermissionsTest {
         assertEquals(denied, imagesOnly.nativePermission(wifi + MediaAutoDownloadNetwork.Metered, true, false))
     }
 
-    /**
-     * Waiting work is released only once its account's approval is applied for the latest host revision: a
-     * newer event reopens the wait, a failed grant never releases it, and other accounts are independent.
-     */
+    /** Waiting work releases only after its account's approval applies for the latest host revision. */
     @Test
     fun appliedApprovalReleasesOnlyItsAccountForTheLatestRevision() =
         runTest {
@@ -183,31 +184,27 @@ class NativeAttachmentPermissionsTest {
             val engine =
                 nativeBoundary { method, _ ->
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> "generation"
-                        "setAttachmentAutomaticPermission" -> grant
+                        "beginNetworkClassUpdate" -> "generation"
+                        "setRuntimeNetworkClass" -> grant
                         else -> error(method)
                     }
                 }
             val allow = AttachmentAutomaticPermissionFfi(true, true, true, true)
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { owner.awaitApplied("a") }
             assertFalse(waiting.isCompleted)
-
-            owner.update(owner.invalidate(engine), engine, engine, listOf("b")) { allow }
+            owner.update(owner.invalidate(engine), engine, engine, listOf("b")) { allow.online() }
             yield()
             assertFalse("another account's approval released the wait", waiting.isCompleted)
-
             grant = false
-            owner.update(owner.invalidate(engine), engine, engine, listOf("a")) { allow }
+            owner.update(owner.invalidate(engine), engine, engine, listOf("a")) { allow.online() }
             yield()
             assertFalse("a refused grant released the wait", waiting.isCompleted)
-
             grant = true
             val granted = owner.invalidate(engine)
-            owner.update(granted, engine, engine, listOf("a")) { allow }
+            owner.update(granted, engine, engine, listOf("a")) { allow.online() }
             assertEquals(granted, waiting.await())
             assertEquals(granted, owner.appliedRevision("a"))
             assertEquals(null, owner.appliedRevision("b"))
-
             owner.invalidate(engine)
             assertEquals("a revoked approval still reported as applied", null, owner.appliedRevision("a"))
             val reopened = async(start = CoroutineStart.UNDISPATCHED) { owner.awaitApplied("a") }
@@ -223,22 +220,21 @@ class NativeAttachmentPermissionsTest {
             val engine =
                 nativeBoundary { method, _ ->
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> "generation"
-                        "setAttachmentAutomaticPermission" -> true
+                        "beginNetworkClassUpdate" -> "generation"
+                        "setRuntimeNetworkClass" -> true
                         else -> error(method)
                     }
                 }
             val imagesOnly = AttachmentAutomaticPermissionFfi(true, false, false, false)
             val denied = owner.invalidate(engine)
-            owner.update(denied, engine, engine, listOf("a")) { imagesOnly }
+            owner.update(denied, engine, engine, listOf("a")) { imagesOnly.online() }
             val video = async(start = CoroutineStart.UNDISPATCHED) { owner.awaitApplied("a") { it.videos } }
             yield()
             assertFalse("an approval denying video released a video wait", video.isCompleted)
             assertEquals(denied, owner.awaitApplied("a") { it.allows(MediaAutoDownloadType.Image) })
-
             val everything = AttachmentAutomaticPermissionFfi(true, true, true, true)
             val granted = owner.invalidate(engine)
-            owner.update(granted, engine, engine, listOf("a")) { everything }
+            owner.update(granted, engine, engine, listOf("a")) { everything.online() }
             assertEquals(granted, video.await())
         }
 
@@ -252,15 +248,15 @@ class NativeAttachmentPermissionsTest {
                 nativeBoundary { method, _ ->
                     calls += method
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> "generation"
+                        "beginNetworkClassUpdate" -> "generation"
                         else -> error("stale evaluation must not grant: $method")
                     }
                 }
             owner.update(owner.invalidate(engine), engine, engine, listOf("account")) {
                 owner.invalidate(engine)
-                AttachmentAutomaticPermissionFfi(true, true, true, true)
+                AttachmentAutomaticPermissionFfi(true, true, true, true).online()
             }
-            assertEquals(listOf("beginAttachmentPermissionUpdate"), calls)
+            assertEquals(listOf("beginNetworkClassUpdate"), calls)
         }
 
     /** A rejected single-use generation is discarded rather than retried by an obsolete callback. */
@@ -273,8 +269,8 @@ class NativeAttachmentPermissionsTest {
                 nativeBoundary { method, args ->
                     calls += method
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> "captured"
-                        "setAttachmentAutomaticPermission" -> {
+                        "beginNetworkClassUpdate" -> "captured"
+                        "setRuntimeNetworkClass" -> {
                             assertEquals("captured", args[1])
                             false
                         }
@@ -282,9 +278,9 @@ class NativeAttachmentPermissionsTest {
                     }
                 }
             owner.update(owner.invalidate(engine), engine, engine, listOf("account", "account")) {
-                AttachmentAutomaticPermissionFfi(false, false, false, false)
+                AttachmentAutomaticPermissionFfi(false, false, false, false).online()
             }
-            assertEquals(listOf("beginAttachmentPermissionUpdate", "setAttachmentAutomaticPermission"), calls)
+            assertEquals(listOf("beginNetworkClassUpdate", "setRuntimeNetworkClass"), calls)
         }
 
     /** One unavailable account neither strands healthy accounts revoked nor suppresses a retry. */
@@ -299,32 +295,30 @@ class NativeAttachmentPermissionsTest {
                     val account = args.firstOrNull() as? String
                     calls += "$method:$account"
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> {
+                        "beginNetworkClassUpdate" -> {
                             if (account == "broken" && firstFailure) {
                                 firstFailure = false
                                 throw IllegalStateException("temporarily unavailable")
                             }
                             "generation-$account"
                         }
-                        "setAttachmentAutomaticPermission" -> true
+                        "setRuntimeNetworkClass" -> true
                         else -> error(method)
                     }
                 }
             val revision = owner.invalidate(engine)
-
             val failed =
                 owner.update(revision, engine, engine, listOf("broken", "healthy")) {
-                    AttachmentAutomaticPermissionFfi(true, false, false, false)
+                    AttachmentAutomaticPermissionFfi(true, false, false, false).online()
                 }
             assertEquals(setOf("broken"), failed)
-            assertTrue("setAttachmentAutomaticPermission:healthy" in calls)
-
+            assertTrue("setRuntimeNetworkClass:healthy" in calls)
             val retryFailed =
                 owner.update(revision, engine, engine, failed.toList()) {
-                    AttachmentAutomaticPermissionFfi(true, false, false, false)
+                    AttachmentAutomaticPermissionFfi(true, false, false, false).online()
                 }
             assertTrue(retryFailed.isEmpty())
-            assertTrue("setAttachmentAutomaticPermission:broken" in calls)
+            assertTrue("setRuntimeNetworkClass:broken" in calls)
         }
 
     /** A replacement runtime invalidates evaluation even when host inputs retain the same values. */
@@ -337,27 +331,73 @@ class NativeAttachmentPermissionsTest {
                 nativeBoundary { method, _ ->
                     calls += method
                     when (method) {
-                        "beginAttachmentPermissionUpdate" -> "old-generation"
+                        "beginNetworkClassUpdate" -> "old-generation"
                         else -> error("replacement must fence this call: $method")
                     }
                 }
             val replacement = nativeBoundary { method, _ -> error("unexpected replacement call: $method") }
             val revision = permissions.invalidate(original)
-
             permissions.update(revision, original, original, listOf("account")) {
                 permissions.invalidate(replacement)
-                AttachmentAutomaticPermissionFfi(true, true, true, true)
+                AttachmentAutomaticPermissionFfi(true, true, true, true).online()
             }
-
-            assertEquals(listOf("beginAttachmentPermissionUpdate"), calls)
+            assertEquals(listOf("beginNetworkClassUpdate"), calls)
             assertFalse(permissions.isCurrent(revision, original))
         }
+
+    /** System Battery Saver / metered Data Saver revokes automatic permissions and busts network refresh dedupe. */
+    @Test
+    fun systemSaverRevokesNativePermissionAndStartsFreshNetworkRefresh() {
+        val granted =
+            MediaAutoDownloadMatrix.DEFAULT.nativePermission(
+                networkTypes = setOf(MediaAutoDownloadNetwork.WiFi),
+                validated = true,
+                paused = false,
+                systemSaverRestricted = false,
+            )
+        assertTrue(granted.images && granted.audio && granted.videos)
+        val restricted =
+            MediaAutoDownloadMatrix.DEFAULT.nativePermission(
+                networkTypes = setOf(MediaAutoDownloadNetwork.WiFi),
+                validated = true,
+                paused = false,
+                systemSaverRestricted = true,
+            )
+        assertEquals(AttachmentAutomaticPermissionFfi(false, false, false, false), restricted)
+
+        val owner = Any()
+        val permissions = NativeAttachmentPermissions()
+        val baseSnapshot =
+            AttachmentPermissionNetworkSnapshot(
+                defaultNetworkHandle = 1L,
+                validatedNetworkHandles = setOf(1L),
+                hasActiveNetwork = true,
+                hasValidatedInternet = true,
+                networkTypes = setOf(MediaAutoDownloadNetwork.WiFi),
+                systemSaverRestricted = false,
+            )
+        val firstRevision = permissions.beginNetworkRefresh(baseSnapshot, setOf("acct"), owner)
+        assertTrue(firstRevision != null)
+        assertEquals(null, permissions.beginNetworkRefresh(baseSnapshot, setOf("acct"), owner))
+        val restrictedRevision =
+            permissions.beginNetworkRefresh(baseSnapshot.copy(systemSaverRestricted = true), setOf("acct"), owner)
+        assertTrue(restrictedRevision != null && restrictedRevision != firstRevision)
+    }
 }
 
 /** Dispatches only explicitly scripted binding calls, with no native runtime or unsafe fake constructor. */
-internal fun nativeBoundary(handler: (String, Array<out Any?>) -> Any?): MarmotInterface {
+internal fun nativeBoundary(
+    fetchPolicy: NativeFetchPolicyFixture = NativeFetchPolicyFixture(),
+    handler: (String, Array<out Any?>) -> Any?,
+): MarmotInterface {
     val type = MarmotInterface::class.java
     return Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
-        handler(method.name.substringBefore('-'), args.orEmpty())
+        when (val name = method.name.substringBefore('-')) {
+            "automaticFetchPolicy" -> fetchPolicy.policy
+            "setAutomaticFetchPolicy" -> {
+                fetchPolicy.policy = args!![1] as dev.ipf.marmotkit.AutomaticFetchPolicyFfi
+            }
+            else -> handler(name, args.orEmpty())
+        }
     } as MarmotInterface
 }

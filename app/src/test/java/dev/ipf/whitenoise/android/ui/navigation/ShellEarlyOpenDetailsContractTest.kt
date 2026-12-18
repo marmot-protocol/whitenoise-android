@@ -22,8 +22,8 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,13 +40,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
-/**
- * A notification for the other local account opens its conversation before the account switch lands. This pins
- * what the shell shows when the reader opens that conversation's details inside that window and the switch then
- * settles, with the switch held and released by the test instead of raced on a device.
- */
+/** A notification for the other local account opens its conversation before the account switch lands. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ShellEarlyOpenDetailsContractTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -54,7 +50,6 @@ class ShellEarlyOpenDetailsContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val gate = AccountRouteOrderGate(preloadFinishesFirst = true)
     private val activationHold = AccountActivationHold()
@@ -81,30 +76,22 @@ class ShellEarlyOpenDetailsContractTest {
         appState.mutationsScope.cancel()
     }
 
-    /**
-     * The other account's conversation is open and its switch is still pending when the reader opens details.
-     * Details stays an undrawn protected surface until that account is active, and when the switch lands the
-     * conversation is rebuilt on a new controller with details closed, keeping its selection and open context.
-     */
-    @Test
-    fun detailsOpenedBeforeTheSwitchLandsCloseWhenTheConversationIsRebuilt() {
+    /** The other account's conversation is open and its switch is still pending when the reader opens details. */
+    @Test fun detailsOpenedBeforeTheSwitchLandsCloseWhenTheConversationIsRebuilt() {
         mountShellWithTheTap()
         awaitCondition("the conversation never opened ahead of the switch") { openedAheadOfTheSwitch() }
         assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
         val earlyContext = holder.selectedChatOpenContext.value
         val earlyController = appState.attachedConversationControllers().single()
         assertEquals(TARGET_ACCOUNT, earlyController.boundAccountRef)
-
         composeRule.onNode(conversationHeader()).performClick()
         awaitCondition("details never replaced the transcript") { !transcriptShown() }
         assertFalse("details must not draw for an account that is not active yet", tagShown(DETAILS_TAG))
         assertEquals(SHARED_GROUP, holder.selectedChat.value?.id)
         assertSame(earlyController, appState.attachedConversationControllers().single())
-
         activationHold.read(0).release.countDown()
         awaitCondition("the switch never landed on a rebuilt chat") { landedOnAnotherController(earlyController) }
         repeat(SETTLE_PUMPS) { pump() }
-
         assertFalse("details must stay closed after the switch lands", tagShown(DETAILS_TAG))
         assertTrue(transcriptShown())
         assertEquals(1, composed(hasText(TARGET_ACCOUNT_MESSAGE, substring = true)))
@@ -117,13 +104,8 @@ class ShellEarlyOpenDetailsContractTest {
         assertEquals(TARGET_ACCOUNT, landed.boundAccountRef)
     }
 
-    /**
-     * What is composed while the switch is still held. The early conversation composes the target account's message
-     * under the source account, and with details open no node carries text, a description or an input, for as long
-     * as the switch stays pending. Back returns to that conversation on the same controller.
-     */
-    @Test
-    fun whileTheSwitchIsHeldDetailsComposeNothingReadable() {
+    /** What is composed while the switch is still held. */
+    @Test fun whileTheSwitchIsHeldDetailsComposeNothingReadable() {
         mountShellWithTheTap()
         awaitCondition("the conversation never opened ahead of the switch") { openedAheadOfTheSwitch() }
         val earlyController = appState.attachedConversationControllers().single()
@@ -131,7 +113,6 @@ class ShellEarlyOpenDetailsContractTest {
         assertEquals(1, composed(hasText(TARGET_ACCOUNT_MESSAGE, substring = true)))
         assertEquals(0, composed(hasText(SOURCE_ACCOUNT_MESSAGE, substring = true)))
         assertTrue(composed(readable()) > 0)
-
         composeRule.onNode(conversationHeader()).performClick()
         awaitCondition("details never replaced the transcript") { !transcriptShown() }
         val readableWhileHeld =
@@ -139,11 +120,9 @@ class ShellEarlyOpenDetailsContractTest {
                 pump()
                 composed(readable())
             }
-
         assertEquals("readable nodes at each held sample", List(HELD_PUMPS) { 0 }, readableWhileHeld)
         assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
         assertEquals(SHARED_GROUP, holder.selectedChat.value?.id)
-
         Espresso.pressBack()
         awaitCondition("Back never returned to the held conversation") { transcriptShown() }
         assertEquals(1, composed(hasText(TARGET_ACCOUNT_MESSAGE, substring = true)))
@@ -152,18 +131,12 @@ class ShellEarlyOpenDetailsContractTest {
         assertSame(earlyController, appState.attachedConversationControllers().single())
     }
 
-    /**
-     * A second tap for the same account and chat arrives while the first tap's switch is still held. The newer
-     * request takes the route over: the open conversation carries its request, on a rebuilt controller, and when
-     * the account lands the conversation is still open. The older request does not turn the landing into a reset.
-     */
-    @Test
-    fun aRepeatTapWhileTheSwitchIsHeldTakesOverAndStillLandsOpen() {
+    /** A second tap for the same account and chat arrives while the first tap's switch is still held. */
+    @Test fun aRepeatTapWhileTheSwitchIsHeldTakesOverAndStillLandsOpen() {
         mountShellWithTheTap()
         awaitCondition("the conversation never opened ahead of the switch") { openedAheadOfTheSwitch() }
         val earlyController = appState.attachedConversationControllers().single()
         assertEquals(routed.notificationRequestId, holder.selectedChatOpenContext.value.notificationRouteTraceRequestId)
-
         composeRule.runOnIdle {
             inboundRequestId.longValue = REPEAT_REQUEST_ID
             inbound.value = routed.notificationTarget
@@ -173,11 +146,9 @@ class ShellEarlyOpenDetailsContractTest {
         assertEquals(SHARED_GROUP, holder.selectedChat.value?.id)
         assertEquals(TARGET_ACCOUNT, holder.selectedChatOpenContext.value.pinnedAccountRef)
         assertNotSame(earlyController, appState.attachedConversationControllers().single())
-
         activationHold.releaseAll()
         awaitCondition("the switch never landed") { appState.activeAccountRef == TARGET_ACCOUNT && transcriptShown() }
         repeat(SETTLE_PUMPS) { pump() }
-
         assertTrue(transcriptShown())
         assertEquals(SHARED_GROUP, holder.selectedChat.value?.id)
         assertTrue(routeCarries(REPEAT_REQUEST_ID))
@@ -188,15 +159,13 @@ class ShellEarlyOpenDetailsContractTest {
      * The same tap repeated after the switch has settled is a different case from a repeat during the held switch:
      * the conversation is already open on the active account, and it keeps its controller.
      */
-    @Test
-    fun aRepeatTapAfterTheSwitchSettlesKeepsTheSameController() {
+    @Test fun aRepeatTapAfterTheSwitchSettlesKeepsTheSameController() {
         mountShellWithTheTap()
         activationHold.releaseAll()
         awaitCondition("the switch never landed") { appState.activeAccountRef == TARGET_ACCOUNT && transcriptShown() }
         repeat(SETTLE_PUMPS) { pump() }
         val settledController = appState.attachedConversationControllers().single()
         val settledOpenRequestId = holder.selectedChatOpenContext.value.notificationOpenRequestId
-
         composeRule.runOnIdle {
             inboundRequestId.longValue = REPEAT_REQUEST_ID
             inbound.value = routed.notificationTarget
@@ -204,7 +173,6 @@ class ShellEarlyOpenDetailsContractTest {
         awaitCondition("the repeat tap was never handled") { inbound.value == null }
         repeat(SETTLE_PUMPS) { pump() }
         assertTrue(routeCarries(REPEAT_REQUEST_ID))
-
         val relanded = holder.selectedChatOpenContext.value
         assertTrue("a re-land uses a fresh open request", relanded.notificationOpenRequestId > settledOpenRequestId)
         assertNull("a settled re-land carries no pinned account", relanded.pinnedAccountRef)
@@ -221,8 +189,7 @@ class ShellEarlyOpenDetailsContractTest {
      * by another route into the same chat. The owner rebind keeps such a pinned route, so only the shell's account
      * switch event takes it down, and master resets to the chat list with nothing of the conversation composed.
      */
-    @Test
-    fun aSupersededEarlyOpenTakesThePrivacyResetWhenTheSwitchLands() {
+    @Test fun aSupersededEarlyOpenTakesThePrivacyResetWhenTheSwitchLands() {
         mountShellWithTheTap()
         awaitCondition("the conversation never opened ahead of the switch") { openedAheadOfTheSwitch() }
         val early = holder.selectedChatOpenContext.value
@@ -237,11 +204,9 @@ class ShellEarlyOpenDetailsContractTest {
         assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
         assertTrue(transcriptShown())
         assertEquals(1, composed(hasText(TARGET_ACCOUNT_MESSAGE, substring = true)))
-
         activationHold.releaseAll()
         awaitCondition("the switch never landed") { appState.activeAccountRef == TARGET_ACCOUNT }
         repeat(SETTLE_PUMPS) { pump() }
-
         assertEquals(CHATS_ROOT, holder.shellNavigator.stack)
         assertNull(holder.selectedChat.value)
         assertFalse("nothing of the superseded conversation stays composed", transcriptShown())
@@ -272,16 +237,14 @@ class ShellEarlyOpenDetailsContractTest {
         gate.releaseActivation.countDown()
         appState.liveSubscriptionOverrides.conversation = conversations()
         appState.setAppInForeground(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MainShell(
-                    appState = appState,
-                    stateHolder = holder,
-                    inboundNotificationTarget = inbound.value,
-                    inboundNotificationRequestId = inboundRequestId.longValue,
-                    onNotificationTargetHandled = { _, _ -> inbound.value = null },
-                )
-            }
+        composeRule.setUiOtherContent {
+            MainShell(
+                appState = appState,
+                stateHolder = holder,
+                inboundNotificationTarget = inbound.value,
+                inboundNotificationRequestId = inboundRequestId.longValue,
+                onNotificationTargetHandled = { _, _ -> inbound.value = null },
+            )
         }
     }
 

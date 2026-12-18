@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.EditState
@@ -17,10 +19,14 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,10 +77,7 @@ class SelectableMessageProjectionTest {
         assertNull(valid.forwardBlockedReason)
     }
 
-    /**
-     * An edit the controller holds, such as one still awaiting its echo, is the text bulk copy and forward use for
-     * its own message only, while an unedited row keeps its original text.
-     */
+    /** A held edit is the copy and forward text for its own message only; unedited rows keep their text. */
     @Test
     fun bulkCopyAndForwardUseTheControllersEditedText() {
         val selections =
@@ -94,11 +97,7 @@ class SelectableMessageProjectionTest {
         assertEquals(textPayload(UNEDITED, UNEDITED_TEXT), unedited.forwardPayload)
     }
 
-    /**
-     * A row the projection already marks deleted, whose id was never tombstoned locally, is a confirmed placeholder
-     * for the author and for an admin viewing another member's message. Both route to a local hide even when the
-     * whole batch is deleted for everyone, never to the protocol delete.
-     */
+    /** Projection-deleted rows are confirmed placeholders that always route to a local hide. */
     @Test
     fun projectionDeletedPlaceholdersAreRoutedToLocalHideOnly() {
         val own =
@@ -144,13 +143,10 @@ class SelectableMessageProjectionTest {
         assertTrue(selections.isEmpty())
     }
 
-    /**
-     * In the Everyone scope a live row is deleted for everyone, while the author's own placeholder and an admin's view
-     * of another member's placeholder are only hidden locally: one protocol delete and two local hides.
-     */
+    /** Everyone scope: one protocol delete for the live row and local hides for the two placeholders. */
     @Test
     fun everyoneScopeSendsOnlyTheLiveRowToTheProtocolDelete() =
-        runBlocking {
+        runTest {
             val selections =
                 project(
                     timelineRecord(VALID, timelineAt = 1uL),
@@ -180,10 +176,7 @@ class SelectableMessageProjectionTest {
             assertEquals(listOf(OWN_DELETED, OTHER_DELETED), hidden)
         }
 
-    /**
-     * Eligibility is derived again from the current projection. A row that was deletable for everyone when the batch
-     * was selected but is projection-deleted by the time the dialog resolves reaches only the local hide.
-     */
+    /** Eligibility is derived again from the current projection. */
     @Test
     fun rowDeletedAfterSelectionIsNoLongerSentToTheProtocolDelete() {
         val first = timelineRecord(VALID, timelineAt = 1uL)
@@ -210,6 +203,140 @@ class SelectableMessageProjectionTest {
         assertEquals(BatchDeleteOperationKind.HideLocally, operations.getValue(UNEDITED))
     }
 
+    /**
+     * A projector pass after one row changes re-projects that row and reuses every other row's entry, and the result
+     * equals a full projection of the same timeline.
+     */
+    @Test
+    fun projectorReprojectsOnlyChangedRows() {
+        withController(
+            timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT),
+            timelineRecord(UNEDITED, timelineAt = 2uL, plaintext = UNEDITED_TEXT),
+        ) { controller ->
+            val projector = SelectableMessageProjector(eligibilityNowSeconds = 0uL)
+            val first = projector.project(controller.timeline, controller)
+            val changed =
+                controller.timeline.map { item ->
+                    if (item.record.messageIdHex == UNEDITED) {
+                        item.copy(record = item.record.copy(plaintext = EDITED))
+                    } else {
+                        item
+                    }
+                }
+            val second = projector.project(changed, controller)
+
+            assertSame(first.getValue(VALID), second.getValue(VALID))
+            assertEquals(EDITED, second.getValue(UNEDITED).action.copyableText)
+            assertEquals(projectSelectableMessages(changed, controller, eligibilityNowSeconds = 0uL), second)
+        }
+    }
+
+    /**
+     * An edit changes a row's entry without a new row instance, so only a new projector, which the screen makes when
+     * `editsByTarget` changes (pinned by `FreshSweepCoverageTest`), re-projects it.
+     */
+    @Test
+    fun aSharedInputChangeNeedsANewProjector() {
+        withController(
+            timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT),
+            timelineRecord(UNEDITED, timelineAt = 2uL, plaintext = UNEDITED_TEXT),
+        ) { controller ->
+            val timeline = controller.timeline
+            val projector = SelectableMessageProjector(eligibilityNowSeconds = 0uL)
+            projector.project(timeline, controller)
+            controller.editsByTarget = mapOf(VALID to EditState(latestText = EDITED, count = 1, versions = emptyList()))
+
+            val reused = projector.project(timeline, controller)
+            val renewed = SelectableMessageProjector(eligibilityNowSeconds = 0uL).project(timeline, controller)
+
+            assertEquals("the old projector reuses the row's entry", TEXT, reused.getValue(VALID).action.copyableText)
+            assertEquals(EDITED, renewed.getValue(VALID).action.copyableText)
+            assertEquals(projectSelectableMessages(timeline, controller, eligibilityNowSeconds = 0uL), renewed)
+        }
+    }
+
+    /**
+     * The selection observer drops a selected row that is still rendered but can no longer join a batch, keeps a
+     * selectable one, and leaves an empty selection empty. The rendered timeline, its projection and the invalid ids
+     * all come from the screen's own derivations, so a stale or empty lookup fails the test.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun selectionObserverDropsRenderedRowsThatStopBeingSelectable() {
+        withController(
+            timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT),
+            timelineRecord(UNEDITED, timelineAt = 2uL, plaintext = UNEDITED_TEXT),
+        ) { controller ->
+            val before = projectSelectableMessages(controller.timeline, controller, eligibilityNowSeconds = 0uL)
+            // The row is still rendered, but as a kind that cannot join a batch.
+            val rendered =
+                controller.timeline.map { row ->
+                    if (row.record.messageIdHex != UNEDITED) return@map row
+                    row.copy(record = row.record.copy(kind = NON_CHAT_KIND))
+                }
+            val index =
+                ConversationTimelineSelectionIndex(
+                    rendered,
+                    lazy { projectSelectableMessages(rendered, controller, eligibilityNowSeconds = 0uL) },
+                )
+            assertEquals(setOf(UNEDITED), index.invalidVisibleMessageIds)
+            val selected = mutableStateMapOf(VALID to before.getValue(VALID), UNEDITED to before.getValue(UNEDITED))
+            val empty = mutableStateMapOf<String, BatchMessageSelection>()
+            runTest {
+                val observers =
+                    listOf(selected, empty).map { selection ->
+                        launch(UnconfinedTestDispatcher(testScheduler)) {
+                            observeBatchSelectionCache(
+                                controller = controller,
+                                selectedMessages = selection,
+                                timeline = index,
+                                pendingTimelineRemovedMessageIds = emptySet(),
+                                eligibilityNowSeconds = 0uL,
+                                mediaCacheRevisionState = mutableLongStateOf(0L),
+                            )
+                        }
+                    }
+
+                assertEquals(mapOf(VALID to before.getValue(VALID)), selected.toMap())
+                assertTrue(empty.isEmpty())
+                observers.forEach { it.cancel() }
+            }
+        }
+    }
+
+    /** With nothing selected the observer reads no timeline row, so an arrival builds no selection lookup (#4944). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun anEmptySelectionLeavesTheTimelineLookupsUnbuilt() {
+        withController(timelineRecord(VALID, timelineAt = 1uL, plaintext = TEXT)) { controller ->
+            val timeline = CountingTimeline(controller.timeline)
+            val selectable = lazy { projectSelectableMessages(timeline, controller, eligibilityNowSeconds = 0uL) }
+            val index = ConversationTimelineSelectionIndex(timeline, selectable)
+            runTest {
+                val observer =
+                    launch(UnconfinedTestDispatcher(testScheduler)) {
+                        observeBatchSelectionCache(
+                            controller = controller,
+                            selectedMessages = mutableStateMapOf(),
+                            timeline = index,
+                            pendingTimelineRemovedMessageIds = emptySet(),
+                            eligibilityNowSeconds = 0uL,
+                            mediaCacheRevisionState = mutableLongStateOf(0L),
+                        )
+                    }
+
+                assertEquals(0, timeline.reads)
+                assertFalse(selectable.isInitialized())
+                val visible = controller.timeline.single()
+                assertTrue(visible.canJoinMessageBatch(controller))
+                assertFalse(selectable.isInitialized())
+                assertTrue(index.selectableMessages.containsKey(VALID))
+                assertTrue(selectable.isInitialized())
+                observer.cancel()
+            }
+        }
+    }
+
     /** The text forward payload a message in the fixture group carries. */
     private fun textPayload(
         messageId: String,
@@ -220,15 +347,23 @@ class SelectableMessageProjectionTest {
         text = text,
     )
 
-    /**
-     * Opens a controller on [records], applies [edits] as its edit state, then projects its rendered timeline as
-     * the screen's batch selection does.
-     */
+    /** Opens a controller on [records] with [edits] and projects its timeline as batch selection does. */
     private fun project(
         vararg records: TimelineMessageRecordFfi,
         edits: Map<String, EditState> = emptyMap(),
         group: AppGroupRecordFfi = conversationTimelineTestGroup(),
-    ): Map<String, BatchMessageSelection> {
+    ): Map<String, BatchMessageSelection> =
+        withController(*records, edits = edits, group = group) { controller ->
+            projectSelectableMessages(controller.timeline, controller, eligibilityNowSeconds = 0uL)
+        }
+
+    /** Opens a controller on [records] with [edits] applied, runs [block] once it has rendered them, then closes it. */
+    private fun <T> withController(
+        vararg records: TimelineMessageRecordFfi,
+        edits: Map<String, EditState> = emptyMap(),
+        group: AppGroupRecordFfi = conversationTimelineTestGroup(),
+        block: (ConversationController) -> T,
+    ): T {
         val scripted =
             ScriptedConversationLiveSubscriptions(
                 timelineScripts = listOf(ScriptedConversationTimelineSubscription(timelinePage(*records))),
@@ -243,9 +378,12 @@ class SelectableMessageProjectionTest {
                 startOnConstruction = true,
             )
         return try {
-            awaitConversationCondition { controller.timeline.size == records.size && controller.canSendMessages }
+            awaitConversationCondition {
+                controller.timeline.size == records.size &&
+                    (controller.canSendMessages || (group.pendingConfirmation && controller.membersVerified))
+            }
             if (edits.isNotEmpty()) controller.editsByTarget = edits
-            projectSelectableMessages(controller.timeline, controller, eligibilityNowSeconds = 0uL)
+            block(controller)
         } finally {
             controller.onCleared()
             awaitOpenedTimelineSubscriptionsClosed(scripted)
@@ -260,6 +398,9 @@ class SelectableMessageProjectionTest {
         const val LOSING_BRANCH = "losing-branch"
         const val PERSISTED_FAILURE = "persisted-failure"
         const val VALID = "valid"
+
+        /** A reaction: rendered in some timelines, never a chat message a batch can hold. */
+        const val NON_CHAT_KIND = 7uL
         const val OWN_DELETED = "own-deleted"
         const val OTHER_DELETED = "other-deleted"
     }

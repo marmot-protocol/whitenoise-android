@@ -16,8 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,65 +59,55 @@ internal interface PendingForwardRequestStore {
 }
 
 /**
- * Serializes store access before dispatching blocking encryption and disk
- * work, including first-use store creation, so a newer request or dismissal
- * always lands after an in-flight write instead of being overwritten by stale work.
+ * Runs blocking encryption and disk work, including first-use store creation, on [ioDispatcher], which must run
+ * one task at a time in dispatch order. A newer request or dismissal then always lands after an in-flight write
+ * instead of being overwritten by stale work. Nothing is held on the caller's dispatcher, so a caller whose
+ * dispatcher stops running cannot block later work.
  */
 internal class SerializedPendingForwardRequestStore(
     delegateProvider: () -> PendingForwardRequestStore,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ioDispatcher: CoroutineDispatcher = processLane,
 ) {
     private val delegate by lazy(delegateProvider)
 
     /** Wraps an already-owned store without changing its existing lifetime. */
     constructor(
         delegate: PendingForwardRequestStore,
-        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ioDispatcher: CoroutineDispatcher = processLane,
     ) : this({ delegate }, ioDispatcher)
 
-    /** Serializes one save behind the process mutex on the IO dispatcher. */
+    /** Serializes one save on the process lane. */
     suspend fun save(
         request: PendingForwardRequest,
         requireExistingId: Boolean = false,
     ): Boolean =
-        processMutex.withLock {
-            withContext(ioDispatcher) {
-                if (requireExistingId && delegate.load()?.requestId != request.requestId) return@withContext false
-                delegate.save(request).also { saved ->
-                    if (!saved) delegate.clear()
-                }
+        withContext(ioDispatcher) {
+            if (requireExistingId && delegate.load()?.requestId != request.requestId) return@withContext false
+            delegate.save(request).also { saved ->
+                if (!saved) delegate.clear()
             }
         }
 
-    /** Serializes one load behind the process mutex on the IO dispatcher. */
-    suspend fun load(): PendingForwardRequest? =
-        processMutex.withLock {
-            withContext(ioDispatcher) { delegate.load() }
-        }
+    /** Serializes one load on the process lane. */
+    suspend fun load(): PendingForwardRequest? = withContext(ioDispatcher) { delegate.load() }
 
-    /** Serializes one id-matched removal behind the process mutex. */
-    suspend fun remove(requestId: String) {
-        processMutex.withLock { withContext(ioDispatcher) { delegate.remove(requestId) } }
-    }
+    /** Serializes one id-matched removal on the process lane. */
+    suspend fun remove(requestId: String) = withContext(ioDispatcher) { delegate.remove(requestId) }
 
-    /** Removes the still-current entry under the save lock only after its owner predicate authorizes deletion. */
+    /** Removes the still-current entry on the process lane only after its owner predicate authorizes deletion. */
     suspend fun removeIf(shouldRemove: (PendingForwardRequest) -> Boolean): Boolean =
-        processMutex.withLock {
-            withContext(ioDispatcher) {
-                val request = delegate.load()?.takeIf(shouldRemove) ?: return@withContext false
-                delegate.remove(request.requestId)
-                true
-            }
+        withContext(ioDispatcher) {
+            val request = delegate.load()?.takeIf(shouldRemove) ?: return@withContext false
+            delegate.remove(request.requestId)
+            true
         }
 
-    /** Serializes an unconditional clear behind the process mutex. */
-    suspend fun clear() {
-        processMutex.withLock { withContext(ioDispatcher) { delegate.clear() } }
-    }
+    /** Serializes an unconditional clear on the process lane. */
+    suspend fun clear() = withContext(ioDispatcher) { delegate.clear() }
 
     private companion object {
         /** Shared across Activity recreation because old cancelled I/O can outlive its wrapper. */
-        val processMutex = Mutex()
+        val processLane = Dispatchers.IO.limitedParallelism(1)
     }
 }
 
@@ -392,9 +380,8 @@ private fun decodePayload(json: JSONObject): ForwardMessagePayload =
             ForwardMessagePayload.Media(
                 sourceGroupIdHex = json.getString(KEY_SOURCE_GROUP),
                 sourceMessageIdHex = json.getString(KEY_SOURCE_MESSAGE),
-                caption = if (json.isNull(KEY_CAPTION)) null else json.getString(KEY_CAPTION),
-                expiresAtSeconds =
-                    if (json.isNull(KEY_EXPIRES_AT)) null else json.getString(KEY_EXPIRES_AT).toULong(),
+                caption = json.optNullableString(KEY_CAPTION),
+                expiresAtSeconds = json.optNullableString(KEY_EXPIRES_AT)?.toULong(),
                 attachments =
                     List(attachments.length()) { index ->
                         val attachment = attachments.getJSONObject(index)
@@ -453,15 +440,17 @@ private fun decodeReference(json: JSONObject): MediaAttachmentReferenceFfi {
         version = EncryptedMediaVersionFfi.valueOf(json.getString(KEY_MEDIA_VERSION)),
         sourceEpoch = json.getString(KEY_SOURCE_EPOCH).toULong(),
         // Requests stored before MarmotKit carried upload branch identity omit the key.
-        sourceEpochIdentity =
-            if (json.isNull(KEY_SOURCE_EPOCH_IDENTITY)) null else json.getString(KEY_SOURCE_EPOCH_IDENTITY),
-        dim = if (json.isNull(KEY_DIM)) null else json.getString(KEY_DIM),
-        thumbhash = if (json.isNull(KEY_THUMBHASH)) null else json.getString(KEY_THUMBHASH),
+        sourceEpochIdentity = json.optNullableString(KEY_SOURCE_EPOCH_IDENTITY),
+        dim = json.optNullableString(KEY_DIM),
+        thumbhash = json.optNullableString(KEY_THUMBHASH),
     )
 }
 
+/** The string at [key], or null when the value is JSON null. */
+private fun JSONObject.optNullableString(key: String): String? = if (isNull(key)) null else getString(key)
+
 /** True while [accountRef] can still own one side of a forwarding operation. */
 internal fun WhiteNoiseAppState.isForwardOwnerSignedIn(accountRef: String): Boolean =
-    accounts.any { account ->
-        account.label == accountRef && account.isSignedInSigningAccount()
+    accounts.any {
+        it.label == accountRef && it.isSignedInSigningAccount()
     }

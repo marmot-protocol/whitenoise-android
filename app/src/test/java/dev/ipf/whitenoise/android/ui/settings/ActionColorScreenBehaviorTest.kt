@@ -20,6 +20,8 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.actionColorArgb
 import dev.ipf.whitenoise.android.state.updateActionColor
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -36,7 +38,6 @@ import org.robolectric.annotation.Config
 class ActionColorScreenBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private lateinit var appState: WhiteNoiseAppState
     private var backCount = 0
 
@@ -50,19 +51,12 @@ class ActionColorScreenBehaviorTest {
             .clear()
             .commit()
         appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "alice",
-            )
+            UiOtherFixtures.appState(context, "alice", draftStore = DraftStore.forContext(context))
         appState.updateThemeMode(AppThemeMode.Light)
     }
 
     /** Save stays disabled until a swatch changes the draft; saving writes the light colour and returns once. */
-    @Test
-    fun saveWritesTheDraftAndReturns() {
+    @Test fun saveWritesTheDraftAndReturns() {
         show()
         composeRule.onNodeWithTag("action_color.save").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Color #1D4ED8").performClick()
@@ -74,8 +68,7 @@ class ActionColorScreenBehaviorTest {
     }
 
     /** With nothing stored and nothing drafted there is nothing to reset, so the button waits for a swatch. */
-    @Test
-    fun resetAppearsOnlyOnceThereIsADraftToClear() {
+    @Test fun resetAppearsOnlyOnceThereIsADraftToClear() {
         show()
         composeRule.onNodeWithTag("action_color.reset").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Color #1D4ED8").performClick()
@@ -85,8 +78,7 @@ class ActionColorScreenBehaviorTest {
     }
 
     /** Back without Save leaves the stored colour untouched. */
-    @Test
-    fun backWithoutSaveKeepsTheStoredColour() {
+    @Test fun backWithoutSaveKeepsTheStoredColour() {
         appState.updateActionColor(BubbleTheme.Light, 0xFFB91C1CL)
         show()
         composeRule.onNodeWithContentDescription("Color #15803D").performClick()
@@ -98,8 +90,7 @@ class ActionColorScreenBehaviorTest {
     }
 
     /** The stored colour opens selected; Reset clears the draft and saving then removes the stored colour. */
-    @Test
-    fun resetThenSaveRemovesTheStoredColour() {
+    @Test fun resetThenSaveRemovesTheStoredColour() {
         appState.updateActionColor(BubbleTheme.Light, 0xFFB91C1CL)
         show()
         composeRule.onNodeWithContentDescription("Color #B91C1C").assertIsSelected()
@@ -110,8 +101,7 @@ class ActionColorScreenBehaviorTest {
     }
 
     /** Resetting a saved white light accent restores dark actions only after Save; dark mode keeps light actions. */
-    @Test
-    fun resetWhiteAccentRestoresThemeActionsAfterSave() {
+    @Test fun resetWhiteAccentRestoresThemeActionsAfterSave() {
         appState.updateActionColor(BubbleTheme.Light, 0xFFFFFFFFL)
         var primary = Color.Unspecified
         var onPrimary = Color.Unspecified
@@ -146,8 +136,7 @@ class ActionColorScreenBehaviorTest {
     }
 
     /** An invalid hex holds Save and explains the format until the field is valid again. */
-    @Test
-    fun invalidHexHoldsSave() {
+    @Test fun invalidHexHoldsSave() {
         show()
         composeRule.onNodeWithTag("color.hex").performTextReplacement("#XYZ")
         composeRule.onNodeWithTag("action_color.save").assertIsNotEnabled()
@@ -157,13 +146,10 @@ class ActionColorScreenBehaviorTest {
     }
 
     /** AMOLED explains its fixed action colour and directs bubble-outline customization elsewhere. */
-    @Test
-    fun amoledShowsTheFixedActionColourNotice() {
+    @Test fun amoledShowsTheFixedActionColourNotice() {
         appState.updateThemeMode(AppThemeMode.Amoled)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                ActionColorScreen(appState = appState, onBack = { backCount++ })
-            }
+        composeRule.setUiOtherContent(darkTheme = true, amoled = true) {
+            ActionColorScreen(appState = appState, onBack = { backCount++ })
         }
         composeRule
             .onNodeWithText(
@@ -174,10 +160,8 @@ class ActionColorScreenBehaviorTest {
 
     /** Renders the editor in the light theme, counting Back calls. */
     private fun show() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                ActionColorScreen(appState = appState, onBack = { backCount++ })
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            ActionColorScreen(appState = appState, onBack = { backCount++ })
         }
     }
 }

@@ -28,17 +28,15 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatListUnreadPullSurfaceTest {
     @get:Rule val rule = createComposeRule()
 
@@ -57,24 +55,20 @@ class ChatListUnreadPullSurfaceTest {
         val unread = mutableStateOf(false)
         var haptics = 0
         var toggles = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalHapticFeedback provides
-                        object : HapticFeedback {
-                            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-                                haptics++
-                            }
-                        },
-                ) {
-                    Box(Modifier.size(300.dp, 500.dp)) {
-                        ChatListUnreadPullSurface(unread.value, true, true, { true }, {
-                            unread.value = it
-                            toggles++
-                        }) {
-                            PinnedRows(unread.value)
+        rule.setUiOtherContent {
+            CompositionLocalProvider(
+                LocalHapticFeedback provides
+                    object : HapticFeedback {
+                        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                            haptics++
                         }
-                    }
+                    },
+            ) {
+                Box(Modifier.size(300.dp, 500.dp)) {
+                    ChatListUnreadPullSurface(unread.value, true, true, { true }, {
+                        unread.value = it
+                        toggles++
+                    }) { PinnedRows(unread.value) }
                 }
             }
         }
@@ -132,13 +126,9 @@ class ChatListUnreadPullSurfaceTest {
 
     @Test fun belowThresholdPullReturnsRowsAndBoundaryTogether() {
         var toggles = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.size(300.dp, 500.dp)) {
-                    ChatListUnreadPullSurface(false, true, true, { true }, { toggles++ }) {
-                        PinnedRows(unreadOnly = false)
-                    }
-                }
+        rule.setUiOtherContent {
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChatListUnreadPullSurface(false, true, true, { true }, { toggles++ }) { PinnedRows(unreadOnly = false) }
             }
         }
         val rowStart = top("row.0")
@@ -169,9 +159,7 @@ class ChatListUnreadPullSurfaceTest {
         LazyColumn {
             visible.forEachIndexed { targetIndex, id ->
                 if (targetIndex == boundary) chatListPinnedBoundaryItem(CHAT_LIST_ROW_PLACEMENT_MILLIS)
-                item(key = id) {
-                    Text("Chat $id", chatListRowMotion(targetIndex).size(48.dp).testTag("row.$id"))
-                }
+                item(key = id) { Text("Chat $id", chatListRowMotion(targetIndex).size(48.dp).testTag("row.$id")) }
             }
         }
     }
@@ -215,23 +203,21 @@ class ChatListUnreadPullSurfaceTest {
     @Test fun scrolledUnreadListPassesDownwardDragToTheList() {
         var toggles = 0
         lateinit var listState: LazyListState
-        rule.setContent {
-            WhiteNoiseTheme {
-                listState = rememberLazyListState(initialFirstVisibleItemIndex = 10)
-                Box(Modifier.size(300.dp, 500.dp)) {
-                    ChatListUnreadPullSurface(true, true, true, {
-                        chatListUnreadPullArmed(
-                            unreadOnly = true,
-                            listEmpty = false,
-                            hasEarlierChats = false,
-                            scrollInProgress = listState.isScrollInProgress,
-                            firstVisibleItemIndex = listState.firstVisibleItemIndex,
-                            firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
-                        )
-                    }, { toggles++ }) {
-                        LazyColumn(Modifier.testTag("chats.list"), state = listState) {
-                            items(30) { Text("Chat $it", Modifier.size(48.dp).testTag("row.$it")) }
-                        }
+        rule.setUiOtherContent {
+            listState = rememberLazyListState(initialFirstVisibleItemIndex = 10)
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChatListUnreadPullSurface(true, true, true, {
+                    chatListUnreadPullArmed(
+                        unreadOnly = true,
+                        listEmpty = false,
+                        hasEarlierChats = false,
+                        scrollInProgress = listState.isScrollInProgress,
+                        firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                        firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+                    )
+                }, { toggles++ }) {
+                    LazyColumn(Modifier.testTag("chats.list"), state = listState) {
+                        items(30) { Text("Chat $it", Modifier.size(48.dp).testTag("row.$it")) }
                     }
                 }
             }
@@ -245,14 +231,12 @@ class ChatListUnreadPullSurfaceTest {
     @Test fun accessibleActionAndWholePillClearAnEmptyBodyEvenWithGestureDisabled() {
         val unread = mutableStateOf(false)
         var changes = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                ChatListUnreadPullSurface(unread.value, true, false, { true }, {
-                    assertEquals(Looper.getMainLooper(), Looper.myLooper())
-                    unread.value = it
-                    changes++
-                }) { Text("No chats") }
-            }
+        rule.setUiOtherContent {
+            ChatListUnreadPullSurface(unread.value, true, false, { true }, {
+                assertEquals(Looper.getMainLooper(), Looper.myLooper())
+                unread.value = it
+                changes++
+            }) { Text("No chats") }
         }
         rule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(rule)
         rule.onNodeWithTag("chats.unread_filter").assertHeightIsAtLeast(48.dp).performClick()
@@ -264,30 +248,26 @@ class ChatListUnreadPullSurfaceTest {
     @Test fun scrolledEmptyStateReturnsToTheTopBeforeTheUnreadPullCanToggle() {
         var toggles = 0
         lateinit var scroll: ScrollState
-        rule.setContent {
-            WhiteNoiseTheme {
-                val density = Density(LocalDensity.current.density, fontScale = 2f)
-                CompositionLocalProvider(LocalDensity provides density) {
-                    scroll = rememberScrollState()
-                    val listState = rememberLazyListState()
-                    Box(Modifier.size(300.dp, 200.dp)) {
-                        ChatListUnreadPullSurface(
-                            unreadOnly = true,
-                            actionsAvailable = true,
-                            gestureEnabled = true,
-                            atTop = {
-                                listState.unreadPullArmed(
-                                    unreadOnly = true,
-                                    listEmpty = true,
-                                    hasEarlierChats = false,
-                                    emptyPageScroll = scroll,
-                                )
-                            },
-                            onUnreadOnlyChange = { toggles++ },
-                        ) {
-                            WelcomeChats(name = null, onAction = { _, _ -> }, scrollState = scroll)
-                        }
-                    }
+        rule.setUiOtherContent {
+            val density = Density(LocalDensity.current.density, fontScale = 2f)
+            CompositionLocalProvider(LocalDensity provides density) {
+                scroll = rememberScrollState()
+                val listState = rememberLazyListState()
+                Box(Modifier.size(300.dp, 200.dp)) {
+                    ChatListUnreadPullSurface(
+                        unreadOnly = true,
+                        actionsAvailable = true,
+                        gestureEnabled = true,
+                        atTop = {
+                            listState.unreadPullArmed(
+                                unreadOnly = true,
+                                listEmpty = true,
+                                hasEarlierChats = false,
+                                emptyPageScroll = scroll,
+                            )
+                        },
+                        onUnreadOnlyChange = { toggles++ },
+                    ) { WelcomeChats(name = null, onAction = { _, _ -> }, scrollState = scroll) }
                 }
             }
         }
@@ -302,6 +282,81 @@ class ChatListUnreadPullSurfaceTest {
                 assertEquals(0, scroll.value)
                 assertEquals(pull, toggles)
             }
+        }
+    }
+
+    @Test fun dismissingUnreadFilterSpringsRowsBackAndRemovesPillAfterSettle() {
+        val unread = mutableStateOf(true)
+        rule.setUiOtherContent {
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChatListUnreadPullSurface(unread.value, true, true, { true }, { unread.value = it }) {
+                    PinnedRows(unread.value)
+                }
+            }
+        }
+        rule.waitForIdle()
+        val activeTop = top("row.0")
+        assertTrue("Active filter pushes rows below pill", activeTop > top("chats.unread_surface"))
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { unread.value = false }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue("Rows are still springing back smoothly", top("row.0") > top("chats.unread_surface"))
+        rule.onNodeWithTag("chats.unread_filter_header").assertExists()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(top("chats.unread_surface"), top("row.0"), 0.5f)
+        rule.onNodeWithTag("chats.unread_filter").assertDoesNotExist()
+        rule.onNodeWithTag("chats.unread_filter_header").assertDoesNotExist()
+    }
+
+    /** Re-grabbing mid-return-spring seeds displacement from the live offset while keeping threshold independent. */
+    @Test fun regrabDuringReturnSpringPreservesLiveDisplacementWithoutJumping() {
+        listOf(0f, 0.25f, 0.8f, 1.5f, 3f).forEach { progress ->
+            val displacement = unreadPullDisplacement(progress, 72f)
+            val recovered = inverseUnreadPullDisplacement(displacement, 72f)
+            assertEquals("progress=$progress", progress, recovered, 0.01f)
+        }
+        var toggles = 0
+        rule.setUiOtherContent {
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChatListUnreadPullSurface(false, true, true, { true }, { toggles++ }) { PinnedRows(unreadOnly = false) }
+            }
+        }
+        val restTop = top("row.0")
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag("chats.unread_surface").performTouchInput {
+                down(Offset(width / 2f, height * 0.3f))
+                moveBy(Offset(0f, 64f))
+                up()
+            }
+            repeat(4) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.runOnIdle { }
+            }
+            val midSpringTop = top("row.0")
+            assertTrue(
+                "rows should still be mid-return-spring before re-grab: $midSpringTop vs $restTop",
+                midSpringTop > restTop + 24f,
+            )
+            rule.onNodeWithTag("chats.unread_surface").performTouchInput {
+                val start = Offset(width / 2f, height * 0.3f)
+                down(0, start)
+                updatePointerTo(0, start + Offset(0f, 24f))
+                move(delayMillis = 0L)
+            }
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle { }
+            val regrabTop = top("row.0")
+            assertTrue(
+                "re-grab must preserve live spring offset ($midSpringTop) instead of snapping to $regrabTop",
+                regrabTop >= midSpringTop - 1f,
+            )
+            rule.onNodeWithTag("chats.unread_surface").performTouchInput { up(0) }
+            assertEquals("short re-grab below threshold must not activate unread toggle", 0, toggles)
+        } finally {
+            rule.mainClock.autoAdvance = true
         }
     }
 

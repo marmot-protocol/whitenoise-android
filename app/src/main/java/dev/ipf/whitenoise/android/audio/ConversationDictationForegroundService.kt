@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
+import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -103,13 +104,13 @@ internal class ConversationDictationForegroundService(
                 return Service.START_NOT_STICKY
             }
             if (isStaleCompletionCommand(intent, controller)) return Service.START_NOT_STICKY
+            if (isDictationCommandBlockedByDeviceLock(this, intent)) return Service.START_NOT_STICKY
             when (intent.action) {
-                ACTION_CANCEL -> controller.cancel()
+                ACTION_CANCEL, ACTION_DISCARD_RECOVERY -> controller.cancel()
                 ACTION_PASTE -> controller.paste()
                 // Past the App Lock boundary the transcript stays in the draft instead of being sent.
                 ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send() else controller.paste()
                 ACTION_RETRY_AUDIO -> controller.retryRetainedAudioIfAvailable()
-                ACTION_DISCARD_RECOVERY -> controller.cancel()
             }
             // A completion received before the queued start must not promote stale controls
             // or open the microphone. Android posts foreground notifications asynchronously.
@@ -174,13 +175,8 @@ internal class ConversationDictationForegroundService(
             val callbackSession = sessionToken.substringAfterLast(':').toLongOrNull() ?: 0L
             conversationDictationDiagnostic("event=foreground_service_promoted callback_session=$callbackSession")
             true
-        } catch (_: SecurityException) {
-            conversationDictationDiagnostic("event=foreground_service_promotion_rejected type=SecurityException")
-            removeForegroundNotification(startId, satisfyStartDeadline)
-            controller.onDurableServiceStartFailed(sessionToken)
-            false
         } catch (error: RuntimeException) {
-            if (!error.isForegroundServiceStartRejection()) throw error
+            if (error !is SecurityException && !error.isForegroundServiceStartRejection()) throw error
             conversationDictationDiagnostic(
                 "event=foreground_service_promotion_rejected type=${error.javaClass.simpleName}",
             )
@@ -259,11 +255,8 @@ internal class ConversationDictationForegroundService(
             service.foreground.updateDictationNotification(
                 buildConversationDictationNotification(this, controller, ::actionIntent),
             )
-        } catch (_: SecurityException) {
-            controller.onDurableServiceDestroyed(sessionToken)
-            removeForegroundNotification()
         } catch (error: RuntimeException) {
-            if (!error.isForegroundServiceStartRejection()) throw error
+            if (error !is SecurityException && !error.isForegroundServiceStartRejection()) throw error
             controller.onDurableServiceDestroyed(sessionToken)
             removeForegroundNotification()
         }
@@ -429,6 +422,19 @@ internal class ConversationDictationForegroundService(
         }
     }
 }
+
+/** Rejects transcript-mutating dictation commands while the device keyguard is locked. */
+private fun isDictationCommandBlockedByDeviceLock(
+    context: Context,
+    intent: Intent,
+): Boolean =
+    isNotificationDeviceLocked(context) &&
+        intent.action in
+        setOf(
+            ConversationDictationForegroundService.ACTION_PASTE,
+            ConversationDictationForegroundService.ACTION_SEND,
+            ConversationDictationForegroundService.ACTION_RETRY_AUDIO,
+        )
 
 /** Rechecks a drawer action's audio and closure prerequisites at the moment it is handled. */
 private fun ConversationDictationController.retryRetainedAudioIfAvailable() {

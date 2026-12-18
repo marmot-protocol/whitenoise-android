@@ -70,14 +70,7 @@ class ChatFolderDraftCommitTest {
             try {
                 val rule = ChatFolderRule(includeMemberPubkeys = setOf("person"), keyword = "team", includeMuted = true)
                 val updated =
-                    store.commitFolderDraft(
-                        A,
-                        folder.id,
-                        " After ",
-                        " New description ",
-                        setOf(" G1 "),
-                        rule,
-                    )!!
+                    store.commitFolderDraft(A, folder.id, " After ", " New description ", setOf(" G1 "), rule)!!
                 assertEquals(1, preferences.writes)
                 assertEquals(2, observed.size)
                 assertEquals(updated, observed.last().folders.first { it.id == folder.id })
@@ -181,14 +174,7 @@ class ChatFolderDraftCommitTest {
         assertEquals(disk, preferences.all)
         assertEquals(0, preferences.writes)
         val retried =
-            store.commitFolderDraft(
-                A,
-                folder.id,
-                "After",
-                "New",
-                setOf("g1"),
-                ChatFolderRule(keyword = "new"),
-            )
+            store.commitFolderDraft(A, folder.id, "After", "New", setOf("g1"), ChatFolderRule(keyword = "new"))
         assertEquals("After", retried?.name)
         assertEquals(1, preferences.writes)
     }

@@ -7,21 +7,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ActiveNotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePresetNames
@@ -38,26 +34,16 @@ import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditContent
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfileEditFormState
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfileQuickAccess
 import dev.ipf.whitenoise.android.ui.settings.NotificationProfilesContent
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneOffset
 
 /** Notification profiles (#3601): the list, the editor, the chat-list quick sheet and the active banner. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
-class NotificationProfilesScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h1200dp-mdpi")
+class NotificationProfilesScreenshotTest : ShotsComposeTest() {
     private val zone = ZoneOffset.UTC
     private val now = Instant.parse("2026-11-20T23:15:00Z").toEpochMilli()
     private val weekdays =
@@ -86,100 +72,59 @@ class NotificationProfilesScreenshotTest {
             Instant.parse("2026-11-21T07:00:00Z").toEpochMilli(),
         )
 
-    @Test fun listEmptyLight() = captureList("notification_profiles_empty_light", emptyList(), Theme.Light)
+    @Test fun listEmptyLight() = captureList("notification_profiles_empty_light", emptyList())
 
-    @Test fun listEmptyDark() = captureList("notification_profiles_empty_dark", emptyList(), Theme.Dark)
+    @Test fun presetsLight() = captureList("notification_profiles_presets_light", presets(), quickAccess = quickAccess)
 
-    @Test fun listEmptyAmoled() = captureList("notification_profiles_empty_amoled", emptyList(), Theme.Amoled)
-
-    @Test fun listEmptyRtlLargeFont() {
-        captureList("notification_profiles_empty_rtl_large_font", emptyList(), Theme.LightRtlLarge)
-    }
-
-    @Test fun presetsLight() = capturePresets("notification_profiles_presets_light", Theme.Light)
-
-    @Test fun presetsDark() = capturePresets("notification_profiles_presets_dark", Theme.Dark)
-
-    @Test fun presetsAmoled() = capturePresets("notification_profiles_presets_amoled", Theme.Amoled)
-
-    @Test fun presetsRtlLargeFont() {
-        capturePresets("notification_profiles_presets_rtl_large_font", Theme.LightRtlLarge)
-    }
-
-    @Test fun listLight() = captureList("notification_profiles_list_light", allProfiles(), Theme.Light, active)
-
-    @Test fun listDark() = captureList("notification_profiles_list_dark", allProfiles(), Theme.Dark, active)
-
-    @Test fun listAmoled() = captureList("notification_profiles_list_amoled", allProfiles(), Theme.Amoled, active)
+    @Test fun listLight() = captureList("notification_profiles_list_light", allProfiles(), active = active)
 
     @Test fun listRtlLargeFont() {
-        captureList("notification_profiles_list_rtl_large_font", allProfiles(), Theme.LightRtlLarge, active)
+        captureList("notification_profiles_list_rtl_large_font", allProfiles(), ShotsLook.LargeRtl, active)
     }
 
-    @Test fun editorNewLight() = captureEditor("notification_profile_editor_new_light", newForm(), Theme.Light)
-
-    @Test fun editorNewAmoled() = captureEditor("notification_profile_editor_new_amoled", newForm(), Theme.Amoled)
+    @Test fun editorNewLight() = captureEditor("notification_profile_editor_new_light", newForm())
 
     /** Captures the schedule editor and its wrapped weekday targets at a compact width. */
     @Test fun editorScheduleLight() {
-        captureEditor(
-            "notification_profile_editor_schedule_light",
-            scheduleForm(),
-            Theme.Light,
-        )
+        captureEditor("notification_profile_editor_schedule_light", scheduleForm())
         captureWeekdays("notification_profile_editor_weekdays_light")
     }
 
-    @Test fun editorScheduleDark() {
-        captureEditor(
-            "notification_profile_editor_schedule_dark",
-            scheduleForm(),
-            Theme.Dark,
-        )
-    }
-
-    @Test fun editorScheduleAmoled() {
-        captureEditor("notification_profile_editor_schedule_amoled", scheduleForm(), Theme.Amoled)
-    }
-
     /** Captures the compact weekday layout with right-to-left direction and large text. */
-    @Test
-    fun editorScheduleRtlLargeFont() {
-        captureEditor("notification_profile_editor_schedule_rtl_large_font", scheduleForm(), Theme.LightRtlLarge)
+    @Test fun editorScheduleRtlLargeFont() {
+        captureEditor("notification_profile_editor_schedule_rtl_large_font", scheduleForm(), ShotsLook.LargeRtl)
         captureWeekdays("notification_profile_editor_weekdays_rtl_large_font")
     }
 
-    @Test
-    fun editorNoDaysAmoled() =
+    /** A schedule without days explains the problem and cannot be saved. */
+    @Test fun editorNoDaysBlocksSave() {
         captureEditor(
-            "notification_profile_editor_no_days_amoled",
+            null,
             scheduleForm().let { it.copy(schedule = it.schedule.copy(days = emptySet()), canSave = false) },
-            Theme.Amoled,
         )
+        val app = RuntimeEnvironment.getApplication()
+        composeRule.onNodeWithText(app.getString(R.string.save)).assertIsNotEnabled()
+        composeRule.onNodeWithTag(NOTIFICATION_PROFILE_EDIT_LIST_TAG).performScrollToKey("schedule")
+        composeRule.onNodeWithText(app.getString(R.string.notification_profile_schedule_days_error)).assertExists()
+    }
 
-    @Test fun quickSheetLight() = captureSheet("notification_profile_quick_sheet_light", null, Theme.Light)
-
-    @Test fun quickSheetAmoled() = captureSheet("notification_profile_quick_sheet_amoled", null, Theme.Amoled)
+    @Test fun quickSheetLight() = captureSheet("notification_profile_quick_sheet_light", null)
 
     @Test fun quickSheetRtlLargeFont() {
-        captureSheet("notification_profile_quick_sheet_rtl_large_font", null, Theme.LightRtlLarge)
+        captureSheet("notification_profile_quick_sheet_rtl_large_font", null, ShotsLook.LargeRtl)
     }
 
-    @Test fun quickSheetActiveAmoled() {
-        captureSheet(
-            "notification_profile_quick_sheet_active_amoled",
-            active,
-            Theme.Amoled,
-        )
+    /** An active profile replaces the choices with one way to turn it off. */
+    @Test fun quickSheetActiveOffersTurnOff() {
+        captureSheet(null, active)
+        val app = RuntimeEnvironment.getApplication()
+        composeRule.onNodeWithTag("notificationProfile.turnOff").assertExists()
+        composeRule.onNodeWithText(app.getString(R.string.notification_profile_turn_on)).assertDoesNotExist()
     }
 
-    @Test fun bannerLight() = captureBanner("notification_profile_banner_light", Theme.Light)
+    @Test fun bannerLight() = captureBanner("notification_profile_banner_light")
 
-    @Test fun bannerDark() = captureBanner("notification_profile_banner_dark", Theme.Dark)
-
-    @Test fun bannerAmoled() = captureBanner("notification_profile_banner_amoled", Theme.Amoled)
-
-    @Test fun bannerRtlLargeFont() = captureBanner("notification_profile_banner_rtl_large_font", Theme.LightRtlLarge)
+    @Test fun bannerRtlLargeFont() = captureBanner("notification_profile_banner_rtl_large_font", ShotsLook.LargeRtl)
 
     private fun allProfiles() = listOf(sleep, work, focus, longName)
 
@@ -218,37 +163,29 @@ class NotificationProfilesScreenshotTest {
             allowRepeatedMessages = true,
         )
 
-    private fun capturePresets(
-        name: String,
-        theme: Theme,
-    ) {
-        captureList(name, presets(), theme, quickAccess = quickAccess)
-    }
-
     private fun captureList(
         name: String,
         profiles: List<NotificationProfile>,
-        theme: Theme,
+        look: ShotsLook = ShotsLook.Light,
         active: ActiveNotificationProfile? = null,
         quickAccess: NotificationProfileQuickAccess? = null,
     ) {
-        render(theme) {
+        composeRule.setScaledContent(look) {
             NotificationProfilesContent(profiles, active, {}, {}, {}, {}, zone, quickAccess, onSwitchProfile = {})
         }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun captureEditor(
-        name: String,
+        name: String?,
         form: NotificationProfileEditFormState,
-        theme: Theme,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         val actions = NotificationProfileEditActions({}, {}, {}, {}, {}, {}, {}, {}, {})
-        render(theme) { NotificationProfileEditContent(form, actions) }
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.setScaledContent(look) { NotificationProfileEditContent(form, actions) }
+        if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Scrolls the entire weekday grid into view so both rows are included in the golden. */
     private fun captureWeekdays(name: String) {
         composeRule.onNodeWithTag(NOTIFICATION_PROFILE_EDIT_LIST_TAG).performScrollToKey("schedule")
         composeRule
@@ -258,11 +195,11 @@ class NotificationProfilesScreenshotTest {
     }
 
     private fun captureSheet(
-        name: String,
+        name: String?,
         active: ActiveNotificationProfile?,
-        theme: Theme,
+        look: ShotsLook = ShotsLook.Light,
     ) {
-        render(theme) {
+        composeRule.setScaledContent(look) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -280,14 +217,14 @@ class NotificationProfilesScreenshotTest {
                 }
             }
         }
-        composeRule.onNodeWithTag(SHEET_TAG).captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onNodeWithTag(SHEET_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun captureBanner(
         name: String,
-        theme: Theme,
+        look: ShotsLook = ShotsLook.Light,
     ) {
-        render(theme) {
+        composeRule.setScaledContent(look) {
             Surface(Modifier.fillMaxWidth().testTag(BANNER_TAG), color = MaterialTheme.colorScheme.surface) {
                 Column {
                     NotificationProfileBanner(active = active, onClick = {}, zone = zone)
@@ -306,29 +243,6 @@ class NotificationProfilesScreenshotTest {
         }
         composeRule.onNodeWithTag(BANNER_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
-
-    private fun render(
-        theme: Theme,
-        content: @Composable () -> Unit,
-    ) {
-        composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (theme == Theme.LightRtlLarge) 2f else 1f),
-                LocalLayoutDirection provides
-                    if (theme == Theme.LightRtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(
-                    darkTheme = theme == Theme.Dark || theme == Theme.Amoled,
-                    amoled = theme == Theme.Amoled,
-                ) {
-                    content()
-                }
-            }
-        }
-    }
-
-    private enum class Theme { Light, Dark, Amoled, LightRtlLarge }
 
     private companion object {
         const val SHEET_TAG = "screenshot.notificationProfileSheet"

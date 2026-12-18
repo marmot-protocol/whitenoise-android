@@ -62,8 +62,8 @@ internal class MaestroDictationDraftController {
                     revision
                 }
             },
-            disclosureAccepted = { true },
-            markDisclosureAccepted = {},
+            providerDisclosureAccepted = { true },
+            markProviderDisclosureAccepted = {},
             elapsedRealtime = { elapsedMillis },
             scheduleTimeout = { delay, callback ->
                 check(delay >= 0)

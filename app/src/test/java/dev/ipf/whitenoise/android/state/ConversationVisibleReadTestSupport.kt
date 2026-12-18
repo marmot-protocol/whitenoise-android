@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import org.junit.Assert.assertTrue
 import org.robolectric.shadow.api.Shadow
@@ -64,14 +63,9 @@ internal abstract class ConversationVisibleReadTestSupport {
         context = ApplicationProvider.getApplicationContext(),
         accounts =
             listOf(
-                AccountSummaryFfi(
+                StateRecords.accountSummary(
                     label = ConversationTimelineTestIds.ACCOUNT_REF,
                     accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
                 ),
             ),
         chatListRows = listOf(row),

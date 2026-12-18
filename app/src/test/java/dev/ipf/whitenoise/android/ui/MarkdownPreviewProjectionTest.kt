@@ -9,8 +9,7 @@ import org.junit.Test
 
 /** Pins range slicing against the styled text contract, independently of the shared AST walk. */
 class MarkdownPreviewProjectionTest {
-    @Test
-    fun clippedEmptyStylesMatchComposeHalfOpenBoundaries() {
+    @Test fun clippedEmptyStylesMatchComposeHalfOpenBoundaries() {
         val style = SpanStyle(fontWeight = FontWeight.Bold)
         val annotated =
             buildAnnotatedString {

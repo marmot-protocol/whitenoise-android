@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -28,6 +29,45 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class KeyboardSafePopupMotionTest {
     @get:Rule val rule = createComposeRule()
+
+    /** Checks that the keyboard can receive Back while the popup still draws its preview. */
+    @Test fun retainedPreviewReleasesOverlayBackBeforeItsWindowsDisappear() {
+        val ownsBack = mutableStateOf(true)
+        var registered = false
+        var mounted = false
+        var compositions = 0
+        rule.setContent {
+            KeyboardSafePopup(
+                expanded = true,
+                onDismissRequest = { error("Back belongs to the underlying keyboard") },
+                popupPositionProvider = BottomAnchoredPopupPositionProvider,
+                backRegistration = { _, _ ->
+                    registered = true
+                    val unregister: () -> Unit = { registered = false }
+                    unregister
+                },
+                ownsBack = { ownsBack.value },
+            ) {
+                SideEffect { compositions++ }
+                DisposableEffect(Unit) {
+                    mounted = true
+                    onDispose { mounted = false }
+                }
+                Box(Modifier.size(100.dp))
+            }
+        }
+        val beforeHandoff =
+            rule.runOnIdle {
+                assertEquals(true, registered)
+                ownsBack.value = false
+                compositions
+            }
+        rule.runOnIdle {
+            assertEquals("Back ownership alone must not recompose the menu", beforeHandoff, compositions)
+            assertEquals(true, mounted)
+            assertEquals(false, registered)
+        }
+    }
 
     @Test fun dismissDuringEntranceRetainsContentUntilExitCompletes() {
         val expanded = mutableStateOf(false)

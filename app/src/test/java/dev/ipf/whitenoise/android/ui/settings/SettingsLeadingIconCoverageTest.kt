@@ -19,12 +19,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.group.ConversationNotificationSettingsScreen
 import dev.ipf.whitenoise.android.ui.profile.ProfileNotificationOverrideScreen
 import dev.ipf.whitenoise.android.ui.profile.ProfileNotificationOverrideState
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,13 +36,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * Every switch, link, action and value row on a settings subpage leads with its own glyph (#3799).
- *
- * The screens render tall enough that their lazy lists compose every group, so the checks see each
- * row a user can reach: Appearance with its readability preview expanded, both conversation
- * notification pages, the per-person override, Help, About and Developer.
- */
+/** Every switch, link, action and value row on a settings subpage leads with its own glyph (#3799). */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h4000dp-mdpi")
@@ -50,7 +45,6 @@ class SettingsLeadingIconCoverageTest(
 ) {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Each settings page the icon audit covers beyond the hub. */
@@ -65,8 +59,7 @@ class SettingsLeadingIconCoverageTest(
     }
 
     /** Every row in a settings group carries a leading glyph. */
-    @Test
-    fun everyRowHasLeadingIcon() {
+    @Test fun everyRowHasLeadingIcon() {
         render()
         val rows = composeRule.onAllNodes(settingsRow).fetchSemanticsNodes()
         assertTrue("$screen rendered no settings rows", rows.isNotEmpty())
@@ -75,8 +68,7 @@ class SettingsLeadingIconCoverageTest(
     }
 
     /** No glyph repeats within one group, so the icon column tells rows apart at a glance. */
-    @Test
-    fun noGlyphRepeatsWithinGroup() {
+    @Test fun noGlyphRepeatsWithinGroup() {
         render()
         val groups = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SettingsGroupKey)).fetchSemanticsNodes()
         assertTrue("$screen rendered no settings groups", groups.isNotEmpty())
@@ -96,8 +88,7 @@ class SettingsLeadingIconCoverageTest(
     }
 
     /** The glyphs are decorative and add no description for a screen reader to repeat. */
-    @Test
-    fun leadingIconsAreDecorative() {
+    @Test fun leadingIconsAreDecorative() {
         render()
         val described =
             composeRule
@@ -130,25 +121,14 @@ class SettingsLeadingIconCoverageTest(
             Screen.GROUP_NOTIFICATIONS -> renderConversationNotifications(isDm = false)
             Screen.DIRECT_NOTIFICATIONS -> renderConversationNotifications(isDm = true)
             Screen.PROFILE_OVERRIDE ->
-                composeRule.setContent {
-                    WhiteNoiseTheme {
-                        ProfileNotificationOverrideScreen(ProfileNotificationOverrideState(), {}, {}, {}, {})
-                    }
+                composeRule.setUiOtherContent {
+                    ProfileNotificationOverrideScreen(ProfileNotificationOverrideState(), {}, {}, {}, {})
                 }
             Screen.HELP -> composeRule.setContent { WhiteNoiseTheme { HelpScreen({}, {}, {}) } }
             Screen.ABOUT -> {
                 val appState = freshAppState()
-                composeRule.setContent {
-                    WhiteNoiseTheme {
-                        AboutScreen(
-                            appState,
-                            {},
-                            {},
-                            versionName = "1.0",
-                            buildNumber = "1",
-                            mdkShortSha = "abc1234",
-                        ) {}
-                    }
+                composeRule.setUiOtherContent {
+                    AboutScreen(appState, {}, {}, versionName = "1.0", buildNumber = "1", mdkShortSha = "abc1234") {}
                 }
             }
             Screen.DEVELOPER -> {
@@ -166,13 +146,7 @@ class SettingsLeadingIconCoverageTest(
             .edit()
             .clear()
             .commit()
-        return WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = "missing-account",
-        )
+        return UiOtherFixtures.appState(context, "missing-account", draftStore = DraftStore.forContext(context))
     }
 
     /** Appearance with the readability preview expanded, so its RTL and large-text rows are included. */
@@ -193,30 +167,28 @@ class SettingsLeadingIconCoverageTest(
         val appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(InMemoryDraftPersistence()),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { "icon-coverage-self" },
                 accounts = emptyList(),
                 activeAccountRef = "icon-coverage-account",
                 profileReader = { null },
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ConversationNotificationSettingsScreen(
-                    appState = appState,
-                    groupIdHex = "icon-coverage-chat",
-                    conversationTitle = "Icon coverage",
-                    conversationAvatarUrl = null,
-                    isDm = isDm,
-                    isMuted = false,
-                    muteCommandPending = false,
-                    muteExpiryMillis = null,
-                    notifyForMode = ChatNotifyMode.ALL,
-                    vibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
-                    onBack = {},
-                    onToggleMute = {},
-                    onChooseVibrationPattern = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            ConversationNotificationSettingsScreen(
+                appState = appState,
+                groupIdHex = "icon-coverage-chat",
+                conversationTitle = "Icon coverage",
+                conversationAvatarUrl = null,
+                isDm = isDm,
+                isMuted = false,
+                muteCommandPending = false,
+                muteExpiryMillis = null,
+                notifyForMode = ChatNotifyMode.ALL,
+                vibrationPattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
+                onBack = {},
+                onToggleMute = {},
+                onChooseVibrationPattern = {},
+            )
         }
         val primary = if (isDm) NotificationChannelSpec.DIRECT_MESSAGES else NotificationChannelSpec.GROUP_MESSAGES
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -225,15 +197,6 @@ class SettingsLeadingIconCoverageTest(
                 .fetchSemanticsNodes()
                 .size == 1
         }
-    }
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     companion object {

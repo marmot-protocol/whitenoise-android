@@ -18,10 +18,8 @@ class ChatMutePreferencesTest {
         val context = RuntimeEnvironment.getApplication()
         clear(context)
         val preferences = ChatMutePreferences(context)
-
         preferences.setNotifyForMode("account", "group", ChatNotifyMode.MENTIONS_ONLY)
         val restored = ChatMutePreferences(context)
-
         assertEquals(ChatNotifyMode.MENTIONS_ONLY, restored.mode("account", "group"))
         assertFalse(
             restored.state.value.notificationModes
@@ -34,9 +32,7 @@ class ChatMutePreferencesTest {
         val context = RuntimeEnvironment.getApplication()
         clear(context)
         val preferences = ChatMutePreferences(context)
-
         preferences.setMode("account", "group", ChatNotifyMode.NONE)
-
         assertEquals(ChatNotifyMode.ALL, ChatMutePreferences(context).mode("account", "group"))
     }
 
@@ -47,9 +43,7 @@ class ChatMutePreferencesTest {
         clear(context)
         val preferences = ChatMutePreferences(context)
         preferences.setNotifyForMode("account", "group", ChatNotifyMode.MENTIONS_ONLY)
-
         preferences.setMode("account", "group", ChatNotifyMode.NONE)
-
         assertEquals(ChatNotifyMode.MENTIONS_ONLY, ChatMutePreferences(context).mode("account", "group"))
         preferences.setNotifyForMode("account", "group", ChatNotifyMode.ALL)
         assertEquals(ChatNotifyMode.ALL, ChatMutePreferences(context).mode("account", "group"))
@@ -66,15 +60,12 @@ class ChatMutePreferencesTest {
             .putStringSet("muteExpiries", setOf("5000\u0000MENTIONS_ONLY\u0000account|group"))
             .commit()
         val preferences = ChatMutePreferences(context, shared)
-
         val legacy = preferences.legacyMuteEntries().single()
-
         assertEquals("account", legacy.accountRef)
         assertEquals("group", legacy.groupIdHex)
         assertEquals(5_000L, legacy.expiryMillis)
         assertEquals(ChatNotifyMode.MENTIONS_ONLY, legacy.restoreMode)
         assertTrue("account|group" in ChatMutePreferences.readMutedSet(shared))
-
         preferences.confirmLegacyMuteMigrated(legacy.key)
         assertTrue(ChatMutePreferences.readMutedSet(shared).isEmpty())
         assertTrue(ChatMutePreferences.readMuteExpiries(shared).isEmpty())
@@ -90,9 +81,7 @@ class ChatMutePreferencesTest {
             .putStringSet("mutedConversations", setOf("account|group"))
             .putStringSet("muteExpiries", setOf("broken\u0000NONE\u0000account|group"))
             .commit()
-
         val legacy = ChatMutePreferences(context, shared).legacyMuteEntries().single()
-
         assertEquals(null, legacy.expiryMillis)
         assertEquals(ChatNotifyMode.ALL, legacy.restoreMode)
     }

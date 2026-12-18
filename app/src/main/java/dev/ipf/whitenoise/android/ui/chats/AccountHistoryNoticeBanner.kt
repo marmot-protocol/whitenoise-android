@@ -19,20 +19,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AccountHistoryNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
-import dev.ipf.whitenoise.android.state.runCatchingCancellable
-import dev.ipf.whitenoise.android.state.subscribeEventsOwned
+import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 private const val HISTORY_NOTICE_SUBSCRIPTION_RETRY_MS = 2_000L
 
@@ -66,21 +60,14 @@ internal fun rememberAccountHistoryNotices(appState: WhiteNoiseAppState): Accoun
         }
     LaunchedEffect(notices, lifecycle) {
         val owner = notices ?: return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                val subscription = runCatchingCancellable { appState.subscribeEventsOwned() }.getOrNull()
-                try {
-                    if (subscription == null) {
-                        owner.refresh()
-                    } else {
-                        owner.observe { withContext(Dispatchers.IO) { subscription.next() } }
-                    }
-                } finally {
-                    subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
-                }
-                // A closed stream or a transient subscription failure must not strand a visible account.
-                delay(HISTORY_NOTICE_SUBSCRIPTION_RETRY_MS)
-            }
+        appState.followEventsWhileStarted(
+            lifecycle,
+            retryMs = HISTORY_NOTICE_SUBSCRIPTION_RETRY_MS,
+            matches = { event ->
+                event is MarmotEventFfi.HistoryNoticesChanged && event.accountLabel == accountRef
+            },
+        ) { nextEvent ->
+            if (nextEvent == null) owner.refresh() else owner.observe(nextEvent)
         }
     }
     return notices

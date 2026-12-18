@@ -62,7 +62,6 @@ import org.robolectric.annotation.Config
 class HardwareShortcutCompositionTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val router = HardwareShortcutRouter()
     private val runs = HardwareShortcutCommand.entries.associateWith { mutableIntStateOf(0) }
 
@@ -77,8 +76,7 @@ class HardwareShortcutCompositionTest {
      * reach it. Editing shortcuts such as Ctrl+A are left out here because Robolectric's key map types their letter,
      * and the router test shows they pass through untouched.
      */
-    @Test
-    fun composerKeysReachTheFocusedFieldWhileShortcutsRunOnce() {
+    @Test fun composerKeysReachTheFocusedFieldWhileShortcutsRunOnce() {
         var text by mutableStateOf(TextFieldValue(""))
         var sends = 0
         setRoutedContent {
@@ -96,14 +94,12 @@ class HardwareShortcutCompositionTest {
             )
         }
         composeRule.onNodeWithTag(COMPOSER).requestFocus()
-
         press(KeyEvent.KEYCODE_H)
         press(KeyEvent.KEYCODE_I)
         press(KeyEvent.KEYCODE_ENTER, SHIFT)
         press(KeyEvent.KEYCODE_ENTER)
         assertEquals("hi\n", text.text)
         assertEquals(1, sends)
-
         assertTrue(press(KeyEvent.KEYCODE_F, CTRL, repeats = 3))
         assertTrue(press(KeyEvent.KEYCODE_N, CTRL))
         assertEquals("hi\n", text.text)
@@ -116,17 +112,14 @@ class HardwareShortcutCompositionTest {
      * Holding Ctrl+F until the search field it focuses takes keys, then releasing Ctrl first while F still repeats,
      * types nothing into that field. The next bare F press does reach it.
      */
-    @Test
-    fun heldShortcutKeyNeverTypesIntoTheFieldItFocused() {
+    @Test fun heldShortcutKeyNeverTypesIntoTheFieldItFocused() {
         var text by mutableStateOf(TextFieldValue(""))
         val search = FocusRequester()
         setRoutedContent {
             KeyboardShortcut(HardwareShortcutCommand.GlobalSearch, available = true) { search.requestFocus() }
             BasicTextField(text, { text = it }, Modifier.focusRequester(search).testTag(COMPOSER))
         }
-
         composeRule.runOnUiThread { decorView().dispatchKeyEvent(keyDown(KeyEvent.KEYCODE_F, CTRL)) }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(COMPOSER).assertIsFocused()
         composeRule.runOnUiThread {
             val decor = decorView()
@@ -136,7 +129,6 @@ class HardwareShortcutCompositionTest {
         }
         composeRule.waitForIdle()
         assertEquals("", text.text)
-
         press(KeyEvent.KEYCODE_F)
         assertEquals("f", text.text)
     }
@@ -145,8 +137,7 @@ class HardwareShortcutCompositionTest {
      * When a sheet or dialog window takes focus from the activity, the window callback cancels a command carried
      * out of a compact conversation, so its Chats owner never runs it once it becomes ready behind that window.
      */
-    @Test
-    fun windowFocusLossCancelsACarriedCommand() {
+    @Test fun windowFocusLossCancelsACarriedCommand() {
         var inConversation by mutableStateOf(true)
         var ready by mutableStateOf(false)
         setRoutedContent {
@@ -161,14 +152,12 @@ class HardwareShortcutCompositionTest {
                 }
             }
         }
-
         assertTrue(press(KeyEvent.KEYCODE_N, CTRL))
         windowFocusChanged(false)
         ready = true
         composeRule.waitForIdle()
         windowFocusChanged(true)
         composeRule.waitForIdle()
-
         assertEquals(0, runs.getValue(HardwareShortcutCommand.NewMessage).intValue)
         assertTrue(press(KeyEvent.KEYCODE_N, CTRL))
         assertEquals(1, runs.getValue(HardwareShortcutCommand.NewMessage).intValue)
@@ -197,7 +186,6 @@ class HardwareShortcutCompositionTest {
             }
             if (sheetOpen) WhiteNoiseModalBottomSheet(onDismissRequest = { sheetOpen = false }) { Text("Accounts") }
         }
-
         assertTrue(press(KeyEvent.KEYCODE_N, CTRL))
         sheetOpen = true
         composeRule.waitForIdle()
@@ -206,7 +194,6 @@ class HardwareShortcutCompositionTest {
         assertEquals(emptyList<HardwareShortcutCommand>(), composeRule.runOnIdle { router.availableCommands() })
         sheetOpen = false
         composeRule.waitForIdle()
-
         assertEquals(0, runs.getValue(HardwareShortcutCommand.NewMessage).intValue)
         assertTrue(press(KeyEvent.KEYCODE_N, CTRL))
         assertEquals(1, runs.getValue(HardwareShortcutCommand.NewMessage).intValue)
@@ -217,8 +204,7 @@ class HardwareShortcutCompositionTest {
      * never leave the compact conversation behind it, and Ctrl+Shift+F never opens search under it. Once it closes,
      * the conversation's shortcuts work again.
      */
-    @Test
-    fun sharePickerOverACompactConversationHoldsEveryShortcut() {
+    @Test fun sharePickerOverACompactConversationHoldsEveryShortcut() {
         var pickerOpen by mutableStateOf(true)
         var exits = 0
         val appState = emptyAppState()
@@ -237,13 +223,11 @@ class HardwareShortcutCompositionTest {
                 }
             }
         }
-
         assertFalse(press(KeyEvent.KEYCODE_N, CTRL))
         assertFalse(press(KeyEvent.KEYCODE_F, CTRL))
         assertFalse(press(KeyEvent.KEYCODE_F, CTRL or SHIFT))
         assertEquals(0, exits)
         assertEquals(0, runs.getValue(HardwareShortcutCommand.ConversationSearch).intValue)
-
         pickerOpen = false
         composeRule.waitForIdle()
         assertTrue(press(KeyEvent.KEYCODE_F, CTRL))
@@ -254,8 +238,7 @@ class HardwareShortcutCompositionTest {
      * A keyboard-preserving sheet leaves keys with the activity window, so the window's own dispatch must find the
      * shortcuts held while it is open and released once it closes.
      */
-    @Test
-    fun keyboardPreservingSheetHoldsShortcutsSentThroughTheWindow() {
+    @Test fun keyboardPreservingSheetHoldsShortcutsSentThroughTheWindow() {
         var sheetOpen by mutableStateOf(true)
         setRoutedContent {
             OwnAllCommands()
@@ -266,43 +249,34 @@ class HardwareShortcutCompositionTest {
             }
         }
         composeRule.onNodeWithTag(SHEET).assertExists()
-
         assertFalse(press(KeyEvent.KEYCODE_N, CTRL))
         assertFalse(press(KeyEvent.KEYCODE_F, CTRL or SHIFT))
         assertEquals(emptyList<HardwareShortcutCommand>(), router.availableCommands())
         sheetOpen = false
         composeRule.waitForIdle()
         assertTrue(press(KeyEvent.KEYCODE_N, CTRL))
-
         assertEquals(1, runs.getValue(HardwareShortcutCommand.NewMessage).intValue)
         assertEquals(0, runs.getValue(HardwareShortcutCommand.ConversationSearch).intValue)
     }
 
     /** An in-window surface that owns input holds every shortcut until it leaves the composition. */
-    @Test
-    fun inWindowBlockerHoldsEveryShortcut() {
+    @Test fun inWindowBlockerHoldsEveryShortcut() {
         var blocked by mutableStateOf(true)
         setRoutedContent {
             OwnAllCommands()
             if (blocked) HardwareShortcutBlocker()
         }
-
         assertFalse(press(KeyEvent.KEYCODE_N, CTRL))
         assertFalse(press(KeyEvent.KEYCODE_F, CTRL))
         blocked = false
         composeRule.waitForIdle()
         assertTrue(press(KeyEvent.KEYCODE_N, CTRL))
-
         assertEquals(0, runs.getValue(HardwareShortcutCommand.GlobalSearch).intValue)
         assertEquals(1, runs.getValue(HardwareShortcutCommand.NewMessage).intValue)
     }
 
-    /**
-     * Side by side, Ctrl+Shift+F needs the conversation pane to hold focus or, without focus, to be pressed last.
-     * Before either pane is focused or pressed, neither owns it.
-     */
-    @Test
-    fun splitPaneFocusDecidesInChatSearch() {
+    /** Side by side, Ctrl+Shift+F needs the conversation pane to hold focus or, without focus, to be pressed last. */
+    @Test fun splitPaneFocusDecidesInChatSearch() {
         var clearFocus: () -> Unit = {}
         setRoutedContent {
             clearFocus = LocalFocusManager.current.let { manager -> { manager.clearFocus(force = true) } }
@@ -313,7 +287,6 @@ class HardwareShortcutCompositionTest {
                 ) { Pane(CONVERSATION_PANE, CONVERSATION_FIELD, HardwareShortcutCommand.ConversationSearch) }
             }
         }
-
         val inChatSearches = runs.getValue(HardwareShortcutCommand.ConversationSearch)
         assertFalse(press(KeyEvent.KEYCODE_F, CTRL or SHIFT))
         assertEquals(0, inChatSearches.intValue)
@@ -325,7 +298,6 @@ class HardwareShortcutCompositionTest {
         composeRule.onNodeWithTag(CONVERSATION_FIELD).requestFocus()
         assertTrue(press(KeyEvent.KEYCODE_F, CTRL or SHIFT))
         assertEquals(1, inChatSearches.intValue)
-
         composeRule.runOnUiThread { clearFocus() }
         composeRule.onNodeWithTag(LIST_PANE).performTouchInput { click() }
         assertFalse(press(KeyEvent.KEYCODE_F, CTRL or SHIFT))
@@ -336,8 +308,7 @@ class HardwareShortcutCompositionTest {
     }
 
     /** A compact conversation leaves through its own exit, and Chats then runs the carried Ctrl+F once. */
-    @Test
-    fun compactConversationCarriesTheCommandToChats() {
+    @Test fun compactConversationCarriesTheCommandToChats() {
         var inConversation by mutableStateOf(true)
         var exits = 0
         setRoutedContent {
@@ -352,7 +323,6 @@ class HardwareShortcutCompositionTest {
                 }
             }
         }
-
         assertTrue(press(KeyEvent.KEYCODE_F, CTRL))
         assertEquals(1, exits)
         assertEquals(1, runs.getValue(HardwareShortcutCommand.GlobalSearch).intValue)

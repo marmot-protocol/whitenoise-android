@@ -2,13 +2,15 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -22,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,13 +35,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isLoadingOlder
-import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import kotlinx.coroutines.launch
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineContentType as TimelineContentType
+
+/** The scaffold background on each side of the transcript, which its edge bands also cover. */
+private val TRANSCRIPT_SIDE_GUTTER = 12.dp
 
 /**
  * The transcript's message list with its scroll indicator, loading and recovery overlays, day ribbon and
@@ -55,7 +62,6 @@ internal fun ConversationMessageList(
     val controller = transcript.controller
     val scope = transcript.scope
     val navigationState = transcript.search.navigationState
-    val loadFailurePlacement = transcript.search.loadFailurePlacement
     val timelineViewport = transcript.chrome.timelineViewport
     val routeTransitionInProgress = transcript.routeTransitionInProgress
     val list = transcript.list
@@ -72,12 +78,16 @@ internal fun ConversationMessageList(
     var seededTailAlignmentRetryGeneration by list.seededTailState.retryGeneration
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
-    val renderedTimelineNewestFirst = rows.renderedTimelineNewestFirst
-    val timelineContentTypes = rememberConversationTimelineContentTypes(renderedTimelineNewestFirst, controller)
-    val selectionMode = rows.selectionMode
+    val headerMotion =
+        remember(rows.tailEntrance, rows.claimedSendPresentation) {
+            Modifier.conversationTailHeaderMotion(rows.tailEntrance, rows.claimedSendPresentation)
+        }
+    val timelineContentTypes = rememberTimelineContentTypes(controller)
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
     val overlayPadding by overlayPaddingState
+    val readingPadding = rememberTranscriptReadingPadding(overlayPadding)
+    val collectionDetails = rememberCollectionDetails(transcript.attachments.sender)
     Box(
         modifier =
             Modifier
@@ -94,13 +104,12 @@ internal fun ConversationMessageList(
                         ),
                     enabled =
                         transcriptReadyToReveal &&
-                            !selectionMode &&
+                            !rows.selectionMode &&
                             textSelectionMessageId == null &&
                             openActionMenuId == null,
                 ),
     ) {
-        val composedTranscriptRows =
-            ConversationTranscriptDrawProbe.composedRows(renderedTimeline)
+        val composedTranscriptRows = ConversationTranscriptDrawProbe.composedRows(renderedTimeline)
         RequestAcceptedSendTailOnFirstMeasure(
             coordinator = list.scrollCoordinator,
             timeline = renderedTimeline,
@@ -128,7 +137,7 @@ internal fun ConversationMessageList(
                         overlayPadding,
                         timelinePublication,
                     ).trackWhiteNoiseHeader(listState)
-                    .padding(horizontal = 12.dp)
+                    .transcriptReadingColumn(TRANSCRIPT_SIDE_GUTTER, readingPadding)
                     // Paint reads the reveal gate after this frame's measure, so
                     // settled rows paint a frame before TalkBack exposure and
                     // first-useful-frame reporting. An oversized cached final row
@@ -138,7 +147,7 @@ internal fun ConversationMessageList(
                     // own — which left the whole transcript clipped to a message link (#4708).
                     .drawWithContent {
                         if (transcriptRevealReady()) {
-                            drawContent()
+                            drawTranscriptAboveRetiredSend(rows.tailEntrance, overlayPaddingState)
                             if (renderedTimeline.isNotEmpty()) navigationState.markTranscriptPresented()
                             ConversationTranscriptDrawProbe.drawn(
                                 controller,
@@ -153,14 +162,14 @@ internal fun ConversationMessageList(
                         PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE,
                         enabled = transcriptReadyToReveal && renderedTimeline.isNotEmpty(),
                     ).onGloballyPositioned(timelineViewport::onPaintViewportMeasured)
-                    // Rows dissolve into the bar above, and slide under the
-                    // composer thinning away to nothing by the bottom of the
-                    // screen, so the transcript meets its chrome softly
+                    // Rows dissolve into the bar above and thin away under the
+                    // composer, so the transcript meets its chrome softly
                     // instead of being sliced off mid-bubble.
                     .transcriptEdgeFade(
                         listState = listState,
                         composerOverlap = overlayPadding,
                         geometry = timelineViewport.edgeFade,
+                        sideGutter = TRANSCRIPT_SIDE_GUTTER,
                     ).floatingCapsuleReveal(capsuleReveal, overlayPadding),
             // Bottom-anchored like every established chat
             // client: the viewport shrinking under the keyboard
@@ -173,27 +182,17 @@ internal fun ConversationMessageList(
             // notices sit in the top row, so no bottom clearance is added.
             // Keeping spacing out of a lazy sentinel leaves the real last
             // row as the stable tail anchor.
-            contentPadding =
-                remember(overlayPadding) { conversationTimelineContentPadding(overlayPadding) },
+            contentPadding = readingPadding,
         ) {
             // The list is reversed, so the first item emitted
             // is laid out against the composer. Emit the newest
             // edge first and walk back through history, which
             // puts the structural rows last.
+            conversationPendingCollectionRows(transcript, collectionDetails)
             conversationLoadErrorItem(
                 key = "conversation-load-error-bottom",
-                error = controller.error,
-                placement = loadFailurePlacement,
-                errorEdge = controller.errorEdge,
+                transcript = transcript,
                 targetEdge = ConversationLoadFailureEdge.BOTTOM,
-                onRetry = {
-                    scope.launch {
-                        controller.retryLoadFailure()
-                        navigationState.focusTargetRetry.retry(
-                            loadFailurePresent = controller.error != null,
-                        )
-                    }
-                },
             )
             controller.pendingMembershipActivity?.let { activity ->
                 item(
@@ -216,16 +215,17 @@ internal fun ConversationMessageList(
                 }
             }
             itemsIndexed(
-                renderedTimelineNewestFirst,
+                list.renderedTimelineNewestFirst,
                 key = { _, item -> item.presentationId },
-                contentType = { _, item -> timelineContentTypes.getValue(item.presentationId) },
+                contentType = { _, item -> timelineContentTypes.typeOf(item) },
             ) { index, item ->
-                ConversationTimelineItem(index, item, appState, controller, rows)
+                ConversationTimelineListRow(index, item, transcript, collectionDetails)
             }
+            // Only rows above the messages change slots when a new message enters at the tail.
             if (controller.hasMoreBefore || controller.isLoadingOlder) {
                 item(key = "older-messages-loading", contentType = TimelineContentType.OlderMessages) {
                     Box(
-                        Modifier.fillMaxWidth().height(40.dp),
+                        headerMotion.fillMaxWidth().height(40.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (controller.isLoadingOlder) {
@@ -243,27 +243,18 @@ internal fun ConversationMessageList(
             }
             if (hasRetentionHistoryBoundary) {
                 item(key = "retention-history-boundary", contentType = TimelineContentType.RetentionBoundary) {
-                    ConversationHistoryBoundary(controller.group.disappearingMessageSecs)
+                    ConversationHistoryBoundary(controller.group.disappearingMessageSecs, modifier = headerMotion)
                 }
             }
             conversationLoadErrorItem(
                 key = "conversation-load-error-top",
-                error = controller.error,
-                placement = loadFailurePlacement,
-                errorEdge = controller.errorEdge,
+                transcript = transcript,
                 targetEdge = ConversationLoadFailureEdge.TOP,
-                onRetry = {
-                    scope.launch {
-                        controller.retryLoadFailure()
-                        navigationState.focusTargetRetry.retry(
-                            loadFailurePresent = controller.error != null,
-                        )
-                    }
-                },
+                modifier = headerMotion,
             )
             if (controller.conversationGroupRecoveryRowVisible()) {
                 item(key = "group-recovery", contentType = TimelineContentType.GroupRecovery) {
-                    ConversationGroupRecoveryCard(controller, appState)
+                    ConversationGroupRecoveryCard(controller, appState, modifier = headerMotion)
                 }
             }
             item(key = "top-spacer", contentType = TimelineContentType.TopSpacer) { Spacer(Modifier.height(4.dp)) }
@@ -294,10 +285,94 @@ internal fun ConversationMessageList(
     }
 }
 
+/** Keeps shifted native rows clear of the composer while a retired send settles. */
+private fun ContentDrawScope.drawTranscriptAboveRetiredSend(
+    entrance: ConversationTailEntrance,
+    composerOverlap: State<Dp>,
+) {
+    if (entrance.sendFallingBack) {
+        val composerTop = (size.height - composerOverlap.value.toPx()).coerceAtLeast(0f)
+        clipRect(bottom = composerTop) { this@drawTranscriptAboveRetiredSend.drawContent() }
+    } else {
+        drawContent()
+    }
+}
+
+/** Hands a row only what it shows, so an arrival recomposes the new row and its neighbour (#4944). */
+@Composable
+@Suppress("FunctionNaming")
+private fun ConversationTimelineListRow(
+    index: Int,
+    item: TimelineMessage,
+    transcript: ConversationTranscriptInputs,
+    details: CollectionDetailsState,
+) {
+    val list = transcript.list
+    val appState = transcript.appState
+    val controller = transcript.controller
+    val collectionControl =
+        list.collectionTimeline.controlsByRow[item.presentationId]?.takeUnless { list.rows.selectionMode }
+    val newestFirst = list.renderedTimelineNewestFirst
+    val bubble: @Composable () -> Unit = {
+        ConversationTimelineItem(
+            item = item,
+            // The next row in the newest-first list is the older neighbor.
+            older = newestFirst.getOrNull(index + 1),
+            newer = newestFirst.getOrNull(index - 1),
+            selectable = item.canJoinMessageBatch(controller),
+            appState = appState,
+            controller = controller,
+            rows = list.rows,
+        )
+    }
+    if (collectionControl == null) {
+        bubble()
+    } else {
+        // A confirmed collection bubble keeps its Details control beneath it while chunks are still pending.
+        Column {
+            bubble()
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                CollectionTimelineDetailsButton { details.toggle(collectionControl) }
+            }
+            if (details.openId == collectionControl.id) {
+                CollectionTimelineDetails(collectionControl, controller, details)
+            }
+        }
+    }
+}
+
+/** Emits the local placeholder rows against the composer, ahead of the confirmed timeline. */
+private fun LazyListScope.conversationPendingCollectionRows(
+    transcript: ConversationTranscriptInputs,
+    details: CollectionDetailsState,
+) {
+    val appState = transcript.appState
+    val controller = transcript.controller
+    // The first row in a reversed list sits against the composer.
+    items(
+        transcript.list.collectionTimeline.pendingRows
+            .asReversed(),
+        key = { it.key },
+        contentType = { TimelineContentType.PendingAttachment },
+    ) { row ->
+        Column {
+            PendingCollectionTimelineRow(
+                row,
+                onDetails = { details.toggle(row.operation) },
+                onRetry = {
+                    appState.launchMutation { controller.retryCollectionChunk(row.operation.id, row.chunk.id) }
+                },
+            )
+            if (row.isHead && details.openId == row.operation.id) {
+                CollectionTimelineDetails(row.operation, controller, details)
+            }
+        }
+    }
+}
+
 /** The resume, retry, mention and newest jump controls stacked over the bottom of the message list. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
-@NonRestartableComposable
 private fun BoxScope.ConversationJumpControls(
     transcript: ConversationTranscriptInputs,
     overlayPadding: Dp,
@@ -309,7 +384,7 @@ private fun BoxScope.ConversationJumpControls(
     val renderedTimeline = list.renderedTimeline
     val unreadMentionCount by list.unreadMentionCountState
     val unreadMentionJump = list.unreadMentionJump
-    val nearBottom = list.nearBottom
+    val nearBottom by list.nearBottomState
     val viewportRestorationOwner = list.viewportRestorationOwner
     val unreadIncomingCount by list.unreadIncomingCountState
     var unreadJumpState by list.unreadJump
@@ -378,16 +453,7 @@ private fun BoxScope.ConversationJumpControls(
                                 readUnreadLayout = { index ->
                                     actions.mentionLayout(pendingMessageId.orEmpty(), index)
                                 },
-                                prepareTail = {
-                                    loadConversationTimelineToNewest(
-                                        hasMoreAfter = {
-                                            controller.hasMoreAfterTimeline
-                                        },
-                                        loadNewer = controller::loadNewerTimelinePage,
-                                        returnToLatest =
-                                            controller::returnToLatestWindow,
-                                    )
-                                },
+                                prepareTail = { controller.loadToNewestEdge() },
                                 resolveTailIndex = { currentTailIndex },
                             )
                         when (outcome) {

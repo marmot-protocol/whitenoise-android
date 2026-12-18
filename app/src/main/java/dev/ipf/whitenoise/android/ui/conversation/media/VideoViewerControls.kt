@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming") // Jetpack Compose functions use UpperCamelCase.
+@file:Suppress("FunctionNaming", "TooManyFunctions") // Jetpack Compose functions use UpperCamelCase.
 
 package dev.ipf.whitenoise.android.ui.conversation.media
 
@@ -55,12 +55,16 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.playbackErrorInvalidatesAttachmentCache
 import dev.ipf.whitenoise.android.media.sandbox.RawPausedSeekFailure
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
 import kotlinx.coroutines.delay
@@ -101,14 +105,21 @@ private const val SEEK_INACTIVE_TRACK_ALPHA = 0.38f
  * [controlsVisible] is owned by the viewer, so the controls and the chrome show and hide together. A tap toggles
  * them; playback hides them after the accessibility-adjusted timeout. A paused, ended or idle player shows them again
  * and never times them out, though a tap may still hide them, as Media3's own controller allowed.
+ *
+ * A playback failure that leaves the cached file valid, such as a decode error, replaces the controls with a notice
+ * and Retry, which plays the same player again: the isolated player's play clears the failure and prepares once it
+ * has audio focus, so a refused focus keeps the notice. Save and Share stay in the chrome (#4902).
  */
 @Composable
+@Suppress("LongParameterList")
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun VideoViewerSurface(
     player: Player,
     controlsVisible: Boolean,
     onControlsVisibleChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onReplayEnded: (() -> Unit)? = null,
+    onSeekAfterRetire: ((Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val latestOnControlsVisibleChange by rememberUpdatedState(onControlsVisibleChange)
@@ -149,22 +160,39 @@ internal fun VideoViewerSurface(
         }
         VideoViewerPlaybackControls(
             player = player,
-            visible = controlsVisible,
+            visible = controlsVisible && !playback.failed,
             onScrubbingChange = { scrubbing = it },
+            onReplayEnded = onReplayEnded,
+            onSeekAfterRetire = onSeekAfterRetire,
             modifier = Modifier.matchParentSize(),
         )
+        if (playback.failed) VideoViewerPlaybackFailure(player::play, Modifier.align(Alignment.Center))
     }
 }
 
-/** The two player fields the viewer controls react to, refreshed on every player event. */
+/**
+ * The player fields the viewer controls react to, refreshed on every player event. [failed] is a playback error the
+ * cached file survives: a failed paused seek has its own recovery, and a missing or malformed file is downloaded again.
+ */
 private data class ViewerPlayback(
     val playWhenReady: Boolean,
     val playbackState: Int,
-)
+    val failed: Boolean,
+) {
+    companion object {
+        /** [player]'s state as the viewer controls read it. */
+        fun of(player: Player): ViewerPlayback {
+            val error = player.playerError
+            val failed =
+                error != null && error.cause !is RawPausedSeekFailure && !playbackErrorInvalidatesAttachmentCache(error)
+            return ViewerPlayback(player.playWhenReady, player.playbackState, failed)
+        }
+    }
+}
 
 @Composable
 private fun rememberViewerPlayback(player: Player): ViewerPlayback {
-    var playback by remember(player) { mutableStateOf(ViewerPlayback(player.playWhenReady, player.playbackState)) }
+    var playback by remember(player) { mutableStateOf(ViewerPlayback.of(player)) }
     DisposableEffect(player) {
         val listener =
             object : Player.Listener {
@@ -172,7 +200,7 @@ private fun rememberViewerPlayback(player: Player): ViewerPlayback {
                     source: Player,
                     events: Player.Events,
                 ) {
-                    playback = ViewerPlayback(source.playWhenReady, source.playbackState)
+                    playback = ViewerPlayback.of(source)
                 }
             }
         player.addListener(listener)
@@ -205,12 +233,15 @@ private fun VideoViewerTapLayer(
 
 /** The fading controls: a centred play/pause and the seek row just above the viewer's bottom actions. */
 @Composable
+@Suppress("LongParameterList")
 @androidx.annotation.OptIn(UnstableApi::class)
 private fun VideoViewerPlaybackControls(
     player: Player,
     visible: Boolean,
     onScrubbingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onReplayEnded: (() -> Unit)? = null,
+    onSeekAfterRetire: ((Long) -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -219,7 +250,7 @@ private fun VideoViewerPlaybackControls(
         exit = fadeOut(tween(MEDIA_VIEWER_CHROME_FADE_MILLIS)),
     ) {
         Box(Modifier.fillMaxSize().testTag(VIDEO_VIEWER_CONTROLS_TAG)) {
-            VideoViewerPlayPauseButton(player, Modifier.align(Alignment.Center))
+            VideoViewerPlayPauseButton(player, Modifier.align(Alignment.Center), onReplayEnded = onReplayEnded)
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -240,6 +271,7 @@ private fun VideoViewerPlaybackControls(
                             inactiveTrackColor = onChrome.copy(alpha = SEEK_INACTIVE_TRACK_ALPHA),
                         ),
                     onScrubbingChange = onScrubbingChange,
+                    onSeekAfterRetire = onSeekAfterRetire,
                 )
             }
         }
@@ -252,8 +284,10 @@ private fun VideoViewerPlaybackControls(
 private fun VideoViewerPlayPauseButton(
     player: Player,
     modifier: Modifier = Modifier,
+    onReplayEnded: (() -> Unit)? = null,
 ) {
     var showPlay by remember(player) { mutableStateOf(Util.shouldShowPlayButton(player)) }
+    val latestOnReplayEnded by rememberUpdatedState(onReplayEnded)
     DisposableEffect(player) {
         val listener =
             object : Player.Listener {
@@ -268,7 +302,14 @@ private fun VideoViewerPlayPauseButton(
         onDispose { player.removeListener(listener) }
     }
     IconButton(
-        onClick = { Util.handlePlayPauseButtonAction(player) },
+        onClick = {
+            val replay = latestOnReplayEnded
+            if (replay != null && player.playbackState == Player.STATE_ENDED) {
+                replay()
+            } else {
+                Util.handlePlayPauseButtonAction(player)
+            }
+        },
         modifier =
             modifier
                 .size(PLAY_PAUSE_TARGET)
@@ -290,6 +331,7 @@ private fun VideoViewerPlayPauseButton(
  * [onScrubbingChange]. With [showTimes] it is flanked by elapsed and total time; an unknown duration disables it.
  */
 @Composable
+@Suppress("LongMethod", "LongParameterList")
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun VideoSeekSlider(
     player: Player,
@@ -298,18 +340,51 @@ internal fun VideoSeekSlider(
     showTimes: Boolean = false,
     colors: SliderColors = SliderDefaults.colors(),
     onScrubbingChange: (Boolean) -> Unit = {},
+    onSeekAfterRetire: ((Long) -> Unit)? = null,
 ) {
-    var duration by remember(player) { mutableLongStateOf(0L) }
-    var position by remember(player) { mutableLongStateOf(0L) }
-    var failedSeek by remember(player) { mutableStateOf<RawPausedSeekFailure?>(null) }
+    var duration by remember(player) { mutableLongStateOf(player.duration.takeIf { it > 0L } ?: 0L) }
+    var position by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
+    var failedSeek by remember(player) { mutableStateOf(player.playerError?.cause as? RawPausedSeekFailure) }
+    var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var scrub by remember(player) { mutableStateOf<Float?>(null) }
     val latestOnScrubbingChange by rememberUpdatedState(onScrubbingChange)
-    LaunchedEffect(player) {
-        while (true) {
-            duration = player.duration.takeIf { it > 0L } ?: 0L
-            position = player.currentPosition.coerceAtLeast(0L)
-            failedSeek = player.playerError?.cause as? RawPausedSeekFailure
-            delay(VIDEO_PROGRESS_POLL_MILLIS)
+    val latestOnSeekAfterRetire by rememberUpdatedState(onSeekAfterRetire)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    fun syncPlayerState() {
+        duration = player.duration.takeIf { it > 0L } ?: 0L
+        position = player.currentPosition.coerceAtLeast(0L)
+        failedSeek = player.playerError?.cause as? RawPausedSeekFailure
+        isPlaying = player.isPlaying
+    }
+
+    DisposableEffect(player) {
+        syncPlayerState()
+        val listener =
+            object : Player.Listener {
+                override fun onEvents(
+                    player: Player,
+                    events: Player.Events,
+                ) {
+                    syncPlayerState()
+                }
+            }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            if (scrub != null) {
+                scrub = null
+                latestOnScrubbingChange(false)
+            }
+        }
+    }
+    LaunchedEffect(player, lifecycle, isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                syncPlayerState()
+                delay(VIDEO_PROGRESS_POLL_MILLIS)
+            }
         }
     }
     val fraction = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -322,10 +397,7 @@ internal fun VideoSeekSlider(
                 scrub = it
             },
             onValueChangeFinished = {
-                scrub?.let {
-                    player.seekTo((it * duration).toLong())
-                    position = player.currentPosition.coerceAtLeast(0L)
-                }
+                scrub?.let { position = commitVideoSeek(player, (it * duration).toLong(), latestOnSeekAfterRetire) }
                 scrub = null
                 latestOnScrubbingChange(false)
             },
@@ -337,24 +409,29 @@ internal fun VideoSeekSlider(
                     .testTag(testTag)
                     .heightIn(min = SEEK_MIN_TOUCH_HEIGHT),
             track = { state ->
-                SliderDefaults.Track(
-                    sliderState = state,
-                    enabled = duration > 0L,
-                    colors = colors,
-                    drawStopIndicator = null,
-                )
+                SliderDefaults.Track(state, enabled = duration > 0L, colors = colors, drawStopIndicator = null)
             },
         )
     }
     val elapsed = scrub?.let { (it * duration).toLong() } ?: position
     Column(modifier.fillMaxWidth()) {
         VideoSeekRecovery(player, failedSeek)
-        if (showTimes) {
-            VideoSeekWithTimes(elapsed, duration, slider)
-        } else {
-            slider(Modifier.fillMaxWidth())
-        }
+        if (showTimes) VideoSeekWithTimes(elapsed, duration, slider) else slider(Modifier.fillMaxWidth())
     }
+}
+
+/** Routes a finished scrub either to [onSeekAfterRetire] (rematerializing a retired file) or straight to [player]. */
+private fun commitVideoSeek(
+    player: Player,
+    targetMs: Long,
+    onSeekAfterRetire: ((Long) -> Unit)?,
+): Long {
+    if (onSeekAfterRetire != null) {
+        onSeekAfterRetire(targetMs)
+        return targetMs
+    }
+    player.seekTo(targetMs)
+    return player.currentPosition.coerceAtLeast(0L)
 }
 
 /** The attachment viewer shows both times alongside its scrubber. */
@@ -411,7 +488,7 @@ private fun VideoTimeText(
         }
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.testTag(testTag),
     )

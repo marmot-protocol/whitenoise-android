@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -23,8 +24,7 @@ class WhiteNoiseTopBarNavigationTest {
     @get:Rule val rule = createComposeRule()
 
     /** A pushed page leads with Back, which runs the page's callback. */
-    @Test
-    fun backIsLabelledBackAndRunsTheCallback() {
+    @Test fun backIsLabelledBackAndRunsTheCallback() {
         var backs = 0
         rule.setContent { WhiteNoiseTheme { WhiteNoiseTopBar(title = "Page", onBack = { backs++ }) } }
         rule.onNodeWithContentDescription("Back").assertIsEnabled().performClick()
@@ -33,17 +33,10 @@ class WhiteNoiseTopBarNavigationTest {
     }
 
     /** A modal flow leads with Close, which runs the same callback. */
-    @Test
-    fun closeIsLabelledCloseAndRunsTheCallback() {
+    @Test fun closeIsLabelledCloseAndRunsTheCallback() {
         var closes = 0
-        rule.setContent {
-            WhiteNoiseTheme {
-                WhiteNoiseTopBar(
-                    title = "Flow",
-                    onBack = { closes++ },
-                    navigation = WhiteNoiseTopBarNavigation.Close,
-                )
-            }
+        rule.setUiOtherContent {
+            WhiteNoiseTopBar(title = "Flow", onBack = { closes++ }, navigation = WhiteNoiseTopBarNavigation.Close)
         }
         rule.onNodeWithContentDescription("Close").performClick()
         rule.onNodeWithContentDescription("Back").assertDoesNotExist()
@@ -51,8 +44,7 @@ class WhiteNoiseTopBarNavigationTest {
     }
 
     /** A page that is committing work disables the control so it cannot leave mid-commit. */
-    @Test
-    fun disabledNavigationIgnoresTaps() {
+    @Test fun disabledNavigationIgnoresTaps() {
         var backs = 0
         rule.setContent {
             WhiteNoiseTheme { WhiteNoiseTopBar(title = "Page", onBack = { backs++ }, navigationEnabled = false) }
@@ -62,12 +54,9 @@ class WhiteNoiseTopBarNavigationTest {
     }
 
     /** The accessory follows the leading control inside the same navigation slot. */
-    @Test
-    fun accessoryRendersBesideTheControl() {
-        rule.setContent {
-            WhiteNoiseTheme {
-                WhiteNoiseTopBar(title = "Flow", onBack = {}, navigationAccessory = { Text("Sending as Alice") })
-            }
+    @Test fun accessoryRendersBesideTheControl() {
+        rule.setUiOtherContent {
+            WhiteNoiseTopBar(title = "Flow", onBack = {}, navigationAccessory = { Text("Sending as Alice") })
         }
         rule.onNodeWithText("Sending as Alice").assertExists()
     }

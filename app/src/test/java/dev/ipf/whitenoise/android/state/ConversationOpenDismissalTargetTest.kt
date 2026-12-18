@@ -25,26 +25,22 @@ class ConversationOpenDismissalTargetTest {
     @Test
     fun openingConversationDismissesTheComputedTarget() {
         val dismissed = mutableListOf<ConversationNotificationTarget>()
-
         runBlocking {
             dismissConversationNotificationsOnOpen("acct-a", "group-1") { accountRef, groupIdHex ->
                 dismissed += ConversationNotificationTarget(accountRef, groupIdHex)
             }
         }
-
         assertEquals(listOf(ConversationNotificationTarget("acct-a", "group-1")), dismissed)
     }
 
     @Test
     fun openingConversationWithNoTargetDoesNotDismissAnything() {
         val dismissed = mutableListOf<ConversationNotificationTarget>()
-
         runBlocking {
             dismissConversationNotificationsOnOpen("acct-a", "   ") { accountRef, groupIdHex ->
                 dismissed += ConversationNotificationTarget(accountRef, groupIdHex)
             }
         }
-
         assertEquals(emptyList<ConversationNotificationTarget>(), dismissed)
     }
 
@@ -56,7 +52,6 @@ class ConversationOpenDismissalTargetTest {
                 .onActiveConversation(groupIdHex = "group-1", accountRef = "acct-a")
                 .onBackground()
                 .onForeground()
-
         assertEquals(
             ConversationNotificationTarget("acct-a", "group-1"),
             visibleConversationDismissalTarget(

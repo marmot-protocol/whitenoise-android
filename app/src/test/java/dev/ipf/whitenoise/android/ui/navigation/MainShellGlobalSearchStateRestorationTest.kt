@@ -35,19 +35,16 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
 class MainShellGlobalSearchStateRestorationTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** Broader chat search restores its origin and independent home filters only within the same account. */
-    @Test
-    fun conversationSearchHandoffPreservesOriginAndIndependentHomeFilters() {
+    @Test fun conversationSearchHandoffPreservesOriginAndIndependentHomeFilters() {
         val account = mutableStateOf("personal")
         var holder: MainShellGlobalSearchStateHolder? = null
         val restoration = StateRestorationTester(composeRule)
@@ -89,8 +86,7 @@ class MainShellGlobalSearchStateRestorationTest {
      * Recent search destinations (#4004) live in memory beside the shell search: Back keeps them and the
      * active search, a new account starts empty, an old account's holder cannot add to it, and a restart forgets them.
      */
-    @Test
-    fun recentDestinationsStayWithTheAccountSessionOnly() {
+    @Test fun recentDestinationsStayWithTheAccountSessionOnly() {
         val account = mutableStateOf("personal")
         var holder: MainShellGlobalSearchStateHolder? = null
         val restoration = StateRestorationTester(composeRule)
@@ -137,8 +133,7 @@ class MainShellGlobalSearchStateRestorationTest {
     }
 
     /** The shell's retained owner keeps recents across Activity recreation in the same process. */
-    @Test
-    fun recentDestinationsSurviveActivityRecreationThroughTheRetainedOwner() {
+    @Test fun recentDestinationsSurviveActivityRecreationThroughTheRetainedOwner() {
         val owner = GlobalSearchRecentsOwner()
         var holder: MainShellGlobalSearchStateHolder? = null
         val restoration = StateRestorationTester(composeRule)
@@ -156,8 +151,7 @@ class MainShellGlobalSearchStateRestorationTest {
     }
 
     /** Selection persists only as identifiers; rotation retains it and a new account drops it. */
-    @Test
-    fun returnedResultSelectionSurvivesRotationButNotAccountReplacement() {
+    @Test fun returnedResultSelectionSurvivesRotationButNotAccountReplacement() {
         val account = mutableStateOf("personal")
         var holder: MainShellGlobalSearchStateHolder? = null
         val restoration = StateRestorationTester(composeRule)
@@ -176,8 +170,7 @@ class MainShellGlobalSearchStateRestorationTest {
     }
 
     /** Pending body matches must not measure a shorter title-only list or replay a top reset. */
-    @Test
-    fun conversationBackAndRotationKeepCoordinatesAndAppliedReset() {
+    @Test fun conversationBackAndRotationKeepCoordinatesAndAppliedReset() {
         val showSearch = mutableStateOf(true)
         val resultsReady = mutableStateOf(true)
         val titleHits = listOf("Title hit one", "Title hit two")
@@ -200,11 +193,8 @@ class MainShellGlobalSearchStateRestorationTest {
                 }
             }
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { requireNotNull(holder).viewport.listState(false).requestScrollToItem(12, 13) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { showSearch.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             resultsReady.value = false
             showSearch.value = true
@@ -219,8 +209,7 @@ class MainShellGlobalSearchStateRestorationTest {
     }
 
     /** A filter edit owns one new top reset, but label hydration and route reentry do not. */
-    @Test
-    fun filterChangeResetsOnceAndAccountChangeDropsOldCoordinates() {
+    @Test fun filterChangeResetsOnceAndAccountChangeDropsOldCoordinates() {
         val account = mutableStateOf("personal")
         var holder: MainShellGlobalSearchStateHolder? = null
         composeRule.setContent {
@@ -232,9 +221,7 @@ class MainShellGlobalSearchStateRestorationTest {
                 items(50, key = { "result-$it" }) { Text("Result $it", Modifier.height(48.dp)) }
             }
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { requireNotNull(holder).viewport.listState(false).requestScrollToItem(12, 13) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             requireNotNull(holder).update {
                 it.copy(senderFilters = setOf(GlobalSearchSenderFilter("sender", "Alice")))
@@ -243,7 +230,6 @@ class MainShellGlobalSearchStateRestorationTest {
         composeRule.waitForIdle()
         assertListCoordinates({ holder }, 0, 0)
         composeRule.runOnIdle { requireNotNull(holder).viewport.listState(false).requestScrollToItem(12, 13) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             requireNotNull(holder).update {
                 it.copy(senderFilters = setOf(GlobalSearchSenderFilter("sender", "Renamed")))
@@ -257,8 +243,7 @@ class MainShellGlobalSearchStateRestorationTest {
     }
 
     /** Attachment coordinates outlive the disposable results grid; no retained attachment body is required. */
-    @Test
-    fun attachmentGridRetainsPositionThroughConversationNavigation() {
+    @Test fun attachmentGridRetainsPositionThroughConversationNavigation() {
         val showSearch = mutableStateOf(true)
         var holder: MainShellGlobalSearchStateHolder? = null
         composeRule.setContent {
@@ -271,13 +256,9 @@ class MainShellGlobalSearchStateRestorationTest {
                 }
             }
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { requireNotNull(holder).viewport.attachmentGrid.requestScrollToItem(12, 13) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { showSearch.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { showSearch.value = true }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(12, requireNotNull(holder).viewport.attachmentGrid.firstVisibleItemIndex)
             assertEquals(13, requireNotNull(holder).viewport.attachmentGrid.firstVisibleItemScrollOffset)
@@ -304,8 +285,7 @@ class MainShellGlobalSearchStateRestorationTest {
         }
     }
 
-    @Test
-    fun openQueryAndFiltersSurviveSavedStateRecreation() {
+    @Test fun openQueryAndFiltersSurviveSavedStateRecreation() {
         val accountRef = mutableStateOf("personal")
         val runtimeGeneration = mutableIntStateOf(1)
         var holder: MainShellGlobalSearchStateHolder? = null
@@ -317,19 +297,13 @@ class MainShellGlobalSearchStateRestorationTest {
                 onHolderReady = { holder = it },
             )
         }
-
-        composeRule.runOnIdle {
-            requireNotNull(holder).update(::populateSearch)
-        }
+        composeRule.runOnIdle { requireNotNull(holder).update(::populateSearch) }
         assertHolderState({ holder }, expectedSearchState(runtimeGeneration = 1))
-
         restorationTester.emulateSavedInstanceStateRestore()
-
         assertHolderState({ holder }, expectedSearchState(runtimeGeneration = 1))
     }
 
-    @Test
-    fun restoredStateReconcilesAChangedAccountScope() {
+    @Test fun restoredStateReconcilesAChangedAccountScope() {
         val accountRef = mutableStateOf("personal")
         val runtimeGeneration = mutableIntStateOf(1)
         var holder: MainShellGlobalSearchStateHolder? = null
@@ -341,35 +315,19 @@ class MainShellGlobalSearchStateRestorationTest {
                 onHolderReady = { holder = it },
             )
         }
-
-        composeRule.runOnIdle {
-            requireNotNull(holder).update(::populateSearch)
-        }
-
+        composeRule.runOnIdle { requireNotNull(holder).update(::populateSearch) }
         restorationTester.emulateSavedInstanceStateRestore()
         assertHolderState({ holder }, expectedSearchState(runtimeGeneration = 1))
-
-        composeRule.runOnIdle {
-            runtimeGeneration.intValue = 2
-        }
+        composeRule.runOnIdle { runtimeGeneration.intValue = 2 }
         composeRule.waitForIdle()
-
-        assertHolderState(
-            { holder },
-            expectedSearchState(
-                runtimeGeneration = 2,
-                includeAccountOwnedFilters = false,
-            ),
-        )
+        assertHolderState({ holder }, expectedSearchState(runtimeGeneration = 2, includeAccountOwnedFilters = false))
     }
 
     private fun assertHolderState(
         holder: () -> MainShellGlobalSearchStateHolder?,
         expected: GlobalSearchState,
     ) {
-        composeRule.runOnIdle {
-            assertEquals(expected, requireNotNull(holder()).scopedState)
-        }
+        composeRule.runOnIdle { assertEquals(expected, requireNotNull(holder()).scopedState) }
     }
 }
 
@@ -380,9 +338,7 @@ private fun GlobalSearchStateOwnerProbe(
     onHolderReady: (MainShellGlobalSearchStateHolder) -> Unit,
 ) {
     val holder = rememberMainShellGlobalSearchState(accountRef, runtimeGeneration)
-    SideEffect {
-        onHolderReady(holder)
-    }
+    SideEffect { onHolderReady(holder) }
 }
 
 private fun populateSearch(state: GlobalSearchState): GlobalSearchState =

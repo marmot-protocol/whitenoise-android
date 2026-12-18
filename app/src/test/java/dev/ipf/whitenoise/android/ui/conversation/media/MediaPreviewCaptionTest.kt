@@ -3,7 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.net.Uri
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,44 +20,38 @@ class MediaPreviewCaptionTest {
 
     @Test
     fun composerDraftSeedsTheCaptionField() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MediaPreviewContent(
-                    mediaSlots = listOf(PendingMediaSlot("slot-1", Uri.parse("content://test/photo-1"))),
-                    documentUris = emptyList(),
-                    chatTitle = "Chat",
-                    onClose = {},
-                    onSend = { _, _ -> },
-                    onRemoveMediaAt = {},
-                    onRemoveDocumentAt = {},
-                    onAddPhotos = {},
-                    onAddDocuments = {},
-                    initialCaption = "typed before attaching",
-                )
-            }
+        composeRule.setThemed {
+            MediaPreviewContent(
+                mediaSlots = listOf(PendingMediaSlot("slot-1", Uri.parse("content://test/photo-1"))),
+                documentUris = emptyList(),
+                chatTitle = "Chat",
+                onClose = {},
+                onSend = { _, _ -> },
+                onRemoveMediaAt = {},
+                onRemoveDocumentAt = {},
+                onAddPhotos = {},
+                onAddDocuments = {},
+                initialCaption = "typed before attaching",
+            )
         }
-
         composeRule.onNodeWithText("typed before attaching").assertExists()
     }
 
     @Test
     fun captionStaysEmptyWithoutADraft() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MediaPreviewContent(
-                    mediaSlots = listOf(PendingMediaSlot("slot-1", Uri.parse("content://test/photo-1"))),
-                    documentUris = emptyList(),
-                    chatTitle = "Chat",
-                    onClose = {},
-                    onSend = { _, _ -> },
-                    onRemoveMediaAt = {},
-                    onRemoveDocumentAt = {},
-                    onAddPhotos = {},
-                    onAddDocuments = {},
-                )
-            }
+        composeRule.setThemed {
+            MediaPreviewContent(
+                mediaSlots = listOf(PendingMediaSlot("slot-1", Uri.parse("content://test/photo-1"))),
+                documentUris = emptyList(),
+                chatTitle = "Chat",
+                onClose = {},
+                onSend = { _, _ -> },
+                onRemoveMediaAt = {},
+                onRemoveDocumentAt = {},
+                onAddPhotos = {},
+                onAddDocuments = {},
+            )
         }
-
         composeRule.onNodeWithText("typed before attaching").assertDoesNotExist()
     }
 }

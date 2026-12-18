@@ -3,10 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -35,8 +33,7 @@ class StartupChatListPrefetchTest {
     fun rememberedRowsAreReadBeforeRuntimeStartReturnsAndSeedActivation() =
         runBlocking {
             val reads = Collections.synchronizedList(mutableListOf<String>())
-            val fixture = fixture(blockStart = true) { accountRef -> reads += accountRef }
-            try {
+            fixture(blockStart = true) { accountRef -> reads += accountRef }.use { fixture ->
                 val bootstrap = async { fixture.bootstrap() }
                 try {
                     // Both happen while the held start() has not returned.
@@ -50,8 +47,6 @@ class StartupChatListPrefetchTest {
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals(listOf("self"), reads.toList())
                 assertEquals(listOf(GROUP), seededGroupIds(fixture))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -61,12 +56,10 @@ class StartupChatListPrefetchTest {
         runBlocking {
             val reads = Collections.synchronizedList(mutableListOf<String>())
             val speculativeRead = CompletableDeferred<Unit>()
-            val fixture =
-                fixture(blockStart = true, rememberedAccount = "removed") { accountRef ->
-                    reads += accountRef
-                    if (accountRef == "removed") speculativeRead.complete(Unit)
-                }
-            try {
+            fixture(blockStart = true, rememberedAccount = "removed") { accountRef ->
+                reads += accountRef
+                if (accountRef == "removed") speculativeRead.complete(Unit)
+            }.use { fixture ->
                 val bootstrap = async { fixture.bootstrap() }
                 try {
                     withTimeout(5_000) { speculativeRead.await() }
@@ -78,8 +71,6 @@ class StartupChatListPrefetchTest {
                 assertEquals("self", fixture.appState.activeAccountRef)
                 assertEquals(listOf("removed", "self"), reads.toList())
                 assertEquals(listOf(GROUP), seededGroupIds(fixture))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -88,18 +79,14 @@ class StartupChatListPrefetchTest {
     fun failedPrefetchFallsBackToTheActivationRead() =
         runBlocking {
             val reads = Collections.synchronizedList(mutableListOf<String>())
-            val fixture =
-                fixture { accountRef ->
-                    reads += accountRef
-                    if (reads.size == 1) error("synthetic prefetch failure")
-                }
-            try {
+            fixture { accountRef ->
+                reads += accountRef
+                if (reads.size == 1) error("synthetic prefetch failure")
+            }.use { fixture ->
                 fixture.bootstrap()
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals(listOf("self", "self"), reads.toList())
                 assertEquals(listOf(GROUP), seededGroupIds(fixture))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -146,17 +133,15 @@ class StartupChatListPrefetchTest {
             val reads = Collections.synchronizedList(mutableListOf<String>())
             val firstRead = CompletableDeferred<Unit>()
             val failRefresh = AtomicBoolean(true)
-            val fixture =
-                fixture(
-                    blockStart = true,
-                    onListAccountsAfterStart = {
-                        if (failRefresh.getAndSet(false)) error("synthetic account refresh failure")
-                    },
-                ) { accountRef ->
-                    reads += accountRef
-                    firstRead.complete(Unit)
-                }
-            try {
+            fixture(
+                blockStart = true,
+                onListAccountsAfterStart = {
+                    if (failRefresh.getAndSet(false)) error("synthetic account refresh failure")
+                },
+            ) { accountRef ->
+                reads += accountRef
+                firstRead.complete(Unit)
+            }.use { fixture ->
                 val bootstrap = async { fixture.bootstrap() }
                 try {
                     withTimeout(5_000) { firstRead.await() }
@@ -166,15 +151,11 @@ class StartupChatListPrefetchTest {
                 bootstrap.await()
                 assertTrue(fixture.appState.phase is AppPhase.Failed)
                 assertEquals(listOf("self"), reads.toList())
-
                 fixture.retryBootstrap()
-
                 assertEquals(AppPhase.Ready, fixture.appState.phase)
                 assertEquals(1, fixture.runtimeStartCalls.get())
                 assertEquals(listOf("self", "self"), reads.toList())
                 assertEquals(listOf(GROUP), seededGroupIds(fixture))
-            } finally {
-                fixture.close()
             }
         }
 
@@ -184,24 +165,20 @@ class StartupChatListPrefetchTest {
         runBlocking {
             val entered = CompletableDeferred<Unit>()
             val allowReadToFinish = CountDownLatch(1)
-            val fixture =
-                fixture(blockStart = true, onRuntimeStart = { error("synthetic start failure") }) {
-                    entered.complete(Unit)
-                    check(allowReadToFinish.await(10, TimeUnit.SECONDS))
-                }
-            try {
+            fixture(blockStart = true, onRuntimeStart = { error("synthetic start failure") }) {
+                entered.complete(Unit)
+                check(allowReadToFinish.await(10, TimeUnit.SECONDS))
+            }.use { fixture ->
                 val bootstrap = async { fixture.bootstrap() }
                 try {
                     withTimeout(5_000) { entered.await() }
                     val slot = fixture.appState.accountSwitchHandoff.startupPrefetch
                     val pending = checkNotNull(slot.take())
                     slot.replace(pending)
-
                     fixture.allowRuntimeStart()
                     bootstrap.await()
                     assertTrue(fixture.appState.phase is AppPhase.Failed)
                     assertNull(slot.take())
-
                     allowReadToFinish.countDown()
                     val cancellation = withTimeout(5_000) { runCatching { pending.await() }.exceptionOrNull() }
                     assertTrue(cancellation is CancellationException)
@@ -209,8 +186,6 @@ class StartupChatListPrefetchTest {
                     fixture.allowRuntimeStart()
                     allowReadToFinish.countDown()
                 }
-            } finally {
-                fixture.close()
             }
         }
 
@@ -251,38 +226,12 @@ class StartupChatListPrefetchTest {
 
     /** A minimal stored group row; its id is the only value these tests compare. */
     private fun row() =
-        ChatListRowFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
+        stateBChatRow().copy(
             groupIdHex = GROUP,
-            archived = false,
-            pendingConfirmation = false,
             title = "Stored",
             groupName = "Stored",
-            avatarUrl = null,
-            avatar = null,
-            lastMessage = null,
-            unreadCount = 0uL,
-            hasUnread = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
-            conversationCreatedAt = 0uL,
-            activitySortAt = 0uL,
             updatedAt = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            manuallyMarkedUnread = false,
-            conversationKind = ChatConversationKindFfi.UNKNOWN,
-            muted = false,
-            mutedUntilMs = null,
-            pinned = false,
-            pinnedPosition = null,
             lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
         )
 
     private companion object {

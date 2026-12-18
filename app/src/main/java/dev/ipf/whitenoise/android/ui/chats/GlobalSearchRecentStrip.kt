@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -79,8 +80,7 @@ internal fun GlobalSearchRecentStrip(
 ) {
     val entries = if (visible) recents?.entries.orEmpty() else emptyList()
     val chats = rememberGlobalSearchRecentChats(controller, entries)
-    val destinations =
-        remember(entries, chats) { resolveGlobalSearchRecents(entries, chats, appState::profileReferenceAccountIdHex) }
+    val destinations = rememberGlobalSearchRecentDestinations(entries, chats, appState)
     if (recents == null || destinations.isEmpty()) return
     val accountRef = controller.boundAccountRef
     val groupTitleCopy = rememberGroupTitleCopy()
@@ -307,3 +307,14 @@ private fun rememberGlobalSearchRecentChats(
     }
     return remember(loaded, read, outside) { loaded + read.filterKeys { it in outside } }
 }
+
+/** Resolves recent chat and profile entries reactively so cold npubs appear once warmed off-main. */
+@Composable
+private fun rememberGlobalSearchRecentDestinations(
+    entries: List<GlobalSearchRecent>,
+    chats: Map<String, ChatListItem>,
+    appState: WhiteNoiseAppState,
+): List<GlobalSearchRecentDestination> =
+    remember(entries, chats) {
+        derivedStateOf { resolveGlobalSearchRecents(entries, chats, appState::profileReferenceAccountIdHex) }
+    }.value

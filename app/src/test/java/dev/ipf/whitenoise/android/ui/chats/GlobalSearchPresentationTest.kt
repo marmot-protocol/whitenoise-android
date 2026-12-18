@@ -21,12 +21,13 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication
 import dev.ipf.whitenoise.android.search.GlobalSearchContentFilterSelection
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.search.GlobalPersonRow
 import dev.ipf.whitenoise.android.ui.search.GlobalSearchContentFilterChips
 import dev.ipf.whitenoise.android.ui.search.globalSearchContentChipTag
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -43,7 +44,7 @@ import java.util.Base64
 
 /** Actual header callbacks retain shell transitions; presentation cannot enable an unavailable search operation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GlobalSearchPresentationTest {
     @get:Rule val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -53,21 +54,19 @@ class GlobalSearchPresentationTest {
         val state = mutableStateOf(GlobalSearchState(isOpen = true))
         var voices = 0
         val app = emptyApp()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatListTopBar(
-                    app,
-                    state.value.isOpen,
-                    state.value.query,
-                    remember { FocusRequester() },
-                    { state.value = GlobalSearchTransitions.setQuery(state.value, it) },
-                    { state.value = GlobalSearchTransitions.openSearch(state.value) },
-                    { state.value = GlobalSearchTransitions.closeSearch(state.value) },
-                    { voices++ },
-                    {},
-                    {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatListTopBar(
+                app,
+                state.value.isOpen,
+                state.value.query,
+                remember { FocusRequester() },
+                { state.value = GlobalSearchTransitions.setQuery(state.value, it) },
+                { state.value = GlobalSearchTransitions.openSearch(state.value) },
+                { state.value = GlobalSearchTransitions.closeSearch(state.value) },
+                { voices++ },
+                {},
+                {},
+            )
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.chat_list_search_voice)).performClick()
         assertEquals(1, voices)
@@ -87,19 +86,14 @@ class GlobalSearchPresentationTest {
     @Test fun chipsRowClearsRestoredFiltersWithoutAnOpeningAction() {
         val state =
             mutableStateOf(
-                GlobalSearchState(
-                    isOpen = true,
-                    chatFilters = setOf(GlobalSearchChatFilter("group", "Friends")),
-                ),
+                GlobalSearchState(isOpen = true, chatFilters = setOf(GlobalSearchChatFilter("group", "Friends"))),
             )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                GlobalSearchFilterControlsRow(
-                    state.value,
-                    { state.value = GlobalSearchTransitions.removeFilter(state.value, it) },
-                    { state.value = GlobalSearchTransitions.clearAllFilters(state.value) },
-                )
-            }
+        composeRule.setUiOtherContent {
+            GlobalSearchFilterControlsRow(
+                state.value,
+                { state.value = GlobalSearchTransitions.removeFilter(state.value, it) },
+                { state.value = GlobalSearchTransitions.clearAllFilters(state.value) },
+            )
         }
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_FILTERS_ACTION_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(CHAT_LIST_SEARCH_CLEAR_ALL_FILTERS_TAG).performClick()
@@ -152,17 +146,15 @@ class GlobalSearchPresentationTest {
             )
         AvatarImageLoader.attachProfileImageFetcher { _, _ -> png }
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme {
-                    ChatListIdentifierResult(
-                        resolution = IdentifierResolution.Resolved(npub, accountIdHex),
-                        appState = app,
-                        accountRef = null,
-                        existingDirectChat = { null },
-                        onOpenChat = {},
-                        onOpenProfile = {},
-                    )
-                }
+            composeRule.setUiOtherContent {
+                ChatListIdentifierResult(
+                    resolution = IdentifierResolution.Resolved(npub, accountIdHex),
+                    appState = app,
+                    accountRef = null,
+                    existingDirectChat = { null },
+                    onOpenChat = {},
+                    onOpenProfile = {},
+                )
             }
             composeRule.onNodeWithText(fallback).assertExists()
             composeRule.waitUntil(5_000) { refreshStarted.isCompleted }
@@ -185,10 +177,8 @@ class GlobalSearchPresentationTest {
     /** Check rows write the existing canonical content selection and remain reachable at large text. */
     @Test fun contentRowsPreserveToggleAndClearSemanticsAtLargeText() {
         val selection = mutableStateOf(GlobalSearchContentFilterSelection())
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                GlobalSearchContentFilterChips(selection.value, { selection.value = it })
-            }
+        composeRule.setUiOtherContent(fontScale = 2f) {
+            GlobalSearchContentFilterChips(selection.value, { selection.value = it })
         }
         val tag = globalSearchContentChipTag(GlobalSearchContentKind.FILES_DOCUMENTS)
         composeRule
@@ -209,18 +199,7 @@ class GlobalSearchPresentationTest {
     ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context,
-            DraftStore(
-                object : DraftPersistence {
-                    /** In-memory draft persistence: returns the stored values. */
-                    override fun read(): Map<String, String> = emptyMap()
-
-                    /** In-memory draft persistence: stores or clears one value. */
-                    override fun write(
-                        key: String,
-                        value: String?,
-                    ) = Unit
-                },
-            ),
+            DraftStore(UiOtherFixtures.NoDrafts),
             { null },
             emptyList(),
             "",

@@ -1,0 +1,105 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PendingCollectionTimelineRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "fun PendingCollectionTimelineRow(",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "CollectionTimelineDetailsButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "fun CollectionTimelineDetailsButton(",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "CollectionTimelineDetails",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "fun CollectionTimelineDetails(",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "PendingCollectionTiles",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "fun PendingCollectionTiles(",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "Collection PDF consent in the transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "fun rememberCollectionDetails(",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "R.string.attachment_collection_state_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "R.string.attachment_collection_state_failed",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "R.string.attachment_collection_state_paused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "R.string.attachment_collection_state_paused",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "R.string.attachment_collection_state_preparing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "R.string.attachment_collection_state_preparing",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "R.string.attachment_collection_state_queued",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "R.string.attachment_collection_state_queued",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "R.string.attachment_collection_state_uploading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "R.string.attachment_collection_state_uploading",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "R.string.details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "R.string.details",
+        "test_ids": [
+          "MED-045"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/AttachmentCollectionTimeline.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "MED-045"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

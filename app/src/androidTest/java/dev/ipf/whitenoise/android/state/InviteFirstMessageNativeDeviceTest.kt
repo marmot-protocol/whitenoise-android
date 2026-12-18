@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotOptions
@@ -119,19 +120,18 @@ class InviteFirstMessageNativeDeviceTest {
             if (timing == SendTiming.WHILE_OFFLINE) close(invitee)
             val members = listOf(invitee.account.accountIdHex)
             val group = inviter.native.createGroup(inviter.account.label, "", members, null).requireCreatedGroupId()
-            if (timing != SendTiming.AFTER_JOIN) inviter.native.sendText(inviter.account.label, group, FIRST)
+            val sentBeforeJoin = if (timing == SendTiming.AFTER_JOIN) null else sendFirstMessage(inviter, group)
             // Armed only once the inviter is done, so the answers kept back are the invitee's.
             val hold = if (catchUp == CatchUp.PROMPT) null else LoopbackNostrRelay.HistoryHold(GROUP_KIND)
             relay.historyHold = hold
             if (timing == SendTiming.WHILE_OFFLINE) invitee = invitee.copy(native = open(invitee.root, relay))
-            awaitPendingInvite(invitee, group)
-
-            val controller = controller(invitee, group)
+            val invite = awaitPendingInvite(invitee, group)
+            val controller = controller(invitee, invite)
             awaitOpened(controller)
             val joined = withContext(Dispatchers.Main.immediate) { controller.acceptInvite(notify = false) }
             assertTrue("Join must succeed", joined)
-            if (timing == SendTiming.AFTER_JOIN) inviter.native.sendText(inviter.account.label, group, FIRST)
-            if (reply) invitee.native.sendText(invitee.account.label, group, REPLY)
+            val firstSentSecond = sentBeforeJoin ?: sendFirstMessage(inviter, group)
+            if (reply) sendLaterReply(invitee, group, firstSentSecond)
 
             val expected = if (reply) setOf(FIRST, REPLY) else setOf(FIRST)
             if (hold != null) answerLate(hold, catchUp, controller, invitee, group)
@@ -144,10 +144,31 @@ class InviteFirstMessageNativeDeviceTest {
                     "stored=$stored shown=$shown window=${controller.timelineSubscription?.javaClass?.simpleName}"
             Log.i(TAG, evidence)
             assertDelivered(expected, stored, shown, evidence)
-            if (reply && timing != SendTiming.AFTER_JOIN) {
+            if (reply) {
                 assertEquals("the earlier message stays first: $evidence", listOf(FIRST, REPLY), shown)
             }
         }
+    }
+
+    /** Sends the only inviter message and records the clock second at completion. */
+    private suspend fun sendFirstMessage(
+        inviter: Participant,
+        group: String,
+    ): Long {
+        inviter.native.sendText(inviter.account.label, group, FIRST)
+        return System.currentTimeMillis() / 1000L
+    }
+
+    /** Uses a later timestamp so native same-second tie-breaking cannot decide the reply order. */
+    private suspend fun sendLaterReply(
+        invitee: Participant,
+        group: String,
+        firstSentSecond: Long,
+    ) {
+        withTimeout(DELIVERY_TIMEOUT_MILLIS) {
+            while (System.currentTimeMillis() / 1000L <= firstSentSecond) delay(POLL_MILLIS)
+        }
+        invitee.native.sendText(invitee.account.label, group, REPLY)
     }
 
     /** The store holds each expected message once and the open transcript shows exactly what the store holds. */
@@ -190,24 +211,30 @@ class InviteFirstMessageNativeDeviceTest {
         }
     }
 
-    /** Waits until the invitee's runtime lists [group] as an unanswered invitation. */
+    /** Returns the chat-list row once [group] appears as an unanswered invitation. */
     private suspend fun awaitPendingInvite(
         invitee: Participant,
         group: String,
-    ) {
+    ): ChatListRowFfi =
         withTimeout(INVITE_TIMEOUT_MILLIS) {
-            while (true) {
-                val row = invitee.native.chatListRow(invitee.account.label, group)
-                if (row?.pendingConfirmation == true) break
+            var row = invitee.native.chatListRow(invitee.account.label, group)
+            while (row?.pendingConfirmation != true) {
                 delay(POLL_MILLIS)
+                row = invitee.native.chatListRow(invitee.account.label, group)
             }
+            row
         }
-    }
 
-    /** Waits until the controller's first window is installed, the state the invitation screen shows. */
+    /** Waits for the initial window and the authoritative invite that enables Join. */
     private suspend fun awaitOpened(controller: ConversationController) {
         withTimeout(INVITE_TIMEOUT_MILLIS) {
-            while (withContext(Dispatchers.Main.immediate) { controller.isLoading }) delay(POLL_MILLIS)
+            while (
+                withContext(Dispatchers.Main.immediate) {
+                    controller.isLoading || controller.inviteAcceptanceResolutionPending
+                }
+            ) {
+                delay(POLL_MILLIS)
+            }
         }
     }
 
@@ -228,7 +255,7 @@ class InviteFirstMessageNativeDeviceTest {
         return stored
     }
 
-    /** Reads the newest page straight from the native store, the query the app's reload used. */
+    /** Reads the newest native page in its canonical oldest-first order, including messages from the same second. */
     private fun storedTexts(
         invitee: Participant,
         group: String,
@@ -239,7 +266,6 @@ class InviteFirstMessageNativeDeviceTest {
                 invitee.account.label,
                 TimelineMessageQueryFfi.page(group, null, null, null, null, null, PAGE),
             ).messages
-            .sortedWith(compareBy({ it.timelineAt }, { it.messageIdHex }))
             .map { it.plaintext }
             .filter { it in expected }
 
@@ -265,7 +291,7 @@ class InviteFirstMessageNativeDeviceTest {
     /** The production controller on the invitee's native runtime, opened on the unanswered invitation. */
     private suspend fun controller(
         invitee: Participant,
-        group: String,
+        invite: ChatListRowFfi,
     ): ConversationController {
         val state =
             WhiteNoiseAppState(
@@ -276,10 +302,16 @@ class InviteFirstMessageNativeDeviceTest {
                 accountIdHexResolver = { invitee.account.accountIdHex },
                 initialMarmotRuntime = AppMarmotRuntime(invitee.root.path, invitee.native),
             )
-        val pending = invitee.native.groupDetails(invitee.account.label, group).group
-        check(pending.pendingConfirmation) { "the fixture must open an unanswered invitation" }
+        val item = chatListItemFromProjection(row = invite, activeAccountIdHex = invitee.account.accountIdHex)
         return withContext(Dispatchers.Main.immediate) {
-            ConversationController(appState = state, initialGroup = pending, startOnConstruction = true)
+            ConversationController(
+                appState = state,
+                initialGroup = item.group,
+                initialChatListRow = invite,
+                initialInviteConfirmationUnresolved = item.inviteConfirmationUnresolved,
+                initialIsDm = item.isDm(),
+                startOnConstruction = true,
+            )
         }.also { controllers += it }
     }
 

@@ -5,27 +5,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** On AMOLED a disabled Send disc dims its outline to the same grey as its arrow, not only the icon. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ComposerActionDiscScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    @Test
-    fun amoledDisabledSendDimsOutlineWithIcon() {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ComposerActionDiscScreenshotTest : ShotsComposeTest() {
+    @Test fun amoledDisabledSendDimsOutlineWithIcon() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 Surface {

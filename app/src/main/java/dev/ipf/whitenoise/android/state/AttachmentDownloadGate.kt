@@ -263,7 +263,7 @@ internal class AttachmentDownloadGate(
                         return@synchronized true
                     }
             waiters
-                .filter { !it.ownsPermit && it.priority == AttachmentDownloadPriority.Automatic }
+                .filter(Waiter::queuedAutomatic)
                 .forEach { waiter ->
                     automatic.remove(waiter)
                     waiter.priority = AttachmentDownloadPriority.Interactive
@@ -276,7 +276,7 @@ internal class AttachmentDownloadGate(
      * Moves a queued automatic request for [key], one a visible bubble asked for again after joining it, to the front
      * of the automatic queue. Interactive requests keep their lane, which wins except for the one automatic admission
      * every [MAX_INTERACTIVE_BURST] taps. Joined work can exist before its owner registers here, so the demand is kept,
-     * with its order among visible requests, until the key registers or [forgetForeground] drops it.
+     * with its order among visible requests, until the key registers or [forgetPending] drops it.
      */
     fun bringForward(key: String) {
         synchronized(lock) {
@@ -292,11 +292,6 @@ internal class AttachmentDownloadGate(
                 automatic.addFirst(waiter)
             }
         }
-    }
-
-    /** Drops a [bringForward] still waiting for [key]'s owner, once that owner has finished without registering. */
-    fun forgetForeground(key: String) {
-        synchronized(lock) { pendingForeground.remove(key) }
     }
 
     /**
@@ -327,8 +322,11 @@ internal class AttachmentDownloadGate(
         }
     }
 
-    /** Drops promotions and visible demand still waiting for [key], once its work finished without queuing again. */
-    private fun forgetPending(key: String) {
+    /**
+     * Drops promotions and visible demand still waiting for [key], once its work finished without queuing again or its
+     * owner ended before registering here, so a later owner of the key inherits neither (#4901).
+     */
+    fun forgetPending(key: String) {
         synchronized(lock) {
             pendingPromotions.remove(key)
             pendingForeground.remove(key)
@@ -429,10 +427,7 @@ internal class AttachmentDownloadGate(
         } catch (cancellation: CancellationException) {
             synchronized(lock) {
                 if (waiter.ownsPermit) {
-                    waiter.ownsPermit = false
-                    activePermits -= 1
-                    keyedWaiters.unregister(waiter)
-                    admitAvailableLocked()
+                    releaseLocked(waiter)
                 } else {
                     lane(waiter.priority).remove(waiter)
                     keyedWaiters.unregister(waiter)
@@ -451,14 +446,17 @@ internal class AttachmentDownloadGate(
         if (waiter.demand == 0L || position < 0) automatic.addLast(waiter) else automatic.add(position, waiter)
     }
 
+    /** Returns [waiter]'s permit if it holds one. */
     private fun release(waiter: Waiter) {
-        synchronized(lock) {
-            if (!waiter.ownsPermit) return
-            waiter.ownsPermit = false
-            activePermits -= 1
-            keyedWaiters.unregister(waiter)
-            admitAvailableLocked()
-        }
+        synchronized(lock) { if (waiter.ownsPermit) releaseLocked(waiter) }
+    }
+
+    /** Returns [waiter]'s permit and admits the next waiters that fit. */
+    private fun releaseLocked(waiter: Waiter) {
+        waiter.ownsPermit = false
+        activePermits -= 1
+        keyedWaiters.unregister(waiter)
+        admitAvailableLocked()
     }
 
     private fun admitAvailableLocked() {
@@ -485,11 +483,7 @@ internal class AttachmentDownloadGate(
                 ?.also {
                     interactive.remove(it)
                     consecutiveInteractiveAdmissions =
-                        if (nextAutomatic == null) {
-                            0
-                        } else {
-                            consecutiveInteractiveAdmissions + 1
-                        }
+                        if (nextAutomatic == null) 0 else consecutiveInteractiveAdmissions + 1
                 } ?: nextAutomatic?.also {
                 automatic.remove(it)
                 consecutiveInteractiveAdmissions = 0
@@ -526,6 +520,17 @@ internal suspend fun <T> withDownloadSlotReleased(
     return slot.releasedWhile(requeueAfter, block)
 }
 
+private val TRANSIENT_DOWNLOAD_HTTP_REGEX = Regex("""\bhttp\s+(408|425|429|5\d\d)\b""")
+private val TRANSIENT_DOWNLOAD_ERROR_TOKENS =
+    listOf(
+        "request timed out",
+        "connection failed",
+        "connection refused",
+        "connection reset",
+        "dns lookup failed",
+        "temporary failure in name resolution",
+    )
+
 /**
  * Conservative classifier for the current MDK media error surface.
  *
@@ -535,29 +540,19 @@ internal suspend fun <T> withDownloadSlotReleased(
  * Rejected or unfetchable references, integrity, decryption and ordinary unknown
  * failures fail immediately instead of repeating a potentially minute-long request.
  */
-internal fun isTransientAttachmentDownloadFailure(throwable: Throwable): Boolean {
-    val explicitlyTerminal = isTerminalAttachmentDownloadFailure(throwable)
-    val typedTransient = throwable is MarmotKitException.StorageBusy || throwable is IOException
-    val text =
-        generateSequence(throwable) { it.cause }
-            .joinToString(separator = "\n") { error ->
-                listOfNotNull(error.message, error.javaClass.simpleName).joinToString(" ")
-            }.lowercase()
-    val retryableHttpStatus =
-        Regex("""\bhttp\s+(408|425|429|5\d\d)\b""").containsMatchIn(text)
-    return when {
-        explicitlyTerminal -> false
-        typedTransient -> true
-        else ->
-            retryableHttpStatus ||
-                "request timed out" in text ||
-                "connection failed" in text ||
-                "connection refused" in text ||
-                "connection reset" in text ||
-                "dns lookup failed" in text ||
-                "temporary failure in name resolution" in text
+internal fun isTransientAttachmentDownloadFailure(throwable: Throwable): Boolean =
+    when {
+        isTerminalAttachmentDownloadFailure(throwable) -> false
+        throwable is MarmotKitException.StorageBusy || throwable is IOException -> true
+        else -> {
+            val text =
+                generateSequence(throwable) { it.cause }
+                    .joinToString(separator = "\n") { error ->
+                        listOfNotNull(error.message, error.javaClass.simpleName).joinToString(" ")
+                    }.lowercase()
+            TRANSIENT_DOWNLOAD_HTTP_REGEX.containsMatchIn(text) || TRANSIENT_DOWNLOAD_ERROR_TOKENS.any { it in text }
+        }
     }
-}
 
 /** Typed contract failures and native terminal states cannot be repaired by a host transport retry. */
 private fun isTerminalAttachmentDownloadFailure(failure: Throwable): Boolean =

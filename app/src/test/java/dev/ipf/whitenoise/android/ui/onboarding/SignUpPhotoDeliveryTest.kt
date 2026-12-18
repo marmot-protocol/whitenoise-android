@@ -88,9 +88,7 @@ class SignUpPhotoDeliveryTest {
                 Transition.ReplaceOwner -> owner.value = Any()
             }
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { registry.deliver(Uri.parse("content://signup-test/photo")) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(if (transition == Transition.None) 1 else 0, preparations)
             assertEquals(if (transition == Transition.None) 1 else 0, delivered.size)

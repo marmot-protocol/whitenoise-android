@@ -5,7 +5,12 @@ import android.util.Log
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.requirePreview
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
+import dev.ipf.whitenoise.android.state.AttachmentOpenPhase
+import dev.ipf.whitenoise.android.state.AttachmentOpenRequest
+import dev.ipf.whitenoise.android.state.AttachmentOpenTrace
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.enqueueInteractiveAttachmentDownload
@@ -15,6 +20,35 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import java.io.File
+
+/** Builds a traced [AttachmentDispatchGuard] for conversation file opens, including its message-removal fence. */
+internal fun tracedMediaFileDispatchGuard(
+    request: AttachmentOpenRequest,
+    canDispatch: () -> Boolean,
+    removalFence: AttachmentRemovalFence,
+): AttachmentDispatchGuard =
+    AttachmentDispatchGuard(
+        canDispatch = {
+            canDispatch().also { visible ->
+                AttachmentOpenTrace.phase(
+                    request,
+                    AttachmentOpenPhase.VisibilityEligibility,
+                    outcome = if (visible) "eligible" else "stale",
+                )
+            }
+        },
+        onPlatformDispatchStarted = {
+            AttachmentOpenTrace.phase(request, AttachmentOpenPhase.PlatformDispatchStarted)
+        },
+        onPlatformDispatchResult = { result ->
+            AttachmentOpenTrace.phase(
+                request,
+                AttachmentOpenPhase.PlatformDispatchResult,
+                outcome = result.name.lowercase(java.util.Locale.ROOT),
+            )
+        },
+        removalFence = removalFence,
+    )
 
 /** Materializes a reusable artifact for external viewers without duplicating an active transfer. */
 internal suspend fun materializeMediaFile(
@@ -38,6 +72,7 @@ internal suspend fun materializeMediaFile(
  * otherwise streams it from the native source, so a file of any size is never read into one array.
  * Open and Save share this path; failures propagate to the caller.
  */
+@Suppress("MissingUseCall") // materializeDocumentAttachmentSource closes the resolved source via .use.
 internal suspend fun materializeDocumentFile(
     context: Context,
     controller: ConversationController,
@@ -45,6 +80,7 @@ internal suspend fun materializeDocumentFile(
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
     retained: ByteArray?,
+    requireVerification: Boolean = retained == null,
 ): File {
     // Durable work backs the foreground stream, so a persisted Open or Save can still complete; enqueued
     // from the caller's thread, as the byte-transfer path does, and coalesced with any earlier request.
@@ -55,6 +91,7 @@ internal suspend fun materializeDocumentFile(
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         reference = reference,
+        requireVerification = requireVerification,
         resolveSource = {
             if (retained != null) {
                 AttachmentPlaintext.Bytes(
@@ -72,6 +109,7 @@ internal suspend fun materializeDocumentFile(
                     attachmentIndex,
                     reference,
                     AttachmentDownloadPriority.Interactive,
+                    requireVerification = requireVerification,
                 )
             }
         },
@@ -155,14 +193,17 @@ internal suspend fun loadTextReaderBytes(
     mine: Boolean,
 ): ByteArray {
     val source = attachmentSource(controller, messageIdHex, attachmentIndex, reference, mine)
-    return source.use { readForTextReader(it) }
+    return source.useClosingOffMain { readForTextReader(it) }
 }
 
 /**
  * Reads one byte past the reader's preview limit, enough for the decoder to tell an over-limit file apart, and
  * never more, so a large or misreported source is never copied whole onto the heap.
  */
-internal suspend fun readForTextReader(source: AttachmentPlaintext): ByteArray = source.readWithin(TEXT_READ_MAX_BYTES)
+internal suspend fun readForTextReader(source: AttachmentPlaintext): ByteArray {
+    source.requirePreview("text/plain")
+    return source.readWithin(TEXT_READ_MAX_BYTES)
+}
 
 /** One byte past [TEXT_ATTACHMENT_PREVIEW_MAX_BYTES], the most the text reader ever reads from a source. */
 private const val TEXT_READ_MAX_BYTES = TEXT_ATTACHMENT_PREVIEW_MAX_BYTES + 1L

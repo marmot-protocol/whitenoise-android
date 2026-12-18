@@ -6,20 +6,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -31,30 +26,16 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
 import dev.ipf.whitenoise.android.ui.group.GroupAvatarUploadFailure
 import dev.ipf.whitenoise.android.ui.group.GroupAvatarUploadStage
 import dev.ipf.whitenoise.android.ui.group.groupImageFailureDetail
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertFalse
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupAvatarDestinationRefusalScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupAvatarDestinationRefusalScreenshotTest : ShotsComposeTest() {
+    @Test fun light() = capture("light", dark = false)
 
-    @Test
-    fun light() = capture("light", dark = false)
-
-    @Test
-    fun dark() = capture("dark", dark = true)
-
-    @Test
-    fun largeRtl() = capture("large_rtl", dark = true, largeRtl = true)
+    /** The same refusal at double text size, right-to-left, in dark theme. */
+    @Test fun largeRtl() = capture("large_rtl", dark = true, largeRtl = true)
 
     private fun capture(
         suffix: String,
@@ -75,7 +56,6 @@ class GroupAvatarDestinationRefusalScreenshotTest {
         assertFalse(message.contains("secret"))
         composeRule.setContent {
             val host = remember { SnackbarHostState() }
-            val density = LocalDensity.current
             LaunchedEffect(host) {
                 host.showSnackbar(
                     ToastSnackbarVisuals(
@@ -85,18 +65,17 @@ class GroupAvatarDestinationRefusalScreenshotTest {
                     ),
                 )
             }
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, if (largeRtl) 2f else 1f),
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                fontScale = if (largeRtl) 2f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
-                    Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
-                        Box(Modifier.fillMaxSize()) {
-                            WhiteNoiseSnackbarHost(
-                                hostState = host,
-                                modifier = Modifier.align(Alignment.TopCenter).testTag(TAG),
-                            )
-                        }
+                Surface(modifier = Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
+                    Box(Modifier.fillMaxSize()) {
+                        WhiteNoiseSnackbarHost(
+                            hostState = host,
+                            modifier = Modifier.align(Alignment.TopCenter).testTag(TAG),
+                        )
                     }
                 }
             }

@@ -2,18 +2,11 @@
 
 package dev.ipf.whitenoise.android.ui.chats
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,12 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
@@ -34,11 +23,12 @@ import dev.ipf.whitenoise.android.search.labelRes
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.SystemFolderKind
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.ActiveFilterChip
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseActiveFilterRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterIconButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
-import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.search.globalSearchDateFilterLabel
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -98,28 +88,14 @@ internal fun GlobalSearchFilterIconButton(
 ) {
     val activeCount = GlobalSearchActiveChips.from(state).count
     val description = globalSearchFiltersActionDescription(activeCount)
-    val semantics =
-        modifier
-            .testTag(CHAT_LIST_SEARCH_FILTERS_ACTION_TAG)
-            .semantics {
-                contentDescription = description
-                selected = activeCount > 0
-            }
-    val icon: @Composable () -> Unit = {
-        Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null)
-    }
-    if (activeCount > 0) {
-        val explained =
-            semantics.explainOnLongPress(
-                Explanation(
-                    description,
-                    stringResource(R.string.explanation_search_filters_active),
-                ),
-            )
-        FilledIconButton(onClick = onClick, modifier = explained, content = icon)
-    } else {
-        IconButton(onClick = onClick, modifier = semantics, content = icon)
-    }
+    WhiteNoiseFilterIconButton(
+        active = activeCount > 0,
+        description = description,
+        onClick = onClick,
+        modifier = modifier.testTag(CHAT_LIST_SEARCH_FILTERS_ACTION_TAG),
+        activeExplanation =
+            Explanation(description, stringResource(R.string.explanation_search_filters_active)),
+    )
 }
 
 /** The prototype's category menu anchored on the filter button; Clear All joins once a filter is active. */
@@ -177,43 +153,27 @@ internal fun GlobalSearchFilterControlsRow(
     onSearchOtherChats: (() -> Unit)? = null,
 ) {
     val chips = GlobalSearchActiveChips.from(state)
-    val clearAllDescription = stringResource(R.string.chat_list_search_clear_all_filters)
     Column(modifier = modifier.fillMaxWidth().testTag("search-scope-controls")) {
         GlobalSearchScopeControlsHeader(state, conversationScope, onSearchOtherChats)
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().testTag(CHAT_LIST_SEARCH_FILTER_CONTROLS_TAG),
-            contentPadding = PaddingValues(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-            horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (state.hasActiveFilters && (conversationScope == null || state.hasNonScopeFilters)) {
-                item(key = "clear-all") {
-                    TextButton(
-                        onClick = onClearAll,
-                        modifier =
-                            Modifier
-                                .testTag(CHAT_LIST_SEARCH_CLEAR_ALL_FILTERS_TAG)
-                                .semantics { contentDescription = clearAllDescription },
-                    ) {
-                        Text(stringResource(R.string.chat_list_search_clear_all_filters))
-                    }
-                }
-            }
-            items(chips.items.filterNot { it.chipId == conversationScope?.chipId }, key = { it.chipId }) { chip ->
-                val chipLabel = globalSearchActiveChipLabel(chip, state, folderNames)
-                val removeDescription =
-                    stringResource(R.string.chat_list_search_filter_remove, emojiPlainText(chipLabel))
-                WhiteNoiseFilterChip(
-                    selected = true,
-                    onClick = { onRemoveFilter(chip.chipId) },
-                    label = { EmojiLabel(chipLabel) },
-                    trailingIcon = { Icon(painterResource(R.drawable.ic_close), contentDescription = null) },
-                    modifier = Modifier.testTag(globalSearchFilterChipTag(chip.chipId)),
-                    showCheck = false,
-                    contentDescription = removeDescription,
-                )
-            }
-        }
+        val clearAll = state.hasActiveFilters && (conversationScope == null || state.hasNonScopeFilters)
+        val removable = chips.items.filterNot { it.chipId == conversationScope?.chipId }
+        WhiteNoiseActiveFilterRow(
+            chips =
+                removable.map { chip ->
+                    val chipLabel = globalSearchActiveChipLabel(chip, state, folderNames)
+                    ActiveFilterChip(
+                        key = chip.chipId,
+                        removeDescription =
+                            stringResource(R.string.chat_list_search_filter_remove, emojiPlainText(chipLabel)),
+                        testTag = globalSearchFilterChipTag(chip.chipId),
+                        onRemove = { onRemoveFilter(chip.chipId) },
+                        label = { EmojiLabel(chipLabel) },
+                    )
+                },
+            onClearAll = onClearAll.takeIf { clearAll },
+            clearAllTestTag = CHAT_LIST_SEARCH_CLEAR_ALL_FILTERS_TAG,
+            modifier = Modifier.testTag(CHAT_LIST_SEARCH_FILTER_CONTROLS_TAG),
+        )
     }
 }
 

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nostr_event_type_highlight">Выделенный фрагмент</string>
+    <string name="nostr_highlight_quote_label">Цитата</string>
+    <string name="nostr_highlight_context_label">Контекст</string>
+    <string name="nostr_highlight_comment_label">Комментарий</string>
+    <string name="nostr_highlight_author_label">Указанный автор</string>
+    <string name="nostr_highlight_source_label">Источник</string>
+    <string name="nostr_highlight_open_source">Открыть источник</string>
+    <string name="nostr_highlight_copy_source">Копировать источник</string>
+    <string name="nostr_highlight_read_action">Читать фрагмент</string>
+</resources>

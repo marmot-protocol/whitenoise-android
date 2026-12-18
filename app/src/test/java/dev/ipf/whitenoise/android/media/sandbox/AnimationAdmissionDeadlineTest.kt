@@ -38,14 +38,15 @@ class AnimationAdmissionDeadlineTest {
     /** A startup preempted after its budget elapsed throws busy instead of retrying, so the budget never resets. */
     @Test
     fun startupPreemptionDoesNotResetExpiredBudget() {
-        val admission = AnimationAdmission()
+        var now = 0L
+        val admission = AnimationAdmission { now }
         var opens = 0
         assertThrows(AnimationAdmissionBusyException::class.java) {
             admission.decode<String>(true, true, 200) { lease ->
                 opens++
                 lease.retire()
                 lease.release()
-                Thread.sleep(250)
+                now += TimeUnit.MILLISECONDS.toNanos(250)
                 null
             }
         }

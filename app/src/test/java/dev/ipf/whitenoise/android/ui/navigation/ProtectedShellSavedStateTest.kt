@@ -14,10 +14,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ProtectedShellSavedStateTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -82,7 +80,6 @@ class ProtectedShellSavedStateTest {
         account = "B"
         restoration.emulateSavedInstanceStateRestore()
         composeRule.runOnIdle { suspended.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(1, visible) }
     }
 
@@ -126,7 +123,6 @@ class ProtectedShellSavedStateTest {
         if (changeRuntime) runtime = if (coldProcess) 0 else runtime + 1
         if (coldProcess) processIdentity = "process-two"
         restoration.emulateSavedInstanceStateRestore()
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(expected, visible) }
     }
 
@@ -153,7 +149,6 @@ class ProtectedShellSavedStateTest {
             fixture.locked.value = false
             if (changeAtUnlock) change(fixture)
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(expected, fixture.observed) }
     }
 

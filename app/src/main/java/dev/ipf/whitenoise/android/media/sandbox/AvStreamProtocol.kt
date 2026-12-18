@@ -396,6 +396,9 @@ internal class AvStreamAdmissions<T : Any> {
         if (owners[lane] === owner) owners.remove(lane)
     }
 
+    /** The current lane owners, without changing ownership or the account epoch. */
+    @Synchronized fun owners(): List<T> = owners.values.toList()
+
     /** Revokes both account lanes while retaining their process credits until exact cleanup. */
     @Synchronized fun invalidateAll(): List<T> {
         epoch++

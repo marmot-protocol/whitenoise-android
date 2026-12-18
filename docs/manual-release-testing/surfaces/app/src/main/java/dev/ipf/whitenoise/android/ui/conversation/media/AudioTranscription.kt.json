@@ -39,6 +39,23 @@
         ]
       },
       {
+        "surface": "AudioTranscriptBodyContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
+        "anchor": "fun AudioTranscriptBodyContent(",
+        "test_ids": [
+          "MED-038",
+          "MED-058"
+        ]
+      },
+      {
+        "surface": "Modifier.animateTranscriptFooter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
+        "anchor": "fun Modifier.animateTranscriptFooter(",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
         "surface": "AudioTranscriptWithFooter",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
         "anchor": "fun AudioTranscriptWithFooter(",

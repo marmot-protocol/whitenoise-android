@@ -73,9 +73,7 @@ class AgentRequestAdmissionTest {
                                 throw MarmotKitException.Runtime("transport closed after durable admission")
                             }
                         }
-
                     val admission = engine.admitAgentRequest("account", "group", target, event, "token")
-
                     assertEquals("$status with ${history.size} rows", owned, admission.eventId)
                     assertEquals(1, admissions)
                 }

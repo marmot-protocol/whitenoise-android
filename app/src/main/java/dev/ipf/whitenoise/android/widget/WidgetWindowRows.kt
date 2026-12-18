@@ -12,6 +12,7 @@ internal suspend fun widgetWindowRows(
     account: String,
     unreadOnly: Boolean,
     handle: ChatListWindowHandle,
+    accountDisplayTitle: String? = null,
 ): List<ConversationWidgetRow> {
     val matches = linkedMapOf<String, ConversationWidgetRow>()
     var frame: ChatListWindowSnapshotFfi? = checkNotNull(handle.snapshot())
@@ -19,7 +20,7 @@ internal suspend fun widgetWindowRows(
     while (frame != null && matches.size < MAX_WIDGET_ROWS) {
         currentCoroutineContext().ensureActive()
         check(frame.subscriptionGeneration == generation)
-        appendWidgetRows(account, unreadOnly, frame, matches)
+        appendWidgetRows(account, unreadOnly, frame, matches, accountDisplayTitle)
         frame =
             if (unreadOnly && matches.size < MAX_WIDGET_ROWS && frame.hasMoreAfter) {
                 nextWidgetFrame(handle, frame)
@@ -35,6 +36,7 @@ private fun appendWidgetRows(
     unreadOnly: Boolean,
     frame: ChatListWindowSnapshotFfi,
     matches: MutableMap<String, ConversationWidgetRow>,
+    accountDisplayTitle: String? = null,
 ) {
     for (presented in frame.rows) {
         if (matches.size == MAX_WIDGET_ROWS) break
@@ -49,6 +51,7 @@ private fun appendWidgetRows(
                     unread,
                     preview = null,
                     activity = row.activitySortAt,
+                    accountDisplayTitle = accountDisplayTitle,
                 )
         }
     }

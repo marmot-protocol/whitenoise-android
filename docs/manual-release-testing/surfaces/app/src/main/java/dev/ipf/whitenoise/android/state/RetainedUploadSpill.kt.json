@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RetainedUploadSpill.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Failed send moved into a private file keeps identical bytes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RetainedUploadSpill.kt",
+        "anchor": "internal fun spillToStagedFiles(",
+        "test_ids": [
+          "MED-087"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.state.BulkLeaveBlockReason
+import dev.ipf.whitenoise.android.state.BulkLeavePreparation
 import dev.ipf.whitenoise.android.state.GroupChangeDeclinedException
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.async
@@ -19,12 +21,15 @@ internal data class ChatDepartureTarget(
     val forgetsDm: Boolean = false,
 )
 
-internal enum class ChatDepartureOutcome { COMPLETED, FAILED, SKIPPED, NOT_STARTED }
+internal enum class ChatDepartureOutcome { COMPLETED, PENDING, BLOCKED, FAILED, SKIPPED, NOT_STARTED }
 
 internal data class ChatDepartureBatchResult(
     val outcomes: Map<String, ChatDepartureOutcome>,
+    val blockReasons: Map<String, BulkLeaveBlockReason> = emptyMap(),
 ) {
     val completed get() = outcomes.values.count { it == ChatDepartureOutcome.COMPLETED }
+    val pending get() = outcomes.values.count { it == ChatDepartureOutcome.PENDING }
+    val blocked get() = outcomes.values.count { it == ChatDepartureOutcome.BLOCKED }
     val failed get() = outcomes.values.count { it == ChatDepartureOutcome.FAILED }
     val skipped get() = outcomes.values.count { it == ChatDepartureOutcome.SKIPPED }
     val outstanding get() =
@@ -32,11 +37,30 @@ internal data class ChatDepartureBatchResult(
             .filterValues {
                 it == ChatDepartureOutcome.FAILED || it == ChatDepartureOutcome.NOT_STARTED
             }.keys
+
+    /** Preserves completed, pending, blocked, and skipped groups when merging a scoped retry result. */
+    fun mergedWith(retry: ChatDepartureBatchResult): ChatDepartureBatchResult {
+        val mergedOutcomes = outcomes.toMutableMap()
+        val mergedReasons = blockReasons.toMutableMap()
+        retry.outcomes.forEach { (groupId, outcome) ->
+            val prior = mergedOutcomes[groupId]
+            if (prior == null || prior == ChatDepartureOutcome.FAILED || prior == ChatDepartureOutcome.NOT_STARTED) {
+                mergedOutcomes[groupId] = outcome
+                val reason = retry.blockReasons[groupId]
+                if (reason != null) {
+                    mergedReasons[groupId] = reason
+                } else {
+                    mergedReasons.remove(groupId)
+                }
+            }
+        }
+        return ChatDepartureBatchResult(mergedOutcomes.toMap(), mergedReasons.toMap())
+    }
 }
 
 internal class ChatDepartureCallbacks(
     val prepare: suspend (String) -> List<AppGroupMemberRecordFfi>,
-    val choose: suspend (ChatDepartureTarget, List<AppGroupMemberRecordFfi>) -> AppGroupMemberRecordFfi?,
+    val choose: suspend (ChatDepartureTarget, List<AppGroupMemberRecordFfi>) -> DepartureChoice?,
     val remove: suspend (ChatDepartureTarget, AppGroupMemberRecordFfi?) -> Boolean,
     val onProgress: (String, Int, Int) -> Unit = { _, _, _ -> },
     /** True while a group-change question waits for the user; that time is not native work's to spend. */
@@ -99,17 +123,18 @@ private suspend fun prepareChatDeparture(
     val preflight =
         departureStep(callbacks.questionOpen) { if (target.isDm) emptyList() else callbacks.prepare(target.groupId) }
     if (!isCurrent()) return
-    if (preflight.isFailure) {
-        prepared.outcomes[target.groupId] = ChatDepartureOutcome.FAILED
-    } else {
-        val candidates = preflight.getOrThrow()
-        val successor = if (candidates.isEmpty()) null else callbacks.choose(target, candidates)
-        if (isCurrent()) {
-            if (candidates.isNotEmpty() && successor == null) {
-                prepared.outcomes[target.groupId] = ChatDepartureOutcome.SKIPPED
-            } else {
-                prepared.successors[target.groupId] = successor
+    val candidates = preflight.getOrNull()
+    val choice = if (candidates.isNullOrEmpty()) null else callbacks.choose(target, candidates)
+    if (isCurrent()) {
+        val refreshed = (choice as? DepartureChoice.Refreshed)?.preparation
+        when {
+            candidates == null -> prepared.outcomes[target.groupId] = ChatDepartureOutcome.FAILED
+            candidates.isEmpty() || refreshed == BulkLeavePreparation.Ready -> {
+                prepared.successors[target.groupId] = null
             }
+            choice == null -> prepared.outcomes[target.groupId] = ChatDepartureOutcome.SKIPPED
+            choice is DepartureChoice.Selected -> prepared.successors[target.groupId] = choice.member
+            else -> prepared.outcomes[target.groupId] = ChatDepartureOutcome.FAILED
         }
     }
 }
@@ -119,7 +144,7 @@ private suspend fun prepareChatDeparture(
  * covers native work only: while [questionOpen], the user is reading a group-change question and the clock stops. A
  * group change the user chose to wait on is unfinished too, never a silent end to the whole batch.
  */
-private suspend fun <T> departureStep(
+internal suspend fun <T> departureStep(
     questionOpen: () -> Boolean,
     block: suspend () -> T,
 ): Result<T> =

@@ -7,8 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NewChatFlowProjectionUnavailableTest {
-    @Test
-    fun extractsTheCanonicalGroupIdFromTheProjectionUnavailableError() {
+    @Test fun extractsTheCanonicalGroupIdFromTheProjectionUnavailableError() {
         assertEquals(
             "created-group",
             createdGroupIdAfterProjectionUnavailable(
@@ -18,8 +17,7 @@ class NewChatFlowProjectionUnavailableTest {
     }
 
     /** A committed group whose member report MDK lost still reopens by its canonical ID instead of creating again. */
-    @Test
-    fun extractsTheCanonicalGroupIdWhenTheMemberReportIsUnavailable() {
+    @Test fun extractsTheCanonicalGroupIdWhenTheMemberReportIsUnavailable() {
         assertEquals(
             "created-group",
             createdGroupIdAfterProjectionUnavailable(
@@ -31,13 +29,8 @@ class NewChatFlowProjectionUnavailableTest {
         )
     }
 
-    @Test
-    fun rejectsOtherFailuresAndBlankCanonicalGroupIds() {
+    @Test fun rejectsOtherFailuresAndBlankCanonicalGroupIds() {
         assertNull(createdGroupIdAfterProjectionUnavailable(MarmotKitException.Runtime("sqlite busy")))
-        assertNull(
-            createdGroupIdAfterProjectionUnavailable(
-                MarmotKitException.CreatedGroupProjectionUnavailable("  "),
-            ),
-        )
+        assertNull(createdGroupIdAfterProjectionUnavailable(MarmotKitException.CreatedGroupProjectionUnavailable("  ")))
     }
 }

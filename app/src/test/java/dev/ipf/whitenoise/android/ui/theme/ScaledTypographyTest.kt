@@ -33,13 +33,11 @@ class ScaledTypographyTest {
 
     // The Default step must be a true no-op — same object, not just equal —
     // so existing screenshot baselines can't drift.
-    @Test
-    fun scaledBy_oneIsIdentity() {
+    @Test fun scaledBy_oneIsIdentity() {
         assertSame(Typography, Typography.scaledBy(1f))
     }
 
-    @Test
-    fun scaledBy_multipliesFontSizeAndLineHeightOfEveryStyle() {
+    @Test fun scaledBy_multipliesFontSizeAndLineHeightOfEveryStyle() {
         val scaled = Typography.scaledBy(1.3f)
         Typography.allStyles().zip(scaled.allStyles()).forEach { (base, style) ->
             assertEquals(base.fontSize.value * 1.3f, style.fontSize.value, 1e-4f)
@@ -47,8 +45,7 @@ class ScaledTypographyTest {
         }
     }
 
-    @Test
-    fun scaledBy_smallStepShrinksBodyLarge() {
+    @Test fun scaledBy_smallStepShrinksBodyLarge() {
         val scaled = Typography.scaledBy(0.85f)
         assertEquals(13.6f, scaled.bodyLarge.fontSize.value, 1e-4f)
         assertEquals(20.4f, scaled.bodyLarge.lineHeight.value, 1e-4f)
@@ -56,8 +53,7 @@ class ScaledTypographyTest {
 
     // Em line heights already track the font size, so an extra multiply would
     // double-apply the step; unspecified values must stay unspecified.
-    @Test
-    fun scaledBy_leavesEmAndUnspecifiedUnitsAlone() {
+    @Test fun scaledBy_leavesEmAndUnspecifiedUnitsAlone() {
         val typography =
             M3Typography(
                 bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 1.5.em),
@@ -70,8 +66,7 @@ class ScaledTypographyTest {
 
     // Letter spacing is left untouched: tracking is a design choice, not a
     // legibility scale, and the OS font-size setting doesn't scale it either.
-    @Test
-    fun scaledBy_preservesLetterSpacing() {
+    @Test fun scaledBy_preservesLetterSpacing() {
         val scaled = Typography.scaledBy(1.3f)
         assertEquals(Typography.bodyLarge.letterSpacing, scaled.bodyLarge.letterSpacing)
     }

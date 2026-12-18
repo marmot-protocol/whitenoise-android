@@ -11,7 +11,9 @@ import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,7 +28,7 @@ import java.util.UUID
  * whose FFI boundary is a controllable fixture.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTestApplication::class)
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
 class NotificationMarkReadWorkerTest {
     private lateinit var realContext: Context
 
@@ -50,6 +52,12 @@ class NotificationMarkReadWorkerTest {
                 },
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
+    }
+
+    /** The fixture unpaces the process-wide notification pacer until it is closed. */
+    @After
+    fun closeFixture() {
+        if (::fixture.isInitialized) fixture.close()
     }
 
     @Test
@@ -165,6 +173,7 @@ class NotificationMarkReadWorkerTest {
             )
         }
 
+    /** Keep the host locked without starting the process-wide update check in this JVM. */
     @Test
     fun enqueueDeduplicatesRepeatedActionsIntoOneDurableUniqueWork() =
         runTest {
@@ -172,7 +181,9 @@ class NotificationMarkReadWorkerTest {
             // Keep the synchronously-executed work in a retrying (unfinished)
             // state so KEEP semantics are observable: the app lock defers the
             // mark-read without consuming the durable work item.
-            (realContext.applicationContext as WhiteNoiseApplication).appState.setAppLockScreenVisibleForTest(true)
+            val host = (realContext.applicationContext as WhiteNoiseApplication).appState
+            assertFalse("A live update check can claim the Zapstore test's fetch", host.startPlatformServices)
+            host.setAppLockScreenVisibleForTest(true)
 
             assertTrue(NotificationMarkReadWorker.enqueue(realContext, action))
             assertTrue(NotificationMarkReadWorker.enqueue(realContext, action))

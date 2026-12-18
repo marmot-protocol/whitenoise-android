@@ -21,6 +21,8 @@ object DiagramSpeech {
     private val treeBranchGrammar = Regex("[ │]*(?:├──|└──) $LABEL *")
     private val boxBorderGrammar = Regex("\\+[-─]{3,}\\+")
     private val boxBodyGrammar = Regex("[|│].*[|│]")
+    private val arrowLabelPattern = Regex("[^>→-]+")
+    private val dashRunPattern = Regex("[-─]{3,}")
 
     fun recognizes(source: String): Boolean {
         val lines = source.lines()
@@ -56,7 +58,7 @@ object DiagramSpeech {
         val builder = NarrationBuilder()
         val relations = mutableListOf<DiagramRelation>()
         val labels =
-            Regex("[^>→-]+")
+            arrowLabelPattern
                 .findAll(source)
                 .mapNotNull { match ->
                     val leading = match.value.length - match.value.trimStart().length
@@ -125,8 +127,7 @@ object DiagramSpeech {
         val builder = NarrationBuilder()
         builder.add("Diagram, reading line by line. ")
         var cursor = 0
-        val border = Regex("[-─]{3,}")
-        for (match in border.findAll(source)) {
+        for (match in dashRunPattern.findAll(source)) {
             if (cursor <
                 match.range.first
             ) {

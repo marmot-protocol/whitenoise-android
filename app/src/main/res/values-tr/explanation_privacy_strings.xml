@@ -29,6 +29,7 @@
     <string name="explanation_privacy_data_queue_restart">Otomatik indirmeleri yeniden açar; böylece yeniden ağ kurallarını izlerler.</string>
     <string name="explanation_privacy_data_quality">Bundan sonra göndereceğin fotoğrafların ve sesli mesajların boyutunu seçer. Videolar ve ses dosyaları asla yeniden kodlanmaz; daha önce gönderdiğin mesajlar değişmez.</string>
     <string name="explanation_privacy_data_jpeg_previews">Sohbetlerde herkese açık JPEG görsel bağlantılarının önizlemelerini gösterir. Varsayılan olarak kapalıdır; çünkü bir Blossom bağlantısı IP adresini barındırıcısına gösterebilir. Kapatmak, önceden yüklenen önizlemeleri temizler ve bağlantılar yine açılır.</string>
+    <string name="explanation_privacy_data_remote_giphy">Sohbetlerde alınan GIPHY bağlantılarını otomatik olarak getirir. Varsayılan olarak kapalıdır; çünkü bir GIF yüklemek IP adresinizi ve istenen GIF’i GIPHY ile paylaşır. Kapalıyken istediğiniz GIF kartına dokunarak yükleyebilirsiniz.</string>
     <string name="explanation_privacy_data_manage_storage">White Noise\'ın bu cihazda neleri sakladığına dair bir görünümü ve yer açmak için araçları açar.</string>
     <string name="explanation_privacy_storage_retry">Depolama bilgilerini yeniden yüklemeyi dener.</string>
     <string name="explanation_privacy_storage_largest">Bu cihazdaki en büyük ekleri, en büyüğünden başlayarak listeler. Bazılarını seçip kaldırabilirsin. Mesajlar kalır ve göndericinin kopyası hâlâ erişilebilirken ekleri yeniden indirebilirsin.</string>
@@ -67,4 +68,5 @@
     <string name="explanation_privacy_profile_vibration">Bu kişiden gelen bildirimlerin titreşim desenini seçer.</string>
     <string name="explanation_privacy_storage_attachment_open">Kaldırmadan önce kontrol edebilmen için bu eki açar. Onay işareti veya satıra basılı tutmak, eki diğerleriyle birlikte kaldırmak üzere seçer. Kaldır\'ı seçene kadar hiçbir şey kaldırılmaz.</string>
     <string name="explanation_privacy_erase_all_app_data">Bu cihazdaki tüm hesapları sohbetleri, medyaları ve anahtarlarıyla birlikte siler, davet anahtarlarını rölelerden kaldırır, ardından White Noise ayarlarını, bildirimlerini ve kısayollarını temizler. Bir kelime yazarak onaylarsınız; cihaz kimlik doğrulaması zorunluysa önce kilidi açarsınız. White Noise bir sonraki açılışta karşılama ekranıyla açılır.</string>
+    <string name="explanation_privacy_storage_document_destination">Kaydet seçeneğine dokunduğunuzda sohbet belgelerinin nereye kaydedileceğini belirler: varsayılan White Noise İndirilenler klasörü, seçtiğiniz bir klasör veya her seferinde sistem seçicisi. Fotoğraflar ve videolar galerinize kaydedilmeye devam eder.</string>
 </resources>

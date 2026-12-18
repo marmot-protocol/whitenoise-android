@@ -4,4 +4,9 @@
     <string name="group_linked_devices_block_update">Yhden laitteen sovellus täytyy päivittää.</string>
     <string name="group_linked_devices_block_rejoin">Yhden laitteen täytyy liittyä keskusteluun uudelleen.</string>
     <string name="group_linked_devices_block_limit">Tällä tilillä on liian monta linkitettyä laitetta tässä keskustelussa.</string>
+    <string name="group_account_devices_waiting_for">Odotetaan: %1$s.</string>
+    <plurals name="group_account_devices_waiting_others">
+        <item quantity="one">%d muu</item>
+        <item quantity="other">%d muuta</item>
+    </plurals>
 </resources>

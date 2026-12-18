@@ -21,10 +21,12 @@ import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.conversationShortcutAccountScope
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.notifications.setEnabled
 import dev.ipf.whitenoise.android.notifications.stampShortcutPreview
 import dev.ipf.whitenoise.android.state.ChatListItem
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,17 +59,8 @@ class ShareShortcutPublisherTest {
     @Test
     fun buildShareShortcut_usesConversationShortcutIdCategoryAndNoGroupIdExtra() {
         val context = RuntimeEnvironment.getApplication()
-        val shortcut =
-            buildShareShortcut(
-                context = context,
-                target =
-                    ShareShortcutTarget(
-                        accountRef = "acct",
-                        groupIdHex = "group-1",
-                        title = "Alice",
-                    ),
-            )
-        val expectedId = conversationShortcutId("acct", "group-1")
+        val shortcut = buildShareShortcut(context, ShareShortcutTarget("acct", "group-1", "Alice"))
+        val expectedId = directShareConversationShortcutId("acct", "group-1")
         assertEquals(expectedId, shortcut?.id)
         assertTrue(
             shortcut?.categories?.contains(
@@ -120,7 +113,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = RuntimeEnvironment.getApplication(),
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = { published += it },
+                setDynamicShortcuts = { published.add(it) },
                 existingShortcuts = {
                     current = false
                     emptyList()
@@ -141,7 +134,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context = context,
                     maxShortcutCount = { 8 },
-                    setDynamicShortcuts = { published += it },
+                    setDynamicShortcuts = { published.add(it) },
                     existingShortcuts = {
                         if (removeAccount) tokens.revokeAccount("acct") else tokens.revokeGroup("acct", "g1")
                         emptyList()
@@ -163,7 +156,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = { published += it },
+                setDynamicShortcuts = { published.add(it) },
                 existingShortcuts = { emptyList() },
             )
         publisher.publish(
@@ -179,14 +172,14 @@ class ShareShortcutPublisherTest {
      */
     @Test
     fun publicationDuringRemovalCannotRestoreShortcuts() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             val published = mutableListOf<List<ShortcutInfoCompat>>()
             val publisher =
                 ShareShortcutPublisher(
                     context = context,
                     maxShortcutCount = { 8 },
-                    setDynamicShortcuts = { published += it },
+                    setDynamicShortcuts = { published.add(it) },
                     existingShortcuts = { emptyList() },
                 )
             PinnedConversationTokens.create(context).withRemovalRevoked("acct", "g1") {
@@ -203,7 +196,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 2 },
-                setDynamicShortcuts = { shortcuts -> published = shortcuts },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                 existingShortcuts = { emptyList() },
             )
         val chats =
@@ -218,15 +211,15 @@ class ShareShortcutPublisherTest {
             displayTitle = { item -> item.group.name },
         )
         assertEquals(2, published.size)
-        assertEquals(conversationShortcutId("acct", "g1"), published[0].id)
-        assertEquals(conversationShortcutId("acct", "g2"), published[1].id)
+        assertEquals(directShareConversationShortcutId("acct", "g1"), published[0].id)
+        assertEquals(directShareConversationShortcutId("acct", "g2"), published[1].id)
         assertEquals(listOf(0, 1), published.map { it.rank })
     }
 
     @Test
     fun publish_rebuildsRichShortcutWithItsCurrentRecencyRank() {
         val context = RuntimeEnvironment.getApplication()
-        val shortcutId = checkNotNull(conversationShortcutId("acct", "g2"))
+        val shortcutId = checkNotNull(directShareConversationShortcutId("acct", "g2"))
         val person = Person.Builder().setName("Alice").build()
         val rich =
             ShortcutInfoCompat
@@ -243,7 +236,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 2 },
-                setDynamicShortcuts = { shortcuts -> published = shortcuts },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                 existingShortcuts = { listOf(rich) },
             )
 
@@ -280,7 +273,7 @@ class ShareShortcutPublisherTest {
         val readBack = ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }
         assertEquals(listOf(0, 1, 2), readBack.map { it.rank })
         assertEquals(
-            listOf("g1", "g2", "g3").map { groupId -> conversationShortcutId("acct", groupId) },
+            listOf("g1", "g2", "g3").map { groupId -> directShareConversationShortcutId("acct", groupId) },
             readBack.map { it.id },
         )
     }
@@ -298,18 +291,18 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = context,
                 maxShortcutCount = { 1 },
-                setDynamicShortcuts = { published = it.map { shortcut -> shortcut.id } },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts.map { it.id } } },
                 existingShortcuts = { listOf(stale) },
             )
 
         publisher.publish("acct", listOf(chat("g1", pending = false))) { it.group.name }
 
-        assertEquals(listOf(conversationShortcutId("acct", "g1")), published)
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1")), published)
     }
 
     @Test
     fun publishWithPreviewsOffNeverRestoresPrivateShareMetadata() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
             var result = emptyList<ShortcutInfoCompat>()
@@ -317,7 +310,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context,
                     maxShortcutCount = { 2 },
-                    setDynamicShortcuts = { result = it },
+                    setDynamicShortcuts = { shortcuts -> true.also { result = shortcuts } },
                     existingShortcuts = { emptyList() },
                 )
             publisher.publish("account", listOf(chat("group", pending = false))) { "Private title" }
@@ -329,7 +322,7 @@ class ShareShortcutPublisherTest {
 
     @Test
     fun publishPreparedBeforeOffThenOnStaysGeneric() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             assertTrue(NotificationPreviewPreferences.setEnabled(context, true, scrub = { true }))
             var result = emptyList<ShortcutInfoCompat>()
@@ -337,7 +330,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context,
                     maxShortcutCount = { 2 },
-                    setDynamicShortcuts = { result = it },
+                    setDynamicShortcuts = { shortcuts -> true.also { result = shortcuts } },
                     existingShortcuts = { emptyList() },
                 )
             publisher.publish("account", listOf(chat("group", pending = false))) {
@@ -360,7 +353,7 @@ class ShareShortcutPublisherTest {
         publisherWithCards(maxShortcuts = 8, cards = listOf(card)) { published = it }
             .publish("acct", listOf(chat("g1", pending = false))) { it.group.name }
 
-        assertEquals(listOf(conversationShortcutId("acct", "g1"), card.id), published.map { it.id })
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1"), card.id), published.map { it.id })
         val kept = published.last()
         assertEquals("Pending title", kept.longLabel)
         assertEquals(1, kept.rank)
@@ -408,7 +401,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = RuntimeEnvironment.getApplication(),
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = { published = it },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                 existingShortcuts = { emptyList() },
                 dynamicShortcuts = { listOf(held) },
                 cardShortcutIds = { emptySet() },
@@ -417,7 +410,7 @@ class ShareShortcutPublisherTest {
         InFlightConversationShortcuts.hold(held.id, rich)
 
         publisher.publish("acct", chats) { it.group.name }
-        assertEquals(listOf(conversationShortcutId("acct", "g1"), held.id), published.map { it.id })
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1"), held.id), published.map { it.id })
         val retained = published.single { it.id == held.id }
         assertSame("the published picture is kept", rich.icon, retained.icon)
         assertEquals("the published Person is kept", listOf("Invite sender"), personsOf(retained).map { it.name })
@@ -428,7 +421,7 @@ class ShareShortcutPublisherTest {
 
         InFlightConversationShortcuts.release(held.id)
         publisher.publish("acct", chats) { it.group.name }
-        assertEquals(listOf(conversationShortcutId("acct", "g1")), published.map { it.id })
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1")), published.map { it.id })
     }
 
     /** A live card's shortcut rebuilt from the icon-less readback is marked so the presenter publishes it again. */
@@ -439,7 +432,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = RuntimeEnvironment.getApplication(),
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = {},
+                setDynamicShortcuts = { true },
                 existingShortcuts = { emptyList() },
                 dynamicShortcuts = { listOf(live) },
                 cardShortcutIds = { setOf(live.id) },
@@ -471,7 +464,7 @@ class ShareShortcutPublisherTest {
             ) { it.group.name }
 
         assertEquals(
-            listOf(conversationShortcutId("acct", "g1"), cards[0].id, cards[1].id),
+            listOf(directShareConversationShortcutId("acct", "g1"), cards[0].id, cards[1].id),
             published.map { it.id },
         )
     }
@@ -486,7 +479,7 @@ class ShareShortcutPublisherTest {
             .publish("acct", listOf(chat("g1", pending = false), chat("g2", pending = false))) { it.group.name }
 
         assertEquals(
-            listOf(conversationShortcutId("acct", "g1"), conversationShortcutId("acct", "g2")),
+            listOf(directShareConversationShortcutId("acct", "g1"), directShareConversationShortcutId("acct", "g2")),
             published.map { it.id },
         )
         assertTrue(published.all { it.categories?.contains(CONVERSATION_SHARE_TARGET_CATEGORY) == true })
@@ -512,7 +505,7 @@ class ShareShortcutPublisherTest {
             ShareShortcutPublisher(
                 context = RuntimeEnvironment.getApplication(),
                 maxShortcutCount = { 8 },
-                setDynamicShortcuts = { published = it },
+                setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                 existingShortcuts = { emptyList() },
                 dynamicShortcuts = { error("the dynamic inventory is only needed when a card is live") },
                 cardShortcutIds = { emptySet() },
@@ -520,7 +513,7 @@ class ShareShortcutPublisherTest {
 
         publisher.publish("acct", listOf(chat("g1", pending = false))) { it.group.name }
 
-        assertEquals(listOf(conversationShortcutId("acct", "g1")), published.map { it.id })
+        assertEquals(listOf(directShareConversationShortcutId("acct", "g1")), published.map { it.id })
     }
 
     /** A card's own shortcut is unstamped, and it keeps its conversation title while previews are on. */
@@ -542,7 +535,7 @@ class ShareShortcutPublisherTest {
     /** A retained shortcut is redacted to the generic label like any other entry once previews are off. */
     @Test
     fun publish_redactsARetainedShortcutWhilePreviewsAreOff() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             val card = cardShortcut("other", "pending-group", "Private title")
             assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
@@ -559,7 +552,7 @@ class ShareShortcutPublisherTest {
     /** A retained shortcut captured before previews were turned off and on again must still end up generic. */
     @Test
     fun publish_retainedShortcutCapturedBeforeOffThenOnStaysGeneric() =
-        runBlocking {
+        runTest {
             val context = RuntimeEnvironment.getApplication()
             assertTrue(NotificationPreviewPreferences.setEnabled(context, true, scrub = { true }))
             val card = cardShortcut("other", "pending-group", "Private title")
@@ -568,7 +561,7 @@ class ShareShortcutPublisherTest {
                 ShareShortcutPublisher(
                     context = context,
                     maxShortcutCount = { 8 },
-                    setDynamicShortcuts = { published = it },
+                    setDynamicShortcuts = { shortcuts -> true.also { published = shortcuts } },
                     existingShortcuts = {
                         runBlocking {
                             assertTrue(NotificationPreviewPreferences.setEnabled(context, false, scrub = { true }))
@@ -615,7 +608,7 @@ class ShareShortcutPublisherTest {
     ) = ShareShortcutPublisher(
         context = RuntimeEnvironment.getApplication(),
         maxShortcutCount = { maxShortcuts },
-        setDynamicShortcuts = setDynamicShortcuts,
+        setDynamicShortcuts = { setDynamicShortcuts(it).let { true } },
         existingShortcuts = { emptyList() },
         dynamicShortcuts = { cards },
         cardShortcutIds = { cards.map { it.id }.toSet() },
@@ -675,6 +668,9 @@ internal fun chat(
                 leaveBlocked = false,
                 disbanding = false,
                 disbanded = false,
+                reinitialized = false,
+                successorGroupIdHex = null,
+                successorStatus = null,
                 disbandRequest = null,
             ),
         latest = null,

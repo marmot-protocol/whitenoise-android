@@ -55,6 +55,47 @@ class PersistentDisplayAvatarsTest {
         assertNull(reader.read(replaced, reader.generation(key.accountRef)))
     }
 
+    /** A person's picture is kept only once known still, and its still copy reads back under either key. */
+    @Test
+    fun aPersonsPictureIsKeptOnlyWhenItIsKnownToBeStill() {
+        val cache = cache()
+        val person = key.copy(stillOnly = true)
+        val generation = cache.generation(key.accountRef)
+        cache.write(person, DisplayAvatarPixels(bitmap, true), generation)
+        cache.write(person, DisplayAvatarPixels(bitmap, null), generation)
+        assertNull("a moving or unclassified person picture is not written", cache.read(person, generation))
+
+        cache.write(person, DisplayAvatarPixels(bitmap, false), generation)
+        val still = checkNotNull(cache.read(person, generation))
+        assertEquals(false, still.animated)
+        still.bitmap.recycle()
+        cache.writeStartupPack(key.accountRef, listOf(person), generation)
+        val packed = cache.readStartupPack(key.accountRef, listOf(person), generation)
+        assertEquals("the pack returns the requested key", setOf(person), packed.keys)
+        packed.values.forEach { it.bitmap.recycle() }
+        // The marker is not part of the entry's identity, so retiring the plain key removes the same file.
+        val plain = checkNotNull(cache.read(key, generation))
+        plain.bitmap.recycle()
+        cache.retireSelections(key.accountRef, listOf(key))
+        assertFalse(cache.hasEntry(person))
+    }
+
+    /** Another surface's animated copy of the same picture never shows as a person's still picture. */
+    @Test
+    fun aPersonsPictureNeverReadsAnAnimatedCopy() {
+        val cache = cache()
+        val person = key.copy(stillOnly = true)
+        val generation = cache.generation(key.accountRef)
+        cache.write(key, DisplayAvatarPixels(bitmap, true), generation)
+        cache.writeStartupPack(key.accountRef, listOf(key), generation)
+
+        assertNull(cache.read(person, generation))
+        assertTrue(cache.readStartupPack(key.accountRef, listOf(person), generation).isEmpty())
+        val plain = checkNotNull(cache.read(key, generation))
+        assertEquals(true, plain.animated)
+        plain.bitmap.recycle()
+    }
+
     @Test
     fun clearingOneAccountRetiresLateWritesAndPreservesOtherAccounts() {
         val cache = cache()
@@ -238,6 +279,60 @@ class PersistentDisplayAvatarsTest {
         } finally {
             original.recycle()
         }
+    }
+
+    /**
+     * Retries wrapping-key reset across failures and restarts via a durable pending-reset marker:
+     * fresh `clear()` does zero resets, `getOrCreate()` + `clear()` does one reset, and a `clear()` whose
+     * wrapping-key reset throws after deleting the envelope still resets on retry and clears its marker.
+     */
+    @Test
+    fun clearPersistsPendingResetMarkerWhenWrappingKeyResetThrowsAndRetriesCleanly() {
+        var resets = 0
+        var failNextReset = false
+        val marker = File("${keyFile.path}.reset-pending")
+
+        fun countingProvider() =
+            EnvelopeCacheKeyProvider(
+                AtomicFile(keyFile),
+                { wrappingKey },
+                resetWrappingKey = {
+                    resets += 1
+                    if (failNextReset) {
+                        failNextReset = false
+                        throw IOException("keystore busy")
+                    }
+                },
+                clearDerivatives = root::deleteRecursively,
+            )
+
+        val provider = countingProvider()
+        provider.clear()
+        assertEquals("fresh clear without a key must not reset wrapping key", 0, resets)
+        assertFalse(marker.exists())
+
+        provider.getOrCreate()
+        assertTrue(keyFile.exists())
+        provider.clear()
+        assertEquals("clearing an existing key must reset wrapping key once", 1, resets)
+        assertFalse(keyFile.exists())
+        assertFalse(marker.exists())
+
+        provider.getOrCreate()
+        assertTrue(keyFile.exists())
+        failNextReset = true
+        assertThrows(IOException::class.java) { provider.clear() }
+        assertEquals(2, resets)
+        assertFalse("envelope was already deleted before wrapping-key failure", keyFile.exists())
+        assertTrue("pending-reset marker must survive for retry", marker.exists())
+
+        // Retry on a fresh provider instance (simulating process restart) must still invoke resetWrappingKey.
+        countingProvider().clear()
+        assertEquals(3, resets)
+        assertFalse("pending-reset marker must be removed once reset succeeds", marker.exists())
+
+        countingProvider().clear()
+        assertEquals("subsequent clear with no key or marker must do zero resets", 3, resets)
     }
 
     @Test

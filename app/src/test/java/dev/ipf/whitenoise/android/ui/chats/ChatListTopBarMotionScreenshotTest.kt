@@ -30,6 +30,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -41,18 +42,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ErrorCollector
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Temporal counterparts to ChatListTopBarScreenshotTest, using the real toolbar's measured decoration. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h500dp-mdpi")
+@Config(qualifiers = "en-w360dp-h500dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class ChatListTopBarMotionScreenshotTest {
+class ChatListTopBarMotionScreenshotTest : ShotsRobolectricTest() {
     private val scheduler = TestCoroutineScheduler()
 
     @get:Rule val rule = createComposeRule(effectContext = StandardTestDispatcher(scheduler))
@@ -66,22 +62,19 @@ class ChatListTopBarMotionScreenshotTest {
     private var query = "Retained query"
 
     /** Exercises enabled motion without depending on the runner's global animator default. */
-    @Before
-    fun enableMotion() {
+    @Before fun enableMotion() {
         previousScale = Settings.Global.getString(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE)
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     }
 
     /** Restores the animation preference and releases the paused test clock even after a failed baseline. */
-    @After
-    fun restoreMotion() {
+    @After fun restoreMotion() {
         rule.mainClock.autoAdvance = true
         Settings.Global.putString(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, previousScale)
     }
 
     /** Captures opening and closing in light mode without replacing the caller-owned query. */
-    @Test
-    fun searchRoundTripLight() = captureRoundTrip("light", dark = false)
+    @Test fun searchRoundTripLight() = captureRoundTrip("light", dark = false)
 
     /** A narrow, short dark window retains both measured directions. */
     @Test
@@ -152,7 +145,6 @@ class ChatListTopBarMotionScreenshotTest {
         captureTransition(variant, opening = false)
     }
 
-    /** A committed first frame, timed midpoint and retired decoration are separate rendered assertions. */
     private fun captureTransition(
         variant: String,
         opening: Boolean,

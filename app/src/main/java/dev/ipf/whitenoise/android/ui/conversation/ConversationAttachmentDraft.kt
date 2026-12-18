@@ -39,7 +39,10 @@ internal fun MessageDraftAttachmentFfi.isComposerVisual(): Boolean =
         mediaType.startsWith("video/", ignoreCase = true)
 
 /** Stable document identity wins over MIME so document-picker images stay documents. */
-internal fun MessageDraftAttachmentFfi.isComposerDocument(): Boolean = id.startsWith(DOCUMENT_ATTACHMENT_ID_PREFIX)
+internal fun MessageDraftAttachmentFfi.isComposerDocument(): Boolean = id.isComposerDocumentAttachmentId()
+
+/** Identifies attachments whose draft send goes through the document preparation path. */
+internal fun String.isComposerDocumentAttachmentId(): Boolean = startsWith(DOCUMENT_ATTACHMENT_ID_PREFIX)
 
 /** Restores identities for selections made before the picker assigned each new shelf lifetime an id. */
 internal fun stagedDocumentAttachmentId(

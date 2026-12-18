@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
@@ -16,10 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimelineMarkdownHydrationTest {
-    /**
-     * A parse made before a page is applied replaces only rows still without Markdown and with the same text, so a
-     * newer installed window keeps it, while an edited row or one already parsed is left as it is.
-     */
+    /** A pre-apply parse fills only unparsed rows with the same text; edited or parsed rows stay. */
     @Test
     fun parsedRecordsFillOnlyUnparsedRowsWithTheSameText() {
         val document = eventCardDocument("note1parsed")
@@ -33,9 +28,7 @@ class TimelineMarkdownHydrationTest {
                     .copy(plaintext = "before the edit")
                     .withMarkdownTokens(document),
             )
-
         val merged = page.withParsedRecords(parsed)
-
         val (filled, kept) = merged.messages
         assertEquals(document, filled.contentTokens)
         assertTrue("an edited row keeps its own text", kept.contentTokens.blocks.isEmpty())
@@ -45,12 +38,9 @@ class TimelineMarkdownHydrationTest {
     @Test
     fun projectedPlainMessageWithoutTokensRequestsAndroidHydration() {
         val empty = timelineRecord("confirmed", "See https://example.com")
-
         assertTrue(needsTimelineMarkdownHydration(empty))
-
         val document =
-            MarkdownDocumentFfi(
-                truncated = false,
+            stateBMarkdown().copy(
                 blocks =
                     listOf(
                         MarkdownBlockFfi.Paragraph(
@@ -60,7 +50,6 @@ class TimelineMarkdownHydrationTest {
                 blankLinesBefore = byteArrayOf(0),
             )
         val hydrated = empty.withMarkdownTokens(document)
-
         assertFalse(needsTimelineMarkdownHydration(hydrated))
         assertEquals(document, hydrated.contentTokens)
         assertEquals(empty.messageIdHex, hydrated.messageIdHex)
@@ -81,7 +70,6 @@ class TimelineMarkdownHydrationTest {
             val releaseHydration = CompletableDeferred<Unit>()
             val events = mutableListOf<String>()
             val records = listOf(timelineRecord("confirmed", "See https://example.com"))
-
             val job =
                 publishTimelineBeforeMarkdownHydration(
                     scope = this,
@@ -94,11 +82,9 @@ class TimelineMarkdownHydrationTest {
                     },
                     applyHydrated = { events += "hydrated" },
                 )
-
             assertEquals(listOf("published"), events)
             yield()
             assertEquals(listOf("published", "hydrating"), events)
-
             releaseHydration.complete(Unit)
             job?.join()
             assertEquals(listOf("published", "hydrating", "hydrated"), events)
@@ -109,46 +95,12 @@ class TimelineMarkdownHydrationTest {
         messageIdHex: String,
         plaintext: String,
     ): TimelineMessageRecordFfi =
-        TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        stateBTimelineRecord().copy(
             messageIdHex = messageIdHex,
-            sourceMessageIdHex = null,
             direction = "sent",
             groupIdHex = "group",
             sender = "alice",
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            timelineAt = 1uL,
-            receivedAt = 1uL,
-            replyToMessageIdHex = null,
-            replyPreview = null,
-            mediaJson = null,
-            media = emptyList(),
-            thread = null,
-            poll = null,
-            groupSystem = null,
-            hasReports = false,
-            edit = null,
             reactions = TimelineReactionSummaryFfi(emptyList(), emptyList()),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
-            invalidationStatus = null,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
 }

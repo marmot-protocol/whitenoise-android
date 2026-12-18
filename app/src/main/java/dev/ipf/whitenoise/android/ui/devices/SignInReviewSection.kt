@@ -17,7 +17,6 @@ import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.SignInListState
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -29,6 +28,8 @@ import java.time.format.FormatStyle
 internal const val SIGN_INS_CHECK_TAG = "sign_ins.check"
 internal const val SIGN_INS_CHECK_FAILED_TAG = "sign_ins.check_failed"
 internal const val SIGN_INS_START_FRESH_TAG = "sign_ins.start_fresh"
+internal const val SIGN_IN_LINK_TAG = "sign_in.link"
+internal const val SIGN_IN_REJECT_CONFIRM_TAG = "sign_in.reject.confirm"
 internal const val SIGN_IN_REJECT_TAG = "sign_in.reject"
 internal const val SIGN_IN_NOT_NOW_TAG = "sign_in.not_now"
 internal const val SIGN_IN_DISMISS_TAG = "sign_in.dismiss"
@@ -57,10 +58,7 @@ internal data class SignInReviewActions(
     val onDismissWarning: () -> Unit = {},
 )
 
-/**
- * The sentence for one warning item. A reason this build does not know is shown with the rejected-sign-in wording,
- * the generic of the two, as MDK asks for reasons added later.
- */
+/** Pinned bindings enumerate each reason. A new reason must be mapped before upgrading. */
 internal fun compromiseWarningText(reason: CompromiseWarningReasonFfi): Int =
     when (reason) {
         CompromiseWarningReasonFfi.REJECTED_SIGN_IN -> R.string.compromise_warning_rejected
@@ -87,18 +85,16 @@ internal fun LazyListScope.compromiseWarning(
     }
     item(key = "warning.dismiss") {
         SettingsGroup {
-            row("dismiss_warning") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.compromise_warning_dismiss),
-                    subtitle = stringResource(R.string.compromise_warning_dismiss_detail),
-                    onClick = onDismiss,
-                    enabled = !state.busy,
-                    modifier = Modifier.testTag(COMPROMISE_WARNING_DISMISS_TAG),
-                    explanation = stringResource(R.string.compromise_warning_dismiss_detail),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_check) },
-                )
-            }
+            actionRow(
+                "dismiss_warning",
+                R.string.compromise_warning_dismiss,
+                onDismiss,
+                iconRes = R.drawable.ic_check,
+                explanationRes = R.string.compromise_warning_dismiss_detail,
+                subtitleRes = R.string.compromise_warning_dismiss_detail,
+                modifier = Modifier.testTag(COMPROMISE_WARNING_DISMISS_TAG),
+                enabled = !state.busy,
+            )
         }
     }
 }
@@ -111,7 +107,6 @@ internal fun LazyListScope.compromiseWarning(
 internal fun LazyListScope.signInReview(
     state: SignInReviewState,
     actions: SignInReviewActions,
-    canStartFresh: Boolean = true,
 ) {
     item(key = "section.sign-ins") { SettingsSection(stringResource(R.string.sign_ins_section)) }
     if (state.list.checkFailed) {
@@ -128,17 +123,15 @@ internal fun LazyListScope.signInReview(
     }
     item(key = "sign-ins.rows") {
         SettingsGroup {
-            row("check_sign_ins") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.sign_ins_check),
-                    onClick = actions.onCheck,
-                    enabled = !state.busy,
-                    modifier = Modifier.testTag(SIGN_INS_CHECK_TAG),
-                    explanation = stringResource(R.string.sign_ins_check_detail),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                )
-            }
+            actionRow(
+                "check_sign_ins",
+                R.string.sign_ins_check,
+                actions.onCheck,
+                iconRes = R.drawable.ic_refresh,
+                explanationRes = R.string.sign_ins_check_detail,
+                modifier = Modifier.testTag(SIGN_INS_CHECK_TAG),
+                enabled = !state.busy,
+            )
             state.list.signIns.forEach { signIn ->
                 row(signIn.slotIdHex) { context ->
                     val mine = signIn.slotIdHex in state.mine
@@ -154,19 +147,17 @@ internal fun LazyListScope.signInReview(
                     )
                 }
             }
-            if (canStartFresh && offersStartFresh(state)) {
-                row("start_fresh") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.start_fresh_title),
-                        subtitle = stringResource(R.string.start_fresh_detail),
-                        onClick = actions.onStartFresh,
-                        enabled = !state.busy,
-                        modifier = Modifier.testTag(SIGN_INS_START_FRESH_TAG),
-                        explanation = stringResource(R.string.start_fresh_detail),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_device) },
-                    )
-                }
+            if (offersStartFresh(state)) {
+                actionRow(
+                    "start_fresh",
+                    R.string.start_fresh_title,
+                    actions.onStartFresh,
+                    iconRes = R.drawable.ic_device,
+                    explanationRes = R.string.start_fresh_detail,
+                    subtitleRes = R.string.start_fresh_detail,
+                    modifier = Modifier.testTag(SIGN_INS_START_FRESH_TAG),
+                    enabled = !state.busy,
+                )
             }
         }
     }
@@ -207,6 +198,7 @@ internal fun signInSummary(
             add(stringResource(R.string.sign_in_unknown_client))
         }
         if (!signIn.signedIn) add(stringResource(R.string.sign_in_signed_out))
+        if (signIn.otherPqKey) add(stringResource(R.string.sign_in_other_key))
         signInStateLabel(signIn.state, mine)?.let { add(stringResource(it)) }
     }
 

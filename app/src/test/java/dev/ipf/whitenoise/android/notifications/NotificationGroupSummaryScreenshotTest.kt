@@ -10,25 +10,20 @@ import android.widget.TextView
 import androidx.core.view.descendants
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Actual Android RemoteViews for the generic summary and redacted lock-screen presentation. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class NotificationGroupSummaryScreenshotTest {
+@Config(qualifiers = "w360dp-h800dp-mdpi")
+class NotificationGroupSummaryScreenshotTest : ShotsRobolectricTest() {
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
-    @Test
-    fun multiAccountSummaryHasOnlyGenericCount() =
+    @Test fun multiAccountSummaryHasOnlyGenericCount() =
         capture(
             summary(4),
             "notification_group_summary_light",
@@ -53,8 +48,7 @@ class NotificationGroupSummaryScreenshotTest {
         capture(summary(24), "notification_group_summary_large_rtl", expected)
     }
 
-    @Test
-    fun lockScreenPublicVersionContainsNoChildIdentity() {
+    @Test fun lockScreenPublicVersionContainsNoChildIdentity() {
         val notification = summary(4).publicVersion
         capture(
             notification,

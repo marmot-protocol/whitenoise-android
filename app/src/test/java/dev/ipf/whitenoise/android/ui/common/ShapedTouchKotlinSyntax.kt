@@ -68,7 +68,6 @@ internal fun namedArgumentValue(
         name?.takeIf { it.argumentName() == parameter }?.let { part.valueAfter(it.range.last + 1) }
     }
 
-/** The top-level arguments' values, after any `name =`, with their offsets in the argument text. */
 internal fun topLevelArgumentValues(args: String): List<TouchArgument> =
     topLevelArgumentSpans(args).map { part ->
         val name = namedArgument.find(part.text)
@@ -322,7 +321,6 @@ internal fun String.scopeName(open: Int): String? {
     return substring(before + 1, end).takeIf { it.isNotEmpty() && this[open] in "{(" }
 }
 
-/** The last index at or before [from] that is not whitespace, or -1. */
 private fun String.lastNonWhitespace(from: Int): Int {
     var index = from
     while (index >= 0 && this[index].isWhitespace()) index--

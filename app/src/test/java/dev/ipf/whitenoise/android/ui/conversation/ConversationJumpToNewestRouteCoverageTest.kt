@@ -5,7 +5,6 @@ import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,7 +12,6 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -61,11 +59,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
-/**
- * Drives the production conversation route frame by frame and records every frame on which Jump to newest is in the
- * tree. A reader who never scrolled away from the newest message must not see it at all, whatever the send, the
- * engine's confirmation or an arriving message does to the list in between.
- */
+/** Records every frame showing Jump to newest; a reader who never left the tail must never see it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -87,20 +81,18 @@ class ConversationJumpToNewestRouteCoverageTest {
         TimeZone.setDefault(originalTimeZone)
     }
 
-    /** A one-line send reveals itself at the tail without the control. */
+    /** A one-line send, then a draft that wraps over several lines, each reveal at the tail without the control. */
     @Test
-    fun sendingOneLineNeverShowsJumpToNewest() {
+    fun sendingOneLineThenAMultiLineDraftNeverShowsJumpToNewest() {
         val context = mountAtLiveTail()
-        val shown = framesShowingJump { sendDraft(context, "One line") }
-        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
-    }
-
-    /** A draft that wraps over several lines grows the tail row without the control. */
-    @Test
-    fun sendingAMultiLineDraftNeverShowsJumpToNewest() {
-        val context = mountAtLiveTail()
-        val shown = framesShowingJump { sendDraft(context, "First\nsecond\nthird\nfourth\nfifth") }
-        assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
+        listOf("One line", "First\nsecond\nthird\nfourth\nfifth").forEach { draft ->
+            val shown = framesShowingJump { sendDraft(context, draft) }
+            assertEquals(
+                "Jump to newest shown for ${draft.lines().size} lines on frames $shown",
+                emptyList<Int>(),
+                shown,
+            )
+        }
     }
 
     /** The engine replacing a pending send with its confirmed record keeps the control hidden. */
@@ -139,11 +131,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
     }
 
-    /**
-     * A window MDK opened parked at the first unread message holds every new row back, reporting more after, until it
-     * returns to the latest. The reader sitting on the newest message gets it returned before anything is sent, so
-     * neither their own sends nor arrivals wait for a newer page with the control shown over them (#4805).
-     */
+    /** A window parked at first unread returns to the latest before a tail reader sends (#4805). */
     @Test
     fun aParkedWindowAtTheNewestMessageReturnsToTheLatest() {
         mountAtLiveTail(opening = ConversationAnchorKindFfi.FIRST_UNREAD)
@@ -154,11 +142,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertEquals("Jump to newest shown on frames $shown", emptyList<Int>(), shown)
     }
 
-    /**
-     * A window that follows the latest trims its oldest rows as new ones arrive, and the read observer never reports a
-     * reader moving back up. Settling in history therefore parks the window at a row the reader can see, so arrivals
-     * are held back instead of trimming the rows they are reading (#4805). A finger still on the glass has not settled.
-     */
+    /** Settling in history parks the window at a visible row so arrivals do not trim it (#4805). */
     @Test
     fun settlingInHistoryParksAFollowingWindowAtAVisibleRow() {
         mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST)
@@ -187,10 +171,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertFalse(checkNotNull(controller).window.followsLatest)
     }
 
-    /**
-     * A fling into history keeps moving after the finger lifts, so the window parks only once it has come to rest, at
-     * a row still on screen, never at a row the fling carried past.
-     */
+    /** A fling parks the window only at rest, at a row still on screen. */
     @Test
     fun aFlingIntoHistoryParksOnlyWhereItComesToRest() {
         mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST)
@@ -206,11 +187,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         composeRule.onNodeWithTag(messageBubbleRowTestTag(parkedAt), useUnmergedTree = true).assertIsDisplayed()
     }
 
-    /**
-     * Sending from a window parked in history, even one with nothing after it, returns the window to the latest as
-     * part of the send's reveal. A parked engine would otherwise hold the send back and the control would show over
-     * it, here modelled by a held-back window that arrives before the slow return answers.
-     */
+    /** Sending from a parked window returns it to the latest as part of the send's reveal. */
     @Test
     fun sendingFromAParkedWindowNeverShowsJumpToNewest() {
         val context = mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST)
@@ -327,10 +304,7 @@ class ConversationJumpToNewestRouteCoverageTest {
         text: String,
     ): TimelineMessageRecordFfi = timelineRecord(id, 150uL, text).copy(direction = "sent")
 
-    /**
-     * Mounts the live route with motion on and settles it at its live tail. [opening] installs an MDK window that
-     * opened with that anchor; without one the scripted seam has no window.
-     */
+    /** Mounts the live route with motion on and settles it at its live tail. */
     private fun mountAtLiveTail(opening: ConversationAnchorKindFfi? = null): Context {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -349,17 +323,13 @@ class ConversationJumpToNewestRouteCoverageTest {
         repeat(frames) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
-            composeRule.onRoot().captureToImage()
+            composeRule.drawFrame()
             observer?.invoke(frameCounter)
             frameCounter++
         }
     }
 
-    /**
-     * Builds a live controller over 60 history rows whose scripted publisher accepts every send as pending. An
-     * [opening] installs a window with that anchor outcome; one opened at the first unread message returns to the
-     * latest when asked.
-     */
+    /** Builds a live controller over 60 history rows whose scripted publisher accepts every send as pending. */
     private fun createConversation(opening: ConversationAnchorKindFfi?): ConversationController {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         history +=

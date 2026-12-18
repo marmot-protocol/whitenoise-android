@@ -31,6 +31,8 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
+import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -49,6 +51,7 @@ internal data class EdgeClipScenario(
     val clips: List<EdgeClip>,
     val startIndex: Int = 0,
     val shellTransport: Boolean = false,
+    val forwardActions: MediaViewerForwardActions? = null,
 )
 
 /**
@@ -90,6 +93,10 @@ internal class EdgeClipViewerFixture(
     private var sourceEpoch by mutableStateOf(1uL)
     private var shellTransportShown = false
 
+    init {
+        setEphemeralPlaybackAppBackgrounded(false)
+    }
+
     @Volatile
     private var videoResolutionStage = "not-started"
 
@@ -101,6 +108,9 @@ internal class EdgeClipViewerFixture(
     @Volatile
     var currentAttachment = -1
         private set
+
+    /** Resume positions the viewer reads, as a conversation's session host provides them; null keeps none. */
+    var resumePositions by mutableStateOf<VideoResumePositions?>(null)
 
     /** Bars and cutout dispatched to the viewer window before every measurement, or null for the device's own. */
     var simulatedInsets: SimulatedInsets? = null
@@ -117,12 +127,16 @@ internal class EdgeClipViewerFixture(
                         clip.page().copy(reference = clip.reference().copy(sourceEpoch = sourceEpoch))
                     }
                 }
-            CompositionLocalProvider(LocalShellPlaybackHost provides shellHost.takeIf { active.shellTransport }) {
+            CompositionLocalProvider(
+                LocalShellPlaybackHost provides shellHost.takeIf { active.shellTransport },
+                LocalVideoResumePositions provides resumePositions,
+            ) {
                 FullScreenMediaViewer(
                     controller = controller,
                     appState = viewerState,
                     pages = pages,
                     startIndex = active.startIndex,
+                    forwardActions = active.forwardActions,
                     onDismiss = { scenario = null },
                     onCurrentPageChange = { currentAttachment = it.attachmentIndex },
                     onVideoPlayerChanged = ::trackFirstFrame,
@@ -202,6 +216,9 @@ internal class EdgeClipViewerFixture(
 
     /** Identity of the current page's player, for asserting a gesture did not replace it. */
     fun currentPlayer(): Player = readPlayer { it }
+
+    /** Current page's player if mounted, or null while a retired ephemeral clip is rematerializing. */
+    fun currentPlayerOrNull(): Player? = currentPlayerView()?.let { view -> onMain { view.player } }
 
     /** Publishes identical bytes at a new epoch's path, then refreshes the still-mounted page descriptor. */
     fun replaceCurrentPlaybackFile() {
@@ -323,16 +340,7 @@ internal class EdgeClipViewerFixture(
             if (shellTransportShown) onMain { VoicePlaybackController.stop() }
         } finally {
             controller.onCleared()
-            EdgeClip.entries.forEach { clip ->
-                for (epoch in 1uL..sourceEpoch) {
-                    videoAttachmentCacheFileForTests(
-                        context,
-                        MESSAGE_ID,
-                        clip.ordinal,
-                        clip.reference().copy(sourceEpoch = epoch),
-                    ).delete()
-                }
-            }
+            purgeMessagePlaybackPlaintext(context.cacheDir, setOf(MESSAGE_ID))
             context.deleteSharedPreferences(PREFERENCES_NAME)
         }
     }
@@ -369,6 +377,15 @@ internal class EdgeClipViewerFixture(
                 ?.let { SemanticsProperties.Disabled !in it.config } == true
         }
     }
+
+    /** The seek bar's shown position as a fraction of the clip, from its progress semantics. */
+    fun seekBarFraction(): Float =
+        rule
+            .onAllNodesWithTag(VIDEO_VIEWER_SEEK_TAG)
+            .fetchSemanticsNodes()
+            .single()
+            .config[SemanticsProperties.ProgressBarRangeInfo]
+            .current
 
     /** Records each page player's first rendered frame, observed from before it is prepared. */
     private fun trackFirstFrame(player: Player?) {
@@ -424,7 +441,7 @@ internal class EdgeClipViewerFixture(
             draftStore = DraftStore(DiscardedEdgeClipDrafts),
             accountIdHexResolver = { null },
             accounts = accounts,
-            activeAccountRef = "",
+            activeAccountRef = accounts.firstOrNull()?.label.orEmpty(),
             preferences = preferences,
         )
 }
@@ -522,6 +539,9 @@ private fun edgeClipGroup() =
         disbanding = false,
         disbandRequest = null,
         disbanded = false,
+        reinitialized = false,
+        successorGroupIdHex = null,
+        successorStatus = null,
         welcomerAccountIdHex = null,
         viaWelcomeMessageIdHex = null,
     )

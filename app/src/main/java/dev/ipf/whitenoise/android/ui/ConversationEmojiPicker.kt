@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationEmojiSource
 import dev.ipf.whitenoise.android.state.EmojiSourceDefinitions
+import dev.ipf.whitenoise.android.state.ReceivedCodeTexts
 import dev.ipf.whitenoise.android.state.conversationEmojiSources
 import dev.ipf.whitenoise.android.state.emojiSourceRows
 import dev.ipf.whitenoise.android.state.readConversationEmojiArtwork
@@ -45,7 +46,8 @@ internal fun rememberConversationEmojiPicker(controller: ConversationController)
     return key(controller, owner) {
         val picker by produceState<ConversationEmojiPicker?>(null) {
             val definitions: EmojiSourceDefinitions = HashMap()
-            snapshotFlow { controller.emojiSourceRows() }
+            val texts = ReceivedCodeTexts()
+            snapshotFlow { controller.emojiSourceRows(texts) }
                 .collectLatest { rows ->
                     val sources = controller.conversationEmojiSources(rows, definitions)
                     if (sources != value?.sources.orEmpty()) {

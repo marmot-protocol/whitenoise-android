@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,242 +21,194 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.BubbleSide
+import dev.ipf.whitenoise.android.state.BUBBLE_COLORS
+import dev.ipf.whitenoise.android.state.BubbleColorPair
+import dev.ipf.whitenoise.android.state.BubbleColors
 import dev.ipf.whitenoise.android.state.BubbleTheme
+import dev.ipf.whitenoise.android.state.ResolvedSetting
+import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
+import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.chatBubbleColorArgb
-import dev.ipf.whitenoise.android.state.globalBubbleColorArgb
-import dev.ipf.whitenoise.android.state.updateChatBubbleColor
-import dev.ipf.whitenoise.android.state.updateGlobalBubbleColor
-import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
-import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
+import dev.ipf.whitenoise.android.state.bubbleColorsForDevice
+import dev.ipf.whitenoise.android.state.updateDeviceBubbleColors
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubblePresentation
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubblePresentationTokens
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleBorder
 import dev.ipf.whitenoise.android.ui.conversation.messages.resolveBubblePresentationArgb
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
- * Chat bubble colour editor for the account's theme defaults or, with [groupIdHex], one conversation's override.
- * Both sides are drafted locally, previewed in the pinned header and written together on Save; Reset clears both
- * drafts from below the pickers.
+ * The device's bubble colours, from Appearance. Accounts and chats without their own colours follow them; Default
+ * here is the theme's own fills.
  */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatBubbleColorsScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
-    groupIdHex: String? = null,
-    destination: Any = SettingsDetail.ChatBubbleColors,
 ) {
-    val bubbleTheme = BubbleTheme.resolve(appState.themeMode, isSystemInDarkTheme())
-    val accountScope = appState.activeAccountRef?.trim()?.takeIf(String::isNotEmpty) ?: "none"
-    val global =
-        BubbleColorPair(
-            mine = appState.globalBubbleColorArgb(bubbleTheme, BubbleSide.Mine),
-            other = appState.globalBubbleColorArgb(bubbleTheme, BubbleSide.Other),
-        )
-    val initial =
-        if (groupIdHex == null) {
-            global
-        } else {
-            BubbleColorPair(
-                mine = appState.chatBubbleColorArgb(groupIdHex, BubbleSide.Mine),
-                other = appState.chatBubbleColorArgb(groupIdHex, BubbleSide.Other),
-            )
-        }
-    val inherited = if (groupIdHex == null) BubbleColorPair(null, null) else global
-    // Source changes start a fresh editor; local drafts never mutate these inputs.
-    key(accountScope, groupIdHex, bubbleTheme, initial, inherited) {
-        ChatBubbleColorEditor(
-            perChat = groupIdHex != null,
-            destination = destination,
-            theme = bubbleTheme,
-            source = BubbleColorSource(initial, inherited),
-            onBack = onBack,
-            onSave = { pair ->
-                if (groupIdHex == null) {
-                    appState.updateGlobalBubbleColor(bubbleTheme, BubbleSide.Mine, pair.mine)
-                    appState.updateGlobalBubbleColor(bubbleTheme, BubbleSide.Other, pair.other)
-                } else {
-                    appState.updateChatBubbleColor(groupIdHex, BubbleSide.Mine, pair.mine)
-                    appState.updateChatBubbleColor(groupIdHex, BubbleSide.Other, pair.other)
-                }
-            },
-        )
+    val device = appState.bubbleColorsForDevice()
+    BubbleColorsPage(
+        request =
+            ScopedSettingEditRequest(
+                explicit = device.explicitValue,
+                parent = ResolvedSetting(BubbleColors.THEME, SettingSource.Factory, null),
+                onDismiss = onBack,
+                onSelect = appState::updateDeviceBubbleColors,
+            ),
+        destination = SettingsDetail.ChatBubbleColors,
+    )
+}
+
+/**
+ * One level's bubble colours for the current theme. Key the page by theme so a recreated window restores only a
+ * draft for the theme it is showing.
+ */
+@Suppress("FunctionNaming")
+@Composable
+internal fun BubbleColorsPage(
+    request: ScopedSettingEditRequest<BubbleColors>,
+    destination: Any,
+    modifier: Modifier = Modifier,
+) {
+    val theme = currentBubbleTheme()
+    key(theme.name) {
+        ThemeBubbleColorsPage(theme, request, destination, modifier)
     }
 }
 
-/** Editor for bubble colours of one theme and source. */
-@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
+/** Saving picked colours changes this theme's pair. Saving Default clears this level's colours for every theme. */
+@Suppress("FunctionNaming", "LongMethod")
 @Composable
-private fun ChatBubbleColorEditor(
-    perChat: Boolean,
-    destination: Any,
+private fun ThemeBubbleColorsPage(
     theme: BubbleTheme,
-    source: BubbleColorSource,
-    onBack: () -> Unit,
-    onSave: (BubbleColorPair) -> Unit,
+    request: ScopedSettingEditRequest<BubbleColors>,
+    destination: Any,
+    modifier: Modifier,
 ) {
-    val (initial, inherited) = source
-    var mine by rememberSaveable { mutableStateOf(initial.mine) }
-    var other by rememberSaveable { mutableStateOf(initial.other) }
-    var reset by rememberSaveable { mutableStateOf(false) }
-    var resetRevision by rememberSaveable { mutableIntStateOf(0) }
-    var mineValid by rememberSaveable { mutableStateOf(true) }
-    var otherValid by rememberSaveable { mutableStateOf(true) }
-    val mineSelected = (if (reset) null else initial.mine) ?: inherited.mine
-    val otherSelected = (if (reset) null else initial.other) ?: inherited.other
-    val canReset = mine != null || other != null || !mineValid || !otherValid
-    val changed = mine != initial.mine || other != initial.other
-    val defaults = defaultBubbleColors(theme)
-    SettingsScaffold(
-        title = stringResource(R.string.chat_bubble_colors),
-        onBack = onBack,
-        bottomBar = {
-            SettingsBottomAction {
-                WhiteNoiseButton(
-                    onClick = {
-                        onSave(BubbleColorPair(mine, other))
-                        onBack()
-                    },
-                    enabled = changed && mineValid && otherValid,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("bubble_colors.save")
-                            .explainOnLongPress(
-                                Explanation(
-                                    stringResource(R.string.save),
-                                    stringResource(R.string.explanation_appearance_bubble_colors_save),
-                                ),
-                            ),
-                ) { Text(stringResource(R.string.save)) }
+    val parent = request.parent.value.pair(theme)
+    val initial = request.explicit?.pair(theme)
+    // A new theme or stored value starts a fresh draft; local edits never leak between them.
+    var custom by rememberSaveable(theme, initial, parent) { mutableStateOf(initial != null) }
+    var mine by rememberSaveable(theme, initial, parent) { mutableStateOf((initial ?: parent).mine) }
+    var other by rememberSaveable(theme, initial, parent) { mutableStateOf((initial ?: parent).other) }
+    var revision by rememberSaveable(theme, initial, parent) { mutableIntStateOf(0) }
+    var mineValid by rememberSaveable(theme, initial, parent) { mutableStateOf(true) }
+    var otherValid by rememberSaveable(theme, initial, parent) { mutableStateOf(true) }
+    val draft = BubbleColorPair(mine, other).takeIf { custom }
+    val fills = themeBubbleFills(theme)
+    ColorEditorScaffold(
+        titleRes = R.string.chat_bubble_colors,
+        saveTag = "bubble_colors.save",
+        saveExplanationRes = R.string.explanation_appearance_bubble_colors_save,
+        saveEnabled = draft != initial && mineValid && otherValid,
+        onSave = {
+            request.onSelect(draft?.let { (request.explicit ?: request.parent.value).with(theme, it) })
+            request.onDismiss()
+        },
+        onBack = request.onDismiss,
+        preview = { BubblePreview(theme, mine, other, Modifier.padding(16.dp)) },
+        modifier = modifier,
+        leading = {
+            item(key = "default") {
+                BubbleColorsDefaultRow(request.parent, selected = !custom) {
+                    custom = false
+                    mine = parent.mine
+                    other = parent.other
+                    mineValid = true
+                    otherValid = true
+                    revision++
+                }
             }
         },
     ) {
-        SettingsList {
-            stickyHeader {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    SettingsGroup {
-                        row("preview") { context ->
-                            SettingsGroupPanel(context) {
-                                BubblePreview(
-                                    theme = theme,
-                                    mineArgb = mine ?: inherited.mine,
-                                    otherArgb = other ?: inherited.other,
-                                    modifier = Modifier.padding(16.dp),
-                                )
-                            }
+        item { SettingsSection(stringResource(R.string.bubble_my_messages)) }
+        item {
+            SettingsGroup(destination = destination, surface = "bubble-color-editor") {
+                row("mine") { context ->
+                    SettingsGroupPanel(context) {
+                        key(revision) {
+                            FullSpectrumColorPicker(
+                                selectedArgb = mine,
+                                fallbackArgb = fills.mine,
+                                onColorSelected = {
+                                    mine = it
+                                    custom = true
+                                },
+                                onValidityChanged = { mineValid = it },
+                                modifier = Modifier.padding(16.dp).testTag("bubble_colors.mine.picker"),
+                            )
                         }
                     }
                 }
             }
-            item { SettingsSection(stringResource(R.string.bubble_my_messages)) }
-            item {
-                SettingsGroup(destination = destination, surface = "bubble-color-editor") {
-                    row("mine") { context ->
-                        SettingsGroupPanel(context) {
-                            key(resetRevision) {
-                                FullSpectrumColorPicker(
-                                    selectedArgb = mineSelected,
-                                    fallbackArgb = defaults.mine,
-                                    onColorSelected = { mine = it },
-                                    onValidityChanged = { mineValid = it },
-                                    modifier = Modifier.padding(16.dp).testTag("bubble_colors.mine.picker"),
-                                )
-                            }
+        }
+        item { SettingsSection(stringResource(R.string.bubble_other_messages)) }
+        item {
+            SettingsGroup {
+                row("other") { context ->
+                    SettingsGroupPanel(context) {
+                        key(revision) {
+                            FullSpectrumColorPicker(
+                                selectedArgb = other,
+                                fallbackArgb = fills.other,
+                                onColorSelected = {
+                                    other = it
+                                    custom = true
+                                },
+                                onValidityChanged = { otherValid = it },
+                                modifier = Modifier.padding(16.dp).testTag("bubble_colors.other.picker"),
+                            )
                         }
                     }
                 }
             }
-            item { SettingsSection(stringResource(R.string.bubble_other_messages)) }
-            item {
-                SettingsGroup {
-                    row("other") { context ->
-                        SettingsGroupPanel(context) {
-                            key(resetRevision) {
-                                FullSpectrumColorPicker(
-                                    selectedArgb = otherSelected,
-                                    fallbackArgb = defaults.other,
-                                    onColorSelected = { other = it },
-                                    onValidityChanged = { otherValid = it },
-                                    modifier = Modifier.padding(16.dp).testTag("bubble_colors.other.picker"),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            if (canReset) {
-                item(key = "reset") {
-                    BubbleColorsResetButton(perChat) {
-                        mine = null
-                        other = null
-                        mineValid = true
-                        otherValid = true
-                        reset = true
-                        resetRevision++
-                    }
-                }
-            }
-            item {
-                SettingsExplainer(
-                    if (theme == BubbleTheme.Amoled) {
-                        stringResource(
-                            if (perChat) {
-                                R.string.chat_bubble_colors_chat_amoled_detail
-                            } else {
-                                R.string.chat_bubble_colors_global_amoled_detail
-                            },
-                        )
-                    } else {
-                        stringResource(
-                            if (perChat) {
-                                R.string.chat_bubble_colors_chat_detail
-                            } else {
-                                R.string.chat_bubble_colors_global_detail
-                            },
-                            stringResource(theme.labelRes),
-                        )
-                    },
+        }
+        item { SettingsExplainer(bubbleColorsDetail(theme)) }
+    }
+}
+
+/** Default, first: it follows [parent], whose colours and level the row names. */
+@Suppress("FunctionNaming")
+@Composable
+private fun BubbleColorsDefaultRow(
+    parent: ResolvedSetting<BubbleColors>,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val label = stringResource(R.string.setting_default_value, BUBBLE_COLORS.valueLabel(parent.value))
+    val spoken = label + ", " + stringResource(settingSourceDescription(parent.source))
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    SettingsGroup {
+        row("default") { context ->
+            SettingsGroupPanel(context) {
+                WhiteNoiseDialogChoiceRow(
+                    title = label,
+                    selected = selected,
+                    onClick = onClick,
+                    modifier = Modifier.testTag("bubble_colors.default"),
+                    accessibilityLabel = spoken,
+                    trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
                 )
             }
         }
     }
 }
 
-/**
- * The editor's full-width outlined Reset, placed at the screen margin below both pickers like Action color's
- * Reset. [perChat] resets to the account's colours, otherwise to the theme defaults.
- */
-@Suppress("FunctionNaming")
+/** Explains filled colours in Light and Dark and border colours in AMOLED. */
 @Composable
-private fun BubbleColorsResetButton(
-    perChat: Boolean,
-    onReset: () -> Unit,
-) {
-    val label = stringResource(if (perChat) R.string.reset_to_global_colors else R.string.reset_to_default)
-    WhiteNoiseOutlinedButton(
-        onClick = onReset,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                .padding(top = WhiteNoiseSpacing.Related)
-                .testTag("bubble_colors.reset")
-                .explainOnLongPress(
-                    Explanation(label, stringResource(R.string.explanation_appearance_bubble_colors_reset)),
-                ),
-    ) { Text(label) }
-}
+private fun bubbleColorsDetail(theme: BubbleTheme): String =
+    if (theme == BubbleTheme.Amoled) {
+        stringResource(R.string.chat_bubble_colors_global_amoled_detail)
+    } else {
+        stringResource(R.string.chat_bubble_colors_global_detail, stringResource(theme.labelRes))
+    }
 
 /** Received bubble at the start, then the sent bubble at the end, coloured exactly as a real chat would. */
 @Suppress("FunctionNaming")
@@ -347,7 +298,7 @@ internal fun previewBubbleTokens(): BubblePresentationTokens {
 
 /** Where each picker starts when no colour is saved: theme fills or AMOLED directional outlines. */
 @Composable
-private fun defaultBubbleColors(theme: BubbleTheme): BubbleColorDefaults {
+private fun themeBubbleFills(theme: BubbleTheme): BubbleColorDefaults {
     val scheme = MaterialTheme.colorScheme
     return BubbleColorDefaults(
         mine =
@@ -367,18 +318,6 @@ private fun defaultBubbleColors(theme: BubbleTheme): BubbleColorDefaults {
             },
     )
 }
-
-/** One colour per bubble side; null means the side keeps its inherited or default fill. */
-internal data class BubbleColorPair(
-    val mine: Long?,
-    val other: Long?,
-)
-
-/** What an editor starts from: the stored colours and, per chat, the account defaults beneath them. */
-internal data class BubbleColorSource(
-    val initial: BubbleColorPair,
-    val inherited: BubbleColorPair,
-)
 
 /** The theme's own bubble fills, where a picker starts when nothing is saved. */
 private data class BubbleColorDefaults(

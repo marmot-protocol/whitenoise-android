@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,23 +27,66 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReactionTally
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.LocalTailAvatarMotion
+import dev.ipf.whitenoise.android.ui.conversation.LocalTailReactionMeasurement
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import kotlin.math.roundToInt
 
 internal val MessageBubbleBottomAlignmentLine = HorizontalAlignmentLine { old, new -> minOf(old, new) }
 
+/** Resolves sender avatar sources while suppressing remote fetches on pending invites and blocked senders. */
+@Composable
+@Suppress("LongParameterList")
+internal fun RowScope.ConversationMessageSenderAvatarSlot(
+    showSenderAvatar: Boolean,
+    sender: String,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    enabled: Boolean,
+    alignToBubbleBottom: Boolean,
+    rowOwnsSemantics: Boolean,
+    onClick: () -> Unit,
+) {
+    val allowRemoteFetch = !controller.automaticMediaBlockedFor(sender)
+    MessageSenderAvatarSlot(
+        showSenderAvatar = showSenderAvatar,
+        title = appState.displayName(sender),
+        seed = sender,
+        pictureUrl = appState.contactAvatarSource(sender, controller.boundAccountRef),
+        picture =
+            if (showSenderAvatar) {
+                rememberConversationSenderAvatarPicture(sender, controller, appState, allowRemoteFetch)
+            } else {
+                null
+            },
+        enabled = enabled,
+        alignToBubbleBottom = alignToBubbleBottom,
+        rowOwnsSemantics = rowOwnsSemantics,
+        allowRemoteFetch = allowRemoteFetch,
+        pictureDomain = MediaTrustDomain.publicProfiles(controller.boundAccountRef),
+        onClick = onClick,
+    )
+}
+
 /** Sender avatar slot beside incoming bubbles, shown at the end of a sender run. */
 @Composable
+@Suppress("LongParameterList")
 internal fun RowScope.MessageSenderAvatarSlot(
     showSenderAvatar: Boolean,
     title: String,
@@ -54,6 +99,8 @@ internal fun RowScope.MessageSenderAvatarSlot(
     picture: ImageBitmap? = null,
     // The merged message row offers Open profile instead of a separate avatar stop (#3603).
     rowOwnsSemantics: Boolean = false,
+    allowRemoteFetch: Boolean = true,
+    pictureDomain: MediaTrustDomain = AvatarImageLoader.publicProfiles(),
 ) {
     val avatarAlignment =
         if (alignToBubbleBottom) {
@@ -65,7 +112,8 @@ internal fun RowScope.MessageSenderAvatarSlot(
         modifier =
             Modifier
                 .size(30.dp)
-                .then(avatarAlignment),
+                .then(avatarAlignment)
+                .then(LocalTailAvatarMotion.current),
     ) {
         if (showSenderAvatar) {
             // [seed] is the sender's key; the clip shapes the profile ripple, so the followed badge sits outside it.
@@ -81,14 +129,10 @@ internal fun RowScope.MessageSenderAvatarSlot(
                         title = title,
                         seed = seed,
                         size = 30.dp,
-                        pictureUrl =
-                            pictureUrl.takeIf {
-                                picture == null ||
-                                    dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-                                        .isPrivate(it)
-                            },
+                        pictureUrl = senderAvatarPictureUrl(pictureUrl, picture),
                         picture = picture,
-                        pictureDomain = AvatarImageLoader.publicProfiles(),
+                        pictureDomain = pictureDomain,
+                        allowRemoteFetch = allowRemoteFetch,
                     )
                 }
             }
@@ -111,63 +155,44 @@ internal fun ColumnScope.MessageReactionSummary(
     // In a merged message row the pills read as one summary and View reactions is a row action (#3603).
     rowOwnsSemantics: Boolean = false,
 ) {
+    val measurement = LocalTailReactionMeasurement.current
     val reactionChipPadding = reactionChipPadding(mine)
     val targetVisible = tallies.isNotEmpty()
     val defaultVisibilityState = remember { MutableTransitionState(targetVisible) }
     val resolvedVisibilityState = visibilityState ?: defaultVisibilityState
     resolvedVisibilityState.targetState = targetVisible
-    val transition = rememberTransition(resolvedVisibilityState, label = "messageReactionHost")
     var lastTallies by remember { mutableStateOf(tallies) }
     if (targetVisible) {
         SideEffect { lastTallies = tallies }
     }
     val displayTallies = if (targetVisible) tallies else lastTallies
-    val hostAlpha by
-        transition.animateFloat(
-            transitionSpec = { tween(durationMillis = REACTION_HOST_FADE_DURATION_MILLIS) },
-            label = "messageReactionHostAlpha",
-        ) { if (it) 1f else 0f }
-    val hostScale by
-        transition.animateFloat(
-            transitionSpec = { tween(durationMillis = REACTION_HOST_SCALE_DURATION_MILLIS) },
-            label = "messageReactionHostScale",
-        ) { if (it) 1f else 0.92f }
-    val hostSizeFraction by
-        transition.animateFloat(
-            transitionSpec = { tween(durationMillis = REACTION_HOST_SIZE_DURATION_MILLIS) },
-            label = "messageReactionHostSize",
-        ) { if (it) 1f else 0f }
-    val hostAnimating = transition.currentState != transition.targetState || transition.isRunning
+    if (!targetVisible && resolvedVisibilityState.isIdle && localMotion?.effect?.origin == null) {
+        // Most bubbles have no reactions: the settled hidden host skips the transition; a first reaction starts it.
+        val emptyHost = reactionHostModifier(mine, reactionChipPadding, Modifier, measurement) { 0f }
+        Box(emptyHost.messageRowChrome(rowOwnsSemantics))
+        return
+    }
+    val motion = rememberReactionHostMotion(resolvedVisibilityState)
+    val hostAnimating = motion.animating
     val flying = localMotion?.effect?.origin != null
     val hostGraphicsModifier =
-        if (hostAnimating) {
-            Modifier.graphicsLayer {
-                alpha = hostAlpha
-                // A flying emoji targets measured text; scaling its ancestor would move that
-                // endpoint while the separate draw layer travels toward it.
-                scaleX = if (flying) 1f else hostScale
-                scaleY = if (flying) 1f else hostScale
-            }
-        } else {
-            Modifier
-        }
-    // The attached pill starts 8.5dp above this host. Keep its destination whole during
-    // handoff; ordinary enter/exit transitions retain their existing clipping and size motion.
-    val hostClipModifier = if (hostAnimating && !flying) Modifier.clipToBounds() else Modifier
+        if (hostAnimating) reactionHostGraphics(flying, { motion.alpha.value }, { motion.scale.value }) else Modifier
+    val hostClipModifier = reactionHostClipModifier(hostAnimating, flying)
     Box(
         modifier =
             reactionHostModifier(
                 mine = mine,
                 padding = reactionChipPadding,
                 clipModifier = hostClipModifier,
-                sizeFraction = hostSizeFraction,
+                measurement = measurement,
+                sizeFraction = { motion.sizeFraction.value },
             ).messageRowChrome(
                 rowOwnsSemantics,
                 description =
                     if (rowOwnsSemantics && targetVisible) messageReactionSummaryDescription(displayTallies) else null,
             ),
     ) {
-        if (targetVisible || transition.currentState || transition.isRunning) {
+        if (targetVisible || motion.visible) {
             ReactionPillRow(
                 tallies = displayTallies,
                 enabled = enabled,
@@ -179,6 +204,77 @@ internal fun ColumnScope.MessageReactionSummary(
         }
     }
 }
+
+private class ReactionHostMotion(
+    val alpha: State<Float>,
+    val scale: State<Float>,
+    val sizeFraction: State<Float>,
+    val animating: Boolean,
+    val visible: Boolean,
+)
+
+@Composable
+private fun rememberReactionHostMotion(visibilityState: MutableTransitionState<Boolean>): ReactionHostMotion {
+    val motionEnabled = rememberSystemAnimationsEnabled()
+    val transition = rememberTransition(visibilityState, label = "messageReactionHost")
+    val alpha =
+        transition.animateFloat(
+            transitionSpec = {
+                if (motionEnabled) tween(durationMillis = REACTION_HOST_FADE_DURATION_MILLIS) else snap()
+            },
+            label = "messageReactionHostAlpha",
+        ) { if (it) 1f else 0f }
+    val scale =
+        transition.animateFloat(
+            transitionSpec = {
+                if (motionEnabled) tween(durationMillis = REACTION_HOST_SCALE_DURATION_MILLIS) else snap()
+            },
+            label = "messageReactionHostScale",
+        ) { if (it) 1f else 0.92f }
+    val sizeFraction =
+        transition.animateFloat(
+            transitionSpec = {
+                if (motionEnabled) tween(durationMillis = REACTION_HOST_SIZE_DURATION_MILLIS) else snap()
+            },
+            label = "messageReactionHostSize",
+        ) { if (it) 1f else 0f }
+    return ReactionHostMotion(
+        alpha = alpha,
+        scale = scale,
+        sizeFraction = sizeFraction,
+        animating = transition.currentState != transition.targetState || transition.isRunning,
+        visible = transition.currentState || transition.isRunning,
+    )
+}
+
+/** Preserves the 8.5dp upward bubble overlap while clipping the expanding/collapsing reaction host. */
+private fun reactionHostClipModifier(
+    hostAnimating: Boolean,
+    flying: Boolean,
+): Modifier =
+    if (hostAnimating && !flying) {
+        Modifier.drawWithContent {
+            clipRect(top = -REACTION_ROW_OVERLAP.toPx()) {
+                this@drawWithContent.drawContent()
+            }
+        }
+    } else {
+        Modifier
+    }
+
+/** Fades and scales the pills while the host animates, reading both values at draw time. */
+private fun reactionHostGraphics(
+    flying: Boolean,
+    alpha: () -> Float,
+    scale: () -> Float,
+): Modifier =
+    Modifier.graphicsLayer {
+        this.alpha = alpha()
+        // A flying emoji targets measured text; scaling its ancestor would move that
+        // endpoint while the separate draw layer travels toward it.
+        scaleX = if (flying) 1f else scale()
+        scaleY = if (flying) 1f else scale()
+    }
 
 /** Edge inset of the reaction row for the bubble direction. */
 private fun reactionChipPadding(mine: Boolean): PaddingValues =
@@ -196,9 +292,10 @@ private fun ColumnScope.reactionHostModifier(
     mine: Boolean,
     padding: PaddingValues,
     clipModifier: Modifier,
-    sizeFraction: Float,
+    measurement: Modifier,
+    sizeFraction: () -> Float,
 ): Modifier =
-    Modifier
+    measurement
         .align(if (mine) Alignment.Start else Alignment.End)
         .padding(padding)
         .then(clipModifier)
@@ -210,7 +307,7 @@ private fun ColumnScope.reactionHostModifier(
             // last message, the composer — away from the reacted bubble by more than the chips show.
             val visibleHeight = placeable.height - REACTION_ROW_TRAILING_SLOP.roundToPx()
             val expandedHeight = (visibleHeight - overlap).coerceAtLeast(0)
-            val height = (expandedHeight * sizeFraction).roundToInt()
+            val height = (expandedHeight * sizeFraction()).roundToInt()
             layout(
                 width = placeable.width,
                 height = height,

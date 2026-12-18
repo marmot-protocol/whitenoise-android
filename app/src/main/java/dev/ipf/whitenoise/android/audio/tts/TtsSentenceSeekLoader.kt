@@ -1,25 +1,22 @@
 package dev.ipf.whitenoise.android.audio.tts
 
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingException
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class TtsSentenceSeekLoader(
     private val resolvePager: () -> TtsHistoryPager?,
     private val isCurrent: () -> Boolean,
 ) {
+    /** Finds the speakable entry for a message within the seek timeout; null when absent, timed out or failed. */
     suspend fun load(
         messageIdHex: String,
         timelineAt: ULong,
     ): TtsSpeakableEntry? =
-        try {
+        runCatchingException {
             withTimeoutOrNull(SEEK_TIMEOUT_MS) {
                 resolvePager()?.let { find(it, messageIdHex, timelineAt) }
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
+        }.getOrNull()
 
     private suspend fun find(
         pager: TtsHistoryPager,

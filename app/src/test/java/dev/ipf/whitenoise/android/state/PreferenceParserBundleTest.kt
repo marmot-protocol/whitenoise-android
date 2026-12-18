@@ -5,19 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Round-trip + default-on-unknown coverage for the pure preference enums in
- * the `state/` package (#559 sub-task #E), mirroring `MediaQualityTest`. These
- * parsers back persisted SharedPreferences strings; a silent rename of a
- * `preferenceValue` or a regression in the unknown-value fallback would
- * silently reset a user's saved choice, so the contract is pinned here.
- *
- * The two Context-bound preference holders in scope #E
- * (`BackgroundConnectionPreferences`, `RecentEmojiPreferences`) read/write
- * Android `SharedPreferences` and so need Robolectric/instrumentation rather
- * than a plain JVM unit test; their pure helper (`RecentEmojiList`) is already
- * covered separately. This file covers the parsers that are pure today.
- */
+/** #559: pure preference enums round-trip and fall back on unknown values, so saved choices survive. */
 class PreferenceParserBundleTest {
     // ---- AppThemeMode -------------------------------------------------------
 
@@ -42,8 +30,7 @@ class PreferenceParserBundleTest {
         assertEquals(AppThemeMode.System, AppThemeMode.fromPreference(null))
         assertEquals(AppThemeMode.System, AppThemeMode.fromPreference(""))
         assertEquals(AppThemeMode.System, AppThemeMode.fromPreference("garbage"))
-        // Case matters: the stored value is exact-match, so a differently-cased
-        // string falls back rather than matching.
+        // Stored values match exactly, so a differently-cased string falls back.
         assertEquals(AppThemeMode.System, AppThemeMode.fromPreference("DARK"))
     }
 
@@ -52,7 +39,6 @@ class PreferenceParserBundleTest {
         // System defers to the platform flag; the explicit modes ignore it.
         assertTrue(AppThemeMode.System.resolveDarkTheme(systemDarkTheme = true))
         assertFalse(AppThemeMode.System.resolveDarkTheme(systemDarkTheme = false))
-
         assertFalse(AppThemeMode.Light.resolveDarkTheme(systemDarkTheme = true))
         assertTrue(AppThemeMode.Dark.resolveDarkTheme(systemDarkTheme = false))
         assertTrue(AppThemeMode.Amoled.resolveDarkTheme(systemDarkTheme = false))

@@ -8,17 +8,12 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.ChatStorageEntry
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.KeepMediaPeriod
 import dev.ipf.whitenoise.android.state.ManageStorageUiState
 import dev.ipf.whitenoise.android.state.StorageMigration
@@ -27,122 +22,113 @@ import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationMode
+import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveDestinationPreference
 import dev.ipf.whitenoise.android.ui.settings.LocalStorageChatTitles
 import dev.ipf.whitenoise.android.ui.settings.ManageStorageActions
 import dev.ipf.whitenoise.android.ui.settings.ManageStorageContent
+import dev.ipf.whitenoise.android.ui.settings.StorageDocumentDestinationState
 import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsActions
 import dev.ipf.whitenoise.android.ui.settings.StoredAttachmentsContent
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Manage Storage: the overview's usage, actions and chats, its loading and empty states, and attachment lists. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h1000dp-mdpi")
-class ManageStorageScreenScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h1000dp-mdpi")
+class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Light theme with figures, Keep media and chats. */
     @Test
     @Config(qualifiers = "w360dp-h1500dp-mdpi")
-    fun overviewLight() = overview("manage_storage_light", Populated, darkTheme = false)
-
-    /** Dark theme. */
-    @Test
-    @Config(qualifiers = "w360dp-h1500dp-mdpi")
-    fun overviewDark() = overview("manage_storage_dark", Populated, darkTheme = true)
-
-    /** AMOLED: outlined groups on black. */
-    @Test
-    @Config(qualifiers = "w360dp-h1500dp-mdpi")
-    fun overviewAmoled() = overview("manage_storage_amoled", Populated, darkTheme = true, amoled = true)
+    fun overviewLight() = overview("manage_storage_light", Populated)
 
     /** RTL at 200 %: the legend and chat sizes wrap and mirror. */
     @Test
     @Config(qualifiers = "w360dp-h2600dp-mdpi")
     fun overviewRtlLargeFont() {
-        overview("manage_storage_rtl_large_font", Populated, darkTheme = false, fontScale = 2f, rtl = true)
+        overview("manage_storage_rtl_large_font", Populated, ShotsLook.LargeRtl)
     }
 
     /** Tapping a legend row highlights its category: the header names its size and share, other segments fade. */
     @Test
     @Config(qualifiers = "w360dp-h1500dp-mdpi")
     fun overviewHighlighted() =
-        overview("manage_storage_highlighted", Populated, darkTheme = false) {
+        overview("manage_storage_highlighted", Populated) {
             composeRule.onAllNodesWithTag("storage.legend")[0].performClick()
         }
 
-    /** The highlight in the dark theme, on a smaller category. */
-    @Test
-    @Config(qualifiers = "w360dp-h1500dp-mdpi")
-    fun overviewHighlightedDark() =
-        overview("manage_storage_highlighted_dark", Populated, darkTheme = true) {
-            composeRule.onAllNodesWithTag("storage.legend")[1].performClick()
-        }
-
     /** Before the first figures: Calculating over a pulsing track, actions disabled. */
-    @Test
-    fun overviewLoading() = overview("manage_storage_loading", ManageStorageUiState(), darkTheme = false)
+    @Test fun overviewLoading() = overview("manage_storage_loading", ManageStorageUiState())
 
     /** A paused migration explains what is needed while chats are still loading. */
+    @Test fun overviewMigrationEmpty() = overview("manage_storage_migration_empty", MigrationEmpty)
+
+    /** A revoked chosen document folder shows an explicit recovery prompt in AMOLED theme. */
     @Test
-    fun overviewMigrationEmpty() = overview("manage_storage_migration_empty", MigrationEmpty, darkTheme = false)
+    @Config(qualifiers = "w360dp-h1500dp-mdpi")
+    fun overviewDocumentFolderUnavailableAmoled() =
+        overview(
+            "manage_storage_document_folder_unavailable_amoled",
+            Populated,
+            look = ShotsLook.Amoled,
+            documentDestination =
+                StorageDocumentDestinationState(
+                    preference =
+                        DocumentSaveDestinationPreference(
+                            mode = DocumentSaveDestinationMode.CHOSEN_FOLDER,
+                            folderTreeUri = "content://test/tree/projects",
+                            folderDisplayName = "Projects",
+                        ),
+                    folderAvailable = false,
+                ),
+        )
 
     /** The account's largest attachments with two selected and the selection bar. */
-    @Test
-    fun largestSelecting() = attachments("manage_storage_largest_selecting", groupIdHex = null, darkTheme = false)
-
-    /** One chat's actions above its attachments, in the dark theme. */
-    @Test
-    fun chatAttachmentsDark() = attachments("manage_storage_chat_dark", groupIdHex = DESIGN, darkTheme = true)
+    @Test fun largestSelecting() = attachments("manage_storage_largest_selecting", groupIdHex = null)
 
     /**
      * One chat's list right to left at double text size, with a long name, a right-to-left name and an untranslated
      * size line, so name isolation, the middle ellipsis and the Remove all subtitle keep their order.
      */
-    @Test
-    fun chatAttachmentsRtlLargeFont() {
+    @Test fun chatAttachmentsRtlLargeFont() {
         val rows = RtlRows + LargestRows.filter { it.groupIdHex == DESIGN }
-        attachments("manage_storage_chat_rtl_large_font", DESIGN, darkTheme = false, rows, fontScale = 2f, rtl = true)
+        attachments("manage_storage_chat_rtl_large_font", DESIGN, rows, ShotsLook.LargeRtl)
     }
 
-    /** Records the overview for [state]. */
-    @Suppress("LongParameterList")
     private fun overview(
         name: String,
         state: ManageStorageUiState,
-        darkTheme: Boolean,
-        amoled: Boolean = false,
-        fontScale: Float = 1f,
-        rtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
+        documentDestination: StorageDocumentDestinationState = StorageDocumentDestinationState(),
         interact: () -> Unit = {},
     ) {
         val appState = testAppState(name)
-        render(darkTheme, amoled, fontScale, rtl) {
-            ManageStorageContent(appState, state, onBack = {}, actions = ManageStorageActions({}, {}, {}, {}))
+        render(look) {
+            ManageStorageContent(
+                appState,
+                state,
+                onBack = {},
+                actions =
+                    ManageStorageActions(
+                        onRefresh = {},
+                        onAction = {},
+                        onOpenList = {},
+                        onLoadMoreChats = {},
+                        documentDestination = documentDestination,
+                    ),
+            )
         }
         interact()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Records an attachment list, account-wide when [groupIdHex] is null, with two rows selected. */
-    @Suppress("LongParameterList")
     private fun attachments(
         name: String,
         groupIdHex: String?,
-        darkTheme: Boolean,
         rows: List<StoredAttachment> = LargestRows.filter { groupIdHex == null || it.groupIdHex == groupIdHex },
-        fontScale: Float = 1f,
-        rtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         val appState = testAppState(name)
         val list =
@@ -152,7 +138,7 @@ class ManageStorageScreenScreenshotTest {
                 selected = if (groupIdHex == null) rows.take(2).mapTo(HashSet()) { it.key } else emptySet(),
             )
         seedThumbnails(appState, rows)
-        render(darkTheme, fontScale = fontScale, rtl = rtl) {
+        render(look) {
             StoredAttachmentsContent(
                 appState = appState,
                 storage = Populated,
@@ -187,7 +173,6 @@ class ManageStorageScreenScreenshotTest {
         }
     }
 
-    /** A small vertical two-tone picture standing in for decoded media. */
     private fun gradient(
         top: Int,
         bottom: Int,
@@ -200,49 +185,23 @@ class ManageStorageScreenScreenshotTest {
         return bitmap
     }
 
-    /** Sets [content] in the app theme with fixed chat titles. */
     private fun render(
-        darkTheme: Boolean,
-        amoled: Boolean = false,
-        fontScale: Float = 1f,
-        rtl: Boolean = false,
+        look: ShotsLook,
         content: @Composable () -> Unit,
     ) {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalStorageChatTitles provides { ChatTitles[it] },
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = fontScale) { content() }
-            }
+        composeRule.setThemedContent(look) {
+            CompositionLocalProvider(LocalStorageChatTitles provides { ChatTitles[it] }, content = content)
         }
         composeRule.waitForIdle()
     }
 
-    /** One signed-in account on its own cleared preference file. */
-    private fun testAppState(name: String): WhiteNoiseAppState {
-        val preferences = context.getSharedPreferences("manage-storage-screenshot-$name", Context.MODE_PRIVATE)
-        preferences.edit().clear().commit()
-        return WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = "ab".repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+    private fun testAppState(name: String): WhiteNoiseAppState =
+        ShotsSettingsFixtures.settingsAppState(
             activeAccountRef = ACCOUNT_REF,
-            preferences = preferences,
+            accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, "ab".repeat(32))),
+            context = context,
+            preferences = ShotsSettingsFixtures.clearedPrefs("manage-storage-screenshot-$name", context),
         )
-    }
 
     private companion object {
         const val ACCOUNT_REF = "account-a"

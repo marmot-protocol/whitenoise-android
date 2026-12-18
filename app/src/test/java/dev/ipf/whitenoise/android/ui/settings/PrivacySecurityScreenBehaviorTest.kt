@@ -11,7 +11,7 @@ import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.state.AppLockDelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.defaultDisappearingMessagesSeconds
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,13 +28,11 @@ import org.robolectric.annotation.Config
 class PrivacySecurityScreenBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private var backCount = 0
     private var diagnosticsOpened = 0
 
     /** Screen security and Incognito keyboard write their preferences on tap. */
-    @Test
-    fun screenSecurityAndIncognitoWritePreferences() {
+    @Test fun screenSecurityAndIncognitoWritePreferences() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-switches")
         show(state, secure = false)
         composeRule.onNodeWithText("Screen security").performClick()
@@ -44,8 +42,7 @@ class PrivacySecurityScreenBehaviorTest {
     }
 
     /** Without a device credential the authentication switch is disabled and Android security settings are offered. */
-    @Test
-    fun withoutCredentialAuthenticationIsDisabledAndSecuritySettingsOffered() {
+    @Test fun withoutCredentialAuthenticationIsDisabledAndSecuritySettingsOffered() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-insecure")
         show(state, secure = false)
         composeRule.onNodeWithText("Require device authentication").assertIsNotEnabled()
@@ -54,28 +51,66 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithText("Auto-lock").assertDoesNotExist()
     }
 
-    /** With a credential and the lock on, Auto-lock shows the delay and its dialog writes the chosen one. */
-    @Test
-    fun withCredentialAutoLockChoiceWritesTheDelay() {
+    /** With a credential and the lock on, weakening Auto-Lock or disabling App Lock requires a verified challenge. */
+    @Test fun withCredentialAutoLockChoiceWritesTheDelay() {
         val state =
             privacyAppState(
                 decision = UsageDiagnosticsDecisionFfi.DECLINED,
                 preferencesName = "privacy-behaviour-secure",
                 seedPreferences = { putBoolean("require_app_unlock", true) },
             )
-        show(state, secure = true)
+        var allowChallenge = false
+        var challengeRequests = 0
+        val challenge =
+            RawKeyExportAuthentication { onAuthenticated ->
+                challengeRequests += 1
+                if (allowChallenge) onAuthenticated()
+            }
+        show(state, secure = true, challenge = challenge)
         composeRule.onNodeWithText("Open Android security settings").assertDoesNotExist()
         composeRule.onNodeWithText("Immediately").assertExists()
+
+        // Extending Auto-Lock or disabling App Lock fails closed when the challenge is cancelled/rejected.
         composeRule.onNodeWithText("Auto-lock").performClick()
         composeRule.onNodeWithText("After 5 minutes").performClick()
-        composeRule.runOnIdle { assertEquals(AppLockDelay.FiveMinutes, state.appLock.lockDelay) }
+        composeRule.runOnIdle {
+            assertEquals(1, challengeRequests)
+            assertEquals(AppLockDelay.Immediately, state.appLock.lockDelay)
+        }
+        composeRule.onNodeWithTag("privacy.device_authentication").performClick()
+        composeRule.runOnIdle {
+            assertEquals(2, challengeRequests)
+            assertTrue(state.appLock.required)
+        }
+
+        // Accepting the challenge allows extending Auto-Lock; tightening needs no extra challenge.
+        allowChallenge = true
+        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithText("After 5 minutes").performClick()
+        composeRule.runOnIdle {
+            assertEquals(3, challengeRequests)
+            assertEquals(AppLockDelay.FiveMinutes, state.appLock.lockDelay)
+        }
         composeRule.onNodeWithText("After 15 minutes").assertDoesNotExist()
         composeRule.onNodeWithText("After 5 minutes").assertExists()
+
+        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithText("After 1 minute").performClick()
+        composeRule.runOnIdle {
+            assertEquals(3, challengeRequests)
+            assertEquals(AppLockDelay.OneMinute, state.appLock.lockDelay)
+        }
+
+        // Disabling App Lock succeeds once the challenge authenticates.
+        composeRule.onNodeWithTag("privacy.device_authentication").performClick()
+        composeRule.runOnIdle {
+            assertEquals(4, challengeRequests)
+            assertFalse(state.appLock.required)
+        }
     }
 
     /** The Diagnostics & improvements row summarises the granted usage choice and opens the detail once per tap. */
-    @Test
-    fun diagnosticsRowSummarisesAndOpens() {
+    @Test fun diagnosticsRowSummarisesAndOpens() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.GRANTED, "privacy-behaviour-granted")
         show(state, secure = false)
         composeRule.onNodeWithText("Usage").assertExists()
@@ -86,17 +121,14 @@ class PrivacySecurityScreenBehaviorTest {
         }
     }
 
-    /** A declined receipt with logs off summarises as Off. */
-    @Test
-    fun declinedReceiptSummarisesAsOff() {
+    @Test fun declinedReceiptSummarisesAsOff() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-declined")
         show(state, secure = false)
         composeRule.onNodeWithText("Off").assertExists()
     }
 
     /** The account default starts Off and applies the chosen duration on tap. */
-    @Test
-    fun defaultDisappearingMessagesPickerSavesForTheActiveAccount() {
+    @Test fun defaultDisappearingMessagesPickerSavesForTheActiveAccount() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-disappearing")
         show(state, secure = false)
         composeRule.onNodeWithText("Default disappearing messages").performClick()
@@ -107,13 +139,11 @@ class PrivacySecurityScreenBehaviorTest {
     }
 
     /** Blocked users is listed, on the screen and in Settings search, only while someone is blocked. */
-    @Test
-    fun blockedUsersRowAppearsOnlyWhileSomeoneIsBlocked() {
+    @Test fun blockedUsersRowAppearsOnlyWhileSomeoneIsBlocked() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.GRANTED, "privacy-behaviour-blocked")
         show(state, secure = false)
         composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertDoesNotExist()
         composeRule.runOnIdle { assertTrue(state.blockedUsersHiddenFromSearch()) }
-
         composeRule.runOnIdle {
             state.runtimeMirrors.blocks.install(
                 BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi("a".repeat(64), isPrivate = false, createdAtMs = 1L))),
@@ -121,7 +151,6 @@ class PrivacySecurityScreenBehaviorTest {
         }
         composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertExists()
         composeRule.runOnIdle { assertFalse(state.blockedUsersHiddenFromSearch()) }
-
         composeRule.runOnIdle { state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList())) }
         composeRule.onNodeWithTag(BLOCKED_USERS_GROUP).assertDoesNotExist()
         composeRule.runOnIdle { state.runtimeMirrors.blocks.markUnavailable() }
@@ -142,17 +171,17 @@ class PrivacySecurityScreenBehaviorTest {
     private fun show(
         state: WhiteNoiseAppState,
         secure: Boolean,
+        challenge: RawKeyExportAuthentication? = null,
     ) {
         runBlocking { state.refreshSecurityPrivacySettings() }
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                DevicePrivacyScreen(
-                    appState = state,
-                    onBack = { backCount++ },
-                    onOpenDiagnostics = { diagnosticsOpened++ },
-                    credentialAvailableOverride = secure,
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            DevicePrivacyScreen(
+                appState = state,
+                onBack = { backCount++ },
+                onOpenDiagnostics = { diagnosticsOpened++ },
+                credentialAvailableOverride = secure,
+                appLockChallenge = challenge,
+            )
         }
     }
 

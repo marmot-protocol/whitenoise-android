@@ -4,11 +4,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -18,12 +15,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -31,31 +26,22 @@ import dev.ipf.whitenoise.android.ui.navigation.settingsChain
 import dev.ipf.whitenoise.android.ui.settings.SETTINGS_CARD_MORPH_MILLIS
 import dev.ipf.whitenoise.android.ui.settings.SettingsHomeViewport
 import dev.ipf.whitenoise.android.ui.settings.SettingsScreen
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Actual Settings destination at the start, middle and end of its card morph. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class SettingsRouteMotionScreenshotTest {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class SettingsRouteMotionScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
     private val captureFrames = System.getenv("ANIMATION_CAPTURE_FRAMES") == "1"
 
     @Test fun light() = capture("light")
 
-    @Test fun dark() = capture("dark", dark = true)
-
-    @Test fun amoled() = capture("amoled", dark = true, amoled = true)
-
-    @Test fun largeRtl() = capture("large_rtl", dark = true, amoled = true, rtl = true)
+    /** RTL at double font scale on AMOLED mirrors the Gestures card morph. */
+    @Test fun largeRtl() = capture("large_rtl", ShotsLook.AmoledLargeRtl)
 
     /** Real home navigation supplies the connected source and restores it through repeated Back cycles. */
     @Test fun notificationsUsesTheActualHomeEntryAcrossThreeCycles() =
@@ -77,29 +63,10 @@ class SettingsRouteMotionScreenshotTest {
     private fun actualHomeState(app: Application): WhiteNoiseAppState =
         WhiteNoiseAppState(
             app,
-            DraftStore(
-                object : DraftPersistence {
-                    override fun read(): Map<String, String> = emptyMap()
-
-                    override fun write(
-                        key: String,
-                        value: String?,
-                    ) = Unit
-                },
-            ),
+            DraftStore(ShotsFixtures.NoDrafts),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    dev.ipf.marmotkit.AccountSummaryFfi(
-                        label = "motion-fixture",
-                        accountIdHex = "11".repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(ShotsFixtures.account("motion-fixture", "11".repeat(32))),
             activeAccountRef = "motion-fixture",
             profileReader = { null },
             profileDisplayNameReader = { "Motion fixture" },
@@ -117,21 +84,19 @@ class SettingsRouteMotionScreenshotTest {
         val state = actualHomeState(app)
         val stack = mutableStateOf(settingsChain(null))
         var backDispatcher: OnBackPressedDispatcher? = null
-        rule.setContent {
+        rule.setThemedContent(ShotsLook.Amoled) {
             backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                SettingsScreen(
-                    state,
-                    {},
-                    {},
-                    {},
-                    stack.value,
-                    { stack.value = it },
-                    SettingsHomeViewport.Top,
-                    {},
-                    selfUpdateEnabled = true,
-                )
-            }
+            SettingsScreen(
+                state,
+                {},
+                {},
+                {},
+                stack.value,
+                { stack.value = it },
+                SettingsHomeViewport.Top,
+                {},
+                selfUpdateEnabled = true,
+            )
         }
         repeat(if (captureFrames && interruptedProbe) 4 else 3) { cycle ->
             rule.mainClock.autoAdvance = true
@@ -249,67 +214,27 @@ class SettingsRouteMotionScreenshotTest {
     }
 
     // Keep this single route capture setup and frame assertions together.
-    @Suppress("LongMethod")
     private fun capture(
         name: String,
-        dark: Boolean = false,
-        amoled: Boolean = false,
-        rtl: Boolean = false,
+        look: ShotsLook = ShotsLook.Light,
     ) {
         val app: Application = ApplicationProvider.getApplicationContext()
-        val appState =
-            WhiteNoiseAppState(
-                app,
-                DraftStore(
-                    object : DraftPersistence {
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
-                accountIdHexResolver = { null },
-                accounts =
-                    listOf(
-                        dev.ipf.marmotkit.AccountSummaryFfi(
-                            label = "motion-fixture",
-                            accountIdHex = "11".repeat(32),
-                            localSigning = true,
-                            externalSigning = false,
-                            signedOut = false,
-                            running = true,
-                            unlinked = false,
-                        ),
-                    ),
-                activeAccountRef = "motion-fixture",
-                profileReader = { null },
-                profileDisplayNameReader = { "Motion fixture" },
-            )
+        val appState = actualHomeState(app)
         val stack = mutableStateOf(settingsChain(SettingsDetail.Chats))
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                    Surface {
-                        SettingsScreen(
-                            appState,
-                            {},
-                            {},
-                            {},
-                            stack.value,
-                            { stack.value = it },
-                            SettingsHomeViewport.Top,
-                            {},
-                            // Pin the flavor-dependent update card so Play and Zapstore share one baseline.
-                            selfUpdateEnabled = true,
-                        )
-                    }
-                }
-            }
+        rule.setThemedSurface(look) {
+            SettingsScreen(
+                appState,
+                {},
+                {},
+                {},
+                stack.value,
+                { stack.value = it },
+                SettingsHomeViewport.Top,
+                {},
+                // Pin the flavor-dependent update card so Play and Zapstore share one baseline.
+                selfUpdateEnabled = true,
+            )
         }
         rule.mainClock.autoAdvance = true
         val gestures = rule.onNodeWithText(app.getString(R.string.gestures_title))
@@ -351,7 +276,6 @@ class SettingsRouteMotionScreenshotTest {
         bitmap.captureRoboImage("src/test/snapshots/settings_motion_${name}_$frame.png")
     }
 
-    /** Empty-body captures have one flat fill; real text and controls provide many anti-aliased colors. */
     private fun assertGestureRowInk(
         bitmap: Bitmap,
         left: Int,

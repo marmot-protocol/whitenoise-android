@@ -14,7 +14,6 @@ import java.io.File
  * the in-memory upload otherwise, so the switch to file uploads never fails a forward the old path could send (#2556).
  */
 class FileUploadFitsTest {
-    /** A small message within the batch and with room on disk goes through the file path. */
     @Test
     fun aMessageWithinTheBatchAndDiskFits() {
         assertTrue(fileUploadFits(listOf(item(BYTES)), BATCH, ROOMY_DISK))
@@ -27,7 +26,6 @@ class FileUploadFitsTest {
         assertFalse(fileUploadFits(List(MAX_ITEMS + 1) { item(1) }, BATCH, ROOMY_DISK))
     }
 
-    /** Ciphertext beyond the native batch bound, counting one tag per item, keeps the in-memory upload. */
     @Test
     fun ciphertextBeyondTheBatchBoundDoesNotFit() {
         assertTrue(fileUploadFits(listOf(item(BYTES)), BYTES + TAG_BYTES, ROOMY_DISK))
@@ -41,7 +39,6 @@ class FileUploadFitsTest {
     @Test
     fun tooLittleDiskDoesNotFit() {
         val needed = 2L * BYTES + FILE_BACKED_DISK_RESERVE_BYTES
-
         assertTrue(fileUploadFits(listOf(item(BYTES)), BATCH, needed))
         assertFalse(fileUploadFits(listOf(item(BYTES)), BATCH, needed - 1))
     }
@@ -56,7 +53,6 @@ class FileUploadFitsTest {
         val copies = fileUploadCopyBytes(attachments)
         val oneSet = copies + FILE_BACKED_DISK_RESERVE_BYTES
         val claims = StagedDiskClaims()
-
         assertEquals(BYTES * FILE_BACKED_DISK_COPIES, copies)
         val first = claims.claimIf(copies, oneSet) { fileUploadFits(attachments, BATCH, it) }
         assertNotNull(first)
@@ -65,10 +61,6 @@ class FileUploadFitsTest {
         assertNotNull(claims.claimIf(copies, oneSet) { fileUploadFits(attachments, BATCH, it) })
     }
 
-    /**
-     * Once a destination's own snapshot is written, free space already counts it, so its claim gives that copy back:
-     * a second destination is judged on the copies still to come, not on the snapshot counted twice.
-     */
     @Test
     fun aWrittenSnapshotIsNotCountedTwice() {
         val attachments = listOf(item(BYTES))
@@ -79,20 +71,17 @@ class FileUploadFitsTest {
         val usableBefore = 2 * copies + FILE_BACKED_DISK_RESERVE_BYTES
         val usableAfterSnapshot = usableBefore - snapshot
         val first = requireNotNull(claims.claimIf(copies, usableBefore) { fileUploadFits(attachments, BATCH, it) })
-
         assertEquals(BYTES.toLong(), snapshot)
         assertNull(claims.claimIf(copies, usableAfterSnapshot) { fileUploadFits(attachments, BATCH, it) })
         first.shrinkBy(snapshot)
         assertNotNull(claims.claimIf(copies, usableAfterSnapshot) { fileUploadFits(attachments, BATCH, it) })
     }
 
-    /** An item already in a private file is not copied again by this app, so only MDK's one staged copy is claimed. */
     @Test
     fun aFileBackedItemClaimsOnlyMdksCopies() {
         val file = File.createTempFile("forward", ".bin").apply { deleteOnExit() }
         val source = StagedUploadSource(file, 1_000L)
         val fileBacked = PendingAttachment(ByteArray(0), "text/plain", "notes.txt", sourceFile = source)
-
         assertEquals(1_000L, fileUploadCopyBytes(listOf(fileBacked)))
         assertEquals(0L, fileUploadSnapshotBytes(listOf(fileBacked)))
     }

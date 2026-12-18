@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_defaults">Impostazioni predefinite delle chat</string>
+    <string name="scoped_setting_save_failed">Impossibile salvare l\'impostazione. Riprova.</string>
+    <plurals name="setting_customized_in_chats">
+        <item quantity="one">Personalizzato in %1$d chat</item>
+        <item quantity="other">Personalizzato in %1$d chat</item>
+    </plurals>
+    <string name="setting_on">Attivato</string>
+    <string name="setting_off">Disattivato</string>
+    <string name="setting_default_value">Predefinito · %1$s</string>
+    <string name="setting_from_device">Dal dispositivo</string>
+    <string name="setting_from_account">Dall\'account</string>
+    <string name="setting_this_chat">Questa chat</string>
+</resources>

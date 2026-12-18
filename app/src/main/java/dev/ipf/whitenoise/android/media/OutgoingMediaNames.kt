@@ -34,6 +34,12 @@ internal object OutgoingMediaNames {
         val suffix = java.lang.Long.toUnsignedString(random.nextLong())
         return "capture_$suffix.$extension"
     }
+
+    /** Sanitizes an untrusted provider display name and normalizes its extension to `.jpg`. */
+    fun safeRecompressedJpegFileName(providerDisplayName: String?): String {
+        val safeBase = MediaPipeline.safeDisplayName(providerDisplayName ?: "image.jpg")
+        return MediaPipeline.safeDisplayName(MediaPipeline.swapExtensionToJpg(safeBase))
+    }
 }
 
 /**

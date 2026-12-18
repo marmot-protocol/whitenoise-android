@@ -27,7 +27,6 @@ import dev.ipf.whitenoise.android.state.automaticAttachmentPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
@@ -43,6 +42,7 @@ private const val OWNER_TIMEOUT_MILLIS = 30_000L
 internal object BackgroundReceiptFixtureSupport {
     /** The receiver's NEW_MESSAGE update for [request]'s message, as MarmotKit delivers it on receipt. */
     fun receipt(
+        sender: AccountSummaryFfi,
         receiver: AccountSummaryFfi,
         group: String,
         request: AttachmentTransferRequest,
@@ -58,7 +58,7 @@ internal object BackgroundReceiptFixtureSupport {
         isDm = false,
         isMention = false,
         messageIdHex = request.messageIdHex,
-        sender = NotificationUserFfi(accountIdHex = "sender", displayName = null, pictureUrl = null),
+        sender = NotificationUserFfi(accountIdHex = sender.accountIdHex, displayName = null, pictureUrl = null),
         receiver = NotificationUserFfi(accountIdHex = receiver.accountIdHex, displayName = null, pictureUrl = null),
         previewText = null,
         reactionEmoji = null,
@@ -81,7 +81,7 @@ internal object BackgroundReceiptFixtureSupport {
         observe: (List<JSONObject>) -> Unit = {},
         done: (List<JSONObject>) -> Boolean,
     ): List<JSONObject> =
-        withTimeout(LEDGER_TIMEOUT_MILLIS) {
+        awaitWithin(BackgroundReceiptWait.Ledger, LEDGER_TIMEOUT_MILLIS) {
             var events = HeldAttachmentCancellationProbe.ledger(blobPort)
             observe(events)
             while (!done(events)) {
@@ -110,7 +110,7 @@ internal object BackgroundReceiptFixtureSupport {
         enabled: Boolean,
         deadline: Long,
     ) {
-        withTimeout(deadline - SystemClock.elapsedRealtime()) {
+        awaitWithin(BackgroundReceiptWait.WifiSnapshot, deadline - SystemClock.elapsedRealtime()) {
             if (enabled) {
                 traceBackgroundReceiptWifiAssociation(deadline) { associateWifi(deadline) }
             }
@@ -215,7 +215,7 @@ internal object BackgroundReceiptFixtureSupport {
         val intents = attachmentIntentStore(context)
         requests.forEach { request ->
             val name = attachmentDownloadWorkName(request)
-            withTimeout(OWNER_TIMEOUT_MILLIS) {
+            awaitWithin(BackgroundReceiptWait.DurableOwner, OWNER_TIMEOUT_MILLIS) {
                 while (manager.getWorkInfosForUniqueWork(name).get().none { it.state == WorkInfo.State.SUCCEEDED }) {
                     delay(50L)
                 }

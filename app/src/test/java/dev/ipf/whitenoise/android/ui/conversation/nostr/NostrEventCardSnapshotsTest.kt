@@ -114,10 +114,7 @@ class NostrEventCardSnapshotsTest {
             assertNull(snapshots[NostrEventReference.Event(eventId(3)).stableId])
         }
 
-    /**
-     * The default capacity covers every card a full conversation window can name, three per row, so warming the whole
-     * window keeps every snapshot it read rather than evicting its own earlier batches.
-     */
+    /** The default capacity holds three cards per row for a full window, so warming never evicts itself. */
     @Test
     fun warmingAFullWindowKeepsEverySnapshot() =
         runTest {
@@ -146,10 +143,7 @@ class NostrEventCardSnapshotsTest {
             }
         }
 
-    /**
-     * A reference found uncached is asked about again by the next warm, since MDK may have cached it meanwhile, so a
-     * card resolved after the first read is kept when its row comes back.
-     */
+    /** An uncached reference is asked again on the next warm, so a later resolution is kept. */
     @Test
     fun aMissIsReadAgainByTheNextWarm() =
         runTest {

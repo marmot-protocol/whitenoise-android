@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">Digita la parola %1$d e la parola %2$d dal tuo elenco. Se non le hai annotate, annulla e ricomincia per ottenere nuove parole.</string>
     <string name="history_backups_word_label">Parola %1$d</string>
     <string name="history_backups_restore_words">Parole di recupero</string>
-    <string name="history_backups_restore_words_help">Prima entra nelle chat su questo dispositivo. Poi inserisci tutte le 12 parole, separate da spazi.</string>
+    <string name="history_backups_restore_words_help">Prima entra nelle chat su questo dispositivo. Poi inserisci tutte le tue parole di recupero, separate da spazi.</string>
     <string name="history_backups_restore">Ripristina cronologia</string>
     <string name="history_backups_restoring">Avvio del ripristino</string>
     <string name="history_backups_cancel_restore">Annulla ripristino</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">Queste parole non corrispondono. Controlla l’elenco e riprova.</string>
     <string name="history_backups_problem_busy">Il tuo account è occupato con un’altra modifica. Riprova tra poco.</string>
     <string name="history_backups_problem_roster">Impossibile leggere i dispositivi del tuo account. Riprova più tardi.</string>
-    <string name="history_backups_problem_restore_words">Queste non sono parole di recupero valide. Controlla l’ortografia e inserisci tutte le 12 parole.</string>
+    <string name="history_backups_problem_restore_words">Queste non sono parole di recupero valide. Controlla l’ortografia e che non manchi nessuna parola.</string>
     <string name="history_backups_problem_restore_busy">Un ripristino è già in corso.</string>
     <string name="history_backups_problem_expired">Queste parole non sono più valide. Ricomincia per ottenere nuove parole.</string>
     <string name="history_backups_problem_failed">Qualcosa è andato storto. Riprova.</string>
@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">Parola corretta</string>
     <string name="history_backups_word_incorrect">Parola errata</string>
     <string name="history_backups_online_summary">Salva online la cronologia cifrata delle chat.</string>
+    <string name="history_backups_setup_auth_title">Conferma la tua identità per configurare i backup della cronologia</string>
+    <string name="history_backups_new_words_auth_title">Conferma la tua identità per ottenere nuove parole di recupero</string>
+    <string name="history_backups_reveal_auth_title">Conferma la tua identità per mostrare le parole di recupero</string>
+    <string name="history_backups_turn_off_auth_title">Conferma la tua identità per disattivare i backup della cronologia</string>
 </resources>

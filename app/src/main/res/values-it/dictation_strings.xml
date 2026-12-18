@@ -12,7 +12,10 @@
     <string name="dictation_ostt_recommendation_open_failed">Impossibile aprire Offline Speech to Text su Zapstore.</string>
     <string name="dictation_finish_title">Termina dettatura</string>
     <string name="dictation_finish_manual">Quando scelgo Incolla o Invia</string>
-    <string name="dictation_finish_after_silence">Dopo %1$d secondi di silenzio</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="one">Dopo %1$d secondo di silenzio</item>
+        <item quantity="other">Dopo %1$d secondi di silenzio</item>
+    </plurals>
     <string name="dictation_result_title">Al termine</string>
     <string name="dictation_result_paste">Incolla nella bozza</string>
     <string name="dictation_result_paste_description">Controlla o modifica il testo prima di inviarlo</string>
@@ -26,16 +29,10 @@
     <string name="dictation_recovery_open">Apri app</string>
     <string name="dictation_recovery_expired_title">Dettatura recuperabile nell’app</string>
     <string name="dictation_recovery_expired_text">La protezione in background è terminata. Apri White Noise per recuperare la dettatura conservata.</string>
-    <string name="dictation_incomplete_title">Dettatura incompleta</string>
-    <string name="dictation_incomplete_text">La trascrizione si è interrotta prima di terminare. Controlla il testo riconosciuto nella bozza prima di inviarlo.</string>
-    <string name="dictation_send_recognized_text">Invia il testo riconosciuto</string>
-    <string name="dictation_remaining_audio">Audio di dettatura rimanente</string>
     <string name="dictation_stopped_remaining">Registrazione interrotta. Parte dell’audio non è trascritta.</string>
-    <string name="dictation_remaining_explanation">Riprova trascrive l’audio conservato senza registrare né inviare. L’audio è temporaneo e può andare perso se Android arresta l’app.</string>
-    <string name="dictation_retry_remaining">Riprova l’audio rimanente</string>
-    <string name="dictation_keep_later">Conserva per dopo</string>
-    <string name="dictation_discard_remaining">Scartare l’audio non trascritto? Il testo già nel campo di scrittura rimane.</string>
     <string name="dictation_finishing_microphone">Chiusura del microfono…</string>
     <string name="dictation_audio_state_unavailable">Impossibile verificare l’audio conservato. Conservalo e riprova.</string>
     <string name="dictation_original_conversation">Termina la dettatura nella conversazione originale.</string>
+    <string name="dictation_provider_missing">Installa Offline Speech to Text per dettare su questo dispositivo.</string>
+    <string name="dictation_provider_setup_needed">Apri Offline Speech to Text una volta per completare la configurazione, poi riprova.</string>
 </resources>

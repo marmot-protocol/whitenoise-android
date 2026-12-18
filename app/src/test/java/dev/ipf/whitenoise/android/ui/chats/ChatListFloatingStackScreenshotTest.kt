@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -42,16 +41,13 @@ import dev.ipf.whitenoise.android.ui.navigation.FloatingControlVisibility
 import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationLayout
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
@@ -61,11 +57,8 @@ import java.util.concurrent.TimeUnit
  * follows it down on the capsule's own clock and lands one gap above the pen instead of staying high or
  * overlapping it.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h420dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class ChatListFloatingStackScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h420dp-mdpi")
+class ChatListFloatingStackScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var originalAnimatorScale = 1f
 
@@ -73,15 +66,13 @@ class ChatListFloatingStackScreenshotTest {
     private val jump = mutableStateOf(true)
     private val pen = mutableStateOf(true)
 
-    @Before
-    fun enableTestMotion() {
+    @Before fun enableTestMotion() {
         originalAnimatorScale =
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         setAnimatorScale(1f)
     }
 
-    @After
-    fun restoreMotionPolicy() {
+    @After fun restoreMotionPolicy() {
         setAnimatorScale(originalAnimatorScale)
     }
 
@@ -233,7 +224,6 @@ class ChatListFloatingStackScreenshotTest {
         advanceFrames(SETTLE_MILLIS)
     }
 
-    /** The production pen in a Scaffold FAB slot, under the production jump control and its placement. */
     @Suppress("FunctionNaming")
     @androidx.compose.runtime.Composable
     private fun ChatListFixture() {

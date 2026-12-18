@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -26,38 +25,30 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationMode
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.DictationControlFacts
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Recovery handed to the composer hides the floating capsule while the session stays non-idle. The
  * capsule still leaves through the same shrink as any other ended session instead of vanishing.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w240dp-h160dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class DictationRecoveryHandoffExitScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w240dp-h160dp-mdpi")
+class DictationRecoveryHandoffExitScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var originalAnimatorScale = 1f
 
-    @Before
-    fun enableTestMotion() {
+    @Before fun enableTestMotion() {
         originalAnimatorScale =
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     }
 
-    @After
-    fun restoreMotionPolicy() {
+    @After fun restoreMotionPolicy() {
         Settings.Global.putFloat(
             context.contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE,
@@ -65,8 +56,7 @@ class DictationRecoveryHandoffExitScreenshotTest {
         )
     }
 
-    @Test
-    fun recoveryHandoffShrinksTheCapsuleAway() {
+    @Test fun recoveryHandoffShrinksTheCapsuleAway() {
         val target =
             ConversationDictationTarget("account", "group", TextFieldValue(), 0, ConversationDictationMode.InApp)
         val listening = ConversationDictationState.Listening(1L, target, startedAtElapsedMillis = 0L)

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -13,7 +14,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class MessageActionMenuPlacementTest {
-    /** The model emits the prototype's action order, not the capability-argument order. */
     @Test
     fun actionModelPreservesCapabilityOrder() {
         assertEquals(
@@ -46,7 +46,6 @@ class MessageActionMenuPlacementTest {
         )
     }
 
-    /** Literal-code reading is a production-only action that trails Read aloud. */
     @Test
     fun literalCodeReadingFollowsReadAloud() {
         val kinds =
@@ -62,7 +61,6 @@ class MessageActionMenuPlacementTest {
                 canSave = false,
                 canInfo = false,
             )
-
         assertEquals(listOf(MessageActionKind.Speak, MessageActionKind.SpeakCodeLiterally), kinds)
     }
 
@@ -128,17 +126,12 @@ class MessageActionMenuPlacementTest {
             val actionCount = actionKinds.size
             val twoColumnHeight = estimatedHeightPx(actionCount, 2, canReact = true, canDelete = false)
             val belowBoundary = 780 - 8 - twoColumnHeight
-
             listOf(belowBoundary, belowBoundary + 1).forEach { touchY ->
                 val provider = positionProvider(touchY = touchY, actionCount = actionCount)
                 val initial = provider.position(window = IntSize(360, 780), popup = IntSize.Zero)
                 val measured = provider.position(window = IntSize(360, 780), popup = IntSize(328, twoColumnHeight))
-
                 assertEquals("canSave=$canSave touchY=$touchY", initial, measured)
-                assertEquals(
-                    if (touchY == belowBoundary) touchY else touchY - twoColumnHeight,
-                    initial.y,
-                )
+                assertEquals(if (touchY == belowBoundary) touchY else touchY - twoColumnHeight, initial.y)
             }
         }
     }
@@ -146,15 +139,8 @@ class MessageActionMenuPlacementTest {
     @Test
     fun placementSideAndYStayStableAcrossActionLayoutAndImeVariants() {
         val actionCount = 5
-        val capabilities =
-            listOf(
-                false to false,
-                true to false,
-                false to true,
-                true to true,
-            )
+        val capabilities = listOf(false to false, true to false, false to true, true to true)
         val windows = listOf(IntSize(360, 780), IntSize(260, 780), IntSize(360, 320))
-
         capabilities.forEach { (canReact, canDelete) ->
             windows.forEach { window ->
                 listOf(false, true).forEach { largeFont ->
@@ -174,18 +160,10 @@ class MessageActionMenuPlacementTest {
                     val estimatedContentWidth = minOf(312, window.width - 16)
                     val columns = if (estimatedContentWidth >= minimumCellWidth * 2 + 2) 2 else 1
                     val estimatedHeight =
-                        estimatedHeightPx(
-                            actionCount,
-                            columns,
-                            canReact,
-                            canDelete,
-                            rowHeight,
-                            reactionHeight,
-                        )
+                        estimatedHeightPx(actionCount, columns, canReact, canDelete, rowHeight, reactionHeight)
                     val measuredHeight = minOf(estimatedHeight, window.height - 16)
                     val initial = provider.position(window, IntSize.Zero)
                     val measured = provider.position(window, IntSize(minOf(328, window.width), measuredHeight))
-
                     assertEquals(
                         "react=$canReact delete=$canDelete window=$window largeFont=$largeFont",
                         initial,
@@ -213,99 +191,56 @@ class MessageActionMenuPlacementTest {
                 actionColumnGapPx = 2,
             )
         val window = IntSize(360, 500)
-
         val initial = provider.position(window, IntSize.Zero)
         val measured = provider.position(window, IntSize(328, 180))
-
         assertEquals(350, initial.y)
         assertEquals(initial, measured)
     }
 
+    /** A text menu centres below an incoming bubble and moves above only when below does not fit. */
     @Test
-    fun textMessageMenuCentersBelowIncomingBubble() {
-        val provider =
-            positionProvider(
-                touchY = 450,
-                actionCount = 5,
-                anchorBounds = IntRect(160, 400, 340, 460),
-            )
-
-        val position = provider.position(window = IntSize(500, 780), popup = IntSize(328, 180))
-
-        assertEquals(86, position.x)
-        assertEquals(468, position.y)
+    fun textMessageMenuCentersBelowIncomingBubbleAndMovesAboveOnlyWhenBelowDoesNotFit() {
+        val provider = positionProvider(touchY = 450, actionCount = 5, anchorBounds = IntRect(160, 400, 340, 460))
+        listOf(780 to IntOffset(86, 468), 500 to IntOffset(86, 163)).forEach { (windowHeight, expected) ->
+            val position = provider.position(window = IntSize(500, windowHeight), popup = IntSize(328, 180))
+            assertEquals("windowHeight=$windowHeight", expected, position)
+        }
     }
 
+    /** A centred media menu sits on its bubble and clamps only at the window edge. */
     @Test
-    fun reactionMenuCentersOnOutgoingImageBubble() {
-        val provider =
+    fun reactionMenuCentersOnOutgoingImageBubbleAndClampsOnlyAtTheWindowEdge() {
+        listOf(
             positionProvider(
                 touchY = 520,
                 actionCount = 5,
                 centerOverAnchor = true,
                 anchorBounds = IntRect(240, 400, 480, 650),
-            )
-
-        val position = provider.position(window = IntSize(720, 900), popup = IntSize(328, 180))
-
-        assertEquals(196, position.x)
-        assertEquals(411, position.y)
+            ) to (IntSize(720, 900) to IntOffset(196, 411)),
+            positionProvider(
+                touchY = 30,
+                actionCount = 3,
+                centerOverAnchor = true,
+                anchorBounds = IntRect(80, 0, 320, 60),
+            ) to (IntSize(400, 780) to IntOffset(36, 8)),
+        ).forEachIndexed { row, (provider, case) ->
+            val (window, expected) = case
+            assertEquals("row=$row", expected, provider.position(window = window, popup = IntSize(328, 180)))
+        }
     }
 
     @Test
     fun centeredBubblePlacementIsDirectionIndependent() {
-        val provider =
-            positionProvider(
-                touchY = 220,
-                actionCount = 3,
-                anchorBounds = IntRect(150, 300, 350, 360),
-            )
-
-        val ltr =
-            provider.position(
-                window = IntSize(500, 780),
-                popup = IntSize(328, 180),
-            )
+        val provider = positionProvider(touchY = 220, actionCount = 3, anchorBounds = IntRect(150, 300, 350, 360))
+        val ltr = provider.position(window = IntSize(500, 780), popup = IntSize(328, 180))
         val rtl =
             provider.position(
                 window = IntSize(500, 780),
                 popup = IntSize(328, 180),
                 layoutDirection = LayoutDirection.Rtl,
             )
-
         assertEquals(ltr, rtl)
         assertEquals(86, rtl.x)
-    }
-
-    @Test
-    fun centeredMediaMenuOnlyClampsAtTheWindowEdge() {
-        val provider =
-            positionProvider(
-                touchY = 30,
-                actionCount = 3,
-                centerOverAnchor = true,
-                anchorBounds = IntRect(80, 0, 320, 60),
-            )
-
-        val position = provider.position(window = IntSize(400, 780), popup = IntSize(328, 180))
-
-        assertEquals(36, position.x)
-        assertEquals(8, position.y)
-    }
-
-    @Test
-    fun textMessageMenuMovesAboveOnlyWhenBelowDoesNotFit() {
-        val provider =
-            positionProvider(
-                touchY = 450,
-                actionCount = 5,
-                anchorBounds = IntRect(160, 400, 340, 460),
-            )
-
-        val position = provider.position(window = IntSize(500, 500), popup = IntSize(328, 180))
-
-        assertEquals(86, position.x)
-        assertEquals(163, position.y)
     }
 
     private fun positionProvider(
@@ -324,10 +259,8 @@ class MessageActionMenuPlacementTest {
         centerOverAnchor = centerOverAnchor,
         edgeInsetPx = 8,
         anchorGapPx = 8,
-        estimatedOneColumnHeightPx =
-            estimatedHeightPx(actionCount, 1, canReact, canDelete, rowHeight, reactionHeight),
-        estimatedTwoColumnHeightPx =
-            estimatedHeightPx(actionCount, 2, canReact, canDelete, rowHeight, reactionHeight),
+        estimatedOneColumnHeightPx = estimatedHeightPx(actionCount, 1, canReact, canDelete, rowHeight, reactionHeight),
+        estimatedTwoColumnHeightPx = estimatedHeightPx(actionCount, 2, canReact, canDelete, rowHeight, reactionHeight),
         minimumActionCellWidthPx = minimumCellWidth,
         maximumActionContentWidthPx = 312,
         actionContentPaddingPx = 16,

@@ -4,8 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SharedMediaFallbackTest {
-    @Test
-    fun singleTypeFallbacksExposeTheirTypeAndCount() {
+    @Test fun singleTypeFallbacksExposeTheirTypeAndCount() {
         assertEquals(
             SharedMediaFallback(SharedMediaFallbackType.Urls, count = 3),
             sharedMediaFallbackContent(videoCount = 0, voiceCount = 0, fileCount = 0, urlCount = 3),
@@ -20,31 +19,15 @@ class SharedMediaFallbackTest {
         )
     }
 
-    @Test
-    fun mixedFallbacksRemainGeneric() {
+    @Test fun mixedFallbacksRemainGeneric() {
         val expected = SharedMediaFallback(SharedMediaFallbackType.Generic)
-
-        assertEquals(
-            expected,
-            sharedMediaFallbackContent(videoCount = 0, voiceCount = 1, fileCount = 1, urlCount = 0),
-        )
-        assertEquals(
-            expected,
-            sharedMediaFallbackContent(videoCount = 0, voiceCount = 0, fileCount = 1, urlCount = 1),
-        )
+        assertEquals(expected, sharedMediaFallbackContent(videoCount = 0, voiceCount = 1, fileCount = 1, urlCount = 0))
+        assertEquals(expected, sharedMediaFallbackContent(videoCount = 0, voiceCount = 0, fileCount = 1, urlCount = 1))
     }
 
-    @Test
-    fun videoFallbacksRemainGeneric() {
+    @Test fun videoFallbacksRemainGeneric() {
         val expected = SharedMediaFallback(SharedMediaFallbackType.Generic)
-
-        assertEquals(
-            expected,
-            sharedMediaFallbackContent(videoCount = 1, voiceCount = 0, fileCount = 0, urlCount = 0),
-        )
-        assertEquals(
-            expected,
-            sharedMediaFallbackContent(videoCount = 1, voiceCount = 0, fileCount = 0, urlCount = 1),
-        )
+        assertEquals(expected, sharedMediaFallbackContent(videoCount = 1, voiceCount = 0, fileCount = 0, urlCount = 0))
+        assertEquals(expected, sharedMediaFallbackContent(videoCount = 1, voiceCount = 0, fileCount = 0, urlCount = 1))
     }
 }

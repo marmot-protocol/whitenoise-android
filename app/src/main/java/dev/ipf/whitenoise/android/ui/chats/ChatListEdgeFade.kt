@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeMotion
 import dev.ipf.whitenoise.android.ui.common.interactionUsefulDraw
+import dev.ipf.whitenoise.android.ui.common.rememberThemeBackdrop
 import dev.ipf.whitenoise.android.ui.common.scrollEdgeFade
 
 /** How far a chat-list row dissolves before it reaches the surrounding chrome. */
@@ -32,6 +33,9 @@ internal fun chatListEdgeFadeState(
 /**
  * Dissolves only scrollable chat-list content at edges that have off-screen rows. Its draw also ends an open
  * `back_to_list` interaction's wait for the chat list.
+ *
+ * The unread pull surface paints the theme background directly behind the clipped list, so the bands are painted in
+ * that colour rather than masking every scrolled frame offscreen.
  */
 @Composable
 internal fun Modifier.chatListEdgeFade(
@@ -40,4 +44,4 @@ internal fun Modifier.chatListEdgeFade(
     motion: ScrollEdgeFadeMotion? = null,
 ): Modifier =
     interactionUsefulDraw(PerformanceInteraction.BACK_TO_LIST)
-        .scrollEdgeFade(listState, fadeHeight = fadeHeight, motion = motion)
+        .scrollEdgeFade(listState, fadeHeight = fadeHeight, motion = motion, backdrop = rememberThemeBackdrop())

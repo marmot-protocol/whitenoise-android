@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import dev.ipf.whitenoise.android.updates.ZapstoreApkAsset
@@ -99,6 +98,16 @@ class AppSelfUpdateContentTest {
         composeRule.onNodeWithTag("appUpdate.download").assertDoesNotExist()
         composeRule.onNodeWithTag("appUpdate.cancel").performClick()
         assertEquals(listOf("cancel"), calls)
+    }
+
+    /** Once session submission claims ownership, Verifying hides Cancel and remains non-cancellable. */
+    @Test fun verifyingDuringClaimedSubmissionIsNonCancellable() {
+        state.value = AppSelfUpdateState.Verifying(updateTestAsset(), cancellable = false)
+        render()
+        composeRule.onNodeWithText(app.getString(R.string.app_self_update_verifying)).assertIsDisplayed()
+        composeRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
+        composeRule.onNodeWithTag("appUpdate.cancel").assertDoesNotExist()
+        composeRule.onNodeWithTag("appUpdate.install").assertDoesNotExist()
     }
 
     /** Permission review opens only the existing settings action and offers no installation shortcut. */
@@ -221,20 +230,18 @@ class AppSelfUpdateContentTest {
         remindLater: Boolean = false,
         onRemind: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                AppSelfUpdateContent(
-                    state.value,
-                    enabled,
-                    onCancel = { calls += "cancel" },
-                    onDownload = { calls += "download" },
-                    onInstall = { calls += "install" },
-                    onOpenSettings = { calls += "settings" },
-                    onRetry = { calls += "retry" },
-                    canRemindLater = remindLater,
-                    onRemindLater = onRemind,
-                )
-            }
+        composeRule.setUiOtherContent {
+            AppSelfUpdateContent(
+                state.value,
+                enabled,
+                onCancel = { calls += "cancel" },
+                onDownload = { calls += "download" },
+                onInstall = { calls += "install" },
+                onOpenSettings = { calls += "settings" },
+                onRetry = { calls += "retry" },
+                canRemindLater = remindLater,
+                onRemindLater = onRemind,
+            )
         }
     }
 

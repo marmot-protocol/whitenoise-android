@@ -26,9 +26,7 @@ class AccountAttentionCompleteTotalTest {
     fun boundedRecomputeKeepsAnOffWindowUnreadDot() {
         val state = appState()
         state.applyAccountAttention(snapshot(1uL, ready(unread = 3uL)))
-
         state.updateAccountUnreadProjection(ACCOUNT, unreadCount = 0uL, hasManualUnread = false)
-
         assertTrue(state.accountShowsUnreadDot(ACCOUNT))
     }
 
@@ -37,9 +35,7 @@ class AccountAttentionCompleteTotalTest {
     fun boundedRecomputeKeepsAnOffWindowManualReminderDot() {
         val state = appState()
         state.applyAccountAttention(snapshot(1uL, ready(unread = 0uL, attentionOnly = 1uL)))
-
         state.updateAccountUnreadProjection(ACCOUNT, unreadCount = 0uL, hasManualUnread = false)
-
         assertTrue(state.accountShowsUnreadDot(ACCOUNT))
     }
 
@@ -49,9 +45,7 @@ class AccountAttentionCompleteTotalTest {
         val state = appState()
         state.updateAccountUnreadProjection(ACCOUNT, unreadCount = 0uL, hasManualUnread = true)
         assertTrue(state.accountShowsUnreadDot(ACCOUNT))
-
         state.applyAccountAttention(snapshot(1uL, ready(unread = 0uL)))
-
         assertFalse(state.accountShowsUnreadDot(ACCOUNT))
     }
 
@@ -60,14 +54,9 @@ class AccountAttentionCompleteTotalTest {
     fun rowFoldStillPublishesWhenNoCompleteTotalIsReady() {
         val state = appState()
         state.applyAccountAttention(
-            snapshot(
-                1uL,
-                AccountAttentionStateFfi.Unavailable(AccountAttentionUnavailableFfi.RESETTING),
-            ),
+            snapshot(1uL, AccountAttentionStateFfi.Unavailable(AccountAttentionUnavailableFfi.RESETTING)),
         )
-
         state.updateAccountUnreadProjection(ACCOUNT, unreadCount = 2uL, hasManualUnread = false)
-
         assertTrue(state.accountShowsUnreadDot(ACCOUNT))
     }
 

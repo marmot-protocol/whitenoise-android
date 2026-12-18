@@ -13,27 +13,23 @@ class EmojiDataSearchTest {
             EmojiEntry(emoji = "😟", name = "worried face", group = 0, keywords = listOf("concern")),
         )
 
-    @Test
-    fun emptyQueryReturnsNothing() {
+    @Test fun emptyQueryReturnsNothing() {
         assertTrue(EmojiData.search(entries, "").isEmpty())
         assertTrue(EmojiData.search(entries, "   ").isEmpty())
     }
 
-    @Test
-    fun matchesNameAndKeywordsCaseInsensitively() {
+    @Test fun matchesNameAndKeywordsCaseInsensitively() {
         assertEquals(listOf("🔥"), EmojiData.search(entries, "Fire").map { it.emoji })
         assertEquals(listOf("🎉"), EmojiData.search(entries, "tada").map { it.emoji })
         assertEquals(listOf("😀"), EmojiData.search(entries, "smile").map { it.emoji })
     }
 
-    @Test
-    fun exactAndPrefixMatchesRankAheadOfSubstring() {
+    @Test fun exactAndPrefixMatchesRankAheadOfSubstring() {
         val results = EmojiData.search(entries, "fire").map { it.emoji }
         assertEquals("🔥", results.first())
     }
 
-    @Test
-    fun nonNegativeLimitGuard() {
+    @Test fun nonNegativeLimitGuard() {
         assertTrue(EmojiData.search(entries, "fire", limit = 0).isEmpty())
         assertTrue(EmojiData.search(entries, "fire", limit = -1).isEmpty())
     }

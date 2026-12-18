@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +31,6 @@ import org.robolectric.annotation.Config
 class ComposerEditMentionPickerTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val candidate =
         MentionComposer.Candidate(
@@ -42,8 +40,7 @@ class ComposerEditMentionPickerTest {
             nip05 = "alice@example.com",
         )
 
-    @Test
-    fun editPickerInsertsCanonicalMentionAndSaveReopenKeepsExactlyOneToken() {
+    @Test fun editPickerInsertsCanonicalMentionAndSaveReopenKeepsExactlyOneToken() {
         var editingMessageId by mutableStateOf<String?>("message-1")
         var editingInitialText by mutableStateOf("Hello")
         var savedText: String? = null
@@ -56,46 +53,37 @@ class ComposerEditMentionPickerTest {
             },
         )
         val editor = composeRule.onNode(hasSetTextAction())
-
         editor.performClick()
         editor.performTextInput(" @al")
         pickerRow().assertExists()
         composeRule.onNodeWithText(candidate.displayName).performClick()
-
         val insertedCanonical = "Hello @$ALICE_NPUB "
         val insertedVisual = "Hello @${candidate.displayName} "
         assertEditorValue(editor, insertedVisual, TextRange(insertedCanonical.length))
         pickerRow().assertDoesNotExist()
-
         val chipStart = "Hello ".length
         editor.performTextInputSelection(TextRange(chipStart + 2))
         assertEditorValue(editor, insertedVisual, TextRange(chipStart))
         editor.performTextInputSelection(TextRange(insertedCanonical.length))
         editor.performTextInput("again")
-
         val canonical = insertedCanonical + "again"
         val visual = insertedVisual + "again"
         assertEditorValue(editor, visual, TextRange(canonical.length))
         pickerRow().assertDoesNotExist()
-
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(canonical, savedText) }
         pickerRow().assertDoesNotExist()
-
         composeRule.runOnIdle {
             editingInitialText = checkNotNull(savedText)
             editingMessageId = "message-1"
         }
         composeRule.waitForIdle()
-
         assertEditorValue(editor, visual, TextRange(canonical.length))
         assertEquals(1, checkNotNull(savedText).windowed(ALICE_NPUB.length).count { it == ALICE_NPUB })
         pickerRow().assertDoesNotExist()
     }
 
-    @Test
-    fun cancelAndEditTargetSwitchClearThePreviousQuery() {
+    @Test fun cancelAndEditTargetSwitchClearThePreviousQuery() {
         var editingMessageId by mutableStateOf<String?>("message-1")
         var editingInitialText by mutableStateOf("First")
         render(
@@ -104,20 +92,17 @@ class ComposerEditMentionPickerTest {
             onCancelEdit = { editingMessageId = null },
         )
         val editor = composeRule.onNode(hasSetTextAction())
-
         editor.performTextInput(" @")
         pickerRow().assertExists()
         composeRule.onNodeWithContentDescription(context.getString(R.string.cancel_edit)).performClick()
         composeRule.waitForIdle()
         pickerRow().assertDoesNotExist()
-
         composeRule.runOnIdle {
             editingInitialText = "Second"
             editingMessageId = "message-2"
         }
         composeRule.waitForIdle()
         pickerRow().assertDoesNotExist()
-
         editor.performTextInput(" @al")
         pickerRow().assertExists()
         composeRule.runOnIdle {
@@ -125,28 +110,21 @@ class ComposerEditMentionPickerTest {
             editingMessageId = "message-3"
         }
         composeRule.waitForIdle()
-
         assertEditorValue(editor, "Third", TextRange("Third".length))
         pickerRow().assertDoesNotExist()
     }
 
-    @Test
-    fun editPickerKeepsRangedSelectionSuppression() {
+    @Test fun editPickerKeepsRangedSelectionSuppression() {
         val editingMessageId by mutableStateOf<String?>("message-1")
         val editingInitialText by mutableStateOf("Hello @al")
-        render(
-            editingMessageId = { editingMessageId },
-            editingInitialText = { editingInitialText },
-        )
+        render(editingMessageId = { editingMessageId }, editingInitialText = { editingInitialText })
         val editor = composeRule.onNode(hasSetTextAction())
-
         pickerRow().assertExists()
         editor.performTextInputSelection(TextRange(6, 9))
         pickerRow().assertDoesNotExist()
     }
 
-    @Test
-    fun editPickerKeepsDmSuppression() {
+    @Test fun editPickerKeepsDmSuppression() {
         renderDmEdit()
         composeRule.onNode(hasSetTextAction()).performTextInput(" @")
         pickerRow().assertDoesNotExist()
@@ -158,43 +136,39 @@ class ComposerEditMentionPickerTest {
         onSend: (String) -> Unit = {},
         onCancelEdit: () -> Unit = {},
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { body, _ -> onSend(body) },
-                        initialDraft = TextFieldValue("Unsent draft"),
-                        editingMessageId = editingMessageId(),
-                        editingInitialText = editingInitialText(),
-                        onCancelEdit = onCancelEdit,
-                        mentionCandidates = listOf(candidate),
-                        mentionPickerEnabled = true,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { body, _ -> onSend(body) },
+                    initialDraft = TextFieldValue("Unsent draft"),
+                    editingMessageId = editingMessageId(),
+                    editingInitialText = editingInitialText(),
+                    onCancelEdit = onCancelEdit,
+                    mentionCandidates = listOf(candidate),
+                    mentionPickerEnabled = true,
+                )
             }
         }
         composeRule.waitForIdle()
     }
 
     private fun renderDmEdit() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Surface {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, _ -> },
-                        initialDraft = TextFieldValue(""),
-                        editingMessageId = "dm-message",
-                        editingInitialText = "Hello",
-                        mentionCandidates = listOf(candidate),
-                        mentionPickerEnabled = false,
-                    )
-                }
+        composeRule.setUiOtherContent {
+            Surface {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    initialDraft = TextFieldValue(""),
+                    editingMessageId = "dm-message",
+                    editingInitialText = "Hello",
+                    mentionCandidates = listOf(candidate),
+                    mentionPickerEnabled = false,
+                )
             }
         }
         composeRule.waitForIdle()

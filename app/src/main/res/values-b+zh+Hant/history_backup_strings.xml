@@ -26,7 +26,7 @@
     <string name="history_backups_confirm_message">請輸入清單中的第 %1$d 個詞和第 %2$d 個詞。如果你沒有抄寫下來，請取消並重新開始以取得新的復原詞。</string>
     <string name="history_backups_word_label">第 %1$d 個詞</string>
     <string name="history_backups_restore_words">復原詞</string>
-    <string name="history_backups_restore_words_help">先在這部裝置上加入聊天，再輸入全部 12 個詞，以空格分隔。</string>
+    <string name="history_backups_restore_words_help">先在這部裝置上加入聊天，再輸入所有復原詞，以空格分隔。</string>
     <string name="history_backups_restore">還原歷史記錄</string>
     <string name="history_backups_restoring">正在開始還原</string>
     <string name="history_backups_cancel_restore">取消還原</string>
@@ -39,7 +39,7 @@
     <string name="history_backups_problem_wrong_words">這些詞不相符。請檢查你的清單後重試。</string>
     <string name="history_backups_problem_busy">你的帳號正在處理另一項變更。請稍後重試。</string>
     <string name="history_backups_problem_roster">無法讀取你帳號的裝置。請稍後重試。</string>
-    <string name="history_backups_problem_restore_words">這些不是有效的復原詞。請檢查拼寫並輸入全部 12 個詞。</string>
+    <string name="history_backups_problem_restore_words">這些不是有效的復原詞。請檢查拼寫，並確認沒有漏掉任何一個詞。</string>
     <string name="history_backups_problem_restore_busy">已有還原正在進行。</string>
     <string name="history_backups_problem_expired">這些詞已失效。請重新開始以取得新的復原詞。</string>
     <string name="history_backups_problem_failed">發生問題。請重試。</string>
@@ -48,4 +48,8 @@
     <string name="history_backups_word_correct">單詞正確</string>
     <string name="history_backups_word_incorrect">單詞錯誤</string>
     <string name="history_backups_online_summary">在線上儲存加密的聊天記錄。</string>
+    <string name="history_backups_setup_auth_title">驗證身分以設定歷史記錄備份</string>
+    <string name="history_backups_new_words_auth_title">驗證身分以取得新的復原詞</string>
+    <string name="history_backups_reveal_auth_title">驗證身分以顯示復原詞</string>
+    <string name="history_backups_turn_off_auth_title">驗證身分以關閉歷史記錄備份</string>
 </resources>

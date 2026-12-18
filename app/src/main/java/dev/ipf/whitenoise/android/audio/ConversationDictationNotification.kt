@@ -43,6 +43,8 @@ internal fun buildConversationDictationNotification(
         )
         // Status names the phase; an indeterminate progress bar looked stuck during normal provider restarts.
         .setContentIntent(openDictationAppIntent(context))
+        // Keep VISIBILITY_PUBLIC so Cancel remains reachable on the lock screen; transcript-mutating actions
+        // require device unlock on API 31+ and are rejected while locked by the service on every version.
         .setVisibility(Notification.VISIBILITY_PUBLIC)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
@@ -67,8 +69,7 @@ private fun Notification.Builder.addRecoveryActions(
     if (!controller.recoveryHandedToComposer) return
     val token = requireNotNull(controller.notificationSessionToken)
     if (controller.canRetryRetainedAudio && !controller.foregroundMicrophoneRequired) {
-        addAction(
-            0,
+        addUnlockedAction(
             context.getString(R.string.retry),
             actionIntent(ConversationDictationForegroundService.ACTION_RETRY_AUDIO, token),
         )

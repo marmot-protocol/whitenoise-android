@@ -15,8 +15,9 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.updateTestInfo
 import dev.ipf.whitenoise.android.updates.AppSelfUpdateState
 import org.junit.Assert.assertEquals
@@ -86,22 +87,20 @@ class AppUpdateEntryTest {
 
     /** The production default, not a test override, derives visibility from the installed build flavor. */
     @Test fun defaultTopBarHonorsBuildFlavor() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatListTopBar(
-                    appState,
-                    false,
-                    "",
-                    remember { FocusRequester() },
-                    {},
-                    {},
-                    {},
-                    {},
-                    { opened++ },
-                    {},
-                    updateInfo = info.value,
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatListTopBar(
+                appState,
+                false,
+                "",
+                remember { FocusRequester() },
+                {},
+                {},
+                {},
+                {},
+                { opened++ },
+                {},
+                updateInfo = info.value,
+            )
         }
         if (BuildConfig.SELF_UPDATE_ENABLED) {
             composeRule.onNodeWithTag("appUpdate.openSettings").assertExists()
@@ -124,33 +123,29 @@ class AppUpdateEntryTest {
         enabled: Boolean = true,
         search: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ChatListTopBar(
-                    appState,
-                    search,
-                    "",
-                    remember { FocusRequester() },
-                    {},
-                    {},
-                    {},
-                    {},
-                    { opened++ },
-                    {},
-                    updateInfo = info.value,
-                    selfUpdateEnabled = enabled,
-                )
-            }
+        composeRule.setUiOtherContent {
+            ChatListTopBar(
+                appState,
+                search,
+                "",
+                remember { FocusRequester() },
+                {},
+                {},
+                {},
+                {},
+                { opened++ },
+                {},
+                updateInfo = info.value,
+                selfUpdateEnabled = enabled,
+            )
         }
     }
 }
 
 /** A platform-services-disabled state object with no account/profile identities to request. */
 internal fun updateEntryTestAppState(context: Context): WhiteNoiseAppState =
-    WhiteNoiseAppState(
-        context = context,
+    UiOtherFixtures.appState(
+        context,
+        "",
         draftStore = DraftStore.forContext(context),
-        accountIdHexResolver = { null },
-        accounts = emptyList(),
-        activeAccountRef = "",
     )

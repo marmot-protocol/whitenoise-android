@@ -10,10 +10,10 @@ name: reader-links-library
     id: "chat_info.list"
 - scrollUntilVisible:
     element:
-      id: "shared.category.Links"
+      id: "chat_info.shared_media"
     direction: DOWN
 - tapOn:
-    id: "shared.category.Links"
+    id: "chat_info.shared_media"
 - assertVisible:
     id: "shared.destination.Links"
 - assertVisible: ".*example[.]invalid.*"

@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
@@ -39,17 +38,13 @@ class ChatsControllerInitialLoadStateTest {
         val appState =
             WhiteNoiseAppState(
                 context = app,
-                draftStore = DraftStore(InMemoryDraftPersistence()),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = listOf(activeAccount(accountRef)),
                 activeAccountRef = accountRef,
             )
         val controller = ChatsController(appState)
-
-        assertTrue(
-            "A fresh controller must report loading until the first local snapshot",
-            controller.isLoading,
-        )
+        assertTrue("A fresh controller must report loading until the first local snapshot", controller.isLoading)
         assertFalse(
             "An empty, non-loading controller paints EmptyChats before bind runs",
             controller.items.isEmpty() &&
@@ -177,7 +172,7 @@ class ChatsControllerInitialLoadStateTest {
             appState =
                 WhiteNoiseAppState(
                     context = ApplicationProvider.getApplicationContext(),
-                    draftStore = DraftStore(InMemoryDraftPersistence()),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = listOf(activeAccount(ACCOUNT_REF)),
                     activeAccountRef = ACCOUNT_REF,
@@ -232,25 +227,7 @@ class ChatsControllerInitialLoadStateTest {
         )
 
     /** Builds the running active account summary with the given label. */
-    private fun activeAccount(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = ACCOUNT_HEX,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun activeAccount(label: String) = StateRecords.accountSummary(label = label, accountIdHex = ACCOUNT_HEX)
 
     private companion object {
         const val ACCOUNT_REF = "acct-a"

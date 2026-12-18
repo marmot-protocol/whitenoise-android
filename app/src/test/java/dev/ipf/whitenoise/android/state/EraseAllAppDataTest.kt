@@ -3,12 +3,15 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
@@ -16,6 +19,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayFailureFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.copySensitiveToClipboard
 import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.launchFinishEraseAllCleanup
@@ -44,11 +48,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
 
-/**
- * Erase all app data (#3661): every account goes through the native wipe, the active one last; an account whose wipe
- * fails stays signed in and is reported; Android's data is cleared only once every account is gone; and nothing
- * starts without the device credential when device authentication is required.
- */
+/** #3661: wipe every account (active last), keep failed ones signed in, clear Android data last, require credential. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class EraseAllAppDataTest {
@@ -191,9 +191,7 @@ class EraseAllAppDataTest {
     @Test
     fun everyAccountIsWipedWithTheActiveOneLastAndTheAppEndsAtOnboarding() {
         val state = appState()
-
         val clears = state.eraseAll()
-
         assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
         assertEquals("a process death mid-run still finishes the erase", listOf(true, true, true), markedDuringWipe)
         assertTrue(state.accounts.isEmpty())
@@ -208,9 +206,7 @@ class EraseAllAppDataTest {
     fun anAccountWhoseWipeFailsStaysSignedInAndIsReportedWithoutClearingAndroidData() {
         localCleanupFails += FIRST
         val state = appState()
-
         val clears = state.eraseAll()
-
         assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
         assertEquals(listOf(FIRST), state.accounts.map { it.label })
         assertEquals("the kept account opens, never a half-signed-in app", FIRST, state.activeAccountRef)
@@ -226,15 +222,100 @@ class EraseAllAppDataTest {
     fun relayCleanupThatDidNotFinishIsReportedAndTheEraseStillFinishes() {
         relayCleanupFails += LAST
         val state = appState()
-
         val clears = state.eraseAll()
-
         assertTrue(state.accounts.isEmpty())
         val outcome = state.eraseAllAppData.outcome!!
         assertTrue(outcome.everyAccountErased)
         assertEquals(listOf(LAST), outcome.cleanupUnfinished.map { it.label })
         assertTrue("the outcome sheet clears Android's data when it closes", clears.isEmpty())
-        assertTrue("a process death before then still finishes the erase", state.eraseAllFinishing)
+        assertTrue("the finishing mark stays until the user finishes", state.eraseAllFinishing)
+    }
+
+    /** A fresh app state must show the saved relay failures and wait for Finish erasing. */
+    @Test
+    fun startupRestoresTheRelayReportBeforeClearingDeviceData() {
+        relayCleanupFails += LAST
+        val beforeRestart = appState()
+        val clears = beforeRestart.eraseAll()
+        val report = beforeRestart.eraseAllAppData.outcome!!.cleanupUnfinished
+
+        val restarted = appState()
+        runBlocking { resumeEraseAllAppData(restarted, onlyWhenIdle = true) { error("the report needs confirmation") } }
+        assertEquals(report, restarted.eraseAllAppData.outcome?.cleanupUnfinished)
+        assertFalse(restarted.eraseAllAppData.cleanupFinishUnconfirmed)
+        launchFinishEraseAllCleanup(restarted) {
+            clears += Unit
+            true
+        }
+        awaitMain { !restarted.eraseAllAppData.running }
+        assertEquals(1, clears.size)
+    }
+
+    /** An interrupted or legacy run without an outcome cannot silently clear the device. */
+    @Test
+    fun startupAsksBeforeClearingWhenTheProcessDiedWithoutAReport() {
+        val state = appState()
+        assertTrue(state.markEraseAllFinishing())
+        listed.clear()
+
+        runBlocking { resumeEraseAllAppData(state, onlyWhenIdle = true) { error("the wipe result is unknown") } }
+        assertTrue(state.eraseAllAppData.outcome?.everyAccountErased == true)
+        assertTrue(state.eraseAllAppData.cleanupFinishUnconfirmed)
+    }
+
+    /** Android's JSON reader must not turn a damaged snapshot into permission to erase. */
+    @Test
+    fun startupAsksBeforeClearingWhenTheSavedSnapshotIsDamaged() {
+        val state = appState()
+        assertTrue(state.markEraseAllFinishing())
+        val saved =
+            state.preferences
+                .edit()
+                .putString(PENDING_ERASE_CLEANUP_KEY, "[]x")
+                .commit()
+        assertTrue(saved)
+        listed.clear()
+
+        runBlocking { resumeEraseAllAppData(state, onlyWhenIdle = true) { error("the wipe result is unknown") } }
+        assertTrue(state.eraseAllAppData.outcome?.everyAccountErased == true)
+        assertTrue(state.eraseAllAppData.cleanupFinishUnconfirmed)
+    }
+
+    /** A retry after a failed final list read must keep failures from accounts already removed. */
+    @Test
+    fun retryRetainsAnEarlierRelayFailureEvenIfTheNextWipeFindsNoAccounts() {
+        val state = appState()
+        relayCleanupFails += LAST
+        accountListFailsAfterEveryWipe = true
+        val clears = state.eraseAll()
+        val report = state.eraseAllAppData.outcome!!.cleanupUnfinished
+        assertEquals(listOf(LAST), report.map { it.label })
+
+        state.eraseAll(clears)
+        assertEquals(report, state.readPendingEraseCleanup()?.cleanupUnfinished)
+        accountListFailsAfterEveryWipe = false
+        state.eraseAll(clears)
+        assertTrue(clears.isEmpty())
+        assertEquals(report, state.eraseAllAppData.outcome?.cleanupUnfinished)
+        assertEquals(report, state.readPendingEraseCleanup()?.cleanupUnfinished)
+    }
+
+    /** A recorded, clean wipe resumes the Android clear with no additional confirmation. */
+    @Test
+    fun startupFinishesACleanEraseWhenAndroidDidNotClearBeforeTheProcessStopped() {
+        val state = appState()
+        assertEquals(1, state.eraseAll().size)
+
+        var clears = 0
+        val restarted = appState()
+        runBlocking {
+            resumeEraseAllAppData(restarted, onlyWhenIdle = true) {
+                clears++
+                true
+            }
+        }
+        assertEquals(1, clears)
+        assertNull(restarted.eraseAllAppData.outcome)
     }
 
     @Test
@@ -243,13 +324,11 @@ class EraseAllAppDataTest {
         val state = appState()
         val clears = state.eraseAll()
         listed += "added after the run"
-
         launchFinishEraseAllCleanup(state) {
             clears += Unit
             true
         }
         awaitMain { !state.eraseAllAppData.running }
-
         assertTrue("an account added after the run is never cleared", clears.isEmpty())
         assertFalse(state.eraseAllFinishing)
         assertNull(state.eraseAllAppData.outcome)
@@ -265,13 +344,11 @@ class EraseAllAppDataTest {
         assertTrue(listed.isEmpty())
         val unfinished = state.eraseAllAppData.outcome!!.cleanupUnfinished
         assertEquals(listOf(ACTIVE), unfinished.map { it.label })
-
         launchFinishEraseAllCleanup(state) {
             clears += Unit
             true
         }
         awaitMain { !state.eraseAllAppData.running }
-
         assertEquals(1, clears.size)
         assertNull(state.eraseAllAppData.outcome)
         runBlocking { resumeEraseAllAppData(state) { error("the clear is already requested") } }
@@ -285,10 +362,8 @@ class EraseAllAppDataTest {
         val clears = state.eraseAll()
         val outcome = state.eraseAllAppData.outcome
         accountListFails = true
-
         launchFinishEraseAllCleanup(state) { error("a failed account read never clears Android data") }
         awaitMain { !state.eraseAllAppData.running }
-
         assertEquals(outcome, state.eraseAllAppData.outcome)
         assertTrue(state.eraseAllFinishing)
         assertTrue(state.eraseAllAppData.cleanupFinishUnconfirmed)
@@ -306,9 +381,7 @@ class EraseAllAppDataTest {
     fun anAccountRemovedByAWipeThatThrewIsReportedAsUnfinishedCleanup() {
         failsAfterRemoval += LAST
         val state = appState()
-
         val clears = state.eraseAll()
-
         assertTrue(state.accounts.isEmpty())
         val outcome = state.eraseAllAppData.outcome!!
         assertTrue(outcome.everyAccountErased)
@@ -320,9 +393,7 @@ class EraseAllAppDataTest {
     fun anUnreadableFinalAccountListKeepsTheMarkForTheNextLaunch() {
         accountListFailsAfterEveryWipe = true
         val state = appState()
-
         val clears = state.eraseAll()
-
         assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
         val outcome = state.eraseAllAppData.outcome!!
         assertNull(outcome.accountsRemain)
@@ -352,7 +423,6 @@ class EraseAllAppDataTest {
         accountListFailsAfterEveryWipe = false
         state.eraseAllAppData.outcome = null
         var signupRanBeforeClear: Boolean? = null
-
         runBlocking {
             resumeEraseAllAppData(state) {
                 // A signup queued now must not create its account before Android's data is cleared.
@@ -361,7 +431,6 @@ class EraseAllAppDataTest {
                 true
             }
         }
-
         assertEquals(false, signupRanBeforeClear)
     }
 
@@ -369,9 +438,7 @@ class EraseAllAppDataTest {
     fun aPendingMarkIsDroppedOnceAnAccountIsSignedIn() {
         val state = appState()
         assertTrue(state.markEraseAllFinishing())
-
         runBlocking { resumeEraseAllAppData(state) { error("an account is signed in") } }
-
         assertFalse(state.eraseAllFinishing)
     }
 
@@ -387,7 +454,6 @@ class EraseAllAppDataTest {
             check(finishStartupRead.await(10, TimeUnit.SECONDS)) { "the startup read was not released" }
         }
         val clears = mutableListOf<Unit>()
-
         runBlocking {
             withTimeout(10_000) {
                 val startup =
@@ -407,7 +473,6 @@ class EraseAllAppDataTest {
             }
         }
         awaitMain { !state.eraseAllAppData.running }
-
         assertEquals(listOf(true, true, true), markedDuringWipe)
         assertEquals(1, clears.size)
     }
@@ -416,9 +481,7 @@ class EraseAllAppDataTest {
     fun anUnreadableAccountListWipesNothing() {
         accountListFails = true
         val state = appState()
-
         val clears = state.eraseAll()
-
         assertTrue(wiped.isEmpty())
         assertTrue(clears.isEmpty())
         assertFalse(state.eraseAllFinishing)
@@ -433,9 +496,7 @@ class EraseAllAppDataTest {
         val clears = state.eraseAll()
         val previousReport = state.eraseAllAppData.outcome
         accountListFails = true
-
         state.eraseAll(clears)
-
         assertTrue(state.eraseAllFinishing)
         assertEquals(previousReport, state.eraseAllAppData.outcome)
         assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
@@ -459,9 +520,7 @@ class EraseAllAppDataTest {
         state.eraseAll()
         localCleanupFails.clear()
         state.eraseAllAppData.outcome = null
-
         val clears = state.eraseAll()
-
         assertTrue(state.accounts.isEmpty())
         assertEquals(AppPhase.Onboarding, state.phase)
         assertEquals(1, clears.size)
@@ -474,9 +533,7 @@ class EraseAllAppDataTest {
         state.eraseAll()
         val report = state.eraseAllAppData.outcome!!
         state.wipeInProgress = true
-
         launchEraseAllAppData(state, finish = { error("a refused retry never finishes") })
-
         assertEquals(report, state.eraseAllAppData.outcome)
         assertEquals(listOf(FIRST, LAST, ACTIVE), wiped)
     }
@@ -488,9 +545,7 @@ class EraseAllAppDataTest {
         state.eraseAll()
         val report = state.eraseAllAppData.outcome!!
         wiped.clear()
-
         launchEraseAllAppData(state, finish = { error("nothing to finish") }, mark = { false })
-
         assertTrue(wiped.isEmpty())
         assertFalse(state.wipeInProgress)
         assertEquals("the kept-accounts report stays for a retry", report, state.eraseAllAppData.outcome)
@@ -502,7 +557,6 @@ class EraseAllAppDataTest {
         val state = appState()
         val saved = state.preferences
         val failingDisk = saved.withFailingDiskWrites()
-
         assertFalse(failingDisk.commitEraseAllFinishingMark())
         assertFalse(state.eraseAllFinishing)
         saved.edit().putBoolean("unrelated", true).commit()
@@ -515,7 +569,6 @@ class EraseAllAppDataTest {
     fun aMarkFoundAtLaunchFinishesOnlyWhenMdkListsNoAccount() {
         val state = appState()
         val left = { runBlocking { state.accountsLeftAfterErase() } }
-
         assertEquals("a saved account at onboarding keeps Android's data", true, left())
         listed.clear()
         assertEquals(false, left())
@@ -526,10 +579,8 @@ class EraseAllAppDataTest {
     @Test
     fun aRefusedAndroidClearIsReportedAndDropsTheFinishingMark() {
         val state = appState()
-
         launchEraseAllAppData(state, finish = { state.finishErasingDevice { false } })
         awaitMain { !state.wipeInProgress }
-
         assertTrue(state.accounts.isEmpty())
         assertFalse(state.eraseAllFinishing)
         assertEquals(R.string.toast_couldnt_clear_app_data, (state.toast?.title as? AppText.Resource)?.resId)
@@ -540,10 +591,8 @@ class EraseAllAppDataTest {
         var pending: (() -> Unit)? = null
         val challenge = RawKeyExportAuthentication { onAuthenticated -> pending = onAuthenticated }
         var launches = 0
-
         requestEraseAllAppData(needsAuthentication = true, challenge = challenge) { launches++ }
         assertEquals("a cancelled or refused check never calls back", 0, launches)
-
         pending!!.invoke()
         assertEquals(1, launches)
     }
@@ -552,14 +601,16 @@ class EraseAllAppDataTest {
     fun withoutDeviceAuthenticationTheConfirmedEraseStartsAtOnce() {
         val challenge = RawKeyExportAuthentication { error("no challenge without device authentication") }
         var launches = 0
-
         requestEraseAllAppData(needsAuthentication = false, challenge = challenge) { launches++ }
-
         assertEquals(1, launches)
     }
 
     @Test
-    fun theAndroidClearRemovesNotificationsChannelsAndShortcutsBeforeClearingStorage() {
+    fun theAndroidClearRemovesClipboardNotificationsChannelsAndShortcutsBeforeClearingStorage() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        copySensitiveToClipboard(context, "Private key", "nsec1testsecret")
+        assertTrue(clipboard.hasPrimaryClip())
         val notifications = context.getSystemService(NotificationManager::class.java)
         notifications.createNotificationChannel(
             NotificationChannel("messages", "Messages", NotificationManager.IMPORTANCE_DEFAULT),
@@ -580,16 +631,37 @@ class EraseAllAppDataTest {
                 .build(),
         )
         var storageCleared = false
-
         val accepted =
             clearAndroidAppData(context) {
+                assertFalse(clipboard.hasPrimaryClip())
                 assertTrue(shadowOf(notifications).allNotifications.isEmpty())
                 assertTrue(notifications.notificationChannels.isEmpty())
                 assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
                 storageCleared = true
                 true
             }
+        assertTrue(accepted)
+        assertTrue(storageCleared)
+    }
 
+    /** Erase all app data clears owned sensitive copies and leaves an unmarked public or third-party clip alone. */
+    @Test
+    fun theAndroidClearLeavesUnmarkedClipboardUntouched() {
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("Public key", "npub1publickeyexample"))
+        var storageCleared = false
+        val accepted =
+            clearAndroidAppData(context) {
+                assertEquals(
+                    "npub1publickeyexample",
+                    clipboard.primaryClip
+                        ?.getItemAt(0)
+                        ?.text
+                        ?.toString(),
+                )
+                storageCleared = true
+                true
+            }
         assertTrue(accepted)
         assertTrue(storageCleared)
     }
@@ -597,7 +669,6 @@ class EraseAllAppDataTest {
     @Test
     fun theFinishingMarkIsKeptOnlyWhileAndroidMayStillClear() {
         val state = appState()
-
         assertTrue(state.markEraseAllFinishing())
         assertFalse(state.finishErasingDevice { false })
         assertFalse(state.eraseAllFinishing)

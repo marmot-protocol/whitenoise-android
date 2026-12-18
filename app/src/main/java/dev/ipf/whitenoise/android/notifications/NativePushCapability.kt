@@ -12,8 +12,7 @@ internal enum class NativePushCapability {
     ;
 
     /** Whether token acquisition and MIP-05 registration are safe to attempt. */
-    val isAvailable: Boolean
-        get() = this == Available
+    val isAvailable: Boolean get() = this == Available
 }
 
 /**

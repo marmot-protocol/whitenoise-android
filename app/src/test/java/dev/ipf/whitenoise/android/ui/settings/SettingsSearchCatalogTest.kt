@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.SCOPED_SETTINGS
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -33,7 +34,11 @@ class SettingsSearchCatalogTest {
         val sources = inventory.getJSONObject("sources")
         sources.keys().forEach { path ->
             val source = File(root, path).readText()
-            val declarations = Regex("""\brow\(([^\n)]+)\)""").findAll(source).map { it.groupValues[1] }.toSet()
+            val declarations =
+                Regex("""\b(?:row|switchRow|linkRow|actionRow)\(\s*([^,\n)]+)""")
+                    .findAll(source)
+                    .map { it.groupValues[1] }
+                    .toSet()
             val controls = sources.getJSONObject(path).getJSONArray("controls")
             val reviewed = (0 until controls.length()).map { controls.getJSONObject(it) }
             assertEquals(path, declarations, reviewed.map { it.getString("declaration") }.toSet())
@@ -62,7 +67,7 @@ class SettingsSearchCatalogTest {
         }
     }
 
-    /** Every search entry has a valid id and points at a row or section that really exists. */
+/** Every search entry has a valid id and points at a row or section that really exists. */
     @Test fun stableIdsAndActualAnchorsAreValidAndBounded() {
         assertEquals(catalog.size, catalog.map { it.id }.distinct().size)
         assertTrue(catalog.size in 50..256)
@@ -74,10 +79,7 @@ class SettingsSearchCatalogTest {
                 .filter { it.extension == "kt" }
                 .associate { it.name to it.readText() }
         val translationSource =
-            File(
-                root,
-                "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-            ).readText()
+            File(root, "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt").readText()
         val all = (sources.values + translationSource).joinToString("\n")
         catalog.forEach { entry ->
             entry.itemKey?.let { key ->
@@ -88,13 +90,32 @@ class SettingsSearchCatalogTest {
                 }
             }
             entry.rowKey?.let { row ->
-                val literal = all.contains("row(\"$row\")") || all.contains("SettingsSearchRowReveal(\"$row\"")
+                val rowCall = Regex("""\b(?:row|switchRow|linkRow|actionRow)\(\s*"${Regex.escape(row)}"[,)]""")
+                val literal = rowCall.containsMatchIn(all) || all.contains("SettingsSearchRowReveal(\"$row\"")
                 val generated =
                     entry.id.startsWith("Data.download.") ||
                         entry.id.startsWith("Gestures.") ||
                         entry.id.startsWith("ChatHeader.") ||
+                        (entry.id.startsWith("ChatDefaults.") && SCOPED_SETTINGS.any { it.key.id == row }) ||
                         SettingsHomeRow.entries.any { it.name == row }
                 assertTrue("${entry.id}: invalid row $row", literal || generated)
+            }
+        }
+    }
+
+    /** Every settings destination has a catalog entry and the entry ids are unique. */
+    @Test fun everyDestinationHasAnEntryAndIdsAreUnique() {
+        val ids = catalog.map { it.id }
+        assertEquals(ids.size, ids.distinct().size)
+        val destinations =
+            JSONObject(File(root, "docs/settings-search-coverage.json").readText()).getJSONObject("destinations")
+        assertEquals(SettingsDetail.entries.map { it.name }.toSet(), destinations.keys().asSequence().toSet())
+        destinations.keys().forEach { name ->
+            assertTrue(name, destinations.getJSONObject(name).getString("catalog_id") in ids)
+        }
+        catalog.forEach { entry ->
+            entry.itemKey?.takeUnless { it.startsWith("search.") }?.let { key ->
+                assertTrue(key, SettingsHomeSection.entries.any { it.name == key })
             }
         }
     }
@@ -164,9 +185,7 @@ class SettingsSearchCatalogTest {
         assertTrue("DevicePrivacy.device_authentication" in public)
         val eligible = SettingsSearchEligibility(true, true, false, true)
         assertTrue(
-            ids(
-                eligible,
-            ).containsAll(
+            ids(eligible).containsAll(
                 listOf(
                     "Account.private_key",
                     "Developer.quarantined_groups",
@@ -176,11 +195,62 @@ class SettingsSearchCatalogTest {
             ),
         )
         val withdrawn =
-            eligible.copy(
-                hiddenIds = setOf("Privacy.auto_lock", "TextToSpeech.voice", "Home.update_controls"),
-            )
+            eligible.copy(hiddenIds = setOf("Privacy.auto_lock", "TextToSpeech.voice", "Home.update_controls"))
         assertFalse(ids(withdrawn).contains("Privacy.auto_lock"))
         assertFalse(ids(withdrawn).contains("TextToSpeech.voice"))
         assertFalse(ids(withdrawn).contains("Home.update_controls"))
+    }
+
+    @Test fun consolidatedCatalogPreservesSectionOrderAndAnchorOverrides() {
+        val byId = catalog.associateBy { it.id }
+        val expectedOrder =
+            listOf(
+                "home.Profile",
+                "Account.linked_devices",
+                "home.LearnWhiteNoise",
+                "home.VoiceNotes",
+                "Appearance.action_color",
+                "Data.manage_storage",
+                "ManageStorage.keep_media",
+                "Data.reset",
+                "DevicePrivacy.screen_security",
+                "TextToSpeech.engine",
+                "Dictation.provider",
+                "DiagnosticsImprovements.delivery",
+                "Developer.developer_mode",
+                "AiAgents.public_key",
+                "ChatFolders.restore",
+                "CustomEmoji.emoji_sets",
+                "CustomEmoji.choose_photo",
+                "AccountKeys.copy_private_key",
+            )
+        val positions = expectedOrder.map { id -> catalog.indexOfFirst { it.id == id } }
+        assertTrue(positions.all { it >= 0 })
+        assertEquals(positions.sorted(), positions)
+
+        val linkedDevices = byId.getValue("Account.linked_devices")
+        assertEquals("search.Account.1", linkedDevices.itemKey)
+        assertEquals("linked_devices", linkedDevices.rowKey)
+        assertEquals(R.string.settings_search_alias_linked_devices, linkedDevices.aliasesRes)
+        assertTrue(linkedDevices.accountRequired)
+
+        val learn = byId.getValue("home.LearnWhiteNoise")
+        assertEquals(SettingsDetail.LearnWhiteNoise, learn.destination)
+        assertEquals(R.string.settings_help_support, learn.categoryRes)
+        assertFalse(learn.accountRequired)
+
+        assertEquals("keep", byId.getValue("ManageStorage.keep_media").rowKey)
+        assertEquals("search.DataUsage.10", byId.getValue("Data.manage_storage").itemKey)
+        assertEquals("search.DictationSettings.4", byId.getValue("Dictation.provider").itemKey)
+        val delivery = byId.getValue("DiagnosticsImprovements.delivery")
+        assertEquals("search.DiagnosticsImprovements.delivery", delivery.itemKey)
+        assertEquals("audit_delivery_status", delivery.rowKey)
+        assertEquals("audit_retention", byId.getValue("DiagnosticsImprovements.retention").rowKey)
+        assertEquals("select_audit_files", byId.getValue("DiagnosticsImprovements.choose_audit_files").rowKey)
+        val emojiSets = byId.getValue("CustomEmoji.emoji_sets")
+        assertEquals(SettingsDetail.EmojiSets, emojiSets.destination)
+        assertEquals(null, emojiSets.itemKey)
+        assertEquals(null, emojiSets.rowKey)
+        assertTrue(emojiSets.accountRequired)
     }
 }

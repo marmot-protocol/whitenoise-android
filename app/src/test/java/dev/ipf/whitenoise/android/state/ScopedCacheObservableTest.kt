@@ -32,19 +32,16 @@ class ScopedCacheObservableTest {
         profiles.put("profile", "Alice")
         var persistedAccountA = setOf("message-a")
         var rendered = emptySet<String>()
-
         composeRule.setContent {
             rendered = hiddenMessages["account-a:group"]?.value ?: persistedAccountA
         }
         composeRule.waitForIdle()
         assertEquals(setOf("message-a"), rendered)
-
         composeRule.runOnUiThread {
             persistedAccountA = emptySet()
             hiddenMessages.removeAll { it.startsWith("account-a:") }
         }
         composeRule.waitForIdle()
-
         assertTrue(rendered.isEmpty())
         assertEquals(setOf("message-b"), hiddenMessages["account-b:group"]?.value)
         assertEquals("Alice", profiles["profile"])
@@ -62,23 +59,17 @@ class ScopedCacheObservableTest {
             )
         cache.put("account-a:group", mutableStateOf(setOf("message-a")))
         var rendered = emptySet<String>()
-
         composeRule.setContent {
             rendered = cache["account-a:group"]?.value.orEmpty()
         }
         composeRule.waitForIdle()
         assertEquals(setOf("message-a"), rendered)
-
         composeRule.runOnUiThread { registry.clearAll() }
         composeRule.waitForIdle()
-
         assertTrue(rendered.isEmpty())
     }
 
-    /**
-     * Filling a key nobody saw missing, and writes that change no entry, leave readers of other keys alone: the first
-     * outgoing bubble filling its colour slot must not recompose every other bubble.
-     */
+    /** Filling an unseen key and no-op writes do not invalidate readers of other keys. */
     @Test
     fun fillingAnUnseenKeyAndNoOpWritesDoNotInvalidateOtherReaders() {
         val cache = observableCache<Int>(maxEntries = 8)
@@ -89,7 +80,6 @@ class ScopedCacheObservableTest {
         }
         composeRule.waitForIdle()
         val settled = compositions
-
         composeRule.runOnUiThread {
             cache.getOrPut("outgoing") { mutableStateOf(2) }
             val held = cache.getOrPut("incoming") { mutableStateOf(3) }
@@ -98,7 +88,6 @@ class ScopedCacheObservableTest {
             cache.removeAll { it == "absent" }
         }
         composeRule.waitForIdle()
-
         assertEquals(settled, compositions)
     }
 
@@ -112,10 +101,8 @@ class ScopedCacheObservableTest {
         }
         composeRule.waitForIdle()
         assertEquals("fallback", rendered)
-
         composeRule.runOnUiThread { cache.getOrPut("key") { mutableStateOf("cached") } }
         composeRule.waitForIdle()
-
         assertEquals("cached", rendered)
     }
 
@@ -131,11 +118,9 @@ class ScopedCacheObservableTest {
         }
         composeRule.waitForIdle()
         val settled = compositions
-
         composeRule.runOnUiThread { cache.getOrPut("other") { mutableStateOf("evicts") } }
         composeRule.waitForIdle()
         assertTrue("an eviction must reach the reader of the evicted entry", compositions > settled)
-
         composeRule.runOnUiThread { cache.put("held", mutableStateOf("second")) }
         composeRule.waitForIdle()
         assertEquals("second", rendered)
@@ -143,10 +128,5 @@ class ScopedCacheObservableTest {
 
     /** Builds an observable cache of mutable states, the shape every observable account-scoped cache uses. */
     private fun <T> observableCache(maxEntries: Int): ScopedCache<String, MutableState<T>> =
-        ScopedCache(
-            registry = ScopedCacheRegistry(),
-            name = "observable",
-            maxEntries = maxEntries,
-            observable = true,
-        )
+        ScopedCache(registry = ScopedCacheRegistry(), name = "observable", maxEntries = maxEntries, observable = true)
 }

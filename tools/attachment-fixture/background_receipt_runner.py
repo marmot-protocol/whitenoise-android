@@ -3,6 +3,7 @@ stay in the report."""
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -24,9 +25,18 @@ TEST = ("dev.ipf.whitenoise.android.media.IncomingAttachmentBackgroundDownloadAn
 INSTRUMENT_TIMEOUT_SECONDS = 900
 DISCONNECT_WAIT_SECONDS = 15
 STAGES = ("main", "resume")
+# The closed wait names and failure reasons BackgroundReceiptFixtureWaits.kt reports; anything else stays unnamed.
+WAIT_LABELS = frozenset({
+    "image-ready", "network-work-queued", "network-work-succeeded", "stopped-work-enqueued", "resumed-work",
+    "host-policy", "native-approval", "activities-stopped", "album-ready", "ledger", "wifi-snapshot", "durable-owner",
+})
+WAIT_FAILURES = frozenset({
+    "expired", "work-finished-unsuccessfully", "resumed-runs-exhausted",
+    "pause-demand-count", "pause-too-short", "pause-retry-missing", "pause-recovery-attempt",
+})
 
 
-def instrument(adb, serial, ports, stage, session, wifi_ssid_hex):
+def instrument(adb, serial, ports, stage, session, wifi_ssid_hex, pause_first_resume=False):
     """Run one fixture process for [stage] on the preserved [session]; the main stage ends in a crash by design."""
     if stage not in STAGES:
         raise ValueError("unknown fixture stage")
@@ -36,10 +46,25 @@ def instrument(adb, serial, ports, stage, session, wifi_ssid_hex):
         "-e", "fixtureBlobPort", str(ports[0]), "-e", "fixtureRelayPort", str(ports[1]),
         "-e", "fixtureBackgroundStage", stage, "-e", "fixtureRestartSession", session,
         "-e", "fixtureWifiSsidHex", wifi_ssid_hex,
-        APP + ".test/androidx.test.runner.AndroidJUnitRunner",
     ]
+    if pause_first_resume and stage == "resume":
+        command.extend(["-e", "fixturePauseFirstResume", "true"])
+    command.append(APP + ".test/androidx.test.runner.AndroidJUnitRunner")
     return subprocess.run(command, check=False, capture_output=True, text=True,
                           timeout=INSTRUMENT_TIMEOUT_SECONDS).stdout
+
+
+def wait_failure(output):
+    """The last wait the fixture reported as failed, as closed names and a bounded duration, or None."""
+    rows = [m for m in metrics_of(output) if m.get("phase") == "background-receipt-wait-failed"]
+    if not rows:
+        return None
+    wait, reason, bound = rows[-1].get("wait"), rows[-1].get("reason"), rows[-1].get("bound_ms")
+    bounded = (isinstance(bound, int) and not isinstance(bound, bool)
+               and 0 <= bound <= INSTRUMENT_TIMEOUT_SECONDS * 1000)
+    return {"wait": wait if isinstance(wait, str) and wait in WAIT_LABELS else "unlisted",
+            "reason": reason if isinstance(reason, str) and reason in WAIT_FAILURES else "unlisted",
+            "bound_ms": bound if bounded else None}
 
 
 def failure_diagnostics(output):
@@ -64,6 +89,10 @@ def failure_diagnostics(output):
         boundaries.extend({"boundary": label, "line": int(line)} for line in set(lines))
     if boundaries:
         result["boundary_lines"] = sorted(boundaries, key=lambda row: (row["boundary"], row["line"]))[:6]
+    # A timeout's stack can hold no fixture frame at all, so the fixture names the wait that failed.
+    failed_wait = wait_failure(output)
+    if failed_wait is not None:
+        result["wait_failure"] = failed_wait
     return result
 
 
@@ -105,9 +134,10 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
         raise ValueError("device is not an emulator")
     if f"package:{APP}" not in adb_command(adb, serial, "shell", "pm", "list", "packages", APP).splitlines():
         raise ValueError("install the isolated measurement APK in place before running")
+    pause_first_resume = os.environ.get("FIXTURE_SCOPE") == "full-with-receipt-pause"
     server, relay = FixtureServer(root), FixtureRelay()
     report = {"schema": 1, "scope": "android-background-receipt-scheduling", "qualified": False, "metrics": [],
-              "stages": []}
+              "stages": [], "pause_first_resume": pause_first_resume}
     start = len(server.ledger.snapshot())
     forwards, threads, started, failure = [], [], [], None
     wifi = None
@@ -136,7 +166,7 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
             release_held_body(server)
             report["interrupted_acquisition_ended"] = await_held_disconnect(server, start)
             if report["interrupted_acquisition_ended"]:
-                resume_output = instrument(adb, serial, ports, "resume", session, wifi_ssid_hex)
+                resume_output = instrument(adb, serial, ports, "resume", session, wifi_ssid_hex, pause_first_resume)
                 report["metrics"] += metrics_of(resume_output)
                 report["stages"].append({"stage": "resume", "passed": passed(resume_output),
                                          "instrumentation": result_lines(resume_output),
@@ -166,7 +196,7 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
         report["http_get_requests"] = sum(e["kind"] == "get" for e in events)
         report["http_upload_requests"] = sum(e["kind"] == "upload" for e in events)
         report["local_network_validation_seen"] = server.network_validation_seen.is_set()
-        report["receipt_check"] = check_background_receipt(report["metrics"], events)
+        report["receipt_check"] = check_background_receipt(report["metrics"], events, pause_first_resume)
         report["qualified"] = (report.get("instrumentation_passed", False) and report["receipt_check"]["passed"]
                                and report["local_network_validation_seen"]
                                and report.get("environment") == PROFILES[budget_profile] and failure is None)

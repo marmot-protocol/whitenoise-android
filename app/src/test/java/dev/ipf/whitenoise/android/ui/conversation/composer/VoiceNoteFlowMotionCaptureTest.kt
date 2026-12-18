@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
 import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
 import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.chats.ChatRowVoiceStatus
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
@@ -63,12 +64,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
 
-/**
- * Opt-in frame export of the voice-note flow through the real ComposerBar, recorder, review and voice bubble card.
- * Run with ANIMATION_CAPTURE_FRAMES=1. Frames land in build/animation-frames/voice-flow/<flow>/frame-NNNN.png at
- * 16 ms per frame, numbered continuously per flow; each segment's last frame is held for 30 frames, and
- * segments.txt lists the first frame of every segment.
- */
+/** Opt-in frame export of the voice-note flow through the real ComposerBar, recorder, review and voice bubble card. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -151,10 +147,7 @@ class VoiceNoteFlowMotionCaptureTest {
             flow.release()
         }
 
-    /**
-     * A locked take keeps recording through the process-level owner while its chat is closed: the chat-list row
-     * shows the red waveform glyph, and reopening the chat presents the same running strip.
-     */
+    /** A locked take keeps recording with its chat closed; the list shows the glyph and reopening shows the strip. */
     @Test
     fun captureLeaveAndReturnFlow() =
         runTest {
@@ -239,6 +232,7 @@ class VoiceNoteFlowMotionCaptureTest {
                     presentError = {},
                     presentElsewhere = {},
                     scope = scope,
+                    io = dispatcher,
                 )
             owner = sessionOwner
             show {
@@ -255,6 +249,8 @@ class VoiceNoteFlowMotionCaptureTest {
                     }
                 }
             }
+            // Finish the first bind's recovery so the gesture can start recording.
+            advance(0L)
         }
 
         private fun show(content: @Composable () -> Unit) {
@@ -334,7 +330,7 @@ class VoiceNoteFlowMotionCaptureTest {
         }
 
         /** Releases the recorder and removes private fixture drafts after the motion capture. */
-        fun release() {
+        suspend fun release() {
             controller.release()
             owner?.let {
                 it.stopAccountCapture(FlowKey.accountRef)
@@ -409,7 +405,7 @@ class VoiceNoteFlowMotionCaptureTest {
         private val file: File,
         private val durationMs: Long,
     ) : VoiceRecordingSession {
-        override fun start() = file.writeText("captured audio")
+        override fun start() = file.writeBytes(minimalCleanM4aBytes())
 
         override fun stop() = VoiceRecordingResult(file, durationMs)
 

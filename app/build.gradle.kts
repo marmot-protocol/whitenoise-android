@@ -8,6 +8,7 @@ import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
+import org.jlleitschuh.gradle.ktlint.KtlintExtension
 import java.net.URI
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -17,7 +18,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ktlint)
+    alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.detekt)
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.kover)
@@ -385,8 +386,8 @@ android {
         applicationId = "dev.ipf.whitenoise.android"
         minSdk = 30
         targetSdk = 36
-        versionCode = 30
-        versionName = "2026.12.7"
+        versionCode = 31
+        versionName = "2026.12.18"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
 
@@ -1237,13 +1238,22 @@ tasks.withType<DetektCreateBaselineTask>().matching { it.name == "detektBaseline
 }
 // The plugin sets each variant task's compile classpath when it links the task, so the generated classes come after.
 afterEvaluate {
-    tasks.named<Detekt>("detektDevZapstoreDebug") { classpath.from(typeResolvedDetektGeneratedClasses) }
+    tasks.named<Detekt>("detektDevZapstoreDebug") { libraries.from(typeResolvedDetektGeneratedClasses) }
     tasks.named<DetektCreateBaselineTask>("detektBaselineDevZapstoreDebug") {
         classpath.from(typeResolvedDetektGeneratedClasses)
     }
 }
 
-ktlint {
+// ktlint snapshots Android source directories when applied. Register it after
+// the Android DSL adds the shared test fixtures so they stay in its lint inputs.
+apply(
+    plugin =
+        libs.plugins.ktlint
+            .get()
+            .pluginId,
+)
+
+configure<KtlintExtension> {
     // Pin the ktlint engine from the version catalog so rule behavior is
     // stable across plugin upgrades.
     version.set(libs.versions.ktlint.get())

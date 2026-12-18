@@ -54,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorSheet
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.Explanation
+import dev.ipf.whitenoise.android.ui.common.HoldClaim
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.SearchCollapse
@@ -122,13 +123,13 @@ internal fun rememberSettingsRouteRenderer(
         appState.activeAccountRef,
         appState.runtimeGeneration,
     ) { mutableStateOf(false) }
-    val catalog = remember { settingsSearchCatalog() }
-    val searchOrigin = catalog.firstOrNull { it.id == searchOriginId }
+    val catalog = rememberDeferredSettingsCatalog(searchOpen || searchOriginId != null)
+    val searchOrigin = searchOriginId?.let { originId -> catalog.firstOrNull { it.id == originId } }
     val eligibility = settingsSearchEligibility(appState, searchOpen)
     val searchConfiguration = LocalConfiguration.current
     val searchDocuments =
-        remember(searchConfiguration, eligibility) {
-            prepareSettingsSearch(catalog, eligibility, searchResources::getString)
+        remember(searchOpen, searchConfiguration, eligibility, catalog) {
+            prepareSettingsSearchIfOpen(searchOpen, catalog, eligibility, searchResources::getString)
         }
     LaunchedEffect(appState.appLock.screenVisible, appState.signOutInProgress, appState.wipeInProgress) {
         if (appState.appLock.screenVisible || appState.signOutInProgress || appState.wipeInProgress) {
@@ -274,20 +275,19 @@ private fun SettingsDetailRoute(
     openProfilePictureActionsOnEntry: Boolean,
     onProfilePictureActionsOpened: () -> Unit,
 ) {
+    val signedIn = LocalFirstRunSettings.current == null
     when (detail) {
         SettingsDetail.ShareConnect -> ShareConnectScreen(appState, onBack = onBack)
         SettingsDetail.Account -> AccountScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
         SettingsDetail.Chats -> ChatsScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
-        SettingsDetail.VoiceLanguage ->
-            VoiceLanguageScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
-        SettingsDetail.HelpSupport ->
-            HelpSupportScreen(appState, onBack = onBack, onOpenDetail = onDetailChange)
+        SettingsDetail.VoiceLanguage -> VoiceLanguageScreen(appState, onBack, onDetailChange)
+        SettingsDetail.HelpSupport -> HelpSupportScreen(appState, onBack, onDetailChange)
         SettingsDetail.Appearance ->
             AppearanceScreen(
                 appState = appState,
                 onBack = onBack,
-                onOpenActionColor = { onDetailChange(SettingsDetail.ActionColor) },
-                onOpenChatBubbleColors = { onDetailChange(SettingsDetail.ChatBubbleColors) },
+                onOpenActionColor = if (signedIn) ({ onDetailChange(SettingsDetail.ActionColor) }) else null,
+                onOpenChatBubbleColors = if (signedIn) ({ onDetailChange(SettingsDetail.ChatBubbleColors) }) else null,
             )
         SettingsDetail.Composer -> ComposerSettingsScreen(appState, onBack = onBack)
         SettingsDetail.ChatHeader -> ChatHeaderSettingsScreen(appState, onBack = onBack)
@@ -304,12 +304,8 @@ private fun SettingsDetailRoute(
             )
         SettingsDetail.EmojiSetPreview -> EmojiSetsScreen(appState, onBack = onBack, previewCoordinate = arg)
         SettingsDetail.Data ->
-            DataUsageScreen(
-                appState,
-                onBack = onBack,
-                onOpenHistoryBackups = { onDetailChange(SettingsDetail.HistoryBackups) },
-                onOpenManageStorage = { onDetailChange(SettingsDetail.ManageStorage) },
-            )
+            DataUsageDetailRoute(appState, onBack = onBack, onDetailChange = onDetailChange)
+        SettingsDetail.TrustedPeople -> TrustedPeopleScreen(appState, onBack = onBack)
         SettingsDetail.ManageStorage ->
             ManageStorageScreen(
                 appState,
@@ -376,21 +372,13 @@ private fun SettingsDetailRoute(
         SettingsDetail.Donate -> DonateScreen(onBack = onBack)
         SettingsDetail.VoiceNotes -> VoiceNoteSettingsScreen(appState, onBack)
         SettingsDetail.TextToSpeech -> TextToSpeechScreen(appState, onBack = onBack)
-        SettingsDetail.Translation -> TranslationSettingsScreen(onBack = onBack)
+        SettingsDetail.Translation -> TranslationSettingsScreen(appState, onBack = onBack)
         SettingsDetail.Dictation -> DictationSettingsScreen(appState, onBack = onBack)
         SettingsDetail.Gestures -> GestureSettingsScreen(appState, onBack = onBack)
         SettingsDetail.ChatFolders -> ChatFoldersScreen(appState, onBack = onBack)
-        SettingsDetail.LearnWhiteNoise ->
-            LearnWhiteNoiseScreen(
-                onBack = onBack,
-                onShareProfile = { onDetailChange(SettingsDetail.ShareConnect) },
-            )
+        SettingsDetail.LearnWhiteNoise -> LearnWhiteNoiseRoute(onBack, onDetailChange)
         SettingsDetail.Help ->
-            HelpScreen(
-                onBack = onBack,
-                onOpenBugReport = { onDetailChange(SettingsDetail.BugReport) },
-                onOpenAbout = { onDetailChange(SettingsDetail.About) },
-            )
+            HelpScreen(onBack, { onDetailChange(SettingsDetail.BugReport) }) { onDetailChange(SettingsDetail.About) }
         SettingsDetail.BugReport -> BugReportScreen(onBack = onBack)
         SettingsDetail.About ->
             AboutScreen(
@@ -406,6 +394,7 @@ private fun SettingsDetailRoute(
             OpenSourceLicensesScreen(onBack = onBack, onSelect = { onOpenItem(SettingsDetail.LicenseNotice, it.id) })
         SettingsDetail.LicenseNotice -> OpenSourceLicensesScreen(onBack = onBack, selectedId = arg)
         SettingsDetail.LinkedDevices -> LinkedDevicesRoute(appState, onBack = onBack, onOpenChat = onOpenSupportChat)
+        SettingsDetail.ChatDefaults -> ChatDefaultsScreen(appState, onBack = onBack)
         SettingsDetail.Developer ->
             DeveloperScreen(
                 appState = appState,
@@ -427,6 +416,7 @@ internal data class SettingsHomeAccount(
     val seed: String,
     val pictureUrl: String?,
     val npub: String = "",
+    val quantumSafeReady: Boolean = false,
 )
 
 /** The Settings hub. */
@@ -457,7 +447,7 @@ private fun SettingsHomeScreen(
     var showSignOut by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val activeAccount = appState.activeAccount
+    val activeAccount = if (LocalFirstRunSettings.current == null) appState.activeAccount else null
 
     // Read the live flag on invocation as teardown can begin before the next recomposition.
 
@@ -473,30 +463,13 @@ private fun SettingsHomeScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val eligibility = searchEligibility
     val homeConfiguration = LocalConfiguration.current
-    // Query edits retain the existing header presentation without invoking cold identity/profile helpers.
-    val homeAccount =
-        remember(
-            activeAccount,
-            appState.runtimeGeneration,
-            appState.profileRevisionForCompose,
-            homeConfiguration,
-        ) {
-            activeAccount?.let { account ->
-                SettingsHomeAccount(
-                    title = appState.displayName(account.accountIdHex),
-                    subtitle = appState.shortNpub(account.accountIdHex),
-                    seed = account.accountIdHex,
-                    pictureUrl = appState.avatarUrl(account.accountIdHex),
-                    npub = appState.npubForDisplay(account.accountIdHex),
-                )
-            }
-        }
+    val homeAccount = rememberSettingsHomeAccount(appState, activeAccount, homeConfiguration)
     SettingsHomeContent(
         searchOpen = searchOpen,
         searchQuery = searchQuery,
         onSearchOpenChange = onSearchOpenChange,
         onSearchQueryChange = onSearchQueryChange,
-        searchResults = searchSettings(searchDocuments, searchQuery),
+        searchResults = rememberSettingsSearchResults(searchOpen, searchDocuments, searchQuery),
         searchResultList = searchResultList,
         searchAnimationsEnabled = !suppressSearchMotion && rememberSystemAnimationsEnabled(),
         onSearchSelection = { entry ->
@@ -779,15 +752,13 @@ private fun SettingsProfileHeader(
                 }
             } else if (profileCount > 1) {
                 // The prototype switches profiles from the chat list (M135); until that lands, switching stays here.
-                row("switch_profile") { context ->
-                    SettingsAction(
-                        context = context,
-                        title = stringResource(R.string.switch_profile),
-                        onClick = onSwitchProfile,
-                        modifier = Modifier.testTag("settings.switch_profile"),
-                        leading = { SettingsLeadingIcon(R.drawable.ic_settings_account_circle) },
-                    )
-                }
+                actionRow(
+                    "switch_profile",
+                    R.string.switch_profile,
+                    onSwitchProfile,
+                    iconRes = R.drawable.ic_settings_account_circle,
+                    modifier = Modifier.testTag("settings.switch_profile"),
+                )
             }
         }
     }
@@ -811,6 +782,7 @@ private fun SettingsProfileRow(
     val avatarExplanation = stringResource(R.string.explanation_settings_profile_picture)
     val profileExplanation = stringResource(R.string.explanation_settings_profile_row)
     var keyExpanded by rememberSaveable(account.npub) { mutableStateOf(false) }
+    val badgeHold = remember { HoldClaim() }
     Surface(
         color = context.containerColor,
         shape = context.shapes.shape,
@@ -871,11 +843,11 @@ private fun SettingsProfileRow(
                         Box(Modifier.matchParentSize().shapedPressFeedback(avatarPress, CircleShape))
                     }
                 },
-                trailingContent = { SettingsProfileTrailing() },
+                trailingContent = { SettingsProfileTrailing(account.quantumSafeReady, badgeHold) },
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .explainOnLongPress(Explanation(account.title, profileExplanation))
+                        .explainOnLongPress(Explanation(account.title, profileExplanation), holdClaim = badgeHold)
                         .clickable(onClick = onClick)
                         .testTag("settings.active_profile")
                         .semantics {
@@ -883,9 +855,7 @@ private fun SettingsProfileRow(
                             role = Role.Button
                         },
             )
-            if (keyExpanded) {
-                SettingsExpandedProfileKey(account.npub)
-            }
+            SettingsExpandedProfileKey(account.npub, expanded = keyExpanded)
         }
     }
 }
@@ -897,12 +867,13 @@ internal fun SettingsHubSection(
     group: SettingsHomeGroup,
     onOpenDetail: (SettingsDetail) -> Unit,
 ) {
+    val access = LocalFirstRunSettings.current
     Column(
         modifier = Modifier.testTag("settings.section.${group.section.name}"),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     ) {
         SettingsGroup {
-            group.rows.forEach { entry ->
+            group.rows.filter { access?.allows(it.detail) != false }.forEach { entry ->
                 row(entry.name) { context ->
                     SettingsLink(
                         context = context,

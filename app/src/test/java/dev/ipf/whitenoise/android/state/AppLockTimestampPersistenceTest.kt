@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -53,19 +54,16 @@ class AppLockTimestampPersistenceTest {
                         assertTrue(lock.evaluationPending)
                         assertFalse(lock.notificationActionsAllowed)
                         assertEquals(0L, lock.promptRequestId)
-
                         lock.onAppBackgrounded()
                         assertTrue(lock.screenVisible)
                         assertTrue(lock.evaluationPending)
                         lock.onAppForegrounded(expired)
                         runCurrent()
                         assertFalse(lock.evaluationPending)
-
                         assertEquals(available, lock.screenVisible)
                         assertEquals(available, lock.promptRequestId > 0L)
                     } finally {
-                        state.mutationsScope.cancel()
-                        state.mutationsScope.coroutineContext[Job]!!.join()
+                        state.cancelAndJoinScopes()
                     }
                 }
             } finally {
@@ -106,8 +104,7 @@ class AppLockTimestampPersistenceTest {
             } finally {
                 release.countDown()
                 assertTrue(finished.await(5, TimeUnit.SECONDS))
-                state.mutationsScope.cancel()
-                state.mutationsScope.coroutineContext[Job]!!.join()
+                state.cancelAndJoinScopes()
                 io.close()
                 Dispatchers.resetMain()
             }
@@ -151,8 +148,7 @@ class AppLockTimestampPersistenceTest {
                 assertEquals(listOf(2_000L, 1_000L), writes)
             } finally {
                 release.countDown()
-                state.mutationsScope.cancel()
-                state.mutationsScope.coroutineContext[Job]!!.join()
+                state.cancelAndJoinScopes()
                 io.close()
                 Dispatchers.resetMain()
             }
@@ -188,8 +184,7 @@ class AppLockTimestampPersistenceTest {
                 assertEquals(listOf(1_000L), writes)
             } finally {
                 release.countDown()
-                state.mutationsScope.cancel()
-                state.mutationsScope.coroutineContext[Job]!!.join()
+                state.cancelAndJoinScopes()
                 io.close()
                 Dispatchers.resetMain()
             }
@@ -228,8 +223,7 @@ class AppLockTimestampPersistenceTest {
                 assertFalse(state.appLock.screenVisible)
                 assertFalse(state.appLock.notificationActionsAllowed)
             } finally {
-                state.mutationsScope.cancel()
-                state.mutationsScope.coroutineContext[Job]!!.join()
+                state.cancelAndJoinScopes()
                 Dispatchers.resetMain()
             }
         }
@@ -249,11 +243,9 @@ class AppLockTimestampPersistenceTest {
                 assertEquals(listOf(AppLockBaseline(10_000L, unlockedAtElapsed)), writes)
                 state.appLock.maybeShowForForeground(10_001L)
                 assertFalse(state.appLock.screenVisible)
-
                 // Wall clock before the baseline: expired.
                 state.appLock.maybeShowForForeground(5_000L)
                 assertTrue(state.appLock.screenVisible)
-
                 state.appLock.sessions.clear()
                 state.appLock.markUnlockSucceeded(10_000L, dismissRetainedVisibleConversation = false)
                 assertFalse(state.appLock.screenVisible)
@@ -262,11 +254,20 @@ class AppLockTimestampPersistenceTest {
                 state.appLock.maybeShowForForeground(10_001L)
                 assertTrue(state.appLock.screenVisible)
             } finally {
-                state.mutationsScope.cancel()
-                state.mutationsScope.coroutineContext[Job]!!.join()
+                state.cancelAndJoinScopes()
                 Dispatchers.resetMain()
             }
         }
+
+    /**
+     * Cancels and joins every coroutine scope the state owns, so no I/O continuation resumes onto Main while the
+     * test resets it.
+     */
+    private suspend fun WhiteNoiseAppState.cancelAndJoinScopes() {
+        val jobs = ConversationMediaSendFixtures.fixtureScopes(this).map { it.coroutineContext.job }.distinct()
+        jobs.forEach { it.cancel() }
+        jobs.forEach { it.join() }
+    }
 
     /** Build credentialed host state with a controlled blocking sink and I/O dispatcher. */
     private fun state(

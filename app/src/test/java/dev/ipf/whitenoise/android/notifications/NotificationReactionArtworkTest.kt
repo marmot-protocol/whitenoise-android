@@ -326,6 +326,7 @@ class NotificationReactionArtworkTest {
     ): LocalNotificationPresenter =
         LocalNotificationPresenter(
             context,
+            postPacer = unpacedPostPacer(),
             shortcutPublisher = { error("reaction shortcut unavailable") },
             groupReconciliation = {},
             enrichmentLauncher = {},

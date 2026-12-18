@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,10 +25,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,11 +50,11 @@ import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.retireDeviceUnlinkedNotice
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
@@ -74,7 +74,7 @@ internal fun AccountWipeFlow(
         SignOutAndWipeSheet(
             onConfirm = {
                 ui.wipeSheet = false
-                ui.wipeConfirmInput = ""
+                ui.wipeConfirmInput = TextFieldState()
                 ui.wipeConfirm = true
             },
             onDismiss = { ui.wipeSheet = false },
@@ -91,14 +91,13 @@ internal fun AccountWipeFlow(
         // entry, and relay key packages, so a single tap must not be enough.
         ProfileKeyWipeConfirmationDialog(
             input = ui.wipeConfirmInput,
-            onInputChange = { ui.wipeConfirmInput = it },
             onDismiss = {
                 ui.wipeConfirm = false
-                ui.wipeConfirmInput = ""
+                ui.wipeConfirmInput = TextFieldState()
             },
             onConfirm = {
                 ui.wipeConfirm = false
-                ui.wipeConfirmInput = ""
+                ui.wipeConfirmInput = TextFieldState()
                 // Run on the process-lifetime mutation scope, not this
                 // screen's rememberCoroutineScope. signOutAndWipeActiveAccount
                 // flips activeAccountRef partway through and keeps suspending
@@ -167,8 +166,7 @@ private fun launchAccountWipe(
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ProfileKeyWipeConfirmationDialog(
-    input: String,
-    onInputChange: (String) -> Unit,
+    input: TextFieldState,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     title: String = stringResource(R.string.sign_out_and_wipe_confirm_title),
@@ -177,12 +175,16 @@ internal fun ProfileKeyWipeConfirmationDialog(
     confirmLabel: String = stringResource(R.string.wipe),
     confirmTag: String = "profile_keys.wipe_confirm",
 ) {
-    val wipeConfirmed = input.trim().equals(confirmKeyword, ignoreCase = true)
+    val wipeConfirmed =
+        input.text
+            .toString()
+            .trim()
+            .equals(confirmKeyword, ignoreCase = true)
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(decorFitsSystemWindows = false),
         modifier = Modifier.systemBarsPadding().imePadding(),
-        text = { ProfileKeyWipeConfirmationBody(title, body, confirmKeyword, input, onInputChange) },
+        text = { ProfileKeyWipeConfirmationBody(title, body, confirmKeyword, input) },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
@@ -225,8 +227,7 @@ private fun ProfileKeyWipeConfirmationBody(
     title: String,
     body: String,
     confirmKeyword: String,
-    input: String,
-    onInputChange: (String) -> Unit,
+    input: TextFieldState,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
@@ -244,11 +245,10 @@ private fun ProfileKeyWipeConfirmationBody(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(
-            value = input,
-            onValueChange = onInputChange,
+        WhiteNoiseTextField(
+            state = input,
             label = { Text(stringResource(R.string.sign_out_and_wipe_confirm_field_label)) },
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions =
                 KeyboardOptions(
@@ -331,21 +331,17 @@ internal fun signOutActiveAccount(
  * (default ON — passed through to the engine `sign_out` FFI) as the shared
  * settings switch row, then performs the actual sign-out via [onConfirm].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("FunctionNaming", "LongMethod")
 internal fun SignOutSheet(
     onConfirm: (deleteKeyPackages: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
     var deleteKeyPackages by remember { mutableStateOf(true) }
-    WhiteNoiseModalBottomSheet(
+    WhiteNoiseTerminalBottomSheet(
+        onDismiss = onDismiss,
         modifier = Modifier.exposePerformanceTestTags(),
-        onDismissRequest = { terminal.close(onDismiss) },
-        sheetState = sheetState,
-    ) {
+    ) { terminal ->
         WhiteNoiseSheetHeader(stringResource(R.string.sign_out))
         Column(
             Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
@@ -400,60 +396,91 @@ internal fun SignOutSheet(
  * ([WIPE_ENGINE_FFI_AVAILABLE]); the copy describes the full teardown the engine
  * sub-issue will perform.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SignOutAndWipeSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val terminal = rememberSheetTerminalMotion(sheetState, sheetState)
-    WhiteNoiseModalBottomSheet(
-        onDismissRequest = { terminal.close(onDismiss) },
-        sheetState = sheetState,
-    ) {
+    DestructiveWipeSheet(
+        copy =
+            DestructiveWipeCopy(
+                titleRes = R.string.sign_out_and_wipe,
+                introRes = R.string.sign_out_and_wipe_sheet_intro,
+                destroyedBullets =
+                    listOf(
+                        R.string.sign_out_and_wipe_sheet_destroyed_db,
+                        R.string.sign_out_and_wipe_sheet_destroyed_keychain,
+                        R.string.sign_out_and_wipe_sheet_destroyed_relays,
+                    ),
+                footerRes = R.string.sign_out_and_wipe_sheet_fresh_start,
+            ),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+/** Shared destructive explanation modal sheet: scrollable header, intro, loss bullets, footer and error button. */
+@Composable
+internal fun DestructiveWipeSheet(
+    copy: DestructiveWipeCopy,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    confirmModifier: Modifier = Modifier,
+) {
+    WhiteNoiseTerminalBottomSheet(onDismiss = onDismiss) { terminal ->
         Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
-            WhiteNoiseSheetHeader(stringResource(R.string.sign_out_and_wipe))
-            Column(
-                Modifier.padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
-                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
-            ) {
-                Text(stringResource(R.string.sign_out_and_wipe_sheet_intro))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        stringResource(R.string.sign_out_and_wipe_sheet_destroyed_heading),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    WipeBullet(stringResource(R.string.sign_out_and_wipe_sheet_destroyed_db))
-                    WipeBullet(stringResource(R.string.sign_out_and_wipe_sheet_destroyed_keychain))
-                    WipeBullet(stringResource(R.string.sign_out_and_wipe_sheet_destroyed_relays))
-                }
-                Text(
-                    stringResource(R.string.sign_out_and_wipe_sheet_fresh_start),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(
-                    onClick = { terminal.close(onConfirm) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors =
-                        ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Icon(painterResource(R.drawable.ic_delete), contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.sign_out_and_wipe))
-                }
-            }
+            DestructiveWipeBody(
+                copy = copy,
+                onConfirm = { terminal.close(onConfirm) },
+                confirmModifier = confirmModifier,
+            )
         }
     }
 }
 
+/** Copy shown inside a destructive wipe explanation sheet before the typed confirmation gate. */
+internal data class DestructiveWipeCopy(
+    val titleRes: Int,
+    val introRes: Int,
+    val destroyedBullets: List<Int>,
+    val footerRes: Int,
+)
+
+/** Shared destructive explanation layout: header, intro, loss bullets, footer note and error-tinted button. */
 @Composable
-internal fun WipeBullet(text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("\u2022", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun DestructiveWipeBody(
+    copy: DestructiveWipeCopy,
+    onConfirm: () -> Unit,
+    confirmModifier: Modifier = Modifier,
+) {
+    WhiteNoiseSheetHeader(stringResource(copy.titleRes))
+    Column(
+        Modifier.padding(horizontal = WhiteNoiseSheetInset).padding(bottom = WhiteNoiseSheetInset),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
+    ) {
+        Text(stringResource(copy.introRes))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                stringResource(R.string.sign_out_and_wipe_sheet_destroyed_heading),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            copy.destroyedBullets.forEach { bulletRes ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("\u2022", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(bulletRes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Text(stringResource(copy.footerRes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(
+            onClick = onConfirm,
+            modifier = Modifier.fillMaxWidth().then(confirmModifier),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+            Icon(painterResource(R.drawable.ic_delete), contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(copy.titleRes))
+        }
     }
 }
 

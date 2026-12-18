@@ -11,8 +11,7 @@ import org.junit.Test
 /** Gallery filtering consumes the native role without reconstructing emoji tags or changing cursors. */
 class AttachmentLibraryRoleTest {
     /** Hiding artwork in a mixed album must not renumber the shared slots used for acquisition. */
-    @Test
-    fun mixedAlbumKeepsSharedSlotsInNativeOrder() {
+    @Test fun mixedAlbumKeepsSharedSlotsInNativeOrder() {
         val rows =
             listOf(
                 historyEntry(1, 0u, role = AttachmentRoleFfi.INLINE_EMOJI),
@@ -32,8 +31,7 @@ class AttachmentLibraryRoleTest {
     }
 
     /** An artwork-only first page is partial, and each explicit continuation reads one native page. */
-    @Test
-    fun artworkPagesKeepOlderSharedAttachmentsReachable() =
+    @Test fun artworkPagesKeepOlderSharedAttachmentsReachable() =
         runTest {
             val artwork = (350 downTo 1).map { historyEntry(it, role = AttachmentRoleFfi.INLINE_EMOJI) }
             val photo = historyEntry(0, 4u)
@@ -61,8 +59,7 @@ class AttachmentLibraryRoleTest {
         }
 
     /** Native role invalidation rebuilds loaded slots in both directions, even after exhaustion. */
-    @Test
-    fun roleChangesReplaceLoadedTilesAndKeepThePageBoundary() =
+    @Test fun roleChangesReplaceLoadedTilesAndKeepThePageBoundary() =
         runTest {
             for (exhausted in listOf(false, true)) {
                 val rows = (30 downTo 0).map { historyEntry(it) }

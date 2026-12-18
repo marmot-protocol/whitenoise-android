@@ -1,29 +1,18 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Baselines for blocked relay and key steps, built from MDK simulator snapshots of an imported key. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
-class AccountSetupStepGuidanceScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
+class AccountSetupStepGuidanceScreenshotTest : ShotsComposeV2Test() {
     /** The reported user's stop: one unreachable relay left the inbox check unfinished. */
     @Test fun inboxDiscoveryIncompleteAmoled() =
         capture(
@@ -91,7 +80,6 @@ class AccountSetupStepGuidanceScreenshotTest {
             amoled = true,
         )
 
-    /** Freezes animation time and records the state with explicit theme, direction and text size. */
     private fun capture(
         name: String,
         state: AccountSetupState,
@@ -102,12 +90,8 @@ class AccountSetupStepGuidanceScreenshotTest {
     ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = amoled, amoled = amoled, fontScale = fontScale) {
-                    AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
-                }
+            ShotsTheme(darkTheme = amoled, amoled = amoled, fontScale = fontScale, rtl = rtl) {
+                AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
             }
         }
         if (scrollTo != null) {

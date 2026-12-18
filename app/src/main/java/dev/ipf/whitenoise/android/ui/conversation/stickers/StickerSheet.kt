@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
 import dev.ipf.whitenoise.android.state.stickerFailureDetail
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
@@ -39,6 +41,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.launch
 
 private const val SHEET_HEIGHT_SHARE = 0.88f
 
@@ -79,6 +82,7 @@ internal fun StickerSheet(
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val terminal =
         rememberSheetTerminalMotion(sheet, Triple(controller, appState.activeAccountRef, appState.runtimeGeneration))
+    val scope = rememberCoroutineScope()
     val close = { terminal.close(onDismiss) }
     var sending by remember(controller) { mutableStateOf(false) }
     val send: (StickerFfi) -> Unit = { sticker ->
@@ -120,19 +124,40 @@ internal fun StickerSheet(
                         cache = cache,
                         authorName = appState.networkDisplayName(current.pack.authorPubkeyHex),
                         onOpenAuthor = {
-                            val npub = appState.npubForDisplay(current.pack.authorPubkeyHex)
-                            if (npub.isNotBlank()) {
-                                terminal.close(npub) {
-                                    onDismiss()
-                                    appState.presentProfile(it)
-                                }
-                            }
+                            openStickerPackAuthor(appState, current.pack.authorPubkeyHex, scope, terminal, onDismiss)
                         },
                         onSend = send,
                         onFailure = reportFailure,
                         onBack = back,
                         onClose = close,
                     )
+            }
+        }
+    }
+}
+
+/** Opens the sticker pack author's profile, resolving an uncached npub off-main before dismissing the sheet. */
+private fun openStickerPackAuthor(
+    appState: WhiteNoiseAppState,
+    authorHex: String,
+    scope: kotlinx.coroutines.CoroutineScope,
+    terminal: dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion,
+    onDismiss: () -> Unit,
+) {
+    val cached = appState.npubForDisplay(authorHex)
+    if (cached.isNotBlank()) {
+        terminal.close(cached) {
+            onDismiss()
+            appState.presentProfile(it)
+        }
+        return
+    }
+    scope.launch {
+        val npub = appState.resolveNpubForDisplay(authorHex)
+        if (npub.isNotBlank() && terminal.acceptsInput) {
+            terminal.close(npub) {
+                onDismiss()
+                appState.presentProfile(it)
             }
         }
     }

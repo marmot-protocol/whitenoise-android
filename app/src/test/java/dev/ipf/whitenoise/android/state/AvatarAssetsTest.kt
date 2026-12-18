@@ -65,7 +65,6 @@ class AvatarAssetsTest {
     fun cacheKeyChangesWithTheContentRevision() {
         val first = asset(AvatarAvailabilityFfi.READY, revision = 1uL).cacheKey("acct")
         val second = asset(AvatarAvailabilityFfi.READY, revision = 2uL).cacheKey("acct")
-
         assertNotEquals(first, second)
         assertEquals("marmot-avatar:acct:ref-1@1", first)
     }

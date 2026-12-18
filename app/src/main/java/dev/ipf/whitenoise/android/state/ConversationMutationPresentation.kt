@@ -22,6 +22,10 @@ internal class ConversationMutationPresentation(
     private var archiveIntent by mutableStateOf<ArchiveIntent?>(null)
     var inFlight by mutableStateOf(false)
         private set
+
+    /** Whether the running action is a member invitation. Outlives a recreated screen's own progress state. */
+    var invitationInFlight by mutableStateOf(false)
+        private set
     var error by mutableStateOf<ErrorPresentation?>(null)
         private set
     var groupAuthorityEpoch = 0L
@@ -59,14 +63,17 @@ internal class ConversationMutationPresentation(
     /** Runs one action immediately, returning [defaultValue] for overlapping calls rather than queueing them. */
     suspend fun <T> runIfIdle(
         defaultValue: T,
+        invitation: Boolean = false,
         block: suspend () -> T,
     ): T {
         if (inFlight) return defaultValue
         inFlight = true
+        invitationInFlight = invitation
         return try {
             block()
         } finally {
             inFlight = false
+            invitationInFlight = false
         }
     }
 }

@@ -5,39 +5,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** A measured reduced viewport guards the footer; the instrumented counterpart opens a real IME. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h500dp-mdpi")
-class ContactPrivateDetailsViewportScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h500dp-mdpi")
+class ContactPrivateDetailsViewportScreenshotTest : ShotsComposeTest() {
     @Test fun keyboardViewportLight() = capture("light")
 
     @Test fun keyboardViewportDark() = capture("dark", dark = true)
@@ -67,7 +56,6 @@ class ContactPrivateDetailsViewportScreenshotTest {
     @Config(qualifiers = "en-w360dp-h1000dp-mdpi")
     fun fullPictureEditorLargeRtl() = captureFull("large_rtl", rtl = true)
 
-    /** Renders the expanded editor in a tall viewport for the selected visual variant. */
     private fun captureFull(
         name: String,
         dark: Boolean = false,
@@ -75,21 +63,17 @@ class ContactPrivateDetailsViewportScreenshotTest {
         rtl: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                    ContactPrivateDetailsDialog(
-                        profileName = "Alice",
-                        initialNickname = "A private nickname",
-                        initialNotes = "Private notes",
-                        onDismiss = {},
-                        onSave = { _, _ -> },
-                        securePolicy = SecureFlagPolicy.SecureOff,
-                        viewportInsets = WindowInsets(0),
-                        pictureState = ContactPictureEditorState(),
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                ContactPrivateDetailsDialog(
+                    profileName = "Alice",
+                    initialNickname = "A private nickname",
+                    initialNotes = "Private notes",
+                    onDismiss = {},
+                    onSave = { _, _ -> },
+                    securePolicy = SecureFlagPolicy.SecureOff,
+                    viewportInsets = WindowInsets(0),
+                    pictureState = ContactPictureEditorState(),
+                )
             }
         }
         if (!rtl) {
@@ -112,30 +96,26 @@ class ContactPrivateDetailsViewportScreenshotTest {
     ) {
         var saved = 0
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = scale) {
-                    ContactPrivateDetailsFrame(
-                        SecureFlagPolicy.SecureOff,
-                        {},
-                        actions = {
-                            TextButton({}, Modifier.testTag("cancel")) { Text("Cancel") }
-                            TextButton({ saved++ }, Modifier.testTag("save")) { Text("Save") }
-                        },
-                        form = {
-                            WhiteNoiseTextField(
-                                remember { TextFieldState("A private nickname") },
-                                Modifier.fillMaxWidth(),
-                            )
-                            WhiteNoiseTextField(
-                                remember { TextFieldState("Long private notes.\n".repeat(12)) },
-                                Modifier.fillMaxWidth(),
-                            )
-                        },
-                        viewportInsets = WindowInsets(bottom = 210.dp),
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = scale, rtl = rtl) {
+                ContactPrivateDetailsFrame(
+                    SecureFlagPolicy.SecureOff,
+                    {},
+                    actions = {
+                        TextButton({}, Modifier.testTag("cancel")) { Text("Cancel") }
+                        TextButton({ saved++ }, Modifier.testTag("save")) { Text("Save") }
+                    },
+                    form = {
+                        WhiteNoiseTextField(
+                            remember { TextFieldState("A private nickname") },
+                            Modifier.fillMaxWidth(),
+                        )
+                        WhiteNoiseTextField(
+                            remember { TextFieldState("Long private notes.\n".repeat(12)) },
+                            Modifier.fillMaxWidth(),
+                        )
+                    },
+                    viewportInsets = WindowInsets(bottom = 210.dp),
+                )
             }
         }
         composeRule.onNodeWithTag("cancel").assertIsDisplayed()

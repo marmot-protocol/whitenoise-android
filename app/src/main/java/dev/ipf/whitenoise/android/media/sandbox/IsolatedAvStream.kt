@@ -2,10 +2,8 @@
 
 package dev.ipf.whitenoise.android.media.sandbox
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.os.Binder
 import android.os.Handler
@@ -127,14 +125,11 @@ internal class IsolatedAvStream private constructor(
         }
 
     private val connection =
-        object : ServiceConnection {
-            /** Retains the actual endpoint and death registration even when startup was already revoked. */
-            override fun onServiceConnected(
-                name: ComponentName,
-                service: IBinder,
-            ) {
+        MediaDecodeReply.serviceConnection(
+            // Retains the actual endpoint and death registration even when startup was already revoked.
+            onConnected = { service ->
                 synchronized(stateLock) {
-                    if (endpoint != null) return
+                    if (endpoint != null) return@serviceConnection
                     endpoint = service
                 }
                 try {
@@ -149,17 +144,14 @@ internal class IsolatedAvStream private constructor(
                 connected.countDown()
                 if (lifetime.closed) retire()
                 finishIfPossible()
-            }
-
-            /** Revokes availability without converting a framework disconnect into kernel absence evidence. */
-            override fun onServiceDisconnected(name: ComponentName) = unavailable()
-
-            /** Retains the process credit after framework binding loss until exact cleanup can be proved. */
-            override fun onBindingDied(name: ComponentName) = unavailable()
-
-            /** Revokes this generation without inventing a worker PID or releasing an accepted binding credit. */
-            override fun onNullBinding(name: ComponentName) = unavailable()
-        }
+            },
+            // onServiceDisconnected: Revokes availability without converting a framework disconnect into kernel absence
+            // evidence.
+            // onBindingDied: Retains the process credit after framework binding loss until exact cleanup can be proved.
+            // onNullBinding: Revokes this generation without inventing a worker PID or releasing an accepted binding
+            // credit.
+            onUnavailable = ::unavailable,
+        )
 
     private val readyCallback =
         object : Binder() {
@@ -566,9 +558,7 @@ internal class IsolatedAvStream private constructor(
     }
 
     /** Closes this worker only if it is parked; an active stream is never revoked here. */
-    private fun preemptIdle() {
-        if (idle.compareAndSet(true, false)) close()
-    }
+    private fun preemptIdle() = idle.compareAndSet(true, false).also { parked -> if (parked) close() }
 
     /** Close is nonblocking; the next source waits for calibrated kernel process absence and cleanup. */
     override fun close() {
@@ -724,9 +714,10 @@ internal class IsolatedAvStream private constructor(
         private val reserveWaiters = AtomicIntegerArray(AvStreamLane.entries.size)
 
         /** Account teardown revokes the exact current source; it never frees an unconfirmed worker slot. */
-        fun retireActive() {
-            admissions.invalidateAll().forEach { it.close() }
-        }
+        fun retireActive() = admissions.invalidateAll().forEach { it.close() }
+
+        /** A memory trim closes each parked stream at once; a stream serving playback is never revoked here. */
+        fun retireParked() = admissions.owners().forEach { it.preemptIdle() }
 
         /** Production file entry: lane ownership begins before the original descriptor is opened. */
         @Suppress("LongParameterList") // Fixed source and bounded stream settings; no opener crosses IPC.
@@ -825,7 +816,7 @@ internal class IsolatedAvStream private constructor(
             lane: AvStreamLane,
         ): IsolatedAvStream {
             val expectedEpoch = admissions.epoch()
-            val deadline = SystemClock.elapsedRealtime() + AvStreamProtocol.CALL_DEADLINE_MS
+            val deadline = SystemClock.elapsedRealtime() + AvStreamReserveTiming.deadlineMs
             while (true) {
                 val current = admissions.current(lane, expectedEpoch)
                 if (current == null) {

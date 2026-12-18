@@ -46,10 +46,7 @@ class ConversationMotionInterruptionTest {
         assertTrue(enabled)
     }
 
-    /**
-     * Twelve mounted rows share one system-motion observer with no fallback registered, and every owner follows a
-     * disable and re-enable.
-     */
+    /** Mounted rows share one system-motion observer and all follow a disable and re-enable. */
     @Test fun mountedRowsShareOneObserverAndDoNotEvaluateAnUnusedDefault() {
         setScale(1f)
         val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)

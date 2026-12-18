@@ -5,6 +5,9 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.audio.awaitSignal
+import dev.ipf.whitenoise.android.audio.opensWithinHangGuard
 import org.robolectric.RuntimeEnvironment
 import java.util.Collections
 import java.util.Locale
@@ -57,6 +60,10 @@ internal class CountingVoiceTextToSpeech(
     @Volatile
     var voiceReads = 0
         private set
+
+    @Volatile
+    var rateWrites = 0
+        private set
     private var rate = 1f
 
     /** Held across a voice read and a stop, as Android runs one call at a time per instance. */
@@ -92,15 +99,16 @@ internal class CountingVoiceTextToSpeech(
             callingThreads += Thread.currentThread()
             voiceReads++
             lookupStarted.countDown()
-            lookupGate?.await(5, TimeUnit.SECONDS)
+            lookupGate?.awaitSignal()
             lookupFinished = true
             activeVoice
         }
 
     /** Records the rate the next utterance uses, optionally blocking while a test acts. */
     override fun setSpeechRate(speechRate: Float): Int {
+        rateWrites++
         rateStarted.countDown()
-        rateGate?.await(5, TimeUnit.SECONDS)
+        rateGate?.awaitSignal()
         rate = speechRate
         return TextToSpeech.SUCCESS
     }
@@ -119,7 +127,7 @@ internal class CountingVoiceTextToSpeech(
     override fun getVoices(): MutableSet<Voice> =
         synchronized(instanceLock) {
             voicesStarted.countDown()
-            if (voicesGate?.await(5, TimeUnit.SECONDS) == false) voicesGateTimedOut = true
+            if (voicesGate?.opensWithinHangGuard() == false) voicesGateTimedOut = true
             mutableSetOf(activeVoice)
         }
 
@@ -158,7 +166,7 @@ internal class CountingVoiceTextToSpeech(
     override fun stop(): Int =
         synchronized(instanceLock) {
             stopStarted.countDown()
-            stopGate?.await(5, TimeUnit.SECONDS)
+            stopGate?.awaitSignal()
             events += "stop"
             TextToSpeech.SUCCESS
         }
@@ -170,6 +178,7 @@ internal class FakeCatalogue(
     private val gate: CountDownLatch? = null,
 ) : TtsVoiceCatalogue {
     val reads = AtomicInteger()
+    val warmUps = AtomicInteger()
     val started = CountDownLatch(1)
 
     @Volatile
@@ -180,11 +189,16 @@ internal class FakeCatalogue(
     @Volatile
     var engineVerified = true
 
+    /** Counts pre-warm invocations without performing a voice catalogue read. */
+    override fun warmUp() {
+        warmUps.incrementAndGet()
+    }
+
     /** Counts the read, then holds it on [gate] before listing [voices], unless the engine is unverified. */
     override fun read(): TtsVoiceRead {
         reads.incrementAndGet()
         started.countDown()
-        gate?.await(5, TimeUnit.SECONDS)
+        gate?.awaitSignal()
         finished = true
         return if (engineVerified) TtsVoiceRead.Listed(voices) else TtsVoiceRead.EngineUnverified
     }
@@ -198,9 +212,7 @@ internal fun awaitParkedIn(
     thread: Thread,
     method: String,
 ) {
-    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-    while (!(thread.state == Thread.State.WAITING && thread.stackTrace.any { it.methodName == method })) {
-        check(System.nanoTime() < deadline) { "${thread.name} never parked in $method" }
-        Thread.yield()
+    awaitCondition("${thread.name} never parked in $method") {
+        thread.state == Thread.State.WAITING && thread.stackTrace.any { it.methodName == method }
     }
 }

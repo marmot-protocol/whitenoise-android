@@ -44,8 +44,15 @@ internal enum class EmojiCategory(
     ;
 
     companion object {
+        private val byDatasetGroup: Map<Int, EmojiCategory> =
+            buildMap {
+                EmojiCategory.entries.forEach { category ->
+                    category.datasetGroups.forEach { group -> put(group, category) }
+                }
+            }
+
         /** The section a dataset group belongs to; unknown groups land with the symbols. */
-        fun forDatasetGroup(group: Int): EmojiCategory = entries.firstOrNull { group in it.datasetGroups } ?: Symbols
+        fun forDatasetGroup(group: Int): EmojiCategory = byDatasetGroup[group] ?: Symbols
     }
 }
 
@@ -67,7 +74,7 @@ internal fun emojiBrowseSections(
 ): List<EmojiSection> {
     val byCategory =
         entries
-            .filterNot { EmojiShortcodes.isShortcode(it.emoji) }
+            .filterNot { it.emoji.startsWith(':') && EmojiShortcodes.isShortcode(it.emoji) }
             .groupBy { EmojiCategory.forDatasetGroup(it.group) }
     return buildList {
         if (custom.isNotEmpty()) add(EmojiSection(EmojiCategory.Custom, custom))

@@ -53,7 +53,7 @@
       {
         "surface": "Native selection with keyboard hidden",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
-        "anchor": "InterceptPlatformTextInput(",
+        "anchor": "ComposerEditorInputHost(",
         "test_ids": [
           "CON-013",
           "CON-021"
@@ -87,7 +87,7 @@
       {
         "surface": "Always expanded Send-side shortcuts hug Send",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
-        "anchor": "val expandedTrailingWidth =",
+        "anchor": "val toolbarPlan =",
         "test_ids": [
           "CON-040"
         ]
@@ -95,7 +95,7 @@
       {
         "surface": "Voice recording composer outline",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
-        "anchor": "recordingContent?.invoke(this)",
+        "anchor": "recordingContent?.content?.invoke(this)",
         "test_ids": [
           "MED-008"
         ]
@@ -164,13 +164,14 @@
         ]
       },
       {
-        "surface": "R.string.message",
+        "surface": "composerPlaceholder()",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt",
-        "anchor": "R.string.message",
+        "anchor": "composerPlaceholder()",
         "test_ids": [
           "CON-013",
           "CON-017",
-          "CON-030"
+          "CON-030",
+          "CON-107"
         ]
       },
       {

@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * overrides, send phases, accepted-text bridges and retained uploads. One lock guards the records,
  * their bounded retention window and the account wipe. Accessors return the same live collections
  * until the conversation is evicted or the account is wiped, so a replacement controller after
- * navigation continues the sends its predecessor started.
+ * navigation continues the sends its predecessor started. Retained upload bytes stay within [uploadLimits]
+ * across every retained conversation, see [RetainedUploadBudget].
  */
 @Suppress("TooManyFunctions") // One accessor per retained collection keeps the controller call sites unchanged.
 internal class RetainedConversationStates(
@@ -20,10 +21,12 @@ internal class RetainedConversationStates(
     isProtected: (String) -> Boolean,
     private val activeConversationKey: () -> String?,
     private val closeStagedUploadSource: (StagedUploadSource) -> Unit,
+    uploadLimits: RetainedUploadLimits = RetainedUploadLimits(),
 ) {
     private val lock = Any()
     private val states = mutableMapOf<String, ConversationSendState>()
     private val retention = ConversationStateRetention(maxRetained, isProtected)
+    private val uploadBudget = RetainedUploadBudget(uploadLimits, closeStagedUploadSource, ::uploadOwners)
 
     // Transient view invalidation, bounded with the retained conversation state. Snapshot state so a
     // composition reading a revision outside the lock observes later cleanups.
@@ -49,6 +52,12 @@ internal class RetainedConversationStates(
         accountRef: String?,
         groupIdHex: String,
     ): AgentRequestProgress = retained(accountRef, groupIdHex) { agentRequests }
+
+    /** Every composer and dictation send for this draft waits for the same pending option taps. */
+    fun agentAnswerWrites(
+        accountRef: String?,
+        groupIdHex: String,
+    ): AgentAnswerWrites = retained(accountRef, groupIdHex) { answerWrites }
 
     fun projectedMessageIds(
         accountRef: String?,
@@ -152,11 +161,15 @@ internal class RetainedConversationStates(
         }
     }
 
-    /** Evicts conversations whose active-upload protection has ended and that overflow the window. */
+    /**
+     * Evicts conversations whose active-upload protection has ended and that overflow the window, then lets the
+     * upload budget release bytes the settled upload no longer protects. Main only.
+     */
     fun prune() {
         synchronized(lock) {
             retention.prune(activeConversationKey()).forEach(::remove)
         }
+        uploadBudget.enforce()
     }
 
     /**
@@ -178,7 +191,15 @@ internal class RetainedConversationStates(
     ): T =
         synchronized(lock) {
             val key = retain(accountRef, groupIdHex)
-            states.getOrPut(key) { ConversationSendState(closeStagedUploadSource) }.field().value
+            states.getOrPut(key) { ConversationSendState(key, closeStagedUploadSource, uploadBudget) }.field().value
+        }
+
+    /** Every retained upload queue, least recently used conversation first. */
+    private fun uploadOwners(): List<RetainedUploadOwner> =
+        synchronized(lock) {
+            retention.keysSnapshot().mapNotNull { key ->
+                states[key]?.retainedMediaUploads?.existing?.let { RetainedUploadOwner(key, it) }
+            }
         }
 
     private fun retain(
@@ -200,7 +221,9 @@ internal class RetainedConversationStates(
 
     /** Each collection is created on first access, with the type and policy its callers expect. */
     private class ConversationSendState(
+        conversationKey: String,
         closeStagedUploadSource: (StagedUploadSource) -> Unit,
+        uploadBudget: RetainedUploadBudget,
     ) {
         val optimisticMessages = unguarded { mutableStateMapOf<String, TimelineMessage>() }
 
@@ -209,6 +232,7 @@ internal class RetainedConversationStates(
         // under the same bounded conversation-state lifecycle.
         val durableAcceptanceCallbacks = unguarded { mutableMapOf<String, () -> Unit>() }
         val agentRequests = unguarded { AgentRequestProgress() }
+        val answerWrites = unguarded { AgentAnswerWrites() }
         val projectedMessageIds = unguarded { mutableSetOf<String>() }
         val timelineOrderOverrides = unguarded { mutableMapOf<String, ULong>() }
         val timelineTimestampOverrides = unguarded { mutableMapOf<String, ULong>() }
@@ -229,16 +253,18 @@ internal class RetainedConversationStates(
 
         // Retained-upload bytes survive screen disposal so a user who navigates
         // out of a chat mid-send and returns sees the pending bubble still carry
-        // its preview/filename instead of an empty placeholder. Cap (and sizeOf
-        // policy) match the controller-local version they replace.
+        // its preview/filename instead of an empty placeholder. The cache only
+        // counts them: every put lets the shared budget apply the per-conversation
+        // and process caps, which spill to files before anything is evicted.
         val retainedMediaUploads =
             unguarded {
                 ByteSizeLruCache<String, RetainedMediaUpload>(
-                    maxBytes = ConversationController.MEDIA_RETAINED_MAX_BYTES,
-                    sizeOf = { upload -> upload.attachments.sumOf { it.plaintextBytes.size } },
+                    maxBytes = Long.MAX_VALUE,
+                    sizeOf = { upload -> upload.inMemoryByteCount.toInt() },
                     onEntryRemoved = { upload -> upload.releaseSource(closeStagedUploadSource) },
-                    // Evicting a send whose items all live in private files frees no heap, only its retry.
-                    isEvictable = { upload -> upload.attachments.any { it.inMemoryBytes != null } },
+                    // A send whose items all live in private files holds no heap, so it counts nothing.
+                    isEvictable = { upload -> upload.inMemoryByteCount > 0L },
+                    onPut = { key -> uploadBudget.enforce(added = conversationKey to key) },
                 )
             }
         val activeUploadKeys = unguarded { mutableSetOf<String>() }

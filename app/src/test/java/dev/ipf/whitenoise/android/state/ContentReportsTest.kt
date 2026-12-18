@@ -3,8 +3,6 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.ContentReportFfi
 import dev.ipf.marmotkit.ReportReasonFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
-import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
-import dev.ipf.marmotkit.SendSummaryFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,16 +60,13 @@ class ContentReportsTest {
                 report("newest", reportedAt = 40uL),
                 report("new-dismissed", reportedAt = 50uL, dismissed = true),
             ).newestFirst()
-
         assertEquals(listOf("newest", "older", "new-dismissed", "old-dismissed"), ordered.map { it.reportIdHex })
     }
 
     private fun summary(disposition: SendAcceptDispositionFfi) =
-        SendSummaryFfi(
-            published = 1u,
+        StateRecords.sendSummary(
             messageIds = listOf("aa".repeat(32)),
             acceptDisposition = disposition,
-            maintenanceDisposition = SendMaintenanceDispositionFfi.READY,
         )
 
     private fun report(

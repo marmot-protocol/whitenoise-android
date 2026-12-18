@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
@@ -48,6 +50,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsRouteEndpoint
 import dev.ipf.whitenoise.android.ui.settings.drawRouteContour
 import dev.ipf.whitenoise.android.ui.theme.ConnectedRowShape
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledRowSeamColor
 import androidx.compose.ui.graphics.lerp as lerpColor
 
@@ -75,6 +78,9 @@ internal fun AnimatedAlertDialog(
     ownerKey: Any? = LocalSettingsCardMorph.current,
     source: PopupSourceActivation? = null,
     border: BorderStroke? = null,
+    presentationReady: Boolean = true,
+    closeKey: Any? = Unit,
+    onDismissStep: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val appWindowWidth = LocalWindowInfo.current.containerDpSize.width
@@ -84,7 +90,8 @@ internal fun AnimatedAlertDialog(
     var dialogView by remember(source) { mutableStateOf<View?>(null) }
     var windowReady by remember(source) { mutableStateOf(false) }
     var sourceCurrent by remember(source) { mutableStateOf(true) }
-    val presentationReady = !measured || !sourceCurrent || windowReady
+    val sourceEligible = measured && sourceCurrent
+    val ready = (!sourceEligible || windowReady) && presentationReady
     val surface =
         rememberPopupSurfaceMotion(
             true,
@@ -92,9 +99,9 @@ internal fun AnimatedAlertDialog(
             ownerKey = source?.ownerKey ?: ownerKey,
             dismissEnabled = dismissEnabled,
             onDismissStart = onDismissStart,
-            presentationReady = presentationReady,
-            animate = !measured || sourceCurrent,
+            presentationReady = ready,
             inputDuringEntry = !measured,
+            closeKey = closeKey,
         )
     if (!surface.visible) return
     // Frames read presence in layout and draw; composition only needs the moment the morph ends.
@@ -121,7 +128,7 @@ internal fun AnimatedAlertDialog(
         }
     }
     AlertDialog(
-        onDismissRequest = surface.dismiss,
+        onDismissRequest = { surface.dismissOrReturn(onDismissStep) },
         confirmButton = {
             val view = LocalView.current
             androidx.compose.runtime.SideEffect { dialogView = view }
@@ -129,7 +136,6 @@ internal fun AnimatedAlertDialog(
             val window = (view.parent as? DialogWindowProvider)?.window
             val nativeWindowSize = remember(window) { window?.attributes?.let { it.width to it.height } }
             LaunchedEffect(window, nativeWidth, measured, sourceCurrent) {
-                val sourceEligible = measured && sourceCurrent
                 if (sourceEligible && window != null && nativeWidth != null) {
                     // Retain Material's ordinary measured width; only its native drawing window expands.
                     destination = Rect.Zero
@@ -142,7 +148,7 @@ internal fun AnimatedAlertDialog(
                         sourceCurrent = false
                         surface.invalidateSource()
                     }
-                } else if ((!measured || !sourceCurrent) && nativeWindowSize != null) {
+                } else if (!sourceEligible && nativeWindowSize != null) {
                     window?.setLayout(nativeWindowSize.first, nativeWindowSize.second)
                 }
             }
@@ -152,19 +158,14 @@ internal fun AnimatedAlertDialog(
             Modifier
                 .dialogWidthBounds(appWindowWidth)
                 .then(
-                    if (measured) {
-                        Modifier.graphicsLayer { alpha = if (presentationReady) 1f else 0f }
+                    if (sourceEligible) {
+                        Modifier.graphicsLayer { alpha = if (ready) 1f else 0f }
                     } else {
                         surface.modifier()
                     },
                 ).then(surface.inputModifier())
-                .then(
-                    if (measured && sourceCurrent && nativeWidth != null) {
-                        Modifier.requiredWidth(nativeWidth!!)
-                    } else {
-                        Modifier
-                    },
-                ).onGloballyPositioned { coordinates ->
+                .then(if (sourceEligible && nativeWidth != null) Modifier.requiredWidth(nativeWidth!!) else Modifier)
+                .onGloballyPositioned { coordinates ->
                     if (measured) {
                         if (nativeWidth == null) nativeWidth = with(density) { coordinates.size.width.toDp() }
                         dialogView?.let { destination = coordinates.motionBoundsOnScreen(it) }
@@ -193,6 +194,15 @@ internal fun AnimatedAlertDialog(
         tonalElevation = if (morphing) WhiteNoiseElevation.None else tonalElevation,
         properties = properties,
     )
+}
+
+/** Back and outside taps may leave a nested step, but must never replace a terminal action during exit. */
+private fun PopupSurfaceMotion.dismissOrReturn(onDismissStep: (() -> Unit)?) {
+    if (onDismissStep == null) {
+        dismiss()
+    } else if (acceptsInput) {
+        onDismissStep()
+    }
 }
 
 /**
@@ -349,9 +359,12 @@ private fun Modifier.popupSourceReveal(
         val path = Path().apply { addRoundRect(contour) }
         drawPath(path, lerpColor(source.endpoint.fill, fill, p))
         val content = this
-        clipPath(path) {
-            // No scale or relocated final hit boxes. The input gate remains closed until settlement.
-            content.drawContent()
+        val contentAlpha = surfaceMorphCardAlpha(p)
+        if (contentAlpha > 0f) {
+            clipPath(path) {
+                // No scale or relocated final hit boxes. The input gate remains closed until settlement.
+                drawAtAlpha(bounds, contentAlpha) { content.drawContent() }
+            }
         }
         val targetColor = (border?.brush as? SolidColor)?.value ?: Color.Transparent
         val stroke = lerpColor(source.endpoint.outline, targetColor, p)
@@ -371,3 +384,24 @@ private fun sourceWindowIsCurrent(
         coordinates.isAttached &&
         coordinates.motionBoundsOnScreen(view) == bounds &&
         android.graphics.Rect().also { view.getWindowVisibleDisplayFrame(it) } == windowBounds
+
+/** Material's widest dialog surface. */
+private val DialogMaxWidth = 560.dp
+
+/** The gap kept to each edge of the app window: content that fills its width leaves a 312 dp surface at 360 dp. */
+private val DialogMinSideMargin = WhiteNoiseSpacing.Section
+
+/** The widest a dialog surface may be over an app window [windowWidth] wide: 560 dp, and 24 dp clear of each edge. */
+internal fun dialogMaxWidth(windowWidth: Dp): Dp {
+    val insetWidth = (windowWidth - DialogMinSideMargin * 2).coerceAtLeast(0.dp)
+    return minOf(DialogMaxWidth, insetWidth)
+}
+
+/**
+ * Caps a dialog surface at [dialogMaxWidth] of the app window it opens over. Material only bounds the surface to
+ * 280–560 dp, so content that fills its width reaches both screen edges wherever the dialog window spans the screen.
+ * Android often narrows dialog windows already, so this is only a maximum: it never takes a second margin from a
+ * window the platform has inset. [windowWidth] is the app window's width, read where the dialog is composed, not the
+ * width the dialog window offers its content.
+ */
+internal fun Modifier.dialogWidthBounds(windowWidth: Dp): Modifier = widthIn(max = dialogMaxWidth(windowWidth))

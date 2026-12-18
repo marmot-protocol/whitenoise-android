@@ -30,11 +30,9 @@ class MediaQualityTest {
         assertEquals(1024, MediaQuality.Low.imageMaxEdgePx)
         assertEquals(70, MediaQuality.Low.imageJpegQuality)
         assertEquals(32_000, MediaQuality.Low.audioBitrateBps)
-
         assertEquals(2048, MediaQuality.Standard.imageMaxEdgePx)
         assertEquals(85, MediaQuality.Standard.imageJpegQuality)
         assertEquals(64_000, MediaQuality.Standard.audioBitrateBps)
-
         assertEquals(4096, MediaQuality.High.imageMaxEdgePx)
         assertEquals(92, MediaQuality.High.imageJpegQuality)
         assertEquals(96_000, MediaQuality.High.audioBitrateBps)
@@ -42,8 +40,7 @@ class MediaQualityTest {
 
     @Test
     fun knobsAreMonotonicAcrossTheLoToHiLevels() {
-        // Low < Standard < High on edge, JPEG quality, and audio bitrate. The
-        // levels are ordered intentionally so "higher" always means "bigger".
+        // Low < Standard < High on edge, JPEG quality and audio bitrate, so higher always means bigger.
         val ordered = listOf(MediaQuality.Low, MediaQuality.Standard, MediaQuality.High)
         ordered.zipWithNext { lower, higher ->
             assertTrue(higher.imageMaxEdgePx > lower.imageMaxEdgePx)
@@ -56,9 +53,7 @@ class MediaQualityTest {
 
     @Test
     fun originalLevel_neverDownscales_evenForHugeSources() {
-        // Original's primary path preserves metadata-stripped source bytes. The
-        // fallback JPEG path still carries an effectively unbounded edge ceiling
-        // so targetDimensions returns the source dimensions unchanged.
+        // Original's fallback JPEG path has an unbounded edge, so targetDimensions keeps the source size.
         val edge = MediaQuality.Original.imageMaxEdgePx
         assertEquals(8000 to 6000, MediaPipeline.targetDimensions(8000, 6000, edge))
         assertEquals(12_000 to 9000, MediaPipeline.targetDimensions(12_000, 9000, edge))
@@ -71,8 +66,7 @@ class MediaQualityTest {
         assertEquals(1024, lowW)
         val (stdW, _) = MediaPipeline.targetDimensions(4000, 3000, MediaQuality.Standard.imageMaxEdgePx)
         assertEquals(2048, stdW)
-        // High's ceiling (4096) exceeds this source's longest edge, so it's a
-        // no-op: the ceiling never upscales.
+        // High's 4096 ceiling exceeds this source's edge, so it never upscales.
         assertEquals(4000 to 3000, MediaPipeline.targetDimensions(4000, 3000, MediaQuality.High.imageMaxEdgePx))
     }
 

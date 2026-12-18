@@ -37,9 +37,9 @@ import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.EditVersion
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsReadAloudHighlightRangeKey
@@ -82,7 +82,6 @@ class TimelineRowTtsReuseBehaviorTest {
         appState.ttsController.attachEngine(engine)
     }
 
-    /** Keyed row reuse clears highlight and read aloud progress. */
     @Test
     @Suppress("LongMethod")
     fun keyedRowReuseClearsHighlightAndReadAloudProgress() {
@@ -228,22 +227,12 @@ class TimelineRowTtsReuseBehaviorTest {
     private fun speakableRecord(
         messageIdHex: String,
         plaintext: String,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
-        messageIdHex = messageIdHex,
-        direction = "received",
-        groupIdHex = GROUP_ID,
+    ) = ConversationCoreRecords.received(
+        messageIdHex,
+        plaintext,
         sender = SENDER_ID,
-        plaintext = plaintext,
+        groupIdHex = GROUP_ID,
         contentTokens = plainTextDocument(plaintext),
-        kind = 9uL,
-        tags = emptyList(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
     )
 
     private fun plainTextDocument(text: String) =
@@ -293,7 +282,7 @@ class TimelineRowTtsReuseBehaviorTest {
     private fun appState() =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { null },
             accounts =
                 listOf(
@@ -352,18 +341,12 @@ class TimelineRowTtsReuseBehaviorTest {
             disbanding = false,
             disbandRequest = null,
             disbanded = false,
+            reinitialized = false,
+            successorGroupIdHex = null,
+            successorStatus = null,
             welcomerAccountIdHex = null,
             viaWelcomeMessageIdHex = null,
         )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private class FakeTimelineTtsSpeechEngine : TtsSpeechEngine {
         private val spoken = mutableListOf<Spoken>()

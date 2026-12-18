@@ -35,12 +35,10 @@ import org.robolectric.annotation.GraphicsMode
 class AppearanceExplanationsTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
     private var clicks = 0
 
-    @Test
-    fun appFontLinkHoldExplainsAndQuickClickRuns() =
+    @Test fun appFontLinkHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_appearance_app_font, TAG) {
             SettingsGroup {
                 row("app-font") { rowContext ->
@@ -56,8 +54,7 @@ class AppearanceExplanationsTest {
             }
         }
 
-    @Test
-    fun fontSizeLinkHoldExplainsAndQuickClickRuns() =
+    @Test fun fontSizeLinkHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_appearance_font_size, TAG) {
             SettingsGroup {
                 row("font-size") { rowContext ->
@@ -73,14 +70,12 @@ class AppearanceExplanationsTest {
             }
         }
 
-    @Test
-    fun spokenAudioSwitchHoldExplainsAndQuickClickRuns() =
+    @Test fun spokenAudioSwitchHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_appearance_spoken_audio_alert, "notification-quiet-spoken-audio") {
             SpokenAudioAlertSwitch(checked = false, onCheckedChange = { clicks++ })
         }
 
-    @Test
-    fun fontSizeOptionHoldExplainsAndQuickClickRuns() =
+    @Test fun fontSizeOptionHoldExplainsAndQuickClickRuns() =
         assertHoldThenClick(R.string.explanation_appearance_font_size_large, "font_size.${AppFontScale.Large.name}") {
             FontSizeDialog(
                 selected = AppFontScale.Default,
@@ -98,14 +93,11 @@ class AppearanceExplanationsTest {
         tag: String,
         content: @Composable () -> Unit,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme { ExplanationHost { Surface { content() } } }
-        }
+        composeRule.setContent { WhiteNoiseTheme { ExplanationHost { Surface { content() } } } }
         composeRule.onNodeWithTag(tag).performClick()
         assertEquals(1, clicks)
         clicks = 0
         composeRule.onNodeWithTag(tag).performTouchInput { longClick() }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag("explanation.sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("explanation.body").assertTextEquals(context.getString(body))
         assertEquals(0, clicks)

@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -23,13 +24,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
+import dev.ipf.whitenoise.android.core.TimelineReplyDisplay
+import dev.ipf.whitenoise.android.ui.ReceivedEmoji
+import dev.ipf.whitenoise.android.ui.conversation.ConversationCoreRecords
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
+import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +53,32 @@ class ReplyPreviewCardTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** The focused menu is a read-only rendering of the same unavailable quote. */
+    @Test fun focusedUnavailableQuoteDoesNotRevealTheSenderOrOfferNavigation() {
+        val state = emptyAppState()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                TimelineReplyPreviewCard(
+                    preview = TimelineReplyDisplay("missing-parent-id", "", originalUnavailable = true),
+                    mine = true,
+                    appState = state,
+                    receivedEmoji = ReceivedEmoji.None,
+                    onClick = null,
+                    mentionDisplayName = state::mentionDisplayName,
+                    containerColor = null,
+                    contentColor = null,
+                    accentColor = null,
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.reply)).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(context.getString(R.string.toast_original_message_unavailable))
+            .assertIsDisplayed()
+            .assertHasNoClickAction()
+        composeRule.onNodeWithText("missing-parent-id").assertDoesNotExist()
+    }
 
     /** An unavailable quote stays actionable without exposing fabricated identity. */
     @Test
@@ -83,24 +112,7 @@ class ReplyPreviewCardTest {
     @Test
     fun pollPreviewUsesLocalizedSafeCopyAndRemainsNavigable() {
         val original =
-            AppMessageRecordFfi(
-                invalidated = false,
-                messageIdHex = "poll-id",
-                direction = "received",
-                groupIdHex = "group",
-                sender = "Alice",
-                plaintext = "{\"private-envelope\":true}",
-                contentTokens =
-                    MarkdownDocumentFfi(blocks = emptyList(), truncated = false, blankLinesBefore = byteArrayOf()),
-                kind = 1068uL,
-                tags = emptyList(),
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
-            )
+            ConversationCoreRecords.received("poll-id", "{\"private-envelope\":true}", sender = "Alice", kind = 1068uL)
         var target: String? = null
         render(
             senderTitle = original.sender,
@@ -140,7 +152,6 @@ class ReplyPreviewCardTest {
         composeRule.onNodeWithText(context.getString(R.string.reply_media_document)).assertIsDisplayed()
     }
 
-    /** Existing photo, video, and voice labels remain unchanged. */
     @Test
     fun establishedPhotoVideoAndVoiceLabelsRemainUnchanged() {
         val cases =

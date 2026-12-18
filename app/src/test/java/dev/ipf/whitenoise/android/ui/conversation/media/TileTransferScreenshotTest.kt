@@ -28,42 +28,35 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.whitenoise.android.state.AttachmentCancellationState
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pins every transfer step of the image, video and voice tile controls across themes, RTL and large fonts. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w320dp-h1400dp-mdpi")
+@Config(qualifiers = "en-rUS-w320dp-h1400dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class TileTransferScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+class TileTransferScreenshotTest : ShotsRobolectricTest() {
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
-    /** Light theme with the default font scale. */
-    @Test
-    fun tileTransferLight() = capture("light")
+    @Test fun tileTransferLight() = capture("light")
 
     /** Dark theme keeps the same controls, captions and 48 dp targets. */
-    @Test
-    fun tileTransferDark() = capture("dark", dark = true)
+    @Test fun tileTransferDark() = capture("dark", dark = true)
 
     /** Large type stays bounded on a narrow right-to-left surface. */
     @Test
+    @Config(qualifiers = "en-rUS-w320dp-h1800dp-mdpi")
     fun tileTransferLargeRtl() = capture("large-rtl", rtl = true, fontScale = 1.6f)
 
     /** The same large right-to-left states remain readable in dark mode. */
     @Test
+    @Config(qualifiers = "en-rUS-w320dp-h1800dp-mdpi")
     fun tileTransferDarkLargeRtl() = capture("dark-large-rtl", dark = true, rtl = true, fontScale = 1.6f)
 
-    /** Renders the gallery, checks the step semantics a reader hears, then records the baseline. */
     private fun capture(
         name: String,
         dark: Boolean = false,
@@ -78,12 +71,11 @@ class TileTransferScreenshotTest {
         }
         // Each step is heard once per context: the photo tile, the grid tile and the voice row.
         composeRule.onAllNodesWithContentDescription("Cancelling download").assertCountEquals(3)
-        composeRule.onAllNodesWithContentDescription("3.0 MB of 8.0 MB").assertCountEquals(3)
-        composeRule.onAllNodesWithContentDescription("3.0 MB received").assertCountEquals(3)
+        composeRule.onAllNodesWithContentDescription("\u20683.0 MB\u2069 of \u20688.0 MB\u2069").assertCountEquals(3)
+        composeRule.onAllNodesWithContentDescription("\u20683.0 MB\u2069 received").assertCountEquals(3)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/tile-transfer-$name.png")
     }
 
-    /** One column per context: a photo tile with a caption, a small grid tile and the voice row. */
     @Composable
     private fun Gallery() {
         Column(
@@ -103,7 +95,6 @@ class TileTransferScreenshotTest {
         }
     }
 
-    /** A photo tile: placeholder pixels with the control and its caption centered, as the real tile draws them. */
     @Composable
     private fun PhotoTile(transfer: TileTransfer) {
         Box(
@@ -164,7 +155,6 @@ class TileTransferScreenshotTest {
         cancellation: AttachmentCancellationState = AttachmentCancellationState.None,
     ) = TileTransfer(state, progress, cancellation, suppressed = false, onCancel = {})
 
-    /** A native observation of one body, in MB. */
     private fun body(
         received: Long,
         total: Long?,
@@ -179,7 +169,7 @@ class TileTransferScreenshotTest {
     )
 
     private companion object {
-        const val MB = 1024L * 1024L
+        const val MB = 1_000_000L
         val PLACEHOLDER = Color(0xFF8A8F98)
     }
 }

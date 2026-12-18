@@ -15,15 +15,13 @@ class GlobalSearchLeadingEdgeTest {
     private fun store() = StoreReader(listOf(record("g1", "m1", at = 9uL, text = "hello there")))
 
     /** No wait for the first keystroke, and the rows land without advancing the debounce. */
-    @Test
-    fun firstKeystrokeReadsWithoutDebounce() =
+    @Test fun firstKeystrokeReadsWithoutDebounce() =
         runTest {
             val store = store()
             val controller = controller(store)
             controller.search(GlobalSearchResultsQuery(needle = ""), debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
             runCurrent()
             val blankReads = store.queries.size
-
             val first = GlobalSearchResultsQuery(needle = "h")
             controller.search(first, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
             runCurrent()
@@ -32,25 +30,21 @@ class GlobalSearchLeadingEdgeTest {
         }
 
     /** A keystroke after a non-blank needle still waits, and a newer one replaces it inside the window. */
-    @Test
-    fun laterKeystrokesStillDebounce() =
+    @Test fun laterKeystrokesStillDebounce() =
         runTest {
             val store = store()
             val controller = controller(store)
             controller.search(GlobalSearchResultsQuery(needle = "h"), debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
             runCurrent()
             val reads = store.queries.size
-
             controller.search(GlobalSearchResultsQuery(needle = "he"), debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
             advanceTimeBy(CHAT_LIST_SEARCH_DEBOUNCE_MS - 1)
             runCurrent()
             assertEquals(reads, store.queries.size)
-
             controller.search(GlobalSearchResultsQuery(needle = "hel"), debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS)
             advanceTimeBy(CHAT_LIST_SEARCH_DEBOUNCE_MS - 1)
             runCurrent()
             assertEquals(reads, store.queries.size)
-
             advanceTimeBy(1)
             runCurrent()
             assertEquals(reads + 1, store.queries.size)
@@ -58,8 +52,7 @@ class GlobalSearchLeadingEdgeTest {
         }
 
     /** Clearing the field and typing again is a new first keystroke. */
-    @Test
-    fun typingAgainAfterClearingReadsAtOnce() =
+    @Test fun typingAgainAfterClearingReadsAtOnce() =
         runTest {
             val store = store()
             val controller = controller(store)

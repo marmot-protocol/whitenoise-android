@@ -30,6 +30,14 @@
         ]
       },
       {
+        "surface": "TranslationCueSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
+        "anchor": "fun TranslationCueSlot(",
+        "test_ids": [
+          "SET-103"
+        ]
+      },
+      {
         "surface": "TranslationLanguageNoMatches",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationLanguageSheet.kt",
         "anchor": "private fun TranslationLanguageNoMatches(",

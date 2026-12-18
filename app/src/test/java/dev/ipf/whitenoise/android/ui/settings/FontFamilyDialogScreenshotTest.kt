@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,30 +19,20 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppFont
 import dev.ipf.whitenoise.android.state.BubbleTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.ui.theme.fontFamilyOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The production picker retains a preview while its choices scroll in a short, large-type window. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h480dp-mdpi")
-class FontFamilyDialogScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-rUS-w360dp-h480dp-mdpi")
+class FontFamilyDialogScreenshotTest : ShotsComposeTest() {
+    @Test fun lowerFontKeepsPreviewVisibleShortLargeLight() = checkLowerFont(rtl = false)
 
-    @Test
-    fun lowerFontKeepsPreviewVisibleShortLargeLight() = checkLowerFont(rtl = false)
-
-    @Test
-    fun lowerFontKeepsPreviewVisibleShortLargeAmoledRtl() = checkLowerFont(rtl = true)
+    @Test fun lowerFontKeepsPreviewVisibleShortLargeAmoledRtl() = checkLowerFont(rtl = true)
 
     private fun checkLowerFont(rtl: Boolean) {
         val selected = mutableStateOf(AppFont.System)

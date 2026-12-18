@@ -186,16 +186,13 @@ internal class ConversationVisibleReadRecoveryTest : ConversationVisibleReadTest
                 val page = TimelinePageFfi(messages = listOf(record), hasMoreBefore = false, hasMoreAfter = false)
                 controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true)
                 assertEquals(listOf(MESSAGE_ID), timelineMessageIds(controller))
-
                 nowMillis = 95_000L
                 controller.markReadUpTo(MESSAGE_ID)
                 assertEquals(1, fixture.markReadCalls.get())
                 assertFalse(controller.latestChatListRow!!.manuallyMarkedUnread)
-
                 nowMillis = 105_000L
                 controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true)
                 assertTrue("the native deadline must still hide the message", timelineMessageIds(controller).isEmpty())
-
                 // Control: the same native record must actually support local
                 // anchoring for a first read, while its native echo is pending.
                 nowMillis = 90_000L
@@ -241,7 +238,6 @@ internal class ConversationVisibleReadRecoveryTest : ConversationVisibleReadTest
                 controller.markReadUpTo(newerId)
                 assertEquals(newerId, controller.lastReadMessageId)
                 assertEquals(listOf(MESSAGE_ID, newerId, newerId), fixture.markReadRequests.map { it.third })
-
                 // A later native row replaces the null-result fallback.
                 val confirmedId = "dd".repeat(32)
                 val confirmed = row.copy(lastReadMessageIdHex = confirmedId, lastReadTimelineAt = 4uL)

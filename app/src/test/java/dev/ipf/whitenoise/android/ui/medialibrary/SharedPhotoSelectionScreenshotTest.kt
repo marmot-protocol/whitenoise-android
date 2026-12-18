@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,53 +19,41 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures the real selection bar and tile overlays over stand-in artwork, and drives them as TalkBack would. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class SharedPhotoSelectionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class SharedPhotoSelectionScreenshotTest : ShotsComposeTest() {
     private val first = tile("message-1", 0)
     private val second = tile("message-1", 1)
     private val third = tile("message-2", 0)
     private val clip = tile("message-3", 0).copy(isVideo = true)
 
     /** Photos toggle as checkboxes, the video stays unavailable, and the bar counts and shares the set. */
-    @Test
-    fun selectingPhotosDark() {
+    @Test fun selectingPhotosDark() {
         val share = SharedPhotoShare()
         var shares = 0
         share.start = { shares += 1 }
         share.selection.toggle(first)
         share.selection.toggle(third)
         render(share)
-
         composeRule.onNodeWithText("2 photos selected").assertExists()
         tileNode(second).assert(toggleState(ToggleableState.Off)).performClick()
         tileNode(second).assert(toggleState(ToggleableState.On))
@@ -78,7 +64,6 @@ class SharedPhotoSelectionScreenshotTest {
         assertEquals(1, shares)
         assertEquals(listOf(first, third, second), share.selection.photos)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_photo_selection_dark.png")
-
         composeRule.onNodeWithTag("shared.selection.close").performClick()
         assertFalse(share.selection.active)
         composeRule.onNodeWithTag("shared.selection.bar").assertDoesNotExist()
@@ -86,11 +71,9 @@ class SharedPhotoSelectionScreenshotTest {
     }
 
     /** Outside selection mode a photo offers Select photo to accessibility services. */
-    @Test
-    fun selectPhotoActionStartsSelection() {
+    @Test fun selectPhotoActionStartsSelection() {
         val share = SharedPhotoShare()
         render(share)
-
         composeRule.onNodeWithTag("shared.selection.bar").assertDoesNotExist()
         val action =
             composeRule
@@ -100,7 +83,6 @@ class SharedPhotoSelectionScreenshotTest {
                 .single()
         assertEquals("Select photo", action.label)
         composeRule.runOnIdle { action.action() }
-
         assertTrue(share.selection.isSelected(first))
         composeRule.onNodeWithText("1 photo selected").assertExists()
         tileNode(first).performSemanticsAction(SemanticsActions.OnClick)
@@ -108,13 +90,11 @@ class SharedPhotoSelectionScreenshotTest {
     }
 
     /** While the set is staged the bar shows progress and the selection cannot change. */
-    @Test
-    fun sharingLightRtlLargeText() {
+    @Test fun sharingLightRtlLargeText() {
         val share = SharedPhotoShare()
         share.selection.toggle(first)
         share.begin(kotlinx.coroutines.Job())
         render(share, dark = false, rtl = true, fontScale = 2f)
-
         composeRule.onNodeWithTag("shared.selection.sharing").assertExists()
         composeRule.onNodeWithTag("shared.selection.share").assertDoesNotExist()
         tileNode(second).assertIsNotEnabled()
@@ -139,22 +119,18 @@ class SharedPhotoSelectionScreenshotTest {
         fontScale: Float = 1f,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                    SharedContentScaffold(
-                        category = SharedContentCategory.Media,
-                        filter = SharedVisualFilter.All,
-                        onFilter = {},
-                        onBack = {},
-                        loading = false,
-                        selectionBar = share.selectionBar(loading = false),
-                    ) {
-                        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(first to ARTWORK[0], second to ARTWORK[1], third to ARTWORK[2], clip to ARTWORK[3])
-                                .forEach { (tile, color) -> StandInTile(share, tile, color) }
-                        }
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
+                SharedContentScaffold(
+                    category = SharedContentCategory.Media,
+                    filter = SharedVisualFilter.All,
+                    onFilter = {},
+                    onBack = {},
+                    loading = false,
+                    selectionBar = share.selectionBar(loading = false),
+                ) {
+                    Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(first to ARTWORK[0], second to ARTWORK[1], third to ARTWORK[2], clip to ARTWORK[3])
+                            .forEach { (tile, color) -> StandInTile(share, tile, color) }
                     }
                 }
             }

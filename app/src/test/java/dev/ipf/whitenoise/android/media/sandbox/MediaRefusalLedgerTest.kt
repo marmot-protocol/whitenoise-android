@@ -59,6 +59,31 @@ class MediaRefusalLedgerTest {
         assertFalse(ledger.refused("b", NOW))
     }
 
+    /**
+     * A Retry's forgiveness lifts every quarantine of the retried content in every live session, whatever case its
+     * digest arrives in, and leaves other content quarantined (#4902).
+     */
+    @Test
+    fun forgivingContentLiftsItsKeysInEverySessionOnly() {
+        val first = MediaRefusalLedger()
+        val second = MediaRefusalLedger()
+        val retried = "ab".repeat(32)
+        val other = "cd".repeat(32)
+        listOf("decode:512:0:$retried", "decode:1024:1:$retried", "decode:512:0:$other").forEach {
+            first.refuse(it, UNTIL)
+        }
+        second.refuse("decode:512:0:$retried", UNTIL)
+
+        MediaRefusalLedger.forgive(retried.uppercase())
+
+        assertFalse(first.refused("decode:512:0:$retried", NOW))
+        assertFalse(first.refused("decode:1024:1:$retried", NOW))
+        assertFalse(second.refused("decode:512:0:$retried", NOW))
+        assertTrue("other content stays quarantined", first.refused("decode:512:0:$other", NOW))
+        first.refuse("decode:512:0:$retried", UNTIL)
+        assertTrue("a fresh failure quarantines it again", first.refused("decode:512:0:$retried", NOW))
+    }
+
     private companion object {
         const val LIMIT = 64
         const val THREADS = 8

@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -19,7 +20,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
-import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +28,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 private const val CONVERSATION_DISMISSAL_RETRY_DELAY_MS = 25L
 
@@ -45,18 +44,14 @@ private fun postLocalNotification(
 class LocalNotificationPresenter(
     internal val context: Context,
     private val shortcutPublisher: (ShortcutInfoCompat) -> Unit = { shortcut ->
-        check(ShortcutManagerCompat.pushDynamicShortcut(context, shortcut))
+        check(ConversationShortcutWrites.push(context, shortcut))
     },
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val notificationPoster: (NotificationManagerCompat, String, Int, Notification) -> Unit =
         ::postLocalNotification,
-    private val cachedAvatarBitmap: (String?) -> Bitmap? = { url ->
-        url?.let(AvatarImageLoader::peekBitmap)
-    },
-    internal val avatarBitmapResolver: suspend (String?) -> Bitmap? = ::resolveNotificationAvatarBitmap,
-    private val enrichmentLauncher: (suspend () -> Unit) -> Unit = { block ->
-        notificationEnrichmentScope.launch { block() }
-    },
+    private val cachedAvatarBitmap: (String?) -> Bitmap? = { it?.let(AvatarImageLoader::peekBitmap) },
+    internal val avatarBitmapResolver: (suspend (String?) -> Bitmap?)? = null,
+    private val enrichmentLauncher: (suspend () -> Unit) -> Unit = { notificationEnrichmentScope.launch { it() } },
     private val quickReactionChoices: () -> List<String> = { notificationQuickReactionChoices(context) },
     private val notificationCanceller: (NotificationManagerCompat, String, Int) -> Unit = { manager, tag, id ->
         manager.cancel(tag, id)
@@ -76,6 +71,7 @@ class LocalNotificationPresenter(
     private val dynamicShortcutIds: () -> Set<String> = {
         ShortcutManagerCompat.getDynamicShortcuts(context).mapTo(mutableSetOf()) { it.id }
     },
+    internal val allowRemoteAvatarFetch: () -> Boolean = { !isNotificationDeviceLocked(context) },
     // Kept last so callers may still pass it as a trailing lambda.
     private val activeNotificationsProvider: (NotificationManager) -> Array<StatusBarNotification> = { manager ->
         manager.activeNotifications
@@ -88,7 +84,7 @@ class LocalNotificationPresenter(
     internal val enrichmentRunner = NotificationEnrichmentRunner(enrichmentLauncher)
 
     private val tapTokens = NotificationTapTokens.create(context)
-    private val interactions = NotificationInteractionFactory(context, tapTokens)
+    private val interactions = NotificationInteractionFactory(context, tapTokens, emojiArtworkTimeoutMs)
     internal val cardContent = NotificationCardContent(context, contactAvatarOverride)
     internal val conversationShortcuts =
         NotificationConversationShortcuts(
@@ -338,12 +334,11 @@ class LocalNotificationPresenter(
             )
         val formatterReturnedContent = formattedContent != null
         val canPost = formatterReturnedContent && canPostNotifications()
-        // Channels are created during AppState bootstrap / runtime start
-        // (AppState.bootstrap() and ensureNotificationRuntimeStarted() both
-        // call ensureChannels()); we deliberately don't recreate them on
-        // every show() to avoid the per-notification Binder IPC into
-        // NotificationManagerService.
+        // Bootstrap and network reconnect recovery ensure the global channels;
+        // show() deliberately skips that setup to avoid a per-notification
+        // Binder IPC into NotificationManagerService.
 
+        val category = NotificationChannelSpec.forUpdate(update)
         // Route each notification to its per-type channel so the user's OS-level
         // sound / vibration / importance / mute choices apply per type.
         val decision =
@@ -351,7 +346,7 @@ class LocalNotificationPresenter(
                 update = update,
                 canPost = canPost,
                 formatterReturnedContent = formatterReturnedContent,
-                spec = NotificationChannelSpec.forUpdate(update),
+                spec = category,
             ) ?: run {
                 val reason = if (!formatterReturnedContent) "formatter" else "permission"
                 notificationDebug { "skip key=${update.notificationKey.take(16)} reason=$reason" }
@@ -364,7 +359,7 @@ class LocalNotificationPresenter(
         // silent, and handed back below if this card is never written. Enrichment rewrites arrive with
         // silentUpdate already set and never touch the budget.
         val alertReservation =
-            if (silentUpdate) {
+            if (silentUpdate || decision.cannotAlert) {
                 null
             } else {
                 alertBudget.reserve(
@@ -377,21 +372,19 @@ class LocalNotificationPresenter(
                 )
             }
         val heldAlert = alertReservation?.takeIf { it.decision == NotificationAlertDecision.Alert }
-        val silentPost = silentUpdate || alertReservation?.decision?.silent == true
+        val silentPost = silentUpdate || decision.cannotAlert || alertReservation?.decision?.silent == true
         if (alertReservation != null && alertReservation.decision.silent) {
             notificationDebug {
                 "silent first post key=${update.notificationKey.take(16)} reason=${alertReservation.decision}"
             }
         }
         val writeObserver: (() -> Unit)? =
-            if (heldAlert != null) {
+            heldAlert?.let { alert ->
                 {
-                    heldAlert.commit()
+                    alert.commit()
                     onNotificationWritten?.invoke()
                 }
-            } else {
-                onNotificationWritten
-            }
+            } ?: onNotificationWritten
         val notificationContent =
             if (redactContent) {
                 LocalNotificationFormatter.redactedContent(
@@ -404,18 +397,18 @@ class LocalNotificationPresenter(
             } else {
                 rawNotificationContent
             }
+        val accountRef = update.accountRef
+        val tag = notificationContent.notificationTag
+        val id = notificationContent.notificationId
         var written = false
         var rewriteLease: NotificationCardGeneration? = null
         var emojiArtifact: NotificationEmojiArtifact? = null
         var carriedArtworkLease: AutoCloseable? = null
         var emojiPreparationAttempted = false
         try {
+            val scope = ConversationCardScope(update.accountRef, update.groupIdHex)
             written =
-                ConversationCardPostSynchronizer.withRegisteredShow(
-                    notificationContent.notificationTag,
-                    notificationContent.notificationId,
-                    ConversationCardScope(update.accountRef, update.groupIdHex),
-                ) { showToken ->
+                ConversationCardPostSynchronizer.withRegisteredShow(tag, id, scope) { showToken ->
                     // Capture dismissal ownership before optional image I/O can suspend.
                     val richText = !redactContent && previewToken.messageText
                     if (richText && decision.style == NotificationStyleChoice.Messaging) {
@@ -428,75 +421,32 @@ class LocalNotificationPresenter(
                                 emojiArtworkTimeoutMs,
                             )
                     }
-                    val showGenerationAllowsPost = {
-                        if (replaceCurrentMessage) {
-                            ConversationCardPostSynchronizer.isShowCurrent(showToken)
-                        } else {
-                            ConversationCardPostSynchronizer.isShowNotDismissed(showToken)
-                        }
+                    val showStillAllowed = {
+                        profileAllowsPost() &&
+                            if (replaceCurrentMessage) {
+                                ConversationCardPostSynchronizer.isShowCurrent(showToken)
+                            } else {
+                                ConversationCardPostSynchronizer.isShowNotDismissed(showToken)
+                            }
                     }
-                    ConversationCardPostSynchronizer.awaitTestBarrier(
-                        ConversationCardOp.SHOW_NOTIFY,
-                        ConversationCardBarrier.AFTER_REGISTER,
-                        notificationContent.notificationTag,
-                        notificationContent.notificationId,
-                    )
-                    if (!profileAllowsPost() || !showGenerationAllowsPost()) return@withRegisteredShow false
+                    awaitShowBarrier(ConversationCardBarrier.AFTER_REGISTER, tag, id)
+                    if (!showStillAllowed()) return@withRegisteredShow false
                     val liveCard =
                         if (silentUpdate || replaceCurrentMessage) {
-                            withContext(Dispatchers.Default) {
-                                synchronized(UserEventNotificationGroup.mutationLock) {
-                                    val active =
-                                        context.getSystemService(NotificationManager::class.java)?.let {
-                                            publisher.activeNotification(
-                                                it,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                            )
-                                        }
-                                    liveCardRewriteTarget(update, active, replaceCurrentMessage).also { target ->
-                                        rewriteLease = target.generation?.let(NotificationCardGenerations::register)
-                                    }
-                                }
-                            }
+                            captureLiveCardRewrite(update, tag, id, replaceCurrentMessage) { rewriteLease = it }
                         } else {
                             null
                         }
                     if (liveCard?.replacementHasChanged == true) return@withRegisteredShow false
                     val rewriteGeneration = liveCard?.generation
                     val existingCardChannel = liveCard?.existingChannel
-                    val category = NotificationChannelSpec.forUpdate(update)
                     // Re-read category policy at the final platform write as well as before channel selection.
                     // A custom person channel must not outlive category/group disablement while pacing waits.
                     val usesActorCategory =
                         update.trigger != NotificationTriggerFfi.NEW_MESSAGE &&
                             profileNotificationSoundAuthor(update) != null
                     val categoryAllowsPost = {
-                        if (!usesActorCategory) {
-                            true
-                        } else {
-                            // settings() only reads existing routing; it never materializes a channel.
-                            val categorySettings =
-                                conversationShortcutId(update.accountRef, update.groupIdHex)
-                                    ?.let { shortcutId ->
-                                        conversationNotificationRouting
-                                            .settings(
-                                                NotificationConversationDescriptor(
-                                                    shortcutId,
-                                                    update.isDm,
-                                                    conversationTitleOverride,
-                                                    ConversationVibrationPattern.SYSTEM_DEFAULT,
-                                                ),
-                                            ).filter { it.channel == category }
-                                    }.orEmpty() +
-                                    ConversationNotificationCategorySetting(
-                                        category,
-                                        ConversationNotificationScope.USE_GLOBAL_DEFAULT,
-                                        false,
-                                        AndroidNotificationSettingsTarget.Global(category),
-                                    )
-                            category !in androidBlockedConversationCategories(context, categorySettings)
-                        }
+                        !usesActorCategory || isActorCategoryAllowed(update, category, conversationTitleOverride)
                     }
                     if (usesActorCategory && !withContext(Dispatchers.IO) { categoryAllowsPost() }) {
                         return@withRegisteredShow false
@@ -505,16 +455,12 @@ class LocalNotificationPresenter(
                     // Other event types inherit the stable global channel until this
                     // chat has an explicit or legacy custom override.
                     val channelShortcutId =
-                        if (!redactContent) {
-                            conversationShortcutId(update.accountRef, update.groupIdHex)
-                        } else {
-                            null
-                        }
+                        if (!redactContent) conversationShortcutId(update.accountRef, update.groupIdHex) else null
                     val messagingShortcutId =
                         channelShortcutId.takeIf { decision.style == NotificationStyleChoice.Messaging }
                     val hiddenShortcut: (() -> ShortcutInfoCompat)? =
-                        messagingShortcutId?.let { id ->
-                            { prepareGenericNotificationShortcut(context, id, update.accountRef, update.groupIdHex) }
+                        messagingShortcutId?.let { sid ->
+                            { prepareGenericNotificationShortcut(context, sid, update.accountRef, update.groupIdHex) }
                         }
                     val vibrationPattern =
                         if (
@@ -526,16 +472,11 @@ class LocalNotificationPresenter(
                             ConversationVibrationPattern.SYSTEM_DEFAULT
                         }
                     val channelWriteAllowed = {
-                        profileAllowsPost() &&
-                            showGenerationAllowsPost() &&
-                            NotificationChannelWriteGuard.isCurrent(
-                                channelWriteEpoch,
-                                update.accountRef,
-                                channelShortcutId,
-                            )
+                        showStillAllowed() &&
+                            NotificationChannelWriteGuard.isCurrent(channelWriteEpoch, accountRef, channelShortcutId)
                     }
-                    val channelId =
-                        resolvePostChannelId(
+                    val resolvedChannel =
+                        resolvePostChannel(
                             update = update,
                             existingCardChannel = existingCardChannel,
                             channelShortcutId = channelShortcutId,
@@ -545,49 +486,27 @@ class LocalNotificationPresenter(
                             vibrationPattern = vibrationPattern,
                             isWriteAllowed = channelWriteAllowed,
                         ) ?: return@withRegisteredShow false
-                    val quietChannel =
-                        runCatching {
-                            context
-                                .getSystemService(NotificationManager::class.java)
-                                ?.getNotificationChannel(channelId)
-                                ?.importance
-                        }.getOrNull()?.let { importance ->
-                            importance in NotificationManager.IMPORTANCE_NONE..NotificationManager.IMPORTANCE_LOW
-                        } == true
+                    val (channelId, quietChannel) = resolvedChannel.releasingRingWhenQuiet(heldAlert)
                     val silentChild = silentPost || quietChannel || decision.importance == ChannelImportance.LOW
                     // #1717 evidence: the OS channel, never the app, plays this alert. Debug builds only.
                     notificationDebug {
-                        messageAlertDiagnostic(
-                            context,
-                            NotificationChannelSpec.forUpdate(update),
-                            channelId,
-                            existingCardChannel,
-                            silentChild,
-                        ).line()
+                        messageAlertDiagnostic(context, category, channelId, existingCardChannel, silentChild).line()
                     }
                     val builder =
                         NotificationCompat
                             .Builder(context, channelId)
                             .apply {
-                                NotificationPreviewPreferences.stamp(
-                                    this,
-                                    previewToken,
-                                    rewriteGeneration != null,
-                                )
+                                NotificationPreviewPreferences.stamp(this, previewToken, rewriteGeneration != null)
+                                val generation = rewriteGeneration ?: showToken.notificationGeneration.id
                                 UserEventNotificationGroup.decorateChild(
                                     context,
                                     this,
-                                    NotificationGroupChild(
-                                        notificationContent.notificationTag,
-                                        notificationContent.notificationId,
-                                        rewriteGeneration ?: showToken.notificationGeneration.id,
-                                    ),
+                                    NotificationGroupChild(tag, id, generation),
                                     silent = silentChild,
                                 )
                             }.setSmallIcon(R.drawable.ic_stat_whitenoise)
-                            .setContentIntent(
-                                interactions.conversationPendingIntent(update, notificationContent.notificationTag),
-                            ).setCategory(decision.category)
+                            .setContentIntent(interactions.conversationPendingIntent(update, tag))
+                            .setCategory(decision.category)
                             .setPriority(decision.importance.toCompatPriority())
                             .setShowWhen(true)
                             .setAutoCancel(true)
@@ -606,7 +525,7 @@ class LocalNotificationPresenter(
 
                     builder.addExtras(contactPictureAccountExtras(update.accountRef))
                     var messagingPost: MessagingPostContext? = null
-                    var textReactionChoices: (() -> Unit)? = null
+                    var messageActions: NotificationMessageActions? = null
                     var reactorIdentity: NotificationIdentityImage? = null
                     when (val style = decision.style) {
                         // Reactions get their own self-contained card (own tag/id on the
@@ -620,33 +539,24 @@ class LocalNotificationPresenter(
                                     .setStyle(NotificationCompat.BigTextStyle().bigText(notificationContent.body))
                             } else {
                                 // Expand the same sentence for long group names without repeating its title.
-                                builder.setStyle(
-                                    NotificationCompat
-                                        .BigTextStyle()
-                                        .setBigContentTitle("")
-                                        .bigText(notificationContent.title),
-                                )
+                                val expandedTitle = NotificationCompat.BigTextStyle().setBigContentTitle("")
+                                builder.setStyle(expandedTitle.bigText(notificationContent.title))
                             }
                             // #3635: a reaction card shows who reacted. A missing picture arrives through the late
                             // identity refresh, and redacted or hidden-preview cards get none.
                             if (notificationContent.isReactionPreview && !redactContent && previewToken.allowed) {
-                                reactorIdentity =
-                                    notificationContent.reactorImage(
-                                        senderAvatarBitmap ?: cachedAvatarBitmap(senderAvatarUrl),
-                                    )
+                                val reactorAvatar = resolveAvatarBitmap(false, senderAvatarBitmap, senderAvatarUrl)
+                                reactorIdentity = notificationContent.reactorImage(reactorAvatar)
                             }
                         }
 
                         // Messages stack into one per-conversation card; invites are
                         // one-off events, so keep them as a plain expandable notification.
                         NotificationStyleChoice.Messaging -> {
-                            val (resolvedConversationAvatarBitmap, resolvedSenderAvatarBitmap) =
-                                if (redactContent) {
-                                    null to null
-                                } else {
-                                    (conversationAvatarBitmap ?: cachedAvatarBitmap(conversationAvatarUrl)) to
-                                        (senderAvatarBitmap ?: cachedAvatarBitmap(senderAvatarUrl))
-                                }
+                            val resolvedConversationAvatarBitmap =
+                                resolveAvatarBitmap(redactContent, conversationAvatarBitmap, conversationAvatarUrl)
+                            val resolvedSenderAvatarBitmap =
+                                resolveAvatarBitmap(redactContent, senderAvatarBitmap, senderAvatarUrl)
                             // #3635: a group row shows its member's picture, or their monogram until it arrives.
                             val sender =
                                 notificationSenderPerson(
@@ -666,27 +576,24 @@ class LocalNotificationPresenter(
                             // and a direct chat's card carries the picture too. A group card leaves its picture
                             // to the conversation shortcut published before this post (#4719).
                             // Redacted cards get none.
-                            if (!redactContent) {
+                            if (redactContent) {
+                                builder.addExtras(Bundle().apply { putBoolean(EXTRA_CONTENT_REDACTED, true) })
+                            } else {
                                 builder.setConversationIdentityImage(
                                     notificationContent.identityImage(
-                                        seed = messagingShortcutId ?: notificationContent.notificationTag,
+                                        seed = messagingShortcutId ?: tag,
                                         titleOverride = null,
                                         conversationAvatar = resolvedConversationAvatarBitmap,
                                         senderAvatar = resolvedSenderAvatarBitmap,
                                         contact = identityContact,
                                     ),
                                 )
-                            }
-                            if (!redactContent && messagingShortcutId != null) {
-                                val locusId = LocusIdCompat(messagingShortcutId)
-                                builder
-                                    .setShortcutId(messagingShortcutId)
-                                    .setLocusId(locusId)
-                                    .addPerson(sender)
-                            }
-                            if (redactContent) {
-                                builder.addExtras(Bundle().apply { putBoolean(EXTRA_CONTENT_REDACTED, true) })
-                            } else {
+                                if (messagingShortcutId != null) {
+                                    builder
+                                        .setShortcutId(messagingShortcutId)
+                                        .setLocusId(LocusIdCompat(messagingShortcutId))
+                                        .addPerson(sender)
+                                }
                                 val quickReactions =
                                     if (decision.actions.contains(NotificationActionKind.REPLY)) {
                                         withContext(Dispatchers.Default) {
@@ -695,17 +602,16 @@ class LocalNotificationPresenter(
                                     } else {
                                         emptyList()
                                     }
-                                NotificationActions
-                                    .targetFromUpdate(update, notificationContent.notificationTag, notificationContent.notificationId)
-                                    ?.let { actionTarget ->
-                                        textReactionChoices =
-                                            interactions.addMessageActions(
-                                                builder,
-                                                actionTarget,
-                                                decision.actions,
-                                                quickReactions,
-                                            )
-                                    }
+                                val actionTarget = NotificationActions.targetFromUpdate(update, tag, id)
+                                if (actionTarget != null) {
+                                    messageActions =
+                                        interactions.addMessageActions(
+                                            builder,
+                                            actionTarget,
+                                            decision.actions,
+                                            quickReactions,
+                                        )
+                                }
                             }
                             messagingPost =
                                 MessagingPostContext(
@@ -746,7 +652,7 @@ class LocalNotificationPresenter(
                             }
                         } ?: reactorIdentity?.let {
                             publishReactionShortcutBeforePost(update, notificationContent, channelWriteEpoch) {
-                                profileAllowsPost() && showGenerationAllowsPost()
+                                showStillAllowed()
                             }?.also(builder::setShortcutId)
                         }
                     val reactionInlineArtwork =
@@ -765,313 +671,37 @@ class LocalNotificationPresenter(
                             }
                         } ?: false
 
-                    // Builds under the card lock, so the quiet flags see the card the platform will update.
-                    val buildSettled = { afterOwnCancel: Boolean ->
-                        builder
-                            .settledForWrite(
-                                heldAlert,
-                                silentPost,
-                                replaceCurrentMessage,
-                                notificationContent.notificationTag,
-                                notificationContent.notificationId,
-                                liveCardIsBeingCancelled = afterOwnCancel,
-                            ).build()
-                    }
+                    val plan =
+                        CardPublicationPlan(
+                            messageIdHex = update.messageIdHex,
+                            content = notificationContent,
+                            decision = decision,
+                            builder = builder,
+                            showToken = showToken,
+                            writeObserver = writeObserver,
+                            hiddenShortcut = hiddenShortcut,
+                            heldAlert = resolvedChannel.heldRing(heldAlert),
+                            silentPost = silentPost,
+                            mustBeLive = rewriteGeneration != null,
+                            redactContent = redactContent,
+                            replaceCurrentMessage = replaceCurrentMessage,
+                            showStillAllowed = showStillAllowed,
+                            finalPostAllowed = {
+                                categoryAllowsPost() && showStillAllowed() && rewriteLease?.dismissed?.get() != true
+                            },
+                            messaging = messagingPost,
+                            messageActions = messageActions,
+                            shortcutReactorIdentity = reactorIdentity?.takeIf { heldShortcutId != null },
+                            reactionInlineArtwork = reactionInlineArtwork,
+                            emojiArtworkUri = emojiArtifact?.uri,
+                            onCarriedArtworkLease = { carriedArtworkLease = it },
+                        )
                     // Reserve a write slot before the serialized write so a burst of updates for one busy
                     // conversation never exceeds the platform's per-app notification rate limit.
                     val posted =
                         try {
                             postPacer.awaitSlot()
-                            val notificationManager = NotificationManagerCompat.from(context)
-                            withContext(Dispatchers.Default) {
-                                val messaging = messagingPost
-                                if (messaging != null) {
-                                    ConversationCardPostSynchronizer.withLock(
-                                        notificationContent.notificationTag,
-                                        notificationContent.notificationId,
-                                        ConversationCardOp.SHOW_NOTIFY,
-                                    ) {
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
-                                            return@withLock false
-                                        }
-                                        val carried =
-                                            if (redactContent) {
-                                                null
-                                            } else {
-                                                synchronized(UserEventNotificationGroup.mutationLock) {
-                                                    publisher
-                                                        .existingConversationMessages(
-                                                            notificationContent.notificationTag,
-                                                            notificationContent.notificationId,
-                                                            replacingMessageIdHex =
-                                                                update.messageIdHex
-                                                                    ?.takeIf(String::isNotBlank)
-                                                                    ?.takeIf { replaceCurrentMessage },
-                                                        )?.also { history ->
-                                                            carriedArtworkLease =
-                                                                retainNotificationEmojiHistoryArtwork(context, history)
-                                                        }
-                                                }
-                                            }
-                                        ConversationCardPostSynchronizer.awaitTestBarrier(
-                                            ConversationCardOp.SHOW_NOTIFY,
-                                            ConversationCardBarrier.AFTER_READ,
-                                            notificationContent.notificationTag,
-                                            notificationContent.notificationId,
-                                        )
-                                        val presentationTimestampMs = nowMillis()
-                                        stampPresentationTime(builder, decision.channelId, decision.category, presentationTimestampMs)
-                                        // Keep the native conversation template for every message length. Switching
-                                        // a long first message to expandable text moves the identity to a trailing
-                                        // picture and loses Android's conversation presentation (#3505).
-                                        builder.setStyle(
-                                            cardContent.messagingStyle(
-                                                notificationContent,
-                                                decision.historyCap,
-                                                carried,
-                                                messaging.sender,
-                                                presentationTimestampMs,
-                                                emojiArtifact?.uri,
-                                                update.messageIdHex,
-                                            ),
-                                        )
-                                        val notification = buildSettled(false)
-                                        ConversationCardPostSynchronizer.awaitTestBarrier(
-                                            ConversationCardOp.SHOW_NOTIFY,
-                                            ConversationCardBarrier.BEFORE_WRITE,
-                                            notificationContent.notificationTag,
-                                            notificationContent.notificationId,
-                                        )
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
-                                            return@withLock false
-                                        }
-                                        val firstPostResult =
-                                            publisher.postNotificationSafely(
-                                                notificationManager,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                                notification,
-                                                writeObserver,
-                                                mustBeLive = rewriteGeneration != null,
-                                                hiddenShortcut = hiddenShortcut,
-                                                finalPostAllowed = {
-                                                    categoryAllowsPost() &&
-                                                        profileAllowsPost() &&
-                                                        showGenerationAllowsPost() &&
-                                                        rewriteLease?.dismissed?.get() != true
-                                                },
-                                            )
-                                        if (firstPostResult == NotificationCardWriteResult.WRITTEN) {
-                                            ConversationCardPostSynchronizer.awaitTestBarrier(
-                                                ConversationCardOp.SHOW_NOTIFY,
-                                                ConversationCardBarrier.AFTER_WRITE,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                            )
-                                            publisher.retainPostedCardUnlessDismissed(
-                                                showToken,
-                                                notificationManager,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                            )
-                                        } else if (firstPostResult == NotificationCardWriteResult.FAILED) {
-                                            publisher.cancelNotification(
-                                                notificationManager,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                            )
-                                            if (carried.isNullOrEmpty() &&
-                                                emojiArtifact == null &&
-                                                textReactionChoices == null
-                                            ) {
-                                                false
-                                            } else {
-                                                if (!profileAllowsPost() || !showGenerationAllowsPost()) {
-                                                    return@withLock false
-                                                }
-                                                builder.setStyle(
-                                                    cardContent.messagingStyle(
-                                                        notificationContent,
-                                                        decision.historyCap,
-                                                        carriedHistory = null,
-                                                        sender = messaging.sender,
-                                                        newMessageTimestampMs = presentationTimestampMs,
-                                                        emojiArtwork = null,
-                                                        messageIdHex = update.messageIdHex,
-                                                    ),
-                                                )
-                                                textReactionChoices?.invoke()
-                                                val cleanNotification = buildSettled(true)
-                                                val retryResult =
-                                                    publisher.postNotificationSafely(
-                                                        notificationManager,
-                                                        notificationContent.notificationTag,
-                                                        notificationContent.notificationId,
-                                                        cleanNotification,
-                                                        writeObserver,
-                                                        // This attempt owns the cancellation above, so a rewrite
-                                                        // need not find its card live; generation and dismissal
-                                                        // gates still apply (#3712).
-                                                        mustBeLive = false,
-                                                        hiddenShortcut = hiddenShortcut,
-                                                        finalPostAllowed = {
-                                                            categoryAllowsPost() &&
-                                                                profileAllowsPost() &&
-                                                                showGenerationAllowsPost() &&
-                                                                rewriteLease?.dismissed?.get() != true
-                                                        },
-                                                    )
-                                                if (retryResult == NotificationCardWriteResult.WRITTEN) {
-                                                    ConversationCardPostSynchronizer.awaitTestBarrier(
-                                                        ConversationCardOp.SHOW_NOTIFY,
-                                                        ConversationCardBarrier.AFTER_WRITE,
-                                                        notificationContent.notificationTag,
-                                                        notificationContent.notificationId,
-                                                    )
-                                                    publisher.retainPostedCardUnlessDismissed(
-                                                        showToken,
-                                                        notificationManager,
-                                                        notificationContent.notificationTag,
-                                                        notificationContent.notificationId,
-                                                    )
-                                                } else {
-                                                    if (retryResult ==
-                                                        NotificationCardWriteResult.FAILED
-                                                    ) {
-                                                        publisher.cancelNotification(
-                                                            notificationManager,
-                                                            notificationContent.notificationTag,
-                                                            notificationContent.notificationId,
-                                                        )
-                                                    }
-                                                    false
-                                                }
-                                            }
-                                        } else {
-                                            false
-                                        }
-                                    }
-                                } else {
-                                    ConversationCardPostSynchronizer.withLock(
-                                        notificationContent.notificationTag,
-                                        notificationContent.notificationId,
-                                        ConversationCardOp.SHOW_NOTIFY,
-                                    ) {
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
-                                            return@withLock false
-                                        }
-                                        val presentationTimestampMs = nowMillis()
-                                        stampPresentationTime(builder, decision.channelId, decision.category, presentationTimestampMs)
-                                        reactorIdentity?.takeIf { heldShortcutId != null }?.let { reactor ->
-                                            builder.setStyle(
-                                                reactionStyle(
-                                                    notificationContent,
-                                                    reactor,
-                                                    presentationTimestampMs,
-                                                ),
-                                            )
-                                        }
-                                        val notification = buildSettled(false)
-                                        ConversationCardPostSynchronizer.awaitTestBarrier(
-                                            ConversationCardOp.SHOW_NOTIFY,
-                                            ConversationCardBarrier.BEFORE_WRITE,
-                                            notificationContent.notificationTag,
-                                            notificationContent.notificationId,
-                                        )
-                                        if (
-                                            !profileAllowsPost() ||
-                                            !showGenerationAllowsPost()
-                                        ) {
-                                            return@withLock false
-                                        }
-                                        var postResult =
-                                            publisher.postNotificationSafely(
-                                                notificationManager,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                                notification,
-                                                writeObserver,
-                                                mustBeLive = rewriteGeneration != null,
-                                                hiddenShortcut = hiddenShortcut,
-                                                finalPostAllowed = {
-                                                    categoryAllowsPost() &&
-                                                        profileAllowsPost() &&
-                                                        showGenerationAllowsPost() &&
-                                                        rewriteLease?.dismissed?.get() != true
-                                                },
-                                            )
-                                        if (postResult == NotificationCardWriteResult.FAILED && reactionInlineArtwork) {
-                                            publisher.cancelNotification(
-                                                notificationManager,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                            )
-                                            if (!profileAllowsPost() || !showGenerationAllowsPost()) {
-                                                return@withLock false
-                                            }
-                                            builder
-                                                .setCustomContentView(null)
-                                                .setCustomBigContentView(null)
-                                                .setCustomHeadsUpContentView(null)
-                                                .setStyle(
-                                                    NotificationCompat.BigTextStyle().bigText(notificationContent.body),
-                                                )
-                                            postResult =
-                                                publisher.postNotificationSafely(
-                                                    notificationManager,
-                                                    notificationContent.notificationTag,
-                                                    notificationContent.notificationId,
-                                                    buildSettled(true),
-                                                    writeObserver,
-                                                    // This attempt owns the cancellation;
-                                                    // generation/dismissal gates still apply.
-                                                    mustBeLive = false,
-                                                    hiddenShortcut = hiddenShortcut,
-                                                    finalPostAllowed = {
-                                                        categoryAllowsPost() &&
-                                                            profileAllowsPost() &&
-                                                            showGenerationAllowsPost() &&
-                                                            rewriteLease?.dismissed?.get() != true
-                                                    },
-                                                )
-                                        }
-                                        if (postResult == NotificationCardWriteResult.WRITTEN) {
-                                            ConversationCardPostSynchronizer.awaitTestBarrier(
-                                                ConversationCardOp.SHOW_NOTIFY,
-                                                ConversationCardBarrier.AFTER_WRITE,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                            )
-                                            publisher.retainPostedCardUnlessDismissed(
-                                                showToken,
-                                                notificationManager,
-                                                notificationContent.notificationTag,
-                                                notificationContent.notificationId,
-                                            )
-                                        } else {
-                                            if (postResult ==
-                                                NotificationCardWriteResult.FAILED
-                                            ) {
-                                                publisher.cancelNotification(
-                                                    notificationManager,
-                                                    notificationContent.notificationTag,
-                                                    notificationContent.notificationId,
-                                                )
-                                            }
-                                            false
-                                        }
-                                    }
-                                }
-                            }
+                            withContext(Dispatchers.Default) { publishCardLocked(plan) }
                         } finally {
                             // The card is written, abandoned, cancelled or failed, so a Direct Share refresh may now
                             // judge it as a live card, or drop a shortcut no card names.
@@ -1090,9 +720,7 @@ class LocalNotificationPresenter(
                     }
                     notificationDebug {
                         // Never log the title/body — they carry sender / group names (PII).
-                        "posted tag=${notificationContent.notificationTag.take(
-                            16,
-                        )} trigger=${update.trigger} group=${update.groupIdHex.take(8)}"
+                        "posted tag=${tag.take(16)} trigger=${update.trigger} group=${update.groupIdHex.take(8)}"
                     }
                     true
                 }
@@ -1107,6 +735,230 @@ class LocalNotificationPresenter(
             if (!written) heldAlert?.release()
         }
         return written
+    }
+
+    private suspend fun captureLiveCardRewrite(
+        update: NotificationUpdateFfi,
+        tag: String,
+        id: Int,
+        replaceCurrentMessage: Boolean,
+        onLease: (NotificationCardGeneration) -> Unit,
+    ): LiveCardRewriteTarget =
+        withContext(Dispatchers.Default) {
+            synchronized(UserEventNotificationGroup.mutationLock) {
+                val active =
+                    context.getSystemService(NotificationManager::class.java)?.let {
+                        publisher.activeNotification(it, tag, id)
+                    }
+                liveCardRewriteTarget(update, active, replaceCurrentMessage).also { target ->
+                    target.generation?.let(NotificationCardGenerations::register)?.let(onLease)
+                }
+            }
+        }
+
+    private fun isActorCategoryAllowed(
+        update: NotificationUpdateFfi,
+        category: NotificationChannelSpec,
+        conversationTitleOverride: String?,
+    ): Boolean {
+        // settings() only reads existing routing; it never materializes a channel.
+        val categorySettings =
+            conversationShortcutId(update.accountRef, update.groupIdHex)
+                ?.let { shortcutId ->
+                    conversationNotificationRouting
+                        .settings(
+                            NotificationConversationDescriptor(
+                                shortcutId,
+                                update.isDm,
+                                conversationTitleOverride,
+                                ConversationVibrationPattern.SYSTEM_DEFAULT,
+                            ),
+                        ).filter { it.channel == category }
+                }.orEmpty() +
+                ConversationNotificationCategorySetting(
+                    category,
+                    ConversationNotificationScope.USE_GLOBAL_DEFAULT,
+                    false,
+                    AndroidNotificationSettingsTarget.Global(category),
+                )
+        return category !in androidBlockedConversationCategories(context, categorySettings)
+    }
+
+    private fun isQuietChannel(channelId: String): Boolean =
+        runCatching {
+            context
+                .getSystemService(NotificationManager::class.java)
+                ?.getNotificationChannel(channelId)
+                ?.importance
+        }.getOrNull()?.let { importance ->
+            importance in NotificationManager.IMPORTANCE_NONE..NotificationManager.IMPORTANCE_LOW
+        } == true
+
+    private fun resolveAvatarBitmap(
+        redact: Boolean,
+        supplied: Bitmap?,
+        url: String?,
+    ): Bitmap? = if (redact) null else supplied ?: cachedAvatarBitmap(url)
+
+    private fun awaitShowBarrier(
+        barrier: ConversationCardBarrier,
+        tag: String,
+        id: Int,
+    ) = ConversationCardPostSynchronizer.awaitTestBarrier(ConversationCardOp.SHOW_NOTIFY, barrier, tag, id)
+
+    // Builds under the card lock, so the quiet flags see the card the platform will update.
+    private fun buildSettled(
+        plan: CardPublicationPlan,
+        afterOwnCancel: Boolean = false,
+    ): Notification =
+        plan.builder
+            .settledForWrite(
+                plan.heldAlert,
+                plan.silentPost,
+                plan.replaceCurrentMessage,
+                plan.tag,
+                plan.id,
+                liveCardIsBeingCancelled = afterOwnCancel,
+            ).build()
+
+    private fun stampBuilderPresentationTime(plan: CardPublicationPlan): Long {
+        val presentationTimestampMs = nowMillis()
+        stampPresentationTime(plan.builder, plan.decision.channelId, plan.decision.category, presentationTimestampMs)
+        return presentationTimestampMs
+    }
+
+    private fun applyMessagingStyle(
+        plan: CardPublicationPlan,
+        sender: Person,
+        presentationTimestampMs: Long,
+        carriedHistory: List<NotificationCompat.MessagingStyle.Message>? = null,
+        emojiArtwork: Uri? = null,
+    ) {
+        plan.builder.setStyle(
+            cardContent.messagingStyle(
+                plan.content,
+                plan.decision.historyCap,
+                carriedHistory = carriedHistory,
+                sender = sender,
+                newMessageTimestampMs = presentationTimestampMs,
+                emojiArtwork = emojiArtwork,
+                messageIdHex = plan.messageIdHex,
+            ),
+        )
+    }
+
+    private fun publishCardLocked(plan: CardPublicationPlan): Boolean {
+        val notificationManager = NotificationManagerCompat.from(context)
+        return ConversationCardPostSynchronizer.withLock(plan.tag, plan.id, ConversationCardOp.SHOW_NOTIFY) {
+            if (!plan.showStillAllowed()) return@withLock false
+            val messaging = plan.messaging
+            if (messaging != null) {
+                publishMessagingCardLocked(plan, messaging, notificationManager)
+            } else {
+                publishNonMessagingCardLocked(plan, notificationManager)
+            }
+        }
+    }
+
+    private fun publishMessagingCardLocked(
+        plan: CardPublicationPlan,
+        messaging: MessagingPostContext,
+        notificationManager: NotificationManagerCompat,
+    ): Boolean {
+        val carried =
+            if (plan.redactContent) {
+                null
+            } else {
+                val replacingId = plan.messageIdHex?.takeIf(String::isNotBlank)?.takeIf { plan.replaceCurrentMessage }
+                synchronized(UserEventNotificationGroup.mutationLock) {
+                    publisher
+                        .existingConversationMessages(plan.tag, plan.id, replacingMessageIdHex = replacingId)
+                        ?.also { history ->
+                            plan.onCarriedArtworkLease(retainNotificationEmojiHistoryArtwork(context, history))
+                        }
+                }
+            }
+        awaitShowBarrier(ConversationCardBarrier.AFTER_READ, plan.tag, plan.id)
+        val presentationTimestampMs = stampBuilderPresentationTime(plan)
+        // Keep the native conversation template for every message length. Switching
+        // a long first message to expandable text moves the identity to a trailing
+        // picture and loses Android's conversation presentation (#3505).
+        applyMessagingStyle(plan, messaging.sender, presentationTimestampMs, carried, plan.emojiArtworkUri)
+        awaitShowBarrier(ConversationCardBarrier.BEFORE_WRITE, plan.tag, plan.id)
+        if (!plan.showStillAllowed()) return false
+        val messageActions = plan.messageActions
+        messageActions?.refreshInLock?.invoke()
+        val hasCleanRetry =
+            !carried.isNullOrEmpty() || plan.emojiArtworkUri != null || messageActions?.fallbackToTextChoices != null
+        val buildRetry: (() -> Notification)? =
+            {
+                applyMessagingStyle(plan, messaging.sender, presentationTimestampMs)
+                messageActions?.fallbackToTextChoices?.invoke()
+                val cleanNotification = buildSettled(plan, afterOwnCancel = true)
+                cleanNotification
+            }.takeIf { hasCleanRetry }
+        return postCardWithFallback(plan, notificationManager, buildSettled(plan), buildRetry)
+    }
+
+    private fun publishNonMessagingCardLocked(
+        plan: CardPublicationPlan,
+        notificationManager: NotificationManagerCompat,
+    ): Boolean {
+        val presentationTimestampMs = stampBuilderPresentationTime(plan)
+        plan.shortcutReactorIdentity?.let { reactor ->
+            plan.builder.setStyle(reactionStyle(plan.content, reactor, presentationTimestampMs))
+        }
+        val notification = buildSettled(plan)
+        awaitShowBarrier(ConversationCardBarrier.BEFORE_WRITE, plan.tag, plan.id)
+        if (!plan.showStillAllowed()) return false
+        val buildRetry: (() -> Notification)? =
+            {
+                plan.builder
+                    .setCustomContentView(null)
+                    .setCustomBigContentView(null)
+                    .setCustomHeadsUpContentView(null)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(plan.content.body))
+                buildSettled(plan, afterOwnCancel = true)
+            }.takeIf { plan.reactionInlineArtwork }
+        return postCardWithFallback(plan, notificationManager, notification, buildRetry)
+    }
+
+    private fun postCardWithFallback(
+        plan: CardPublicationPlan,
+        notificationManager: NotificationManagerCompat,
+        primaryNotification: Notification,
+        buildRetry: (() -> Notification)?,
+    ): Boolean {
+        fun postAttempt(
+            notification: Notification,
+            mustBeLive: Boolean,
+        ): NotificationCardWriteResult =
+            publisher.postNotificationSafely(
+                notificationManager,
+                plan.tag,
+                plan.id,
+                notification,
+                plan.writeObserver,
+                mustBeLive = mustBeLive,
+                hiddenShortcut = plan.hiddenShortcut,
+                finalPostAllowed = plan.finalPostAllowed,
+            )
+
+        var result = postAttempt(primaryNotification, mustBeLive = plan.mustBeLive)
+        if (result == NotificationCardWriteResult.FAILED) {
+            publisher.cancelNotification(notificationManager, plan.tag, plan.id)
+            if (buildRetry != null && plan.showStillAllowed()) {
+                // This attempt owns the cancellation above, so a rewrite need not find its card live;
+                // generation and dismissal gates still apply (#3712).
+                result = postAttempt(buildRetry(), mustBeLive = false)
+                if (result == NotificationCardWriteResult.FAILED) {
+                    publisher.cancelNotification(notificationManager, plan.tag, plan.id)
+                }
+            }
+        }
+        if (result != NotificationCardWriteResult.WRITTEN) return false
+        awaitShowBarrier(ConversationCardBarrier.AFTER_WRITE, plan.tag, plan.id)
+        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, plan.tag, plan.id)
     }
 
     /**
@@ -1147,7 +999,7 @@ class LocalNotificationPresenter(
                 }
             val arrived =
                 card?.let {
-                    (arrivedPictures(sources) ?: unrecordedContactPictures(update, content, sources))
+                    (arrivedPictures(sources, update) ?: unrecordedContactPictures(update, content, sources))
                         ?.takeIf { refreshable() }
                 }
             if (arrived == null) {
@@ -1258,27 +1110,17 @@ class LocalNotificationPresenter(
     ) = retirement.cancelConversationCardIfSameGeneration(notificationTag, notificationId, actedMessageIdHex)
 
     /**
-     * Re-post the (tag, id) notification carrying a RemoteInput history entry —
-     * the documented "reply handled" signal that clears the system's
-     * FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY. A direct-reply notification is
-     * lifetime-extended by the system (API 34+) and a bare [cancel] is ignored
-     * while that flag is set, so the caller must do this (and let it settle)
-     * before cancelling. Returns true once the live notification was found and
-     * re-posted; false if it isn't in the active set yet (caller should retry —
-     * the extension is applied a beat after the reply broadcast fires).
-     *
-     * The re-post is rebuilt FROM the live notification (recovering its content
-     * intent, MessagingStyle, category, and reply/mark-read actions) with only
-     * the RemoteInput history added on top — so if the follow-up cancel is
-     * dropped or delayed, the card that survives is still the functional
-     * conversation card, not a blank tap-dead one.
+     * Re-posts the (tag, id) notification carrying a RemoteInput history entry to clear
+     * FLAG_LIFETIME_EXTENDED_BY_DIRECT_REPLY before cancelling. Rebuilt from the live card so a
+     * surviving card stays functional. Skipped when [repliedMessageIdHex] no longer matches.
      */
     @SuppressLint("MissingPermission")
     fun markDirectReplyHandled(
         notificationTag: String,
         notificationId: Int,
         replyText: String,
-    ): Boolean = replyCompletion.markDirectReplyHandled(notificationTag, notificationId, replyText)
+        repliedMessageIdHex: String? = null,
+    ): Boolean = replyCompletion.markDirectReplyHandled(notificationTag, notificationId, replyText, repliedMessageIdHex)
 
     /**
      * Clear a reaction chip's direct-reply lifetime extension only while the
@@ -1324,6 +1166,32 @@ class LocalNotificationPresenter(
         )
 }
 
+private data class CardPublicationPlan(
+    val messageIdHex: String?,
+    val content: LocalNotificationContent,
+    val decision: NotificationPostDecision,
+    val builder: NotificationCompat.Builder,
+    val showToken: ConversationCardShowToken,
+    val writeObserver: (() -> Unit)?,
+    val hiddenShortcut: (() -> ShortcutInfoCompat)?,
+    val heldAlert: NotificationAlertReservation?,
+    val silentPost: Boolean,
+    val mustBeLive: Boolean,
+    val redactContent: Boolean,
+    val replaceCurrentMessage: Boolean,
+    val showStillAllowed: () -> Boolean,
+    val finalPostAllowed: () -> Boolean,
+    val messaging: MessagingPostContext?,
+    val messageActions: NotificationMessageActions?,
+    val shortcutReactorIdentity: NotificationIdentityImage?,
+    val reactionInlineArtwork: Boolean,
+    val emojiArtworkUri: Uri?,
+    val onCarriedArtworkLease: (AutoCloseable) -> Unit,
+) {
+    val tag: String get() = content.notificationTag
+    val id: Int get() = content.notificationId
+}
+
 internal data class MessagingPostContext(
     val sender: Person,
     val shortcutId: String?,
@@ -1352,8 +1220,6 @@ internal data class LateIdentityRefresh(
     val identityContact: String?,
 )
 
-private const val AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS = 2_500L
-
 /** Bound for a late-refresh picture loader; it delays no other card, only this silent rewrite. */
 internal const val GROUP_IDENTITY_LOAD_TIMEOUT_MS = 15_000L
 internal const val EXTRA_CONTENT_REDACTED = "dev.ipf.whitenoise.android.notify.content_redacted"
@@ -1381,20 +1247,4 @@ internal fun notificationConversationDomain(update: NotificationUpdateFfi): Medi
 internal fun notificationSenderDomain(update: NotificationUpdateFfi): MediaTrustDomain {
     val receiver = update.accountRef
     return MediaTrustDomain.publicProfiles(receiver)
-}
-
-/**
- * Resolves a picture URL to notification pixels, bounding the optional rich-card fetch. It decodes in the domain the
- * caller's scope declares for this slot, single-use when none is declared.
- */
-private suspend fun resolveNotificationAvatarBitmap(url: String?): Bitmap? {
-    val normalizedUrl = url?.takeUnless(String::isBlank)
-    return normalizedUrl?.let { avatarUrl ->
-        AvatarImageLoader.peekBitmap(avatarUrl)
-            ?: withTimeoutOrNull(AVATAR_NOTIFICATION_FETCH_TIMEOUT_MS) {
-                // Enrichment is detached from the first alert. This bound now
-                // limits only the optional rich-card update.
-                AvatarImageLoader.loadBitmap(avatarUrl, MediaTrustScope.declared() ?: MediaTrustDomain.Unique)
-            }
-    }
 }

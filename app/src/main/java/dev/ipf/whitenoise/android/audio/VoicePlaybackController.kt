@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
-import android.util.LruCache
 import dev.ipf.whitenoise.android.state.StalenessGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,20 +19,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
-
-internal class VoicePlaybackRequestSerializer {
-    private val mutex = Mutex()
-
-    /**
-     * Runs playback state transitions with the controller mutex so a stale session cannot adopt a new player.
-     */
-    suspend fun <T> withSerializedPlayback(block: suspend () -> T): T = mutex.withLock { block() }
-}
 
 /**
  * Process-wide voice playback singleton. One isolated PCM player is active at
@@ -55,13 +43,6 @@ object VoicePlaybackController {
     // player's own position is authoritative again, so a completion that was
     // missed or landed off target cannot steer later seeks for the rest of a clip.
     private const val PENDING_SEEK_WINDOW_MS = 1_000L
-
-    // Cap on cached per-clip durations. Each entry is a boxed Int keyed by an
-    // absolute file path; without a bound the map held one entry per distinct
-    // voice clip ever probed for the process lifetime (see #230). 256 is far
-    // more than the clips visible in any realistic scroll window, while
-    // keeping worst-case memory flat regardless of session length.
-    private const val DURATION_CACHE_MAX_ENTRIES = 256
 
     /**
      * Voice playback speeds available to the user. Tap the bubble's speed
@@ -110,10 +91,7 @@ object VoicePlaybackController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    // Count-bounded LRU (android.util.LruCache is internally synchronized).
-    // Mirrors AvatarImageLoader's bounded-cache approach for the same class
-    // of process-lifetime leak.
-    private val durationCache = LruCache<String, Int>(DURATION_CACHE_MAX_ENTRIES)
+    private val durationCache = VoiceDurationCache()
 
     private var player: VoicePlaybackPlayer? = null
     private var applicationContext: Context? = null
@@ -127,8 +105,9 @@ object VoicePlaybackController {
     // Voice seeks complete asynchronously, so currentPosition can still
     // report the old playhead. Relative banner seeks build on the last
     // requested target until this player confirms it.
-    private var pendingSeek: PendingSeek? = null
+    private var pendingSeek: VoicePendingSeek? = null
     private val playbackRequests = StalenessGuard()
+    private val ephemeralHold = VoicePlaybackEphemeralHold()
 
     // play() suspends while isolated voice playback prepares on IO; serialize callers so
     // only one prepared player can ever reach start()/assignment.
@@ -224,6 +203,7 @@ object VoicePlaybackController {
     suspend fun probeDuration(file: File): Int {
         val path = file.absolutePath
         durationCache.get(path)?.let { return it }
+        val generation = durationCache.captureGeneration()
         val probed =
             withContext(Dispatchers.IO) {
                 dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
@@ -232,13 +212,32 @@ object VoicePlaybackController {
                     ?.coerceAtMost(Int.MAX_VALUE.toLong())
                     ?.toInt() ?: 0
             }
-        // Only cache a real duration. A transient probe (file still being
-        // written, momentary IO error) yields 0; caching that would pin the
-        // clip to "no duration" for the entry's lifetime, so leave it uncached
-        // and let the next display retry.
-        if (probed > 0) durationCache.put(path, probed)
+        durationCache.putIfCurrent(path, probed, generation)
         return probed
     }
+
+    private fun recordPlayerDuration(
+        file: File,
+        mp: VoicePlaybackPlayer,
+        generation: Long,
+    ): Int = mp.duration.also { durationCache.putIfCurrent(file.absolutePath, it, generation) }
+
+    /** Clears cached clip durations and invalidates any in-flight probes across account or wipe boundaries. */
+    fun clearDurationCache() = durationCache.clear()
+
+    /** Stops playback owned by [accountRef] (or unowned) and clears cached durations. */
+    fun stopForRemovedAccount(accountRef: String) {
+        val owner = _state.value.source?.accountRef
+        if (owner == null || owner == accountRef) stop()
+        clearDurationCache()
+    }
+
+    internal fun cachedDurationForTest(file: File): Int? = durationCache.cachedForTest(file)
+
+    internal fun seedDurationCacheForTest(
+        file: File,
+        durationMs: Int,
+    ) = durationCache.seedForTest(file, durationMs)
 
     /**
      * Start playback for [key] backed by [file]. If [key] is already the
@@ -250,7 +249,10 @@ object VoicePlaybackController {
         file: File,
         ownerKey: String? = null,
         source: VoicePlaybackSource? = null,
-    ): PlaybackStartResult = playSerializer.withSerializedPlayback { playLocked(key, file, ownerKey, source) }
+    ): PlaybackStartResult =
+        playSerializer.withSerializedPlayback {
+            ephemeralHold.withPreparedFile(file, { player != null }) { playLocked(key, file, ownerKey, source) }
+        }
 
     /** Prepares one player and publishes it only while this request remains newest. */
     private suspend fun playLocked(
@@ -285,16 +287,12 @@ object VoicePlaybackController {
             if (!startCurrentPlayer(activePlayer)) return PlaybackStartResult.StartFailed
             currentOwnerKey = ownerKey
             _state.value =
-                _state.value.copy(
-                    key = key,
-                    isPlaying = true,
-                    durationMs = activePlayer.duration,
-                    source = source,
-                )
+                _state.value.copy(key = key, isPlaying = true, durationMs = activePlayer.duration, source = source)
             startTicker()
             return PlaybackStartResult.Resumed
         }
         releasePlayerInternal()
+        val durationGeneration = durationCache.captureGeneration()
         // A disconnect while this clip prepares supersedes it through pause().
         noisyListener.arm()
         val sessionId = ++nextSessionId
@@ -324,9 +322,10 @@ object VoicePlaybackController {
                 _state.value = PlaybackState()
                 return PlaybackStartResult.PrepareFailed
             }
-        if (!playbackRequests.isCurrent(playGeneration)) {
+        if (!playbackRequests.isCurrent(playGeneration) || ephemeralHold.isRevoked(file)) {
             noisyListener.disarm()
             mp.runCatching { release() }
+            if (_state.value.sessionId == sessionId) _state.value = PlaybackState()
             return PlaybackStartResult.Superseded
         }
         // Serialize adapter callbacks with Main-owned controller state; the exact
@@ -376,12 +375,7 @@ object VoicePlaybackController {
         player = mp
         currentKey = key
         currentOwnerKey = ownerKey
-        // Mirror probeDuration's positivity guard (#275): some streams report
-        // a non-positive duration at start() time. Caching that value would
-        // pin the clip to "no duration" via the durationCache read short-circuit
-        // and silently re-introduce the bug #275 fixed in probeDuration.
-        val reportedDurationMs = mp.duration
-        if (reportedDurationMs > 0) durationCache.put(file.absolutePath, reportedDurationMs)
+        val reportedDurationMs = recordPlayerDuration(file, mp, durationGeneration)
         applySpeedToActive()
         _state.value =
             PlaybackState(
@@ -461,15 +455,8 @@ object VoicePlaybackController {
 
     /** Remembers the interrupted playback intent while pausing the exact focus-losing player. */
     private fun pauseForTransientAudioFocusLoss() {
-        val mp = player ?: return
-        val wasPlaying =
-            runCatching { mp.isPlaying }.getOrElse {
-                releaseAfterPlayerControlFailure("Voice playback state query failed during transient focus loss")
-                return
-            }
-        if (!wasPlaying) return
-        val pauseFailure = runCatching { mp.pause() }.exceptionOrNull()
-        if (pauseFailure != null) {
+        val mp = playingPlayerOrNull("Voice playback state query failed during transient focus loss") ?: return
+        if (runCatching { mp.pause() }.isFailure) {
             releaseAfterPlayerControlFailure("Voice playback transient pause failed")
             return
         }
@@ -486,13 +473,7 @@ object VoicePlaybackController {
      * Attempts temporary volume reduction and falls back to the transient-pause policy if the player refuses.
      */
     private fun duckForTransientAudioFocusLoss() {
-        val mp = player ?: return
-        val wasPlaying =
-            runCatching { mp.isPlaying }.getOrElse {
-                releaseAfterPlayerControlFailure("Voice playback state query failed while ducking")
-                return
-            }
-        if (!wasPlaying) return
+        val mp = playingPlayerOrNull("Voice playback state query failed while ducking") ?: return
         if (runCatching { mp.setVolume(DUCK_VOLUME, DUCK_VOLUME) }.isSuccess) {
             duckedForAudioFocusLoss = true
         } else {
@@ -507,11 +488,7 @@ object VoicePlaybackController {
     private fun restoreAfterAudioFocusGain() {
         val mp = player
         if (duckedForAudioFocusLoss) {
-            val restoreFailure = mp?.runCatching { setVolume(1f, 1f) }?.exceptionOrNull()
-            if (restoreFailure != null) {
-                releaseAfterPlayerControlFailure("Voice playback volume restore failed")
-                return
-            }
+            if (!restoreDuckedVolume(mp)) return
             duckedForAudioFocusLoss = false
         }
         if (!resumeOnAudioFocusGain) return
@@ -527,15 +504,30 @@ object VoicePlaybackController {
 
     /** Revokes saved transient-focus state so a later gain cannot restart obsolete playback. */
     private fun clearAudioFocusInterruption(restoreVolume: Boolean) {
-        if (restoreVolume && duckedForAudioFocusLoss) {
-            val restoreFailure = player?.runCatching { setVolume(1f, 1f) }?.exceptionOrNull()
-            if (restoreFailure != null) {
-                releaseAfterPlayerControlFailure("Voice playback volume restore failed")
-                return
-            }
-        }
+        if (restoreVolume && duckedForAudioFocusLoss && !restoreDuckedVolume(player)) return
         resumeOnAudioFocusGain = false
         duckedForAudioFocusLoss = false
+    }
+
+    /** Returns the player only while it is playing, releasing it if the state query fails. */
+    private fun playingPlayerOrNull(queryFailureMessage: String): VoicePlaybackPlayer? {
+        val mp = player ?: return null
+        return runCatching { mp.isPlaying }.fold(
+            onSuccess = { playing -> mp.takeIf { playing } },
+            onFailure = {
+                releaseAfterPlayerControlFailure(queryFailureMessage)
+                null
+            },
+        )
+    }
+
+    /** Restores full volume after ducking; false means the player was released on failure. */
+    private fun restoreDuckedVolume(mp: VoicePlaybackPlayer?): Boolean {
+        if (mp?.runCatching { setVolume(1f, 1f) }?.isFailure == true) {
+            releaseAfterPlayerControlFailure("Voice playback volume restore failed")
+            return false
+        }
+        return true
     }
 
     private fun releaseAfterPlayerControlFailure(message: String) {
@@ -615,10 +607,20 @@ object VoicePlaybackController {
         pauseAfterGenerationAdvance()
     }
 
+    /** Stops a user-paused voice player on backgrounding without disrupting active playback or transient focus loss. */
+    internal fun stopIfPaused() {
+        if (player != null && !_state.value.isPlaying && !resumeOnAudioFocusGain) stop()
+    }
+
     /** Applies a pause after the caller has invalidated older playback intent. */
     @Suppress("ReturnCount")
     private fun pauseAfterGenerationAdvance() {
         clearAudioFocusInterruption(restoreVolume = true)
+        if (ephemeralHold.shouldStopOnPause()) {
+            releasePlayerInternal()
+            _state.value = PlaybackState()
+            return
+        }
         val mp =
             player ?: run {
                 _state.value = _state.value.copy(isPlaying = false)
@@ -638,15 +640,9 @@ object VoicePlaybackController {
                 return
             }
         }
-        _state.value =
-            _state.value.copy(
-                isPlaying = false,
-                positionMs = runCatching { mp.currentPosition }.getOrDefault(_state.value.positionMs),
-            )
+        val pos = runCatching { mp.currentPosition }.getOrDefault(_state.value.positionMs)
+        _state.value = _state.value.copy(isPlaying = false, positionMs = pos)
         stopTicker()
-        // Release focus while user-paused so other apps stop being ducked for
-        // the (potentially indefinite) pause. A transient system pause uses a
-        // separate path and deliberately retains focus for the paired gain.
         abandonFocus()
     }
 
@@ -713,7 +709,7 @@ object VoicePlaybackController {
         val clamped = positionMs.coerceIn(0, duration.coerceAtLeast(0))
         val seeked = duration > 0 && runCatching { mp.seekTo(clamped) }.isSuccess
         if (seeked) {
-            pendingSeek = PendingSeek(mp, clamped, SystemClock.uptimeMillis())
+            pendingSeek = VoicePendingSeek(mp, clamped, SystemClock.uptimeMillis())
             _state.value = _state.value.copy(positionMs = clamped, durationMs = duration)
         }
         return seeked
@@ -737,6 +733,7 @@ object VoicePlaybackController {
             runCatching { mp.release() }
         }
         player = null
+        ephemeralHold.releaseActive()
         pendingSeek = null
         currentKey = null
         currentOwnerKey = null
@@ -773,13 +770,6 @@ object VoicePlaybackController {
         val position = runCatching { completed.currentPosition }.getOrNull()
         if (position == null || abs(position - pending.targetMs) <= SEEK_SETTLE_TOLERANCE_MS) pendingSeek = null
     }
-
-    /** The target of a seek [player] accepted at [requestedAtMs] but has not yet reported complete. */
-    private class PendingSeek(
-        val player: VoicePlaybackPlayer,
-        val targetMs: Int,
-        val requestedAtMs: Long,
-    )
 
     private fun stopTicker() {
         tickerJob?.cancel()

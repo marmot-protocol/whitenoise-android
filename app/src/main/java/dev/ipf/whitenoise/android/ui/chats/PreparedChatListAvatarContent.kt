@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.chatListAvatarDomain
 import dev.ipf.whitenoise.android.ui.common.InteractionFlingProbe
 import dev.ipf.whitenoise.android.ui.common.PreparedVisibleGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.RetainedGroupAvatarPreparation
@@ -36,7 +35,6 @@ internal fun PreparedChatListAvatarContent(
         surfaceIdentity = surfaceIdentity,
         retainedPreparation = retainedPreparation,
         compatibilityForRow = { chatRowCompatibilityAvatarSelection(it, accountRef, appState::avatarUrl) },
-        domainForRow = { chatListAvatarDomain(it, accountRef) },
         content = content,
     )
 }

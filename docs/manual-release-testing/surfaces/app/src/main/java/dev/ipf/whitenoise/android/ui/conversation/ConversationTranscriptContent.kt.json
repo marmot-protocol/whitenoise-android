@@ -20,7 +20,8 @@
         "test_ids": [
           "NTF-009",
           "GRP-039",
-          "FIND-014"
+          "FIND-014",
+          "CON-103"
         ]
       },
       {
@@ -37,6 +38,14 @@
         "anchor": "fun BoxScope.ComposerAttachmentSheetScrim(",
         "test_ids": [
           "MED-008"
+        ]
+      },
+      {
+        "surface": "EmptyConversationTranscript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTranscriptContent.kt",
+        "anchor": "fun EmptyConversationTranscript(",
+        "test_ids": [
+          "MED-045"
         ]
       }
     ],

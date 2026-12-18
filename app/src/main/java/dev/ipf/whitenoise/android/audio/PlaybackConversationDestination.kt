@@ -18,6 +18,8 @@ data class VoicePlaybackSource(
     val title: String,
     /** Pending local clips have no native message anchor; their source opens the conversation only. */
     val focusMessage: Boolean = true,
+    /** Unsent voice review drafts stay account-bound without exposing a source-return click target. */
+    val navigable: Boolean = true,
 )
 
 /** Voice sessions use a separate sign domain so an old speech request cannot adopt a voice player. */

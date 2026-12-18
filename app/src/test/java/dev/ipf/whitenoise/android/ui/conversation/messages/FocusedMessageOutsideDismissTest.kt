@@ -20,7 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -40,14 +40,11 @@ import org.robolectric.annotation.Config
 class FocusedMessageOutsideDismissTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** A tap on the lifted message leaves the overlay, as a tap on the scrim does. */
     @Test
     fun tappingTheLiftedMessageDismisses() {
         var dismissals = 0
         render(onDismiss = { dismissals += 1 })
-
         composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput { click() }
-
         composeRule.runOnIdle { assertEquals("the lifted message must dismiss", 1, dismissals) }
     }
 
@@ -61,21 +58,16 @@ class FocusedMessageOutsideDismissTest {
     fun theLiftedMessageOffersAnAccessibleDismissal() {
         var dismissals = 0
         render(onDismiss = { dismissals += 1 })
-
         composeRule.onNodeWithTag(PREVIEW_TAG).assertHasClickAction().performClick()
-
         composeRule.runOnIdle { assertEquals("the accessible dismissal must dismiss", 1, dismissals) }
     }
 
-    /** An action still acts instead of dismissing: the menu consumes its own taps first. */
     @Test
     fun tappingAnActionDoesNotDismiss() {
         var dismissals = 0
         var acted = 0
         render(onDismiss = { dismissals += 1 }, onAction = { acted += 1 })
-
         composeRule.onNodeWithText(ACTION_LABEL).performClick()
-
         composeRule.runOnIdle { assertEquals("the action must run", 1, acted) }
         assertEquals("the action must not also dismiss", 0, dismissals)
     }
@@ -89,7 +81,6 @@ class FocusedMessageOutsideDismissTest {
 
         // The rail target carries the reaction's name, its glyph adds no semantics of its own (#3292).
         composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:$QUICK_REACTION").performClick()
-
         assertEquals("the reaction must register", 1, reactions)
         assertEquals("the reaction must not also dismiss", 0, dismissals)
     }
@@ -121,48 +112,72 @@ class FocusedMessageOutsideDismissTest {
         composeRule.runOnIdle { assertEquals("exit completion cannot replay the reaction", 1, reactions) }
     }
 
+    /** When onReactDismiss is supplied, the reaction dispatches immediately while menu close waits for exit motion. */
+    @Test
+    fun quickReactionDefersMenuDismissUntilExitCompletes() {
+        var reactions = 0
+        var reactDismissals = 0
+        render(onReact = { reactions += 1 }, onReactDismiss = { reactDismissals += 1 }, unmountOnReact = false)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("$MESSAGE_ACTION_REACTION_TEST_TAG:$QUICK_REACTION").performClick()
+        assertEquals("reaction must dispatch immediately", 1, reactions)
+        assertEquals("menu unmount must wait for focused exit animation", 0, reactDismissals)
+
+        composeRule.mainClock.advanceTimeBy(800)
+        composeRule.waitForIdle()
+        assertEquals("onReactDismiss runs once exit animation finishes", 1, reactDismissals)
+    }
+
     private fun render(
         onDismiss: () -> Unit = {},
         onAction: () -> Unit = {},
         onReact: (String) -> Unit = {},
+        onReactDismiss: (() -> Unit)? = null,
+        unmountOnReact: Boolean = true,
     ) {
         var showing by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (showing) {
-                    FocusedMessageActions(
-                        sourceBounds = IntRect(0, 200, 360, 280),
-                        touchY = 240f,
-                        mine = true,
-                        actions =
-                            listOf(
-                                FocusedMessageAction(
-                                    label = ACTION_LABEL,
-                                    supportingLabel = null,
-                                    enabled = true,
-                                    destructive = false,
-                                    icon = {},
-                                    onClick = onAction,
-                                ),
+        composeRule.setThemed {
+            if (showing) {
+                FocusedMessageActions(
+                    sourceBounds = IntRect(0, 200, 360, 280),
+                    touchY = 240f,
+                    mine = true,
+                    actions =
+                        listOf(
+                            FocusedMessageAction(
+                                label = ACTION_LABEL,
+                                supportingLabel = null,
+                                enabled = true,
+                                destructive = false,
+                                icon = {},
+                                onClick = onAction,
                             ),
-                        quickReactions = listOf(QUICK_REACTION),
-                        canReact = true,
-                        selectedReactions = emptySet(),
-                        previewDescription = "Lifted message",
-                        previewReady = true,
-                        preview = {
-                            Box(Modifier.size(200.dp, 60.dp).background(MaterialTheme.colorScheme.surface)) {
-                                Text(PREVIEW_TEXT)
+                        ),
+                    quickReactions = listOf(QUICK_REACTION),
+                    canReact = true,
+                    selectedReactions = emptySet(),
+                    previewDescription = "Lifted message",
+                    previewReady = true,
+                    preview = {
+                        Box(Modifier.size(200.dp, 60.dp).background(MaterialTheme.colorScheme.surface)) {
+                            Text(PREVIEW_TEXT)
+                        }
+                    },
+                    onReact = { emoji ->
+                        if (unmountOnReact) showing = false
+                        onReact(emoji)
+                    },
+                    onReactDismiss =
+                        onReactDismiss?.let { dismiss ->
+                            {
+                                showing = false
+                                dismiss()
                             }
                         },
-                        onReact = { emoji ->
-                            showing = false
-                            onReact(emoji)
-                        },
-                        onMoreReactions = {},
-                        onDismiss = onDismiss,
-                    )
-                }
+                    onMoreReactions = {},
+                    onDismiss = onDismiss,
+                )
             }
         }
         composeRule.waitForIdle()

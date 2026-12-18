@@ -39,14 +39,12 @@ class LiveSubscriptionRetryTest {
             var receivedLiveUpdate = false
             runUntilFirstLiveSubscriptionEnds(
                 first = {
-                    // Simulates subscribe + snapshot succeeding, then the live
-                    // chat-list stream closing before nextUpdate returns data.
+                    // Subscribe and snapshot succeed, then the stream closes before nextUpdate returns data.
                 },
                 second = {
                     CompletableDeferred<Unit>().await()
                 },
             )
-
             assertFalse(receivedLiveUpdate)
             assertEquals(4_000L, liveSubscriptionRetryDelayMillisAfterAttempt(4_000L, receivedLiveUpdate))
         }
@@ -64,7 +62,6 @@ class LiveSubscriptionRetryTest {
                     CompletableDeferred<Unit>().await()
                 },
             )
-
             assertTrue(receivedLiveUpdate)
             assertEquals(500L, liveSubscriptionRetryDelayMillisAfterAttempt(4_000L, receivedLiveUpdate))
         }
@@ -114,13 +111,11 @@ class LiveSubscriptionRetryTest {
                 activeConversationGroupIdHex = "group-1",
                 runtimeGeneration = 10,
             )
-
         val prepared = prepareDestructiveAccountWipeRuntimeState(initial)
         assertEquals(null, prepared.activeAccountRef)
         assertEquals(null, prepared.activeConversationAccountRef)
         assertEquals(null, prepared.activeConversationGroupIdHex)
         assertEquals(11, prepared.runtimeGeneration)
-
         val restored = restoreFailedDestructiveAccountWipeRuntimeState(prepared, "alice")
         assertEquals("alice", restored.activeAccountRef)
         assertEquals(null, restored.activeConversationAccountRef)
@@ -135,7 +130,6 @@ class LiveSubscriptionRetryTest {
             val entered = CompletableDeferred<Unit>()
             val finished = CompletableDeferred<Unit>()
             mutex.lock()
-
             val result =
                 async {
                     entered.complete(Unit)
@@ -147,7 +141,6 @@ class LiveSubscriptionRetryTest {
             entered.await()
             delay(50L)
             assertFalse(finished.isCompleted)
-
             mutex.unlock()
             assertEquals("wiped", result.await())
             assertTrue(finished.isCompleted)

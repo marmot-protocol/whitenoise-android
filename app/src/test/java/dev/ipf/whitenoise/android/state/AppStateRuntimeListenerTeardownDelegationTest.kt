@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Characterizes the production listener and teardown boundary without booting native runtime. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class AppStateRuntimeListenerTeardownDelegationTest {
     private val marmot =
         Proxy.newProxyInstance(
@@ -167,9 +167,7 @@ class AppStateRuntimeListenerTeardownDelegationTest {
         val state = state { error("not subscribed") }
         val generation = state.notificationRuntimeRecoveryGeneration()
         assertTrue(state.notificationRuntimeRecoveryAllowed(generation))
-
         state.networkNotificationRecoverySuppressed = true
-
         assertFalse(state.notificationRuntimeRecoveryAllowed(generation))
     }
 

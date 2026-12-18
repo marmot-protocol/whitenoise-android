@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PersistableBundle
 import androidx.core.content.FileProvider
+import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticFileStore
 import java.io.File
 import java.io.IOException
@@ -209,6 +210,7 @@ internal fun confinedRegularAuditFile(
     // is compared in the same namespace as [allowedRealRoot].
     val real = runCatching { lexical.toRealPath() }.getOrNull() ?: return null
     if (!real.startsWith(allowedRealRoot) || !Files.isRegularFile(real, LinkOption.NOFOLLOW_LINKS)) return null
+    if (real.fileName?.toString() == KEY_REVEAL_AUDIT_FILE) return null
     return real.toFile()
 }
 
@@ -232,16 +234,14 @@ private fun pruneAuditLogShareSessions(
     entries.filter { Files.isSymbolicLink(it.toPath()) }.forEach { it.delete() }
 }
 
-/** Removes every staged export session and forgets them for self-share intake. */
+/** Removes every staged export session without following symlinks and forgets them for self-share intake. */
 @Synchronized
 internal fun clearPreparedAuditLogShares(cacheDir: File): Boolean {
     StagedDiagnosticExports.clear()
     val shareRoot = File(cacheDir, AUDIT_LOG_SHARE_DIRECTORY)
-    if (!shareRoot.exists() && !Files.isSymbolicLink(shareRoot.toPath())) return false
-    val removed =
-        if (Files.isSymbolicLink(shareRoot.toPath())) shareRoot.delete() else shareRoot.deleteRecursively()
-    check(removed && !shareRoot.exists()) { "Unable to clear audit log exports" }
-    return true
+    val removed = deleteDirectorySafely(shareRoot)
+    check(!Files.exists(shareRoot.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Unable to clear audit log exports" }
+    return removed
 }
 
 private fun uniqueAuditFileName(

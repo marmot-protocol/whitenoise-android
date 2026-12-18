@@ -15,7 +15,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnosticStatus
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -192,32 +192,30 @@ class DiagnosticsContentTest {
         performanceAvailable: Boolean = false,
         performanceEventCount: Int = 0,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                DiagnosticsContent(
-                    state =
-                        diagnosticsState(
-                            relay,
-                            account,
-                            3,
-                            5,
-                            entries.value.size,
-                            streaming.value,
-                            sending,
-                            PerformanceDiagnosticStatus(performanceAvailable, false, 0L, performanceEventCount, 0),
-                        ),
-                    entries = entries.value,
-                    onBack = { backs++ },
-                    onRefresh = { refreshes++ },
-                    onSendToSelf = { sends++ },
-                    onClear = {
-                        clears++
-                        entries.value = emptyList()
-                    },
-                    onPerformanceEnabledChange = { performance = it },
-                    onCopyPerformanceLogs = { performanceCopies++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            DiagnosticsContent(
+                state =
+                    diagnosticsState(
+                        relay,
+                        account,
+                        3,
+                        5,
+                        entries.value.size,
+                        streaming.value,
+                        sending,
+                        PerformanceDiagnosticStatus(performanceAvailable, false, 0L, performanceEventCount, 0),
+                    ),
+                entries = entries.value,
+                onBack = { backs++ },
+                onRefresh = { refreshes++ },
+                onSendToSelf = { sends++ },
+                onClear = {
+                    clears++
+                    entries.value = emptyList()
+                },
+                onPerformanceEnabledChange = { performance = it },
+                onCopyPerformanceLogs = { performanceCopies++ },
+            )
         }
     }
 }

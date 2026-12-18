@@ -10,19 +10,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-/**
- * #3310: one rule decides where abandonment is offered, and the review names the account captured with it. Only
- * MDK's confirmation that the account left, was removed or the group is disbanded withdraws it, so a leave that stays
- * queued or a disband that never converges keeps the escape path on the row menu, the bulk bar and Group Details.
- */
+/** #3310: one rule decides where abandonment is offered, and the review names the account captured with it. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatAbandonmentEligibilityTest {
-    /** A queued leave the engine keeps retrying still offers abandonment on the row menu and the bulk bar. */
-    @Test
-    fun queuedLeaveStillOffersAbandonmentOnTheRowMenuAndTheBulkBar() {
+    @Test fun queuedLeaveStillOffersAbandonmentOnTheRowMenuAndTheBulkBar() {
         val queued = leftScopeRow("queued", leavePending = true)
         assertTrue("the row menu keeps the escape path", queued.offersLocalAbandonment())
         assertTrue("the bulk bar keeps it", listOf(queued, leftScopeRow("member")).offerLocalAbandonment())
@@ -30,8 +22,7 @@ class ChatAbandonmentEligibilityTest {
     }
 
     /** A disband that has not converged is not confirmation either, so the action stays. */
-    @Test
-    fun convergingDisbandStillOffersAbandonment() {
+    @Test fun convergingDisbandStillOffersAbandonment() {
         val member = leftScopeRow("disbanding")
         val disbanding = member.copy(projection = member.projection?.copy(disbanding = true))
         assertTrue(disbanding.offersLocalAbandonment())
@@ -40,8 +31,7 @@ class ChatAbandonmentEligibilityTest {
     }
 
     /** A confirmed left, removed or disbanded chat offers neither the row action nor the bulk action. */
-    @Test
-    fun confirmedNonMembershipOffersNeither() {
+    @Test fun confirmedNonMembershipOffersNeither() {
         val confirmed =
             listOf(
                 leftScopeRow("left", membership = SelfMembershipFfi.LEFT),
@@ -61,12 +51,8 @@ class ChatAbandonmentEligibilityTest {
         assertFalse("the row's own confirmation withdraws it", rowOnly.offersLocalAbandonment())
     }
 
-    /**
-     * MDK allows `canDeleteLocal` only once a chat is left, so a member row still receiving carries false. The forget
-     * is still offered there, alone or in a selection, and not for a left row that keeps the history delete.
-     */
-    @Test
-    fun receivingMemberRowOffersTheForgetDespiteNativeDeleteLocal() {
+    /** MDK allows `canDeleteLocal` only once a chat is left, so a member row still receiving carries false. */
+    @Test fun receivingMemberRowOffersTheForgetDespiteNativeDeleteLocal() {
         val receiving = noChatRowActions()
         val dm =
             leftScopeRow("dm").let {
@@ -85,8 +71,7 @@ class ChatAbandonmentEligibilityTest {
     }
 
     /** A read-only invite declines instead, on both surfaces, and an empty selection offers nothing. */
-    @Test
-    fun readOnlyInviteAndEmptySelectionOfferNothing() {
+    @Test fun readOnlyInviteAndEmptySelectionOfferNothing() {
         val invite = ChatRowPortFixtures.item(pending = true)
         assertFalse(invite.offersLocalAbandonment())
         assertFalse(invite.group.offersLocalAbandonment())

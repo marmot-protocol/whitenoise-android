@@ -225,13 +225,7 @@ private class AvatarRecoveryFixture(
             GroupAvatarUploadAttempt(session::isCurrent, { 0L }).run(
                 prepare = {
                     if (suspendUpload) {
-                        ImageUploadDraft(
-                            byteArrayOf(1),
-                            "image/jpeg",
-                            null,
-                            null,
-                            null,
-                        )
+                        ImageUploadDraft(byteArrayOf(1), "image/jpeg", null, null, null)
                     } else {
                         load.await()
                     }
@@ -259,18 +253,7 @@ private class AvatarRecoveryFixture(
     private fun completeBeforeSuspension() {
         composeRule.runOnIdle { checkNotNull(acceptCrop).invoke() }
         if (completeBeforeLock) {
-            composeRule.runOnIdle {
-                load.complete(
-                    ImageUploadDraft(
-                        byteArrayOf(1),
-                        "image/jpeg",
-                        null,
-                        null,
-                        null,
-                    ),
-                )
-            }
-            composeRule.waitForIdle()
+            composeRule.runOnIdle { load.complete(ImageUploadDraft(byteArrayOf(1), "image/jpeg", null, null, null)) }
             composeRule.runOnIdle { assertEquals(if (publishFailure) "previous" else "updated", image) }
         }
     }
@@ -283,24 +266,13 @@ private class AvatarRecoveryFixture(
         if (replaceAccount) composeRule.runOnIdle { account.value = "replacement" }
         composeRule.waitForIdle()
         if (!completeBeforeLock) {
-            composeRule.runOnIdle {
-                load.complete(
-                    ImageUploadDraft(
-                        byteArrayOf(1),
-                        "image/jpeg",
-                        null,
-                        null,
-                        null,
-                    ),
-                )
-            }
+            composeRule.runOnIdle { load.complete(ImageUploadDraft(byteArrayOf(1), "image/jpeg", null, null, null)) }
         }
     }
 
     /** Unlocks and asserts the notice count, visible image and reselection flag the scenario expects. */
     private fun assertRecovered() {
         composeRule.runOnIdle { locked.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(if (completeBeforeLock || replaceAccount || deliberateCancel) 0 else 1, notices)
             val retainedImage = completeBeforeLock && surface != Surface.NewGroup && !publishFailure
@@ -313,14 +285,9 @@ private class AvatarRecoveryFixture(
         }
         // The consumed interruption cannot repeat on another lock/unlock.
         composeRule.runOnIdle { locked.value = true }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { locked.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
-            assertEquals(
-                if (completeBeforeLock || replaceAccount || deliberateCancel) 0 else 1,
-                notices,
-            )
+            assertEquals(if (completeBeforeLock || replaceAccount || deliberateCancel) 0 else 1, notices)
         }
     }
 }

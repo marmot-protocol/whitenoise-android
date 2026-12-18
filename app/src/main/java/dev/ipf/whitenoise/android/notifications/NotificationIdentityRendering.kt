@@ -47,8 +47,10 @@ internal fun notificationMonogramBackgroundColor(seed: String): Int {
     return Color.HSVToColor(floatArrayOf(hue, 0.58f, 0.45f))
 }
 
+private val NOTIFICATION_INITIALS_SPLIT = Regex("[\\s\\p{Z}]+")
+
 internal fun notificationAvatarInitials(title: String): String {
-    val words = title.trim().split(Regex("[\\s\\p{Z}]+")).filter(String::isNotBlank)
+    val words = title.trim().split(NOTIFICATION_INITIALS_SPLIT).filter(String::isNotBlank)
     val initials =
         buildString {
             words.take(if (words.size > 1) 2 else 1).forEach { word ->

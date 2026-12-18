@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.NotificationSettingsFfi
-import dev.ipf.marmotkit.PushRegistrationShareOutcomeFfi
-import dev.ipf.marmotkit.PushRegistrationShareStatusFfi
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
@@ -36,13 +34,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * Delivery changes that do not complete still settle Firebase auto-init from the accounts' live demand (#4081):
- * a Local selection cancelled after the last account's native disable committed, a per-account native-push
- * enablement that fails and is rolled back, a per-account disable cancelled after its native commit, and a
- * reconciliation that leaves no account on Push. A cancelled per-account enable, including one cancelled
- * during its rollback, and a cancelled Push selection whose rollback fails, leave a registration sync pending.
- */
+/** #4081: incomplete delivery changes settle auto-init from live demand or leave a registration sync pending. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class FcmAutoInitIncompleteChangeTest {
@@ -100,11 +92,9 @@ class FcmAutoInitIncompleteChangeTest {
                 }
                 // The native disable has committed, and the cutover's own off write has not run yet.
                 platform.autoInitWrites.clear()
-
                 result.cancel()
                 releaseCleanup.countDown()
                 fixture.runWithMainLooperPumping { result.join().also { acknowledgement.join() } }
-
                 assertTrue(result.isCancelled)
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
@@ -121,26 +111,20 @@ class FcmAutoInitIncompleteChangeTest {
     fun failedPerAccountEnablementLeavesAutoInitOff() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    accounts = listOf(account(ACCOUNT_A)),
-                    initialNotificationSettings = settings(ACCOUNT_A, nativeEnabled = false),
-                    nativePushFallbackPlatform = platform,
-                    pushServerConfigProvider = { CONFIG },
-                    fcmTokenReader = { null },
-                    nativePushCapabilityResolver = { NativePushCapability.Available },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(account(ACCOUNT_A)),
+                initialNotificationSettings = settings(ACCOUNT_A, nativeEnabled = false),
+                nativePushFallbackPlatform = platform,
+                pushServerConfigProvider = { CONFIG },
+                fcmTokenReader = { null },
+                nativePushCapabilityResolver = { NativePushCapability.Available },
+            ).use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
-
                 assertFalse(fixture.runWithMainLooperPumping { fixture.appState.setNativePushEnabled(true) })
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertEquals(false, platform.autoInitWrites.lastOrNull())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -170,11 +154,9 @@ class FcmAutoInitIncompleteChangeTest {
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
                 cancelOnDisable.set(true)
-
                 val job = launch { fixture.appState.setNativePushEnabled(false) }
                 toggle.set(job)
                 fixture.runWithMainLooperPumping { job.join() }
-
                 assertTrue("the toggle must have been cancelled", job.isCancelled)
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertEquals(false, platform.autoInitWrites.lastOrNull())
@@ -211,19 +193,15 @@ class FcmAutoInitIncompleteChangeTest {
                 val store = PushTokenStore.create(context)
                 store.clearPendingNativePushRegistrationSync()
                 cancelOnEnable.set(true)
-
                 val job = launch { fixture.appState.setNativePushEnabled(true) }
                 toggle.set(job)
                 fixture.runWithMainLooperPumping { job.join() }
-
                 assertTrue("the toggle must have been cancelled", job.isCancelled)
                 assertTrue(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue("the next sync must register the account", store.nativePushRegistrationSyncPending())
                 cancelOnEnable.set(false)
                 platform.autoInitWrites.clear()
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertTrue(ACCOUNT_A in fixture.upsertedPushRegistrations)
                 assertEquals(true, platform.autoInitWrites.lastOrNull())
                 assertFalse("the sync must acknowledge the marker", store.nativePushRegistrationSyncPending())
@@ -260,20 +238,16 @@ class FcmAutoInitIncompleteChangeTest {
                 val store = PushTokenStore.create(context)
                 store.clearPendingNativePushRegistrationSync()
                 cancelOnRollback.set(true)
-
                 val job = launch { fixture.appState.setNativePushEnabled(true) }
                 toggle.set(job)
                 fixture.runWithMainLooperPumping { job.join() }
-
                 assertTrue("the rollback must have been cancelled", job.isCancelled)
                 assertTrue("the next sync must reconcile the account", store.nativePushRegistrationSyncPending())
                 // This fake commits the rollback's `false`, so the follow-up sync finds no Push demand.
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 cancelOnRollback.set(false)
                 platform.autoInitWrites.clear()
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertFalse(ACCOUNT_A in fixture.upsertedPushRegistrations)
                 assertFalse("no account needs Push, so the marker clears", store.nativePushRegistrationSyncPending())
                 assertFalse(true in platform.autoInitWrites)
@@ -283,25 +257,20 @@ class FcmAutoInitIncompleteChangeTest {
             }
         }
 
-    /**
-     * A reconciliation that leaves every account off native push, because rendering is off for all of them,
-     * registers nothing and turns auto-init off, even when an earlier sync had turned it on.
-     */
+    /** A reconciliation leaving every account off native push registers nothing and turns auto-init off. */
     @Test
     fun reconciliationLeavingNoPushAccountTurnsAutoInitOff() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    accounts = listOf(account(ACCOUNT_A)),
-                    initialNotificationSettings = settings(ACCOUNT_A, nativeEnabled = true, localEnabled = false),
-                    nativePushFallbackPlatform = platform,
-                    pushServerConfigProvider = { CONFIG },
-                    fcmTokenReader = { "test-token" },
-                    nativePushCapabilityResolver = { NativePushCapability.Available },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(account(ACCOUNT_A)),
+                initialNotificationSettings = settings(ACCOUNT_A, nativeEnabled = true, localEnabled = false),
+                nativePushFallbackPlatform = platform,
+                pushServerConfigProvider = { CONFIG },
+                fcmTokenReader = { "test-token" },
+                nativePushCapabilityResolver = { NativePushCapability.Available },
+            ).use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
                 // As an earlier sync for the account's native flag would have left it.
@@ -309,23 +278,15 @@ class FcmAutoInitIncompleteChangeTest {
                 val delivery = fixture.appState.notificationDelivery
                 val intent = delivery.notificationDeliveryModeIntent.capture()
                 val owner = checkNotNull(delivery.captureNotificationDeliveryModeOwner(intent))
-
                 fixture.runWithMainLooperPumping { delivery.selectFcmDelivery(owner) }
-
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 val writes = platform.autoInitWrites.drop(1)
                 assertFalse("no account uses Push, so auto-init must not turn on: $writes", true in writes)
                 assertEquals("the reconciliation must turn it off", false, writes.lastOrNull())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A Push selection cancelled once the registration commits, whose rollback then fails to turn native push
-     * back off, queues that rollback. The next sync turns the account off instead of registering it, and
-     * auto-init never turns on.
-     */
+    /** A cancelled Push selection with a failed rollback queues it; the next sync turns the account off. */
     @Test
     fun cancelledPushSelectionWithFailedRollbackQueuesTheRollback() =
         runBlocking {
@@ -357,11 +318,9 @@ class FcmAutoInitIncompleteChangeTest {
                 val intent = delivery.notificationDeliveryModeIntent.capture()
                 val owner = checkNotNull(delivery.captureNotificationDeliveryModeOwner(intent))
                 cancelOnRegistration.set(true)
-
                 val job = launch { delivery.selectFcmDelivery(owner) }
                 selection.set(job)
                 fixture.runWithMainLooperPumping { job.join() }
-
                 assertTrue("the selection must have been cancelled", job.isCancelled)
                 assertTrue(ACCOUNT_A in fixture.upsertedPushRegistrations)
                 val nativeAfterRollback = fixture.notificationSettings(ACCOUNT_A).nativePushEnabled
@@ -369,9 +328,7 @@ class FcmAutoInitIncompleteChangeTest {
                 assertFalse("a cancelled selection never turns auto-init on", true in platform.autoInitWrites)
                 assertTrue("the failed rollback is queued", ACCOUNT_A in store.pendingRestores())
                 cancelOnRegistration.set(false)
-
                 fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
-
                 assertFalse("the sync lands the rollback", fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertTrue("the queued rollback is done", store.pendingRestores().isEmpty())
                 assertFalse("auto-init stays off", true in platform.autoInitWrites)
@@ -381,10 +338,7 @@ class FcmAutoInitIncompleteChangeTest {
             }
         }
 
-    /**
-     * A sync for an account already on Push that is cancelled after reading its demand, before its auto-init
-     * write, leaves the durable registration sync pending, and the next sync turns auto-init on.
-     */
+    /** A Push sync cancelled between its demand read and auto-init write leaves the registration sync pending. */
     @Test
     fun cancelledSyncWithPushDemandRecordsPendingSync() =
         runBlocking {
@@ -412,17 +366,13 @@ class FcmAutoInitIncompleteChangeTest {
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 cancelOnRead.set(true)
-
                 val job = launch { fixture.appState.syncNativePushRegistrationIfEnabled() }
                 sync.set(job)
                 fixture.runWithMainLooperPumping { job.join() }
-
                 assertTrue("the sync must have been cancelled", job.isCancelled)
                 assertFalse("a cancelled sync never turns auto-init on", true in platform.autoInitWrites)
                 assertTrue("the next sync must settle auto-init", store.nativePushRegistrationSyncPending())
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertEquals(true, platform.autoInitWrites.lastOrNull())
                 assertFalse("the sync must acknowledge the marker", store.nativePushRegistrationSyncPending())
             } finally {
@@ -441,15 +391,7 @@ class FcmAutoInitIncompleteChangeTest {
         localEnabled: Boolean = true,
     ) = NotificationSettingsFfi(ref, "$ref-id", localEnabled, nativeEnabled)
 
-    /** A completed, zero-group registration clear. */
-    private fun completedClear() =
-        PushRegistrationShareOutcomeFfi(
-            status = PushRegistrationShareStatusFfi.COMPLETE,
-            attemptedGroups = 0u,
-            succeededGroups = 0u,
-            failedGroups = 0u,
-            pendingGroups = 0u,
-        )
+    private fun completedClear() = stateBShareOutcome()
 
     private companion object {
         const val ACCOUNT_A = "account-a"

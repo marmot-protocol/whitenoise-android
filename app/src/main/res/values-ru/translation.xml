@@ -3,6 +3,7 @@
     <string name="translation_automatic">Автоматически переводить сообщения</string>
     <string name="translation_detect_language">Определить язык</string>
     <string name="translation_target_language">Язык перевода</string>
+    <string name="settings_search_alias_translation_target">перевести|перевод</string>
     <string name="translation_loading">Перевод на устройстве…</string>
     <string name="translation_open_engine">Открыть Offline Translator</string>
     <string name="translation_missing_engine">Установите Offline Translator для перевода на этом устройстве.</string>
@@ -11,10 +12,6 @@
     <string name="translation_source_model_missing">Установите пакет исходного языка в переводчике.</string>
     <string name="translation_engine_failed">Перевод не удался. Проверьте языковые пакеты и повторите попытку.</string>
     <string name="translation_recovery_notice">Перевод недоступен. Нажмите «Перевести», чтобы повторить попытку.</string>
-    <string name="translation_inherit">Использовать общую настройку</string>
-    <string name="translation_on">Включено</string>
-    <string name="translation_off">Выключено</string>
-    <string name="translation_inherit_language">Использовать общий язык перевода</string>
     <string name="translation_privacy_warning">Offline Translator может записывать сообщения и переводы в системные журналы Android.</string>
     <string name="translation_choose_language">Выберите язык</string>
     <string name="translation_unsupported_target">Сохранённый язык перевода недоступен в Offline Translator. Выберите другой язык.</string>
@@ -27,4 +24,7 @@
     <string name="translation_composer_missing_engine">Переводчик не установлен.</string>
     <string name="translation_composer_detection_failed">Не удалось определить язык. Напишите чуть больше.</string>
     <string name="translation_search_languages">Поиск языков</string>
+    <string name="translation_connection_failed">Не удалось связаться с Offline Translator. Откройте его один раз и повторите попытку.</string>
+    <string name="translation_service_stopped">Offline Translator остановился или отвечал слишком долго. Повторите попытку.</string>
+    <string name="translation_incompatible_engine">Эта версия Offline Translator не поддерживается. Обновите её и повторите попытку.</string>
 </resources>

@@ -9,16 +9,16 @@ import com.google.zxing.BinaryBitmap
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.WhiteNoiseUrls
-import kotlinx.coroutines.runBlocking
+import dev.ipf.whitenoise.android.media.APP_INVITE_CARD_PREFIX
+import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,9 +27,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class QrShareCardTest {
-    @get:Rule
-    val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** Long, Latin and RTL names cannot change the canonical profile QR payload. */
@@ -69,7 +66,7 @@ class QrShareCardTest {
     /** Staged cards use the reviewed image-share contract and contain no plaintext account metadata. */
     @Test
     fun stagedCardIsPngWithFallbackTextReadGrantAndNoHiddenAccountMetadata() =
-        runBlocking {
+        runTest {
             val privateHex = "0123456789abcdef".repeat(4)
             val staged =
                 QrShareCardRenderer.stage(
@@ -95,7 +92,31 @@ class QrShareCardTest {
                 assertTrue(bytes.copyOfRange(1, 4).contentEquals("PNG".encodeToByteArray()))
                 assertFalse(bytes.decodeToString().contains(privateHex))
                 assertFalse(staged.file.name.contains(privateHex))
+                assertTrue(staged.file.name.startsWith(APP_INVITE_CARD_PREFIX))
                 assertNotNull(BitmapFactoryCompat.decode(bytes))
+            } finally {
+                staged.file.delete()
+            }
+        }
+
+    /** Account-scoped profile cards carry the account's HMAC prefix so wipe deletes and revokes them (#5132). */
+    @Test
+    fun accountScopedProfileCardUsesAccountPlaintextPrefix() =
+        runTest {
+            val staged =
+                QrShareCardRenderer.stage(
+                    context,
+                    QrShareCardSpec(
+                        headline = "On White Noise? Message me here.",
+                        qrPayload = "marmot://profile/npub1${"q".repeat(58)}?from=qr",
+                        displayName = "Ada",
+                    ),
+                    accountRef = "alice",
+                )
+            try {
+                val expectedPrefix = sharedPlaintextPrefix(context, "alice") + "profile_card_"
+                assertTrue(staged.file.name.startsWith(expectedPrefix))
+                assertFalse(staged.file.name.contains("alice"))
             } finally {
                 staged.file.delete()
             }

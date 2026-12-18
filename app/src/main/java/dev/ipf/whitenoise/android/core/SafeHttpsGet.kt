@@ -34,15 +34,17 @@ internal class SafeHttpsPinnedRequest(
     val requestHeaders: Map<String, String>,
     val activate: (HttpURLConnection) -> Boolean = { true },
     val isCancelled: () -> Boolean = { false },
+    val nanoTime: () -> Long = System::nanoTime,
 )
 
 internal class SafeHttpsGetDependencies(
     val resolve: (String) -> Array<InetAddress>?,
     val openPinnedConnection: (SafeHttpsPinnedRequest) -> HttpURLConnection?,
+    val nanoTime: () -> Long = System::nanoTime,
 )
 
 /** Tracks and disconnects the request hop active when cancellation arrives. */
-private class ActiveConnectionCancellation(
+internal class ActiveConnectionCancellation(
     registerCancellation: (onCancelled: () -> Unit) -> Unit,
 ) {
     private val cancelled = AtomicBoolean(false)
@@ -116,7 +118,7 @@ object SafeHttpsGet {
             "proxy-authorization",
         )
 
-    private val defaultDependencies =
+    internal val defaultDependencies =
         SafeHttpsGetDependencies(
             resolve = { host -> InetAddress.getAllByName(host) },
             openPinnedConnection = { request -> openPinnedConnection(request) },
@@ -130,14 +132,6 @@ object SafeHttpsGet {
             connectTimeoutMillis.toLong() + readTimeoutMillis.toLong(),
             readTimeoutMillis.toLong() * 2L,
         ).coerceAtLeast(1L)
-
-    /** Converts the timeout policy to the monotonic deadline used by each hop. */
-    private fun requestDeadlineNanos(
-        connectTimeoutMillis: Int,
-        readTimeoutMillis: Int,
-    ): Long =
-        System.nanoTime() +
-            TimeUnit.MILLISECONDS.toNanos(requestDeadlineMillis(connectTimeoutMillis, readTimeoutMillis))
 
     /**
      * Executes a bounded request and exposes one cancellation callback that
@@ -187,11 +181,13 @@ object SafeHttpsGet {
     ): ByteArray? {
         val cancellation = ActiveConnectionCancellation(registerCancellation)
         val original = runCatching { URL(url) }.getOrNull() ?: return null
-        val requestDeadlineNanos = requestDeadlineNanos(connectTimeoutMillis, readTimeoutMillis)
+        val now = dependencies.nanoTime
+        val requestDeadlineNanos =
+            now() + TimeUnit.MILLISECONDS.toNanos(requestDeadlineMillis(connectTimeoutMillis, readTimeoutMillis))
         var currentSpec = url
         var hops = 0
         while (true) {
-            if (cancellation.isCancelled() || deadlineExceeded(requestDeadlineNanos)) return null
+            if (cancellation.isCancelled() || deadlineExceeded(requestDeadlineNanos, now())) return null
             val parsed = runCatching { URL(currentSpec) }.getOrNull() ?: return null
             if (parsed.protocol?.lowercase(Locale.ROOT) != "https") return null
             val host = parsed.host
@@ -201,9 +197,7 @@ object SafeHttpsGet {
             if (HostSafety.isPrivateOrLoopbackHost(host)) return null
             if (!hostAllowed(parsed)) return null
             val resolved = runCatching { dependencies.resolve(host) }.getOrNull()
-            if (resolved.isNullOrEmpty() || resolved.any { HostSafety.isPrivateOrLoopbackAddress(it) }) {
-                return null
-            }
+            if (resolved.isNullOrEmpty() || resolved.any { HostSafety.isPrivateOrLoopbackAddress(it) }) return null
 
             val connection =
                 dependencies.openPinnedConnection(
@@ -216,30 +210,29 @@ object SafeHttpsGet {
                         requestHeaders = headersForHop(requestHeaders, original = original, current = parsed),
                         activate = cancellation::activate,
                         isCancelled = cancellation::isCancelled,
+                        nanoTime = now,
                     ),
                 ) ?: return null
             if (!cancellation.activate(connection)) return null
             try {
                 connection.readTimeout =
-                    timeoutMillisWithinDeadline(readTimeoutMillis, requestDeadlineNanos) ?: return null
+                    timeoutMillisWithinDeadline(readTimeoutMillis, requestDeadlineNanos, now()) ?: return null
                 val code = connection.responseCode
-                if (cancellation.isCancelled()) return null
-                if (deadlineExceeded(requestDeadlineNanos)) return null
+                if (cancellation.isCancelled() || deadlineExceeded(requestDeadlineNanos, now())) return null
                 when {
                     code in 300..399 -> {
                         if (hops >= maxRedirectHops) return null
                         val location = connection.getHeaderField("Location") ?: return null
                         currentSpec = runCatching { URL(parsed, location).toString() }.getOrNull() ?: return null
                         hops += 1
-                        // Loop re-validates the post-redirect URL with the same
-                        // scheme + host-safety checks as the initial request,
-                        // and re-resolves + re-pins the new hop's addresses.
+                        // The loop re-validates the post-redirect URL with the initial request's scheme and
+                        // host-safety checks, then re-resolves and re-pins the new hop's addresses.
                     }
                     code !in 200..299 -> return null
                     else -> {
                         if (!contentTypeAllowed(connection.contentType)) return null
                         if (connection.contentLengthLong > maxBodyBytes) return null
-                        return connection.inputStream.use { readBounded(it, maxBodyBytes, requestDeadlineNanos) }
+                        return connection.readBoundedBody(maxBodyBytes, requestDeadlineNanos, now, cancellation)
                     }
                 }
             } catch (_: IOException) {
@@ -297,12 +290,14 @@ object SafeHttpsGet {
             requestHeaders: Map<String, String>,
         ) -> HttpURLConnection? = ::pinnedConnection,
     ): HttpURLConnection? {
+        val deadline = request.requestDeadlineNanos
         for (address in request.addresses) {
-            if (request.isCancelled() || deadlineExceeded(request.requestDeadlineNanos)) return null
+            val now = request.nanoTime()
+            if (request.isCancelled() || deadlineExceeded(deadline, now)) return null
             val boundedConnectTimeout =
-                timeoutMillisWithinDeadline(request.connectTimeoutMillis, request.requestDeadlineNanos) ?: return null
+                timeoutMillisWithinDeadline(request.connectTimeoutMillis, deadline, now) ?: return null
             val boundedReadTimeout =
-                timeoutMillisWithinDeadline(request.readTimeoutMillis, request.requestDeadlineNanos) ?: return null
+                timeoutMillisWithinDeadline(request.readTimeoutMillis, deadline, now) ?: return null
             val connection =
                 connectionFactory(
                     request.parsed,
@@ -331,31 +326,26 @@ object SafeHttpsGet {
      * certificate hostname check ([pinnedHostnameVerifier]) all carry the
      * original hostname.
      */
-    private fun pinnedConnection(
+    internal fun pinnedConnection(
         parsed: URL,
         address: InetAddress,
         connectTimeoutMillis: Int,
         readTimeoutMillis: Int,
         requestHeaders: Map<String, String>,
-    ): HttpsURLConnection? {
-        val host = parsed.host ?: return null
-        val pinned = pinnedUrl(parsed, address) ?: return null
-        val connection =
-            (runCatching { pinned.openConnection() }.getOrNull() as? HttpsURLConnection) ?: return null
-        connection.connectTimeout = connectTimeoutMillis
-        connection.readTimeout = readTimeoutMillis
-        connection.instanceFollowRedirects = false
-        connection.requestMethod = "GET"
-        requestHeaders.forEach { (name, value) ->
-            connection.setRequestProperty(name, value)
+    ): HttpsURLConnection? =
+        parsed.host?.let { host ->
+            pinnedUrl(parsed, address)
+                ?.let { runCatching { it.openConnection() }.getOrNull() as? HttpsURLConnection }
+                ?.apply {
+                    connectTimeout = connectTimeoutMillis
+                    readTimeout = readTimeoutMillis
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    applyPinnedRequestHeaders(host, requestHeaders)
+                    sslSocketFactory = SniPinningSslSocketFactory(sslSocketFactory, host)
+                    hostnameVerifier = pinnedHostnameVerifier(host)
+                }
         }
-        // The URL authority is the IP literal, so restore the real virtual
-        // host at the HTTP layer. Set last so no caller header can shadow it.
-        connection.setRequestProperty("Host", host)
-        connection.sslSocketFactory = SniPinningSslSocketFactory(connection.sslSocketFactory, host)
-        connection.hostnameVerifier = pinnedHostnameVerifier(host)
-        return connection
-    }
 
     /**
      * [parsed] with its authority swapped for [address]'s literal, keeping
@@ -386,26 +376,10 @@ object SafeHttpsGet {
             HttpsURLConnection.getDefaultHostnameVerifier().verify(host, session)
         }
 
-    private fun readBounded(
-        input: InputStream,
-        limit: Int,
+    internal fun deadlineExceeded(
         deadlineNanos: Long,
-    ): ByteArray? {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        var total = 0
-        while (true) {
-            if (deadlineExceeded(deadlineNanos)) return null
-            val read = input.read(buffer)
-            if (read == -1) break
-            total += read
-            if (total > limit) return null
-            output.write(buffer, 0, read)
-        }
-        return output.toByteArray()
-    }
-
-    internal fun deadlineExceeded(deadlineNanos: Long): Boolean = System.nanoTime() - deadlineNanos >= 0
+        nowNanos: Long = System.nanoTime(),
+    ): Boolean = nowNanos - deadlineNanos >= 0
 
     internal fun timeoutMillisWithinDeadline(
         configuredTimeoutMillis: Int,
@@ -536,17 +510,13 @@ internal class SniPinnedSslSocket(
 
     override fun getEnabledCipherSuites(): Array<String> = delegate.enabledCipherSuites
 
-    override fun setEnabledCipherSuites(suites: Array<String>?) {
-        delegate.enabledCipherSuites = suites
-    }
+    override fun setEnabledCipherSuites(suites: Array<String>?) = delegate.setEnabledCipherSuites(suites)
 
     override fun getSupportedProtocols(): Array<String> = delegate.supportedProtocols
 
     override fun getEnabledProtocols(): Array<String> = delegate.enabledProtocols
 
-    override fun setEnabledProtocols(protocols: Array<String>?) {
-        delegate.enabledProtocols = protocols
-    }
+    override fun setEnabledProtocols(protocols: Array<String>?) = delegate.setEnabledProtocols(protocols)
 
     override fun getSession(): SSLSession = delegate.session
 
@@ -560,31 +530,21 @@ internal class SniPinnedSslSocket(
         delegate.removeHandshakeCompletedListener(listener)
     }
 
-    override fun startHandshake() {
-        delegate.startHandshake()
-    }
+    override fun startHandshake() = delegate.startHandshake()
 
-    override fun setUseClientMode(mode: Boolean) {
-        delegate.useClientMode = mode
-    }
+    override fun setUseClientMode(mode: Boolean) = delegate.setUseClientMode(mode)
 
     override fun getUseClientMode(): Boolean = delegate.useClientMode
 
-    override fun setNeedClientAuth(need: Boolean) {
-        delegate.needClientAuth = need
-    }
+    override fun setNeedClientAuth(need: Boolean) = delegate.setNeedClientAuth(need)
 
     override fun getNeedClientAuth(): Boolean = delegate.needClientAuth
 
-    override fun setWantClientAuth(want: Boolean) {
-        delegate.wantClientAuth = want
-    }
+    override fun setWantClientAuth(want: Boolean) = delegate.setWantClientAuth(want)
 
     override fun getWantClientAuth(): Boolean = delegate.wantClientAuth
 
-    override fun setEnableSessionCreation(flag: Boolean) {
-        delegate.enableSessionCreation = flag
-    }
+    override fun setEnableSessionCreation(flag: Boolean) = delegate.setEnableSessionCreation(flag)
 
     override fun getEnableSessionCreation(): Boolean = delegate.enableSessionCreation
 
@@ -594,20 +554,14 @@ internal class SniPinnedSslSocket(
 
     // Socket surface: the wrapper must proxy the connected delegate, not the
     // unconnected base-class state.
-    override fun connect(endpoint: SocketAddress?) {
-        delegate.connect(endpoint)
-    }
+    override fun connect(endpoint: SocketAddress?) = delegate.connect(endpoint)
 
     override fun connect(
         endpoint: SocketAddress?,
         timeout: Int,
-    ) {
-        delegate.connect(endpoint, timeout)
-    }
+    ) = delegate.connect(endpoint, timeout)
 
-    override fun bind(bindpoint: SocketAddress?) {
-        delegate.bind(bindpoint)
-    }
+    override fun bind(bindpoint: SocketAddress?) = delegate.bind(bindpoint)
 
     override fun getInetAddress(): InetAddress? = delegate.inetAddress
 
@@ -627,78 +581,52 @@ internal class SniPinnedSslSocket(
 
     override fun getOutputStream(): OutputStream = delegate.outputStream
 
-    override fun setTcpNoDelay(on: Boolean) {
-        delegate.tcpNoDelay = on
-    }
+    override fun setTcpNoDelay(on: Boolean) = delegate.setTcpNoDelay(on)
 
     override fun getTcpNoDelay(): Boolean = delegate.tcpNoDelay
 
     override fun setSoLinger(
         on: Boolean,
         linger: Int,
-    ) {
-        delegate.setSoLinger(on, linger)
-    }
+    ) = delegate.setSoLinger(on, linger)
 
     override fun getSoLinger(): Int = delegate.soLinger
 
-    override fun sendUrgentData(data: Int) {
-        delegate.sendUrgentData(data)
-    }
+    override fun sendUrgentData(data: Int) = delegate.sendUrgentData(data)
 
-    override fun setOOBInline(on: Boolean) {
-        delegate.setOOBInline(on)
-    }
+    override fun setOOBInline(on: Boolean) = delegate.setOOBInline(on)
 
     override fun getOOBInline(): Boolean = delegate.getOOBInline()
 
-    override fun setSoTimeout(timeout: Int) {
-        delegate.soTimeout = timeout
-    }
+    override fun setSoTimeout(timeout: Int) = delegate.setSoTimeout(timeout)
 
     override fun getSoTimeout(): Int = delegate.soTimeout
 
-    override fun setSendBufferSize(size: Int) {
-        delegate.sendBufferSize = size
-    }
+    override fun setSendBufferSize(size: Int) = delegate.setSendBufferSize(size)
 
     override fun getSendBufferSize(): Int = delegate.sendBufferSize
 
-    override fun setReceiveBufferSize(size: Int) {
-        delegate.receiveBufferSize = size
-    }
+    override fun setReceiveBufferSize(size: Int) = delegate.setReceiveBufferSize(size)
 
     override fun getReceiveBufferSize(): Int = delegate.receiveBufferSize
 
-    override fun setKeepAlive(on: Boolean) {
-        delegate.keepAlive = on
-    }
+    override fun setKeepAlive(on: Boolean) = delegate.setKeepAlive(on)
 
     override fun getKeepAlive(): Boolean = delegate.keepAlive
 
-    override fun setTrafficClass(tc: Int) {
-        delegate.trafficClass = tc
-    }
+    override fun setTrafficClass(tc: Int) = delegate.setTrafficClass(tc)
 
     override fun getTrafficClass(): Int = delegate.trafficClass
 
-    override fun setReuseAddress(on: Boolean) {
-        delegate.reuseAddress = on
-    }
+    override fun setReuseAddress(on: Boolean) = delegate.setReuseAddress(on)
 
     override fun getReuseAddress(): Boolean = delegate.reuseAddress
 
-    override fun close() {
-        delegate.close()
-    }
+    override fun close() = delegate.close()
 
-    override fun shutdownInput() {
-        delegate.shutdownInput()
-    }
+    override fun shutdownInput() = delegate.shutdownInput()
 
-    override fun shutdownOutput() {
-        delegate.shutdownOutput()
-    }
+    override fun shutdownOutput() = delegate.shutdownOutput()
 
     override fun isConnected(): Boolean = delegate.isConnected
 
@@ -714,9 +642,40 @@ internal class SniPinnedSslSocket(
         connectionTime: Int,
         latency: Int,
         bandwidth: Int,
-    ) {
-        delegate.setPerformancePreferences(connectionTime, latency, bandwidth)
-    }
+    ) = delegate.setPerformancePreferences(connectionTime, latency, bandwidth)
 
     override fun toString(): String = delegate.toString()
 }
+
+/**
+ * Reads up to [limit] response bytes while checking cancellation and the monotonic [deadlineNanos]
+ * both before and immediately after every blocking read, including EOF.
+ */
+internal fun HttpURLConnection.readBoundedBody(
+    limit: Int,
+    deadlineNanos: Long,
+    nanoTime: () -> Long,
+    cancellation: ActiveConnectionCancellation,
+): ByteArray? =
+    inputStream.use { input ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0
+        var failed = false
+        var eof = false
+        while (!failed && !eof) {
+            val stopBefore = cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())
+            val read = if (stopBefore) -1 else input.read(buffer)
+            val stopAfter = cancellation.isCancelled() || SafeHttpsGet.deadlineExceeded(deadlineNanos, nanoTime())
+            when {
+                stopBefore || stopAfter -> failed = true
+                read == -1 -> eof = true
+                total + read > limit -> failed = true
+                else -> {
+                    total += read
+                    output.write(buffer, 0, read)
+                }
+            }
+        }
+        if (failed) null else output.toByteArray()
+    }

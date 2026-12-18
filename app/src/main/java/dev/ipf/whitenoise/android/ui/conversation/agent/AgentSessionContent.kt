@@ -55,8 +55,13 @@ internal fun AgentSessionContent(
                 val label = if (expanded) R.string.group_system_hide_details else R.string.agent_session_controls
                 Text(stringResource(label))
             }
-            if (expanded) {
-                AgentSessionControls(session, actions, Modifier.padding(horizontal = WhiteNoiseSpacing.Related))
+            AgentActivityDetailsReveal(expanded, rememberAgentDisclosure(item.rowId, expanded)) {
+                // Each setting already animates its height. An outer size tween would lag behind it.
+                AgentSessionControls(
+                    session,
+                    actions.copy(enabled = expanded && actions.enabled),
+                    Modifier.padding(horizontal = WhiteNoiseSpacing.Related),
+                )
             }
         }
     }
@@ -73,17 +78,26 @@ private fun AgentSessionControls(
     modifier: Modifier,
 ) {
     val newSession = stringResource(R.string.agent_session_new)
+    val rights = session.rights
+    val viewer = actions.viewerPubkeyHex
+    val canPrompt = actions.canSend && rights.allowsPrompt(viewer)
     Column(modifier.fillMaxWidth()) {
         AgentRequestStatusLabel(actions)
         // Settings read as rows with their current value; the session's actions follow as buttons.
-        session.settings.forEach { setting -> AgentSessionSettingControl(setting, actions) }
-        TextButton(enabled = actions.canSend, onClick = { actions.onSend(AgentRequest.NewSession(newSession)) }) {
+        session.settings.forEach { setting ->
+            val allowed = actions.enabled && rights.allowsChange(setting, viewer)
+            AgentSessionSettingControl(setting, actions.copy(enabled = allowed))
+        }
+        TextButton(
+            enabled = canPrompt,
+            onClick = { if (canPrompt) actions.onSend(AgentRequest.NewSession(newSession)) },
+        ) {
             Text(newSession)
         }
         session.actions.forEach { action ->
             TextButton(
-                enabled = actions.canSend,
-                onClick = { actions.onSend(AgentRequest.Own(action.id, action.label)) },
+                enabled = canPrompt,
+                onClick = { if (canPrompt) actions.onSend(AgentRequest.Own(action.id, action.label)) },
             ) {
                 Text(action.label)
             }
@@ -96,10 +110,11 @@ private fun AgentSessionControls(
     }
 }
 
-/**
- * Shows a setting's current value as a disclosure that expands to its options, or to a free-text field when the agent
- * offers none, and sends the chosen value.
- */
+/** Folder paths are the only open-ended values. Never ask people to type a model or a permission flag. */
+internal val AgentSessionSetting.needsPath: Boolean
+    get() = options.isEmpty() && (id == "folder" || id == "cwd")
+
+/** The choice list follows the current session, even when choices arrive while it is open. */
 @Composable
 internal fun AgentSessionSettingControl(
     setting: AgentSessionSetting,
@@ -107,22 +122,28 @@ internal fun AgentSessionSettingControl(
 ) {
     var expanded by rememberSaveable(setting.id) { mutableStateOf(false) }
     AgentSessionSettingRow(setting, expanded, actions.canSend) { expanded = !expanded }
-    if (!expanded) return
     val apply: (String) -> Unit = { value ->
-        expanded = false
-        actions.onSend(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+        if (expanded && actions.canSend) {
+            expanded = false
+            actions.onSend(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+        }
     }
-    if (setting.options.isEmpty()) {
-        AgentSessionSettingInput(setting, actions.canSend, apply)
-    } else {
-        Column(Modifier.selectableGroup()) {
-            setting.options.forEach { value ->
-                WhiteNoiseChoiceRow(
-                    title = value,
-                    selected = value == setting.value,
-                    onClick = { apply(value) },
-                    enabled = actions.canSend && value != setting.value,
-                )
+    AgentActivityDetailsReveal(expanded, rememberAgentDisclosure(setting.id, expanded)) { modifier ->
+        Column(modifier) {
+            if (setting.needsPath) {
+                AgentSessionSettingInput(setting, expanded && actions.canSend, apply)
+            } else {
+                setting.choiceNotice?.let { AgentSessionHelp(stringResource(it)) }
+                Column(Modifier.selectableGroup()) {
+                    setting.options.forEach { value ->
+                        WhiteNoiseChoiceRow(
+                            title = value,
+                            selected = value == setting.value,
+                            onClick = { apply(value) },
+                            enabled = actions.canSend && value != setting.value,
+                        )
+                    }
+                }
             }
         }
     }

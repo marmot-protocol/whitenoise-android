@@ -127,8 +127,11 @@ internal typealias KeyboardSafePopupBackRegistration = (priority: Int, callback:
  * pure dismissal. [modifier] sizes the zero-content anchor the position provider receives, and
  * [backRegistration] replaces the platform dispatcher as the single Back owner where [platformBackCallbacksEnabled].
  * [consumeBack] runs first on Back and returns true when it handled Back itself, keeping the overlay open.
+ * A measured overlay can supply [surfaceMotion] so its own drawing and geometry share the popup lifetime.
+ * Set [guardContentInput] to false when the content gates its controls and handles outside dismissal separately.
  */
 @Composable
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun KeyboardSafePopup(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
@@ -138,9 +141,15 @@ internal fun KeyboardSafePopup(
     backRegistration: KeyboardSafePopupBackRegistration? = null,
     animateWindowContent: Boolean = true,
     consumeBack: () -> Boolean = { false },
+    surfaceMotion: PopupSurfaceMotion? = null,
+    guardContentInput: Boolean = true,
+    ownsBack: () -> Boolean = { true },
+    bottomAnchored: Boolean =
+        popupPositionProvider === BottomAnchoredPopupPositionProvider ||
+            popupPositionProvider is AboveWindowYPopupPositionProvider,
     content: @Composable PopupSurfaceMotion.() -> Unit,
 ) {
-    val surface = rememberPopupSurfaceMotion(expanded = expanded, onDismiss = onDismissRequest)
+    val surface = surfaceMotion ?: rememberPopupSurfaceMotion(expanded = expanded, onDismiss = onDismissRequest)
     val requestDismiss = surface.dismiss
     val currentRequestDismiss by rememberUpdatedState(requestDismiss)
     val currentConsumeBack by rememberUpdatedState(consumeBack)
@@ -150,15 +159,20 @@ internal fun KeyboardSafePopup(
         if (!surface.visible) return@Box
         // Keys still reach the activity beneath a nonfocusable popup, so its shortcuts wait for it.
         HardwareShortcutBlocker()
-        if (platformBackCallbacksEnabled()) {
-            KeyboardSafePopupPlatformBackHandler(
-                priority = OnBackInvokedDispatcher.PRIORITY_OVERLAY,
-                backRegistration = backRegistration,
-                onBack = onBack,
-            )
-        } else {
-            BackHandler(enabled = true, onBack = onBack)
+        // Releasing Back during Edit must not rebuild the popup windows and their menu actions.
+        val handleBack: @Composable () -> Unit = {
+            val enabled = ownsBack()
+            if (enabled && platformBackCallbacksEnabled()) {
+                KeyboardSafePopupPlatformBackHandler(
+                    priority = OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                    backRegistration = backRegistration,
+                    onBack = onBack,
+                )
+            } else if (enabled) {
+                BackHandler(enabled = true, onBack = onBack)
+            }
         }
+        handleBack()
         // Scrim popup: composed before the content popup so content renders on top.
         // Fills the window and swallows any tap as a pure dismissal.
         Popup(
@@ -187,15 +201,8 @@ internal fun KeyboardSafePopup(
             properties = keyboardSafePopupProperties,
         ) {
             Box(
-                (
-                    if (animateWindowContent) {
-                        surface.modifier(
-                            popupPositionProvider === BottomAnchoredPopupPositionProvider,
-                        )
-                    } else {
-                        Modifier
-                    }
-                ).then(surface.inputModifier()),
+                (if (animateWindowContent) surface.modifier(bottomAnchored) else Modifier)
+                    .then(if (guardContentInput) surface.inputModifier() else Modifier),
             ) { content(surface) }
         }
     }

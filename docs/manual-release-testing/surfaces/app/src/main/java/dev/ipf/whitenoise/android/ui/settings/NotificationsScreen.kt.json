@@ -102,13 +102,37 @@
         "test_ids": [
           "SET-053"
         ]
+      },
+      {
+        "surface": "PushStorageRecoveryControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "internal fun PushStorageRecoveryControl(",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "SpokenAudioAlertControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "fun SpokenAudioAlertControl(",
+        "test_ids": [
+          "NTF-046"
+        ]
+      },
+      {
+        "surface": "SpokenAudioAlertSwitch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "fun SpokenAudioAlertSwitch(",
+        "test_ids": [
+          "NTF-046"
+        ]
       }
     ],
     "settings_controls": [
       {
         "surface": "Summary channel excluded from global notification settings",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_summary",
+        "anchor": "NotificationChannelSpec.USER_EVENT_SUMMARY",
         "test_ids": [
           "NTF-026"
         ]
@@ -158,59 +182,14 @@
         ]
       },
       {
-        "surface": "string:notification_channel_app_updates",
+        "surface": "Global category labels use the channel base name",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_app_updates",
+        "anchor": "title = notificationChannelTitle(channel)",
         "test_ids": [
-          "NTF-005"
-        ]
-      },
-      {
-        "surface": "string:notification_channel_direct_messages",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_direct_messages",
-        "test_ids": [
-          "NTF-005"
-        ]
-      },
-      {
-        "surface": "string:notification_channel_group_membership",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_group_membership",
-        "test_ids": [
-          "NTF-005"
-        ]
-      },
-      {
-        "surface": "string:notification_channel_group_messages",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_group_messages",
-        "test_ids": [
-          "NTF-005"
-        ]
-      },
-      {
-        "surface": "string:notification_channel_invites",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_invites",
-        "test_ids": [
-          "NTF-005"
-        ]
-      },
-      {
-        "surface": "string:notification_channel_mentions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_mentions",
-        "test_ids": [
-          "NTF-005"
-        ]
-      },
-      {
-        "surface": "string:notification_channel_reactions",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_reactions",
-        "test_ids": [
-          "NTF-005"
+          "NTF-005",
+          "NTF-067",
+          "SET-077",
+          "SET-078"
         ]
       },
       {
@@ -500,6 +479,54 @@
         "test_ids": [
           "NTF-049"
         ]
+      },
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "string:notification_push_storage_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_push_storage_unavailable",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "string:notification_push_import_pending",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_push_import_pending",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "string:notification_push_cleanup_unknown",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_push_cleanup_unknown",
+        "test_ids": [
+          "SEC-017"
+        ]
+      },
+      {
+        "surface": "string:notification_quiet_during_spoken_audio",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_quiet_during_spoken_audio",
+        "test_ids": [
+          "NTF-046"
+        ]
+      },
+      {
+        "surface": "string:notification_quiet_during_spoken_audio_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_quiet_during_spoken_audio_detail",
+        "test_ids": [
+          "NTF-046"
+        ]
       }
     ],
     "source_coverage": [
@@ -576,32 +603,37 @@
         ]
       },
       {
-        "surface": "Sign-in alerts: R.string.notification_channel_account_security",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.notification_channel_account_security",
-        "test_ids": [
-          "SET-077",
-          "SET-078"
-        ]
-      },
-      {
-        "surface": "Sign-in alerts: R.string.sign_in_alert_badge_review",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
-        "anchor": "R.string.sign_in_alert_badge_review",
-        "test_ids": [
-          "SET-077",
-          "SET-078"
-        ]
-      },
-      {
         "surface": "Android notification settings link fallback",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
         "anchor": "private fun openAppNotificationSettings(",
         "test_ids": [
           "NTF-047"
         ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_notif_push_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.explanation_privacy_notif_push_retry",
+        "test_ids": [
+          "SET-055"
+        ]
+      },
+      {
+        "surface": "SpokenAudioAlertControl",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "fun SpokenAudioAlertControl(",
+        "test_ids": [
+          "NTF-046"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_appearance_spoken_audio_alert",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.explanation_appearance_spoken_audio_alert",
+        "test_ids": [
+          "SET-054"
+        ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

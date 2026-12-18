@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.audio.tts
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
-import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageSpeakableProjection
-import kotlinx.coroutines.runBlocking
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdText
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -15,8 +17,8 @@ import org.junit.Test
 class TtsSpeakableProjectionContractTest {
     @Test
     fun editedPlainMessageUiProjectionMatchesTtsQueue() =
-        runBlocking {
-            val emptyDocument = emptyDocument()
+        runTest {
+            val emptyDocument = mdDoc()
             val record = message(plaintext = "Original hello", contentTokens = emptyDocument)
             val editedText = "Edited plain hello"
 
@@ -40,17 +42,9 @@ class TtsSpeakableProjectionContractTest {
 
     @Test
     fun editedMarkdownMessageUiProjectionMatchesTtsQueue() =
-        runBlocking {
-            val originalDocument =
-                document(
-                    "Original ",
-                    MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("value"))),
-                )
-            val editedDocument =
-                document(
-                    "Edited ",
-                    MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text("value"))),
-                )
+        runTest {
+            val originalDocument = mdParagraphDoc(mdText("Original "), mdStrong("value"))
+            val editedDocument = mdParagraphDoc(mdText("Edited "), mdEmph("value"))
             val record = message(plaintext = "Original **value**", contentTokens = originalDocument)
             val editedText = "Edited *value*"
 
@@ -75,17 +69,9 @@ class TtsSpeakableProjectionContractTest {
 
     @Test
     fun editedMarkdownMessageLegacyUiProjectionDoesNotMatchTtsQueue() =
-        runBlocking {
-            val originalDocument =
-                document(
-                    "Original ",
-                    MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("value"))),
-                )
-            val editedDocument =
-                document(
-                    "Edited ",
-                    MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text("value"))),
-                )
+        runTest {
+            val originalDocument = mdParagraphDoc(mdText("Original "), mdStrong("value"))
+            val editedDocument = mdParagraphDoc(mdText("Edited "), mdEmph("value"))
             val record = message(plaintext = "Original **value**", contentTokens = originalDocument)
             val editedText = "Edited *value*"
 
@@ -99,7 +85,7 @@ class TtsSpeakableProjectionContractTest {
             val legacyUiProjection =
                 messageSpeakableProjection(
                     bodyText = editedText,
-                    document = emptyDocument(),
+                    document = mdDoc(),
                     mentionDisplayName = null,
                 )
 
@@ -107,49 +93,14 @@ class TtsSpeakableProjectionContractTest {
             assertNotEquals(ttsEntry.projectionId, legacyUiProjection!!.projectionId)
         }
 
-    private fun document(
-        prefix: String,
-        formatted: MarkdownInlineFfi,
-    ) = MarkdownDocumentFfi(
-        truncated = false,
-        blocks =
-            listOf(
-                MarkdownBlockFfi.Paragraph(
-                    listOf(
-                        MarkdownInlineFfi.Text(prefix),
-                        formatted,
-                    ),
-                ),
-            ),
-        blankLinesBefore = byteArrayOf(),
-    )
-
-    private fun emptyDocument() =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = emptyList(),
-            blankLinesBefore = byteArrayOf(),
-        )
-
     /** Builds a received kind-9 message record with the given text and markdown tokens. */
     private fun message(
         plaintext: String,
         contentTokens: MarkdownDocumentFfi,
-    ) = AppMessageRecordFfi(
-        invalidated = false,
+    ) = StateRecords.messageRecord(
         messageIdHex = "message",
-        direction = "received",
-        groupIdHex = "group",
         sender = "alice",
         plaintext = plaintext,
         contentTokens = contentTokens,
-        kind = 9uL,
-        tags = emptyList<MessageTagFfi>(),
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        recordedAt = 1uL,
-        receivedAt = 1uL,
-        sticker = null,
     )
 }

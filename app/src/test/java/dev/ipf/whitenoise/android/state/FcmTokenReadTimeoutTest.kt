@@ -51,36 +51,30 @@ class FcmTokenReadTimeoutTest {
     @Test
     fun stalledTokenReadEndsThePushSelection() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    accounts = listOf(AccountSummaryFfi(ACCOUNT, "$ACCOUNT-id", true, false, false, true, false)),
-                    initialNotificationSettings = NotificationSettingsFfi(ACCOUNT, "$ACCOUNT-id", true, false),
-                    nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(context),
-                    pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
-                    fcmTokenReader = { awaitCancellation() },
-                    nativePushCapabilityResolver = { NativePushCapability.Available },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(AccountSummaryFfi(ACCOUNT, "$ACCOUNT-id", true, false, false, true, false)),
+                initialNotificationSettings = NotificationSettingsFfi(ACCOUNT, "$ACCOUNT-id", true, false),
+                nativePushFallbackPlatform = RecordingNativePushFallbackPlatform(context),
+                pushServerConfigProvider = { PushServerConfig("0".repeat(64), null) },
+                fcmTokenReader = { awaitCancellation() },
+                nativePushCapabilityResolver = { NativePushCapability.Available },
+            ).use { fixture ->
                 fixture.bootstrap()
                 val delivery = fixture.appState.notificationDelivery
                 delivery.fcmTokenReadTimeoutMs = 300L
-
                 val selected =
                     fixture.runWithMainLooperPumping {
                         withTimeoutOrNull(5_000L) {
                             fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
                         }
                     }
-
                 assertNotNull("the selection must end within the read's bound", selected)
                 assertFalse("a selection without a token does not succeed", selected!!)
                 assertFalse("the busy flag clears", delivery.notificationDeliveryModeBusy)
                 assertFalse("the mode lock is released", delivery.notificationDeliveryModeMutex.isLocked)
                 assertFalse("the sync lock is released", delivery.nativePushSyncMutex.isLocked)
                 assertFalse("nothing registers", fixture.notificationSettings(ACCOUNT).nativePushEnabled)
-            } finally {
-                fixture.close()
             }
         }
 

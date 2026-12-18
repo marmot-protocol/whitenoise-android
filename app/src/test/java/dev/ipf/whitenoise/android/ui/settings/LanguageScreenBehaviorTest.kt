@@ -8,9 +8,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -26,8 +26,7 @@ class LanguageScreenBehaviorTest {
     val composeRule = createComposeRule()
 
     /** Choosing a language writes its tag, selects its row, and Back returns to the caller once. */
-    @Test
-    fun choosingALanguageWritesTheTagAndStaysOnScreen() {
+    @Test fun choosingALanguageWritesTheTagAndStaysOnScreen() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
@@ -35,20 +34,11 @@ class LanguageScreenBehaviorTest {
             .clear()
             .commit()
         val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore.forContext(context),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "missing-account",
-            )
+            UiOtherFixtures.appState(context, "missing-account", draftStore = DraftStore.forContext(context))
         var backCount = 0
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                LanguageScreen(appState = appState, onBack = { backCount++ })
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            LanguageScreen(appState = appState, onBack = { backCount++ })
         }
-
         composeRule.onNodeWithText("System default").assertIsSelected()
         composeRule.onNodeWithText("Deutsch").performClick()
         composeRule.runOnIdle { assertEquals("de", appState.languageTag) }

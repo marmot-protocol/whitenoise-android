@@ -48,10 +48,7 @@ class AppRuntimeListenerTeardownOwnerTest {
                     finished[index].complete(Unit)
                 }
                 withTimeout(5_000) { stopping.join() }
-                assertEquals(
-                    stages.flatMap { listOf("$it entered", "$it finished") },
-                    calls,
-                )
+                assertEquals(stages.flatMap { listOf("$it entered", "$it finished") }, calls)
             } finally {
                 finished.forEach { it.complete(Unit) }
                 stopping.cancelAndJoin()

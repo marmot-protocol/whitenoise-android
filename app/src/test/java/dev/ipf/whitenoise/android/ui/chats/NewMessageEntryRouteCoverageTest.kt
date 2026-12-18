@@ -24,15 +24,13 @@ import org.robolectric.annotation.Config
 
 /** Empty and non-empty chat lists enter New message through the production chat screen's one flow host. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class NewMessageEntryRouteCoverageTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    /** The empty list's New chat action opens the New message flow. */
-    @Test
-    fun emptyListNewChatActionOpensTheNewMessageFlow() =
+    @Test fun emptyListNewChatActionOpensTheNewMessageFlow() =
         withChatsScreen(rows = emptyList()) {
             composeRule.onNodeWithTag(NEW_MESSAGE_FLOW_TAG).assertDoesNotExist()
             composeRule.onNodeWithText(context.getString(R.string.new_chat)).performClick()
@@ -40,8 +38,7 @@ class NewMessageEntryRouteCoverageTest {
         }
 
     /** A list with chats opens the same New message flow from its floating pen. */
-    @Test
-    fun nonEmptyListPenOpensTheNewMessageFlow() =
+    @Test fun nonEmptyListPenOpensTheNewMessageFlow() =
         withChatsScreen(rows = listOf("group")) {
             composeRule.onNodeWithTag(NEW_MESSAGE_FLOW_TAG).assertDoesNotExist()
             composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).performClick()

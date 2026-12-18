@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 /** Resuming the active account's backlog through the app state leaves other accounts' cancels in place. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class AttachmentDownloadRestartScopeTest {
     private lateinit var preferences: SharedPreferences
 
@@ -49,27 +49,15 @@ class AttachmentDownloadRestartScopeTest {
         val appState =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext<Context>(),
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = ACCOUNT_A,
                 preferences = preferences,
             )
-
         appState.restartAutomaticAttachmentDownloads()
-
         assertFalse(appState.automaticAttachmentDownloadSuppressed(REQUEST_A))
         assertTrue("another account's cancel survives", appState.automaticAttachmentDownloadSuppressed(REQUEST_B))
-    }
-
-    /** Keeps the fixture independent of persisted drafts and native initialization. */
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

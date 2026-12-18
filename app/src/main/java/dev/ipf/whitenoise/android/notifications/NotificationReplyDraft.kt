@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import dev.ipf.whitenoise.android.share.ShareRequest
+import dev.ipf.whitenoise.android.state.NotificationOpenPriorityCoordinator
 import java.security.MessageDigest
 import java.util.Base64
 
@@ -143,6 +144,16 @@ class NotificationInboundState(
         savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
     }
 
+    /**
+     * Records a route that bypasses [route] (a sign-in alert, profile chooser, update tap or held pinned-shortcut tap;
+     * a held tap is the newest route, so older ones yield) and retires an unacknowledged tap's open priority with it.
+     */
+    internal fun supersedeTap(priority: NotificationOpenPriorityCoordinator) {
+        val pendingTap = target?.let { requestId }
+        supersede()
+        priority.supersedeTap(pendingTap)
+    }
+
     /** Forgets [link] if it is the pending link, so a recreated Activity does not route the settled link again. */
     override fun settleLink(link: String) {
         if (savedState.get<String>(PENDING_LINK_KEY) != link) return
@@ -165,7 +176,10 @@ class NotificationInboundState(
             savedState[PENDING_LINK_KEY] = dataString
             savedState[PENDING_LINK_GENERATION_KEY] = routeGeneration
         }
-        return routeInboundIntent(parsedTarget, parsedShare, dataString, current).also { routing ->
+        val replacesTap = parsedTarget == null && (parsedShare != null || dataString != null)
+        val supersededTap = target?.let { requestId }?.takeIf { replacesTap }
+        val routed = routeInboundIntent(parsedTarget, parsedShare, dataString, current)
+        return routed.copy(supersededTap = supersededTap).also { routing ->
             target = routing.notificationTarget
             requestId = routing.notificationRequestId
         }

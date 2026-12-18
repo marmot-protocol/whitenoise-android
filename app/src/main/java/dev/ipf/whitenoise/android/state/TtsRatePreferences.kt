@@ -2,11 +2,19 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.math.RoundingMode
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Global read-aloud speech rate. Null override means follow the OS rate from
@@ -27,6 +35,10 @@ class TtsRatePreferences(
     private val _rateOverride by lazy { MutableStateFlow(readStoredOverride()) }
     val rateOverride: StateFlow<Float?> by lazy { _rateOverride.asStateFlow() }
 
+    private val systemRateLock = Any()
+    private var cachedSystemRate: Float? = null
+    private var activeSystemRateObservers = 0
+
     fun setRateOverride(rate: Float?) {
         val normalized =
             if (rate == null) {
@@ -45,8 +57,79 @@ class TtsRatePreferences(
         edit.apply()
     }
 
-    /** The rate to hand to the engine: the override when set, else the OS rate. */
-    fun resolvedRate(): Float = _rateOverride.value ?: systemRate()
+    /** The rate to hand to the engine: the override when set, else the cached or live OS rate. */
+    fun resolvedRate(): Float =
+        _rateOverride.value
+            ?: synchronized(systemRateLock) {
+                if (activeSystemRateObservers > 0) cachedSystemRate else null
+            }
+            ?: systemRate()
+
+    /**
+     * Observes the OS default TTS rate via [ContentObserver] and caches it while collected, so
+     * Compose transport recompositions and controller enqueue batches avoid repeated Settings queries.
+     * Unregisters automatically when collection stops and rejects queued callbacks from cancelled
+     * registrations so stale cached rates can never outlive observation.
+     */
+    fun observeSystemRate(): Flow<Float> =
+        callbackFlow {
+            val resolver = context.contentResolver
+            val active = AtomicBoolean(true)
+            val observer =
+                object : ContentObserver(Handler(Looper.getMainLooper())) {
+                    override fun onChange(selfChange: Boolean) {
+                        val updated = publishObservedSystemRateIfActive(active)
+                        if (updated != null) trySend(updated)
+                    }
+                }
+            val registered = registerSystemRateObserver(resolver, observer)
+            trySend(initialObservedSystemRate(registered))
+            awaitClose {
+                active.set(false)
+                if (registered) {
+                    runCatching { resolver.unregisterContentObserver(observer) }
+                    clearObservedSystemRateIfIdle()
+                }
+            }
+        }.distinctUntilChanged()
+
+    private fun registerSystemRateObserver(
+        resolver: android.content.ContentResolver,
+        observer: ContentObserver,
+    ): Boolean =
+        runCatching {
+            resolver.registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.TTS_DEFAULT_RATE),
+                false,
+                observer,
+            )
+        }.isSuccess
+
+    private fun initialObservedSystemRate(registered: Boolean): Float =
+        synchronized(systemRateLock) {
+            if (registered) {
+                activeSystemRateObservers += 1
+                systemRate().also { cachedSystemRate = it }
+            } else {
+                systemRate()
+            }
+        }
+
+    private fun publishObservedSystemRateIfActive(active: AtomicBoolean): Float? =
+        synchronized(systemRateLock) {
+            if (active.get() && activeSystemRateObservers > 0) {
+                systemRate().also { cachedSystemRate = it }
+            } else {
+                null
+            }
+        }
+
+    private fun clearObservedSystemRateIfIdle() {
+        synchronized(systemRateLock) {
+            activeSystemRateObservers = (activeSystemRateObservers - 1).coerceAtLeast(0)
+            if (activeSystemRateObservers == 0) cachedSystemRate = null
+        }
+    }
 
     // Settings.Secure.TTS_DEFAULT_RATE is an integer percentage (100 == 1.0x).
     private fun systemRate(): Float =

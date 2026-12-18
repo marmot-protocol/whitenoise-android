@@ -517,6 +517,183 @@ class ConversationTtsFollowComposeTest {
         )
     }
 
+    /** Offscreen entry into a tall message lands directly near sentence 0 without leaving it unmounted. */
+    @Test
+    @Config(qualifiers = "mdpi")
+    fun tallMessageOffscreenEntryLandsDirectlyNearSentenceZero() {
+        var request by mutableStateOf(0)
+        lateinit var targetLayout: () -> Pair<Rect?, Rect?>
+        val messages = (0 until 30).map { "message-$it" }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                FollowViewportHarness(
+                    messages = messages,
+                    initialFirstVisibleItemIndex = 25,
+                    targetMessageId = "message-5",
+                    request = request,
+                    onVisibleKeys = {},
+                    targetShape = FollowTargetShape.TallTopSentence,
+                    onTargetLayout = { targetLayout = it },
+                    estimatedItemHeightPx = 1_200,
+                    reverseLayout = true,
+                    sentenceIndex = 0,
+                    sentenceCount = 10,
+                    allowCorrectiveScroll = false,
+                )
+            }
+        }
+        composeRule.runOnIdle { request++ }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            val (sentenceBounds, viewportBounds) = targetLayout()
+            val sentence = requireNotNull(sentenceBounds)
+            val viewport = requireNotNull(viewportBounds)
+            val topDelta = kotlin.math.abs(sentence.top - viewport.top)
+            assertTrue("sentence 0 top ${sentence.top} must align with viewport top ${viewport.top}", topDelta <= 2f)
+            assertTrue("sentence 0 bottom must remain inside viewport", sentence.bottom <= viewport.bottom + 2f)
+        }
+    }
+
+    /** Viewport changes keep already-visible sentences still and re-reveal clipped speaking sentences. */
+    @Test
+    fun viewportChangeRevealsClippedSpeakingAndKeepsVisibleStill() {
+        val speaking = speakingState("message-5")
+        val target = requireNotNull(speaking.conversationFollowTargetOrNull())
+        val harness = mountViewportRecheckHarness(speaking, target)
+        val baseline = harness.handle.retryGeneration
+
+        // Shrinking the viewport while the sentence stays fully visible does not recheck.
+        composeRule.runOnIdle { harness.setViewportBottom(400f) }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline)
+        assertTrue(harness.handle.policy.claimPendingRequest() == null)
+
+        // Clipping while speaking triggers a non-top-anchored viewport recheck.
+        composeRule.runOnIdle { harness.setViewportBottom(220f) }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline + 1L)
+        val recheck = requireNotNull(harness.handle.policy.claimPendingRequest())
+        assertTrue(!recheck.anchorAtTop)
+    }
+
+    /** Viewport changes re-reveal clipped paused sentences unless direct user drag suspended follow. */
+    @Test
+    fun viewportChangeRevealsClippedPausedUnlessUserDragged() {
+        val speaking = speakingState("message-5")
+        val paused = pausedState(speaking)
+        val target = requireNotNull(speaking.conversationFollowTargetOrNull())
+        val harness = mountViewportRecheckHarness(speaking, target)
+        val baseline = harness.handle.retryGeneration
+
+        // Clipping while paused re-reveals cleanly without top-anchoring.
+        composeRule.runOnIdle {
+            harness.handle.policy.observe(paused, ownsSession = true)
+            harness.setState(paused)
+            harness.setViewportBottom(210f)
+        }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline + 1L)
+        val pausedRecheck = requireNotNull(harness.handle.policy.claimPendingRequest())
+        assertTrue(!pausedRecheck.anchorAtTop)
+        harness.handle.policy.onFollowSucceeded(target)
+
+        // Direct user drag keeps follow suspended even when the viewport clips further.
+        composeRule.runOnIdle {
+            harness.handle.suspendForDirectDrag(paused, ownsSession = true)
+            harness.setViewportBottom(180f)
+        }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline + 1L)
+        assertTrue(harness.handle.policy.claimPendingRequest() == null)
+    }
+
+    /** Viewport changes never pull a paused transcript toward an off-screen sentence with no reported row. */
+    @Test
+    fun viewportChangeDoesNotRecheckPausedTargetWithoutReportedRow() {
+        val speaking = speakingState("message-5")
+        val paused = pausedState(speaking)
+        val target = requireNotNull(speaking.conversationFollowTargetOrNull())
+        val harness = mountViewportRecheckHarness(speaking, target, reportRow = false)
+        val baseline = harness.handle.retryGeneration
+
+        composeRule.runOnIdle {
+            harness.handle.policy.observe(paused, ownsSession = true)
+            harness.setState(paused)
+            harness.setViewportBottom(210f)
+        }
+        composeRule.waitForIdle()
+        assertTrue(harness.handle.retryGeneration == baseline)
+        assertTrue(harness.handle.policy.claimPendingRequest() == null)
+    }
+
+    private class ViewportRecheckTestHarness(
+        val handle: ConversationTtsFollowHandle,
+        val setState: (TtsState) -> Unit,
+        val setViewportBottom: (Float) -> Unit,
+    )
+
+    /** Mounts a minimal viewport-recheck observer, optionally reporting one sentence at y=200..260. */
+    private fun mountViewportRecheckHarness(
+        initialState: TtsState.Speaking,
+        target: ConversationTtsFollowTarget,
+        reportRow: Boolean = true,
+    ): ViewportRecheckTestHarness {
+        val handle = ConversationTtsFollowHandle(ConversationTtsFollowPolicy())
+        val rowInstance = Any()
+        val coverage = setOf(TtsSentenceProjectionSegment("plain", 0, 16))
+        var currentState: TtsState by mutableStateOf(initialState)
+        var viewportBottom by mutableStateOf(600f)
+
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                LaunchedEffect(viewportBottom, currentState) {
+                    val viewport = Rect(0f, 100f, 300f, viewportBottom)
+                    handle.sentenceLayouts.updateViewportBounds(viewport)
+                    handle.recheckViewportIfNeeded(
+                        state = currentState,
+                        ownsSession = true,
+                        viewportBounds = viewport,
+                        followJumpActive = false,
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle {
+            handle.policy.observe(initialState, ownsSession = true)
+            handle.policy.claimPendingRequest()
+            if (reportRow) {
+                handle.sentenceLayouts.mountRow(target.messageIdHex, rowInstance)
+                handle.sentenceLayouts.report(
+                    ConversationTtsSentenceLayoutReport(
+                        target = target,
+                        rowInstance = rowInstance,
+                        renderedLeafId = "plain",
+                        boundsInWindow = Rect(0f, 200f, 300f, 260f),
+                        coverage = coverage,
+                        expectedCoverage = coverage,
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        return ViewportRecheckTestHarness(handle, { currentState = it }, { viewportBottom = it })
+    }
+
+    /** Creates a paused state mirroring [speaking] for viewport-recheck Compose tests. */
+    private fun pausedState(speaking: TtsState.Speaking): TtsState.Paused =
+        TtsState.Paused(
+            sessionId = speaking.sessionId,
+            chunkIndex = speaking.chunkIndex,
+            chunkCount = speaking.chunkCount,
+            messageIndex = speaking.messageIndex,
+            messageCount = speaking.messageCount,
+            sentenceIndexWithinMessage = speaking.sentenceIndexWithinMessage,
+            sentenceCountWithinMessage = speaking.sentenceCountWithinMessage,
+            messagePreview = speaking.messagePreview,
+            passage = speaking.passage,
+        )
+
     /** Follows one target and asserts its sentence begins at the speech viewport top and fits inside it. */
     private fun assertMeasuredShapeFollowsSentence(
         shape: FollowTargetShape,
@@ -600,9 +777,13 @@ class ConversationTtsFollowComposeTest {
         reverseLayout: Boolean = false,
         edgeFade: Boolean = false,
         onReadingTop: ((() -> Float?) -> Unit)? = null,
+        sentenceIndex: Int = 1,
+        sentenceCount: Int = 3,
+        allowCorrectiveScroll: Boolean = true,
     ) {
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialFirstVisibleItemIndex)
         val sentenceLayouts = remember { ConversationTtsSentenceLayoutRegistry() }
+        val target = followTarget(targetMessageId, sentenceIndex = sentenceIndex, sentenceCount = sentenceCount)
         val overlap = with(LocalDensity.current) { 40.dp.roundToPx() }
         val basePadding = with(LocalDensity.current) { 11.dp.roundToPx() }
         val timelineViewport =
@@ -623,7 +804,7 @@ class ConversationTtsFollowComposeTest {
             }
         onVisibleKeys { listState.layoutInfo.visibleItemsInfo.map { it.key } }
         onTargetLayout?.invoke {
-            sentenceLayouts.completeSentenceBounds(followTarget(targetMessageId)) to
+            sentenceLayouts.completeSentenceBounds(target) to
                 sentenceLayouts.viewportBoundsInWindow
         }
         onReadingTop?.invoke { timelineViewport.readingBoundsInWindow?.top }
@@ -640,7 +821,7 @@ class ConversationTtsFollowComposeTest {
             val targetIndex = messages.indexOf(targetMessageId)
             if (targetIndex < 0) return@LaunchedEffect
             followTtsTargetInViewport(
-                target = followTarget(targetMessageId),
+                target = target,
                 direction = TtsFollowDirection.Forward,
                 anchorAtTop = true,
                 itemKey = targetMessageId,
@@ -651,7 +832,7 @@ class ConversationTtsFollowComposeTest {
                 scrollCoordinator = coordinator,
                 sentenceLayouts = sentenceLayouts,
                 claimPreposition = { true },
-                claimCorrectiveScroll = { true },
+                claimCorrectiveScroll = { allowCorrectiveScroll },
                 resolveTargetIndex =
                     targetIndexResolver
                         ?: { messages.indexOf(targetMessageId).takeIf { it >= 0 } },
@@ -701,7 +882,7 @@ class ConversationTtsFollowComposeTest {
                     if (messageId == targetMessageId) {
                         ProductionShapedFollowTargetRow(
                             messageId = messageId,
-                            target = followTarget(messageId),
+                            target = target,
                             shape = targetShape,
                             sentenceLayouts = sentenceLayouts,
                         )
@@ -891,6 +1072,19 @@ class ConversationTtsFollowComposeTest {
                     )
                     Box(Modifier.fillMaxWidth().height(300.dp))
                 }
+                FollowTargetShape.TallTopSentence -> {
+                    FollowSentenceFragment(
+                        text = "First sentence of tall message",
+                        leafId = "plain",
+                        heightDp = 48,
+                        target = target,
+                        rowInstance = rowInstance,
+                        coverage = segments,
+                        expectedCoverage = segments,
+                        sentenceLayouts = sentenceLayouts,
+                    )
+                    Box(Modifier.fillMaxWidth().height(1_152.dp))
+                }
             }
         }
     }
@@ -941,6 +1135,7 @@ class ConversationTtsFollowComposeTest {
         TallMediaBeforeSentence,
         SplitMarkdown,
         ReplyAndFooterAroundBody,
+        TallTopSentence,
     }
 
     private fun LazyListState.followAnchor() =
@@ -972,15 +1167,18 @@ class ConversationTtsFollowComposeTest {
         )
     }
 
-    private fun followTarget(messageId: String) =
-        ConversationTtsFollowTarget(
-            sessionId = 7L,
-            messageIdHex = messageId,
-            sentenceIndex = 1,
-            sentenceCount = 3,
-            projectionId = "projection-$messageId",
-            timelineAt = 42uL,
-        )
+    private fun followTarget(
+        messageId: String,
+        sentenceIndex: Int = 1,
+        sentenceCount: Int = 3,
+    ) = ConversationTtsFollowTarget(
+        sessionId = 7L,
+        messageIdHex = messageId,
+        sentenceIndex = sentenceIndex,
+        sentenceCount = sentenceCount,
+        projectionId = "projection-$messageId",
+        timelineAt = 42uL,
+    )
 
     private companion object {
         const val TRANSCRIPT_TAG = "tts-follow-transcript"

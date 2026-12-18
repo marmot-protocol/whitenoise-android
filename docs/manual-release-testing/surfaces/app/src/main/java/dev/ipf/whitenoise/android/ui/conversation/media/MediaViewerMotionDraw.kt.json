@@ -4,9 +4,17 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "One draw pass owns the opaque still image during thumbnail travel",
+        "surface": "One draw pass owns still-image travel and cropped-aspect landing crossfade",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerMotionDraw.kt",
         "anchor": "internal class MediaViewerMotionDraw(",
+        "test_ids": [
+          "MED-044"
+        ]
+      },
+      {
+        "surface": "Cropped thumbnail aspect mismatch detection for landing blend",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaViewerMotionDraw.kt",
+        "anchor": "internal fun mediaViewerAspectRatioDiffers(",
         "test_ids": [
           "MED-044"
         ]

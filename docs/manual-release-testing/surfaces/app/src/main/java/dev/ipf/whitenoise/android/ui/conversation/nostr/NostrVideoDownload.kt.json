@@ -10,6 +10,14 @@
         "test_ids": [
           "RDR-004"
         ]
+      },
+      {
+        "surface": "Referenced video download writes only into the player directory without retaining a plaintext replay copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrVideoDownload.kt",
+        "anchor": "internal suspend fun downloadNostrVideo(",
+        "test_ids": [
+          "RDR-004"
+        ]
       }
     ]
   },

@@ -6,16 +6,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.audio.ConversationDictationDeliveryMode
@@ -26,7 +22,8 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationDictation
 import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_CONTINUE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_LISTENING_INDICATOR_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.DictationControlFacts
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -40,23 +37,17 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 internal class DictationFollowUpScreenshotTest : DictationNavigationRenderFixture() {
-    @Test
-    fun followUpLight() = capture(dark = false)
+    @Test fun followUpLight() = capture(dark = false)
 
-    @Test
-    fun followUpAmoledLargeRtl() = capture(dark = true)
+    @Test fun followUpAmoledLargeRtl() = capture(dark = true)
 
-    @Test
-    fun pasteKeepsActionsFixedWithMotion() = assertStableHandoff(transcriptPasteLabel, motion = true)
+    @Test fun pasteKeepsActionsFixedWithMotion() = assertStableHandoff(transcriptPasteLabel, motion = true)
 
-    @Test
-    fun sendKeepsActionsFixedWithMotion() = assertStableHandoff("Send", motion = true)
+    @Test fun sendKeepsActionsFixedWithMotion() = assertStableHandoff("Send", motion = true)
 
-    @Test
-    fun pasteKeepsActionsFixedWithoutMotion() = assertStableHandoff(transcriptPasteLabel, motion = false)
+    @Test fun pasteKeepsActionsFixedWithoutMotion() = assertStableHandoff(transcriptPasteLabel, motion = false)
 
-    @Test
-    fun sendKeepsActionsFixedWithoutMotion() = assertStableHandoff("Send", motion = false)
+    @Test fun sendKeepsActionsFixedWithoutMotion() = assertStableHandoff("Send", motion = false)
 
     private fun assertStableHandoff(
         action: String,
@@ -74,11 +65,9 @@ internal class DictationFollowUpScreenshotTest : DictationNavigationRenderFixtur
             fixture.draft,
         )
         fixture.platform.listener.onReady()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides motion) {
-                    ConversationDictationPersistentControl(controller.state, controller)
-                }
+        composeRule.setFeatureShotContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides motion) {
+                ConversationDictationPersistentControl(controller.state, controller)
             }
         }
 
@@ -94,7 +83,6 @@ internal class DictationFollowUpScreenshotTest : DictationNavigationRenderFixtur
         composeRule.mainClock.advanceTimeBy(256)
         resume.assertDoesNotExist()
         assertEquals(originalBounds, measured.map { it.getUnclippedBoundsInRoot() })
-
         composeRule.runOnIdle { checkNotNull(fixture.platform.closeCapture).invoke() }
         repeat(16) {
             composeRule.mainClock.advanceTimeByFrame()
@@ -129,38 +117,36 @@ internal class DictationFollowUpScreenshotTest : DictationNavigationRenderFixtur
                 keepsLeadingSlot = true,
             )
         val closing = processing.copy(continueAvailable = false)
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, if (dark) 2f else 1f),
-                LocalLayoutDirection provides if (dark) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark) {
-                    Surface {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ConversationDictationPersistentControl(state, controller, facts = closing)
-                            ConversationDictationPersistentControl(state, controller, facts = processing)
-                            ConversationDictationPersistentControl(
-                                state,
-                                controller,
-                                facts =
-                                    processing.copy(
-                                        processingDeliveryMode = ConversationDictationDeliveryMode.SendOnFinish,
-                                    ),
-                            )
-                            ConversationDictationPersistentControl(
-                                state,
-                                controller,
-                                facts =
-                                    processing.copy(
-                                        captureInProgress = true,
-                                        completionActionsEnabled = true,
-                                        processingDeliveryMode = null,
-                                        continueAvailable = false,
-                                        previousPending = true,
-                                    ),
-                            )
-                        }
-                    }
+        composeRule.setFeatureScaledContent(
+            darkTheme = dark,
+            amoled = dark,
+            fontScale = if (dark) 2f else 1f,
+            rtl = dark,
+        ) {
+            Surface {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ConversationDictationPersistentControl(state, controller, facts = closing)
+                    ConversationDictationPersistentControl(state, controller, facts = processing)
+                    ConversationDictationPersistentControl(
+                        state,
+                        controller,
+                        facts =
+                            processing.copy(
+                                processingDeliveryMode = ConversationDictationDeliveryMode.SendOnFinish,
+                            ),
+                    )
+                    ConversationDictationPersistentControl(
+                        state,
+                        controller,
+                        facts =
+                            processing.copy(
+                                captureInProgress = true,
+                                completionActionsEnabled = true,
+                                processingDeliveryMode = null,
+                                continueAvailable = false,
+                                previousPending = true,
+                            ),
+                    )
                 }
             }
         }

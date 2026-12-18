@@ -9,7 +9,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class BootstrapSplashHandoffTest {
     /** The system splash yields quickly to the branded Compose loading surface. */
@@ -126,13 +125,16 @@ class BootstrapSplashHandoffTest {
 
     @Test
     fun startupMarkersUseTheOptInTypedPerformanceEmitter() {
-        val source = performanceTraceSource()
-        val startupTiming = startupPerformanceSource()
+        val source = appModuleSource("$MAIN_SOURCE/state/AppPerformanceTrace.kt")
+        val startupTiming = appModuleSource("$MAIN_SOURCE/diagnostics/StartupPerformanceDiagnostics.kt")
 
         assertTrue(startupTiming.contains("PerformanceDiagnostics.record("))
         assertTrue(source.contains("startupPerformance.record(PerformancePhase.SYSTEM_SPLASH_HANDOFF"))
         assertTrue(source.contains("startupPerformance.record(PerformancePhase.FIRST_LOCAL_FRAME"))
-        assertTrue(appStateSource().contains("performanceTrace.recordStartupSystemSplashHandoff()"))
+        assertTrue(
+            appModuleSource("$MAIN_SOURCE/state/AppState.kt")
+                .contains("performanceTrace.recordStartupSystemSplashHandoff()"),
+        )
     }
 
     @Test
@@ -164,27 +166,9 @@ class BootstrapSplashHandoffTest {
             assertTrue(awaitBootstrapAttempt(attempt, timeoutMillis = 1L))
         }
 
-    private fun mainActivitySource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing MainActivity.kt")
+    private fun mainActivitySource(): String = appModuleSource("$MAIN_SOURCE/MainActivity.kt")
 
-    private fun appStateSource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppState.kt")
-
-    private fun performanceTraceSource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/AppPerformanceTrace.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/AppPerformanceTrace.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing AppPerformanceTrace.kt")
-
-    private fun startupPerformanceSource(): String =
-        sequenceOf(
-            File("src/main/java/dev/ipf/whitenoise/android/diagnostics/StartupPerformanceDiagnostics.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/diagnostics/StartupPerformanceDiagnostics.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing StartupPerformanceDiagnostics.kt")
+    private companion object {
+        const val MAIN_SOURCE = "src/main/java/dev/ipf/whitenoise/android"
+    }
 }

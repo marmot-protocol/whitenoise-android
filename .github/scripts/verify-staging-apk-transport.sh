@@ -2,16 +2,11 @@
 set -euo pipefail
 
 apk=${1:?staging APK path is required}
-max_apk_bytes=104857600
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
-if [[ ! -f "$apk" || -L "$apk" ]]; then
-  printf 'Staging APK must be a regular non-symlink file: %s\n' "$apk" >&2
-  exit 1
-fi
-if [[ $(stat -c '%s' "$apk") -gt "$max_apk_bytes" ]]; then
-  printf 'Staging APK exceeds the transport-safe ceiling of %d bytes.\n' "$max_apk_bytes" >&2
-  exit 1
-fi
+# The measured growth budget replaces the old flat 100 MiB ceiling. It does
+# not establish the media transport's true maximum; see docs/apk-size-budgets.md.
+python3 "$script_dir/check-apk-size-budget.py" "$apk" --flavor staging
 
 [[ $(apkanalyzer manifest application-id "$apk") == dev.ipf.whitenoise.android.staging ]]
 binary_manifest=$(apkanalyzer manifest print "$apk")
@@ -24,9 +19,7 @@ import zipfile
 
 path = sys.argv[1]
 with zipfile.ZipFile(path) as archive:
-    corrupt = archive.testzip()
-    if corrupt is not None:
-        raise SystemExit(f"Staging APK contains a corrupt ZIP entry: {corrupt}")
+    # The budget checker has already verified that every entry is readable.
     native = [
         item
         for item in archive.infolist()
@@ -39,4 +32,4 @@ with zipfile.ZipFile(path) as archive:
         raise SystemExit("Staging APK contains an uncompressed native library.")
 PY
 
-printf 'transport-safe staging APK verified: %s\n' "$apk"
+printf 'staging APK budget, integrity and transport packaging verified: %s\n' "$apk"

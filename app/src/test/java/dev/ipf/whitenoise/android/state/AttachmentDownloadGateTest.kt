@@ -33,7 +33,6 @@ class AttachmentDownloadGateTest {
                 val maxActive = AtomicInteger(0)
                 val allStarted = CompletableDeferred<Unit>()
                 val release = CompletableDeferred<Unit>()
-
                 val jobs =
                     List(3) {
                         async(start = CoroutineStart.UNDISPATCHED) {
@@ -49,7 +48,6 @@ class AttachmentDownloadGateTest {
                             }
                         }
                     }
-
                 allStarted.await()
                 assertEquals(3, maxActive.get())
                 release.complete(Unit)
@@ -68,7 +66,6 @@ class AttachmentDownloadGateTest {
                 val maxActive = AtomicInteger(0)
                 val firstTwoStarted = CompletableDeferred<Unit>()
                 val release = CompletableDeferred<Unit>()
-
                 val jobs =
                     List(3) {
                         async(start = CoroutineStart.UNDISPATCHED) {
@@ -85,7 +82,6 @@ class AttachmentDownloadGateTest {
                             }
                         }
                     }
-
                 firstTwoStarted.await()
                 assertEquals(2, started.get())
                 assertEquals(2, maxActive.get())
@@ -127,18 +123,9 @@ class AttachmentDownloadGateTest {
                 if (attempts < 3) error("transient")
                 "ok"
             }
-
         assertEquals("ok", result)
         assertEquals(
-            listOf(
-                "attempt:1",
-                "sleep:25",
-                "sibling",
-                "attempt:2",
-                "sleep:50",
-                "sibling",
-                "attempt:3",
-            ),
+            listOf("attempt:1", "sleep:25", "sibling", "attempt:2", "sleep:50", "sibling", "attempt:3"),
             events,
         )
     }
@@ -149,10 +136,7 @@ class AttachmentDownloadGateTest {
             val gate = AttachmentDownloadGate(parallelism = 1)
             var attempts = 0
             try {
-                gate.withRetryingPermit(
-                    maxAttempts = 3,
-                    sleep = { fail("cancellation must not back off") },
-                ) {
+                gate.withRetryingPermit(maxAttempts = 3, sleep = { fail("cancellation must not back off") }) {
                     attempts += 1
                     throw CancellationException("gone")
                 }
@@ -189,11 +173,8 @@ class AttachmentDownloadGateTest {
         assertTrue(isTransientAttachmentDownloadFailure(MarmotKitException.Runtime("download returned HTTP 503")))
         assertTrue(isTransientAttachmentDownloadFailure(MarmotKitException.Runtime("media host DNS lookup failed")))
         assertTrue(isTransientAttachmentDownloadFailure(MarmotKitException.StorageBusy("database is locked")))
-
         assertFalse(
-            isTransientAttachmentDownloadFailure(
-                MarmotKitException.InvalidMediaReference("media decryption failed"),
-            ),
+            isTransientAttachmentDownloadFailure(MarmotKitException.InvalidMediaReference("media decryption failed")),
         )
         assertFalse(isTransientAttachmentDownloadFailure(MarmotKitException.Runtime("download returned HTTP 404")))
         assertFalse(

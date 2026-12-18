@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_hint_mention_agent">Mit @ fragen: %1$s</string>
+    <string name="composer_hint_mention_agents">Frag @-Agenten</string>
+    <string name="agent_selector_description_also_working">%1$s. Ebenfalls aktiv: %2$s</string>
+    <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s wartet auf dich</string>
+    <string name="agent_selector_description_other_waiting">%1$s. %2$s wartet auf eine Antwort</string>
+</resources>

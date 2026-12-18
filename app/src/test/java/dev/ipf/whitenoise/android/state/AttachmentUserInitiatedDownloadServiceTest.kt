@@ -38,7 +38,6 @@ class AttachmentUserInitiatedDownloadServiceTest {
     @Test
     fun jobExtrasRoundTripOnlyTheMinimalNativeIdentity() {
         val extras = attachmentJobExtras(request)
-
         assertEquals(request, decodeAttachmentJobExtras(extras))
         assertEquals(attachmentDownloadWorkName(request), extras.getString("identity"))
         assertFalse(extras.keySet().contains("url"))
@@ -52,7 +51,6 @@ class AttachmentUserInitiatedDownloadServiceTest {
         val missingIdentity = PersistableBundle(attachmentJobExtras(request))
         missingIdentity.remove("identity")
         assertNull(decodeAttachmentJobExtras(missingIdentity))
-
         val invalidGroup = PersistableBundle(attachmentJobExtras(request))
         invalidGroup.putString("group_id_hex", "not-a-group")
         assertNull(decodeAttachmentJobExtras(invalidGroup))
@@ -61,7 +59,6 @@ class AttachmentUserInitiatedDownloadServiceTest {
     @Test
     fun schedulerIdAndDedupIdentityStayStableAcrossSourceProjection() {
         val sourceLess = request.copy(sourceMessageIdHex = null)
-
         assertEquals(attachmentJobId(sourceLess), attachmentJobId(request))
         assertEquals(attachmentDownloadWorkName(sourceLess), attachmentDownloadWorkName(request))
         assertTrue(attachmentJobId(request) >= 0)
@@ -74,7 +71,6 @@ class AttachmentUserInitiatedDownloadServiceTest {
     @Test
     fun transferNotificationIsOngoingProgressThatNeverRealerts() {
         val notification = transferNotification()
-
         assertEquals(Notification.CATEGORY_PROGRESS, notification.category)
         assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
@@ -82,15 +78,25 @@ class AttachmentUserInitiatedDownloadServiceTest {
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
     }
 
+    /** Known native byte progress renders a determinate 0..100 bar while keeping zero identity metadata. */
+    @Test
+    fun transferNotificationSupportsDeterminateProgressWithoutLeakingIdentity() {
+        val notification = attachmentDownloadNotification(context, progressPercent = 42)
+        assertFalse(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+        assertEquals(100, notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
+        assertEquals(42, notification.extras.getInt(Notification.EXTRA_PROGRESS))
+        assertEquals("Downloading", notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertEquals("Media attachment", notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        val clamped = attachmentDownloadNotification(context, progressPercent = 150)
+        assertEquals(100, clamped.extras.getInt(Notification.EXTRA_PROGRESS))
+    }
+
     /** The transfer channel stays low importance, silent, vibration-free and badge-free. */
     @Test
     fun transferChannelIsSilentAndLowImportance() {
         transferNotification()
         val channel =
-            context
-                .getSystemService(NotificationManager::class.java)
-                .getNotificationChannel("attachment_download_v2")
-
+            context.getSystemService(NotificationManager::class.java).getNotificationChannel("attachment_download_v2")
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel!!.importance)
         assertNull(channel.sound)
         assertFalse(channel.shouldVibrate())
@@ -109,7 +115,6 @@ class AttachmentUserInitiatedDownloadServiceTest {
                 Notification.EXTRA_SUB_TEXT,
                 Notification.EXTRA_BIG_TEXT,
             ).mapNotNull { extras.getCharSequence(it)?.toString() }
-
         assertEquals(listOf("Downloading", "Media attachment"), visibleText)
         visibleText.forEach { text ->
             assertFalse(text.contains(request.accountRef))
@@ -122,7 +127,6 @@ class AttachmentUserInitiatedDownloadServiceTest {
     @Test
     fun workManagerFallbackSharesTheQuietCardAndTheJobId() {
         val info = attachmentWorkForegroundInfo(context, request)
-
         assertEquals(attachmentJobId(request), info.notificationId)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, info.foregroundServiceType)
         assertTrue(info.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
@@ -134,7 +138,6 @@ class AttachmentUserInitiatedDownloadServiceTest {
     fun oneAttachmentHasOneCardIdAndDistinctAttachmentsDoNot() {
         val sameAttachmentAgain = request.copy()
         val anotherAttachment = request.copy(attachmentIndex = request.attachmentIndex + 1)
-
         assertEquals(attachmentJobId(request), attachmentJobId(sameAttachmentAgain))
         assertNotEquals(attachmentJobId(request), attachmentJobId(anotherAttachment))
     }
@@ -151,9 +154,7 @@ class AttachmentUserInitiatedDownloadServiceTest {
     fun upgradeReplacesTheEarlierChannelWithTheBadgeFreeOne() {
         installLegacyChannel(NotificationManager.IMPORTANCE_LOW)
         val manager = context.getSystemService(NotificationManager::class.java)
-
         val notification = transferNotification()
-
         assertEquals("attachment_download_v2", notification.channelId)
         assertNull(manager.getNotificationChannel("attachment_download_v1"))
         assertFalse(manager.getNotificationChannel("attachment_download_v2")!!.canShowBadge())
@@ -164,9 +165,7 @@ class AttachmentUserInitiatedDownloadServiceTest {
     fun aBlockedEarlierChannelStaysTheOneInUse() {
         installLegacyChannel(NotificationManager.IMPORTANCE_NONE)
         val manager = context.getSystemService(NotificationManager::class.java)
-
         val notification = transferNotification()
-
         assertEquals("attachment_download_v1", notification.channelId)
         assertNull(manager.getNotificationChannel("attachment_download_v2"))
     }
@@ -175,9 +174,7 @@ class AttachmentUserInitiatedDownloadServiceTest {
     @Test
     fun freshInstallCreatesOnlyTheNewChannel() {
         val manager = context.getSystemService(NotificationManager::class.java)
-
         val notification = transferNotification()
-
         assertEquals("attachment_download_v2", notification.channelId)
         assertNull(manager.getNotificationChannel("attachment_download_v1"))
     }
@@ -199,7 +196,6 @@ class AttachmentUserInitiatedDownloadServiceTest {
             for ((failure, expected) in cases) {
                 ShadowLog.clear()
                 runUserInitiatedAttachmentDownload { throw failure }
-
                 val failed =
                     ShadowLog
                         .getLogsForTag("DMAttachmentJob")
@@ -214,12 +210,10 @@ class AttachmentUserInitiatedDownloadServiceTest {
     fun cancelledUserJobRethrowsWithoutAFailureLine() =
         runTest {
             ShadowLog.clear()
-
             val thrown =
                 runCatching {
                     runUserInitiatedAttachmentDownload { throw CancellationException("fixture://private-cancel") }
                 }.exceptionOrNull()
-
             assertTrue("$thrown", thrown is CancellationException)
             assertTrue(
                 ShadowLog.getLogsForTag("DMAttachmentJob").none { it.msg.startsWith("attachment_user_job_failed") },

@@ -3,12 +3,12 @@ name: presentation-surface-rejoin-confirm
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Review invitation from Fixture inviter · epoch 9
-- tapOn: Review invitation from Fixture inviter · epoch 9
+    text: Restore offer from Fixture inviter
+- tapOn: Restore offer from Fixture inviter
 - assertVisible:
-    text: Rejoin group\?
+    text: Restore this group\?
 - assertVisible:
-    text: Only rejoin if you trust this invitation.*
-- tapOn: Rejoin group
+    text: Only restore if you trust them.*
+- tapOn: Restore group
 - assertVisible:
     id: presentation.complete

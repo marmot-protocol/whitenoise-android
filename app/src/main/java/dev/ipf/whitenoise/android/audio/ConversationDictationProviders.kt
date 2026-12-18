@@ -34,6 +34,7 @@ internal data class ConversationDictationProviderChoice(
     val keyboard: ComponentName? = null,
     val callerAudio: ConversationDictationCallerAudioRequirement = ConversationDictationCallerAudioRequirement.Unknown,
     val offlineInstallation: SpeechProviderInstallation? = null,
+    val signerSha256: String? = null,
 ) {
     val component: ComponentName get() = requireNotNull(service ?: activity ?: keyboard)
     val verifiedOffline: Boolean get() = offlineInstallation != null
@@ -47,12 +48,23 @@ internal data class ConversationDictationProviderChoice(
                 else -> ConversationDictationProviderCapability.Unknown
             }
 
+    /**
+     * The same provider, ignoring its version and auxiliary surfaces: an ordinary app update keeps a saved
+     * choice even when it adds or removes an activity or keyboard. Only the primary component identifies it.
+     */
+    fun sameComponent(other: ConversationDictationProviderChoice): Boolean {
+        val samePackage = packageName == other.packageName
+        return samePackage && component == other.component
+    }
+
+    /** Exact installation identity: package, version, signer digest, and every surface. */
     fun sameInstallation(other: ConversationDictationProviderChoice): Boolean =
         packageName == other.packageName &&
             versionCode == other.versionCode &&
             service == other.service &&
             activity == other.activity &&
-            keyboard == other.keyboard
+            keyboard == other.keyboard &&
+            signerSha256 == other.signerSha256
 }
 
 internal data class ConversationDictationProvider(
@@ -64,6 +76,7 @@ internal data class ConversationDictationProvider(
 // Exact compatibility exclusion: FUTO's placeholder is not a transcription engine. Do not infer
 // that other providers' classes containing "Dummy", "Test", etc. are unusable.
 private val FUTO_PLACEHOLDER = ComponentName("org.futo.voiceinput", "org.futo.voiceinput.DummyService")
+
 private const val BIND_RECOGNITION_SERVICE = "android.permission.BIND_RECOGNITION_SERVICE"
 
 @Suppress("MaxLineLength") // The named surface and provider types keep this one-argument transformation explicit.
@@ -107,13 +120,22 @@ internal fun conversationDictationProviders(surfaces: List<ConversationDictation
             ConversationDictationProvider(pkg, entries.first().appName, choices)
         }.sortedBy { it.appName.lowercase() }
 
+/** The verified on-device engine White Noise uses when nobody has chosen another provider. */
+internal val ConversationDictationProviderChoice.isDefaultOfflineProvider: Boolean
+    get() = verifiedOffline && service == offlineSpeechRecognitionService
+
+/**
+ * An explicit White Noise choice wins, then verified Offline Speech to Text, then Android's selected service, then a
+ * sole provider. Android's system default is not a White Noise choice, so it never outranks the offline engine.
+ */
 internal fun resolveConversationDictationProvider(
     androidSelected: ComponentName?,
     saved: ConversationDictationProviderChoice?,
     choices: List<ConversationDictationProviderChoice>,
 ): ConversationDictationProviderChoice? =
-    choices.firstOrNull { androidSelected != null && it.service == androidSelected }
-        ?: saved?.let { stored -> choices.firstOrNull(stored::sameInstallation) }
+    saved?.let { stored -> choices.firstOrNull(stored::sameInstallation) }
+        ?: choices.firstOrNull { it.isDefaultOfflineProvider }
+        ?: choices.firstOrNull { androidSelected != null && it.service == androidSelected }
         ?: choices.singleOrNull()
 
 /** Short-lived discovery snapshot, with explicit enabled/exported/permission and version checks. */
@@ -161,21 +183,46 @@ internal fun discoverConversationDictationProviders(context: Context): List<Conv
         }
     val prefs = context.getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
     val verdicts = ConversationDictationCallerAudioVerdicts({ prefs.getString(it, null) }, { _, _ -> })
-    return conversationDictationProviders(services + activities + keyboards).map { provider ->
-        val offlineInstallation =
-            if (provider.packageName == OFFLINE_SPEECH_TO_TEXT_PACKAGE) pm.verifiedOfflineSpeechProvider() else null
-        provider.copy(
-            choices =
-                provider.choices.map { choice ->
-                    choice.copy(
-                        offlineInstallation = offlineInstallation?.takeIf { it.versionCode == choice.versionCode },
-                        callerAudio =
-                            choice.service?.let { verdicts.recorded(it, choice.versionCode) }
-                                ?: ConversationDictationCallerAudioRequirement.Unknown,
-                    )
-                },
-        )
+    return conversationDictationProviders(services + activities + keyboards).mapNotNull { provider ->
+        pm.attachDiscoveredProviderMetadata(provider, verdicts)
     }
+}
+
+/**
+ * Attaches signing-certificate metadata and recorded caller-audio verdicts, excluding packages
+ * without a single readable signer digest and any unverified `app.offlinespeechtotext` package.
+ */
+private fun PackageManager.attachDiscoveredProviderMetadata(
+    provider: ConversationDictationProvider,
+    verdicts: ConversationDictationCallerAudioVerdicts,
+): ConversationDictationProvider? {
+    val installation = speechProviderInstallation(provider.packageName)
+    val signer = installation?.signer?.takeIf(String::isNotBlank)
+    val isPinnedOfflinePackage = provider.packageName == OFFLINE_SPEECH_TO_TEXT_PACKAGE
+    val offlineInstallation =
+        if (isPinnedOfflinePackage) {
+            installation?.takeIf { it.isVerifiedOfflineSpeech() }
+        } else {
+            null
+        }
+    // Exclude packages without a single readable signer and any unverified Offline Speech to Text package.
+    if (signer == null || (isPinnedOfflinePackage && offlineInstallation == null)) return null
+    val choices =
+        provider.choices.mapNotNull { choice ->
+            val verifiedInstallation = offlineInstallation?.takeIf { it.versionCode == choice.versionCode }
+            if (isPinnedOfflinePackage && verifiedInstallation == null) {
+                null
+            } else {
+                choice.copy(
+                    offlineInstallation = verifiedInstallation,
+                    signerSha256 = signer,
+                    callerAudio =
+                        choice.service?.let { verdicts.recorded(it, choice.versionCode) }
+                            ?: ConversationDictationCallerAudioRequirement.Unknown,
+                )
+            }
+        }
+    return provider.copy(choices = choices).takeIf { choices.isNotEmpty() }
 }
 
 private fun PackageManager.isRunnableDictationComponent(info: ComponentInfo): Boolean {

@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Add profile reaches the actual app-root form and the same native adapter used by first-account Sign Up. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class AddProfileSignUpEntryTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -76,6 +76,9 @@ class AddProfileSignUpEntryTest {
     private val visible = mutableStateOf(true)
     private val entryVisible = mutableStateOf(true)
     private var shell: MainShellStateHolder? = null
+
+    /** Whether the case set any content; without a compose root, waiting for idle only times out after 2 s. */
+    private var composed = false
 
     /** Opening and editing the shared form preserves Alice; Back discards without any native operation. */
     @Test fun existingAccountEntryFormAndBackCreatesNothingAndRevokesOldSubmit() {
@@ -237,6 +240,7 @@ class AddProfileSignUpEntryTest {
         pending.submit(SignUpProfileDraft("Bob", ""))
         waitFor { creates.get() == 1 }
         changeActiveAccount(app, "carol")
+        composed = true
         composeRule.setContent {
             WhiteNoiseTheme {
                 if (visible.value && entryVisible.value) AddIdentitySheet(app) { entryVisible.value = false }
@@ -255,6 +259,10 @@ class AddProfileSignUpEntryTest {
     /** Complete pending bounded IO before removing the real app root at test teardown. */
     @After fun close() {
         createRelease.countDown()
+        if (!composed) {
+            shadowOf(Looper.getMainLooper()).idle()
+            return
+        }
         composeRule.runOnIdle {
             visible.value = false
             shell?.release()
@@ -283,6 +291,7 @@ class AddProfileSignUpEntryTest {
             ),
         )
         shell = MainShellStateHolder(app, SavedStateHandle())
+        composed = true
         composeRule.setContent {
             WhiteNoiseTheme {
                 if (visible.value) {

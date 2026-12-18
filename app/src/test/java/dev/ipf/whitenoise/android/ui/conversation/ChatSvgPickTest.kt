@@ -93,10 +93,7 @@ class ChatSvgPickTest {
         assertNull(attachment.sourceFile)
     }
 
-    /**
-     * Uses misleading provider metadata to ensure document validation and actual byte limits still control
-     * admission.
-     */
+    /** Misleading provider metadata cannot bypass document validation or the real byte limits. */
     @Test
     fun providerMimeAndLyingSizeCannotBypassDocumentOrByteAdmission() =
         runBlocking {

@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.exifinterface.media.ExifInterface
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -25,7 +25,7 @@ import java.io.File
 class PrivateContactPicturePreparationTest {
     /** The saved square uses the selected crop and remains within the private image size bound. */
     @Test fun cropSelectsTheChosenSquareAndBoundsTheSavedPng() =
-        runBlocking {
+        runTest {
             val image = Bitmap.createBitmap(1600, 800, Bitmap.Config.ARGB_8888)
             for (x in 0 until image.width) {
                 for (y in 0 until image.height) {
@@ -51,7 +51,7 @@ class PrivateContactPicturePreparationTest {
 
     /** Decoded orientation affects pixels while saved PNG metadata cannot retain the source GPS location. */
     @Test fun orientationIsAppliedAndExifLocationDoesNotReachTheSavedFile() =
-        runBlocking {
+        runTest {
             val image = Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888)
             for (x in 0 until 80) for (y in 0 until 40) image.setPixel(x, y, if (x < 40) Color.RED else Color.BLUE)
             val file = File(RuntimeEnvironment.getApplication().cacheDir, "contact-exif-source.jpg")
@@ -84,7 +84,7 @@ class PrivateContactPicturePreparationTest {
 
     /** Unsupported or oversized picker bytes cannot become a commit-ready image draft. */
     @Test fun unsupportedAndOversizedInputCannotProduceASavedDraft() =
-        runBlocking {
+        runTest {
             assertTrue(
                 runCatching { preparePrivateContactPicture(byteArrayOf(1), IdentityImageCrop.Centered) }.isFailure,
             )

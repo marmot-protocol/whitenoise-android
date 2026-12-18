@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,13 +52,16 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechException
 import dev.ipf.whitenoise.android.audio.AttachmentSpeechFailure
 import dev.ipf.whitenoise.android.audio.transcribeAttachment
-import dev.ipf.whitenoise.android.media.holdCacheFileInUse
-import dev.ipf.whitenoise.android.media.releaseCacheFileInUse
 import dev.ipf.whitenoise.android.translation.MessageSideDisc
 import dev.ipf.whitenoise.android.translation.MessageSideDiscProgress
+import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
+import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
+import dev.ipf.whitenoise.android.ui.common.AppMotionCloseEasing
+import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.conversation.messages.BubbleFooterLayout
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.conversation.messages.bubbleFooterLastLineWidth
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.settings.openOfflineSpeechToTextListing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -168,6 +172,8 @@ internal fun ReceivedAudioTranscription(
     attachmentKey: String,
     toggle: AudioTranscriptionToggleState,
     completedInFooter: Boolean = false,
+    locallyAvailable: Boolean = false,
+    rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)? = null,
 ) {
     val context = LocalContext.current
     val provided = LocalVoiceTranscription.current
@@ -185,21 +191,22 @@ internal fun ReceivedAudioTranscription(
     val ui = if (shown) complete ?: pending.takeUnless { failedAutomatically } else null
     val working = ui?.phase == AudioTranscriptPhase.WORKING
 
-    val ready = scope.active && (file != null || complete != null)
+    val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
+    val ready = scope.active && (hasAudioSource || complete != null)
     LaunchedEffect(toggle, ready, working, failedAutomatically) {
         toggle.register(slotKey, ready, working, failedAutomatically)
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
-    val needsRecognition = shown && complete == null
-    LaunchedEffect(scope, attachmentKey, needsRecognition, explicit, file, started, attempt) {
+    val canRecognize = shown && complete == null && hasAudioSource && started
+    LaunchedEffect(scope, attachmentKey, canRecognize, explicit, file, attempt) {
         listingFailed = false
-        if (!needsRecognition || file == null || !started) {
+        if (!canRecognize) {
             pending = null
             return@LaunchedEffect
         }
         pending = AudioTranscriptUi(AudioTranscriptPhase.WORKING)
-        val result = loadAudioTranscript(context, file, scope)
+        val result = loadAudioTranscript(context, file, scope, rematerializeForTranscription)
         coroutineContext.ensureActive()
         if (result?.phase == AudioTranscriptPhase.COMPLETE) {
             scope.storeResult(attachmentKey, result)
@@ -220,17 +227,29 @@ internal fun ReceivedAudioTranscription(
     )
 }
 
-/** The cache lease covers decoding and recognition, including cancellation cleanup. */
+/**
+ * Acquires a transcription-specific audio lease (revalidating [file] or rematerializing locally available audio when
+ * normal playback completion retired it), covers decoding and recognition, and retires any transcription-created copy
+ * on completion, failure, or cancellation.
+ */
 private suspend fun loadAudioTranscript(
     context: Context,
-    file: File,
+    file: File?,
     scope: VoiceTranscriptionScope,
-): AudioTranscriptUi? {
-    holdCacheFileInUse(file)
-    return try {
-        scope.transcripts.gate.withLock {
-            if (!scope.active) return@withLock null
-            AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, transcribeAttachment(context, file))
+    rematerializeForTranscription: (suspend () -> EphemeralMaterializationResult?)?,
+): AudioTranscriptUi? =
+    try {
+        withTranscriptionAudioLease(file, rematerializeForTranscription) { leased ->
+            if (leased == null) {
+                return@withTranscriptionAudioLease AudioTranscriptUi(
+                    AudioTranscriptPhase.FAILED,
+                    failure = AttachmentSpeechFailure.AUDIO_REJECTED,
+                )
+            }
+            scope.transcripts.gate.withLock {
+                if (!scope.active) return@withLock null
+                AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, transcribeAttachment(context, leased))
+            }
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -240,10 +259,7 @@ private suspend fun loadAudioTranscript(
     } catch (_: Exception) {
         coroutineContext.ensureActive()
         AudioTranscriptUi(AudioTranscriptPhase.FAILED, failure = AttachmentSpeechFailure.AUDIO_REJECTED)
-    } finally {
-        releaseCacheFileInUse(file)
     }
-}
 
 /** The message's side transcribe disc; it emits nothing until a received recording registers with [toggle]. */
 @Composable
@@ -312,35 +328,65 @@ internal fun AudioTranscriptBody(
     val retained = remember { arrayOfNulls<AudioTranscriptUi>(1) }
     if (visible != null) retained[0] = visible
     val generated = stringResource(R.string.audio_transcription_generated)
-    AnimatedVisibility(
-        visible = visible != null,
-        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-    ) {
-        val shown = retained[0] ?: return@AnimatedVisibility
-        Column(
-            modifier =
-                modifier
-                    .widthIn(max = ConversationMessageMetrics.RichContentCanvasWidth)
-                    .padding(
-                        start = ConversationMessageMetrics.RichTextHorizontalAdjustment,
-                        end = ConversationMessageMetrics.RichTextHorizontalAdjustment,
-                        top = ConversationMessageMetrics.RichContentSpacing,
-                        bottom = ConversationMessageMetrics.RichTextBottomAdjustment,
-                    ).semantics {
-                        liveRegion = LiveRegionMode.Polite
-                        if (shown.phase == AudioTranscriptPhase.COMPLETE) stateDescription = generated
-                    }.testTag(AUDIO_TRANSCRIPT_TEST_TAG),
+    val motionEnabled = rememberConversationMotionEnabled()
+    if (motionEnabled) {
+        AnimatedVisibility(
+            visible = visible != null,
+            enter =
+                expandVertically(
+                    animationSpec = tween(APP_MOTION_OPEN_MILLIS, easing = AppMotionOpenEasing),
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(tween(APP_MOTION_OPEN_MILLIS, easing = AppMotionOpenEasing)),
+            exit =
+                shrinkVertically(
+                    animationSpec = tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionCloseEasing),
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(tween(APP_MOTION_CLOSE_MILLIS, easing = AppMotionCloseEasing)),
         ) {
-            AudioTranscriptResult(shown, listingError, onRetry, onGetProvider)
+            val shown = retained[0] ?: return@AnimatedVisibility
+            AudioTranscriptBodyContent(shown, generated, listingError, onRetry, onGetProvider, modifier)
         }
+    } else if (visible != null) {
+        AudioTranscriptBodyContent(visible, generated, listingError, onRetry, onGetProvider, modifier)
+    }
+}
+
+@Composable
+@Suppress("LongParameterList")
+private fun AudioTranscriptBodyContent(
+    shown: AudioTranscriptUi,
+    generated: String,
+    listingError: String?,
+    onRetry: () -> Unit,
+    onGetProvider: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .widthIn(max = ConversationMessageMetrics.RichContentCanvasWidth)
+                .padding(
+                    start = ConversationMessageMetrics.RichTextHorizontalAdjustment,
+                    end = ConversationMessageMetrics.RichTextHorizontalAdjustment,
+                    top = ConversationMessageMetrics.RichContentSpacing,
+                    bottom = ConversationMessageMetrics.RichTextBottomAdjustment,
+                ).semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    if (shown.phase == AudioTranscriptPhase.COMPLETE) stateDescription = generated
+                }.testTag(AUDIO_TRANSCRIPT_TEST_TAG),
+    ) {
+        AudioTranscriptResult(shown, listingError, onRetry, onGetProvider)
     }
 }
 
 /** Keeps the timestamp and transcript in one animated content area. */
+@Composable
 internal fun Modifier.animateTranscriptFooter(enabled: Boolean): Modifier {
-    if (!enabled) return this
-    return animateContentSize(alignment = Alignment.TopStart)
+    if (!enabled || !rememberConversationMotionEnabled()) return this
+    return animateContentSize(
+        animationSpec = tween(APP_MOTION_OPEN_MILLIS, easing = AppMotionOpenEasing),
+        alignment = Alignment.TopStart,
+    )
 }
 
 /** Uses the same last-line footer placement as a regular message caption. */

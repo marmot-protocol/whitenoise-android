@@ -3,14 +3,12 @@ package dev.ipf.whitenoise.android.notifications
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.PendingIntent
-import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.view.WindowManager
-import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +39,7 @@ class NotificationProfileTileService : TileService() {
         listening =
             CoroutineScope(Dispatchers.Main.immediate).launch {
                 store.state.collect { profiles ->
-                    if (!notificationProfileTileAppLockRequired(this@NotificationProfileTileService)) {
+                    if (!isLocked && !notificationProfileTileAppLockRequired(this@NotificationProfileTileService)) {
                         prepareEmojiLabels(profiles.profiles.map { it.label })
                     }
                     updateTile()
@@ -108,14 +106,10 @@ class NotificationProfileTileService : TileService() {
                 val lockedSinceTap = isLocked && !afterUnlock
                 if (lockedSinceTap || currentModel() == NotificationProfileTileModel.Unavailable) return@launch
                 if (notificationProfileTileAppLockRequired(context)) {
-                    val intent =
-                        Intent(context, MainActivity::class.java)
-                            .setAction(NotificationProfileTileRoute.ACTION_OPEN)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val intent = NotificationProfileTileRoute.intent(context)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        startActivityAndCollapse(
-                            PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE),
-                        )
+                        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        startActivityAndCollapse(PendingIntent.getActivity(context, 0, intent, flags))
                     } else {
                         startActivityAndCollapse(intent)
                     }
@@ -174,7 +168,7 @@ class NotificationProfileTileService : TileService() {
         notificationProfileTileModel(
             state = store.state.value,
             signedIn = notificationProfileTileSignedIn(this),
-            hideNames = notificationProfileTileAppLockRequired(this),
+            hideNames = isLocked || notificationProfileTileAppLockRequired(this),
             nowMs = System.currentTimeMillis(),
             zone = ZoneId.systemDefault(),
         )
@@ -202,7 +196,7 @@ class NotificationProfileTileService : TileService() {
         }
         tile.updateTile()
         val now = System.currentTimeMillis()
-        val next = nextNotificationProfileTransitionMs(store.state.value, now, ZoneId.systemDefault())
-        handler.postDelayed(refresh, ((next ?: Long.MAX_VALUE) - now).coerceIn(1L, TILE_REFRESH_MAX_MS))
+        val next = nextNotificationProfileTransitionMs(store.state.value, now, ZoneId.systemDefault()) ?: return
+        handler.postDelayed(refresh, (next - now).coerceIn(1L, TILE_REFRESH_MAX_MS))
     }
 }

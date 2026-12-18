@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Gruppen verlassen</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">%1$d Gruppe verlassen und lokalen Verlauf behalten? Sie wird nach „Verlassen“ verschoben, wo frühere Nachrichten gemäß der normalen Aufbewahrung lesbar bleiben.</item>
+        <item quantity="other">%1$d Gruppen verlassen und lokalen Verlauf behalten? Sie werden nach „Verlassen“ verschoben, wo frühere Nachrichten gemäß der normalen Aufbewahrung lesbar bleiben.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">Nicht in diesem Austritt enthalten:</string>
+    <string name="chat_bulk_leave_result_summary">%1$d verlassen · %2$d ausstehend · %3$d blockiert</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d verlassen · %2$d ausstehend · %3$d blockiert · %4$d unvollständig. Ein erneuter Versuch setzt nur unvollständige Schritte fort.</string>
+    <string name="chat_bulk_leave_outcome_completed">Verlassen — Verlauf unter „Verlassen“ behalten</string>
+    <string name="chat_bulk_leave_outcome_pending">Austrittsanfrage ausstehend</string>
+    <string name="chat_bulk_leave_reason_sole_member">Einziges Mitglied — Verlauf kann beim Verlassen nicht behalten werden</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Verlassen blockiert — du bist der letzte Admin. Brich die Anfrage in den Gruppendetails ab, ernenne eine andere Person zum Admin und versuche es erneut.</string>
+    <string name="chat_bulk_leave_reason_already_left">Kein Mitglied mehr</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Einladung noch nicht angenommen</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Übersprungen — keine andere Administration gewählt</string>
+</resources>

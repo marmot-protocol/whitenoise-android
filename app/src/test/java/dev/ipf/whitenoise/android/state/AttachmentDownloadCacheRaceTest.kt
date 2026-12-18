@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 /** Exercises cache publication races against the actual process-owned download gate. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class AttachmentDownloadCacheRaceTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var appState: WhiteNoiseAppState
@@ -36,7 +36,7 @@ class AttachmentDownloadCacheRaceTest {
         appState =
             WhiteNoiseAppState(
                 context = ApplicationProvider.getApplicationContext<Context>(),
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(NoOpDraftPersistence),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = "sample-account",
@@ -63,7 +63,6 @@ class AttachmentDownloadCacheRaceTest {
                     bytes
                 }
             assertSame(bytes, first.await())
-
             // The second caller already observed a miss before the first owner
             // published; it arrives at admission after the in-flight entry retires.
             val late =
@@ -216,16 +215,6 @@ class AttachmentDownloadCacheRaceTest {
             messageIdHex = message,
             attachmentIndex = 0,
         )
-
-    /** Keeps the fixture independent of persisted drafts and native initialization. */
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         /** Every download slot, so the next request queues. */

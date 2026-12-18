@@ -59,15 +59,6 @@
         ]
       },
       {
-        "surface": "setting:group_continue",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientPickerScreen.kt",
-        "anchor": "R.string.group_continue",
-        "test_ids": [
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
         "surface": "setting:user_search_result",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientPickerScreen.kt",
         "anchor": "R.string.user_search_result",

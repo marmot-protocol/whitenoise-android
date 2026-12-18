@@ -52,7 +52,7 @@ class AmberRelayRepairDeviceTest {
             check(AmberSignerController.isSignerInstalled(context)) {
                 "Install official Amber with the fixture identity"
             }
-            Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+            Nip55.saveSignerPackage(context, PUBLIC_KEY, Nip55.AMBER_PACKAGE)
             val root = File(context.cacheDir, "amber-relay-${UUID.randomUUID()}").apply { mkdirs() }
             try {
                 LoopbackNostrRelay().use { relay ->

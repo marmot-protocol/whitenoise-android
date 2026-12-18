@@ -56,16 +56,19 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.SameInstanceKey
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
@@ -74,8 +77,8 @@ import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeDescriptio
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentTypeLabel
 import dev.ipf.whitenoise.android.ui.conversation.media.fileIconFor
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
-import dev.ipf.whitenoise.android.ui.conversation.media.rememberAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberDocumentSaveFallback
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChromeIconProvider
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresentation
@@ -127,15 +130,14 @@ internal fun rememberSharedMediaTilesState(
     return key(
         controller,
         myAccountId,
-        timeline,
+        SameInstanceKey(timeline),
         deletedMessageIds,
         pendingTimelineRemovedMessageIds,
         nowSeconds,
     ) {
-        // The build sweep is O(N) over the timeline; run it off the composition
-        // thread. Re-keying on every visibility input also clears a stale result
-        // synchronously, so deleted or expired media cannot remain swipeable while
-        // the replacement projection is still being built.
+        // The build sweep is O(N) over the timeline; run it off the composition thread. Re-keying on every
+        // visibility input also clears a stale result synchronously, so deleted or expired media cannot remain
+        // swipeable while the replacement projection is still being built.
         produceState(
             initialValue = emptySharedMediaTiles().copy(isLoading = true),
             timeline,
@@ -356,37 +358,34 @@ internal fun MediaLibraryRoute(
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
 ) {
-    key(controller, appState.activeAccountRef, appState.runtimeGeneration, category) {
-        if (category == SharedContentCategory.Links) {
-            MediaLibraryContent(tiles, controller, appState, category, onBack, onJumpToMessage)
-        } else {
-            val pager = rememberGroupAttachmentPager(controller, appState)
-            val state = pager?.state ?: GroupAttachmentState()
-            val nativeTiles =
-                key(state.entries, controller.boundAccountIdHex) {
-                    val projected by produceState(emptySharedMediaTiles().copy(isLoading = true)) {
-                        value =
-                            withContext(Dispatchers.Default) {
-                                attachmentLibraryTiles(state.entries, controller.boundAccountIdHex)
-                            }
-                    }
-                    projected
+    key(controller, appState.activeAccountRef, appState.runtimeGeneration) {
+        val pager = rememberGroupAttachmentPager(controller, appState)
+        val state = pager?.state ?: GroupAttachmentState()
+        val nativeTiles by
+            key(state.entries, controller.boundAccountIdHex) {
+                produceState(emptySharedMediaTiles().copy(isLoading = true)) {
+                    value =
+                        withContext(Dispatchers.Default) {
+                            attachmentLibraryTiles(state.entries, controller.boundAccountIdHex)
+                        }
                 }
-            val scope = rememberCoroutineScope()
-            MediaLibraryContent(
-                nativeTiles.copy(isLoading = nativeTiles.isLoading || (state.loading && !state.initialized)),
-                controller,
-                appState,
-                category,
-                onBack,
-                onJumpToMessage,
-                paging = state,
-                onLoadMore = { scope.launch { pager?.loadMore() } },
-                showVisualFilters = nativeTiles.offersVisualFilters(history),
-                resolvePhotos = pager?.selectedPhotoResolver { controller.boundAccountIdHex },
-                resolveFile = pager?.libraryFileResolver { controller.boundAccountIdHex },
-            )
-        }
+            }
+        val scope = rememberCoroutineScope()
+        val isLinks = category == SharedContentCategory.Links
+        val loading = nativeTiles.isLoading || (state.loading && !state.initialized)
+        MediaLibraryContent(
+            if (isLinks) tiles else nativeTiles.copy(isLoading = loading),
+            controller,
+            appState,
+            category,
+            onBack,
+            onJumpToMessage,
+            paging = if (isLinks) null else state,
+            onLoadMore = if (isLinks) ({}) else ({ scope.launch { pager?.loadMore() } }),
+            showVisualFilters = !isLinks && nativeTiles.offersVisualFilters(history),
+            resolvePhotos = if (isLinks) null else pager?.selectedPhotoResolver { controller.boundAccountIdHex },
+            resolveFile = if (isLinks) null else pager?.libraryFileResolver { controller.boundAccountIdHex },
+        )
     }
 }
 
@@ -531,11 +530,7 @@ internal fun EmptyPlaceholder(label: String) {
     SharedContentEmptyState(label)
 }
 
-// Shared LazyColumn skeleton for the Voice/Files/URLs tabs: groups already
-// newest-first items by calendar month and emits a sticky-style month header
-// per section, matching the grids' separators. [keyOf] keys each row stably.
-
-/** Month-sectioned list shared by the voice, file and link tabs. */
+/** Month-sectioned list shared by the voice, file and link tabs, keyed stably by [keyOf]. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun <T> MonthSectionedColumn(
@@ -555,12 +550,13 @@ internal fun <T> MonthSectionedColumn(
         WhiteNoiseLazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = 24.dp),
+            backdrop = rememberSurfaceContainerLowBackdrop(),
             modifier = Modifier.fillMaxSize().then(viewport).trackWhiteNoiseHeader(listState),
         ) {
             sections.forEach { section ->
                 item(key = "header-${section.sectionKey}") {
                     Text(
-                        monthLabel(section.monthKey),
+                        monthLabel(section.monthKey, LocalConfiguration.current.locales[0]),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(16.dp).semantics { heading() },
                     )
@@ -614,9 +610,8 @@ private fun FileLibraryTab(
 /** Reports a library file open that did not reach an app, with the conversation file card's messages. */
 internal fun WhiteNoiseAppState.presentLibraryFileOpenOutcome(outcome: OpenAttachmentResult) {
     when (outcome) {
-        OpenAttachmentResult.Opened,
-        OpenAttachmentResult.DestinationNotVisible,
-        -> Unit
+        OpenAttachmentResult.Opened, OpenAttachmentResult.DestinationNotVisible -> Unit
+        OpenAttachmentResult.SaveOnly -> present(R.string.verified_attachment_save_only)
         OpenAttachmentResult.NoHandler -> present(R.string.media_no_app_to_open)
         OpenAttachmentResult.NoInstaller -> present(R.string.media_apk_no_installer)
         OpenAttachmentResult.InstallPermissionDenied,
@@ -669,7 +664,7 @@ internal fun FileLibraryRow(
             resolveAttachmentPresentation(row.reference.mediaType, row.reference.fileName)
         }
 
-    val openAttachment = rememberAttachmentOpener()
+    val openAttachment = rememberInstallWarningAttachmentOpener(appState.displayName(row.sender))
 
     // The tap is the user-initiated download trigger — files never auto-fetch
     // in the library. A file that is not on the device yet is only downloaded,
@@ -688,7 +683,7 @@ internal fun FileLibraryRow(
         }
 
     /** Materializes the row's document for opening or saving by streaming it, whatever its size. */
-    suspend fun fetchFile() =
+    suspend fun fetchFile(requireVerification: Boolean) =
         materializeDocumentFile(
             context = context,
             controller = controller,
@@ -696,6 +691,7 @@ internal fun FileLibraryRow(
             attachmentIndex = row.attachmentIndex,
             reference = row.reference,
             retained = retainedBytes(),
+            requireVerification = requireVerification,
         )
 
     Row(
@@ -722,29 +718,15 @@ internal fun FileLibraryRow(
                             retainedBytes() != null ||
                                 controller.hasCachedAttachmentAfterHydration(row.messageIdHex, row.attachmentIndex)
                         if (!downloaded) {
-                            downloadLibraryFile(appState) { fetchFile() }
-                            inFlight = false
-                            return@launch
+                            downloadLibraryFile(appState) { fetchFile(requireVerification = false) }
+                        } else {
+                            openLibraryFileRow(
+                                appState = appState,
+                                row = row,
+                                fetchFile = { fetchFile(requireVerification = retainedBytes() == null) },
+                                openAttachment = openAttachment,
+                            )
                         }
-                        val outcome =
-                            runCatchingCancellable {
-                                openAttachment(
-                                    fetchFile(),
-                                    row.reference.mediaType,
-                                    row.reference.fileName,
-                                    null,
-                                    null,
-                                )
-                            }.getOrElse { error ->
-                                appState.presentFailure(
-                                    R.string.media_couldnt_open,
-                                    "MEDIA_LIBRARY_FILE_OPEN",
-                                    error,
-                                )
-                                inFlight = false
-                                return@launch
-                            }
-                        appState.presentLibraryFileOpenOutcome(outcome)
                         inFlight = false
                     }
                 }.padding(8.dp),
@@ -759,7 +741,7 @@ internal fun FileLibraryRow(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                row.reference.fileName,
+                row.reference.attachmentLabel.ifBlank { row.reference.mediaType },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -805,7 +787,7 @@ internal fun FileLibraryRow(
                                 onClick = {
                                     scope.launch {
                                         saveLibraryFile(context, controller, appState, row, documentSaveFallback) {
-                                            fetchFile()
+                                            fetchFile(requireVerification = false)
                                         }
                                     }
                                 },

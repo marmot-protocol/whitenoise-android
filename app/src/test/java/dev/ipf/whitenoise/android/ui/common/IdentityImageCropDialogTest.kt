@@ -12,7 +12,7 @@ import androidx.compose.ui.test.swipeRight
 import dev.ipf.whitenoise.android.media.IdentityImageCrop
 import dev.ipf.whitenoise.android.media.IdentityImageCropShape
 import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,14 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * That the crop surface answers the finger on it.
- *
- * The gesture block outlives recomposition, so it has to read the live crop rather than the value
- * captured when it was built. Reading a stale one looks like a picture that will not move: each
- * drag re-applies its delta to the first crop and the image twitches back. Geometry tests cannot
- * see that, because the arithmetic they exercise is correct either way.
- */
+/** That the crop surface answers the finger on it. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -38,15 +31,11 @@ class IdentityImageCropDialogTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /** Dragging the picture moves the crop that gets published. */
-    @Test
-    fun draggingThePictureMovesTheCropItPublishes() {
+    @Test fun draggingThePictureMovesTheCropItPublishes() {
         val confirmed = show()
-
         composeRule.onNodeWithTag("identity_crop.canvas").performTouchInput { swipeRight() }
         composeRule.onNodeWithTag("identity_crop.confirm").performClick()
         composeRule.waitForIdle()
-
         val crop = requireNotNull(confirmed.value) { "the surface must confirm a crop" }
         // A whole-width drag must carry the crop to its left bound. Asserting merely that it moved
         // would also pass on a stale gesture, where only the final increment of the swipe survives.
@@ -57,48 +46,39 @@ class IdentityImageCropDialogTest {
     }
 
     /** Turning the picture is carried into the published crop. */
-    @Test
-    fun rotatingIsCarriedIntoThePublishedCrop() {
+    @Test fun rotatingIsCarriedIntoThePublishedCrop() {
         val confirmed = show()
-
         composeRule.onNodeWithTag("identity_crop.rotate").performClick()
         composeRule.onNodeWithTag("identity_crop.confirm").performClick()
         composeRule.waitForIdle()
-
         assertEquals(1, requireNotNull(confirmed.value).quarterTurnsClockwise)
     }
 
     /** Leaving by the close control publishes nothing. */
-    @Test
-    fun closingPublishesNothing() {
+    @Test fun closingPublishesNothing() {
         val confirmed = show()
-
         composeRule.onNodeWithTag("identity_crop.canvas").performTouchInput { swipeRight() }
         composeRule.onNodeWithTag("identity_crop.cancel").performClick()
-
         composeRule.waitForIdle()
         assertTrue("the close must complete", confirmed.dismissed)
         assertNull("a cancelled crop must not publish", confirmed.value)
     }
 
     /** Retrying a failed save reopens the same crop instead of leaving a consumed invisible window. */
-    @Test
-    fun retryRevisionReopensTheSurfaceAndRetainsTheEditedCrop() {
+    @Test fun retryRevisionReopensTheSurfaceAndRetainsTheEditedCrop() {
         val bitmap = source()
         val preview = bitmap.asImageBitmap()
         val revision = mutableStateOf(0)
         val confirmed = mutableListOf<IdentityImageCrop>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                IdentityImageCropDialog(
-                    preview = preview,
-                    sourceSize = EditorPixelSize(bitmap.width, bitmap.height),
-                    shape = IdentityImageCropShape.Circle,
-                    ownerKey = bitmap to revision.value,
-                    onDismiss = {},
-                    onConfirm = { confirmed += it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            IdentityImageCropDialog(
+                preview = preview,
+                sourceSize = EditorPixelSize(bitmap.width, bitmap.height),
+                shape = IdentityImageCropShape.Circle,
+                ownerKey = bitmap to revision.value,
+                onDismiss = {},
+                onConfirm = { confirmed += it },
+            )
         }
         composeRule.onNodeWithTag("identity_crop.rotate").performClick()
         composeRule.onNodeWithTag("identity_crop.confirm").performClick()
@@ -116,16 +96,14 @@ class IdentityImageCropDialogTest {
     private fun show(): Captured {
         val captured = Captured()
         val preview = source()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                IdentityImageCropDialog(
-                    preview = preview.asImageBitmap(),
-                    sourceSize = EditorPixelSize(preview.width, preview.height),
-                    shape = IdentityImageCropShape.Circle,
-                    onDismiss = { captured.dismissed = true },
-                    onConfirm = { captured.value = it },
-                )
-            }
+        composeRule.setUiOtherContent {
+            IdentityImageCropDialog(
+                preview = preview.asImageBitmap(),
+                sourceSize = EditorPixelSize(preview.width, preview.height),
+                shape = IdentityImageCropShape.Circle,
+                onDismiss = { captured.dismissed = true },
+                onConfirm = { captured.value = it },
+            )
         }
         return captured
     }

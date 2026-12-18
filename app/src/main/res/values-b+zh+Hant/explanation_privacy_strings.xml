@@ -29,6 +29,7 @@
     <string name="explanation_privacy_data_queue_restart">重新開啟自動下載，使其再次遵循你的網路規則。</string>
     <string name="explanation_privacy_data_quality">選擇你今後傳送的照片和語音訊息的大小。影片和音訊檔案從不重新編碼，已傳送的訊息不會改變。</string>
     <string name="explanation_privacy_data_jpeg_previews">在聊天中顯示公開 JPEG 圖片連結的預覽。預設關閉，因為 Blossom 連結可能向其主機暴露你的 IP 位址。關閉會清除已載入的預覽，連結仍可開啟。</string>
+    <string name="explanation_privacy_data_remote_giphy">自動擷取聊天中收到的 GIPHY 連結。預設關閉，因為載入 GIF 會向 GIPHY 分享你的 IP 位址與所請求的 GIF。關閉時，點一下任意 GIF 卡片即可依需求載入。</string>
     <string name="explanation_privacy_data_manage_storage">開啟一個檢視，顯示 White Noise 在此裝置上儲存的內容，並提供釋放空間的工具。</string>
     <string name="explanation_privacy_storage_retry">重新嘗試載入你的儲存空間資訊。</string>
     <string name="explanation_privacy_storage_largest">開啟此裝置上最大附件的清單，最大的排在最前。你可以選取其中一些並移除。訊息會保留，只要傳送者的副本仍然可用，你就可以重新下載附件。</string>
@@ -67,4 +68,5 @@
     <string name="explanation_privacy_profile_vibration">選擇來自此人的通知的震動模式。</string>
     <string name="explanation_privacy_storage_attachment_open">開啟此附件，讓你在移除前先檢查。點按勾選標記或長按此列即可選取，與其他附件一起移除。在你選擇「移除」之前，不會移除任何內容。</string>
     <string name="explanation_privacy_erase_all_app_data">刪除此裝置上的每個帳號及其聊天、媒體和金鑰，從中繼移除它們的邀請金鑰，然後清除 White Noise 的設定、通知和捷徑。你需要輸入一個詞來確認；如果開啟了裝置身分驗證，還需要先解鎖。下次開啟時，White Noise 會顯示歡迎畫面。</string>
+    <string name="explanation_privacy_storage_document_destination">選擇點選「儲存」時聊天文件的儲存位置：White Noise 預設下載資料夾、您選擇的資料夾，或每次透過系統選擇器指定。相片與影片仍會儲存到相簿。</string>
 </resources>

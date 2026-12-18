@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.notificationPermissionGranted
 
 class AppUpdateNotifier(
@@ -43,10 +44,11 @@ class AppUpdateNotifier(
     }
 
     private fun updatePendingIntent(version: String): PendingIntent {
+        val token = AppUpdateNavigation.issueToken(context, version)
         val intent =
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                AppUpdateNavigation.applyToIntent(this, version)
+                AppUpdateNavigation.applyToIntent(this, version, token)
             }
         return PendingIntent.getActivity(
             context,
@@ -68,21 +70,41 @@ object AppUpdateNavigation {
     const val ACTION_OPEN_UPDATE = "dev.ipf.whitenoise.android.action.OPEN_APP_UPDATE"
     private const val URI_SCHEME = "darkmatter-update"
     private const val URI_HOST_AVAILABLE = "available"
+    private const val EXTRA_TAP_TOKEN = "dev.ipf.whitenoise.android.extra.APP_UPDATE_TAP_TOKEN"
+    private const val TAP_KEY_PREFIX = "app-update|"
+    private const val DEVICE_TOKEN_OWNER = "__device_app_update__"
+
+    internal fun tapKey(version: String): String = "$TAP_KEY_PREFIX$version"
+
+    internal fun issueToken(
+        context: Context,
+        version: String,
+    ): String = NotificationTapTokens.create(context).tokenFor(tapKey(version), DEVICE_TOKEN_OWNER)
 
     fun applyToIntent(
         intent: Intent,
         version: String,
+        tapToken: String,
     ) {
         intent.action = ACTION_OPEN_UPDATE
         intent.data = Uri.parse("$URI_SCHEME://$URI_HOST_AVAILABLE/${Uri.encode(version)}")
+        intent.putExtra(EXTRA_TAP_TOKEN, tapToken)
     }
 
-    fun isUpdateTap(intent: Intent?): Boolean {
-        if (intent?.action != ACTION_OPEN_UPDATE) return false
-        val data = intent.data ?: return false
-        return data.scheme == URI_SCHEME &&
-            data.host == URI_HOST_AVAILABLE &&
-            data.pathSegments.size == 1 &&
-            !data.lastPathSegment.isNullOrBlank()
+    fun isUpdateTap(
+        intent: Intent?,
+        tokens: NotificationTapTokens,
+    ): Boolean {
+        val version = intent?.takeIf { it.action == ACTION_OPEN_UPDATE }?.let { updateVersion(it.data) }
+        return version != null && tokens.isValid(tapKey(version), intent.getStringExtra(EXTRA_TAP_TOKEN))
+    }
+
+    private fun updateVersion(data: Uri?): String? {
+        val validHost = data != null && data.scheme == URI_SCHEME && data.host == URI_HOST_AVAILABLE
+        return if (validHost && data.pathSegments.size == 1) {
+            data.lastPathSegment?.takeIf(String::isNotBlank)
+        } else {
+            null
+        }
     }
 }

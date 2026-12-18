@@ -33,19 +33,15 @@ class NotificationStreamOpenDisposalTest {
     fun aLoopCancelledBeforeItsFirstPassDestroysTheStartupSubscription() =
         runBlocking {
             val context: Application = RuntimeEnvironment.getApplication()
-            val fixture = NotificationBootstrapTestFixture(context = context, emitStartupNotification = false)
-            try {
+            NotificationBootstrapTestFixture(context = context, emitStartupNotification = false).use { fixture ->
                 val loop =
                     launch(start = CoroutineStart.UNDISPATCHED) {
                         cancel()
                         fixture.runReceiptLoopWithStartupSubscription()
                     }
                 withTimeout(5_000L) { loop.join() }
-
                 assertEquals(1, fixture.eventsSubscriptions.get())
                 assertEquals("the startup subscription must not leak", 1, fixture.destroyedEventSubscriptions.get())
-            } finally {
-                fixture.close()
             }
         }
 

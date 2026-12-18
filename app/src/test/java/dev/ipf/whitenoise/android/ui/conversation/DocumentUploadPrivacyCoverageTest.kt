@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.taggedVoiceM4aBytes
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataRefusal
@@ -27,7 +28,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendLimits
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -57,25 +57,12 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/**
- * Invariant gate for #3377: every PDF a person attaches through Files reaches MDK without its private document
- * metadata, and a PDF whose metadata cannot be removed (signed, encrypted or laid out in a way that cannot be
- * rewritten exactly) is never sent until the person chooses to send it as it is.
- *
- * Every case drives the real `ConversationMediaSender.sendStagedAttachments` against a controller that captures the
- * native upload requests, and reads the bytes MDK receives: the in-memory plaintext, and each `sourcePath` while the
- * upload holds it. A PDF is clean when no `WNPrivate*` value or the `Ghostscript` producer appears in its raw bytes
- * or in any FlateDecode stream, found by this test's own inflater rather than the production parser, and when its
- * length is unchanged. The cases cover:
- * - fresh Files picks in memory and staged to a file, with a plain text file beside them byte-for-byte
- * - legacy prepared Files drafts, cleaned on a copy that leaves the native draft's array untouched
- * - refused PDFs with no choice, fresh and prepared, which produce no upload request and the PDF notice
- * - refused PDFs the person chose to send as they are, through the prepared flag or the composer's choice
- * - an incoming share imported into private files and read through the same Files reader
- */
+/** Gate for #3377: Files PDFs reach MDK scrubbed, and unscrubbable PDFs are only sent once the person chooses. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DocumentUploadPrivacyCoverageTest {
+    private var fileSeq = 0
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val text = "Meeting notes: bring the WNPrivate agenda and the Ghostscript manual.\n".toByteArray()
 
@@ -93,10 +80,7 @@ class DocumentUploadPrivacyCoverageTest {
         File(context.cacheDir, MediaCacheDirs.UPLOAD_SOURCES).deleteRecursively()
     }
 
-    /**
-     * The fixtures carry their private values both in plain bytes and inside compressed streams, and this test's
-     * inflater finds the compressed ones, so a clean upload below is evidence rather than a blind scan.
-     */
+    /** The fixtures hide private values in plain and compressed bytes, and the inflater finds both. */
     @Test
     fun fixturesCarryMetadataTheScanFinds() {
         TAGGED.forEach { name -> assertTrue("$name is tagged", leaks(fixture(name)).isNotEmpty()) }
@@ -179,11 +163,7 @@ class DocumentUploadPrivacyCoverageTest {
             }
         }
 
-    /**
-     * A signed, an encrypted and an unsupported PDF with no choice never reach MDK: picked in memory, staged to a
-     * file, or reused from a prepared draft. Each send is rejected with the PDF notice and leaves the draft's array
-     * unchanged.
-     */
+    /** Signed, encrypted and unsupported PDFs without a choice never reach MDK and leave the draft unchanged. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun refusedPdfsWithoutAChoiceNeverReachMdk() =
@@ -213,10 +193,7 @@ class DocumentUploadPrivacyCoverageTest {
             }
         }
 
-    /**
-     * A photo picked through Files keeps its name, and a HEIC the provider reports as an opaque binary is never
-     * uploaded as a raw document.
-     */
+    /** A Files photo keeps its name, and a HEIC reported as opaque binary is never uploaded as a raw document. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun filesPhotosKeepTheirNamesAndOpaqueHeicIsNeverSentRaw() =
@@ -271,10 +248,7 @@ class DocumentUploadPrivacyCoverageTest {
             }
         }
 
-    /**
-     * Once the person confirms the composer's question, a fresh signed PDF pick reaches MDK with its original bytes,
-     * in memory and staged to a file.
-     */
+    /** After the person confirms, a signed PDF reaches MDK with its original bytes, in memory and staged. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun confirmedChoiceUploadsTheOriginal() =
@@ -363,7 +337,7 @@ class DocumentUploadPrivacyCoverageTest {
     /** A tagged PDF shared into the app is imported to a private file and read through Files clean. */
     @Test
     fun incomingSharedPdfIsCleaned() =
-        runBlocking {
+        runTest {
             val source = fixture("ghostscript")
             val files = PrivateShareFiles(context)
             val importer =
@@ -397,6 +371,84 @@ class DocumentUploadPrivacyCoverageTest {
             }
         }
 
+    /** Unscrubbed voice notes are scrubbed before reaching MDK, and malformed voice files fail closed (#5133). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun outgoingVoiceNotesAreScrubbedBeforeMdkUploadAndMalformedVoiceFailsClosed() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val state = mediaSendReconciliationAppState()
+            val uploads = ConcurrentHashMap<String, ByteArray>()
+            val uploaded = CompletableDeferred<Unit>()
+            val controller =
+                uploadCapturingController(
+                    state,
+                    inMemory = { req ->
+                        req.attachments.forEach { uploads[it.fileName] = it.plaintext }
+                        uploaded.complete(Unit)
+                        acceptedUploadResult(req.attachments.size)
+                    },
+                    fromFiles = { req ->
+                        req.attachments.forEach { uploads[it.fileName] = File(it.sourcePath).readBytes() }
+                        uploaded.complete(Unit)
+                        acceptedUploadResult(req.attachments.size)
+                    },
+                )
+            try {
+                controller.retryMembers()
+                val sender =
+                    ConversationMediaSender(state, controller, state.appContext, fileBackedLimits = { LIMITS }) {}
+                val badFile = File(context.cacheDir, "bad-voice.m4a").apply { writeText("not-m4a") }
+                val badOutcome = CompletableDeferred<Boolean>()
+                sender.sendVoiceAttachment(badFile, 1_000L, { true }) { badOutcome.complete(it) }
+                testScheduler.advanceUntilIdle()
+                assertFalse("malformed voice note must fail closed", badOutcome.await())
+                assertTrue("malformed voice note must never reach MDK", uploads.isEmpty())
+
+                val tagged = taggedVoiceM4aBytes("voice-payload".toByteArray(), "com.android.version\u0000Android 15")
+                val taggedFile = File(context.cacheDir, "tagged-voice.m4a").apply { writeBytes(tagged) }
+                val goodOutcome = CompletableDeferred<Boolean>()
+                sender.sendVoiceAttachment(taggedFile, 1_500L, { true }) { goodOutcome.complete(it) }
+                testScheduler.advanceUntilIdle()
+                assertTrue(goodOutcome.await())
+                uploaded.await()
+                val sent = uploads.values.single()
+                val ascii = String(sent, Charsets.ISO_8859_1)
+                assertFalse("com.android.version" in ascii)
+                assertTrue("voice-payload" in ascii)
+                assertM4aTimestampsZeroed(sent)
+            } finally {
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Verifies every `mvhd`, `tkhd`, and `mdhd` timestamp box in uploaded M4A bytes has zeroed timestamps. */
+    private fun assertM4aTimestampsZeroed(m4a: ByteArray) {
+        val timestampBoxes = listOf("mvhd", "tkhd", "mdhd")
+        val ascii = String(m4a, Charsets.ISO_8859_1)
+        for (box in timestampBoxes) {
+            val typeIndex = ascii.indexOf(box)
+            assertTrue("expected $box box in uploaded voice M4A", typeIndex >= 4)
+            // FullBox layout: [size:4][type:4][version:1][flags:3][creation_time:4][modification_time:4]
+            val creationOffset = typeIndex + 8
+            val modificationOffset = typeIndex + 12
+            val creation = readU32Be(m4a, creationOffset)
+            val modification = readU32Be(m4a, modificationOffset)
+            assertEquals("$box creation_time must be zeroed before upload", 0L, creation)
+            assertEquals("$box modification_time must be zeroed before upload", 0L, modification)
+        }
+    }
+
+    private fun readU32Be(
+        bytes: ByteArray,
+        offset: Int,
+    ): Long =
+        ((bytes[offset].toLong() and 0xffL) shl 24) or
+            ((bytes[offset + 1].toLong() and 0xffL) shl 16) or
+            ((bytes[offset + 2].toLong() and 0xffL) shl 8) or
+            (bytes[offset + 3].toLong() and 0xffL)
+
     /** What MDK received from one send, by file name, and how the send ended. */
     private class SentDocuments(
         val accepted: Boolean,
@@ -407,10 +459,7 @@ class DocumentUploadPrivacyCoverageTest {
         fun upload(name: String): ByteArray = checkNotNull(uploads[name]) { "$name never reached MDK: ${uploads.keys}" }
     }
 
-    /**
-     * Sends [documents] through the real sender, with [prepared] drafts and the [choose] step a composer would take
-     * first, and waits until it is rejected or MDK has received [expectedUploads] attachments.
-     */
+    /** Sends [documents] through the real sender and waits for rejection or [expectedUploads] attachments. */
     private suspend fun TestScope.send(
         documents: List<Uri>,
         prepared: Map<Uri, PendingAttachment> = emptyMap(),
@@ -488,11 +537,7 @@ class DocumentUploadPrivacyCoverageTest {
             PRIVATE_PATTERN.findAll(String(data, Charsets.ISO_8859_1)).map { it.value }.toList()
         }
 
-    /**
-     * Every stream body in [bytes] that inflates as zlib or raw deflate, found by scanning for `stream` followed by
-     * an end of line. Independent of the production parser on purpose: it does not read dictionaries, lengths or
-     * filters, so a stream the scrubber misread is still inspected.
-     */
+    /** Every zlib or raw-deflate stream body in [bytes], found independently of the production parser. */
     private fun inflatedStreams(bytes: ByteArray): List<ByteArray> {
         val marker = "stream".toByteArray(Charsets.ISO_8859_1)
         val streams = mutableListOf<ByteArray>()
@@ -573,7 +618,7 @@ class DocumentUploadPrivacyCoverageTest {
         bytes: ByteArray,
         declaredSize: Long,
     ): Uri {
-        val file = File(context.cacheDir, "provider-${System.nanoTime()}-$name").apply { writeBytes(bytes) }
+        val file = File(context.cacheDir, "provider-${fileSeq++}-$name").apply { writeBytes(bytes) }
         ScriptedPickProvider.picks[name] = ScriptedPick(file, mediaType, declaredSize)
         return Uri.parse("content://$AUTHORITY/$name")
     }

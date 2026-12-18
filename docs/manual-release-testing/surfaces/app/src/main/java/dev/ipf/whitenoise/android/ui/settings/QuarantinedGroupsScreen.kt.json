@@ -198,7 +198,15 @@
         ]
       },
       {
-        "surface": "Quarantined group without Retry after a failed rewind restore",
+        "surface": "Quarantined group recovery: R.string.quarantine_unsupported_ciphersuite",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreen.kt",
+        "anchor": "R.string.quarantine_unsupported_ciphersuite",
+        "test_ids": [
+          "SET-031"
+        ]
+      },
+      {
+        "surface": "Quarantined group without Retry after a failed rewind restore or with unsupported encryption",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreen.kt",
         "anchor": "fun quarantineRetryable(",
         "test_ids": [

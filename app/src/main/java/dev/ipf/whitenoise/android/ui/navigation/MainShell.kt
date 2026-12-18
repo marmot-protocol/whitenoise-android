@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.navigation
 
-import android.animation.ValueAnimator
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -48,8 +47,6 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentOpenChatSelectionMatches
-import dev.ipf.whitenoise.android.state.conversationEntryChatListRow
-import dev.ipf.whitenoise.android.state.conversationSourceGroup
 import dev.ipf.whitenoise.android.state.currentPlaybackConversationDestination
 import dev.ipf.whitenoise.android.state.folderQueries
 import dev.ipf.whitenoise.android.state.folderQuery
@@ -58,6 +55,7 @@ import dev.ipf.whitenoise.android.state.newAttachmentOpenNavigationGeneration
 import dev.ipf.whitenoise.android.state.nextNavAccountRef
 import dev.ipf.whitenoise.android.state.observePlaybackConversationDestination
 import dev.ipf.whitenoise.android.state.observePlaybackTransportVisible
+import dev.ipf.whitenoise.android.state.openConversationController
 import dev.ipf.whitenoise.android.state.playbackSourceRetained
 import dev.ipf.whitenoise.android.state.reconcileProvisionalOpenChat
 import dev.ipf.whitenoise.android.state.recordProductObservation
@@ -69,7 +67,6 @@ import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.ui.account.rememberRetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.ChatListReturnHead
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
-import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalRetainedGroupAvatarPixels
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
@@ -163,6 +160,17 @@ internal fun MainShell(
         }
     }
 
+    /** Claim only a chat-list switch. Settings, notifications and sign-out keep the normal navigation reset. */
+    fun beginChatListHandoff(
+        source: String,
+        target: String,
+    ): Long {
+        nextQuickAccountSwitchRequestId += 1L
+        val id = nextQuickAccountSwitchRequestId
+        quickAccountSwitchTransition = QuickAccountSwitchTransition(id, source, target)
+        return id
+    }
+
     /** Starts a generation-owned home-screen quick switch without delaying account activation. */
     fun requestQuickAccountSwitch(
         targetAccountRef: String,
@@ -183,24 +191,8 @@ internal fun MainShell(
             }
             QuickAccountSwitchRequestDisposition.Start -> Unit
         }
-        val target = appState.accounts.firstOrNull { it.label == targetAccountRef } ?: return
-        nextQuickAccountSwitchRequestId += 1L
-        val requestId = nextQuickAccountSwitchRequestId
-        quickAccountSwitchTransition =
-            QuickAccountSwitchTransition(
-                requestId = requestId,
-                sourceAccountRef = sourceAccountRef,
-                targetAccountRef = targetAccountRef,
-                targetTitle = appState.accountDisplayNameCached(target.accountIdHex),
-                targetSeed = target.accountIdHex,
-                targetPictureUrl = appState.avatarUrl(target.accountIdHex),
-                motion =
-                    if (ValueAnimator.areAnimatorsEnabled()) {
-                        QuickAccountSwitchMotion.Animated
-                    } else {
-                        QuickAccountSwitchMotion.Reduced
-                    },
-            )
+        if (appState.accounts.none { it.label == targetAccountRef }) return
+        val requestId = beginChatListHandoff(sourceAccountRef, targetAccountRef)
         appState.launchMutation {
             val activated =
                 appState.setActiveAccount(
@@ -220,7 +212,7 @@ internal fun MainShell(
             }
         }
     }
-    shellStateHolder.restoreConversationIfReady(chatsController, appState.activeAccountRef)
+    shellStateHolder.RestoreChatOnLaunch(chatsController, appState.activeAccountRef)
     // The route is read from the single route owner and changed only through `shellNav` events.
     val sectionName = shellStateHolder.sectionState.sectionName
     var firstRunHelpRoot by rememberSaveable(appState.activeAccountRef) { mutableStateOf<SettingsDetail?>(null) }
@@ -281,10 +273,9 @@ internal fun MainShell(
     var chatListReturnHeadSnap by remember {
         mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
     }
-    // Active chat-list folder filter (null = All). Owned here so opening a
-    // conversation does not dispose the selection when ChatsScreen leaves
-    // composition (issue #1897).
-    var selectedChatListFolderId by remember { mutableStateOf<String?>(null) }
+    // Keep the folder across conversation navigation (#1897). Each account starts with none, including the chat
+    // list's first pass for that account, because accounts share system folder IDs such as Archived.
+    var selectedChatListFolderId by rememberChatListFolderSelection(appState)
     // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
         rememberMainShellGlobalSearchState(
@@ -307,7 +298,7 @@ internal fun MainShell(
     // state while a tap resolves, so the chat list never paints between an account switch and the conversation. The
     // chat underneath reads nothing while it routes or a chat link settles, and a deferred retry releases it (#4186).
     val notificationRoute =
-        rememberNotificationOpenRouteState(appState, inboundNotificationTarget, inboundNotificationRequestId)
+        shellStateHolder.rememberNotificationRoute(appState, inboundNotificationTarget, inboundNotificationRequestId)
     val routingNotification = notificationRoute.routing
     SideEffect { appState.holdConversationReads(inboundChatLinkPending || routingNotification) }
     var routingShare by remember(inboundShareRequest?.requestId) {
@@ -369,7 +360,7 @@ internal fun MainShell(
 
     /** Releases the process-owned priority window, only for [requestId] when one is given. */
     fun releaseNotificationFirstFrameGate(requestId: Long? = null) {
-        shellStateHolder.notificationFirstFrame.release(requestId)
+        shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
     }
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
@@ -383,6 +374,7 @@ internal fun MainShell(
     }
 
     fun commitExplicitConversationOpen(chatId: String) {
+        shellStateHolder.pendingStagedShareOpen = null
         supersedePendingTtsDestinationNavigation()
         shellNavState =
             reduceShellNavigation(
@@ -450,7 +442,10 @@ internal fun MainShell(
             )
         }
     val visibleShareRequest = preparedShareRequest ?: shellStateHolder.pendingShareRequest.value
-    val ownsShare = { id: String -> shellStateHolder.visibleShareRequest?.requestId == id }
+    val shareRuntime = appState.runtimeGeneration
+    val ownsShare = { id: String ->
+        shellStateHolder.visibleShareRequest?.requestId == id && appState.runtimeGeneration == shareRuntime
+    }
     val chatsActive = {
         appState.canShareFromChats(shellStateHolder.sectionState.sectionName, selectedChat) &&
             quickAccountSwitchTransition == null &&
@@ -688,41 +683,33 @@ internal fun MainShell(
         onAppUpdateTapHandled(tap)
     }
 
-    val openChatForShare: (List<ChatListItem>, String) -> Boolean = { allChats, groupIdHex ->
-        val item = allChats.firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-        if (item == null) {
-            false
-        } else {
-            chatListReturnHeadSnap = resetChatListReturnHeadSnap()
-            commitExplicitConversationOpen(item.group.groupIdHex)
-            selectedChatJustCreated = false
-            selectedChatOpenedAsDmHint = false
-            shellNav(ShellNavEvent.JumpToConversation(routeOf(item, ConversationOpenContext())))
-            true
-        }
+    val openChatForShare: (ChatListItem) -> Unit = { item ->
+        chatListReturnHeadSnap = resetChatListReturnHeadSnap()
+        commitExplicitConversationOpen(item.group.groupIdHex)
+        selectedChatJustCreated = false
+        selectedChatOpenedAsDmHint = false
+        shellNav(ShellNavEvent.JumpToConversation(routeOf(item, ConversationOpenContext())))
     }
-
-    val openAfterStagedShare =
-        stagedShareChatOpener(appState, chatsController, shellStateHolder, openChatForShare)
 
     val stageShareToChats:
         suspend (ShareRequest, String, List<String>) -> Boolean =
         stageShare@{ request, accountRef, groupIds ->
             if (groupIds.isEmpty() || !ownsShare(request.requestId)) return@stageShare false
+            val targetsEligible = chatsController.explicitShareTargetEligibility(accountRef, groupIds)
             val staged =
                 runCatchingCancellable {
                     appState.stageInboundShareForFirstFrame(accountRef, groupIds, request.payload) {
-                        ownsShare(request.requestId)
+                        ownsShare(request.requestId) && targetsEligible?.invoke() == true
                     }
                 }.getOrElse {
                     if (ownsShare(request.requestId)) appState.present(R.string.share_import_storage)
                     return@stageShare false
                 }
             if (!staged) {
-                if (ownsShare(request.requestId)) appState.present(R.string.toast_notification_account_unavailable)
+                if (ownsShare(request.requestId)) appState.presentExplicitShareRejection(accountRef, targetsEligible)
                 return@stageShare false
             }
-            openAfterStagedShare(request.requestId, accountRef, groupIds)
+            shellStateHolder.openAfterStagedShare(appState, request.requestId, accountRef, groupIds)
             true
         }
 
@@ -762,8 +749,6 @@ internal fun MainShell(
         chatsController.boundAccountRef,
         chatsController.isLoading,
         chatsController.hasLoadedLocalSnapshot,
-        chatsController.items,
-        chatsController.archivedItems,
         inboundDirectGroupId,
         shellStateHolder.pendingShareRequestId,
     ) {
@@ -787,33 +772,34 @@ internal fun MainShell(
         }
         if (appState.accounts.isEmpty()) return@LaunchedEffect
         val accountRef = appState.activeAccountRef ?: return@LaunchedEffect
-        val chatListReady =
-            chatsController.boundAccountRef == accountRef &&
-                !chatsController.isLoading
+        val chatListReady = chatsController.boundAccountRef == accountRef && !chatsController.isLoading
         if (!chatListReady) return@LaunchedEffect
         val directGroupId = inboundDirectGroupId
         if (directGroupId != null) {
+            val directTargets = listOf(directGroupId)
             val stagingResult =
                 runCatchingCancellable {
                     appState.stageInboundShareForFirstFrame(
                         accountRef = accountRef,
-                        targetGroupIds = listOf(directGroupId),
+                        targetGroupIds = directTargets,
                         payload = request.payload,
+                        isDestinationEligible = {
+                            shellStateHolder.areEligibleShareTargets(accountRef, appState.runtimeGeneration, it)
+                        },
                         shouldCommit = { ownsShare(request.requestId) },
                     )
                 }
             if (stagingResult.getOrDefault(false)) {
                 clearSharePickerRequest()
-                openAfterStagedShare(request.requestId, accountRef, listOf(directGroupId))
+                val target = chatsController.retainedShareTarget(directGroupId)
+                appState.finishStagedShareOpen(target, 0, openChatForShare)
             } else if (ownsShare(request.requestId)) {
                 if (shellStateHolder.promoteInboundShareRequest(request, persisted)) onShareRequestHandled(request)
-                val message =
-                    if (stagingResult.isFailure) {
-                        R.string.share_import_storage
-                    } else {
-                        R.string.toast_notification_account_unavailable
-                    }
-                appState.present(message)
+                when {
+                    stagingResult.isFailure -> appState.present(R.string.share_import_storage)
+                    shellStateHolder.areEligibleShareTargets(accountRef, shareRuntime, directTargets) ->
+                        appState.present(R.string.toast_notification_account_unavailable)
+                }
             }
             routingShare = false
         } else {
@@ -894,7 +880,6 @@ internal fun MainShell(
             selectedChatJustCreated = false
             selectedChatOpenedAsDmHint = false
             chatListReturnHeadSnap = resetChatListReturnHeadSnap()
-            selectedChatListFolderId = null
             updateSettingsViewport(SettingsHomeViewportEvent.ChangeAccount)
         }
         // The navigator clears the open route, except the contract-1 landing above, which it keeps.
@@ -914,6 +899,9 @@ internal fun MainShell(
         shellStateHolder.pendingStagedShareOpen = null
         shellNav(ShellNavEvent.OpenSettings(SettingsDetail.Account))
     }
+
+    // A preloaded destination can resolve immediately. Let the account reset run before opening it.
+    StagedShareOpenEffect(appState, chatsController, shellStateHolder, openChatForShare)
 
     // Return the UI to the active spoken passage without touching playback.
     // Re-resolve the passage at every routing boundary so a sentence/message
@@ -1118,10 +1106,8 @@ internal fun MainShell(
     }
 
     val conversationControllerCopy = rememberConversationControllerCopy()
-    // A notification-routed early open pins the conversation to the target
-    // account while its switch is still landing (#586). Keying and constructing
-    // on the pinned ref keeps the controller correct before the flip and stops
-    // it from being torn down and rebuilt when the active ref catches up.
+    // Pin an early notification open to the target while the account switch lands (#586).
+    // Using that identity keeps the controller alive when the active account catches up.
     val accountOwnedExitingConversationContent =
         exitingConversationContent?.takeIf { content ->
             retainedConversationContentBelongsToRoute(
@@ -1163,8 +1149,6 @@ internal fun MainShell(
             activeAccountRef = appState.activeAccountRef,
             hasLoadedLocalSnapshot = chatsController.hasLoadedLocalSnapshot,
         )
-    val quickSwitchTargetHasAnyChats =
-        chatsController.items.isNotEmpty() || chatsController.archivedItems.isNotEmpty()
     val quickSwitchOwnsTargetFrame =
         quickAccountSwitchOwnsTargetFrame(
             transition = quickAccountSwitchTransition,
@@ -1175,41 +1159,14 @@ internal fun MainShell(
         quickAccountSwitchTransition?.requestId,
         appState.activeAccountRef,
         quickSwitchTargetLocallyReady,
-        quickSwitchTargetHasAnyChats,
         navAccountStable,
     ) {
         val request = quickAccountSwitchTransition ?: return@LaunchedEffect
-        when {
-            appState.activeAccountRef == request.targetAccountRef && !quickSwitchTargetLocallyReady ->
-                // A missing local snapshot owns the existing truthful
-                // loading/error surface, never the decorative cue.
-                quickAccountSwitchTransition = null
-            appState.activeAccountRef == request.targetAccountRef && !quickSwitchTargetHasAnyChats ->
-                // The authoritative destination-owned empty state is already
-                // the useful first frame; do not insert or later resurrect an
-                // account-identity interstitial over it.
-                quickAccountSwitchTransition = null
-            appState.activeAccountRef == request.targetAccountRef &&
-                request.motion == QuickAccountSwitchMotion.Animated &&
-                request.phase == QuickAccountSwitchPhase.AwaitingTarget -> {
-                // Commit one complete target-identity frame, then reveal the
-                // already-composed local target beneath the bounded fade.
-                withFrameNanos { }
-                if (quickAccountSwitchTransition?.requestId == request.requestId) {
-                    quickAccountSwitchTransition = request.copy(phase = QuickAccountSwitchPhase.RevealingTarget)
-                }
-            }
-            appState.activeAccountRef == request.targetAccountRef &&
-                request.motion == QuickAccountSwitchMotion.Reduced &&
-                navAccountStable ->
-                quickAccountSwitchTransition = null
-            appState.activeAccountRef == request.targetAccountRef &&
-                request.phase == QuickAccountSwitchPhase.RevealComplete &&
-                navAccountStable ->
-                quickAccountSwitchTransition = null
-            appState.activeAccountRef != request.sourceAccountRef &&
-                appState.activeAccountRef != request.targetAccountRef ->
-                quickAccountSwitchTransition = null
+        // A seeded list owns the first frame while the shell catches up to the new account.
+        // Keep the request alive until navigation takes ownership or another activation wins.
+        val active = appState.activeAccountRef
+        if (active != request.sourceAccountRef && (!quickSwitchOwnsTargetFrame || navAccountStable)) {
+            quickAccountSwitchTransition = null
         }
     }
     // Activity recreation reads the live selection synchronously from the
@@ -1221,9 +1178,7 @@ internal fun MainShell(
         conversationAccountRef,
         navAccountStable,
     ) {
-        if (selectedChat == null || navAccountStable) {
-            shellStateHolder.persistConversationRoute(conversationAccountRef)
-        }
+        if (selectedChat == null || navAccountStable) shellStateHolder.persistConversationRoute(conversationAccountRef)
     }
     val controllerChat =
         selectedChat?.takeIf { navAccountStable && conversationAccountRef != null }
@@ -1237,19 +1192,11 @@ internal fun MainShell(
                     runtimeGeneration = appState.runtimeGeneration,
                     presentationKey = conversationControllerCopy.hashCode(),
                 ) {
-                    ConversationController(
-                        appState = appState,
-                        initialGroup = appState.conversationSourceGroup(openChat, accountRef),
-                        initialMemberSnapshot =
-                            openChat.memberSnapshot
-                                ?: appState.cachedGroupMemberSnapshot(accountRef, openChat.group.groupIdHex),
-                        initialChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef),
-                        initialInviteConfirmationUnresolved = openChat.inviteConfirmationUnresolved,
-                        initialIsDm = openChat.isDm(),
-                        initialTimelinePreview = openChat.projection?.lastMessage,
-                        accountRefOverride = accountRef.takeIf { it != appState.activeAccountRef },
-                        startOnConstruction = true,
-                        copy = conversationControllerCopy,
+                    appState.openConversationController(
+                        openChat,
+                        chatsController,
+                        accountRef,
+                        conversationControllerCopy,
                     )
                 }
             }
@@ -1257,6 +1204,7 @@ internal fun MainShell(
     val conversationController =
         selectedConversationController
             ?: accountOwnedExitingConversationContent?.controller
+    shellStateHolder.FollowChatUpgrade(selectedConversationController, chatsController)
     val selectedConversationSurfaceState =
         rememberConversationSurfaceState(
             controllerIdentity = selectedConversationController,
@@ -1477,10 +1425,8 @@ internal fun MainShell(
             },
     ) { dictationControlOwner ->
         if (!navAccountStable && !quickSwitchOwnsTargetFrame) {
-            // Account invalidation is a privacy boundary, not an ordinary Back
-            // navigation. Remove the retained route subtree immediately so its
-            // outgoing slot cannot retain a decrypted route for the exit tween.
-            LoadingScreen()
+            // Account invalidation removes the retained route subtree immediately as a privacy boundary.
+            AccountInvalidationRouteSurface(routingNotification, selectedChatOpenContext)
             return@MainShellNoticeLayout
         }
         ProfileGroupForegroundCoordinator(
@@ -1534,9 +1480,9 @@ internal fun MainShell(
             fun finishAbandonedNotificationOpen(requestId: Long?) {
                 // Leaving before the first frame abandons the request's trace. Finishing an already
                 // completed request is a no-op.
-                requestId?.let {
-                    releaseNotificationFirstFrameGate(it)
-                    NotificationRouteTrace.finishRequest(it)
+                if (requestId != null) {
+                    shellStateHolder.notificationFirstFrame.release(requestId)
+                    NotificationRouteTrace.finishRequest(requestId)
                 }
             }
 
@@ -1564,8 +1510,10 @@ internal fun MainShell(
                 shellNav(ShellNavEvent.CloseConversation)
             }
 
-            val suppressConversationMotion =
+            val suppressBaseMotion =
                 routingNotification || routingShare || routingAppUpdate || pendingTtsDestinationNavigation != null
+            val suppressConversationMotion =
+                transitionContent?.openContext.suppressesNotificationRouteMotion(suppressBaseMotion)
             val routeTransition =
                 rememberConversationRouteTransition(
                     transitionContent,
@@ -1674,6 +1622,16 @@ internal fun MainShell(
                                     onTtsTransportBodyClick = guardedPlaybackSourceOpen,
                                     showPlaybackTransport = playbackInChatList && !conversationBesideList,
                                     onQuickSwitchAccount = { requestQuickAccountSwitch(it) },
+                                    onPickerAccountActivated = {
+                                        // The sheet owns cancellation through publication. Only its accepted
+                                        // activation can claim the first target frame, before recomposition.
+                                        val source = previousActiveAccountRef
+                                        val target = appState.activeAccountRef
+                                        val fromChats = source != target && selectedChat == null
+                                        if (fromChats && source != null && target != null) {
+                                            beginChatListHandoff(source, target)
+                                        }
+                                    },
                                     onQuickSwitchToAccount = { targetLabel ->
                                         appState.requestQuickAccountSwitchTo(targetLabel) { target ->
                                             requestQuickAccountSwitch(target)
@@ -1798,7 +1756,7 @@ internal fun MainShell(
                     transition = routeTransition,
                     routeForwardDirection = routeForwardDirection,
                     suppressMotion = suppressConversationMotion,
-                    contentKey = { content -> content?.chat?.id ?: MAIN_SHELL_ROUTE_KEY },
+                    contentKey = { content -> content?.let { it.accountRef to it.chat.id } ?: MAIN_SHELL_ROUTE_KEY },
                     activatingBounds = { it?.openContext?.activationBounds },
                     originOwner = conversationRouteOrigin,
                 ) { animatedConversation ->
@@ -1977,12 +1935,7 @@ internal fun MainShell(
                                 )
                             }
                         }
-                        MainShellContentRoute.NotificationLoading -> {
-                            // A notification tap on a non-active account resolves in steps
-                            // (switch account → await its chat list → open conversation). Keep
-                            // one loading surface over that whole route.
-                            LoadingScreen()
-                        }
+                        MainShellContentRoute.NotificationLoading -> NotificationRoutePlaceholderSurface()
                         MainShellContentRoute.TtsReturnTransition -> {
                             BackHandler { supersedePendingTtsDestinationNavigation() }
                             TtsReturnTransitionScreen(
@@ -2016,30 +1969,6 @@ internal fun MainShell(
                     )
                 }
             }
-            val showQuickAccountSwitchCue =
-                quickAccountSwitchShouldShowCue(
-                    transition = quickAccountSwitchTransition,
-                    activeAccountRef = appState.activeAccountRef,
-                    targetLocallyReady = quickSwitchTargetLocallyReady,
-                    targetHasAnyChats = quickSwitchTargetHasAnyChats,
-                )
-            QuickAccountSwitchTransitionOverlay(
-                transition =
-                    quickAccountSwitchTransition.takeIf {
-                        quickSwitchOwnsTargetFrame && quickSwitchTargetHasAnyChats
-                    },
-                visible = showQuickAccountSwitchCue,
-                onFinished = { requestId ->
-                    quickAccountSwitchTransition?.takeIf { it.requestId == requestId }?.let { request ->
-                        quickAccountSwitchTransition =
-                            if (navAccountStable) {
-                                null
-                            } else {
-                                request.copy(phase = QuickAccountSwitchPhase.RevealComplete)
-                            }
-                    }
-                },
-            )
             // The share dialog preserves the route and owns input above all shell surfaces (#1721).
             if (shouldPresentInboundShare(appState.phase, appState.appLock.screenVisible)) {
                 dev.ipf.whitenoise.android.ui.share.ShareImportStatus(

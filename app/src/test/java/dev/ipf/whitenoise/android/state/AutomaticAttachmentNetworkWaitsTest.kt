@@ -78,7 +78,6 @@ class AutomaticAttachmentNetworkWaitsTest {
                 }
             }
         AttachmentDownloadWorker.enqueue(context, request, networkType = NetworkType.UNMETERED, type = IMAGE)
-
         assertEquals(
             "registered before the settle",
             listOf(NetworkType.UNMETERED),
@@ -97,9 +96,7 @@ class AutomaticAttachmentNetworkWaitsTest {
     fun aReceiptSettlesAgainstThePolicyAsItIsNow() {
         AutomaticAttachmentNetworkWaits.policyNetworkType =
             { account, _ -> NetworkType.CONNECTED.takeIf { account == ACCOUNT } }
-
         receipt(NetworkType.UNMETERED)
-
         assertEquals(NetworkType.CONNECTED, single().constraints.requiredNetworkType)
         assertTrue("work on any network keeps no record", waits.waiting(ACCOUNT).isEmpty())
     }
@@ -113,9 +110,7 @@ class AutomaticAttachmentNetworkWaitsTest {
         receipt(NetworkType.CONNECTED)
         val id = single().id
         AutomaticAttachmentNetworkWaits.policyNetworkType = { _, _ -> NetworkType.CONNECTED }
-
         waits.narrow(manager(), request, IMAGE, id, captured = NetworkType.UNMETERED)
-
         assertEquals(NetworkType.CONNECTED, single().constraints.requiredNetworkType)
         assertTrue("work on any network keeps no record", waits.waiting(ACCOUNT).isEmpty())
     }
@@ -128,9 +123,7 @@ class AutomaticAttachmentNetworkWaitsTest {
     fun anOlderPolicyUpdateNeverOverwritesANewerOne() {
         receipt(NetworkType.UNMETERED)
         AutomaticAttachmentNetworkWaits.policyNetworkType = { _, _ -> NetworkType.CONNECTED }
-
         waits.widen(manager(), ACCOUNT) { NetworkType.NOT_ROAMING }
-
         assertEquals(NetworkType.CONNECTED, single().constraints.requiredNetworkType)
     }
 
@@ -147,9 +140,7 @@ class AutomaticAttachmentNetworkWaitsTest {
                 override fun replaceAllDurably(values: Map<String, String>): Boolean = false
             }
         AutomaticAttachmentNetworkWaits.installForTest(AutomaticAttachmentNetworkWaits(rejecting))
-
         receipt(NetworkType.UNMETERED)
-
         assertEquals(NetworkType.CONNECTED, single().constraints.requiredNetworkType)
     }
 
@@ -158,9 +149,7 @@ class AutomaticAttachmentNetworkWaitsTest {
     fun aReceiptNeverWidensForAnAccountThePolicyCannotAnswer() {
         receipt(NetworkType.UNMETERED)
         AutomaticAttachmentNetworkWaits.policyNetworkType = { _, _ -> null }
-
         receipt(NetworkType.CONNECTED)
-
         assertEquals(NetworkType.UNMETERED, single().constraints.requiredNetworkType)
         assertEquals(listOf(NetworkType.UNMETERED), waits.waiting(ACCOUNT).map { it.networkType })
     }
@@ -169,11 +158,9 @@ class AutomaticAttachmentNetworkWaitsTest {
     @Test
     fun aFailedNarrowingToAnyNetworkKeepsItsRecord() {
         receipt(NetworkType.UNMETERED)
-
         runCatching {
             waits.narrow(manager(), request, IMAGE, java.util.UUID.randomUUID(), captured = NetworkType.CONNECTED)
         }
-
         assertEquals(listOf(NetworkType.UNMETERED), waits.waiting(ACCOUNT).map { it.networkType })
     }
 
@@ -183,7 +170,6 @@ class AutomaticAttachmentNetworkWaitsTest {
         waits.register(request, IMAGE, NetworkType.UNMETERED)
         waits.widen(manager(), ACCOUNT) { NetworkType.CONNECTED }
         assertEquals("kept within its grace", 1, waits.waiting(ACCOUNT).size)
-
         val other = request.copy(attachmentIndex = 1)
         waits.register(other, IMAGE, NetworkType.UNMETERED, nowMs = 0L)
         waits.widen(manager(), ACCOUNT) { NetworkType.CONNECTED }
@@ -204,11 +190,9 @@ class AutomaticAttachmentNetworkWaitsTest {
         checkNotNull(WorkManagerTestInitHelper.getTestDriver(context)).setAllConstraintsMet(id)
         assertTrue("the download started", running.started.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
         awaitState(WorkInfo.State.RUNNING)
-
         receipt(NetworkType.CONNECTED)
         running.release.countDown()
         awaitState(WorkInfo.State.ENQUEUED)
-
         assertEquals(id, single().id)
         assertEquals(NetworkType.CONNECTED, single().constraints.requiredNetworkType)
         assertTrue("the widened spec needs no record", waits.waiting(ACCOUNT).isEmpty())
@@ -259,9 +243,7 @@ class AutomaticAttachmentNetworkWaitsTest {
         receipt(NetworkType.UNMETERED)
         val queued = single()
         assertEquals(NetworkType.UNMETERED, queued.constraints.requiredNetworkType)
-
         receipt(NetworkType.NOT_ROAMING)
-
         val widened = single()
         assertEquals(queued.id, widened.id)
         assertEquals(WorkInfo.State.ENQUEUED, widened.state)
@@ -272,9 +254,7 @@ class AutomaticAttachmentNetworkWaitsTest {
     @Test
     fun duplicateReceiptNeverNarrowsTheWaitingSpec() {
         receipt(NetworkType.CONNECTED)
-
         receipt(NetworkType.UNMETERED)
-
         assertEquals(NetworkType.CONNECTED, single().constraints.requiredNetworkType)
     }
 
@@ -284,14 +264,11 @@ class AutomaticAttachmentNetworkWaitsTest {
         receipt(NetworkType.UNMETERED)
         val queued = single()
         assertEquals(listOf(NetworkType.UNMETERED), waits.waiting(ACCOUNT).map { it.networkType })
-
         val widened = waits.widen(manager(), ACCOUNT) { NetworkType.NOT_ROAMING }
-
         assertEquals(1, widened)
         assertEquals(queued.id, single().id)
         assertEquals(NetworkType.NOT_ROAMING, single().constraints.requiredNetworkType)
         assertEquals(listOf(NetworkType.NOT_ROAMING), waits.waiting(ACCOUNT).map { it.networkType })
-
         waits.widen(manager(), ACCOUNT) { NetworkType.CONNECTED }
         assertEquals(NetworkType.CONNECTED, single().constraints.requiredNetworkType)
         assertTrue("work on any network is no longer recorded", waits.waiting(ACCOUNT).isEmpty())
@@ -302,15 +279,12 @@ class AutomaticAttachmentNetworkWaitsTest {
     fun notRoamingWaitTakesAnUnmeteredPolicyOrReceipt() {
         receipt(NetworkType.NOT_ROAMING)
         val queued = single()
-
         assertEquals(1, waits.widen(manager(), ACCOUNT) { NetworkType.UNMETERED })
         assertEquals(queued.id, single().id)
         assertEquals(NetworkType.UNMETERED, single().constraints.requiredNetworkType)
-
         waits.widen(manager(), ACCOUNT) { NetworkType.NOT_ROAMING }
         assertEquals(NetworkType.NOT_ROAMING, single().constraints.requiredNetworkType)
         receipt(NetworkType.UNMETERED)
-
         assertEquals(queued.id, single().id)
         assertEquals(NetworkType.UNMETERED, single().constraints.requiredNetworkType)
     }
@@ -319,10 +293,8 @@ class AutomaticAttachmentNetworkWaitsTest {
     @Test
     fun onlyAWiderPolicyForTheSameAccountWidens() {
         receipt(NetworkType.UNMETERED)
-
         assertEquals(0, waits.widen(manager(), "account-b") { NetworkType.CONNECTED })
         assertEquals(0, waits.widen(manager(), ACCOUNT) { NetworkType.UNMETERED })
-
         assertEquals(NetworkType.UNMETERED, single().constraints.requiredNetworkType)
     }
 
@@ -332,9 +304,7 @@ class AutomaticAttachmentNetworkWaitsTest {
         receipt(NetworkType.UNMETERED)
         AttachmentDownloadWorker.retireWork(context, request)
         manager().cancelUniqueWork(attachmentDownloadWorkName(request)).result.get()
-
         assertEquals(0, waits.widen(manager(), ACCOUNT) { NetworkType.CONNECTED })
-
         assertTrue(infos().all { it.state.isFinished })
         assertTrue(waits.waiting(ACCOUNT).isEmpty())
     }
@@ -343,7 +313,6 @@ class AutomaticAttachmentNetworkWaitsTest {
     @Test
     fun workQueuedOnAnyNetworkIsNotRecorded() {
         receipt(NetworkType.CONNECTED)
-
         assertTrue(waits.waiting(ACCOUNT).isEmpty())
     }
 
@@ -360,11 +329,9 @@ class AutomaticAttachmentNetworkWaitsTest {
         checkNotNull(WorkManagerTestInitHelper.getTestDriver(context)).setAllConstraintsMet(id)
         assertTrue("the download started", running.started.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
         awaitState(WorkInfo.State.RUNNING)
-
         assertEquals(1, waits.widen(manager(), ACCOUNT) { NetworkType.CONNECTED })
         running.release.countDown()
         awaitState(WorkInfo.State.ENQUEUED)
-
         assertEquals(id, single().id)
         assertEquals(NetworkType.CONNECTED, single().constraints.requiredNetworkType)
         assertTrue("the widened spec needs no record", waits.waiting(ACCOUNT).isEmpty())
@@ -378,11 +345,9 @@ class AutomaticAttachmentNetworkWaitsTest {
         checkNotNull(WorkManagerTestInitHelper.getTestDriver(context)).setAllConstraintsMet(single().id)
         assertTrue("the download started", running.started.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
         awaitState(WorkInfo.State.RUNNING)
-
         waits.widen(manager(), ACCOUNT) { NetworkType.NOT_ROAMING }
         running.release.countDown()
         awaitState(WorkInfo.State.ENQUEUED)
-
         assertEquals(NetworkType.NOT_ROAMING, single().constraints.requiredNetworkType)
         assertEquals(listOf(NetworkType.NOT_ROAMING), waits.waiting(ACCOUNT).map { it.networkType })
     }
@@ -450,11 +415,9 @@ class AutomaticAttachmentNetworkWaitsTest {
         AutomaticAttachmentNetworkWaits.installForTest(flaky)
         receipt(NetworkType.CONNECTED)
         val id = single().id
-
         store.failing = true
         flaky.narrow(manager(), request, IMAGE, id, captured = NetworkType.UNMETERED)
         assertEquals("the wide spec is kept", NetworkType.CONNECTED, single().constraints.requiredNetworkType)
-
         store.failing = false
         flaky.narrow(manager(), request, IMAGE, id, captured = NetworkType.UNMETERED)
         assertEquals(NetworkType.UNMETERED, single().constraints.requiredNetworkType)
@@ -471,7 +434,6 @@ class AutomaticAttachmentNetworkWaitsTest {
             notQueued += 1
         }
         assertEquals(1, notQueued)
-
         AttachmentDownloadWorker.uniqueWorkEnqueuer = { _, _, _ -> FailedOperation() }
         AttachmentDownloadWorker.enqueue(context, request, networkType = NetworkType.UNMETERED, type = IMAGE) {
             notQueued += 1

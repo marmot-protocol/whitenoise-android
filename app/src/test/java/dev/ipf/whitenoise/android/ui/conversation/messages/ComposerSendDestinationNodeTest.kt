@@ -17,7 +17,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendMotion
 import dev.ipf.whitenoise.android.ui.conversation.ComposerSendSource
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,15 +45,13 @@ class ComposerSendDestinationNodeTest {
         val motion = ComposerSendMotion().apply { enabled = true }
         val captured = mutableListOf<Pair<Modifier, Modifier>>()
         var tick by mutableIntStateOf(0)
-        rule.setContent {
-            WhiteNoiseTheme {
-                tick.let {}
-                val presentation = messageBubblePresentation(deleted = false, mine = true)
-                captured +=
-                    Modifier.composerSendDestination("row-1", motion, presentation, true) to
-                    Modifier.composerSendDestination("row-1", null, presentation, true)
-                Box(Modifier.size(10.dp))
-            }
+        rule.setThemed {
+            tick.let {}
+            val presentation = messageBubblePresentation(deleted = false, mine = true)
+            captured +=
+                Modifier.composerSendDestination("row-1", motion, presentation, true) to
+                Modifier.composerSendDestination("row-1", null, presentation, true)
+            Box(Modifier.size(10.dp))
         }
         rule.runOnIdle { tick++ }
         rule.runOnIdle { tick++ }
@@ -65,18 +63,15 @@ class ComposerSendDestinationNodeTest {
         }
     }
 
-    /** The destination receives its frame when its flight starts, even though it was laid out before acceptance. */
     @Test
     fun destinationReceivesItsFrameWhenTheFlightStartsAfterLayout() {
         val motion = ComposerSendMotion().apply { enabled = true }
         var textLayout: TextLayoutResult? = null
-        rule.setContent {
-            WhiteNoiseTheme {
-                val presentation = messageBubblePresentation(deleted = false, mine = true)
-                Text("x", onTextLayout = { textLayout = it })
-                Box(Modifier.composerSendDestination("accepted", motion, presentation, true).size(40.dp))
-                Box(Modifier.composerSendDestination("sibling", motion, presentation, true).size(40.dp))
-            }
+        rule.setThemed {
+            val presentation = messageBubblePresentation(deleted = false, mine = true)
+            Text("x", onTextLayout = { textLayout = it })
+            Box(Modifier.composerSendDestination("accepted", motion, presentation, true).size(40.dp))
+            Box(Modifier.composerSendDestination("sibling", motion, presentation, true).size(40.dp))
         }
         rule.waitForIdle()
         assertTrue(motion.diagnosticState.contains("destinationFrame=false"))

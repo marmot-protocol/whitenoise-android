@@ -20,44 +20,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pixel regression for the A-to-B folder overlap frame fixed by issue #1728. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ChatListFolderTransitionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ChatListFolderTransitionScreenshotTest : ShotsComposeV2Test() {
+    @Test fun folderTransitionLight() = captureFolderTransition(darkTheme = false, amoled = false, themeName = "light")
 
-    @Test
-    fun folderTransitionLight() {
-        captureFolderTransition(darkTheme = false, amoled = false, themeName = "light")
-    }
+    @Test fun folderTransitionDark() = captureFolderTransition(darkTheme = true, amoled = false, themeName = "dark")
 
-    @Test
-    fun folderTransitionDark() {
-        captureFolderTransition(darkTheme = true, amoled = false, themeName = "dark")
-    }
+    @Test fun folderTransitionAmoled() = captureFolderTransition(darkTheme = true, amoled = true, themeName = "amoled")
 
-    @Test
-    fun folderTransitionAmoled() {
-        captureFolderTransition(darkTheme = true, amoled = true, themeName = "amoled")
-    }
-
-    @Test
-    fun sameHeadPlacementCrossingDark() {
+    @Test fun sameHeadPlacementCrossingDark() {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = false) {
@@ -79,7 +60,6 @@ class ChatListFolderTransitionScreenshotTest {
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeBy(CHAT_LIST_ROW_PLACEMENT_MILLIS / 2L)
         composeRule.runOnIdle { }
-
         composeRule
             .onNodeWithTag(SCREENSHOT_TAG)
             .captureRoboImage("src/test/snapshots/chat_list_same_head_crossing_dark.png")
@@ -91,7 +71,6 @@ class ChatListFolderTransitionScreenshotTest {
         themeName: String,
     ) {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
-
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
                 Surface(
@@ -110,7 +89,6 @@ class ChatListFolderTransitionScreenshotTest {
         composeRule
             .onNodeWithTag(SCREENSHOT_TAG)
             .captureRoboImage("src/test/snapshots/chat_list_folder_a_$themeName.png")
-
         composeRule.mainClock.autoAdvance = false
         composeRule.runOnUiThread {
             itemIds = listOf("C", "D", "A")
@@ -140,7 +118,6 @@ class ChatListFolderTransitionScreenshotTest {
         }
         assertTrue("folder transition never reached the entering-row fade frame", capturedEnteringFrame)
         assertTrue("shared rows never reached the folder-transition overlap frame", sawOverlap)
-
         composeRule
             .onNodeWithTag(SCREENSHOT_TAG)
             .captureRoboImage("src/test/snapshots/chat_list_folder_b_overlap_$themeName.png")

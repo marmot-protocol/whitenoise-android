@@ -36,14 +36,6 @@
         ]
       },
       {
-        "surface": "Bare www autolink destination",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
-        "anchor": "fun markdownAutolinkDestination(",
-        "test_ids": [
-          "MSG-029"
-        ]
-      },
-      {
         "surface": "MarkdownCodeBlockView",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
         "anchor": "fun MarkdownCodeBlockView(",
@@ -198,20 +190,20 @@
         ]
       },
       {
-        "surface": "Labelled links whose text could name another host confirm their destination; labels over 512 characters confirm without a backtracking scan",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
-        "anchor": "internal fun shouldConfirmMarkdownLink(",
-        "test_ids": [
-          "MSG-002"
-        ]
-      },
-      {
         "surface": "Leaves without a highlight compose once and still report their layout",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
         "anchor": "rememberMessageSearchHighlightModifier({ layoutResult }",
         "test_ids": [
           "RDR-001",
           "MSG-002"
+        ]
+      },
+      {
+        "surface": "Link and autolink taps use the MDK verdict and keep the Android classification check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/MarkdownRenderer.kt",
+        "anchor": "verdict.externalTarget(inline.classification)",
+        "test_ids": [
+          "MSG-054"
         ]
       }
     ]

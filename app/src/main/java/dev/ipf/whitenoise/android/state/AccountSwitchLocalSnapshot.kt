@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
+import kotlinx.coroutines.CompletableDeferred
 import java.util.Locale
 
 internal data class AccountSwitchPresentationSeeds(
@@ -253,12 +254,6 @@ internal fun accountSwitchPreloadPlan(
     )
 }
 
-internal fun shouldLoadAccountSwitchLocalSnapshot(
-    switchingAccounts: Boolean,
-    activationStillWanted: Boolean,
-    preloadPolicy: AccountSwitchPreloadPolicy,
-): Boolean = accountSwitchPreloadPlan(switchingAccounts, activationStillWanted, preloadPolicy).loadLocalRows
-
 /**
  * One-shot handoff of MDK's authoritative local projection across the
  * active-account composition boundary. This is deliberately not a retained
@@ -276,6 +271,8 @@ internal data class AccountSwitchLocalSnapshot(
     val presentedRows: List<PresentedChatRowFfi>? = null,
     /** Stored avatars decoded for the first frame; [AccountSwitchLocalSnapshotHandoff.publish] reinstalls them. */
     val firstFrameAvatars: List<FirstFrameDurableAvatar> = emptyList(),
+    /** Starting revisions for the bounded picker read that overlaps a switch. */
+    val pickerRevisions: Map<String, ProfileAccountRevision> = emptyMap(),
 )
 
 internal data class AccountSwitchProfileSeed(
@@ -314,11 +311,14 @@ internal class AccountSwitchLocalSnapshotHandoff {
     @Volatile
     private var requestedAccountRef: String? = null
 
+    @Volatile
+    private var pendingLanding: CompletableDeferred<Unit>? = null
+
     /** Starts a switch request and discards any snapshot from its predecessor. */
     fun beginRequest(accountRef: String? = null): Long =
         requests.advance {
             pending = null
-            requestedAccountRef = accountRef
+            replaceRequest(accountRef)
         }
 
     /** Reserves automatic succession only if the original logout intent still owns this exact generation. */
@@ -328,8 +328,15 @@ internal class AccountSwitchLocalSnapshotHandoff {
     ): Long? =
         requests.advanceIfCurrent(expected) {
             pending = null
-            requestedAccountRef = accountRef
+            replaceRequest(accountRef)
         }
+
+    private fun replaceRequest(accountRef: String?) {
+        requestedAccountRef = accountRef
+        val previous = pendingLanding
+        pendingLanding = accountRef?.let { CompletableDeferred() }
+        previous?.complete(Unit)
+    }
 
     /**
      * Captures a destructive-operation fence only when no different account is
@@ -344,7 +351,24 @@ internal class AccountSwitchLocalSnapshotHandoff {
 
     /** Clears request intent after success/failure without disturbing a published handoff. */
     fun finishRequest(requestGeneration: Long) {
-        requests.runIfCurrent(requestGeneration) { requestedAccountRef = null }
+        requests.runIfCurrent(requestGeneration) { replaceRequest(null) }
+    }
+
+    /** A published profile has reached its local shell even while optional enrichment continues. */
+    fun markLandingPublished(requestGeneration: Long) {
+        requests.runIfCurrent(requestGeneration) {
+            val landed = pendingLanding
+            pendingLanding = null
+            landed?.complete(Unit)
+        }
+    }
+
+    /** A replaced startup selection waits for the current profile's local handoff, including a newer replacement. */
+    suspend fun awaitPendingLanding() {
+        while (true) {
+            val pending = pendingLanding ?: return
+            pending.await()
+        }
     }
 
     /** Reports whether [requestGeneration] still owns the pending handoff. */

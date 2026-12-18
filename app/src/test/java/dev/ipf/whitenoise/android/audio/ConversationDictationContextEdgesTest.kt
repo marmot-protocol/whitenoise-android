@@ -17,7 +17,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -319,7 +318,7 @@ class ConversationDictationContextEdgesTest {
         assertTrue(buffer.append(second, second.size, hasSpeech = true))
         val closed = CountDownLatch(1)
         capture.forceFinish(closed::countDown)
-        assertTrue(closed.await(2, TimeUnit.SECONDS))
+        closed.awaitSignal()
         try {
             val opening = feed(capture)
             assertArrayEquals(ByteArray(96_000) + first + second.copyOf(64_000), writes.joined())
@@ -344,7 +343,7 @@ class ConversationDictationContextEdgesTest {
         val fed = CountDownLatch(1)
         stream.onFeedClosed(fed::countDown)
         assertTrue(stream.start())
-        assertTrue(fed.await(2, TimeUnit.SECONDS))
+        fed.awaitSignal()
         return stream
     }
 

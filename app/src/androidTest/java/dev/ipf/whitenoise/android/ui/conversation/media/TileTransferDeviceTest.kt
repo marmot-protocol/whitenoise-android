@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.media.MediaLifecycleAttachmentProbe
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.RestartAttachmentRetentionProbe
 import dev.ipf.whitenoise.android.media.sendAndroidFixtureMedia
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -82,6 +83,7 @@ class TileTransferDeviceTest {
     fun realTilesShowBytesCancelRetryAndComplete() =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
+            setEphemeralPlaybackAppBackgrounded(false)
             val arguments = InstrumentationRegistry.getArguments()
             assumeTrue(arguments.getString("allowControlledAttachmentProbe") == "true")
             check(context.packageName == "dev.ipf.whitenoise.android.medialatency")
@@ -89,7 +91,7 @@ class TileTransferDeviceTest {
             val relays = listOf("ws://127.0.0.1:${requireNotNull(arguments.getString("fixtureRelayPort")).toInt()}")
             MarmotAndroid.initialize(context)
             val root = RestartAttachmentRetentionProbe.createRoot(context, null, null)
-            val marmot = TileFixtureSupport.openRuntime(root, relays)
+            val marmot = FixtureSession.openMarmot(root, relays, blobPort)
             val session = FixtureSession(context, root, marmot, relays, blobPort)
             try {
                 marmot.start()
@@ -106,23 +108,19 @@ class TileTransferDeviceTest {
     /** Sends the three generated attachments from the sender and projects each for the receiver, undownloaded. */
     private suspend fun sendTiles(session: FixtureSession): Map<String, TransferTile> {
         val peers = session.createPeers()
-        val jpeg = FixtureMediaAssets.jpeg(JPEG_SEED)
+        val known = FixtureMediaAssets.largeJpeg(IMAGE_BYTES, JPEG_SEED + 1L)
+        val unknown = FixtureMediaAssets.largeJpeg(IMAGE_BYTES, JPEG_SEED + 3L)
+        val failed = FixtureMediaAssets.paddedVideo(FixtureMediaAssets.video(), VIDEO_BYTES, 2L)
         val sends =
             mapOf(
-                "known" to FixtureMediaAssets.paddedJpeg(jpeg, IMAGE_BYTES, 1L),
-                "unknown" to FixtureMediaAssets.paddedJpeg(jpeg, IMAGE_BYTES, 3L),
-                "failed" to FixtureMediaAssets.paddedVideo(FixtureMediaAssets.video(), VIDEO_BYTES, 2L),
+                "known" to FixtureMediaAssets.attachment(known.bytes, "image/jpeg", "tile-known.jpg", known.dimensions),
+                "unknown" to
+                    FixtureMediaAssets.attachment(unknown.bytes, "image/jpeg", "tile-unknown.jpg", unknown.dimensions),
+                "failed" to FixtureMediaAssets.attachment(failed, "video/mp4", "tile-failed.mp4", "320x240"),
             )
         val tiles = mutableMapOf<String, TransferTile>()
-        for ((name, bytes) in sends) {
+        for ((name, attachment) in sends) {
             val isVideo = name == "failed"
-            val attachment =
-                FixtureMediaAssets.attachment(
-                    bytes,
-                    if (isVideo) "video/mp4" else "image/jpeg",
-                    if (isVideo) "tile-$name.mp4" else "tile-$name.jpg",
-                    if (isVideo) "320x240" else "1280x960",
-                )
             val sent =
                 sendAndroidFixtureMedia(
                     session.context,
@@ -274,11 +272,11 @@ private class TileDriver(
         return false
     }
 
-    /** The first description that contains [fragment] and reports real bytes, once one appears. */
+    /** The first description that contains [fragment] and reports more than zero bytes, once one appears. */
     suspend fun waitForDescription(fragment: String): String? {
         var found: String? = null
         waitFor {
-            found = descriptions().firstOrNull { fragment in it && !it.startsWith("0 B") }
+            found = descriptions().firstOrNull { fragment in it && !it.filterNot(Char::isIsolate).startsWith("0 ") }
             found != null
         }
         return found
@@ -374,3 +372,6 @@ private fun RealTile(tile: TransferTile) {
         }
     }
 }
+
+/** The Unicode directional isolates that wrap each localized size, which carry no number of their own. */
+private fun Char.isIsolate(): Boolean = this in '\u2066'..'\u2069'

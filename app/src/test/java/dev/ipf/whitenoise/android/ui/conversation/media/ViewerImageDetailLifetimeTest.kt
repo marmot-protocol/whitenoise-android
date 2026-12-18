@@ -87,7 +87,6 @@ class ViewerImageDetailLifetimeTest {
         rule.runOnIdle { assertTrue(bitmap.isRecycled) }
     }
 
-    /** An actually sharper full-source bitmap is reused through fit and rezoom without spending another decode. */
     @Test
     fun anImprovingFallbackSurvivesFitAndRezoomWithoutAnotherDecode() {
         val bitmap = Bitmap.createBitmap(4096, 256, Bitmap.Config.ARGB_8888)

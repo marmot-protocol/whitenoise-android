@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -40,8 +39,6 @@ import java.io.File
 class CameraCaptureActivityRecreationTest {
     @get:Rule val composeRule = createEmptyComposeRule()
 
-    @get:Rule val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val captures = PendingCameraCaptureFiles()
     private val existing = Uri.parse("content://fixture/existing")
@@ -57,7 +54,6 @@ class CameraCaptureActivityRecreationTest {
     private lateinit var output: Uri
     private var requestCode = 0
 
-    /** Starts a real Activity hosting the protected-shell fixture. */
     @Before
     fun setUp() {
         captures.retainOwner("4:capture-account")
@@ -65,7 +61,6 @@ class CameraCaptureActivityRecreationTest {
         show()
     }
 
-    /** Closes the Activity and removes every private capture output. */
     @After
     fun tearDown() {
         scenario.close()
@@ -73,7 +68,6 @@ class CameraCaptureActivityRecreationTest {
         if (::output.isInitialized) File(context.cacheDir, "camera/${output.lastPathSegment}").delete()
     }
 
-    /** A result dispatched into the recreated Activity while locked stages one readable photo after unlock. */
     @Test
     fun resultIntoRecreatedActivityWhileLockedStagesOnce() {
         captureAndWrite()
@@ -85,7 +79,6 @@ class CameraCaptureActivityRecreationTest {
         assertDuplicateIgnored()
     }
 
-    /** A result parked by the locked Activity survives recreation in its saved registry and stages once. */
     @Test
     fun resultParkedBeforeRecreationStagesOnceAfterUnlock() {
         captureAndWrite()
@@ -97,7 +90,6 @@ class CameraCaptureActivityRecreationTest {
         assertDuplicateIgnored()
     }
 
-    /** A photo accepted before the lock and recreation stays on the restored shelf exactly once. */
     @Test
     fun resultBeforeLockSurvivesRecreation() {
         captureAndWrite()
@@ -109,7 +101,6 @@ class CameraCaptureActivityRecreationTest {
         assertDuplicateIgnored()
     }
 
-    /** A configuration-change recreation while unlocked keeps the shelf, caption and reply in place. */
     @Test
     fun unlockedRecreationKeepsTheProtectedDraft() {
         captureAndWrite()
@@ -161,7 +152,6 @@ class CameraCaptureActivityRecreationTest {
         }
     }
 
-    /** Writes a draft, launches the camera and writes the photo bytes the camera app would produce. */
     private fun captureAndWrite() {
         composeRule.runOnIdle {
             checkNotNull(editDraft).invoke()
@@ -177,7 +167,6 @@ class CameraCaptureActivityRecreationTest {
         context.contentResolver.openOutputStream(output)!!.use { it.write(photoBytes) }
     }
 
-    /** Delivers RESULT_OK through the current Activity's own registry, as onActivityResult does. */
     private fun dispatchIntoCurrentActivity() {
         scenario.onActivity { activity ->
             assertTrue(
@@ -188,7 +177,6 @@ class CameraCaptureActivityRecreationTest {
         composeRule.waitForIdle()
     }
 
-    /** Recreates the Activity, saving and restoring its result registry and composition state. */
     private fun recreate() {
         scenario.recreate()
         show()
@@ -220,7 +208,6 @@ class CameraCaptureActivityRecreationTest {
         composeRule.runOnIdle { assertEquals(listOf(existing, output), visible) }
     }
 
-    /** The result the in-app camera returns after writing a photo. */
     private fun photoResult(): Intent = CaptureConversationMedia.result(CameraCaptureKind.Photo)
 }
 

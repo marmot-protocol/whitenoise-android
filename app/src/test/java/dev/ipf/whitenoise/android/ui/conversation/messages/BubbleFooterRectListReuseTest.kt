@@ -76,7 +76,6 @@ class BubbleFooterRectListReuseTest {
     private val rowSizes = mutableMapOf<Int, IntSize>()
     private val renderedParagraphs = mutableMapOf<Int, String>()
 
-    /** Far snaps preserve RectList consistency while lazy items reuse another message's nodes. */
     @Test
     fun farSnapReusesAnotherMessagesBubbleWithoutCrashing() {
         farSnaps(renderTimeline(Wrapper.None))
@@ -117,7 +116,6 @@ class BubbleFooterRectListReuseTest {
         val writer = LazyListConversationScrollWriter(state)
     }
 
-    /** Snaps to each far target with the production scroll writer. */
     private fun farSnaps(timeline: Timeline) {
         FAR_TARGETS.forEach { target ->
             val job = composeRule.runOnIdle { timeline.scope.launch { timeline.writer.scrollToItem(target, 0) } }
@@ -143,7 +141,6 @@ class BubbleFooterRectListReuseTest {
         }
     }
 
-    /** Rejects cancelled or unfinished scrolls and proves the requested row was actually reached. */
     private fun assertScrollReached(
         timeline: Timeline,
         target: Int,
@@ -178,7 +175,6 @@ class BubbleFooterRectListReuseTest {
         }
     }
 
-    /** Renders a reversed, single-content-type timeline whose rows use [wrapper] around the bubble. */
     private fun renderTimeline(wrapper: Wrapper): Timeline {
         lateinit var state: LazyListState
         lateinit var scope: CoroutineScope
@@ -205,7 +201,6 @@ class BubbleFooterRectListReuseTest {
         return Timeline(state, scope)
     }
 
-    /** The row chrome TimelineRow puts around its keyed bubble. */
     @Composable
     private fun TimelineRowShell(bubble: @Composable () -> Unit) {
         Column(Modifier.fillMaxWidth()) {
@@ -215,7 +210,6 @@ class BubbleFooterRectListReuseTest {
         }
     }
 
-    /** The text-bubble path of BubbleContentBlocks: collapsible footer layout over a markdown body. */
     @Composable
     private fun TimelineBubble(id: Int) {
         val mine = id % 3 == 0
@@ -285,7 +279,6 @@ class BubbleFooterRectListReuseTest {
         // row has the same total line count; only which paragraph is longer alternates by row.
         const val SENTENCE = "Synthetic filler sentence for a long chat message that wraps across many lines. "
 
-        /** Two wrapped paragraphs whose long/short order alternates with [id]. */
         fun twoParagraphDocument(id: Int): MarkdownDocumentFfi {
             val long = SENTENCE.repeat(3) + "Row $id."
             val short = SENTENCE.repeat(2) + "Row $id."

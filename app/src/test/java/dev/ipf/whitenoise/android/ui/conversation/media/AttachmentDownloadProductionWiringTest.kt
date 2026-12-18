@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
@@ -7,11 +8,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Attachment download wiring that no behavior test drives yet. Behavior tests own the rest:
- * `VideoCacheAvailabilityTest` and `VideoTileCacheProbeReadinessTest` (video cache probing), `DownloadNeverOpensTest`
+ * `AttachmentCacheHoldTest` and `VideoTileCacheProbeReadinessTest` (video cache probing), `DownloadNeverOpensTest`
  * and `ConversationVoiceDownloadAnchorScreenshotTest` (image and voice download promotion), `MediaTileLifecycleTest`
  * (the opening label), `MediaDownloadHostRegressionTest` and `CachedAttachmentPlaintextBoundedReadTest` (read
  * budgets), and `MediaImageBubbleLatencyTest` (durable source leases).
@@ -37,24 +37,30 @@ class AttachmentDownloadProductionWiringTest {
     @Test
     fun viewerCacheInvalidationRestartsOnlyAdmittedMaterialization() {
         val viewer = source("MediaVideoViewer.kt").substringAfter("internal fun VideoViewerPage(").normalized()
+        val lifecycle =
+            source("EphemeralVideoLifecycle.kt").functionBody("videoViewerMaterializationEffect").normalized()
 
+        assertTrue("videoViewerMaterializationEffect(" in viewer)
         assertTrue(
-            "LaunchedEffect(contentKey, reference.sourceEpoch, isCurrent, reloadToken, localFile)" in viewer,
+            "LaunchedEffect( contentKey, sourceEpoch, isCurrent, reloadToken, localFileState.value," in lifecycle,
         )
-        assertTrue("if (playbackInvalidated) return@LaunchedEffect" in viewer)
+        assertTrue("shouldLoadVideoViewerFile(isCurrent, localFileState.value, playbackInvalidated)" in lifecycle)
+        assertTrue(shouldLoadVideoViewerFile(isCurrent = true, localFile = null, playbackInvalidated = false))
+        assertFalse(shouldLoadVideoViewerFile(isCurrent = true, localFile = null, playbackInvalidated = true))
+        assertFalse(shouldLoadVideoViewerFile(isCurrent = false, localFile = null, playbackInvalidated = false))
     }
 
     /** APK installer completion is owned by the app shell, not the originating bubble. */
     @Test
     fun installerHandoffOwnerOutlivesTheOriginatingFileBubble() {
-        val bubble = source("MediaFileBubble.kt").normalized()
+        val confirmation = source("ReceivedApkInstallConfirmation.kt").normalized()
         val shell = projectSource("ui/navigation/MainShell.kt").normalized()
         val appState = projectSource("state/AppState.kt").normalized()
         val work = projectSource("state/AttachmentDownloadWork.kt").normalized()
 
-        assertTrue("requestAttachmentInstallerHandoff(" in bubble)
+        assertTrue("requestAttachmentInstallerHandoff(" in confirmation)
         assertTrue(
-            "onPersistenceFailure = { appState.present(couldntOpenMessage, copyable = true) }" in bubble,
+            "onPersistenceFailure = { appState.present(couldntOpenMessage, copyable = true) }" in confirmation,
         )
         assertTrue("attachmentInstallerHandoffEffect(appState" in shell)
         assertTrue("EncryptedAttachmentInstallerHandoffRecordStore.create(appContext)" in appState)
@@ -73,17 +79,25 @@ class AttachmentDownloadProductionWiringTest {
 
         val bubble = source("MediaImageBubbles.kt").functionBody("MediaImageBubble")
         assertTrue("intentIdentity = \"\$key#\$attachmentIndex\"" in bubble)
-        assertTrue("decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch)" in bubble)
+        assertTrue(
+            "decodeKeys = listOf(controller, key, attachmentIndex, reference.sourceEpoch, isSeededPreview)" in bubble,
+        )
         val tile = source("MediaImageBubbles.kt").functionBody("MediaImageGridTile")
         assertTrue("intentIdentity = \"\$messageIdHex#\$attachmentIndex\"" in tile)
-        assertEquals(4, occurrences(video, "afterInteractiveRequest()"))
+        val videoBubble = source("MediaVideo.kt").functionBody("MediaVideoBubble")
+        val videoTile = source("MediaVideoGridTile.kt").functionBody("MediaVideoGridTile")
+        assertTrue("rememberVideoTileLoadState(" in videoBubble)
+        assertTrue("rememberVideoTileLoadState(" in videoTile)
+        assertTrue("promoteInteractiveDownload(" in videoBubble)
+        assertTrue("promoteInteractiveDownload(" in videoTile)
+        assertEquals(1, occurrences(video, "afterInteractiveRequest()"))
         assertEquals(2, occurrences(video, "persistedAttachmentDownloadEffect("))
         assertEquals(1, occurrences(image, "restoreParkedDownloadOnEntry("))
-        assertEquals(2, occurrences(video, "restoreParkedDownloadOnEntry("))
+        assertEquals(1, occurrences(video, "restoreParkedDownloadOnEntry("))
         assertEquals(1, occurrences(voice, "restoreParkedDownloadOnEntry("))
         val readerPark = "parkedByReader = failed && storageFailed && materializationIntent.readerRequested,"
         assertEquals(1, occurrences(image, readerPark))
-        assertEquals(2, occurrences(video, readerPark))
+        assertEquals(1, occurrences(video, readerPark))
         assertEquals(1, occurrences(voice, readerPark))
     }
 
@@ -91,27 +105,41 @@ class AttachmentDownloadProductionWiringTest {
     fun visualMediaPolicyUsesAMonotonicIntentAndHandlesQueuedCancellation() {
         val image = source("MediaImageBubbles.kt").normalized()
         val video = mediaVideoSources().normalized()
-        val voice = source("MediaVoice.kt").normalized()
+        val voice =
+            listOf("MediaVoice.kt", "EphemeralPlaybackLifecycle.kt")
+                .joinToString("\n") { source(it) }
+                .normalized()
+        val policy = source("AttachmentDownloadPolicy.kt").normalized()
 
+        assertTrue("rememberVideoTileLoadState(" in source("MediaVideo.kt").functionBody("MediaVideoBubble"))
+        assertTrue("rememberVideoTileLoadState(" in source("MediaVideoGridTile.kt").functionBody("MediaVideoGridTile"))
         assertEquals(1, occurrences(image, "rememberAttachmentMaterializationIntent("))
-        assertEquals(2, occurrences(video, "rememberAttachmentMaterializationIntent("))
+        assertEquals(1, occurrences(video, "rememberAttachmentMaterializationIntent("))
         assertEquals(1, occurrences(voice, "rememberAttachmentMaterializationIntent("))
-        assertEquals(1, occurrences(image, "afterProducerCancellation("))
-        assertEquals(2, occurrences(video, "afterProducerCancellation("))
-        assertEquals(1, occurrences(voice, "afterProducerCancellation("))
+        assertEquals(1, occurrences(image, "afterMaterializationFailure("))
+        assertEquals(1, occurrences(video, "afterMaterializationFailure("))
+        assertEquals(1, occurrences(voice, "afterMaterializationFailure("))
+        assertTrue("cause is CancellationException -> afterProducerCancellation(cause)" in policy)
     }
 
     /** Only an image already on the device keeps its accessible viewer action; a download offers no open. */
     @Test
     fun clickableImageLoadingProgressHasAnAccessibleName() {
         val image = source("MediaImageBubbles.kt").normalized()
+        val indicator = source("MediaImageFirstFrameHelpers.kt").functionBody("MediaImagePendingIndicator").normalized()
 
         assertTrue(
-            "if (load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry) { Modifier " +
-                ".semantics { contentDescription = openingLabel } " +
-                ".clickable(onClickLabel = openLabel, onClick = ::dispatchViewerOpen)" in image,
+            "MediaImagePendingIndicator( " +
+                "localBytesOnEntry = load.cachedPlaintextOnEntry || load.retainedPlaintextOnEntry, " +
+                "openingLabel = openingLabel, downloadingLabel = downloadingLabel, openLabel = openLabel, " +
+                "onOpen = ::dispatchViewerOpen, )" in image,
         )
-        assertTrue("} else { Modifier.semantics { contentDescription = downloadingLabel } }" in image)
+        assertTrue(
+            "if (localBytesOnEntry) { Modifier " +
+                ".semantics { contentDescription = openingLabel } " +
+                ".clickable(onClickLabel = openLabel, onClick = onOpen)" in indicator,
+        )
+        assertTrue("} else { Modifier.semantics { contentDescription = downloadingLabel } }" in indicator)
     }
 
     /** Guards file-open work against restarting for unrelated cache revisions. */
@@ -155,6 +183,7 @@ class AttachmentDownloadProductionWiringTest {
         assertTrue("attachmentPresentation.downloadAttachment(" in controller)
         assertTrue("appState.enqueueAttachmentDownload(request, priority)" in presentation)
         val resolver = projectSource("state/AttachmentPlaintextResolver.kt").normalized()
+        assertTrue("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(" in resolver)
         val byteDownload =
             resolver
                 .substringAfter("internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintext(")
@@ -244,16 +273,19 @@ class AttachmentDownloadProductionWiringTest {
 
     private fun source(fileName: String): String = projectSource("ui/conversation/media/$fileName")
 
-    /** The video surfaces span the bubble, grid tile, cache and viewer files. */
+    /** The video surfaces span the bubble, grid tile, cache, viewer, and ephemeral lifecycle files. */
     private fun mediaVideoSources(): String =
-        listOf("MediaVideo.kt", "MediaVideoGridTile.kt", "MediaVideoCache.kt", "MediaVideoViewer.kt")
-            .joinToString("\n") { source(it) }
+        listOf(
+            "MediaVideo.kt",
+            "MediaVideoGridTile.kt",
+            "MediaVideoCache.kt",
+            "MediaVideoViewer.kt",
+            "EphemeralVideoLifecycle.kt",
+        ).joinToString("\n") { source(it) }
 
     private fun projectSource(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::isFile)?.motionOwnerSource() ?: error("Missing $relativePath source file")
+        appModuleFile("src/main/java/dev/ipf/whitenoise/android/$relativePath")
+            .motionOwnerSource()
 
     private fun String.normalized(): String = replace(Regex("\\s+"), " ")
 }

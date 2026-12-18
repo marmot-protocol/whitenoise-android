@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -45,7 +46,9 @@ internal fun rememberAgentAnswerAttribution(
                         }
                     value = findAnswerAttribution(replies, matching)
                     while (true) {
-                        val event = (stream.next() as? MessageUpdateFfi.Message)?.received?.message ?: break
+                        // The blocking native read stays off the dispatcher that writes the produced value.
+                        val update = withContext(Dispatchers.IO) { stream.next() }
+                        val event = (update as? MessageUpdateFfi.Message)?.received?.message ?: break
                         if (event.messageIdHex in requestedIds) {
                             matching[event.messageIdHex] = AnswerEvent(event.messageIdHex, event.sender, event.tags)
                             value = findAnswerAttribution(replies, matching)

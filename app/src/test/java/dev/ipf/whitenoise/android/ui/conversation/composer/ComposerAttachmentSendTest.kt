@@ -36,7 +36,6 @@ class ComposerAttachmentSendTest {
     @get:Rule val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** Rejection allows retry and late acceptance preserves newer caption. */
     @Test
     fun rejectionAllowsRetryAndLateAcceptancePreservesNewerCaption() {
         var result: ((Boolean) -> Unit)? = null
@@ -53,7 +52,7 @@ class ComposerAttachmentSendTest {
                         initialDraft = TextFieldValue("Caption"),
                         hasPendingAttachments = true,
                         onSendAttachments = { text, callback ->
-                            sent += text
+                            sent += text.text
                             result = callback
                         },
                     )
@@ -73,7 +72,6 @@ class ComposerAttachmentSendTest {
         assertEquals(0, plainSends)
     }
 
-    /** Attachment without caption uses media send path. */
     @Test
     fun attachmentWithoutCaptionUsesMediaSendPath() {
         var mediaCaption: String? = null
@@ -86,7 +84,7 @@ class ComposerAttachmentSendTest {
                     onSend = { _, _ -> error("Plain send must not receive an attachment") },
                     hasPendingAttachments = true,
                     onSendAttachments = { text, result ->
-                        mediaCaption = text
+                        mediaCaption = text.text
                         result(false)
                     },
                 )
@@ -118,7 +116,7 @@ class ComposerAttachmentSendTest {
                         onSend = { _, _ -> error("Plain send must not receive an attachment") },
                         initialDraft = TextFieldValue("typed"),
                         hasPendingAttachments = true,
-                        onSendAttachments = attachmentSend,
+                        onSendAttachments = { prompt, onResult -> attachmentSend(prompt.text, onResult) },
                     )
                 }
             }

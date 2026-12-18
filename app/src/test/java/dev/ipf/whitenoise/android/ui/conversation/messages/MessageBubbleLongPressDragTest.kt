@@ -21,30 +21,22 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.rememberedMessageBubbleTime
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaBubble
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -73,7 +65,6 @@ class MessageBubbleLongPressDragTest {
     @Test
     fun sentUncaptionedFileUsesOnlyTheFileCardTimestampAndStatus() {
         val timestampText = renderFileMessage(fileTimelineMessage(mine = true))
-
         composeRule
             .onAllNodesWithText(timestampText, useUnmergedTree = true)
             .assertCountEquals(1)
@@ -82,9 +73,7 @@ class MessageBubbleLongPressDragTest {
             .assertCountEquals(1)
     }
 
-    /** Stationary long press opens actions at threshold before pointer up. */
     @Test
-    @Suppress("LongMethod") // The real MessageBubble host requires its full interaction contract.
     fun stationaryLongPressOpensActionsAtThresholdBeforePointerUp() {
         val appState = appState()
         val controller = ConversationController(appState = appState, initialGroup = group())
@@ -92,44 +81,22 @@ class MessageBubbleLongPressDragTest {
         var bubbleVisible by mutableStateOf(true)
         var actionMenuOpen by mutableStateOf(false)
         var actionOpens = 0
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (bubbleVisible) {
-                    Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOLD_HOST_TAG)) {
-                        MessageBubble(
-                            item = item,
-                            controller = controller,
-                            appState = appState,
-                            highlighted = false,
-                            selectionMode = false,
-                            textSelectionMode = false,
-                            onTextSelectionModeChange = {},
-                            onTextSelectionBoundsChange = {},
-                            batchSelectable = true,
-                            selected = false,
-                            onToggleSelection = {},
-                            rangeDragActive = false,
-                            onDragSelectionStart = {},
-                            onDragSelection = { false },
-                            onDragSelectionEnd = {},
-                            onDragSelectionCancel = {},
-                            quickReactionEmojis = emptyList(),
-                            recentEmojis = emptyList(),
-                            onEmojiUsed = {},
-                            isActionMenuOpen = actionMenuOpen,
-                            onActionMenuOpenChange = { open ->
-                                if (open && !actionMenuOpen) actionOpens++
-                                actionMenuOpen = open
-                            },
-                            onQuickReactionsSave = {},
-                            onReplyPreviewClick = {},
-                        )
-                    }
+        composeRule.setThemed {
+            if (bubbleVisible) {
+                Box(Modifier.fillMaxWidth().testTag(MESSAGE_HOLD_HOST_TAG)) {
+                    MsgMediaBubble(
+                        item = item,
+                        controller = controller,
+                        appState = appState,
+                        isActionMenuOpen = actionMenuOpen,
+                        onActionMenuOpenChange = { open ->
+                            if (open && !actionMenuOpen) actionOpens++
+                            actionMenuOpen = open
+                        },
+                    ).Content()
                 }
             }
         }
-
         val messageBubble = composeRule.onNodeWithTag(MESSAGE_HOLD_HOST_TAG)
         messageBubble.performTouchInput {
             down(center)
@@ -137,26 +104,22 @@ class MessageBubbleLongPressDragTest {
             moveTo(center)
         }
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
         composeRule.runOnIdle {
             assertTrue(actionMenuOpen)
             assertEquals(1, actionOpens)
         }
-
         messageBubble.performTouchInput { up() }
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertTrue(actionMenuOpen)
             assertEquals(1, actionOpens)
         }
-
         composeRule.runOnIdle { bubbleVisible = false }
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(false, actionMenuOpen) }
     }
 
-    /** Long press drag dismisses threshold actions and enters range. */
     @Test
     @Suppress("LongMethod") // The real MessageBubble host requires its full interaction contract.
     fun longPressDragDismissesThresholdActionsAndEntersRange() {
@@ -170,52 +133,37 @@ class MessageBubbleLongPressDragTest {
         var dragStarts = 0
         var dragMoves = 0
         var dragEnds = 0
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.fillMaxWidth().testTag(MESSAGE_DRAG_HOST_TAG)) {
-                    MessageBubble(
-                        item = item,
-                        controller = controller,
-                        appState = appState,
-                        highlighted = false,
-                        selectionMode = selectionMode,
-                        textSelectionMode = false,
-                        onTextSelectionModeChange = {},
-                        onTextSelectionBoundsChange = {},
-                        batchSelectable = true,
-                        selected = selectionMode,
-                        onToggleSelection = {},
-                        rangeDragActive = rangeDragActive,
-                        onDragSelectionStart = {
-                            rangeDragActive = true
-                            selectionMode = true
-                            dragStarts++
-                        },
-                        onDragSelection = {
-                            dragMoves++
-                            true
-                        },
-                        onDragSelectionEnd = {
-                            rangeDragActive = false
-                            dragEnds++
-                        },
-                        onDragSelectionCancel = { rangeDragActive = false },
-                        quickReactionEmojis = emptyList(),
-                        recentEmojis = emptyList(),
-                        onEmojiUsed = {},
-                        isActionMenuOpen = actionMenuOpen,
-                        onActionMenuOpenChange = { open ->
-                            if (open && !actionMenuOpen) actionOpens++
-                            actionMenuOpen = open
-                        },
-                        onQuickReactionsSave = {},
-                        onReplyPreviewClick = {},
-                    )
-                }
+        composeRule.setThemed {
+            Box(Modifier.fillMaxWidth().testTag(MESSAGE_DRAG_HOST_TAG)) {
+                MsgMediaBubble(
+                    item = item,
+                    controller = controller,
+                    appState = appState,
+                    selectionMode = selectionMode,
+                    selected = selectionMode,
+                    rangeDragActive = rangeDragActive,
+                    onDragSelectionStart = {
+                        rangeDragActive = true
+                        selectionMode = true
+                        dragStarts++
+                    },
+                    onDragSelection = {
+                        dragMoves++
+                        true
+                    },
+                    onDragSelectionEnd = {
+                        rangeDragActive = false
+                        dragEnds++
+                    },
+                    onDragSelectionCancel = { rangeDragActive = false },
+                    isActionMenuOpen = actionMenuOpen,
+                    onActionMenuOpenChange = { open ->
+                        if (open && !actionMenuOpen) actionOpens++
+                        actionMenuOpen = open
+                    },
+                ).Content()
             }
         }
-
         val messageBubble = composeRule.onNodeWithTag(MESSAGE_DRAG_HOST_TAG)
         messageBubble.performTouchInput {
             down(center)
@@ -232,7 +180,6 @@ class MessageBubbleLongPressDragTest {
             up()
         }
         composeRule.waitForIdle()
-
         assertEquals(1, actionOpens)
         assertEquals(false, actionMenuOpen)
         assertEquals(1, dragStarts)
@@ -240,25 +187,21 @@ class MessageBubbleLongPressDragTest {
         assertEquals(1, dragEnds)
     }
 
-    /** Long press drag selects four message rows without lifting. */
     @Test
     fun longPressDragSelectsFourMessageRowsWithoutLifting() {
         assertFourRowHeldRange(mine = false, upward = false)
     }
 
-    /** Own rows keep a downward held range while selection removes their reply-swipe and double-tap input. */
     @Test
     fun ownRowsKeepADownwardHeldRangeWithoutLifting() {
         assertFourRowHeldRange(mine = true, upward = false)
     }
 
-    /** Own rows keep an upward held range while selection removes their reply-swipe and double-tap input. */
     @Test
     fun ownRowsKeepAnUpwardHeldRangeWithoutLifting() {
         assertFourRowHeldRange(mine = true, upward = true)
     }
 
-    /** Received rows that can be read aloud mount the double-tap observer and keep the held range too. */
     @Test
     fun speakableReceivedRowsKeepAHeldRangeWithoutLifting() {
         assertFourRowHeldRange(mine = false, upward = true, usableTts = true)
@@ -287,71 +230,57 @@ class MessageBubbleLongPressDragTest {
         var dragEnds = 0
         var dragCancels = 0
 
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column(Modifier.testTag(MESSAGE_RANGE_HOST_TAG)) {
-                    items.forEachIndexed { index, item ->
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("message-range-row-$index")
-                                .onGloballyPositioned { rowBounds[index] = it.boundsInWindow() },
-                        ) {
-                            MessageBubble(
-                                item = item,
-                                controller = controller,
-                                appState = appState,
-                                highlighted = false,
-                                selectionMode = selectedIds.isNotEmpty(),
-                                textSelectionMode = false,
-                                onTextSelectionModeChange = {},
-                                onTextSelectionBoundsChange = {},
-                                batchSelectable = true,
-                                selected = item.record.messageIdHex in selectedIds,
-                                onToggleSelection = {},
-                                rangeDragActive = anchorIndex == index,
-                                onDragSelectionStart = { anchorIndex = index },
-                                onDragSelection = { pointerWindowY ->
-                                    val endpoint =
-                                        rowBounds.indices.minByOrNull { candidate ->
-                                            abs(pointerWindowY - (rowBounds[candidate]?.center?.y ?: Float.MAX_VALUE))
-                                        }
-                                    if (endpoint == null || anchorIndex < 0) {
-                                        false
-                                    } else {
-                                        selectedIds =
-                                            (minOf(anchorIndex, endpoint)..maxOf(anchorIndex, endpoint))
-                                                .mapTo(linkedSetOf()) { items[it].record.messageIdHex }
-                                        true
+        composeRule.setThemed {
+            Column(Modifier.testTag(MESSAGE_RANGE_HOST_TAG)) {
+                items.forEachIndexed { index, item ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("message-range-row-$index")
+                            .onGloballyPositioned { rowBounds[index] = it.boundsInWindow() },
+                    ) {
+                        MsgMediaBubble(
+                            item = item,
+                            controller = controller,
+                            appState = appState,
+                            selectionMode = selectedIds.isNotEmpty(),
+                            selected = item.record.messageIdHex in selectedIds,
+                            rangeDragActive = anchorIndex == index,
+                            onDragSelectionStart = { anchorIndex = index },
+                            onDragSelection = { pointerWindowY ->
+                                val endpoint =
+                                    rowBounds.indices.minByOrNull { candidate ->
+                                        abs(pointerWindowY - (rowBounds[candidate]?.center?.y ?: Float.MAX_VALUE))
                                     }
-                                },
-                                onDragSelectionEnd = {
-                                    dragEnds++
-                                    anchorIndex = -1
-                                },
-                                onDragSelectionCancel = {
-                                    dragCancels++
-                                    anchorIndex = -1
-                                    selectedIds = emptySet()
-                                },
-                                quickReactionEmojis = emptyList(),
-                                recentEmojis = emptyList(),
-                                onEmojiUsed = {},
-                                isActionMenuOpen = openedIndex == index,
-                                onActionMenuOpenChange = { open ->
-                                    if (open) actionOpens++
-                                    openedIndex = if (open) index else -1
-                                },
-                                onQuickReactionsSave = {},
-                                onReplyPreviewClick = {},
-                            )
-                        }
+                                if (endpoint == null || anchorIndex < 0) {
+                                    false
+                                } else {
+                                    selectedIds =
+                                        (minOf(anchorIndex, endpoint)..maxOf(anchorIndex, endpoint))
+                                            .mapTo(linkedSetOf()) { items[it].record.messageIdHex }
+                                    true
+                                }
+                            },
+                            onDragSelectionEnd = {
+                                dragEnds++
+                                anchorIndex = -1
+                            },
+                            onDragSelectionCancel = {
+                                dragCancels++
+                                anchorIndex = -1
+                                selectedIds = emptySet()
+                            },
+                            isActionMenuOpen = openedIndex == index,
+                            onActionMenuOpenChange = { open ->
+                                if (open) actionOpens++
+                                openedIndex = if (open) index else -1
+                            },
+                        ).Content()
                     }
                 }
             }
         }
 
-        /** Window-space center of one fixture row. */
         fun rowCenter(index: Int) =
             composeRule
                 .onNodeWithTag("message-range-row-$index")
@@ -390,65 +319,16 @@ class MessageBubbleLongPressDragTest {
         }
     }
 
-    /** App state. */
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
-            accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
-        )
+    private fun appState() = conversationAppState(ACCOUNT_REF, ACCOUNT_ID)
 
-    /** Composes a file message bubble for the given attachment. */
-    @Suppress("LongMethod") // The real MessageBubble host requires its full interaction contract.
     private fun renderFileMessage(item: TimelineMessage): String {
         val appState = appState()
         val controller = ConversationController(appState = appState, initialGroup = group())
         var timestampText = ""
-
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                timestampText = rememberedMessageBubbleTime(item.record.recordedAt)
-                MessageBubble(
-                    item = item,
-                    controller = controller,
-                    appState = appState,
-                    highlighted = false,
-                    selectionMode = false,
-                    textSelectionMode = false,
-                    onTextSelectionModeChange = {},
-                    onTextSelectionBoundsChange = {},
-                    batchSelectable = true,
-                    selected = false,
-                    onToggleSelection = {},
-                    rangeDragActive = false,
-                    onDragSelectionStart = {},
-                    onDragSelection = { false },
-                    onDragSelectionEnd = {},
-                    onDragSelectionCancel = {},
-                    quickReactionEmojis = emptyList(),
-                    recentEmojis = emptyList(),
-                    onEmojiUsed = {},
-                    isActionMenuOpen = false,
-                    onActionMenuOpenChange = {},
-                    onQuickReactionsSave = {},
-                    onReplyPreviewClick = {},
-                )
-            }
+        composeRule.setThemed {
+            timestampText = rememberedMessageBubbleTime(item.record.recordedAt)
+            MsgMediaBubble(item = item, controller = controller, appState = appState).Content()
         }
-
         composeRule.runOnIdle { assertTrue(timestampText.isNotBlank()) }
         return timestampText
     }
@@ -462,33 +342,17 @@ class MessageBubbleLongPressDragTest {
         return TimelineMessage(
             id = "msg:$messageId",
             record =
-                AppMessageRecordFfi(
-                    invalidated = false,
+                appMessageRecord(
                     messageIdHex = messageId,
                     direction = if (mine) "sent" else "received",
                     groupIdHex = GROUP_ID,
                     sender = if (mine) ACCOUNT_ID else SENDER_ID,
                     plaintext = "$MESSAGE_BODY $index",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = byteArrayOf(),
-                        ),
-                    kind = 9uL,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = 1uL,
-                    receivedAt = 1uL,
-                    sticker = null,
                 ),
             status = if (mine) MessageStatus.Sent else MessageStatus.Received,
         )
     }
 
-    /** Builds a timeline message carrying a PDF file attachment, sent or received. */
     private fun fileTimelineMessage(mine: Boolean): TimelineMessage {
         val record =
             timelineMessage().record.copy(
@@ -544,75 +408,17 @@ class MessageBubbleLongPressDragTest {
         )
     }
 
-    /** A PDF attachment reference, `release-notes.pdf`, sealed at epoch 1. */
     private fun releaseNotesAttachment() =
-        MediaAttachmentReferenceFfi(
+        attachmentReference(
             locators = listOf(MediaLocatorFfi("blossom-v1", "https://media.example/release-notes.pdf")),
             ciphertextSha256 = "a".repeat(64),
             plaintextSha256 = "b".repeat(64),
             nonceHex = "c".repeat(24),
             fileName = "release-notes.pdf",
             mediaType = "application/pdf",
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
-            dim = null,
-            thumbhash = null,
         )
 
-    private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "Gesture group",
-            description = "",
-            admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
-
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun group() = msgMediaGroup(GROUP_ID, "Gesture group", listOf(ACCOUNT_ID))
 
     private companion object {
         const val ACCOUNT_REF = "personal"

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.FollowAvailabilityFfi
 import dev.ipf.marmotkit.FollowAvailabilityPageFfi
 import dev.ipf.marmotkit.FollowAvailabilitySourceFfi
@@ -13,9 +12,9 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,13 +48,11 @@ class ReadyPeopleAccountTest {
     @After
     fun releaseReads() = native.stop()
 
-    @Test
-    fun onlyAReadyFollowIsMarkedReady() {
+    @Test fun onlyAReadyFollowIsMarkedReady() {
         native.release(ALICE)
         val state = appState()
         var source: ReadyPeopleSource? = null
         composeRule.setContent { source = rememberReadyPeopleSource(state, FollowedPeople.None) }
-
         composeRule.waitUntil(TIMEOUT_MILLIS) { source?.people != ReadyPeople.None }
         composeRule.runOnIdle {
             val people = requireNotNull(source).people
@@ -65,12 +62,10 @@ class ReadyPeopleAccountTest {
         }
     }
 
-    @Test
-    fun aReadForThePreviousAccountNeverMarksTheNextAccount() {
+    @Test fun aReadForThePreviousAccountNeverMarksTheNextAccount() {
         val state = appState()
         var source: ReadyPeopleSource? = null
         composeRule.setContent { source = rememberReadyPeopleSource(state, FollowedPeople.None) }
-
         // Alice's read is held at the runtime while the app switches to Bob, whose own read is held too.
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.reads(ALICE) == 1 }
         composeRule.runOnIdle { setActiveAccount(state, BOB) }
@@ -83,17 +78,14 @@ class ReadyPeopleAccountTest {
         composeRule.waitUntil("Alice's read returns", TIMEOUT_MILLIS) {
             native.finished(ALICE) == 1 && native.running() == 1
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(BOB, requireNotNull(source).accountRef)
             assertFalse(requireNotNull(source).people.contains(AVAILABLE_HEX))
         }
-
         native.release(BOB)
         composeRule.waitUntil("Bob's read returns", TIMEOUT_MILLIS) {
             native.finished(BOB) == 1 && native.running() == 0
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             val people = requireNotNull(source).people
             assertTrue(people.contains(BOB_READY_HEX))
@@ -105,13 +97,9 @@ class ReadyPeopleAccountTest {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { null },
-                accounts =
-                    listOf(
-                        AccountSummaryFfi(ALICE, ALICE_HEX, true, false, false, true, false),
-                        AccountSummaryFfi(BOB, BOB_HEX, true, false, false, true, false),
-                    ),
+                accounts = listOf(UiOtherFixtures.account(ALICE, ALICE_HEX), UiOtherFixtures.account(BOB, BOB_HEX)),
                 activeAccountRef = ALICE,
                 initialMarmotRuntime = AppMarmotRuntime("ready-people-account-test", native.marmot),
                 marmotIoDispatcher = native.dispatcher,
@@ -134,19 +122,13 @@ class ReadyPeopleAccountTest {
             .invoke(state, accountRef)
     }
 
-    /**
-     * A runtime whose availability page reads wait until their account is released. Alice follows one ready, one
-     * unavailable and one unchecked person; Bob follows the same person, not yet checked for him, and another who is
-     * ready. Any other native call fails as if the runtime had not started.
-     */
+    /** A runtime whose availability page reads wait until their account is released. */
     private class HeldAvailabilityReads {
         private val pool = Executors.newCachedThreadPool() as ThreadPoolExecutor
         private val gates = ConcurrentHashMap<String, CountDownLatch>()
         private val counts = ConcurrentHashMap<String, AtomicInteger>()
         private val done = ConcurrentHashMap<String, AtomicInteger>()
-
         val dispatcher = pool.asCoroutineDispatcher()
-
         val marmot: MarmotInterface =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,
@@ -204,15 +186,6 @@ class ReadyPeopleAccountTest {
             hex: String,
             state: FollowAvailabilityStateFfi,
         ) = FollowAvailabilityFfi(hex, state, 1uL, null, null, FollowAvailabilitySourceFfi.NETWORK)
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

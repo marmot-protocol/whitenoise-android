@@ -22,62 +22,32 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 class ChatListHeadDemotionTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val rowHeight = 48.dp
 
-    @Test
-    fun autoScrollViewportGenerationAdvancesOnlyWhenSessionStarts() {
+    @Test fun autoScrollViewportGenerationAdvancesOnlyWhenSessionStarts() {
         val scrollDeltas = listOf(18f, 18f, 18f, 0f, -18f, -18f, 0f)
         var autoScrollActive = false
         var generationAdvances = 0
-
         scrollDeltas.forEach { scrollDelta ->
             if (chatListAutoScrollSessionStarts(autoScrollActive, scrollDelta)) {
                 generationAdvances += 1
             }
             autoScrollActive = scrollDelta != 0f
         }
-
         assertEquals(2, generationAdvances)
     }
 
-    @Test
-    fun headDemotionTargetIndexIncludesLeadingSyntheticItemsAndBoundary() {
-        assertEquals(
-            1,
-            chatListHeadDemotionTargetIndex(
-                rowIndex = 0,
-                pinnedBoundaryIndex = 1,
-                leadingItemCount = 1,
-            ),
-        )
-        assertEquals(
-            3,
-            chatListHeadDemotionTargetIndex(
-                rowIndex = 1,
-                pinnedBoundaryIndex = 1,
-                leadingItemCount = 1,
-            ),
-        )
-        assertEquals(
-            3,
-            chatListHeadDemotionTargetIndex(
-                rowIndex = 2,
-                pinnedBoundaryIndex = null,
-                leadingItemCount = 1,
-            ),
-        )
+    @Test fun headDemotionTargetIndexIncludesLeadingSyntheticItemsAndBoundary() {
+        assertEquals(1, chatListHeadDemotionTargetIndex(rowIndex = 0, pinnedBoundaryIndex = 1, leadingItemCount = 1))
+        assertEquals(3, chatListHeadDemotionTargetIndex(rowIndex = 1, pinnedBoundaryIndex = 1, leadingItemCount = 1))
+        assertEquals(3, chatListHeadDemotionTargetIndex(rowIndex = 2, pinnedBoundaryIndex = null, leadingItemCount = 1))
         assertEquals(
             null,
-            chatListHeadDemotionTargetIndex(
-                rowIndex = -1,
-                pinnedBoundaryIndex = 1,
-                leadingItemCount = 1,
-            ),
+            chatListHeadDemotionTargetIndex(rowIndex = -1, pinnedBoundaryIndex = 1, leadingItemCount = 1),
         )
     }
 
@@ -93,7 +63,6 @@ class ChatListHeadDemotionTest {
         val correctionStarts = mutableListOf<Unit>()
         val consumed = mutableListOf<ChatListHeadDemotion>()
         val interactionStates = mutableListOf<Boolean>()
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
@@ -113,13 +82,10 @@ class ChatListHeadDemotionTest {
                 onRowsComposed = { _, interactionsEnabled -> interactionStates += interactionsEnabled },
             )
         }
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle { listStateHolder[0]!!.requestScrollToItem(1, 12) }
         composeRule.waitForIdle()
         val anchoredTop = rowTop("A")
         assertEquals(0f, anchoredTop, 0.5f)
-
         composeRule.mainClock.autoAdvance = false
         val transaction = listStateHolder[0]!!.headDemotion("A", 1L, itemIds)
         composeRule.runOnUiThread { demotion = transaction }
@@ -150,7 +116,6 @@ class ChatListHeadDemotionTest {
         }
         assertTrue(rowTop("A") >= anchoredTop)
         assertTrue("the first demotion composition must gate row input", interactionStates.last().not())
-
         composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 500L)
         composeRule.runOnIdle { }
         assertEquals(listOf(transaction), consumed)
@@ -159,8 +124,7 @@ class ChatListHeadDemotionTest {
         assertTrue("the unpinned row must settle below its former head slot", rowTop("A") > anchoredTop + 1f)
     }
 
-    @Test
-    fun authoritativeUnpinRedeliveryDoesNotReplayPlacementMotion() {
+    @Test fun authoritativeUnpinRedeliveryDoesNotReplayPlacementMotion() {
         val tail = (0 until 20).map { "E$it" }
         var itemIds by mutableStateOf(listOf("A", "B", "C") + tail)
         var pinnedCount by mutableIntStateOf(2)
@@ -170,7 +134,6 @@ class ChatListHeadDemotionTest {
         var consumedCount = 0
         var correctionStarts = 0
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
@@ -189,8 +152,6 @@ class ChatListHeadDemotionTest {
                 onHeadScrollCorrectionStarted = { correctionStarts += 1 },
             )
         }
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle { listStateHolder[0]!!.requestScrollToItem(0, 9) }
         composeRule.waitForIdle()
         val anchoredTop = rowTop("A")
@@ -203,19 +164,16 @@ class ChatListHeadDemotionTest {
             demotionApplied = true
         }
         composeRule.waitForIdle()
-
         assertEquals(1, consumedCount)
         assertEquals(0, correctionStarts)
         val settledATop = rowTop("A")
         assertTrue(settledATop > anchoredTop + 1f)
         assertEquals(0, listStateHolder[0]!!.firstVisibleItemIndex)
         assertEquals(9, listStateHolder[0]!!.firstVisibleItemScrollOffset)
-
         // Matching stream redelivery republishes content but not a second
         // normalized order or a second demotion transaction.
         composeRule.runOnUiThread { contentRevision += 1 }
         composeRule.waitForIdle()
-
         assertEquals(1, consumedCount)
         assertEquals(0, correctionStarts)
         assertFalse(listStateHolder[0]!!.isScrollInProgress)
@@ -248,21 +206,14 @@ class ChatListHeadDemotionTest {
                 onHeadScrollCorrectionStarted = { correctionStarts += 1 },
             )
         }
-
         composeRule.waitForIdle()
-        composeRule.runOnUiThread {
-            demotion = listStateHolder[0]!!.headDemotion("A", 1L, itemIds)
-        }
-        composeRule.waitForIdle()
-
+        composeRule.runOnUiThread { demotion = listStateHolder[0]!!.headDemotion("A", 1L, itemIds) }
         composeRule.onNodeWithTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).performTouchInput {
             down(center)
             moveBy(Offset(x = 0f, y = -72f))
             up()
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertFalse(listStateHolder[0]!!.isScrollInProgress) }
-
         val gestureAnchorKey =
             listStateHolder[0]!!
                 .layoutInfo.visibleItemsInfo
@@ -276,7 +227,6 @@ class ChatListHeadDemotionTest {
             demotionApplied = true
         }
         composeRule.waitForIdle()
-
         assertEquals(0, correctionStarts)
         assertFalse(listStateHolder[0]!!.isScrollInProgress)
         assertEquals(
@@ -290,15 +240,13 @@ class ChatListHeadDemotionTest {
         assertEquals(gestureAnchorTop, rowTop(gestureAnchorKey), 0.5f)
     }
 
-    @Test
-    fun unpinLastPinnedHeadPreservesDomainAnchorWhenBoundaryDisappears() {
+    @Test fun unpinLastPinnedHeadPreservesDomainAnchorWhenBoundaryDisappears() {
         val tail = (0 until 30).map { "E$it" }
         var itemIds by mutableStateOf(listOf("A", "B", "C") + tail)
         var pinnedCount by mutableStateOf<Int?>(1)
         var demotion by mutableStateOf<ChatListHeadDemotion?>(null)
         var demotionApplied by mutableStateOf(false)
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
@@ -314,8 +262,6 @@ class ChatListHeadDemotionTest {
                 },
             )
         }
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle { listStateHolder[0]!!.requestScrollToItem(1, 3) }
         composeRule.waitForIdle()
         val anchorTop = rowTop("B")
@@ -326,7 +272,6 @@ class ChatListHeadDemotionTest {
                 .first()
                 .key,
         )
-
         composeRule.runOnUiThread {
             demotion = listStateHolder[0]!!.headDemotion("A", 1L, itemIds)
             itemIds = listOf("B", "C", "A") + tail
@@ -334,7 +279,6 @@ class ChatListHeadDemotionTest {
             demotionApplied = true
         }
         composeRule.waitForIdle()
-
         assertEquals(
             "B",
             listStateHolder[0]!!
@@ -351,8 +295,7 @@ class ChatListHeadDemotionTest {
         assertTrue(anchorTop > rowTop("B"))
     }
 
-    @Test
-    fun unpinOffscreenHeadPreservesCurrentViewportAnchor() {
+    @Test fun unpinOffscreenHeadPreservesCurrentViewportAnchor() {
         val tail = (0 until 30).map { "E$it" }
         var itemIds by mutableStateOf(listOf("A", "B", "C") + tail)
         var pinnedCount by mutableIntStateOf(2)
@@ -360,7 +303,6 @@ class ChatListHeadDemotionTest {
         var demotionApplied by mutableStateOf(false)
         var correctionStarts = 0
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
@@ -377,8 +319,6 @@ class ChatListHeadDemotionTest {
                 onHeadScrollCorrectionStarted = { correctionStarts += 1 },
             )
         }
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle { listStateHolder[0]!!.requestScrollToItem(8, 13) }
         composeRule.waitForIdle()
         val viewportAnchorKey =
@@ -388,7 +328,6 @@ class ChatListHeadDemotionTest {
                 .key as String
         val viewportAnchorOffset = listStateHolder[0]!!.firstVisibleItemScrollOffset
         val viewportAnchorTop = rowTop(viewportAnchorKey)
-
         composeRule.runOnUiThread {
             demotion = listStateHolder[0]!!.headDemotion("A", 1L, itemIds)
             itemIds = listOf("B", "C", "A") + tail
@@ -396,7 +335,6 @@ class ChatListHeadDemotionTest {
             demotionApplied = true
         }
         composeRule.waitForIdle()
-
         assertEquals(0, correctionStarts)
         assertEquals(
             viewportAnchorKey,
@@ -409,8 +347,7 @@ class ChatListHeadDemotionTest {
         assertEquals(viewportAnchorTop, rowTop(viewportAnchorKey), 0.5f)
     }
 
-    @Test
-    fun failedUnpinRollbackDoesNotLaunchContradictoryCorrection() {
+    @Test fun failedUnpinRollbackDoesNotLaunchContradictoryCorrection() {
         val tail = (0 until 20).map { "E$it" }
         var itemIds by mutableStateOf(listOf("A", "B", "C") + tail)
         var pinnedCount by mutableIntStateOf(2)
@@ -418,7 +355,6 @@ class ChatListHeadDemotionTest {
         var demotionApplied by mutableStateOf(false)
         var correctionStarts = 0
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
@@ -435,7 +371,6 @@ class ChatListHeadDemotionTest {
                 onHeadScrollCorrectionStarted = { correctionStarts += 1 },
             )
         }
-
         composeRule.waitForIdle()
         composeRule.runOnUiThread {
             demotion = listStateHolder[0]!!.headDemotion("A", 1L, itemIds)
@@ -451,7 +386,6 @@ class ChatListHeadDemotionTest {
                 .first { it.key is String && it.key in itemIds }
                 .key,
         )
-
         // A failed engine mutation rolls the optimistic pin state back. The
         // rollback restores the original item order while retaining the
         // current viewport, without starting a competing head correction.
@@ -461,7 +395,6 @@ class ChatListHeadDemotionTest {
             pinnedCount = 2
         }
         composeRule.waitForIdle()
-
         assertEquals(0, correctionStarts)
         assertFalse(listStateHolder[0]!!.isScrollInProgress)
         assertEquals(
@@ -487,7 +420,6 @@ class ChatListHeadDemotionTest {
         val consumedTransactions = mutableListOf<Long>()
         var correctionStarts = 0
         val listStateHolder = arrayOf<LazyListState?>(null)
-
         composeRule.setContent {
             val listState = rememberLazyListState()
             listStateHolder[0] = listState
@@ -506,16 +438,11 @@ class ChatListHeadDemotionTest {
                 onHeadScrollCorrectionStarted = { correctionStarts += 1 },
             )
         }
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle { listStateHolder[0]!!.requestScrollToItem(0, 7) }
         composeRule.waitForIdle()
         val anchoredTop = rowTop("A")
         composeRule.mainClock.autoAdvance = false
-
-        composeRule.runOnUiThread {
-            demotion = listStateHolder[0]!!.headDemotion("A", 1L, itemIds)
-        }
+        composeRule.runOnUiThread { demotion = listStateHolder[0]!!.headDemotion("A", 1L, itemIds) }
         composeRule.runOnIdle { }
         composeRule.runOnUiThread {
             itemIds = listOf("B", "C", "A") + tail
@@ -525,7 +452,6 @@ class ChatListHeadDemotionTest {
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle { }
-
         // Pin A again before placement settles, then immediately unpin it.
         composeRule.runOnUiThread {
             demotionApplied = false
@@ -553,12 +479,10 @@ class ChatListHeadDemotionTest {
         composeRule.runOnIdle { }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle { }
-
         // The authoritative copy carries the same final normalized order.
         composeRule.runOnUiThread { contentRevision += 1 }
         composeRule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + 1_000L)
         composeRule.runOnIdle { }
-
         assertEquals(listOf(1L, 2L), consumedTransactions)
         assertEquals(0, correctionStarts)
         // B moves from index 1 to 0 when A leaves the pinned head. Preserve B,
@@ -571,10 +495,7 @@ class ChatListHeadDemotionTest {
                 .first { it.index == 0 }
                 .key,
         )
-        assertEquals(
-            secondAnchor.firstVisibleItemScrollOffset,
-            listStateHolder[0]!!.firstVisibleItemScrollOffset,
-        )
+        assertEquals(secondAnchor.firstVisibleItemScrollOffset, listStateHolder[0]!!.firstVisibleItemScrollOffset)
         assertTrue(rowTop("A") > anchoredTop + 1f)
         assertFalse(listStateHolder[0]!!.isScrollInProgress)
     }

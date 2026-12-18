@@ -9,20 +9,24 @@ import androidx.compose.ui.test.onNodeWithTag
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.notifications.NotificationScenario
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.LONG_MESSAGE_COLLAPSE_SETTING
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
 import dev.ipf.whitenoise.android.state.awaitOpenedTimelineSubscriptionsClosed
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.saveSetting
+import dev.ipf.whitenoise.android.state.settingOwner
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
-import dev.ipf.whitenoise.android.state.updateCollapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.navigation.DirectNotificationConversationFixture
 import dev.ipf.whitenoise.android.ui.navigation.DirectNotificationConversationHarness
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteTimelinePresentationFixture
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,12 +36,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * Opening a conversation from the chat list with unread messages lands at the first unread message's beginning: its
- * first line meets the top of the clear reading viewport, so an expanded message taller than the screen opens where
- * it starts rather than at its last line. A short first unread message with more unread rows below is top-aligned
- * too, and a backlog that fits rests at the natural tail.
- */
+/** Unread entry lands at the first unread message's beginning; a backlog that fits rests at the tail. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
@@ -103,7 +102,9 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
                 lastReadMessageIdHex = rows[HISTORY_COUNT - 1].messageIdHex,
             )
         val fixture = harness.create(scripted.subscriptions, row)
-        fixture.appState.updateCollapseLongMessagesInGroup(ConversationTimelineTestIds.GROUP_ID, collapseLongMessages)
+        val appState = fixture.appState
+        val chat = SettingScope.Chat(checkNotNull(appState.settingOwner()), ConversationTimelineTestIds.GROUP_ID)
+        runBlocking { appState.saveSetting(LONG_MESSAGE_COLLAPSE_SETTING, chat, collapseLongMessages).getOrThrow() }
         val mounted = mutableStateOf(true)
         val evidence = ViewportEvidence()
         try {
@@ -144,10 +145,7 @@ class UnreadEntryReadingStartCoverageTest : NotificationRouteTimelinePresentatio
         }
     }
 
-    /**
-     * The first unread row begins at the transcript's reading top: its unread line is wholly visible within the row's
-     * leading separator space below that top, and the bubble's first line follows directly beneath it.
-     */
+    /** The first unread row's unread line sits wholly below the reading top, with the bubble right beneath. */
     private fun assertFirstUnreadAtReadingTop() {
         val top = transcriptTop()
         val dividerTop =

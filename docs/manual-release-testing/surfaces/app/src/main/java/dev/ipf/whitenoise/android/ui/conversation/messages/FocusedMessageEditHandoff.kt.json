@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageEditHandoff.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProvideComposerEditPreviewCapture",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageEditHandoff.kt",
+        "anchor": "fun ProvideComposerEditPreviewCapture(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      },
+      {
+        "surface": "Modifier.captureFocusedEditFrame",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageEditHandoff.kt",
+        "anchor": "fun Modifier.captureFocusedEditFrame(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      },
+      {
+        "surface": "Modifier.captureFocusedEditText",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageEditHandoff.kt",
+        "anchor": "fun Modifier.captureFocusedEditText(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

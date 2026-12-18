@@ -18,11 +18,11 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.cacheKey
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.initialPresentationThumbnailTargets
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.state.warmInitialDisplayThumbnails
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.conversation.nostr.eventCardTimelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
@@ -53,44 +53,33 @@ class InitialDisplayThumbnailWarmFirstFrameTest {
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
 
-    /** A real controller and host cache over a network-free native boundary; automatic downloads stay off. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
     }
 
-    /** Removes the fixture's private caches. */
     @After
     fun tearDown() {
         fixture.close()
     }
 
-    /** Control: without the warm, a cold process composes the bubble's first frame without its image. */
     @Test
     fun coldBubbleFirstFrameHasNoImageWithoutTheWarm() {
         seedDisplayThumbnail()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent { WhiteNoiseTheme { Bubble() } }
-
         composeRule.onNodeWithContentDescription(reference(0).fileName).assertDoesNotExist()
         composeRule.mainClock.autoAdvance = true
     }
 
-    /** After the warm, the bubble's first composition reads the thumbnail from memory and shows it at once. */
     @Test
     fun warmedThumbnailIsOnTheBubblesFirstFrame() {
         seedDisplayThumbnail()
         warm()
         assertNotNull(controller.thumbnailEntryFor(request(0).messageIdHex, 0))
-
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent { WhiteNoiseTheme { Bubble() } }
-
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         composeRule.onNodeWithContentDescription(reference(0).fileName).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(R.string.media_tap_to_download)).assertDoesNotExist()
@@ -106,23 +95,19 @@ class InitialDisplayThumbnailWarmFirstFrameTest {
         seedDisplayThumbnail()
         fixture.setNativePhase(0, AttachmentTransferStateFfi.CLEANED_BY_SETTING)
         warm()
-
         assertNull(controller.thumbnailEntryFor(request(0).messageIdHex, 0))
         assertEquals(0, fixture.nativeAssetReads.get())
         assertEquals(0, fixture.calls.size)
     }
 
-    /** A conversation of an account that is not active reads nothing, as its bubbles do not. */
     @Test
     fun aNonActiveAccountIsNotWarmed() {
         seedDisplayThumbnail()
         fixture.activateAccount("another-synthetic-account")
         warm()
-
         assertNull(controller.thumbnailEntryFor(request(0).messageIdHex, 0))
     }
 
-    /** Runs the production warm for one received image row; its reads resume on the main thread, as in the app. */
     private fun warm() {
         val targets = initialPresentationThumbnailTargets(rows())
         runBlocking { controller.warmInitialDisplayThumbnails(targets) }
@@ -153,7 +138,6 @@ class InitialDisplayThumbnailWarmFirstFrameTest {
         }
     }
 
-    /** The shipping image bubble for the synthetic received row. */
     @Composable
     private fun Bubble() {
         MediaImageBubble(

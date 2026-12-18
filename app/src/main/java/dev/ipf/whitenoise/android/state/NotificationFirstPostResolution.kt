@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS
 import dev.ipf.whitenoise.android.notifications.notificationEmojiLabelFormatter
-import dev.ipf.whitenoise.android.notifications.prepareNotificationEmojiLabels
 import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import dev.ipf.whitenoise.android.ui.markdownDocumentToPreviewText
 import kotlinx.coroutines.CancellationException
@@ -238,7 +237,7 @@ internal class NotificationGroupSystemTextResolver(
     /** Resolves structured group-system text, never the raw event payload. */
     suspend fun resolve(
         update: NotificationUpdateFfi,
-        senderName: String?,
+        senderName: suspend () -> String?,
         localOnly: Boolean,
     ): NotificationSystemText? =
         source
@@ -259,7 +258,7 @@ internal class NotificationGroupSystemTextResolver(
                             event = event,
                             resolvedActorName =
                                 GroupSystemEvents.preferredName(
-                                    actorName(update, actorHex, senderName, localOnly),
+                                    actorName(update, actorHex, senderName(), localOnly),
                                     event.actorDisplayName,
                                 ),
                             subjectIsSelf = subjectIsSelf,
@@ -338,6 +337,7 @@ internal class NotificationGroupSystemTextResolver(
 /** Returns localized copy required by the structured group-system projector. */
 internal fun notificationGroupSystemCopy(context: Context) =
     dev.ipf.whitenoise.android.core.GroupSystemCopy(
+        upgraded = context.getString(R.string.group_upgrade_event),
         memberAddedFormat = context.getString(R.string.group_system_member_added),
         memberAddedPassiveFormat = context.getString(R.string.group_system_member_added_passive),
         memberRemovedFormat = context.getString(R.string.group_system_member_removed),
@@ -429,11 +429,11 @@ internal fun notificationGroupTitleCopy(context: Context) =
 
 /** Builds one complete notification content projection under the caller's deadline. */
 internal class NotificationFirstPostResolver(
-    private val context: Context,
-    private val identity: NotificationIdentityResolver,
-    private val systemText: NotificationGroupSystemTextResolver,
-    private val conversationTitle: NotificationConversationTitleResolver,
-    private val source: NotificationContentSource,
+    internal val context: Context,
+    internal val identity: NotificationIdentityResolver,
+    internal val systemText: NotificationGroupSystemTextResolver,
+    internal val conversationTitle: NotificationConversationTitleResolver,
+    internal val source: NotificationContentSource,
 ) {
     /** Names the recipient when multiple accounts can receive invites or share this conversation. */
     suspend fun recipientAccountSubtext(
@@ -464,50 +464,11 @@ internal class NotificationFirstPostResolver(
         )
     }
 
-    /** Resolves all text/subtext fields without starting remote work when [localOnly]. */
+    /** Resolves all text/subtext fields concurrently without starting remote work when [localOnly]. */
     suspend fun resolve(
         update: NotificationUpdateFfi,
         localOnly: Boolean,
-    ): NotificationFirstPostContent {
-        val isDirectConversation =
-            update.isDm || (update.trigger == NotificationTriggerFfi.NEW_MESSAGE && source.isDirectConversation(update))
-        val senderName = identity.senderName(update)
-        val system = systemText.resolve(update, senderName, localOnly)
-        val title = system?.title ?: if (isDirectConversation) null else conversationTitle.resolve(update, localOnly)
-        val preview =
-            system?.body ?: if (LocalNotificationFormatter.needsPreviewTextResolution(update)) {
-                identity.previewText(update.previewText, requestMissingProfiles = !localOnly)
-            } else {
-                null
-            }
-        val reactedTo =
-            if (LocalNotificationFormatter.needsReactedToPreviewResolution(update)) {
-                identity.previewText(update.reactedToPreview, requestMissingProfiles = !localOnly)
-            } else {
-                null
-            }
-        val resolvedMediaKind =
-            if (
-                system == null &&
-                LocalNotificationFormatter.needsPreviewTextResolution(update) &&
-                preview.isNullOrBlank()
-            ) {
-                source.mediaKind(update)
-            } else {
-                ReplyMediaKind.None
-            }
-        val recipient = recipientAccountSubtext(update, localOnly)
-        context.prepareNotificationEmojiLabels(update, title, senderName, recipient)
-        return NotificationFirstPostContent(
-            conversationTitle = title,
-            senderName = senderName,
-            previewText = preview,
-            reactedToPreview = reactedTo,
-            mediaKind = resolvedMediaKind,
-            recipientAccountSubtext = recipient,
-            isDirectConversation = isDirectConversation,
-        )
-    }
+    ): NotificationFirstPostContent = resolveNotificationFirstPostConcurrently(update, localOnly)
 }
 
 /** Constructs projections around one owner adapter without allocating per-read callbacks. */
@@ -529,7 +490,7 @@ internal fun createNotificationContentResolutionServices(
  * its picture get it once, silently (#3311), and a card that already showed its pictures is never repainted.
  */
 internal class NotificationAvatarCoordinator(
-    private val appLocked: () -> Boolean,
+    private val remoteAvatarFetchLocked: () -> Boolean,
     private val shouldPost: (NotificationUpdateFfi, Boolean) -> Boolean,
     private val canPost: () -> Boolean,
     private val senderAvatarUrl: suspend (NotificationUpdateFfi) -> String?,
@@ -546,41 +507,53 @@ internal class NotificationAvatarCoordinator(
                 shouldPost = shouldPost(update, engineMuted),
                 canPost = canPost(),
             )
-        if (!eligible) return PreWarmedNotificationAvatars(null, null)
-
-        val target = notificationAvatarPreWarmTarget(update, appLocked())
+        val target = if (eligible) notificationAvatarPreWarmTarget(update, remoteAvatarFetchLocked()) else null
+        if (target == null || !target.preWarmRemoteImages) return PreWarmedNotificationAvatars(null, null)
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(update.accountRef)
-        preWarmIfUnlocked(target.senderAvatarUrl, published)
+        preWarmIfUnlocked(target.senderAvatarUrl, published, target.senderAccountIdHex)
         val sender =
-            if (target.preWarmRemoteImages && target.senderAccountIdHex != null) {
+            if (target.senderAccountIdHex != null && !remoteAvatarFetchLocked()) {
                 bestEffort { senderAvatarUrl(update) }
             } else {
                 null
             }
-        preWarmIfUnlocked(sender, published)
+        preWarmIfUnlocked(sender, published, target.senderAccountIdHex)
         val group =
-            if (target.resolveGroupAvatar) {
+            if (target.resolveGroupAvatar && !remoteAvatarFetchLocked()) {
                 bestEffort { groupAvatarUrl(update) }
             } else {
                 null
             }
         // A group's URL picture has host-chosen bytes, so it decodes single-use, never in the conversation's worker.
-        preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
-        return PreWarmedNotificationAvatars(sender, group)
+        preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
+        return if (remoteAvatarFetchLocked()) {
+            PreWarmedNotificationAvatars(null, null)
+        } else {
+            PreWarmedNotificationAvatars(sender, group)
+        }
     }
 
     /**
-     * Prevents decrypted imagery from entering memory while the app lock is visible. The picture decodes in
+     * Prevents remote avatar fetches while device lock or App Lock blocks them. The picture decodes in
      * [domain]: the public profiles for a sender, single-use for a group's URL.
      */
     private fun preWarmIfUnlocked(
         url: String?,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+        owner: String? = null,
+        publicUrl: Boolean = false,
     ) {
-        if (appLocked()) return
-        AvatarImageLoader.preWarm(url, domain)
+        if (remoteAvatarFetchLocked()) return
+        AvatarImageLoader.preWarm(
+            url = url,
+            domain = domain,
+            owner = owner,
+            publicUrl = publicUrl,
+            allowPreWarm = { !remoteAvatarFetchLocked() },
+            allowRemoteFetch = { !remoteAvatarFetchLocked() },
+        )
     }
 
     /** Isolates optional avatar lookup failures without swallowing structured cancellation. */

@@ -172,11 +172,7 @@ class ChatsControllerBatchActionsTest {
                 fixture.rejectB = false
                 val desired =
                     command in
-                        setOf(
-                            ChatListBatchCommand.MUTE,
-                            ChatListBatchCommand.PIN,
-                            ChatListBatchCommand.ARCHIVE,
-                        )
+                        setOf(ChatListBatchCommand.MUTE, ChatListBatchCommand.PIN, ChatListBatchCommand.ARCHIVE)
                 fixture.rows.keys.forEach { id ->
                     val targetState = if (id == C) desired else !desired
                     fixture.rows[id] =
@@ -413,7 +409,6 @@ class ChatsControllerBatchActionsTest {
             holder.await()
             runCurrent()
             assertEquals(listOf(B to true, C to true), fixture.commands)
-
             val checked =
                 result.withAttempt(
                     fixture.controller.reconcileChatListBatch(result, ChatListBatchCommand.ARCHIVE, owner),
@@ -466,7 +461,6 @@ class ChatsControllerBatchActionsTest {
             )
             assertFalse(fixture.controller.chatListBatchInProgress)
             assertEquals(listOf(A to true, B to true, C to true), fixture.commands)
-
             val checked =
                 result.withAttempt(
                     fixture.controller.reconcileChatListBatch(result, ChatListBatchCommand.ARCHIVE, owner),
@@ -657,11 +651,7 @@ class ChatsControllerBatchActionsTest {
             fixture.seedPinnedOrder(A, B, C)
             fixture.throwOrderBeforeCommit = true
             val result =
-                fixture.controller.movePinnedSelection(
-                    setOf(B),
-                    -1,
-                    fixture.controller.captureChatListActionOwner()!!,
-                )
+                fixture.controller.movePinnedSelection(setOf(B), -1, fixture.controller.captureChatListActionOwner()!!)
             assertEquals(ChatListPinMoveResult.UNAVAILABLE, result)
             assertEquals(1, fixture.orderCalls)
             assertEquals(
@@ -686,11 +676,7 @@ class ChatsControllerBatchActionsTest {
             fixture.seedPinnedOrder(A, B, C)
             fixture.throwOrderAfterCommit = true
             val result =
-                fixture.controller.movePinnedSelection(
-                    setOf(B),
-                    -1,
-                    fixture.controller.captureChatListActionOwner()!!,
-                )
+                fixture.controller.movePinnedSelection(setOf(B), -1, fixture.controller.captureChatListActionOwner()!!)
             assertEquals(ChatListPinMoveResult.MOVED, result)
             assertEquals(listOf(B, A, C), fixture.lastPinOrder)
             assertEquals(1, fixture.orderCalls)
@@ -717,11 +703,7 @@ class ChatsControllerBatchActionsTest {
             fixture.throwOrderAfterCommit = true
             fixture.afterOrderCommit = { fixture.pinReadbackUnavailable = true }
             val result =
-                fixture.controller.movePinnedSelection(
-                    setOf(B),
-                    -1,
-                    fixture.controller.captureChatListActionOwner()!!,
-                )
+                fixture.controller.movePinnedSelection(setOf(B), -1, fixture.controller.captureChatListActionOwner()!!)
             assertEquals(ChatListPinMoveResult.UNCONFIRMED, result)
             assertEquals(1, fixture.orderCalls)
             assertEquals(listOf(B, A, C), fixture.lastPinOrder)
@@ -742,11 +724,7 @@ class ChatsControllerBatchActionsTest {
             fixture.throwOrderAfterCommit = true
             fixture.afterOrderCommit = { fixture.replaceAccount() }
             val result =
-                fixture.controller.movePinnedSelection(
-                    setOf(B),
-                    -1,
-                    fixture.controller.captureChatListActionOwner()!!,
-                )
+                fixture.controller.movePinnedSelection(setOf(B), -1, fixture.controller.captureChatListActionOwner()!!)
             assertEquals(ChatListPinMoveResult.UNCONFIRMED, result)
             assertEquals(1, fixture.orderCalls)
             assertEquals(1, fixture.wholeReads)
@@ -796,10 +774,7 @@ class ChatsControllerBatchActionsTest {
             )
             assertEquals(listOf(ChatListViewFfi.CHATS, ChatListViewFfi.LEFT), fixture.revalidatedViews)
             fixture.revalidatedViews.clear()
-            assertEquals(
-                listOf(A),
-                fixture.controller.revalidateCompleteChatListIds(CHATS_SCOPE, listOf(A), owner),
-            )
+            assertEquals(listOf(A), fixture.controller.revalidateCompleteChatListIds(CHATS_SCOPE, listOf(A), owner))
             assertEquals(
                 "no departed lookup when every ID is in view",
                 listOf(ChatListViewFfi.CHATS),

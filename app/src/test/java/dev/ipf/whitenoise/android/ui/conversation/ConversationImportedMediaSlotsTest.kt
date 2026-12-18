@@ -332,7 +332,6 @@ class ConversationImportedMediaSlotsTest {
         assertEquals(listOf(sharedDoc, ordinaryDocUri), nativeFirst.documentUris)
     }
 
-    /** Re-restoring when an owned imported document is already on the shelf keeps it intact. */
     @Test
     fun reRestoringOwnedImportedDocumentKeepsItOnTheShelf() {
         val sharedPhoto = Uri.parse("content://private-share/photo-1")

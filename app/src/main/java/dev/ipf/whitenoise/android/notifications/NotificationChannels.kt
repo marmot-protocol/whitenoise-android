@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.content.Context
+import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.R
 
 /**
@@ -72,6 +73,7 @@ object NotificationChannels {
                 }
 
                 NotificationChannelSpec.REACTIONS,
+                NotificationChannelSpec.AGENT_REPLIES,
                 NotificationChannelSpec.INVITES,
                 NotificationChannelSpec.GROUP_MEMBERSHIP,
                 NotificationChannelSpec.APP_UPDATES,
@@ -79,24 +81,34 @@ object NotificationChannels {
                 NotificationChannelSpec.ACCOUNT_SECURITY,
                 -> Unit
 
-                NotificationChannelSpec.USER_EVENT_SUMMARY -> {
+                NotificationChannelSpec.AGENT_COMPLETIONS,
+                NotificationChannelSpec.USER_EVENT_SUMMARY,
+                -> {
                     setSound(null, null)
                     enableVibration(false)
                 }
             }
         }
 
+    /** Resolves the category label in the locale of the supplied channel or preview context. */
     internal fun baseName(
         context: Context,
         spec: NotificationChannelSpec,
-    ): String = context.getString(spec.baseNameRes())
+    ): String = context.getString(baseNameRes(spec))
 
-    private fun NotificationChannelSpec.baseNameRes(): Int =
-        when (this) {
+    /**
+     * Maps every category to the label shared by settings, previews and conversation channels.
+     * Android's global channels use [globalNameRes] separately to retain their scope suffixes.
+     */
+    @StringRes
+    internal fun baseNameRes(spec: NotificationChannelSpec): Int =
+        when (spec) {
             NotificationChannelSpec.DIRECT_MESSAGES -> R.string.notification_channel_direct_messages
             NotificationChannelSpec.GROUP_MESSAGES -> R.string.notification_channel_group_messages
             NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions
             NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions
+            NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies
+            NotificationChannelSpec.AGENT_COMPLETIONS -> R.string.notification_channel_agent_completions
             NotificationChannelSpec.INVITES -> R.string.notification_channel_invites
             NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership
             NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates
@@ -111,6 +123,8 @@ object NotificationChannels {
             NotificationChannelSpec.GROUP_MESSAGES -> R.string.notification_channel_group_messages_default
             NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions_default
             NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions_default
+            NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies_default
+            NotificationChannelSpec.AGENT_COMPLETIONS -> R.string.notification_channel_agent_completions
             NotificationChannelSpec.INVITES -> R.string.notification_channel_invites_default
             NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership_default
             NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates_global
@@ -125,6 +139,8 @@ object NotificationChannels {
             NotificationChannelSpec.GROUP_MESSAGES -> R.string.notification_channel_group_messages_default_description
             NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions_default_description
             NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions_default_description
+            NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies_default_description
+            NotificationChannelSpec.AGENT_COMPLETIONS -> R.string.notification_channel_agent_completions_description
             NotificationChannelSpec.INVITES -> R.string.notification_channel_invites_default_description
             NotificationChannelSpec.GROUP_MEMBERSHIP ->
                 R.string.notification_channel_group_membership_default_description

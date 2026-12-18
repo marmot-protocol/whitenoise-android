@@ -140,9 +140,7 @@ class RelayUrlsTest {
     @Test
     fun removalFallsBackToWhiteNoiseRelaysWhenNoRelayRemains() {
         assertEquals(
-            RelayListEditPlan(
-                relays = MarmotClient.bootstrapRelays,
-            ),
+            RelayListEditPlan(relays = MarmotClient.bootstrapRelays),
             relayListAfterRemoval(
                 currentRelays = listOf("wss://one.external.example"),
                 relayToRemove = "wss://one.external.example",
@@ -153,7 +151,6 @@ class RelayUrlsTest {
     @Test
     fun externalRelayKeepsWhiteNoiseRelayRemovable() {
         val relays = listOf("wss://relay.us.whitenoise.chat", "wss://external.example")
-
         assertTrue(canRemoveRelay(currentRelays = relays, relay = "wss://relay.us.whitenoise.chat"))
         assertTrue(canRemoveRelay(currentRelays = relays, relay = "wss://external.example"))
         assertFalse(canRemoveRelay(currentRelays = listOf(relays.first()), relay = relays.first()))
@@ -166,7 +163,6 @@ class RelayUrlsTest {
                 relays = listOf("wss://external.example", "wss://retired.example", "wss://relay.us.whitenoise.chat"),
                 requiredRelay = "wss://relay.us.whitenoise.chat",
             )
-
         assertEquals(
             listOf("wss://external.example", "wss://relay.us.whitenoise.chat"),
             allowedRelayUrlsForPublish(
@@ -183,7 +179,6 @@ class RelayUrlsTest {
     @Test
     fun publishClassificationRejectsNewRelayThatMarmotKitBlocks() {
         val newRelay = "wss://unsafe.example"
-
         assertEquals(
             null,
             allowedRelayUrlsForPublish(
@@ -202,7 +197,6 @@ class RelayUrlsTest {
     @Test
     fun publishClassificationAcceptsMarmotKitTrailingSlashNormalization() {
         val newRelay = "wss://external.example"
-
         assertEquals(
             listOf("wss://external.example/"),
             allowedRelayUrlsForPublish(
@@ -220,8 +214,7 @@ class RelayUrlsTest {
 
     @Test
     fun relayUrlValidationRejectsPrivateAndLoopbackHosts() {
-        // SSRF guard: relay URLs sourced from protocol messages must not point
-        // the client at loopback or the local network. See issue #82.
+        // SSRF guard (#82): protocol relay URLs must not target loopback or the local network.
         assertEquals(false, isAcceptableRelayUrl("wss://[::1]:7777"))
         assertEquals(false, isAcceptableRelayUrl("wss://127.0.0.1"))
         assertEquals(false, isAcceptableRelayUrl("wss://10.0.0.1:7777"))
@@ -265,8 +258,7 @@ class RelayUrlsTest {
 
     @Test
     fun relayUrlResolveTimeCheckLeavesCheapValidationSynchronous() {
-        // UI validation must not require DNS; a hostname that would fail at
-        // resolve-time still passes the cheap gate.
+        // UI validation needs no DNS, so an unresolvable hostname still passes.
         assertTrue(isAcceptableRelayUrl("wss://rebind.example"))
         val resolveToLoopback: RelayHostResolver = { arrayOf(ipv4(127, 0, 0, 1)) }
         assertFalse(relayUrlPassesResolveTimeCheck("wss://rebind.example", resolveToLoopback))
@@ -279,7 +271,6 @@ class RelayUrlsTest {
             resolvedHosts += host
             arrayOf(ipv4(8, 8, 8, 8))
         }
-
         assertEquals(
             RelayResolveTimeCheckResult.Passed,
             requiredRelayResolveTimeCheckResult(
@@ -296,7 +287,6 @@ class RelayUrlsTest {
     @Test
     fun requiredRelayResolveTimeCheckRejectsPrivateNewAddition() {
         val resolveToLoopback: RelayHostResolver = { arrayOf(ipv4(127, 0, 0, 1)) }
-
         assertEquals(
             RelayResolveTimeCheckResult.Blocked,
             requiredRelayResolveTimeCheckResult(
@@ -316,7 +306,6 @@ class RelayUrlsTest {
             resolveCalls += 1
             null
         }
-
         assertEquals(
             RelayResolveTimeCheckResult.Passed,
             requiredRelayResolveTimeCheckResult(
@@ -379,10 +368,7 @@ class RelayUrlsTest {
 
     @Test
     fun accountRelayListsExposeOnlyNip65AndInboxKinds() {
-        assertEquals(
-            listOf(RelayListKind.Nip65, RelayListKind.Inbox),
-            RelayListKind.entries.toList(),
-        )
+        assertEquals(listOf(RelayListKind.Nip65, RelayListKind.Inbox), RelayListKind.entries.toList())
     }
 
     /** An onion host is an onion relay over ws or wss, never an insecure-transport warning. */

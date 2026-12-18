@@ -41,7 +41,6 @@ class AttachmentTransferSummaryTest {
     @Test
     fun twoLiveTransfersPostAQuietCountSummary() {
         notifier(2)
-
         val posted = summary()!!.notification
         assertEquals(ATTACHMENT_TRANSFER_GROUP, posted.group)
         assertEquals("2 attachments downloading", summaryText())
@@ -58,7 +57,6 @@ class AttachmentTransferSummaryTest {
         notifier(2)
         notifier(3)
         assertEquals("3 attachments downloading", summaryText())
-
         notifier(2)
         assertEquals("2 attachments downloading", summaryText())
     }
@@ -68,7 +66,6 @@ class AttachmentTransferSummaryTest {
     fun theSummaryGoesWhenFewerThanTwoRemain() {
         notifier(2)
         notifier(1)
-
         assertNull(summary())
         notifier(2)
         notifier(0)
@@ -79,7 +76,6 @@ class AttachmentTransferSummaryTest {
     @Test
     fun theSummaryCarriesNoIdentity() {
         notifier(2)
-
         val extras = summary()!!.notification.extras
         val visible =
             listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_SUB_TEXT)
@@ -91,7 +87,6 @@ class AttachmentTransferSummaryTest {
     @Test
     fun theSummaryExpiresOnItsOwn() {
         notifier(2)
-
         assertTrue(summary()!!.notification.timeoutAfter > 0L)
     }
 
@@ -100,9 +95,7 @@ class AttachmentTransferSummaryTest {
     fun startupClearsAStaleSummary() {
         notifier(5)
         assertNotNull(summary())
-
         notifier.clearStale()
-
         assertNull(summary())
     }
 
@@ -110,7 +103,6 @@ class AttachmentTransferSummaryTest {
     @Test
     fun transferCardsJoinTheGroupWithoutAlerting() {
         val card = attachmentDownloadNotification(context)
-
         assertEquals(ATTACHMENT_TRANSFER_GROUP, card.group)
         assertEquals(Notification.GROUP_ALERT_SUMMARY, card.groupAlertBehavior)
         assertFalse(card.flags and Notification.FLAG_GROUP_SUMMARY != 0)
@@ -120,12 +112,10 @@ class AttachmentTransferSummaryTest {
     @Test
     fun theLedgerDrivesTheSummary() {
         val ledger = AttachmentTransferLedger(onLiveCountChanged = notifier)
-
         val first = ledger.begin(1, AttachmentTransferOwner.UserInitiatedJob)
         assertNull(summary())
         val second = ledger.begin(2, AttachmentTransferOwner.WorkManager, attempt = 0)
         assertEquals("2 attachments downloading", summaryText())
-
         ledger.end(first, AttachmentTransferOutcome.Completed)
         assertNull(summary())
         ledger.end(second, AttachmentTransferOutcome.Completed)
@@ -150,7 +140,6 @@ class AttachmentTransferSummaryTest {
         failing(2)
         failing(0)
         failing.clearStale()
-
         assertEquals(3, failures().size)
     }
 
@@ -159,7 +148,6 @@ class AttachmentTransferSummaryTest {
     fun theFailureLogCarriesOnlyTheExceptionType() {
         failing(2)
         failing.clearStale()
-
         assertEquals(
             listOf(
                 "attachment_transfer_summary_failed type=SecurityException",
@@ -174,11 +162,9 @@ class AttachmentTransferSummaryTest {
     @Test
     fun aFailingSummaryNeverBreaksTheLedger() {
         val ledger = AttachmentTransferLedger(onLiveCountChanged = failing)
-
         val first = ledger.begin(1, AttachmentTransferOwner.UserInitiatedJob)
         val second = ledger.begin(2, AttachmentTransferOwner.WorkManager, attempt = 0)
         assertEquals(2, ledger.liveCount())
-
         assertTrue(ledger.end(first, AttachmentTransferOutcome.Completed))
         assertTrue(ledger.end(second, AttachmentTransferOutcome.Failed))
         assertEquals(0, ledger.liveCount())

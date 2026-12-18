@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainSourceFile
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,28 +17,36 @@ class CancellationHandlingTest {
     @Test
     fun runCatchingCancellableRethrowsCancellationException() {
         val cancellation = CancellationException("cancelled")
-
         val thrown =
             assertThrows(CancellationException::class.java) {
                 runCatchingCancellable { throw cancellation }
             }
+        assertSame(cancellation, thrown)
+    }
 
+    /** Cancellation cleanup runs before the upload caller sees the original cancellation. */
+    @Test
+    fun runCatchingCancellableCleansUpBeforeRethrow() {
+        val cancellation = CancellationException("cancelled")
+        var cleanedUp = false
+        val thrown =
+            assertThrows(CancellationException::class.java) {
+                runCatchingCancellable(onCancellation = { cleanedUp = true }) { throw cancellation }
+            }
+        assertTrue(cleanedUp)
         assertSame(cancellation, thrown)
     }
 
     @Test
     fun runCatchingCancellableCapturesNonCancellationFailure() {
         val failure = IllegalStateException("boom")
-
         val result = runCatchingCancellable<Unit> { throw failure }
-
         assertSame(failure, result.exceptionOrNull())
     }
 
     @Test
     fun runCatchingCancellableReturnsSuccessfulValue() {
         val result = runCatchingCancellable { "ok" }
-
         assertEquals("ok", result.getOrThrow())
     }
 
@@ -46,7 +55,6 @@ class CancellationHandlingTest {
     fun issue1457FallbackSitesUseCancellationSafeWrappers() {
         val appState = appStateSource().readText()
         val profilePresentations = sourceFile("AppProfilePresentations.kt").readText()
-
         val compactAppState =
             (appState + sourceFile("AppStateRelayLists.kt").readText() + profilePresentations)
                 .replace(Regex("""\s+"""), " ")
@@ -59,7 +67,6 @@ class CancellationHandlingTest {
         ).forEach { unsafe ->
             assertFalse("legacy inner fallback must stay migrated: $unsafe", unsafe in compactAppState)
         }
-
         listOf(
             "runCatching { marmotIo(MarmotTraceSection.ACCOUNT_LIST) { listAccounts() } }.getOrDefault(emptyList())" to
                 "val refreshedAccountsResult = runCatchingCancellable { " +
@@ -76,10 +83,8 @@ class CancellationHandlingTest {
             assertFalse("unsafe fallback must stay migrated: $unsafe", unsafe in compactAppState)
             assertTrue("missing cancellation-safe fallback: $safe", safe in compactAppState)
         }
-
         assertNotificationIdentityReadPreservesCancellation(appState)
         assertLocalProfileReadUsesExtractedBoundary(profilePresentations)
-
         val controllers = conversationControllerSource()
         val unsafeRelayHealth = "runCatching { appState.marmotIo { relayHealth() } }.getOrNull()"
         val safeRelayHealth = "runCatchingCancellable { appState.marmotIo { relayHealth() } }.getOrNull()"
@@ -154,12 +159,7 @@ class CancellationHandlingTest {
         rethrowIfCancellation(IllegalStateException("nope"))
     }
 
-    private fun sourceFile(fileName: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/$fileName"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/$fileName"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing $fileName source file")
+    private fun sourceFile(fileName: String): File = mainSourceFile("state/$fileName")
 
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
@@ -175,15 +175,13 @@ class CancellationHandlingTest {
             appState
                 .kotlinBlockFrom(appState.indexOf('{', adapterStart), "notification content read adapter")
                 .replace(Regex("""\s+"""), " ")
-        val expectedRead =
-            "marmotIo( MarmotTraceSection.DISPLAY_NAME_READ, ) { displayName(accountIdHex) }"
+        val expectedRead = "marmotIo( MarmotTraceSection.DISPLAY_NAME_READ, ) { displayName(accountIdHex) }"
         assertTrue(
             "AppState must keep the local notification identity read on the cancellable MDK boundary",
             expectedRead in adapter,
         )
         val resolution = notificationFirstPostResolutionSource().readText()
-        val declarationStart =
-            resolution.indexOf("private suspend fun bestEffortDisplayName")
+        val declarationStart = resolution.indexOf("private suspend fun bestEffortDisplayName")
         val nextResolverStart =
             resolution.indexOf(
                 "/** Localized structured group-system projection for notifications. */",

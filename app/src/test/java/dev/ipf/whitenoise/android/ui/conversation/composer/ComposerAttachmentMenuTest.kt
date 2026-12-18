@@ -39,7 +39,6 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerAttachmentMenuTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Native command surface matches prototype and retains additional sources. */
     @Test
     fun nativeCommandSurfaceMatchesPrototypeAndRetainsAdditionalSources() {
         composeRule.setContent {
@@ -106,6 +105,41 @@ class ComposerAttachmentMenuTest {
             assertEquals(id, calls[index])
             assertEquals(index + 1, dismissals)
         }
+    }
+
+    /** An unpinned voice note is a Plus row labelled for a tap and dismisses the menu once. */
+    @Test
+    fun voiceNoteRowStartsOnceAndDismissesTheMenu() {
+        var starts = 0
+        var dismissals = 0
+        val expanded = mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerAttachmentMenu(
+                    { IntRect(16, 700, 56, 748) },
+                    expanded.value,
+                    {
+                        expanded.value = false
+                        dismissals++
+                    },
+                    onCamera = {},
+                    onGallery = {},
+                    onFiles = null,
+                    onLocation = null,
+                    onUser = null,
+                    onContact = null,
+                    onVoiceNote = { starts++ },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Voice note").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag("conversation.attachment.menu")
+            .captureRoboImage("src/test/snapshots/composer_attachment_menu_voice_note.png")
+        composeRule.onNodeWithText("Voice note").performTouchInput { click() }
+        composeRule.waitForIdle()
+        assertEquals(1, starts)
+        assertEquals(1, dismissals)
     }
 
     /** A denied Paste opens the system menu at Plus, and that menu cannot paste once the composer rejects it. */
@@ -233,7 +267,6 @@ class ComposerAttachmentMenuTest {
         assertEquals(1, polls)
     }
 
-    /** Menu has ten pixel gap and uses below fallback when needed. */
     @Test
     fun menuHasTenPixelGapAndUsesBelowFallbackWhenNeeded() {
         val source = IntRect(16, 700, 56, 748)

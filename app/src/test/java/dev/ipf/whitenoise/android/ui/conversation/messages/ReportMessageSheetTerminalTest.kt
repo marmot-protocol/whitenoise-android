@@ -5,7 +5,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -26,18 +26,16 @@ class ReportMessageSheetTerminalTest {
         val audience = mutableStateOf(ReportAudience.TeamMessage)
         var submitted: (() -> Unit)? = null
         var dismissals = 0
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                if (shown.value) {
-                    ReportMessageSheet(
-                        audience = audience.value,
-                        onDismissRequest = {
-                            dismissals++
-                            shown.value = false
-                        },
-                        onSubmit = { _, _, complete -> submitted = complete },
-                    )
-                }
+        rule.setThemed(darkTheme = true, amoled = true) {
+            if (shown.value) {
+                ReportMessageSheet(
+                    audience = audience.value,
+                    onDismissRequest = {
+                        dismissals++
+                        shown.value = false
+                    },
+                    onSubmit = { _, _, complete -> submitted = complete },
+                )
             }
         }
         rule.waitForIdle()

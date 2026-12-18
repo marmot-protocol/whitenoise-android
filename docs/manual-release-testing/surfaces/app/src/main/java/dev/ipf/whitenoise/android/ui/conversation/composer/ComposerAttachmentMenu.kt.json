@@ -52,6 +52,32 @@
         "test_ids": [
           "MED-057"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "surface": "composerAttachmentMenuItems",
+        "anchor": "fun composerAttachmentMenuItems(",
+        "test_ids": [
+          "MED-001",
+          "CON-106"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "surface": "Insert date and time composer action",
+        "anchor": "fun composerDateTimeItem(",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "surface": "rememberComposerBarAttachmentMenu",
+        "anchor": "fun rememberComposerBarAttachmentMenu(",
+        "test_ids": [
+          "MED-001",
+          "CON-106"
+        ]
       }
     ],
     "settings_controls": [
@@ -134,6 +160,31 @@
         "anchor": "R.string.giphy_search_privacy",
         "test_ids": [
           "MED-057"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "surface": "string:composer_voice_placement",
+        "anchor": "R.string.composer_voice_placement",
+        "test_ids": [
+          "MED-060"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "surface": "string:composer_insert_date_time",
+        "anchor": "R.string.composer_insert_date_time",
+        "test_ids": [
+          "CON-106"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
+        "surface": "string:explanation_composer_insert_date_time",
+        "anchor": "R.string.explanation_composer_insert_date_time",
+        "test_ids": [
+          "CON-048",
+          "CON-106"
         ]
       }
     ],

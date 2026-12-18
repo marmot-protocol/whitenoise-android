@@ -45,14 +45,7 @@ class AccountSetupRelayPreviewTest {
             client.beforeSnapshot = { if (client.snapshotReads > 1) client.hold = cleanupWait }
             var current = true
             val controller =
-                AccountSetupController(
-                    SETUP_TEST_ACCOUNT,
-                    client,
-                    backgroundScope,
-                    { current },
-                    { true },
-                    {},
-                )
+                AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { current }, { true }, {})
             controller.reconnect()
             runCurrent()
             controller.edit(OnboardingStepFfi.RELAYS, OnboardingActionFfi.EDIT_RELAYS, 3uL)

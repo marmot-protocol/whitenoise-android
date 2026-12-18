@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
@@ -56,7 +57,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun partialWriteFailureRestoresTheEmptyOutput() =
-        runBlocking {
+        runTest {
             val writeFailure = IOException("synthetic write failure")
             val sizesBeforeOpen = recordPartialWrite { throw writeFailure }
 
@@ -71,7 +72,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun ownerRevokedDuringCopyTruncatesTheOutputWhenItWasEmpty() =
-        runBlocking {
+        runTest {
             val ownerRetired = CancellationException("synthetic owner retirement")
             val failure = runCatching { save(ownerCheckAfterCopy(ownerRetired)) }.exceptionOrNull()
 
@@ -84,7 +85,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun rollbackFailurePreservesTheSaveFailure() =
-        runBlocking {
+        runTest {
             val truncateFailure = UnsupportedOperationException("synthetic truncate failure")
             provider.truncateFailure = truncateFailure
             val ownerRetired = CancellationException("synthetic owner retirement")
@@ -99,7 +100,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun cancellationDuringCopyRestoresTheEmptyOutput() =
-        runBlocking {
+        runTest {
             val largePayload = ByteArray(DEFAULT_BUFFER_SIZE + 1) { 42 }
             source.writeBytes(largePayload)
             lateinit var sizesBeforeOpen: List<Long>
@@ -119,7 +120,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun checksSourceOwnerBetweenWrites() =
-        runBlocking {
+        runTest {
             val largePayload = ByteArray(DEFAULT_BUFFER_SIZE + 1) { 42 }
             source.writeBytes(largePayload)
             val checkedSizes = mutableListOf<Long>()
@@ -132,7 +133,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun cancellationBeforeCopyLeavesTheEmptyDestinationIntact() =
-        runBlocking {
+        runTest {
             var queries = 0
             provider.beforeQueryResult = { queries++ }
             val save =
@@ -152,7 +153,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun ownerRetiredDuringSizeQueryNeverOpensTheOutput() =
-        runBlocking {
+        runTest {
             var owned = true
             provider.reportSize = false
             provider.beforeQueryResult = { owned = false }
@@ -167,7 +168,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun ownerRetiredDuringOpenClosesTheStreamWithoutWriting() =
-        runBlocking {
+        runTest {
             var owned = true
             var opens = 0
             var closed = false
@@ -196,7 +197,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun failureOpeningExistingDocumentLeavesItIntact() =
-        runBlocking {
+        runTest {
             val existing = byteArrayOf(32, 33)
             document.writeBytes(existing)
             val openFailure = IOException("synthetic open failure")
@@ -216,7 +217,7 @@ class DocumentSaveRollbackCoverageTest {
 
     @Test
     fun failureAfterOpenDoesNotClearContentsIfTheOriginalSizeWasNonzeroOrUnknown() =
-        runBlocking {
+        runTest {
             val ownerRetired = CancellationException("synthetic owner retirement")
             for (reportSize in listOf(true, false)) {
                 document.writeBytes(byteArrayOf(32, 33))
@@ -280,7 +281,6 @@ class DocumentSaveRollbackCoverageTest {
             selectDestination = { destination },
         )
 
-    /** The first stream writes one byte. The reopening records the partial size before it truncates. */
     private fun recordPartialWrite(afterWrite: () -> Unit): List<Long> {
         val sizesBeforeOpen = mutableListOf<Long>()
         var closed = false

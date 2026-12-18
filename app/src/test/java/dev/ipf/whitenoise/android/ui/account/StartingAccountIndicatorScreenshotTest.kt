@@ -2,41 +2,31 @@ package dev.ipf.whitenoise.android.ui.account
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class StartingAccountIndicatorScreenshotTest {
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class StartingAccountIndicatorScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createComposeRule()
 
-    /** Captures the initiating-account disclosure in the light theme. */
     @Test fun identityDisclosureLight() = capture("light")
 
-    /** Captures the initiating-account disclosure in the dark theme. */
     @Test fun identityDisclosureDark() = capture("dark", dark = true)
 
-    /** Captures the initiating-account disclosure on the AMOLED surface. */
     @Test fun identityDisclosureAmoled() = capture("amoled", dark = true, amoled = true)
 
     /** Captures the initiating-account disclosure with large text and RTL layout. */
@@ -62,7 +52,6 @@ class StartingAccountIndicatorScreenshotTest {
         assertNull(startingAccount(state, "Bob", state.runtimeGeneration))
     }
 
-    /** Renders the disclosure in the requested theme and records its screenshot. */
     private fun capture(
         name: String,
         dark: Boolean = false,
@@ -70,14 +59,10 @@ class StartingAccountIndicatorScreenshotTest {
         rtl: Boolean = false,
     ) {
         rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                    Surface {
-                        Box {
-                            StartingAccountIndicator(StartingAccount("a".repeat(64), "Carol", null, "npub1carol…test"))
-                        }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                Surface {
+                    Box {
+                        StartingAccountIndicator(StartingAccount("a".repeat(64), "Carol", null, "npub1carol…test"))
                     }
                 }
             }

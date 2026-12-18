@@ -12,7 +12,56 @@
           "SET-011",
           "MED-005",
           "SET-047",
-          "SET-096"
+          "SET-096",
+          "SET-101"
+        ]
+      },
+      {
+        "surface": "DataUsageDialogs",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageDialogs(",
+        "test_ids": [
+          "SET-010",
+          "SET-011",
+          "MED-005"
+        ]
+      },
+      {
+        "surface": "DataUsageRemoteMediaPreviewsGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageRemoteMediaPreviewsGroup(",
+        "test_ids": [
+          "MED-038",
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "DataUsageRemoteToggleRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageRemoteToggleRow(",
+        "test_ids": [
+          "MED-038",
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "Data usage consent saves: class ConsentSaves",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "class ConsentSaves(",
+        "test_ids": [
+          "MED-038",
+          "MED-057"
+        ]
+      },
+      {
+        "surface": "Data usage app-lived consent save scope: rememberConsentSaves(appState.mutationsScope)",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "rememberConsentSaves(appState.mutationsScope)",
+        "test_ids": [
+          "MED-038",
+          "MED-057"
         ]
       },
       {
@@ -43,6 +92,30 @@
         "test_ids": [
           "SET-053"
         ]
+      },
+      {
+        "surface": "DataUsageLowDataModeGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageLowDataModeGroup(",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "DataUsageQueueRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageQueueRow(",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "DataUsageQualityRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "fun DataUsageQualityRow(",
+        "test_ids": [
+          "SET-010"
+        ]
       }
     ],
     "settings_controls": [
@@ -52,16 +125,6 @@
         "anchor": "row(\"erase_all_app_data\")",
         "test_ids": [
           "SET-096"
-        ]
-      },
-      {
-        "surface": "string:cancel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
-        "anchor": "R.string.cancel",
-        "test_ids": [
-          "SET-010",
-          "SET-011",
-          "MED-005"
         ]
       },
       {
@@ -228,16 +291,6 @@
         "surface": "string:download_stop",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
         "anchor": "R.string.download_stop",
-        "test_ids": [
-          "SET-010",
-          "SET-011",
-          "MED-005"
-        ]
-      },
-      {
-        "surface": "string:download_stop_confirmation",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
-        "anchor": "R.string.download_stop_confirmation",
         "test_ids": [
           "SET-010",
           "SET-011",
@@ -506,6 +559,33 @@
         ]
       },
       {
+        "surface": "R.string.remote_giphy_auto_load_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.remote_giphy_auto_load_title",
+        "test_ids": [
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "R.string.remote_giphy_auto_load_privacy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.remote_giphy_auto_load_privacy",
+        "test_ids": [
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_data_remote_giphy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.explanation_privacy_data_remote_giphy",
+        "test_ids": [
+          "MED-057",
+          "MED-078"
+        ]
+      },
+      {
         "surface": "R.string.history_backups",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
         "anchor": "R.string.history_backups",
@@ -519,6 +599,46 @@
         "anchor": "R.string.explanation_organize_hub_history_backups",
         "test_ids": [
           "SET-074"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.low_data_mode_title",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.low_data_mode_subtitle",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_downloads_paused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.low_data_mode_downloads_paused",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.low_data_mode_quality_capped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.low_data_mode_quality_capped",
+        "test_ids": [
+          "SET-010"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_data_low_data_mode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DataUsageScreen.kt",
+        "anchor": "R.string.explanation_privacy_data_low_data_mode",
+        "test_ids": [
+          "SET-010"
         ]
       }
     ]

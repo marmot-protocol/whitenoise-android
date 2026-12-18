@@ -6,7 +6,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -16,31 +18,17 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/**
- * Regression tests for the Group Info edit screen title.
- *
- * The edit screen previously rendered the bare generic "Edit" (R.string.edit)
- * in its TopAppBar, which is ambiguous navigation copy. The screen must use a
- * dedicated descriptive title (edit_group_info_title) in the default locale
- * and every shipped locale, and the editor frame must show it.
- */
+/** Regression tests for the Group Info edit screen title. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GroupEditScreenTitleTest {
     @get:Rule
     val composeRule = createComposeRule()
-
-    private val resDir =
-        listOf(File("app/src/main/res"), File("src/main/res"))
-            .firstOrNull(File::isDirectory) ?: error("Missing Android resources")
+    private val resDir = appModuleFile("src/main/res")
 
     private fun stringsFile(dirName: String): File = File(resDir, "$dirName/strings.xml")
 
-    private val sourceFile =
-        listOf(
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-            File("src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt"),
-        ).firstOrNull(File::isFile) ?: error("Missing GroupEditScreen source")
+    private val sourceFile = mainSourceFile("ui/group/GroupEditScreen.kt")
 
     private fun stringValue(
         file: File,
@@ -54,8 +42,7 @@ class GroupEditScreenTitleTest {
         return match?.groupValues?.get(1)?.trim()
     }
 
-    @Test
-    fun editScreenDedicatedTitleIsNotTheGenericEditLabel() {
+    @Test fun editScreenDedicatedTitleIsNotTheGenericEditLabel() {
         val defaultStrings = stringsFile("values")
         val title = stringValue(defaultStrings, "edit_group_info_title")
         val generic = stringValue(defaultStrings, "edit")
@@ -69,9 +56,7 @@ class GroupEditScreenTitleTest {
         )
     }
 
-    /** Edit screen delegates to its settings frame. */
-    @Test
-    fun editScreenDelegatesToItsSettingsFrame() {
+    @Test fun editScreenDelegatesToItsSettingsFrame() {
         val screenBody = functionBody("GroupEditScreen")
         assertTrue(
             "Group edit Back must settle crop recovery before leaving through GroupEditScaffold",
@@ -82,11 +67,9 @@ class GroupEditScreenTitleTest {
     }
 
     /** The editor frame shows the dedicated title and never the bare generic "Edit". */
-    @Test
-    fun groupEditFrameShowsTheDedicatedTitle() {
+    @Test fun groupEditFrameShowsTheDedicatedTitle() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         composeRule.setContent { WhiteNoiseTheme { GroupEditScaffold(onBack = {}) } }
-
         composeRule.onNodeWithText(context.getString(R.string.edit_group_info_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.edit)).assertDoesNotExist()
     }

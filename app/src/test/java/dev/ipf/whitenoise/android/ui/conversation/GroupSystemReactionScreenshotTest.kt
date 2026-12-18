@@ -4,22 +4,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.ui.conversation.reactions.REACTION_PILL_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillFlow
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setFeatureScaledContent
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -43,16 +38,13 @@ class GroupSystemReactionScreenshotTest : GroupSystemReactionTestFixtures() {
     /** Light theme includes empty, own, others and overflow reaction states. */
     @Test fun light() = capture(dark = false, amoled = false, rtl = false)
 
-    /** Dark surfaces preserve selected-state contrast. */
     @Test fun dark() = capture(dark = true, amoled = false, rtl = false)
 
-    /** AMOLED retains visible pill borders on black. */
     @Test fun amoled() = capture(dark = true, amoled = true, rtl = false)
 
     /** Long summaries and chips wrap inside a narrow RTL viewport at 200 percent font scale. */
     @Test fun largeRtl() = capture(dark = false, amoled = false, rtl = true)
 
-    /** Captures the production activity row and shared centered reaction flow. */
     private fun capture(
         dark: Boolean,
         amoled: Boolean,
@@ -72,29 +64,27 @@ class GroupSystemReactionScreenshotTest : GroupSystemReactionTestFixtures() {
                     ReactionTally("🔥", 1, false),
                 ),
             )
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, if (rtl) 2f else 1f),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    Surface(Modifier.width(if (rtl) 240.dp else 360.dp).testTag("activity-reactions")) {
-                        Column(Modifier.padding(16.dp)) {
-                            tallies.forEach { reactions ->
-                                GroupSystemRow(
-                                    record = item.record,
-                                    appState = pollState,
-                                    groupSystem =
-                                        item.projected!!.groupSystem!!.copy(
-                                            actorDisplayName =
-                                                if (rtl) "Alice with a very long display name" else "Alice",
-                                        ),
-                                    reactionContent = {
-                                        if (reactions.isNotEmpty()) ReactionPillFlow(reactions, {}, {})
-                                    },
-                                )
-                            }
-                        }
+        composeRule.setFeatureScaledContent(
+            darkTheme = dark,
+            amoled = amoled,
+            fontScale = if (rtl) 2f else 1f,
+            rtl = rtl,
+        ) {
+            Surface(Modifier.width(if (rtl) 240.dp else 360.dp).testTag("activity-reactions")) {
+                Column(Modifier.padding(16.dp)) {
+                    tallies.forEach { reactions ->
+                        GroupSystemRow(
+                            record = item.record,
+                            appState = pollState,
+                            groupSystem =
+                                item.projected!!.groupSystem!!.copy(
+                                    actorDisplayName =
+                                        if (rtl) "Alice with a very long display name" else "Alice",
+                                ),
+                            reactionContent = {
+                                if (reactions.isNotEmpty()) ReactionPillFlow(reactions, {}, {})
+                            },
+                        )
                     }
                 }
             }

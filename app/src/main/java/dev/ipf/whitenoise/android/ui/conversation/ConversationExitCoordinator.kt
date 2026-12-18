@@ -2,14 +2,20 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
+import dev.ipf.whitenoise.android.state.WarmResumeConversationPhase
+import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.ui.common.activity
 
 /**
@@ -21,7 +27,7 @@ import dev.ipf.whitenoise.android.ui.common.activity
  * Repeated requests retry dismissal but remain coalesced until the inset closes.
  */
 internal class ConversationExitCoordinator {
-    var awaitingImeDismiss: Boolean = false
+    var awaitingImeDismiss by mutableStateOf(false)
         private set
 
     private var completing = false
@@ -79,7 +85,7 @@ internal class ConversationExitCoordinator {
 @Composable
 internal fun rememberConversationExitHandler(
     identity: Any? = Unit,
-    imeIsOpen: Boolean,
+    imeIsOpen: () -> Boolean,
     routeToChatList: () -> Unit,
 ): () -> Unit {
     val focusManager = LocalFocusManager.current
@@ -93,13 +99,15 @@ internal fun rememberConversationExitHandler(
     val currentRouteToChatList = rememberUpdatedState(routeToChatList)
     val coordinator = remember(identity) { ConversationExitCoordinator() }
 
-    LaunchedEffect(coordinator, imeIsOpen, focusManager) {
-        if (!imeIsOpen && coordinator.awaitingImeDismiss) {
-            coordinator.onImeVisibilityChanged(
-                imeIsOpen = false,
-                clearComposerFocus = { focusManager.clearFocus(force = true) },
-                navigate = { currentRouteToChatList.value() },
-            )
+    LaunchedEffect(coordinator, focusManager) {
+        snapshotFlow { coordinator.awaitingImeDismiss && !currentImeIsOpen.value() }.collect { ready ->
+            if (ready) {
+                coordinator.onImeVisibilityChanged(
+                    imeIsOpen = false,
+                    clearComposerFocus = { focusManager.clearFocus(force = true) },
+                    navigate = { currentRouteToChatList.value() },
+                )
+            }
         }
     }
 
@@ -107,11 +115,33 @@ internal fun rememberConversationExitHandler(
         {
             InteractionPerformance.begin(PerformanceInteraction.BACK_TO_LIST)
             coordinator.requestExit(
-                imeIsOpen = currentImeIsOpen.value,
+                imeIsOpen = currentImeIsOpen.value(),
                 hideIme = { imeController.hide(WindowInsetsCompat.Type.ime()) },
                 clearComposerFocus = { focusManager.clearFocus(force = true) },
                 navigate = { currentRouteToChatList.value() },
             )
+        }
+    }
+}
+
+/**
+ * Leaves the conversation through [exitRoute] after cancelling a pending foreground restore and settling the staged
+ * attachments of the latest composition. The screen builds [staged] anew each pass; reading it through a state keeps
+ * one exit per route, so the bars that take it skip when an incoming message recomposes the screen.
+ */
+@Composable
+internal fun rememberConversationExit(
+    scrollCoordinator: ConversationScrollCoordinator,
+    staged: ConversationStagedAttachments,
+    exitRoute: () -> Unit,
+): () -> Unit {
+    val currentStaged = rememberUpdatedState(staged)
+    return remember(scrollCoordinator, exitRoute) {
+        {
+            scrollCoordinator.cancelForegroundRestoreForUserIntent()
+            WarmResumeTrace.conversationPhase(WarmResumeConversationPhase.NavigationRequested)
+            currentStaged.value.onExit()
+            exitRoute()
         }
     }
 }

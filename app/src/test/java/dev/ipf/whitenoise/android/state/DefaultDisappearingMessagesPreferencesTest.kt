@@ -33,10 +33,8 @@ class DefaultDisappearingMessagesPreferencesTest {
         val account = "alice"
         val key = requireNotNull(DefaultDisappearingMessagesPreferences.preferenceKey(account))
         assertEquals(0L, store().durationFor(account))
-
         preferences.edit().putString(key, "604800").commit()
         assertEquals(0L, store().durationFor(account))
-
         preferences.edit().putLong(key, Long.MAX_VALUE).commit()
         assertEquals(0L, store().durationFor(account))
     }
@@ -46,7 +44,6 @@ class DefaultDisappearingMessagesPreferencesTest {
         val first = store()
         assertTrue(first.setDuration("alice", 604_800L))
         assertTrue(first.setDuration("bob", 3_600L))
-
         val reloaded = store()
         assertEquals(604_800L, reloaded.durationFor("alice"))
         assertEquals(3_600L, reloaded.durationFor("bob"))
@@ -61,7 +58,6 @@ class DefaultDisappearingMessagesPreferencesTest {
         assertTrue(preferences.contains(requireNotNull(DefaultDisappearingMessagesPreferences.preferenceKey("alice"))))
         assertEquals(0L, store.durationFor("alice"))
         assertTrue(store.setDuration("alice", 0L))
-
         assertFalse(store.setDuration("alice", -1L))
         assertFalse(store.setDuration("alice", 31_536_000L * 11L))
         assertEquals(0L, store.durationFor("alice"))
@@ -96,9 +92,7 @@ class DefaultDisappearingMessagesPreferencesTest {
         val store = store()
         assertTrue(store.setDuration("alice", 604_800L))
         assertTrue(store.setDuration("bob", 3_600L))
-
         store.removeAccount("alice")
-
         assertEquals(0L, store.durationFor("alice"))
         assertEquals(3_600L, store.durationFor("bob"))
         assertFalse(preferences.contains(requireNotNull(DefaultDisappearingMessagesPreferences.preferenceKey("alice"))))

@@ -18,13 +18,11 @@ class ConversationNotificationReadThroughEffectTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun readThroughWaitsForEachMountedEntryToCaptureItsUnreadProjection() {
+    @Test fun readThroughWaitsForEachMountedEntryToCaptureItsUnreadProjection() {
         val entryRequest = mutableIntStateOf(1)
         val projectedUnreadId = mutableStateOf<String?>(null)
         val cursor = "notification-message"
         val forwarded = mutableListOf<String>()
-
         composeRule.setContent {
             val entry = entryRequest.intValue
             val unreadId = projectedUnreadId.value
@@ -37,21 +35,15 @@ class ConversationNotificationReadThroughEffectTest {
                     timeline = emptyList(),
                     readAnchorMessageId = null,
                 )
-            ConversationNotificationReadThroughEffect(entry, cursor, snapshot.projectionCaptured) {
-                forwarded.add(it)
-            }
+            ConversationNotificationReadThroughEffect(entry, cursor, snapshot.projectionCaptured) { forwarded.add(it) }
         }
         composeRule.runOnIdle { assertEquals(emptyList<String>(), forwarded) }
-
         composeRule.runOnIdle { projectedUnreadId.value = "first-unread" }
         composeRule.runOnIdle { assertEquals(listOf(cursor), forwarded) }
-
         composeRule.runOnIdle { projectedUnreadId.value = null }
         composeRule.runOnIdle { assertEquals(listOf(cursor), forwarded) }
-
         composeRule.runOnIdle { entryRequest.intValue++ }
         composeRule.runOnIdle { assertEquals(listOf(cursor), forwarded) }
-
         composeRule.runOnIdle { projectedUnreadId.value = "next-unread" }
         composeRule.runOnIdle { assertEquals(listOf(cursor, cursor), forwarded) }
     }

@@ -31,66 +31,48 @@ class MessageSelectionBottomBarTest {
 
     private fun string(res: Int) = ApplicationProvider.getApplicationContext<android.content.Context>().getString(res)
 
+    private val clicks = mutableListOf<String>()
+
+    private fun render(
+        availability: BatchSelectionActionAvailability,
+        modifier: Modifier = Modifier,
+    ) = composeRule.setContent {
+        WhiteNoiseTheme {
+            MessageSelectionBottomBar(
+                modifier = modifier,
+                availability = availability,
+                onCopy = { clicks += "copy" },
+                onForward = { clicks += "forward" },
+                onSave = { clicks += "save" },
+                onReply = { clicks += "reply" },
+                onInfo = { clicks += "info" },
+                onDelete = { clicks += "delete" },
+            )
+        }
+    }
+
+    private fun availability(
+        copy: Boolean = true,
+        forward: Boolean = true,
+        save: Boolean = false,
+        reply: Boolean = false,
+        info: Boolean = false,
+    ) = BatchSelectionActionAvailability(copy, forward, save, reply, info, canDelete = true)
+
     @Test
     fun routesPrimaryActionsAndDelete() {
-        var copies = 0
-        var forwards = 0
-        var deletes = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MessageSelectionBottomBar(
-                    availability =
-                        BatchSelectionActionAvailability(
-                            canCopy = true,
-                            canForward = true,
-                            canSave = false,
-                            canReply = false,
-                            canInfo = false,
-                            canDelete = true,
-                        ),
-                    onCopy = { copies++ },
-                    onForward = { forwards++ },
-                    onSave = {},
-                    onReply = {},
-                    onInfo = {},
-                    onDelete = { deletes++ },
-                )
-            }
-        }
-
+        render(availability())
         composeRule.onNodeWithContentDescription(string(R.string.copy)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.forward)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.message_selection_action_delete)).performClick()
-
-        assertEquals(1, copies)
-        assertEquals(1, forwards)
-        assertEquals(1, deletes)
+        assertEquals(1, clicks.count { it == "copy" })
+        assertEquals(1, clicks.count { it == "forward" })
+        assertEquals(1, clicks.count { it == "delete" })
     }
 
     @Test
     fun disablesUnavailableActions() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MessageSelectionBottomBar(
-                    availability =
-                        BatchSelectionActionAvailability(
-                            canCopy = false,
-                            canForward = false,
-                            canSave = false,
-                            canReply = false,
-                            canInfo = false,
-                            canDelete = true,
-                        ),
-                    onCopy = {},
-                    onForward = {},
-                    onSave = {},
-                    onReply = {},
-                    onInfo = {},
-                    onDelete = {},
-                )
-            }
-        }
-
+        render(availability(copy = false, forward = false))
         composeRule.onNodeWithContentDescription(string(R.string.copy)).assertIsNotEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.forward)).assertIsNotEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.message_selection_action_delete)).assertIsDisplayed()
@@ -98,28 +80,7 @@ class MessageSelectionBottomBarTest {
 
     @Test
     fun copyActionShowsItsLabelOnLongPress() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MessageSelectionBottomBar(
-                    availability =
-                        BatchSelectionActionAvailability(
-                            canCopy = true,
-                            canForward = false,
-                            canSave = false,
-                            canReply = false,
-                            canInfo = true,
-                            canDelete = true,
-                        ),
-                    onCopy = {},
-                    onForward = {},
-                    onSave = {},
-                    onReply = {},
-                    onInfo = {},
-                    onDelete = {},
-                )
-            }
-        }
-
+        render(availability(forward = false, info = true))
         composeRule
             .onNodeWithContentDescription(string(R.string.copy))
             .performTouchInput { longClick() }
@@ -128,30 +89,7 @@ class MessageSelectionBottomBarTest {
 
     @Test
     fun narrowWidthShowsEveryActionDirectlyWithoutOverflowMenu() {
-        var saves = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MessageSelectionBottomBar(
-                    modifier = Modifier.width(240.dp),
-                    availability =
-                        BatchSelectionActionAvailability(
-                            canCopy = true,
-                            canForward = true,
-                            canSave = true,
-                            canReply = true,
-                            canInfo = true,
-                            canDelete = true,
-                        ),
-                    onCopy = {},
-                    onForward = {},
-                    onSave = { saves++ },
-                    onReply = {},
-                    onInfo = {},
-                    onDelete = {},
-                )
-            }
-        }
-
+        render(availability(save = true, reply = true, info = true), Modifier.width(240.dp))
         composeRule.onNodeWithContentDescription(string(R.string.copy)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.forward)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.reply)).assertIsDisplayed()
@@ -159,7 +97,6 @@ class MessageSelectionBottomBarTest {
         composeRule.onNodeWithContentDescription(string(R.string.shared_media_save)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.message_selection_action_delete)).assertIsDisplayed()
         composeRule.onAllNodesWithContentDescription(string(R.string.actions)).assertCountEquals(0)
-
-        assertEquals(1, saves)
+        assertEquals(1, clicks.count { it == "save" })
     }
 }

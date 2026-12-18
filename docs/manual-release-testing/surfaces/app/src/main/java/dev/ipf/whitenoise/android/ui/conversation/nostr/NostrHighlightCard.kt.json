@@ -1,0 +1,113 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "LoadedHighlightCardBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "fun LoadedHighlightCardBody(",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "HighlightSectionHeading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "fun HighlightSectionHeading(",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "HighlightQuoteChunk",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "fun HighlightQuoteChunk(",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "HighlightAttributionSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "fun HighlightAttributionSection(",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "HighlightSourceSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "fun HighlightSourceSection(",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_highlight_read_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "R.string.nostr_highlight_read_action",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_highlight_quote_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "R.string.nostr_highlight_quote_label",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_highlight_context_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "R.string.nostr_highlight_context_label",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_highlight_comment_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "R.string.nostr_highlight_comment_label",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_highlight_author_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "R.string.nostr_highlight_author_label",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_highlight_source_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "R.string.nostr_highlight_source_label",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_highlight_open_source",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "R.string.nostr_highlight_open_source",
+        "test_ids": [
+          "RDR-002"
+        ]
+      },
+      {
+        "surface": "R.string.nostr_highlight_copy_source",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/nostr/NostrHighlightCard.kt",
+        "anchor": "R.string.nostr_highlight_copy_source",
+        "test_ids": [
+          "RDR-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

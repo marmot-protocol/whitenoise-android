@@ -1,13 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -125,7 +123,7 @@ class ConversationMentionJumpTest {
 
     @Test
     fun aFirstFrameTapWaitsForAnchoringThenUsesTheLoadedMention() =
-        runBlocking {
+        runTest {
             val seed = ConversationMentionJumpSeed(entryCount = 2)
             val anchored = CompletableDeferred<Unit>()
             var loaded: String? = null
@@ -146,7 +144,7 @@ class ConversationMentionJumpTest {
 
     @Test
     fun aTapWithoutALoadedMentionSearchesOnlyWhileTheSeedIsActive() =
-        runBlocking {
+        runTest {
             val seed = ConversationMentionJumpSeed(entryCount = 1)
             assertEquals(ConversationMentionSearch.Found("far"), seed.jumpTarget({}, { null }) { found("far") })
             seed.retire()
@@ -319,34 +317,7 @@ class ConversationMentionJumpTest {
 
         fun rows(vararg ids: String): List<TimelineMessage> = ids.map(::message)
 
-        fun message(id: String): TimelineMessage =
-            TimelineMessage(
-                id = "msg:$id",
-                record =
-                    AppMessageRecordFfi(
-                        invalidated = false,
-                        messageIdHex = id,
-                        direction = "received",
-                        groupIdHex = "group",
-                        sender = "peer",
-                        plaintext = "body-$id",
-                        contentTokens =
-                            MarkdownDocumentFfi(
-                                truncated = false,
-                                blocks = emptyList(),
-                                blankLinesBefore = ByteArray(0),
-                            ),
-                        kind = 9uL,
-                        tags = emptyList(),
-                        sourceEpoch = null,
-                        retentionSeconds = null,
-                        retentionExpiresAt = null,
-                        recordedAt = 1uL,
-                        receivedAt = 1uL,
-                        sticker = null,
-                    ),
-                status = MessageStatus.Received,
-            )
+        fun message(id: String): TimelineMessage = ConversationCoreRecords.receivedRow(id, "body-$id", sender = "peer")
     }
 }
 

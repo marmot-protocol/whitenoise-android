@@ -11,6 +11,9 @@ internal class AttachedChatList(
     var controller: ChatsController? = null
         private set
 
+    /** Tracks optimistic or awaiting-authority Join projections until positive native confirmation settles. */
+    val unconfirmedInviteJoins = UnconfirmedInviteJoinTracker()
+
     /** Attaches or permanently detaches the chat-list projection without transferring private row state. */
     fun attach(controller: ChatsController?) {
         this.controller = controller
@@ -40,24 +43,38 @@ internal class AttachedChatList(
     /** Returns the mounted list when its bound account matches, including two null accounts. */
     fun forAccount(accountRef: String?): ChatsController? = controller?.takeIf { it.boundAccountRef == accountRef }
 
-    /** Bridges native projection gaps for matching accounts; null retains active-controller routing. */
+    /**
+     * Bridges native projection gaps for matching accounts; null retains active-controller routing.
+     * Pass [unconfirmedInviteJoin] when projecting an optimistic/awaiting-authority Join (`true`) or
+     * settling it (`false`); unrelated local updates leave any existing unconfirmed state untouched.
+     */
     fun applyLocalGroupUpdate(
         record: AppGroupRecordFfi,
         accountRef: String? = null,
         clearedName: String? = null,
+        unconfirmedInviteJoin: Boolean? = null,
     ) {
+        if (unconfirmedInviteJoin != null) {
+            val owner = accountRef ?: controller?.boundAccountRef
+            unconfirmedInviteJoins.setUnconfirmed(owner, record.groupIdHex, unconfirmedInviteJoin)
+        }
         controller.applyLocalGroupUpdateForAccount(record, accountRef, clearedName)
     }
 
-    // Same temporary projection backchannel as [applyLocalGroupUpdate], but for
-    // authoritative group-details reads/mutations that also carry the live MLS
-    // roster. Keeping the chat-list member snapshot current prevents Start-DM
-    // from reusing an abandoned unnamed DM after a member removal (#825).
+    /**
+     * Bridges authoritative group-details reads/mutations that also carry the live MLS roster so Start-DM
+     * never reuses an abandoned unnamed DM after a member removal (#825). Pass [unconfirmedInviteJoin] when
+     * retaining (`true`) or settling (`false`) an optimistic/awaiting-authority Join projection.
+     */
     fun applyLocalGroupDetails(
         accountRef: String,
         record: AppGroupRecordFfi,
         members: List<AppGroupMemberRecordFfi>,
+        unconfirmedInviteJoin: Boolean? = null,
     ) {
+        if (unconfirmedInviteJoin != null) {
+            unconfirmedInviteJoins.setUnconfirmed(accountRef, record.groupIdHex, unconfirmedInviteJoin)
+        }
         forAccount(accountRef)
             ?.applyLocalGroupDetails(record, members)
     }

@@ -1,33 +1,31 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.TtsMediaMixVolume
 import dev.ipf.whitenoise.android.state.TtsRatePreferences
 import dev.ipf.whitenoise.android.ui.common.SpeechChoice
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import java.math.RoundingMode
 import java.text.NumberFormat
 import java.text.ParsePosition
@@ -105,8 +103,8 @@ internal fun TtsCustomRateEditor(
     modifier: Modifier = Modifier,
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    var input by remember(initialRate, locale) { mutableStateOf(ttsRateInputValue(initialRate, locale)) }
-    val parsedRate = parseTtsRateInput(input, locale)
+    val input = remember(initialRate, locale) { TextFieldState(ttsRateInputValue(initialRate, locale)) }
+    val parsedRate = parseTtsRateInput(input.text.toString(), locale)
     val invalid = parsedRate == null
     val errorMessage = stringResource(R.string.tts_rate_custom_error)
     val applyRate: () -> Unit = {
@@ -121,18 +119,12 @@ internal fun TtsCustomRateEditor(
             text = stringResource(R.string.tts_rate_custom),
             style = MaterialTheme.typography.headlineSmall,
         )
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        if (invalid) error(errorMessage)
-                    },
+        WhiteNoiseTextField(
+            state = input,
+            modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.tts_settings_rate_title)) },
-            singleLine = true,
-            isError = invalid,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            errorMessage = errorMessage.takeIf { invalid },
             supportingText = {
                 if (invalid) Text(errorMessage)
             },
@@ -141,7 +133,7 @@ internal fun TtsCustomRateEditor(
                     keyboardType = KeyboardType.Decimal,
                     imeAction = ImeAction.Done,
                 ),
-            keyboardActions = KeyboardActions(onDone = { applyRate() }),
+            onKeyboardAction = { applyRate() },
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -161,3 +153,40 @@ internal fun TtsCustomRateEditor(
 }
 
 private const val CUSTOM_RATE_FRACTION_DIGITS = 1
+
+/**
+ * Matches the voice-note speed pill's rendering so both read as one system.
+ * Non-integer rates format with the active locale's decimal separator
+ * (0,75× in de/fr), integers stay bare (1×).
+ */
+internal fun ttsRateLabel(
+    rate: Float,
+    locale: Locale,
+): String {
+    val whole = rate.toInt()
+    val number =
+        if (rate == whole.toFloat()) {
+            whole.toString()
+        } else {
+            NumberFormat.getNumberInstance(locale).format(rate.toDouble())
+        }
+    return "$number×"
+}
+
+/** String label for one bounded speech-over-media volume preset. */
+@StringRes
+internal fun ttsMediaMixVolumeLabel(volume: TtsMediaMixVolume): Int =
+    when (volume) {
+        TtsMediaMixVolume.QUIET -> R.string.tts_media_mix_volume_quiet
+        TtsMediaMixVolume.MEDIUM -> R.string.tts_media_mix_volume_medium
+        TtsMediaMixVolume.LOUD -> R.string.tts_media_mix_volume_loud
+    }
+
+/** TalkBack-visible explanation for one mix volume preset. */
+@StringRes
+internal fun ttsMediaMixVolumeDescription(volume: TtsMediaMixVolume): Int =
+    when (volume) {
+        TtsMediaMixVolume.QUIET -> R.string.tts_media_mix_volume_quiet_description
+        TtsMediaMixVolume.MEDIUM -> R.string.tts_media_mix_volume_medium_description
+        TtsMediaMixVolume.LOUD -> R.string.tts_media_mix_volume_loud_description
+    }

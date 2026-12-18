@@ -30,8 +30,7 @@ class ConversationEntryUnreadSnapshotTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun entryDividerRemainsVisibleAfterLiveUnreadCountReachesZero() {
+    @Test fun entryDividerRemainsVisibleAfterLiveUnreadCountReachesZero() {
         assertEquals(
             true,
             shouldShowConversationEntryUnreadDivider(
@@ -43,8 +42,7 @@ class ConversationEntryUnreadSnapshotTest {
         )
     }
 
-    @Test
-    fun retiredEntryDividerDoesNotReappearForNewMessages() {
+    @Test fun retiredEntryDividerDoesNotReappearForNewMessages() {
         assertEquals(
             false,
             shouldShowConversationEntryUnreadDivider(
@@ -57,8 +55,7 @@ class ConversationEntryUnreadSnapshotTest {
     }
 
     /** Quiet failure followed by a prepended page cannot move the entry unread divider. */
-    @Test
-    fun olderRecoveryKeepsTheFrozenEntryUnreadMarker() {
+    @Test fun olderRecoveryKeepsTheFrozenEntryUnreadMarker() {
         val timeline = mutableStateOf(listOf(received("read"), received("unread")))
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
         composeRule.setContent {
@@ -73,17 +70,14 @@ class ConversationEntryUnreadSnapshotTest {
         }
         composeRule.waitForIdle()
         val before = snapshot[0]
-        composeRule.runOnUiThread {
-            timeline.value = listOf(received("older"), received("read"), received("unread"))
-        }
+        composeRule.runOnUiThread { timeline.value = listOf(received("older"), received("read"), received("unread")) }
         composeRule.waitForIdle()
         assertEquals(ConversationEntryUnreadSnapshot(1, "unread", readAnchorMessageId = "read"), snapshot[0])
         assertEquals(before, snapshot[0])
     }
 
     /** A row folded before the user read on keeps an old first-unread id; the line follows the anchor. */
-    @Test
-    fun staleFirstUnreadAtOrBeforeReadAnchorMovesToFirstMessageAfterAnchor() {
+    @Test fun staleFirstUnreadAtOrBeforeReadAnchorMovesToFirstMessageAfterAnchor() {
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
         composeRule.setContent {
             snapshot[0] =
@@ -100,8 +94,7 @@ class ConversationEntryUnreadSnapshotTest {
     }
 
     /** The rendered line moves too once paging loads the anchor behind a stale first-unread id. */
-    @Test
-    fun staleFirstUnreadMovesWhenPagingLoadsReadAnchor() {
+    @Test fun staleFirstUnreadMovesWhenPagingLoadsReadAnchor() {
         val timeline = mutableStateOf(listOf(received("new-1"), received("new-2")))
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
         composeRule.setContent {
@@ -116,18 +109,15 @@ class ConversationEntryUnreadSnapshotTest {
         }
         composeRule.waitForIdle()
         assertEquals(ConversationEntryUnreadSnapshot(1, "old-unread", readAnchorMessageId = "read"), snapshot[0])
-
         // The anchor arrives a page before the stale id; only loading both can prove it stale.
         composeRule.runOnUiThread { timeline.value = listOf(received("read")) + timeline.value }
         composeRule.waitForIdle()
         assertEquals(ConversationEntryUnreadSnapshot(1, "old-unread", readAnchorMessageId = "read"), snapshot[0])
-
         composeRule.runOnUiThread {
             timeline.value = listOf(received("old-unread"), received("read-earlier")) + timeline.value
         }
         composeRule.waitForIdle()
         assertEquals(ConversationEntryUnreadSnapshot(1, "new-1", readAnchorMessageId = "read"), snapshot[0])
-
         // The line stays put when the window later drops the anchor again.
         composeRule.runOnUiThread { timeline.value = listOf(received("new-1"), received("new-2")) }
         composeRule.waitForIdle()
@@ -135,8 +125,7 @@ class ConversationEntryUnreadSnapshotTest {
     }
 
     /** Without a projected id, a later anchor page cannot push the count-based line onto live arrivals. */
-    @Test
-    fun countBasedLineIgnoresMessagesArrivingBeforeAnchorPagesIn() {
+    @Test fun countBasedLineIgnoresMessagesArrivingBeforeAnchorPagesIn() {
         val timeline = mutableStateOf(listOf(received("new-1"), received("new-2")))
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
         composeRule.setContent {
@@ -152,7 +141,6 @@ class ConversationEntryUnreadSnapshotTest {
         composeRule.waitForIdle()
         val entry = snapshot[0]
         assertEquals(ConversationEntryUnreadSnapshot(2, "new-1", readAnchorMessageId = "read"), entry)
-
         composeRule.runOnUiThread { timeline.value = timeline.value + received("live") }
         composeRule.waitForIdle()
         composeRule.runOnUiThread { timeline.value = listOf(received("read")) + timeline.value }
@@ -160,16 +148,14 @@ class ConversationEntryUnreadSnapshotTest {
         assertEquals(entry, snapshot[0])
     }
 
-    @Test
-    fun staleFirstUnreadBeforeLoadedAnchorMovesToNextReceivedMessage() {
+    @Test fun staleFirstUnreadBeforeLoadedAnchorMovesToNextReceivedMessage() {
         val timeline = listOf(received("old-unread"), received("read"), received("new-1"), received("new-2"))
         assertEquals("new-1", firstUnreadAfterReadAnchor("old-unread", "read", timeline))
         assertEquals(null, firstUnreadAfterReadAnchor("old-unread", "read", timeline.take(2) + sent("reply")))
     }
 
     /** A projected first-unread after the anchor is still trusted as-is. */
-    @Test
-    fun firstUnreadAfterReadAnchorIsKept() {
+    @Test fun firstUnreadAfterReadAnchorIsKept() {
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
         composeRule.setContent {
             snapshot[0] =
@@ -185,13 +171,11 @@ class ConversationEntryUnreadSnapshotTest {
         assertEquals(ConversationEntryUnreadSnapshot(2, "new-1", readAnchorMessageId = "read"), snapshot[0])
     }
 
-    @Test
-    fun controllerSwitchRecomputesUnreadSnapshotWhenBothTimelinesAreNonEmpty() {
+    @Test fun controllerSwitchRecomputesUnreadSnapshotWhenBothTimelinesAreNonEmpty() {
         val controllerIdentity = mutableStateOf<Any>(Any())
         val timeline = mutableStateOf(listOf(received("a1"), received("a2")))
         val readAnchor = mutableStateOf<String?>("a2")
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
-
         composeRule.setContent {
             snapshot[0] =
                 rememberConversationEntryUnreadSnapshot(
@@ -204,24 +188,20 @@ class ConversationEntryUnreadSnapshotTest {
         }
         composeRule.waitForIdle()
         assertEquals(ConversationEntryUnreadSnapshot(0, null, readAnchorMessageId = "a2"), snapshot[0])
-
         composeRule.runOnUiThread {
             controllerIdentity.value = Any()
             timeline.value = listOf(received("b1"), received("b2"))
             readAnchor.value = null
         }
         composeRule.waitForIdle()
-
         assertEquals(ConversationEntryUnreadSnapshot(count = 2, firstUnreadMessageId = "b1"), snapshot[0])
     }
 
-    @Test
-    fun authoritativeBoundaryIsFrozenBeforeItsPageLoads() {
+    @Test fun authoritativeBoundaryIsFrozenBeforeItsPageLoads() {
         val timeline = mutableStateOf(emptyList<TimelineMessage>())
         val projectionUnread = mutableStateOf(75)
         val projectionFirstUnread = mutableStateOf<String?>("oldest-unread")
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
-
         composeRule.setContent {
             snapshot[0] =
                 rememberConversationEntryUnreadSnapshot(
@@ -237,28 +217,24 @@ class ConversationEntryUnreadSnapshotTest {
             ConversationEntryUnreadSnapshot(75, "oldest-unread", readAnchorMessageId = "last-read"),
             snapshot[0],
         )
-
         composeRule.runOnUiThread {
             projectionUnread.value = 0
             projectionFirstUnread.value = null
             timeline.value = listOf(received("newer-unread"))
         }
         composeRule.waitForIdle()
-
         assertEquals(
             ConversationEntryUnreadSnapshot(75, "oldest-unread", readAnchorMessageId = "last-read"),
             snapshot[0],
         )
     }
 
-    @Test
-    fun transientZeroBeforeProjectionHydrationDoesNotHideUnreadBoundary() {
+    @Test fun transientZeroBeforeProjectionHydrationDoesNotHideUnreadBoundary() {
         val timeline = mutableStateOf(listOf(received("first-unread"), received("newest")))
         val projectionUnread = mutableStateOf(0)
         val projectionFirstUnread = mutableStateOf<String?>(null)
         val projectionAvailable = mutableStateOf(false)
         val snapshot = arrayOfNulls<ConversationEntryUnreadSnapshot>(1)
-
         composeRule.setContent {
             snapshot[0] =
                 rememberConversationEntryUnreadSnapshot(
@@ -272,26 +248,16 @@ class ConversationEntryUnreadSnapshotTest {
         }
         composeRule.waitForIdle()
         assertEquals(
-            ConversationEntryUnreadSnapshot(
-                count = 0,
-                firstUnreadMessageId = null,
-                projectionCaptured = false,
-            ),
+            ConversationEntryUnreadSnapshot(count = 0, firstUnreadMessageId = null, projectionCaptured = false),
             snapshot[0],
         )
-
         composeRule.runOnUiThread {
             projectionUnread.value = 2
             projectionFirstUnread.value = "first-unread"
             projectionAvailable.value = true
         }
         composeRule.waitForIdle()
-
-        assertEquals(
-            ConversationEntryUnreadSnapshot(count = 2, firstUnreadMessageId = "first-unread"),
-            snapshot[0],
-        )
-
+        assertEquals(ConversationEntryUnreadSnapshot(count = 2, firstUnreadMessageId = "first-unread"), snapshot[0])
         composeRule.runOnUiThread {
             // Simulate the durable mark-read row landing immediately after the
             // notification destination captured its entry projection.
@@ -299,15 +265,10 @@ class ConversationEntryUnreadSnapshotTest {
             projectionFirstUnread.value = null
         }
         composeRule.waitForIdle()
-
-        assertEquals(
-            ConversationEntryUnreadSnapshot(count = 2, firstUnreadMessageId = "first-unread"),
-            snapshot[0],
-        )
+        assertEquals(ConversationEntryUnreadSnapshot(count = 2, firstUnreadMessageId = "first-unread"), snapshot[0])
     }
 
-    @Test
-    fun provisionalOpenWaitsForProjectionBeforeInitialAnchor() {
+    @Test fun provisionalOpenWaitsForProjectionBeforeInitialAnchor() {
         assertEquals(
             false,
             shouldCommitConversationInitialAnchor(
@@ -328,12 +289,10 @@ class ConversationEntryUnreadSnapshotTest {
         )
     }
 
-    @Test
-    fun authoritativeBoundaryIsPagedInBeforeInitialAnchor() =
+    @Test fun authoritativeBoundaryIsPagedInBeforeInitialAnchor() =
         runTest {
             var timeline = listOf(received("newest"))
             val requestedIds = mutableListOf<String>()
-
             val resolved =
                 resolveConversationEntryUnreadMessageId(
                     snapshot = ConversationEntryUnreadSnapshot(51, "oldest-unread"),
@@ -344,53 +303,41 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals("oldest-unread", resolved)
             assertEquals(listOf("oldest-unread"), requestedIds)
         }
 
-    @Test
-    fun notificationBacklogsOfOneFiveAndTenAllResolveOldestUnread() =
+    @Test fun notificationBacklogsOfOneFiveAndTenAllResolveOldestUnread() =
         runTest {
             listOf(1, 5, 10).forEach { unreadCount ->
                 val timeline = (1..unreadCount).map { index -> received("unread-$index") }
-
                 val resolved =
                     resolveConversationEntryUnreadMessageId(
                         snapshot =
-                            ConversationEntryUnreadSnapshot(
-                                count = unreadCount,
-                                firstUnreadMessageId = "unread-1",
-                            ),
+                            ConversationEntryUnreadSnapshot(count = unreadCount, firstUnreadMessageId = "unread-1"),
                         timeline = { timeline },
                         loadUntilMessageAvailable = { error("loaded oldest unread must not page") },
                     )
-
                 assertEquals("backlog=$unreadCount", "unread-1", resolved)
             }
         }
 
-    @Test
-    fun failedAuthoritativeLoadFallsBackToLoadedUnreadBoundary() =
+    @Test fun failedAuthoritativeLoadFallsBackToLoadedUnreadBoundary() =
         runTest {
             val timeline = listOf(received("fallback"), received("newest"))
-
             val resolved =
                 resolveConversationEntryUnreadMessageId(
                     snapshot = ConversationEntryUnreadSnapshot(2, "missing"),
                     timeline = { timeline },
                     loadUntilMessageAvailable = { false },
                 )
-
             assertEquals("fallback", resolved)
         }
 
     /** A stale boundary and count paged in from before the read anchor give way to the first row after it. */
-    @Test
-    fun staleBoundaryPagedInBeforeReadAnchorResolvesAfterAnchor() =
+    @Test fun staleBoundaryPagedInBeforeReadAnchorResolvesAfterAnchor() =
         runTest {
             var timeline = listOf(received("new-1"), received("new-2"))
-
             val resolved =
                 resolveConversationEntryUnreadMessageId(
                     snapshot = ConversationEntryUnreadSnapshot(3, "old-unread", readAnchorMessageId = "read"),
@@ -400,13 +347,11 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals("new-1", resolved)
         }
 
     /** A first-unread id equal to an unloaded anchor stays the paging target when more than a page is unread. */
-    @Test
-    fun firstUnreadEqualToUnloadedAnchorPagesToTheAnchor() =
+    @Test fun firstUnreadEqualToUnloadedAnchorPagesToTheAnchor() =
         runTest {
             val page = (1..50).map { received("new-$it") }
             val composed = mutableStateOf(page)
@@ -423,7 +368,6 @@ class ConversationEntryUnreadSnapshotTest {
             }
             composeRule.waitForIdle()
             assertEquals(ConversationEntryUnreadSnapshot(60, "read", readAnchorMessageId = "read"), entry[0])
-
             var timeline = page
             val resolved =
                 resolveConversationEntryUnreadMessageId(
@@ -434,9 +378,7 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals("new-1", resolved)
-
             // The rendered line follows once the paged anchor reaches composition.
             composeRule.runOnUiThread { composed.value = timeline }
             composeRule.waitForIdle()
@@ -444,11 +386,9 @@ class ConversationEntryUnreadSnapshotTest {
         }
 
     /** The stale row's count can be too low as well; the anchor still puts the line above new-1. */
-    @Test
-    fun staleBoundaryPagedInBeforeReadAnchorIgnoresStaleUndercount() =
+    @Test fun staleBoundaryPagedInBeforeReadAnchorIgnoresStaleUndercount() =
         runTest {
             var timeline = listOf(received("new-1"), received("new-2"))
-
             val resolved =
                 resolveConversationEntryUnreadMessageId(
                     snapshot = ConversationEntryUnreadSnapshot(1, "old-unread", readAnchorMessageId = "read"),
@@ -458,18 +398,15 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals("new-1", resolved)
         }
 
-    @Test
-    fun hiddenInitialLayoutCannotAdvanceReadAnchor() {
+    @Test fun hiddenInitialLayoutCannotAdvanceReadAnchor() {
         assertEquals(-1, conversationReadAnchorCandidateIndex(false, 12))
         assertEquals(12, conversationReadAnchorCandidateIndex(true, 12))
     }
 
-    @Test
-    fun newerOutgoingMessageRetiresFrozenUnreadBoundary() {
+    @Test fun newerOutgoingMessageRetiresFrozenUnreadBoundary() {
         assertEquals(
             true,
             hasSentMessageAfterUnreadBoundary(
@@ -492,12 +429,10 @@ class ConversationEntryUnreadSnapshotTest {
         )
     }
 
-    @Test
-    fun jumpToBottomLoadsThePhysicalNewestWindow() =
+    @Test fun jumpToBottomLoadsThePhysicalNewestWindow() =
         runTest {
             var remainingPages = 3
             var loads = 0
-
             val reachedNewest =
                 loadConversationTimelineToNewest(
                     hasMoreAfter = { remainingPages > 0 },
@@ -507,19 +442,16 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals(true, reachedNewest)
             assertEquals(3, loads)
         }
 
     /** Prefers the live-window command over replaying every newer bounded page. */
-    @Test
-    fun jumpToBottomReturnsLiveWindowDirectlyToNewest() =
+    @Test fun jumpToBottomReturnsLiveWindowDirectlyToNewest() =
         runTest {
             var hasMoreAfter = true
             var directReturns = 0
             var pageLoads = 0
-
             val reachedNewest =
                 loadConversationTimelineToNewest(
                     hasMoreAfter = { hasMoreAfter },
@@ -533,19 +465,16 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals(true, reachedNewest)
             assertEquals(1, directReturns)
             assertEquals(0, pageLoads)
         }
 
     /** Re-enables live following even when the currently rendered page already reaches newest. */
-    @Test
-    fun jumpAtNewestStillResumesTheLiveWindow() =
+    @Test fun jumpAtNewestStillResumesTheLiveWindow() =
         runTest {
             var directReturns = 0
             var pageLoads = 0
-
             val reachedNewest =
                 loadConversationTimelineToNewest(
                     hasMoreAfter = { false },
@@ -558,19 +487,16 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals(true, reachedNewest)
             assertEquals(1, directReturns)
             assertEquals(0, pageLoads)
         }
 
     /** Falls back to paging when a direct command leaves the newest edge unresolved. */
-    @Test
-    fun jumpToBottomPagesWhenDirectReturnDoesNotReachNewest() =
+    @Test fun jumpToBottomPagesWhenDirectReturnDoesNotReachNewest() =
         runTest {
             var remainingPages = 1
             var directReturns = 0
-
             val reachedNewest =
                 loadConversationTimelineToNewest(
                     hasMoreAfter = { remainingPages > 0 },
@@ -583,19 +509,16 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals(true, reachedNewest)
             assertEquals(2, directReturns)
         }
 
     /** Preserves forward paging, then retries live following after reaching newest. */
-    @Test
-    fun jumpToBottomFallsBackWhenDirectLatestIsUnavailable() =
+    @Test fun jumpToBottomFallsBackWhenDirectLatestIsUnavailable() =
         runTest {
             var remainingPages = 2
             var directReturns = 0
             var pageLoads = 0
-
             val reachedNewest =
                 loadConversationTimelineToNewest(
                     hasMoreAfter = { remainingPages > 0 },
@@ -609,18 +532,15 @@ class ConversationEntryUnreadSnapshotTest {
                         false
                     },
                 )
-
             assertEquals(true, reachedNewest)
             assertEquals(2, directReturns)
             assertEquals(2, pageLoads)
         }
 
-    @Test
-    fun jumpToBottomHasNoArbitraryConversationPageLimit() =
+    @Test fun jumpToBottomHasNoArbitraryConversationPageLimit() =
         runTest {
             var remainingPages = 41
             var loads = 0
-
             val reachedNewest =
                 loadConversationTimelineToNewest(
                     hasMoreAfter = { remainingPages > 0 },
@@ -630,16 +550,13 @@ class ConversationEntryUnreadSnapshotTest {
                         true
                     },
                 )
-
             assertEquals(true, reachedNewest)
             assertEquals(41, loads)
         }
 
-    @Test
-    fun jumpToBottomStopsWhenForwardPagingMakesNoProgress() =
+    @Test fun jumpToBottomStopsWhenForwardPagingMakesNoProgress() =
         runTest {
             var loads = 0
-
             val reachedNewest =
                 loadConversationTimelineToNewest(
                     hasMoreAfter = { true },
@@ -648,7 +565,6 @@ class ConversationEntryUnreadSnapshotTest {
                         false
                     },
                 )
-
             assertEquals(false, reachedNewest)
             assertEquals(1, loads)
         }
@@ -660,12 +576,7 @@ class ConversationEntryUnreadSnapshotTest {
             status = MessageStatus.Received,
         )
 
-    private fun sent(id: String): TimelineMessage =
-        message(
-            id = id,
-            direction = "sent",
-            status = MessageStatus.Sent,
-        )
+    private fun sent(id: String): TimelineMessage = message(id = id, direction = "sent", status = MessageStatus.Sent)
 
     /** Builds a timeline message with the given id, direction and delivery status. */
     private fun message(
@@ -684,11 +595,7 @@ class ConversationEntryUnreadSnapshotTest {
                     sender = "bob",
                     plaintext = "text-$id",
                     contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
+                        MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
                     kind = 9uL,
                     tags = emptyList(),
                     sourceEpoch = null,

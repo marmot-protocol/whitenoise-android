@@ -11,7 +11,7 @@ import dev.ipf.whitenoise.android.state.contactPicturePng
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -31,7 +31,7 @@ import java.io.File
 class PrivateContactAvatarLoaderTest {
     /** Private bytes win locally; an unreadable file falls back publicly without sending its handle to MDK. */
     @Test fun privatePrecedenceAndPublishedFallbackNeverFetchThePrivateHandle() =
-        runBlocking {
+        runTest {
             val context: Context = RuntimeEnvironment.getApplication()
             val root = File(context.noBackupFilesDir, "loader-pictures")
             val store = ContactPictureStore(context.getSharedPreferences("loader", Context.MODE_PRIVATE), root)
@@ -62,7 +62,7 @@ class PrivateContactAvatarLoaderTest {
 
     /** The same contact under different owners has distinct cache identities, and clearing A cannot revoke B. */
     @Test fun distinctAccountHandlesCannotBorrowCachedPrivatePixels() =
-        runBlocking {
+        runTest {
             val context: Context = RuntimeEnvironment.getApplication()
             val store =
                 ContactPictureStore(
@@ -88,7 +88,7 @@ class PrivateContactAvatarLoaderTest {
 
     /** Explicit picker ownership can read B without relaxing the active-account boundary for other avatars. */
     @Test fun displayedOwnerReadsOnlyItsOwnPrivateRecord() =
-        runBlocking {
+        runTest {
             val context: Context = RuntimeEnvironment.getApplication()
             val store =
                 ContactPictureStore(
@@ -121,7 +121,7 @@ class PrivateContactAvatarLoaderTest {
      * recovery retry instead of keeping the cached public picture the override replaces.
      */
     @Test fun recoveryRetiringAPrivateReadKeepsThePublicPictureOut() =
-        runBlocking {
+        runTest {
             val context: Context = RuntimeEnvironment.getApplication()
             val store =
                 ContactPictureStore(

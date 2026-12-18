@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,11 +12,7 @@ class ConversationAnchoringSourceCoverageTest {
     fun bottomInsetHolderFollowsController() {
         val source = conversationScreenSource().motionOwnerSource()
         val owner =
-            source.substring(
-                source.indexOf("val bottomInsetState ="),
-                source.indexOf("val freezeRoutePresentation ="),
-            )
-
+            source.substring(source.indexOf("val bottomInsetState ="), source.indexOf("val freezeRoutePresentation ="))
         assertTrue(
             "bottom-inset mutable state must share one controller-keyed owner",
             owner.containsAll(
@@ -35,11 +32,7 @@ class ConversationAnchoringSourceCoverageTest {
     fun seededTailHolderFollowsControllerAndNotificationRequest() {
         val source = conversationScreenSource().motionOwnerSource()
         val owner =
-            source.substring(
-                source.indexOf("val seededTailState ="),
-                source.indexOf("ConversationTtsAutoReadEffects("),
-            )
-
+            source.substring(source.indexOf("val seededTailState ="), source.indexOf("ConversationTtsAutoReadEffects("))
         assertTrue(
             "seeded tail state must share one controller/request-keyed owner",
             owner.containsAll(
@@ -55,16 +48,11 @@ class ConversationAnchoringSourceCoverageTest {
     @Test
     fun conversationAnchoringLifecycleFollowsController() {
         val source = conversationScreenSource().motionOwnerSource()
-        val navigationState =
-            conversationScreenSource().parentFile.resolve("ConversationNavigationState.kt").readText()
+        val navigationState = conversationScreenSource().parentFile.resolve("ConversationNavigationState.kt").readText()
         val entrySnapshotIndex = source.indexOf("val entryUnreadSnapshot =")
         val scrollRestoreIndex = source.indexOf("val scrollRestore =")
         val unreadJumpOwner =
-            source.substring(
-                source.indexOf("val unreadJump ="),
-                source.indexOf("val scrollCoordinator ="),
-            )
-
+            source.substring(source.indexOf("val unreadJump ="), source.indexOf("val scrollCoordinator ="))
         assertTrue(
             "same-group account switches must reset state and cancel old-controller effects",
             unreadJumpOwner.containsAll(
@@ -84,17 +72,13 @@ class ConversationAnchoringSourceCoverageTest {
             entrySnapshotIndex >= 0 &&
                 entrySnapshotIndex < scrollRestoreIndex &&
                 "entryUnreadCount = entryUnreadCount" in
-                source.substring(
-                    scrollRestoreIndex,
-                    source.indexOf("val positionalScrollRestore", scrollRestoreIndex),
-                ),
+                source.substring(scrollRestoreIndex, source.indexOf("val positionalScrollRestore", scrollRestoreIndex)),
         )
     }
 
     @Test
     fun pendingDictatedSendUsesTheAcceptedSendRevealPath() {
         val source = conversationScreenSource().motionOwnerSource()
-
         assertTrue(
             "a real dictated pending row must reveal through the same measured tail transaction as typed sends",
             source.containsAll(
@@ -113,7 +97,6 @@ class ConversationAnchoringSourceCoverageTest {
     fun readAnchorFollowsTheUnobstructedViewport() {
         val source = conversationScreenSource().parentFile.resolve("ConversationUnreadTracking.kt").motionOwnerSource()
         val helper = source.substring(source.indexOf("private fun ConversationReadAnchorEffect("))
-
         assertTrue(
             "the read watermark must ignore rows the composer covers rather than the raw layout",
             helper.containsAll(
@@ -129,17 +112,21 @@ class ConversationAnchoringSourceCoverageTest {
     @Test
     fun entryUnreadLineReadsTheLiveChatListRow() {
         val screen = conversationScreenSource().motionOwnerSource()
-        val mainShell = conversationScreenSource().parentFile.resolve("../navigation/MainShell.kt").motionOwnerSource()
-
+        val entry =
+            conversationScreenSource()
+                .parentFile
+                .resolve("../../state/ConversationEntryChatListRow.kt")
+                .motionOwnerSource()
         assertTrue(
             "the unread line must start from the controller's live row and seed it from the backing row",
             screen.contains(
                 "rememberConversationEntryRow(entryUnreadSessionIdentity) " +
                     "{ controller.latestChatListRow ?: chat.projection }",
             ) &&
-                mainShell.contains(
-                    "initialChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)",
-                ),
+                entry.contains(
+                    "val entryChatListRow = conversationEntryChatListRow(openChat, chatsController, accountRef)",
+                ) &&
+                entry.contains("initialChatListRow = entryChatListRow,"),
         )
     }
 
@@ -183,10 +170,5 @@ class ConversationAnchoringSourceCoverageTest {
 
     private fun String.containsAll(vararg fragments: String): Boolean = fragments.all(::contains)
 
-    private fun conversationScreenSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing ConversationScreen.kt source file")
+    private fun conversationScreenSource(): File = mainSourceFile("ui/conversation/ConversationScreen.kt")
 }

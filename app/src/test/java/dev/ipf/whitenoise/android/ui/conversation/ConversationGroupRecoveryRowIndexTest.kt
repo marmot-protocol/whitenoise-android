@@ -3,20 +3,9 @@ package dev.ipf.whitenoise.android.ui.conversation
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Index-mapping invariants for the reversed conversation list.
- *
- * Structural rows such as the group-recovery card (#2621) are emitted above the
- * timeline, at the high-index end of the reversed list, so the newest row and
- * every tail-relative timeline mapping must stay put whatever sits above them.
- */
+/** Index-mapping invariants for the reversed conversation list. */
 class ConversationGroupRecoveryRowIndexTest {
-    /**
-     * Leaves the newest row at the reversed list's origin whatever sits above it.
-     *
-     * Structural rows are emitted above the timeline, so in the reversed list
-     * they occupy the high-index end and cannot shift the newest row.
-     */
+    /** Leaves the newest row at the reversed list's origin whatever sits above it. */
     @Test
     fun tailRowIsUnaffectedByLeadingStructuralRows() {
         assertEquals(

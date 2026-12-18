@@ -50,7 +50,6 @@ class TextAttachmentNativeActionsTest {
             assertEquals(1, downloads)
         }
 
-    /** Owner loss while the platform save is writing reaches the finalize hook, so the file is never published. */
     @Test
     fun ownerLossDuringPublishFailsTheFinalizeCheck() =
         runTest {
@@ -93,7 +92,6 @@ class TextAttachmentNativeActionsTest {
             assertEquals(2, calls)
         }
 
-    /** Repeated Share taps while one is prepared open a single share sheet, and the reader can show it is busy. */
     @Test
     fun shareIsSingleFlightAndExposesItsBusyState() =
         runTest {
@@ -121,7 +119,6 @@ class TextAttachmentNativeActionsTest {
             assertEquals(2, shares)
         }
 
-    /** A reader whose source is gone shares nothing. */
     @Test
     fun aReleasedReaderSharesNothing() =
         runTest {
@@ -135,7 +132,6 @@ class TextAttachmentNativeActionsTest {
             assertFalse(actions.sharing)
         }
 
-    /** A share abandoned while it is prepared, as when the reader closes, cancels quietly and never sticks busy. */
     @Test
     fun aCancelledShareDoesNotStickTheBusyState() =
         runTest {
@@ -182,7 +178,6 @@ class TextAttachmentNativeActionsTest {
             assertEquals(bytes.size.toLong(), (state as TextAttachmentReaderState.Ready).preview.byteCount)
         }
 
-    /** Stop toggling is admitted only for the exact native attachment source, never another message or index. */
     @Test
     fun speechToggleRetainsExactMessageAndAttachmentIdentity() {
         val speaking =

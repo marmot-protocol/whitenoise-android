@@ -33,7 +33,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsSentenceProjectionSegment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -46,20 +46,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import kotlin.math.abs
 
-/**
- * Read aloud rests a sentence where the transcript's painted mask is fully opaque, not merely inside
- * the list's clear interval.
- *
- * Mounted on the production shape: a reversed list under a player header, the composer overlap
- * consumed as content padding, the real [transcriptEdgeFade] publishing its geometry to the
- * [ConversationTimelineViewport], and the speech interval fed to the sentence registry exactly as
- * the screen does. Each test walks the chain the invariant depends on: painted fade, measured
- * readable interval, sentence landing and the final reveal verification. A source check pins the
- * screen to that same wiring, since only the screen connects the fade owner to speech.
- */
+/** Read aloud rests a sentence where the painted mask is fully opaque, through the production fade wiring. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w320dp-h480dp-mdpi")
@@ -75,10 +64,7 @@ class TtsReadableViewportCoverageTest {
     private var frameHeight by mutableIntStateOf(FRAME_DP)
     private var frameTop = 0f
 
-    /**
-     * Resume follow lands a sentence at the fade's opaque edge, so every pixel of its first line is
-     * at full strength while the band above it is still visibly dimming older history.
-     */
+    /** Resume follow lands a sentence at the fade's opaque edge, its first line fully opaque. */
     @Test
     fun resumedFollowLandsTheFirstLineBelowThePaintedFade() {
         render()
@@ -104,11 +90,7 @@ class TtsReadableViewportCoverageTest {
         )
     }
 
-    /**
-     * A sentence the list considers visible but whose first line sits in the fade still needs a
-     * reveal, and automatic follow moves it to the opaque edge with one correction, after which a
-     * fully readable sentence stays still.
-     */
+    /** A visible sentence whose first line is in the fade gets one correction; a readable one stays still. */
     @Test
     fun aSentenceInsideTheFadeIsRevealedOnceAndThenLeftStill() {
         render()
@@ -146,11 +128,7 @@ class TtsReadableViewportCoverageTest {
         assertTrue(ttsSentenceWasRevealed(sentence, speech))
     }
 
-    /**
-     * A window so short that the top fade and the composer band meet leaves no opaque interval. Speech
-     * then uses the reading bounds, so follow settles once and stays still instead of retrying a
-     * reveal an empty interval could never confirm.
-     */
+    /** A window so short that the top fade and the composer band meet leaves no opaque interval. */
     @Test
     fun aWindowWithNoOpaqueIntervalStillSettlesFollowOnce() {
         frameHeight = HEADER_DP + SHORT_LIST_DP
@@ -199,13 +177,18 @@ class TtsReadableViewportCoverageTest {
             Regex("""snapshotFlow \{ timelineViewport\.readingBoundsInWindow \}[\s\S]{0,300}updateViewportBounds""")
                 .containsMatchIn(screen),
         )
-        val follow = source("ui/conversation/ConversationTtsFollow.kt").functionBody("followTtsTargetInViewport")
+        val followSource = source("ui/conversation/ConversationTtsFollow.kt")
+        val follow = followSource.functionBody("followTtsTargetInViewport")
+        val applyMeasured = followSource.functionBody("applyMeasuredFollowDecision")
         assertTrue(
             "alignment and the final reveal must both use the registry's interval",
-            "measured.viewportBoundsInWindow.height" in follow &&
+            "measured.viewportBoundsInWindow.height" in applyMeasured &&
                 "sentenceLayouts.viewportBoundsInWindow" in follow,
         )
     }
+
+    /** Reads a production source file relative to either the module or the repository root. */
+    private fun source(relativePath: String): String = mainMotionSource(relativePath)
 
     /** Runs one follow request to completion and returns whether it verified the reveal. */
     private fun follow(anchorAtTop: Boolean): Boolean {
@@ -368,13 +351,6 @@ class TtsReadableViewportCoverageTest {
                 },
         )
     }
-
-    /** Reads a production source file relative to either the module or the repository root. */
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing source file: $relativePath")
 
     private companion object {
         const val FRAME = "tts-readable-viewport-frame"

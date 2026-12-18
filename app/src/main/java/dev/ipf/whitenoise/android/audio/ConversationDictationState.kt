@@ -148,6 +148,7 @@ internal sealed interface ConversationDictationState {
         override val sessionId: Long,
         override val target: ConversationDictationTarget,
         val usesOfflineSpeechToText: Boolean = false,
+        val disclosureIdentity: DictationDisclosureIdentity? = null,
     ) : ConversationDictationState
 
     data class PermissionRequired(

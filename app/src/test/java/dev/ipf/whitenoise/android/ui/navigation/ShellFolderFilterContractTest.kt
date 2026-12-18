@@ -25,12 +25,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * How long the chat list's chosen folder lasts. The choice belongs to the shell, not to the list, so it outlives
- * the list being replaced by a conversation, and it ends at an account boundary.
- */
+/** How long the chat list's chosen folder lasts. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellFolderFilterContractTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -38,21 +35,16 @@ class ShellFolderFilterContractTest {
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
 
-    /** The chosen folder is still chosen after a conversation opened from it is closed with Back. */
-    @Test
-    fun theChosenFolderSurvivesOpeningAndClosingAConversation() {
+    @Test fun theChosenFolderSurvivesOpeningAndClosingAConversation() {
         val fixture = ReturnFixture()
         val folder = folderHoldingTheTarget(fixture)
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture) { _, holder ->
             chooseFolder(folder)
             assertEquals(true, chosen(folderChip(folder)))
-
             shell.openTarget(fixture, holder)
             assertTrue("the list, and its folder chips, are replaced by the conversation", chosen(ALL_CHIP) == null)
-
             Espresso.pressBack()
             shell.settle()
             assertNull(holder.selectedChat.value)
@@ -62,57 +54,48 @@ class ShellFolderFilterContractTest {
     }
 
     /** Another account never inherits the chosen folder, and returning to the first account finds it cleared. */
-    @Test
-    fun anAccountSwitchClearsTheChosenFolder() {
+    @Test fun anAccountSwitchClearsTheChosenFolder() {
         val fixture = ReturnFixture()
         val folder = folderHoldingTheTarget(fixture)
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture) { _, _ ->
             chooseFolder(folder)
             assertEquals(true, chosen(folderChip(folder)))
-
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(OTHER_ACCOUNT_REF) }
             shell.settle()
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(ConversationTimelineTestIds.ACCOUNT_REF) }
             shell.awaitCondition { chosen(folderChip(folder)) != null }
-
             assertEquals("the first account's folder is no longer chosen", false, chosen(folderChip(folder)))
             assertEquals(true, chosen(ALL_CHIP))
         }
     }
 
     /** A built-in folder every account has, so only the account boundary itself can clear it, is cleared too. */
-    @Test
-    fun anAccountSwitchClearsAChosenFolderBothAccountsHave() {
+    @Test fun anAccountSwitchClearsAChosenFolderBothAccountsHave() {
         val fixture =
             ReturnFixture(customizeRow = { _, row -> row.copy(conversationKind = ChatConversationKindFfi.GROUP) })
         val folder = ChatFolderPreferences.SYSTEM_FOLDER_GROUPS_ID
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture) { _, _ ->
             chooseFolder(folder)
             assertEquals(true, chosen(folderChip(folder)))
-
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(OTHER_ACCOUNT_REF) }
             shell.settle()
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(ConversationTimelineTestIds.ACCOUNT_REF) }
             shell.awaitCondition { chosen(ALL_CHIP) != null }
-
             assertEquals("the shared folder is no longer chosen", true, chosen(ALL_CHIP))
         }
     }
 
     /** Deleting the chosen folder returns the list to All chats. */
-    @Test
-    fun deletingTheChosenFolderClearsTheChoice() {
+    @Test fun deletingTheChosenFolderClearsTheChoice() {
         val fixture = ReturnFixture()
         val folder = folderHoldingTheTarget(fixture)
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), fixture) { _, _ ->
             chooseFolder(folder)
             assertEquals(true, chosen(folderChip(folder)))
-
             composeRule.runOnIdle {
                 fixture.appState.chatFolderPreferences.deleteFolder(ConversationTimelineTestIds.ACCOUNT_REF, folder)
             }
             shell.settle()
-
             assertNull("the deleted folder's chip is gone", chosen(folderChip(folder)))
             assertEquals(true, chosen(ALL_CHIP))
         }

@@ -3,10 +3,16 @@ package dev.ipf.whitenoise.android.ui.common
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -39,13 +45,13 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorAccountState
 import dev.ipf.whitenoise.android.ui.account.AccountSelectorState
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSheet
-import dev.ipf.whitenoise.android.ui.chats.newchat.CandidateKeyPlacement
+import dev.ipf.whitenoise.android.ui.chats.newchat.PersonKeyPlacement
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
-import dev.ipf.whitenoise.android.ui.chats.newchat.candidateKeyPlacement
+import dev.ipf.whitenoise.android.ui.chats.newchat.personKeyPlacement
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedUser
 import dev.ipf.whitenoise.android.ui.conversation.share.UserMessageBubble
 import dev.ipf.whitenoise.android.ui.search.GlobalPersonRow
@@ -65,7 +71,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Invariant gate for #3565: a person profile shows its public key once, completely and copyably, and every compact
@@ -78,7 +83,6 @@ import java.io.File
 class PublicKeyCopyPresentationCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
 
@@ -86,9 +90,7 @@ class PublicKeyCopyPresentationCoverageTest {
     @Before
     fun clearClipboard() = clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
 
-    /** A key subtitle copies the whole key from its own text only, inside the row, while the row keeps its action. */
-    @Test
-    fun keySubtitleCopiesFromItsOwnTextAndTheRowKeepsItsAction() {
+    @Test fun keySubtitleCopiesFromItsOwnTextAndTheRowKeepsItsAction() {
         var rowTaps = 0
         composeRule.setContent {
             Themed {
@@ -103,13 +105,11 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         keyText(ROW).performClick()
         assertEquals(FIRST_KEY, clipText())
         assertEquals(0, rowTaps)
         composeRule.onNodeWithTag(ROW).performTouchInput { click(Offset(width - 8f, height / 2f)) }
         assertEquals(1, rowTaps)
-
         val row = composeRule.onNodeWithTag(ROW).getUnclippedBoundsInRoot()
         val key = keyText(ROW).getUnclippedBoundsInRoot()
         assertTrue("the key target leaves its row", key.left >= row.left && key.right <= row.right)
@@ -117,12 +117,8 @@ class PublicKeyCopyPresentationCoverageTest {
         assertRowKeepsLabelAndActions(ROW, FIRST_KEY, "Alice", SHORT_KEY)
     }
 
-    /**
-     * A tap on the name just above the key opens the row and copies nothing. Compose widens a small pointer target to
-     * the minimum touch size, and that margin reaches into the name above the key.
-     */
-    @Test
-    fun aTapBesideTheKeyBelongsToTheRow() {
+    /** A tap on the name just above the key opens the row and copies nothing. */
+    @Test fun aTapBesideTheKeyBelongsToTheRow() {
         var rowTaps = 0
         composeRule.setContent {
             Themed {
@@ -137,15 +133,13 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         tapJustAboveTheKey(ROW)
         assertEquals("", clipText())
         assertEquals(1, rowTaps)
     }
 
     /** Where the row has no action of its own, a tap in the key's touch margin still copies the key. */
-    @Test
-    fun aKeyWithoutARowActionKeepsItsTouchMargin() {
+    @Test fun aKeyWithoutARowActionKeepsItsTouchMargin() {
         composeRule.setContent {
             Themed {
                 PersonRow(
@@ -158,14 +152,12 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         tapJustAboveTheKey(ROW)
         assertEquals(FIRST_KEY, clipText())
     }
 
     /** Tapping another profile's name in the switcher selects that profile instead of copying its key (#3721). */
-    @Test
-    fun profileSwitcherNameTapSelectsTheProfile() {
+    @Test fun profileSwitcherNameTapSelectsTheProfile() {
         val selected = mutableListOf<String>()
         composeRule.setContent {
             Themed {
@@ -189,7 +181,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         tapJustAboveTheKey("profile_switcher.profile.$BOB")
         assertEquals("", clipText())
         assertEquals(listOf(BOB), selected)
@@ -199,8 +190,7 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** A nameless title keeps its text in the row label; each row's copy action and tap copy that row's own key. */
-    @Test
-    fun keyTitlesStayInTheRowLabelAndCopyTheirOwnKeys() {
+    @Test fun keyTitlesStayInTheRowLabelAndCopyTheirOwnKeys() {
         var rowTaps = 0
         composeRule.setContent {
             Themed {
@@ -220,7 +210,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 }
             }
         }
-
         assertRowKeepsLabelAndActions(ROW, FIRST_KEY, SHORT_KEY, "Member")
         copyAction(ROW, FIRST_KEY).invoke()
         assertEquals(FIRST_KEY, clipText())
@@ -230,8 +219,7 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** A long press on the key reaches the row's long-press action and copies nothing; a short tap only copies. */
-    @Test
-    fun aLongPressOnTheKeyIsLeftToTheRow() {
+    @Test fun aLongPressOnTheKeyIsLeftToTheRow() {
         var taps = 0
         var longPresses = 0
         composeRule.setContent {
@@ -248,7 +236,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         keyText(ROW).performTouchInput { longClick() }
         composeRule.waitForIdle()
         assertEquals("", clipText())
@@ -261,8 +248,7 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** A shortened or missing key is plain text: no copy action, and a tap on it belongs to the row. */
-    @Test
-    fun aNonCanonicalKeyLeavesTheLabelInert() {
+    @Test fun aNonCanonicalKeyLeavesTheLabelInert() {
         var rowTaps = 0
         composeRule.setContent {
             Themed {
@@ -277,7 +263,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         keyText(ROW).performClick()
         assertEquals("", clipText())
         assertEquals(1, rowTaps)
@@ -308,7 +293,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         keyText(ROW).performClick()
         assertEquals(FIRST_KEY, clipText())
         assertEquals(listOf(copyLabel(FIRST_KEY)), copyActionLabels(composeRule.onNodeWithTag(ROW)))
@@ -345,7 +329,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         val unfocused = keyPixels()
         keyText(ROW).requestFocus()
         composeRule.mainClock.advanceTimeBy(FOCUS_SETTLE_MILLIS)
@@ -354,8 +337,7 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** A key in an enabled row stays out of keyboard focus: the row is the single focus stop for its own action. */
-    @Test
-    fun anEnabledRowKeepsTheKeyOutOfKeyboardFocus() {
+    @Test fun anEnabledRowKeepsTheKeyOutOfKeyboardFocus() {
         composeRule.setContent {
             Themed {
                 PersonRow(
@@ -370,7 +352,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         assertFalse(
             "an enabled row's key must not be its own focus stop",
             keyText(ROW).fetchSemanticsNode().config.contains(SemanticsProperties.Focused),
@@ -393,7 +374,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         keyText(ROW).requestFocus()
         keyText(ROW).assertIsFocused()
         keyText(ROW).performKeyInput { pressKey(Key.Enter) }
@@ -401,12 +381,10 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** Global search copies from the short key alone and still opens the profile from the rest of the row. */
-    @Test
-    fun globalPersonRowCopiesWithoutOpening() {
+    @Test fun globalPersonRowCopiesWithoutOpening() {
         val opened = mutableListOf<String>()
         composeRule.setContent { Themed { GlobalPersonRow(FIRST_KEY) { opened += it } } }
         val tag = "global.person.$FIRST_KEY"
-
         keyText(tag).performClick()
         assertEquals(FIRST_KEY, clipText())
         assertEquals(emptyList<String>(), opened)
@@ -416,13 +394,11 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** A nameless shared-user card keeps the key in its spoken label, copies it, and still opens the profile. */
-    @Test
-    fun namelessSharedUserCardKeepsItsKeyInTheLabel() {
+    @Test fun namelessSharedUserCardKeepsItsKeyInTheLabel() {
         var opens = 0
         composeRule.setContent {
             Themed { UserMessageBubble(SharedUser(FIRST_KEY, null), onOpen = { opens += 1 }, Modifier.testTag(ROW)) }
         }
-
         assertRowKeepsLabelAndActions(ROW, FIRST_KEY, "npub1qqqq", context.getString(R.string.share_user_view))
         keyText(ROW).performClick()
         assertEquals(FIRST_KEY, clipText())
@@ -432,8 +408,7 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** The profile key starts short, and one tap copies it and expands every grouped character inside the button. */
-    @Test
-    fun profileKeyExpandsTheWholeKeyInsideOneCopyButtonOnCopy() {
+    @Test fun profileKeyExpandsTheWholeKeyInsideOneCopyButtonOnCopy() {
         var copies = 0
         composeRule.setContent {
             Themed {
@@ -447,7 +422,6 @@ class PublicKeyCopyPresentationCoverageTest {
                 )
             }
         }
-
         assertEquals(
             publicKeyShortForm(FIRST_KEY),
             composeRule.onNodeWithTag(KEY_TEXT, true).fetchSemanticsNode().spoken(),
@@ -467,13 +441,9 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** An unresolved reference is shown but never offered for copy. */
-    @Test
-    fun fullKeyBlockNeverCopiesAnUnresolvedReference() {
+    @Test fun fullKeyBlockNeverCopiesAnUnresolvedReference() {
         var copies = 0
-        composeRule.setContent {
-            Themed { CopyablePublicKey(UNRESOLVED, false, { copies += 1 }, targetTestTag = ROW) }
-        }
-
+        composeRule.setContent { Themed { CopyablePublicKey(UNRESOLVED, false, { copies += 1 }, targetTestTag = ROW) } }
         val node = composeRule.onNodeWithTag(ROW).fetchSemanticsNode()
         assertNull(node.config.getOrNull(SemanticsActions.OnClick))
         assertEquals(UNRESOLVED, node.spoken())
@@ -482,8 +452,7 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** Only a complete npub is copyable; shortened, grouped, raw-hex and blank values never are. */
-    @Test
-    fun onlyACompleteNpubIsCopyable() {
+    @Test fun onlyACompleteNpubIsCopyable() {
         assertTrue(isCanonicalNpub(FIRST_KEY))
         assertFalse(isCanonicalNpub(SHORT_KEY))
         assertFalse(isCanonicalNpub(FIRST_KEY.chunked(5).joinToString(" ")))
@@ -496,10 +465,8 @@ class PublicKeyCopyPresentationCoverageTest {
     }
 
     /** Only this key's own abbreviation counts as the key fallback; a human name starting with npub1 stays a name. */
-    @Test
-    fun onlyThisKeysAbbreviationIsTheKeyFallback() {
+    @Test fun onlyThisKeysAbbreviationIsTheKeyFallback() {
         val npub = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
-
         assertTrue(abbreviatesPublicKey("npub14242424...4qamrcaj", npub))
         assertTrue(abbreviatesPublicKey("npub1424242…qamrcaj", npub))
         assertTrue(abbreviatesPublicKey(npub, npub))
@@ -513,14 +480,12 @@ class PublicKeyCopyPresentationCoverageTest {
      * A picker candidate titled by its own key copies from the title and drops the duplicate key subtitle, even when a
      * key subtitle would otherwise show; a named candidate keeps its key subtitle, and a label-only row copies nothing.
      */
-    @Test
-    fun pickerKeyTitleIsCopyableWhateverTheSubtitle() {
+    @Test fun pickerKeyTitleIsCopyableWhateverTheSubtitle() {
         val keyTitle = IdentityFormatter.short(FIRST_KEY, prefix = 10, suffix = 8)
-
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, true, false), candidateKeyPlacement(keyTitle, FIRST_KEY, true))
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, true, false), candidateKeyPlacement(keyTitle, FIRST_KEY, false))
-        assertEquals(CandidateKeyPlacement(FIRST_KEY, false, true), candidateKeyPlacement("Alice", FIRST_KEY, true))
-        assertEquals(CandidateKeyPlacement(null, false, false), candidateKeyPlacement("Alice", FIRST_KEY, false))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, true, null), personKeyPlacement(keyTitle, keyTitle, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, true, null), personKeyPlacement(keyTitle, null, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(FIRST_KEY, false, keyTitle), personKeyPlacement("Alice", keyTitle, FIRST_KEY))
+        assertEquals(PersonKeyPlacement(null, false, null), personKeyPlacement("Alice", null, FIRST_KEY))
     }
 
     /**
@@ -528,11 +493,59 @@ class PublicKeyCopyPresentationCoverageTest {
      * presentation. The other routes are owned by this class's row tests, `PersonProfileRouteTest`,
      * `SettingsHomeBehaviorTest` and `GroupMemberKeyCopyTest`.
      */
-    @Test
-    fun routeCallSitesPassTheirCanonicalKey() {
+    @Test fun routeCallSitesPassTheirCanonicalKey() {
         CALL_SITES.forEach { (path, call) ->
             assertTrue("$path no longer passes its key: $call", Regex(call).containsMatchIn(source(path)))
         }
+    }
+
+    /** Already-expanded keys never replay the fade, and expanding starts dimmed on Frame 0 without flicker. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun publicKeyExpansionSkipsInitialReplayAndAvoidsFlickerOnExpand() {
+        val expanded = mutableStateOf(true)
+        val animations = mutableStateOf(true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides animations.value) {
+                Box(Modifier.size(20.dp).background(Color.Black).testTag("key_alpha_host")) {
+                    Box(Modifier.size(20.dp).animatePublicKeyExpansion(expanded.value).background(Color.Red))
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val initialRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("initial expanded mount must not dim: $initialRed", initialRed >= 0.98f)
+        composeRule.runOnUiThread {
+            expanded.value = false
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeBy(200)
+        composeRule.runOnUiThread {
+            expanded.value = true
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val firstExpandRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("first expanded frame must start dimmed without 1.0 flash: $firstExpandRed", firstExpandRed < 0.8f)
+        composeRule.mainClock.advanceTimeBy(250)
+        val settledRed =
+            composeRule
+                .onNodeWithTag("key_alpha_host")
+                .captureToImage()
+                .toPixelMap()[10, 10]
+                .red
+        assertTrue("expanded key reaches full opacity: $settledRed", settledRed >= 0.98f)
     }
 
     /** Theme and surface for each case. */
@@ -629,11 +642,7 @@ class PublicKeyCopyPresentationCoverageTest {
     private fun copyLabel(npub: String): String = context.getString(R.string.public_key_copy_action_with_value, npub)
 
     /** One main source file by its path below the app package. */
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull(File::exists)?.motionOwnerSource() ?: error("Missing $path")
+    private fun source(path: String): String = mainMotionSource(path)
 
     private companion object {
         const val FOCUS_SETTLE_MILLIS = 500L
@@ -665,9 +674,9 @@ class PublicKeyCopyPresentationCoverageTest {
                 "ui/group/GroupMemberRoster.kt" to """publicKey = profileNpub\.takeIf \{ titleIsKey \}""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
                     """enabled = !busy && !alreadyMember,[\s\S]*?publicKeyCopyEnabled = !busy,""",
-                "ui/chats/newchat/SelectedMembersComponents.kt" to """publicKey = memberNpub,""",
+                "ui/chats/newchat/SelectedMembersComponents.kt" to """groupPickerPerson\(appState, member\)""",
                 "ui/chats/newchat/ContactPickerScreen.kt" to
-                    """candidateKeyPlacement\(candidate\.displayName, candidateNpub, subtitleIsKey\)""",
+                    """npub = appState\.npubForDisplay\(candidate\.accountIdHex\)""",
             )
     }
 }

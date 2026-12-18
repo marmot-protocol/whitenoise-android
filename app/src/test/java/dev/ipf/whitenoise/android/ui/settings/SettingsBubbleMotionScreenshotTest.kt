@@ -17,20 +17,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -39,17 +34,14 @@ import dev.ipf.whitenoise.android.ui.navigation.CHATS_ROOT
 import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
 import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.navigation.ShellSectionMotion
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
@@ -57,24 +49,19 @@ import java.util.concurrent.TimeUnit
  * Chats and Settings on the top-level route. The avatar starts the route and the pen supplies its one moving outline.
  * With neither measured control the page fades over Chats, and reduced motion settles at once.
  */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class SettingsBubbleMotionScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class SettingsBubbleMotionScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var originalAnimatorScale = 1f
 
     /** Pins the animator scale because earlier suites in the same process can leave another value behind. */
-    @Before
-    fun enableTestMotion() {
+    @Before fun enableTestMotion() {
         originalAnimatorScale =
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         setAnimatorScale(1f)
     }
 
-    @After
-    fun restoreMotionPolicy() {
+    @After fun restoreMotionPolicy() {
         setAnimatorScale(originalAnimatorScale)
     }
 
@@ -111,11 +98,9 @@ class SettingsBubbleMotionScreenshotTest {
     }
 
     /** A restored Settings route can contract to the live pen without an earlier opening animation. */
-    @Test
-    fun restoredSettingsContractsIntoThePen() {
+    @Test fun restoredSettingsContractsIntoThePen() {
         render(dark = true, largeRtl = false, start = 1, measuredAvatar = true)
         composeRule.onRoot().captureToImage()
-
         update { depth.value = 0 }
         composeRule.mainClock.advanceTimeByFrame()
         advanceFrames(128)
@@ -141,7 +126,6 @@ class SettingsBubbleMotionScreenshotTest {
         capture("settings_bubble_avatar_open_$variant")
         advanceFrames(SETTLE_MILLIS)
         composeRule.onRoot().captureToImage()
-
         update { depth.value = 0 }
         composeRule.mainClock.advanceTimeByFrame()
         advanceFrames(128)
@@ -182,30 +166,29 @@ class SettingsBubbleMotionScreenshotTest {
         depth.value = start
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalDensity provides Density(density.density, if (largeRtl) 1.6f else 1f),
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = dark && measuredAvatar,
+                fontScale = if (largeRtl) 1.6f else 1f,
+                layoutDirection = if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark && measuredAvatar) {
-                    Surface(Modifier.fillMaxSize()) {
-                        // The shell's own list pane: its route display, with the section motion as its frame.
-                        val stack = if (depth.value == 0) CHATS_ROOT else CHATS_ROOT + ShellRoute.Settings(null)
-                        ShellNavDisplay(
-                            stack = stack,
-                            frame = { route, entry ->
-                                ShellSectionMotion(
-                                    route = route,
-                                    ownerKey = "account",
-                                    suppressMotion = false,
-                                    animationsEnabled = animations.value,
-                                    cardMorph = measuredAvatar,
-                                    content = entry,
-                                )
-                            },
-                        ) { route ->
-                            Route(if (route == ShellRoute.Chats) 0 else 1, measuredAvatar) { depth.value = 1 }
-                        }
+                Surface(Modifier.fillMaxSize()) {
+                    // The shell's own list pane: its route display, with the section motion as its frame.
+                    val stack = if (depth.value == 0) CHATS_ROOT else CHATS_ROOT + ShellRoute.Settings(null)
+                    ShellNavDisplay(
+                        stack = stack,
+                        frame = { route, entry ->
+                            ShellSectionMotion(
+                                route = route,
+                                ownerKey = "account",
+                                suppressMotion = false,
+                                animationsEnabled = animations.value,
+                                cardMorph = measuredAvatar,
+                                content = entry,
+                            )
+                        },
+                    ) { route ->
+                        Route(if (route == ShellRoute.Chats) 0 else 1, measuredAvatar) { depth.value = 1 }
                     }
                 }
             }

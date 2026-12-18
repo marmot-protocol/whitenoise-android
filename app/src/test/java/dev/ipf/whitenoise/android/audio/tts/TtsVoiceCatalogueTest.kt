@@ -8,9 +8,11 @@ import android.content.pm.ServiceInfo
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,7 @@ import org.robolectric.Shadows.shadowOf
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -136,13 +139,13 @@ class TtsVoiceCatalogueTest {
         try {
             val read = threads.submit<TtsVoiceRead> { catalogue.read() }
             val connection = opened.get(5, TimeUnit.SECONDS)
-            assertTrue(connection.readStarted.await(5, TimeUnit.SECONDS))
+            connection.readStarted.awaitSignal()
 
             threads.submit(catalogue::release).get(1, TimeUnit.SECONDS)
             readGate.countDown()
 
             assertSame("a read in flight at release is void", TtsVoiceRead.Unreadable, read.get(5, TimeUnit.SECONDS))
-            assertTrue(connection.closed.await(5, TimeUnit.SECONDS))
+            connection.closed.awaitSignal()
         } finally {
             threads.shutdownNow()
         }
@@ -159,13 +162,13 @@ class TtsVoiceCatalogueTest {
         val bindGate = CountDownLatch(1)
         configure = {
             opening.countDown()
-            bindGate.await(5, TimeUnit.SECONDS)
+            bindGate.awaitSignal()
         }
         val catalogue = ConnectedTtsVoiceCatalogue(context, factory, "engine.a", fallbackEngines = { fallbackEngines })
         val threads = Executors.newFixedThreadPool(2)
         try {
             val read = threads.submit<TtsVoiceRead> { catalogue.read() }
-            assertTrue(opening.await(5, TimeUnit.SECONDS))
+            opening.awaitSignal()
 
             try {
                 threads.submit(catalogue::release).get(1, TimeUnit.SECONDS)
@@ -174,7 +177,7 @@ class TtsVoiceCatalogueTest {
             }
 
             assertSame("released mid-open, it lists nothing", TtsVoiceRead.Unreadable, read.get(5, TimeUnit.SECONDS))
-            assertTrue("the late connection is closed", connections.single().closed.await(5, TimeUnit.SECONDS))
+            connections.single().closed.awaitSignal("the late connection is closed")
             assertEquals(0, connections.single().reads)
         } finally {
             threads.shutdownNow()
@@ -188,7 +191,7 @@ class TtsVoiceCatalogueTest {
     @Test
     fun connectionThatNeverStartsIsReplacedAtTheNextCheck() {
         initStatus = null
-        val catalogue = catalogue(readyTimeoutMs = 10)
+        val catalogue = catalogue(readyTimeoutMs = 10, openOn = Runnable::run)
         assertSame(TtsVoiceRead.Unreadable, catalogue.read())
 
         initStatus = TextToSpeech.SUCCESS
@@ -252,7 +255,7 @@ class TtsVoiceCatalogueTest {
             val read = thread.submit<TtsVoiceRead> { catalogue.read() }
             val first = opened.get(5, TimeUnit.SECONDS)
             configure = {}
-            assertTrue(first.readStarted.await(5, TimeUnit.SECONDS))
+            first.readStarted.awaitSignal()
             fallbackEngines = setOf("engine.a", "engine.b")
             readGate.countDown()
 
@@ -323,6 +326,58 @@ class TtsVoiceCatalogueTest {
         assertFalse(route.isCurrent())
     }
 
+    /** Pre-warming opens a connection only when sole-bindable and never reads voices or opens after release. */
+    @Test
+    fun catalogueWarmUpPreOpensOnlyWhenSoleBindableAndBeforeRelease() {
+        fallbackEngines = setOf("engine.a", "engine.b")
+        val blocked = catalogue()
+        blocked.warmUp()
+        assertTrue(connections.isEmpty())
+
+        fallbackEngines = setOf("engine.a")
+        val active = catalogue()
+        active.warmUp()
+        active.warmUp()
+        assertEquals(1, connections.size)
+        assertEquals(0, connections.single().reads)
+
+        active.release()
+        assertTrue(connections.single().shutDown)
+        active.warmUp()
+        assertEquals(1, connections.size)
+    }
+
+    /** A fresh post-read snapshot is consumed once by its own route and never leaks across routes or exceptions. */
+    @Test
+    fun providerRouteConsumesMatchingPostReadSnapshotOnceWithoutLeakingAcrossRoutes() {
+        val packages = shadowOf(context.packageManager)
+        val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        packages.addResolveInfoForIntent(intent, listOf(ttsService("engine.a", system = true, priority = 0)))
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.TTS_DEFAULT_SYNTH, "engine.a")
+
+        val routeA = TtsProviderRoute(context, bindableEngines = null, requestedEngine = "engine.a")
+        val routeB = TtsProviderRoute(context, bindableEngines = null, requestedEngine = "engine.a")
+        val snapshotForA = captureAndroidTtsServices(context, ownerRoute = routeA)
+
+        // Mutate live PackageManager state after capturing snapshotForA so live reads return false.
+        packages.removeResolveInfosForIntent(intent, "engine.a")
+
+        // Cross-route isolation: routeB must not consume routeA's snapshot and must see the live removal.
+        assertFalse(withPostReadServicesSnapshot(snapshotForA) { routeB.isCurrent() })
+
+        // Single-use consumption: 1st call consumes snapshotForA (true), 2nd call performs a fresh live read (false).
+        withPostReadServicesSnapshot(snapshotForA) {
+            assertTrue(routeA.isCurrent())
+            assertFalse(routeA.isCurrent())
+        }
+
+        // Exception cleanup: throwing before consumption must still clear the ThreadLocal in finally.
+        assertThrows(IllegalStateException::class.java) {
+            withPostReadServicesSnapshot(snapshotForA) { error("boom") }
+        }
+        assertFalse(routeA.isCurrent())
+    }
+
     /** One installed speech engine service as the package manager lists it. */
     private fun ttsService(
         packageName: String,
@@ -343,15 +398,19 @@ class TtsVoiceCatalogueTest {
     }
 
     /** A catalogue for engine.a that closes connections in place, so a test sees each shutdown at once. */
-    private fun catalogue(readyTimeoutMs: Long = 5_000L) =
-        ConnectedTtsVoiceCatalogue(
-            context,
-            factory,
-            "engine.a",
-            fallbackEngines = { fallbackEngines },
-            readyTimeoutMs = readyTimeoutMs,
-            closeOn = Runnable::run,
-        )
+    private fun catalogue(
+        readyTimeoutMs: Long = 5_000L,
+        openOn: Executor? = null,
+    ) = ConnectedTtsVoiceCatalogue(
+        context,
+        factory,
+        "engine.a",
+        fallbackEngines = { fallbackEngines },
+        readyTimeoutMs = readyTimeoutMs,
+        closeOn = Runnable::run,
+    ).apply {
+        openOn?.let { this.openOn = it }
+    }
 
     /** Holds the next connection's reads on [readGate] and completes with that connection once it opens. */
     private fun gatedConnection(readGate: CountDownLatch): CompletableFuture<CatalogueTextToSpeech> {
@@ -404,7 +463,7 @@ class TtsVoiceCatalogueTest {
             synchronized(this) {
                 reads++
                 readStarted.countDown()
-                readGate?.await(5, TimeUnit.SECONDS)
+                readGate?.awaitSignal()
                 if (answersNothing) null else mutableSetOf(offlineVoice)
             }
 

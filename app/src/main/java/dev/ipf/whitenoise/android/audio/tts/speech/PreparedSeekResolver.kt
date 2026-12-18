@@ -16,6 +16,8 @@ sealed interface PreparedSeekTarget {
 }
 
 object PreparedSeekResolver {
+    private val URL_PATTERN = Regex("https?://\\S+")
+
     fun resolve(
         message: PreparedSpeechMessage,
         hit: PreparedRenderedHit,
@@ -35,7 +37,7 @@ object PreparedSeekResolver {
         val validHit = leaf.text == hit.renderedText && hit.renderedOffset in 0..leaf.text.length
         val omittedLink =
             leaf.role == SpeechRole.Prose &&
-                Regex("https?://\\S+").findAll(leaf.text).any { hit.renderedOffset in it.range }
+                URL_PATTERN.findAll(leaf.text).any { hit.renderedOffset in it.range }
         return validHit && !omittedLink
     }
 
@@ -43,17 +45,15 @@ object PreparedSeekResolver {
         message: PreparedSpeechMessage,
         hit: PreparedRenderedHit,
     ): PreparedSeekTarget {
-        var id = message.canonicalSentenceIdForSource(hit.leafId, hit.renderedOffset)
-        if (id == null) {
-            val spans =
-                message.sentences
+        val id =
+            message.canonicalSentenceIdForSource(hit.leafId, hit.renderedOffset)
+                ?: message.sentences
                     .flatMap { it.utterance.originRuns }
                     .flatMap { it.sources }
                     .filter { it.leafId == hit.leafId }
                     .sortedBy { it.start }
-            val next = spans.firstOrNull { it.start >= hit.renderedOffset } ?: spans.lastOrNull()
-            id = next?.let { message.canonicalSentenceIdForSource(it.leafId, it.start) }
-        }
+                    .let { spans -> spans.firstOrNull { it.start >= hit.renderedOffset } ?: spans.lastOrNull() }
+                    ?.let { message.canonicalSentenceIdForSource(it.leafId, it.start) }
         val sentence = message.sentences.firstOrNull { it.sentenceId == id } ?: return PreparedSeekTarget.NotSeekable
         return PreparedSeekTarget.Sentence(sentence.sentenceId, sentence.ordinal)
     }

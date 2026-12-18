@@ -6,13 +6,20 @@ name: navigation-folder-presets-cancel
 - scrollUntilVisible:
     element:
       id: folder.presets
-    direction: UP
+    direction: DOWN
 - tapOn:
     id: folder.presets
 - assertVisible:
     text: All read
 - assertVisible:
     text: Unread mentions
+- assertVisible:
+    text: Pending outgoing messages
 - back
 - assertVisible:
     id: folder.presets
+- scrollUntilVisible:
+    element:
+      id: folder.condition.2
+    direction: UP
+- assertVisible: ^No unread messages$

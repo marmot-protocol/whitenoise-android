@@ -19,7 +19,6 @@ import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.DiagnosticFormatter
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
@@ -31,18 +30,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
@@ -100,16 +98,6 @@ internal fun reconcileProvisionalOpenChat(
             .chatItemForGroup(open.group.groupIdHex)
             ?.takeIf { it.projection != null }
     return authoritative?.let { reconcileOpenChatWithAuthoritativeRow(open, it) }
-}
-
-internal fun cacheAppliedGroupMembers(
-    appState: WhiteNoiseAppState,
-    account: String,
-    groupIdHex: String,
-    members: List<AppGroupMemberRecordFfi>,
-) {
-    appState.cacheGroupMemberSnapshot(account, groupIdHex, members)
-    appState.requestProfiles(members.map { it.memberIdHex })
 }
 
 internal data class AuthoritativeChatListMembers(
@@ -187,9 +175,10 @@ internal fun shouldPreserveChatListProjection(
 internal fun isEligibleForwardTarget(
     item: ChatListItem,
     activeAccountIdHex: String?,
-): Boolean = !item.group.pendingConfirmation && !item.removedFromGroup(activeAccountIdHex)
+    dmPeerBlocked: Boolean = false,
+): Boolean = !item.group.pendingConfirmation && !item.removedFromGroup(activeAccountIdHex) && !dmPeerBlocked
 
-private fun AppGroupRecordFfi.debugSummary(): String =
+internal fun AppGroupRecordFfi.debugSummary(): String =
     "id=${groupIdHex.take(8)} archived=$archived pending=$pendingConfirmation " +
         "welcomer=${welcomerAccountIdHex?.take(8)} relays=${relays.size} name=${name.ifBlank { "<blank>" }}"
 
@@ -217,6 +206,17 @@ private const val NANOS_PER_MILLISECOND = 1_000_000L
 
 /** Retry cadence while MarmotKit reports a documented not-ready state; well under the connectivity backoff. */
 internal const val NOT_READY_RETRY_DELAY_MS = 2_000L
+
+/** Selects the user-facing retry copy for a live chat-list subscription failure. */
+internal fun chatListSubscriptionErrorRes(
+    notReady: Boolean,
+    hasLoadedContent: Boolean,
+): Int =
+    when {
+        notReady -> R.string.error_not_ready
+        hasLoadedContent -> R.string.error_loaded_content_may_be_out_of_date
+        else -> R.string.error_try_again
+    }
 
 /** A failed account-wide read leaves the picker incomplete, so it reports FAILED and offers Retry. */
 internal fun ProfileGroupPickerState.failedWhenAccountWideReadFailed(accountWide: ProfileAccountWideGroups) =
@@ -338,9 +338,9 @@ class ChatsController private constructor(
     var hasLoadedLocalSnapshot by mutableStateOf(initialLocalSnapshot != null)
         internal set
     var error by mutableStateOf<ErrorPresentation?>(null)
-        private set
+        internal set
 
-    private val retryLoadSignal = Channel<Unit>(Channel.CONFLATED)
+    internal val retryLoadSignal = Channel<Unit>(Channel.CONFLATED)
     private var initialLoadWatchdog: Job? = null
 
     // staleness-exempt: observable retry trigger consumed by the chat-list UI.
@@ -351,7 +351,7 @@ class ChatsController private constructor(
     /** Recovery generation represented by the latest published row snapshot. */
     var recoveryProjectionGeneration by mutableLongStateOf(0L)
         private set
-    private val pendingRecoveryProjectionGeneration = RecoveryProjectionGenerationHandoff()
+    internal val pendingRecoveryProjectionGeneration = RecoveryProjectionGenerationHandoff()
 
     /** Re-awaits an outstanding initial read; only a finished terminal attempt creates a new bind. */
     fun retryLoad() {
@@ -440,14 +440,13 @@ class ChatsController private constructor(
 
     /** Complete observable forward-picker revision; staleness-exempt: it is a Compose version. */
     var forwardTargetsRevision by mutableLongStateOf(0L)
-        private set
+        internal set
 
     // staleness-exempt: observable member projection version consumed by derived UI.
     var memberSnapshotsRevision by mutableLongStateOf(0L)
         internal set
 
     internal var accountRef: String? = initialLocalSnapshot?.accountRef ?: initialAccountRef
-        internal set
     private var pendingInitialLocalSnapshot = initialLocalSnapshot
 
     internal fun chatRowKey(groupIdHex: String): String = groupIdHex.lowercase()
@@ -463,8 +462,8 @@ class ChatsController private constructor(
     internal var selectedPresentationsByGroup = emptyMap<String, ConversationPresentationFfi>()
     internal var selectedPreviewsByGroup = emptyMap<String, SelectedChatPreviewFfi>()
     internal var selectedActionsByGroup = emptyMap<String, ChatListRowActionsFfi>()
-    internal val chatRows: Collection<ChatListRowFfi>
-        get() = chatRowsByGroup.values
+    internal val chatRows: Collection<ChatListRowFfi> get() = chatRowsByGroup.values
+    internal val upgrades = ChatUpgradeProbes(this)
     internal val invitationReads = mutableMapOf<String, InvitationSettlementRead>()
     internal var groupRecordsById by mutableStateOf(mapOf<String, AppGroupRecordFfi>())
     internal var groupRecordsLoaded = false // groupRecordsById holds the bound account's snapshot
@@ -503,6 +502,9 @@ class ChatsController private constructor(
     // a second persistent source of protocol truth.
     internal var memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>> = emptyMap()
 
+    // Pending pickers can retain their group's last roster across a stream invalidation.
+    internal val memberSnapshotEvictions = mutableSetOf<(String, List<AppGroupMemberRecordFfi>) -> Unit>()
+
     // A live group-record update invalidates the authoritative roster, but its
     // last rendered values remain useful for title/avatar continuity while a
     // replacement loads. Keep only the display-shaped values separate from the
@@ -522,7 +524,7 @@ class ChatsController private constructor(
     // (account switch, sign-out, or re-bind), the captured epoch no
     // longer matches and the job drops its result instead of poisoning
     // the new account's cache with stale members.
-    private val bindLifetime = StalenessGuard()
+    internal val bindLifetime = StalenessGuard()
 
     /** Current account-binding token passed through projection helpers. */
     internal val bindEpoch: Long
@@ -564,7 +566,7 @@ class ChatsController private constructor(
     private val subscriptionOwner = ChatListSubscriptionOwner()
     private val liveSubscriptionLock get() = subscriptionOwner.lock
     internal val chatListWindows: ChatListWindowSet? get() = subscriptionOwner.windows
-    private val connectionOwner =
+    internal val connectionOwner =
         ChatListConnectionOwner(appState) {
             synchronized(liveSubscriptionLock) {
                 chatListWindows != null &&
@@ -588,9 +590,6 @@ class ChatsController private constructor(
     internal fun revalidateConnectionReadinessOnRelaySample() =
         connectionOwner.refresh(presentAttempt = false, source = PerformancePhase.CONNECTION_RELAY_SAMPLE)
 
-    /** Records a closed rendered banner state in the active opt-in readiness episode. */
-    internal fun noteConnectionPresentation(phase: PerformancePhase) = connectionOwner.notePresentation(phase)
-
     /** Invalidates an account-owned attempt without attributing teardown to transport failure. */
     fun invalidateConnectionReadiness() = connectionOwner.invalidate()
 
@@ -608,7 +607,7 @@ class ChatsController private constructor(
                 } else {
                     this.accountRef = null
                     boundAccountRef = null
-                    invalidateConnectionReadiness()
+                    detachReadinessAndUpgrades()
                     subscriptionOwner.take()
                 }
             } ?: return
@@ -647,7 +646,7 @@ class ChatsController private constructor(
             resetBackingState()
         }
         bindLifetime.advance()
-        presentationLifetime.reset()
+        resetPresentationAndUpgrades()
         val epoch = bindEpoch
         initialLoadWatchdog?.cancel()
         if (isLoading) {
@@ -658,7 +657,6 @@ class ChatsController private constructor(
         recompute(scheduleBackgroundEnrichment = seededLocalSnapshot == null)
         error = null
         terminalLoadFailure = false
-
         if (accountRef == null) {
             synchronized(liveSubscriptionLock) {
                 if (subscriptionOwner.bindJob === currentBindJob) {
@@ -673,7 +671,6 @@ class ChatsController private constructor(
             appState.refreshDraftSummaries(accountRef)
             val catchUpGate = ChatListCatchUpGate()
             var retryDelayMs = LIVE_SUBSCRIPTION_INITIAL_RETRY_DELAY_MS
-            var lastFailureNotReady = false
             var localFramePresented = preserveLoadedContent && seededLocalSnapshot == null && keepLoadedContent
             var pendingReadinessCatchUp: Deferred<AccountCatchUpResult>? = null
             var initialSubscriptionProjection = true
@@ -681,26 +678,19 @@ class ChatsController private constructor(
                 // Render the preinstalled one-shot seed before live or background enrichment.
                 appState.recordAccountSwitchMark("seed-bound", accountRef)
                 awaitRenderedChatListFrame()
-                if (isActiveBindEpoch(epoch) && shouldRetryLiveSubscriptionForAccount(accountRef, boundAccountRef)) {
+                val stillBound =
+                    isActiveBindEpoch(epoch) &&
+                        shouldRetryLiveSubscriptionForAccount(accountRef, boundAccountRef)
+                if (stillBound) {
                     appState.recordAccountSwitchLocalSnapshotRendered(accountRef, chatRows.size)
                     localFramePresented = true
                     if (catchUpGate.claimInitial()) {
                         pendingReadinessCatchUp = appState.launchCatchUpAccounts()
                     }
-                    // A performance-shaped handoff may contain only the
-                    // rosters needed to render first-frame identity. Do not
-                    // turn every deferred named-group roster into an N-call
-                    // `groupMembers` fan-out here: the live subscription path
-                    // immediately below owns one batched member-id hydration.
                     recompute(scheduleBackgroundEnrichment = false)
                 }
             }
             while (coroutineContext.isActive && isActiveBindEpoch(epoch)) {
-                val subscriptionAttempt = ChatListSubscriptionOwner.Attempt()
-                lastFailureNotReady = false
-                var receivedLiveUpdate = false
-                val completeChatList = folderSource.complete.value
-                var folderSourceChanged = false
                 val connectionAttempt =
                     if (initialSubscriptionProjection) {
                         initialSubscriptionProjection = false
@@ -712,52 +702,114 @@ class ChatsController private constructor(
                     } else {
                         connectionOwner.beginSessionAttempt(accountRef, epoch)
                     }
+                val subscriptionAttempt = ChatListSubscriptionOwner.Attempt()
+                var lastFailureNotReady = false
+                var receivedLiveUpdate = false
+                val completeChatList = folderSource.complete.value
+                var folderSourceChanged = false
                 try {
-                    val chatListStream =
-                        liveSubscriptions.openFolderSource(accountRef, completeChatList)
-                    subscriptionAttempt.windows = chatListStream
-                    if (!isActiveBindEpoch(epoch) || !coroutineContext.isActive) break
-                    connectionOwner.noteSubscriptionBoundary(
-                        connectionAttempt,
-                        PerformancePhase.CONNECTION_CHAT_LIST_OPEN,
-                    )
-                    val chatStream = liveSubscriptions.openChats(accountRef, true)
-                    subscriptionAttempt.chats = chatStream
-                    if (!isActiveBindEpoch(epoch) || !coroutineContext.isActive) break
-                    connectionOwner.noteSubscriptionBoundary(connectionAttempt, PerformancePhase.CONNECTION_CHATS_OPEN)
+                    // Install upfront so account-switch teardown immediately closes in-flight handles.
+                    var activeForInstall = false
                     synchronized(liveSubscriptionLock) {
                         if (isActiveBindEpoch(epoch)) {
                             subscriptionOwner.install(subscriptionAttempt)
+                            activeForInstall = true
                         }
                     }
-                    val initialFrame = chatListStream.frame().withFolder(folderWindows)
-                    requireCompleteChatListWindowRows(
-                        validateChatListWindowRows(accountRef, chatListStream, initialFrame.rows) &&
-                            !chatListStream.closed &&
-                            chatListWindows === chatListStream,
-                    )
+                    if (!activeForInstall) break
+                    val opened =
+                        coroutineScope {
+                            val chatListDeferred =
+                                async {
+                                    val stream =
+                                        liveSubscriptions.openFolderSource(
+                                            accountRef,
+                                            completeChatList,
+                                        )
+                                    requireSubscriptionAttached(
+                                        subscriptionAttempt.attachWindows(stream),
+                                        "Chat list subscription closed during open",
+                                    )
+                                    stream
+                                }
+                            val chatsOpenDeferred =
+                                async {
+                                    runCatchingCancellable {
+                                        val stream = liveSubscriptions.openChats(accountRef, true)
+                                        requireSubscriptionAttached(
+                                            subscriptionAttempt.attachChats(stream),
+                                            "Chat subscription closed during open",
+                                        )
+                                        if (isActiveBindEpoch(epoch) && coroutineContext.isActive) {
+                                            connectionOwner.noteSubscriptionBoundary(
+                                                connectionAttempt,
+                                                PerformancePhase.CONNECTION_CHATS_OPEN,
+                                            )
+                                        }
+                                        stream
+                                    }
+                                }
+                            val groupSnapshotDeferred =
+                                async {
+                                    val chatStream =
+                                        chatsOpenDeferred.await().getOrElse { return@async Result.failure(it) }
+                                    if (!isActiveBindEpoch(epoch) || !coroutineContext.isActive) {
+                                        return@async null
+                                    }
+                                    runCatchingCancellable {
+                                        withContext(Dispatchers.IO) { chatStream.snapshot() }
+                                            .associateBy { it.groupIdHex }
+                                    }
+                                }
+                            val chatListStream = chatListDeferred.await()
+                            if (!isActiveBindEpoch(epoch) || !coroutineContext.isActive) {
+                                chatsOpenDeferred.cancel()
+                                groupSnapshotDeferred.cancel()
+                                return@coroutineScope null
+                            }
+                            connectionOwner.noteSubscriptionBoundary(
+                                connectionAttempt,
+                                PerformancePhase.CONNECTION_CHAT_LIST_OPEN,
+                            )
+                            val initialFrame = chatListStream.frame().withFolder(folderWindows)
+                            requireCompleteChatListWindowRows(
+                                validateChatListWindowRows(accountRef, chatListStream, initialFrame.rows) &&
+                                    !chatListStream.closed &&
+                                    chatListWindows === chatListStream,
+                            )
+                            if (!isActiveBindEpoch(epoch) || !coroutineContext.isActive) {
+                                chatsOpenDeferred.cancel()
+                                groupSnapshotDeferred.cancel()
+                                return@coroutineScope null
+                            }
+                            chatListStream.publishIfCurrent(initialFrame) { rows ->
+                                replacePresentedChatRows(rows, chatListStream.installed(ChatListViewFfi.CHATS))
+                                stagedChatListFrame = ChatListFrameMark(chatListStream, initialFrame.revision)
+                            }
+                            appState.schedulePendingLocalGroupDeleteCleanup()
+                            appState.recordAccountSwitchLocalRowsReady(accountRef, chatRows.size)
+                            val chatStream = chatsOpenDeferred.await().getOrThrow()
+                            if (!isActiveBindEpoch(epoch) || !coroutineContext.isActive) {
+                                groupSnapshotDeferred.cancel()
+                                return@coroutineScope null
+                            }
+                            val initialGroups =
+                                groupSnapshotDeferred.await()?.getOrThrow() ?: return@coroutineScope null
+                            Triple(chatListStream, chatStream, initialGroups)
+                        }
+                    if (opened == null) break
                     if (!isActiveBindEpoch(epoch)) break
-                    chatListStream.publishIfCurrent(initialFrame) { rows ->
-                        replacePresentedChatRows(rows, chatListStream.installed(ChatListViewFfi.CHATS))
-                        stagedChatListFrame = ChatListFrameMark(chatListStream, initialFrame.revision)
-                    }
-                    appState.schedulePendingLocalGroupDeleteCleanup()
-                    appState.recordAccountSwitchLocalRowsReady(accountRef, chatRows.size)
-                    val initialGroups =
-                        withContext(Dispatchers.IO) {
-                            chatStream.snapshot()
-                        }.associateBy { it.groupIdHex }
-                    if (!isActiveBindEpoch(epoch)) break
+                    val (chatListStream, chatStream, initialGroups) = opened
                     installGroupRecordSnapshot(initialGroups)
                     groupRecordsLoaded = true
                     chatRows.forEach { settleInvitationFromMdk(it) }
-                    groupRecordsById.values.forEach(::requestGroupProfiles)
+                    requestWindowGroupProfiles()
                     seedInitialMemberIdProjection(accountRef, epoch)
                     if (!isActiveBindEpoch(epoch)) break
                     recordMemberDerivedLocalReadyIfComplete()
                     chatsDebug {
-                        "snapshot account=${accountRef.take(8)} rows=${chatRows.size} groups=${groupRecordsById.size} " +
-                            "${chatRows.map { it.debugSummary() }}"
+                        "snapshot account=${accountRef.take(8)} rows=${chatRows.size} " +
+                            "groups=${groupRecordsById.size} ${chatRows.map { it.debugSummary() }}"
                     }
                     hasLoadedLocalSnapshot = true
                     isLoading = false
@@ -778,68 +830,16 @@ class ChatsController private constructor(
                     val readinessCatchUp = pendingReadinessCatchUp
                     pendingReadinessCatchUp = null
                     readinessCatchUp?.let(connectionOwner::observe)
-
                     folderSourceChanged =
-                        folderSource.receiveUntilChanged(completeChatList) {
-                            coroutineScope {
-                                // Bounded windows only, the complete stream already holds every folder chat.
-                                val folderJob =
-                                    if (completeChatList) {
-                                        null
-                                    } else {
-                                        launch { runFolderWindows(accountRef, chatListStream) }
-                                    }
-                                try {
-                                    runUntilFirstLiveSubscriptionEnds(
-                                        first = {
-                                            chatListStream.receive { view, replacement ->
-                                                appState.recoveryDiagnostics
-                                                    .recordChatListSubscriptionReceived()
-                                                    ?.let { generation ->
-                                                        pendingRecoveryProjectionGeneration.publish(generation)
-                                                    }
-                                                chatsDebug {
-                                                    "chat list window view=$view sequence=${replacement.sequence} " +
-                                                        "rows=${replacement.rows.size} merged=${chatListStream.rows.size}"
-                                                }
-                                                requireCompleteChatListWindowRows(
-                                                    applyChatListWindowRows(accountRef, chatListStream),
-                                                )
-                                                receivedLiveUpdate = true
-                                                connectionOwner.noteLiveUpdate(connectionAttempt)
-                                                appState.schedulePendingLocalGroupDeleteCleanup()
-                                            }
-                                            connectionOwner.noteSubscriptionBoundary(
-                                                connectionAttempt,
-                                                PerformancePhase.CONNECTION_CHAT_LIST_COMPLETED,
-                                            )
-                                        },
-                                        second = {
-                                            while (isActive) {
-                                                val update =
-                                                    withContext(Dispatchers.IO) {
-                                                        chatStream.next()
-                                                    } ?: break
-                                                if (!isActiveBindEpoch(epoch) || !isActive) break
-                                                receivedLiveUpdate = true
-                                                connectionOwner.noteLiveUpdate(connectionAttempt)
-                                                requestGroupProfiles(update)
-                                                chatsDebug {
-                                                    "chat update account=${accountRef.take(8)} ${update.debugSummary()}"
-                                                }
-                                                foldGroup(update)
-                                            }
-                                            connectionOwner.noteSubscriptionBoundary(
-                                                connectionAttempt,
-                                                PerformancePhase.CONNECTION_CHATS_COMPLETED,
-                                            )
-                                        },
-                                    )
-                                } finally {
-                                    folderJob?.cancel()
-                                }
-                            }
-                        }
+                        streamLiveChatUpdates(
+                            accountRef = accountRef,
+                            epoch = epoch,
+                            completeChatList = completeChatList,
+                            chatListStream = chatListStream,
+                            chatStream = chatStream,
+                            connectionAttempt = connectionAttempt,
+                            onLiveUpdate = { receivedLiveUpdate = true },
+                        )
                     if (folderSourceChanged) {
                         connectionOwner.noteSubscriptionBoundary(
                             connectionAttempt,
@@ -854,32 +854,10 @@ class ChatsController private constructor(
                     throw cancel
                 } catch (throwable: Throwable) {
                     if (!isActiveBindEpoch(epoch)) break
-                    connectionOwner.noteSubscriptionBoundary(
-                        connectionAttempt,
-                        PerformancePhase.CONNECTION_SUBSCRIPTION_FAILED,
-                    )
                     chatListLoad.failure()
                     archivedChatListLoad.failure()
-                    chatsDebug(throwable) {
-                        "live chat subscription failed account=${accountRef.take(8)}: " +
-                            "${throwable.message ?: throwable.javaClass.simpleName}"
-                    }
-                    isLoading = false
-                    val hasLoadedContent = chatRows.isNotEmpty()
-                    lastFailureNotReady = DiagnosticFormatter.isNotReady(throwable)
-                    error =
-                        privacySafeErrorPresentation(
-                            operationCode = if (hasLoadedContent) "CHAT_LIST_REFRESH" else "CHAT_LIST_LOAD",
-                            throwable = throwable,
-                            message =
-                                AppText.Resource(
-                                    when {
-                                        lastFailureNotReady -> R.string.error_not_ready
-                                        hasLoadedContent -> R.string.error_loaded_content_may_be_out_of_date
-                                        else -> R.string.error_try_again
-                                    },
-                                ),
-                        )
+                    lastFailureNotReady =
+                        recordLiveChatSubscriptionFailure(accountRef, connectionAttempt, throwable)
                 } finally {
                     subscriptionOwner.detach(subscriptionAttempt)
                     connectionOwner.finishSessionAttempt(connectionAttempt)
@@ -890,27 +868,13 @@ class ChatsController private constructor(
                     initialSubscriptionProjection = true
                     continue
                 }
-                // Reset only after a real live update, not after a successful
-                // bind/snapshot. A relay that connects and immediately closes
-                // should keep backing off instead of pinning retries at 500ms.
                 retryDelayMs =
-                    liveSubscriptionRetryDelayMillisAfterAttempt(
+                    awaitLiveSubscriptionRetryDelay(
+                        accountRef = accountRef,
                         currentRetryDelayMs = retryDelayMs,
-                        receivedUpdate = receivedLiveUpdate,
+                        receivedLiveUpdate = receivedLiveUpdate,
+                        lastFailureNotReady = lastFailureNotReady,
                     )
-                // MDK documents its not-ready states as clearing on their own once startup hydration
-                // finishes, so poll them briskly instead of letting the connectivity backoff stretch.
-                if (lastFailureNotReady) retryDelayMs = minOf(retryDelayMs, NOT_READY_RETRY_DELAY_MS)
-                chatsDebug { "chat subscriptions ended; retrying in ${retryDelayMs}ms account=${accountRef.take(8)}" }
-                connectionOwner.notePresentation(PerformancePhase.CONNECTION_RETRY_WAIT, durationMs = retryDelayMs)
-                val userRequestedRetry = withTimeoutOrNull(retryDelayMs) { retryLoadSignal.receive() } != null
-                if (userRequestedRetry) connectionOwner.notePresentation(PerformancePhase.CONNECTION_RETRY_REQUESTED)
-                retryDelayMs =
-                    if (userRequestedRetry) {
-                        LIVE_SUBSCRIPTION_INITIAL_RETRY_DELAY_MS
-                    } else {
-                        nextLiveSubscriptionRetryDelayMillis(retryDelayMs)
-                    }
             }
         } catch (cancel: CancellationException) {
             chatListLoad.cancel()
@@ -1071,15 +1035,14 @@ class ChatsController private constructor(
      * is the less surprising default). Ordering reuses [sortChatListItems] so
      * the picker matches the chat list's "recent first" feel.
      */
-    fun forwardTargets(): List<ChatListItem> =
-        sortChatListItems(
+    internal fun forwardTargets(blocks: BlockListMirror = appState.runtimeMirrors.blocks): List<ChatListItem> {
+        val accountId = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
+        return sortChatListItems(
             currentProjectedItems().filter { item ->
-                isEligibleForwardTarget(
-                    item = item,
-                    activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
-                )
+                isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item, blocks))
             },
         )
+    }
 
     /** Applies one ordered update emitted by the active chat-list subscription. */
     @VisibleForTesting
@@ -1435,7 +1398,7 @@ class ChatsController private constructor(
                 "markAllRead",
                 command = {
                     if (lastId != null) {
-                        markTimelineMessageRead(account, gid, lastId)
+                        markTimelineMessageRead(account, gid, lastId).also { appState.retentionWakes.invalidate() }
                     } else {
                         setChatManuallyUnread(account, gid, false)
                     }
@@ -1478,22 +1441,16 @@ class ChatsController private constructor(
         }
     }
 
-    private fun requestGroupProfiles(group: AppGroupRecordFfi) {
-        appState.requestProfiles(
-            listOfNotNull(group.welcomerAccountIdHex) + group.admins,
-        )
-    }
-
-    /** Requests the profile of the row's last-message sender. */
+    /** Requests the row's last-message sender and pending-invite profiles while the host is started. */
     internal fun requestChatRowProfiles(row: ChatListRowFfi) {
-        row.lastMessage?.sender?.let(appState::requestProfile)
+        requestChatRowProfilesIfHostStarted(row) { groupRecordsById[row.groupIdHex]?.let(::requestGroupProfiles) }
     }
 
     /** Navigation input: list or conversation shown; when hidden the recompute pauses and flushes on return (#6). */
     fun setChatListVisible(visible: Boolean) = presentationLifetime.setVisible(visible)
 
     /** Host input: with no shell Activity started, the list skips publication and enrichment, then flushes on start. */
-    fun setChatListHostStarted(started: Boolean) = presentationLifetime.setHostStarted(started)
+    fun setChatListHostStarted(started: Boolean) = updateChatListHostStarted(started)
 
     /**
      * A draft started, cleared, or received a newer coalesced MDK updatedAtMs,
@@ -1506,6 +1463,7 @@ class ChatsController private constructor(
     }
 
     internal val recomputeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val photoThumbnailWarm = ChatListPhotoThumbnailWarmState()
 
     internal val previewEnrichment =
         ChatListPreviewEnrichment(
@@ -1554,7 +1512,10 @@ class ChatsController private constructor(
             memberSnapshotLoader = memberSnapshotLoader,
             memberSnapshotRetryDelay = memberSnapshotRetryDelay,
         )
-    private val presentationLifetime = ChatListPresentationLifetime(recomputeScope) { recompute() }
+    internal var pendingStoppedProfileRefresh = false
+    internal var pendingStoppedRecompute = false
+    internal var pendingStoppedAvatarDecode = false
+    internal val presentationLifetime = ChatListPresentationLifetime(recomputeScope) { recompute() }
 
     /** Keeps folded native updates synchronous while coalescing only their visible publication. */
     internal fun scheduleRecompute() = presentationLifetime.schedule()
@@ -1616,7 +1577,7 @@ class ChatsController private constructor(
     fun onCleared() {
         if (isCleared) return
         isCleared = true
-        bindLifetime.advance()
+        advanceBindEpoch()
         val jobToCancel =
             synchronized(liveSubscriptionLock) {
                 accountRef = null
@@ -1647,6 +1608,7 @@ class ChatsController private constructor(
         groupRecordsById = emptyMap()
         groupRecordsLoaded = false
         invitationReads.clear()
+        upgrades.clear()
         activitySequenceByGroup.clear()
         nextActivitySequence = 0uL
         optimisticChatListPreviewByGroup.clear()
@@ -1657,6 +1619,7 @@ class ChatsController private constructor(
         removedGroupIds = emptySet()
         memberFetches.clear()
         previewEnrichment.clear()
+        photoThumbnailWarm.clear()
     }
 
     /** Checks that suspended work still belongs to the live account binding. */
@@ -1666,19 +1629,18 @@ class ChatsController private constructor(
     }
 
     /** Refreshes account unread state and publishes the visible projection when its presentation lifetime permits. */
+    @Suppress("ReturnCount")
     internal fun recompute(scheduleBackgroundEnrichment: Boolean = true) {
         if (isCleared) return
-        // currentProjectedItems() reads backing maps that remain warm while the
-        // visible chat-list projection is intentionally frozen. On-demand UI
-        // consumers key on this revision so those hidden updates stay live.
-        forwardTargetsRevision += 1L
         val unreadAccountRef = accountRef
-        // Project once and reuse for both the per-account aggregate and the
-        // visible list, so the aggregate sees the same removed-group
-        // suppression the row badge does (#625). The projection is cheap
-        // relative to the FFI fan-out it gates, and is needed even while hidden
-        // so a removed group's frozen unread can't keep lighting the
-        // cross-account dot behind an open conversation.
+        val attentionReady = unreadAccountRef == null || appState.hasReadyAccountAttentionTotal(unreadAccountRef)
+        if (!presentationLifetime.isHostStarted && attentionReady) {
+            pendingStoppedRecompute = true
+            presentationLifetime.beginVisiblePublication()
+            return
+        }
+        pendingStoppedRecompute = false
+        forwardTargetsRevision += 1L
         val unreadAccountIdHex = boundAccountIdHex()
         val projected = currentProjectedItems(unreadAccountIdHex)
         if (unreadAccountRef != null) {
@@ -1688,27 +1650,10 @@ class ChatsController private constructor(
                 hasManualUnread = accountHasManualUnread(projected, unreadAccountIdHex),
             )
         }
-        // Hidden behind an open conversation: keep folding updates into the
-        // backing maps (done by the caller) but defer the projection rebuild +
-        // member/preview fan-out until the list returns, then run once. See #6.
+        // Hidden behind an open chat: defer projection rebuild and enrichment until the list returns (#6).
         if (!presentationLifetime.beginVisiblePublication()) return
-        val all =
-            sortChatListItems(projected) { item ->
-                accountRef?.let { appState.draftStore.draftedAtSecondsFor(it, item.group.groupIdHex) }
-            }
-        val visible =
-            all.filter { !it.group.archived }.mapIndexed { index, item ->
-                item.copy(
-                    firstFrameAvatar =
-                        if (index < CHAT_LIST_AVATAR_WARM_ROWS) {
-                            firstFrameAvatarSeed(item)
-                        } else {
-                            null
-                        },
-                )
-            }
-        val archived = all.filter { it.group.archived }.map { it.copy(firstFrameAvatar = null) }
-        val avatarWarmTargets = visible.take(CHAT_LIST_AVATAR_WARM_ROWS)
+        val (visible, archived) =
+            partitionProjectedChatListItems(projected, unreadAccountRef, CHAT_LIST_AVATAR_WARM_ROWS)
         items = visible
         archivedItems = archived
         presentedChatListFrame = stagedChatListFrame
@@ -1728,9 +1673,11 @@ class ChatsController private constructor(
         // independently warms each ingested sender/conversation on cold UI-less
         // process starts.
         if (scheduleBackgroundEnrichment) {
-            avatarWarmTargets.forEach(::preWarmNotificationAvatars)
+            warmVisibleChatListMedia(visible, CHAT_LIST_AVATAR_WARM_ROWS)
         }
-        chatsDebug { "recompute visible=${items.size} archived=${archivedItems.size} total=${all.size}" }
+        chatsDebug {
+            "recompute visible=${items.size} archived=${archivedItems.size} total=${visible.size + archived.size}"
+        }
         if (scheduleBackgroundEnrichment) {
             memberFetches.schedulePendingMemberFetches()
             previewEnrichment.schedule(chatRows, accountRef, bindEpoch)

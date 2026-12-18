@@ -1,24 +1,17 @@
-@file:Suppress("FunctionNaming")
-
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,57 +19,29 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
 /** Exercises projected delivery state through the actual message bubble, rather than a footer mock. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
-@OptIn(ExperimentalCoroutinesApi::class)
-class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
-
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-    private val appState = fileFooterAppState(context)
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-    private val composer = ComposerTextState(TextFieldValue(""))
+@Config(qualifiers = "en-rUS-w360dp-h1100dp-mdpi")
+class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleV2ControllerScreenshotTest() {
     private val originalTimeZone = TimeZone.getDefault()
     private var originalTimeFormat: String? = null
 
-    @Before
-    fun pinTime() {
+    @Before fun pinTime() {
         originalTimeFormat = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
@@ -84,29 +49,20 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         DateTimeFormatState.refreshSystem(context)
     }
 
-    @After
-    fun releaseFixture() {
-        try {
-            controller.onCleared()
-        } finally {
-            Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, originalTimeFormat)
-            TimeZone.setDefault(originalTimeZone)
-            DateTimeFormatState.refreshSystem(context)
-        }
+    override fun onTearDown() {
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, originalTimeFormat)
+        TimeZone.setDefault(originalTimeZone)
+        DateTimeFormatState.refreshSystem(context)
     }
 
-    @Test
-    fun shortWordDeliveryStatesLight() = renderStateMatrix(dark = false, amoled = false)
+    @Test fun shortWordDeliveryStatesLight() = renderStateMatrix(dark = false, amoled = false)
 
-    @Test
-    fun shortWordDeliveryStatesDark() = renderStateMatrix(dark = true, amoled = false)
+    @Test fun shortWordDeliveryStatesDark() = renderStateMatrix(dark = true, amoled = false)
 
-    @Test
-    fun shortWordDeliveryStatesAmoled() = renderStateMatrix(dark = true, amoled = true)
+    @Test fun shortWordDeliveryStatesAmoled() = renderStateMatrix(dark = true, amoled = true)
 
     /** A genuinely projected unconfirmed row must suppress the pending glyph and retain its warning. */
-    @Test
-    fun narrowLargeRtlUnconfirmedFooterStaysInsideTheBubble() {
+    @Test fun narrowLargeRtlUnconfirmedFooterStaysInsideTheBubble() {
         val item = textMessage(60, "🙂", unconfirmed = true)
         render(listOf(item), dark = true, amoled = true, width = 200, fontScale = 1.6f, rtl = true)
         assertUnconfirmedFooter(item, "01:01", rtl = true)
@@ -115,8 +71,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** At large text in RTL, a failed send's Retry and Discard keep separate full touch targets (#4850). */
-    @Test
-    fun failedSendActionsLargeRtlKeepSeparateTargets() {
+    @Test fun failedSendActionsLargeRtlKeepSeparateTargets() {
         val failed = textMessage(240, "Hi", status = MessageStatus.Failed)
         render(listOf(failed), dark = false, amoled = false, fontScale = 2f, rtl = true)
         assertSeparateFullTargets(failedDiscardIndex = 0)
@@ -124,22 +79,18 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** A reply's minimum width may widen the bubble but cannot detach metadata from its trailing edge. */
-    @Test
-    fun replyWidenedUnconfirmedFooterRemainsTerminal() {
+    @Test fun replyWidenedUnconfirmedFooterRemainsTerminal() {
         val item = textMessage(60, "Hi", unconfirmed = true, hasReply = true)
         render(listOf(item), dark = false, amoled = false)
         assertUnconfirmedFooter(item, "01:01", rtl = false)
         capture("message_metadata_footer_reply_widened")
     }
 
-    @Test
-    fun confirmedTransitionReusesOneTimestampAndRemovesTheWarning() {
+    @Test fun confirmedTransitionReusesOneTimestampAndRemovesTheWarning() {
         val unconfirmed = textMessage(60, "Hi", status = MessageStatus.Pending, unconfirmed = true)
         var item by mutableStateOf(unconfirmed)
         composeRule.setContent {
-            WhiteNoiseTheme {
-                Column(Modifier.width(320.dp)) { Bubble(item) }
-            }
+            WhiteNoiseTheme { Column(Modifier.width(320.dp)) { Bubble(item) } }
         }
         assertUnconfirmedFooter(unconfirmed, "01:01", rtl = false)
         composeRule.onNodeWithContentDescription("Sending").assertDoesNotExist()
@@ -156,8 +107,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** Physical left-aligned Latin lines cannot share the footer's logical trailing edge in RTL. */
-    @Test
-    fun sentMultilineLatinPlainTextInRtlDoesNotOverlapItsFooter() {
+    @Test fun sentMultilineLatinPlainTextInRtlDoesNotOverlapItsFooter() {
         val body = "A Latin message with several wrapped lines of ordinary text.\nHi"
         val base = textMessage(60, body)
         // An unhydrated timeline document is empty, never null. Keep fallback parsing empty as
@@ -174,8 +124,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** The actual projected Markdown paragraph follows the same logical extent contract. */
-    @Test
-    fun sentMultilineLatinMarkdownInRtlDoesNotOverlapItsFooter() {
+    @Test fun sentMultilineLatinMarkdownInRtlDoesNotOverlapItsFooter() {
         val body = "A Latin message with several wrapped lines of ordinary text.\nHi"
         render(listOf(textMessage(60, body)), dark = true, amoled = true, width = 220, rtl = true)
         capture("message_metadata_footer_sent_latin_markdown_rtl")
@@ -183,8 +132,7 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
     }
 
     /** A short RTL word still shares its final line with compact successful metadata. */
-    @Test
-    fun shortSuccessfulRtlTextRetainsCompactInlineMetadata() {
+    @Test fun shortSuccessfulRtlTextRetainsCompactInlineMetadata() {
         val body = "שלום"
         render(listOf(textMessage(60, body)), dark = false, amoled = false, width = 220, rtl = true)
         val text = composeRule.onNodeWithText(body, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -297,15 +245,13 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         val unconfirmedDiscard = discards[0].getUnclippedBoundsInRoot()
         assertTrue("an unconfirmed send's Discard precedes its own time", unconfirmedDiscard.bottom <= time.top)
         assertSeparateFullTargets(failedDiscardIndex = 1)
-        capture(
-            "message_metadata_footer_states_${if (amoled) {
-                "amoled"
-            } else if (dark) {
-                "dark"
-            } else {
-                "light"
-            }}",
-        )
+        val suffix =
+            when {
+                amoled -> "amoled"
+                dark -> "dark"
+                else -> "light"
+            }
+        capture("message_metadata_footer_states_$suffix")
     }
 
     /**
@@ -365,12 +311,10 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         unconfirmed: Boolean = false,
         hasReply: Boolean = false,
     ): TimelineMessage =
-        fileTimelineMessage(
+        textTimelineMessage(
             index = index,
-            fileName = "",
-            attachments = emptyList(),
+            body = body,
             mine = mine,
-            caption = body,
             hasReply = hasReply,
             status = status,
             invalidationStatus = "local_publish_failed".takeIf { unconfirmed },
@@ -386,52 +330,23 @@ class MessageBubbleMetadataFooterScreenshotTest : MessageBubbleFileAttachmentFix
         hydrateMarkdown: Boolean = true,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(LocalDensity.current.density, fontScale),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            ShotsScaledTheme(
+                darkTheme = dark,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
-                    Column(Modifier.width(width.dp).testTag("metadata-footer-gallery")) {
-                        rows.forEach { Bubble(it, hydrateMarkdown = hydrateMarkdown) }
+                Column(Modifier.width(width.dp).testTag("metadata-footer-gallery")) {
+                    rows.forEach {
+                        Bubble(
+                            item = it,
+                            parseMarkdown = { source -> if (hydrateMarkdown) markdown(source) else markdown("") },
+                        )
                     }
                 }
             }
         }
         composeRule.waitForIdle()
-    }
-
-    @Composable
-    private fun Bubble(
-        item: TimelineMessage,
-        hydrateMarkdown: Boolean = true,
-    ) {
-        MessageBubble(
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = false,
-            textSelectionMode = false,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = true,
-            selected = false,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = false,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderAvatar = false,
-            parseMarkdown = { source -> if (hydrateMarkdown) markdown(source) else markdown("") },
-        )
     }
 
     private fun capture(name: String) {

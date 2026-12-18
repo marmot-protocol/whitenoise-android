@@ -26,7 +26,6 @@ class DeviceLinkAttemptHistoryTest {
             watchedAccounts = setOf("alice", "bob"),
         )
         history.observe(mapOf("alice" to snapshot()), watchedAccounts = setOf("alice", "bob"))
-
         val restarted = DeviceLinkAttemptHistory(context, nowSeconds = { NOW })
         assertEquals(listOf("missed"), restarted.missed("alice").map(DeviceLinkAttempt::id))
         assertTrue(restarted.missed("bob").isEmpty())
@@ -40,7 +39,6 @@ class DeviceLinkAttemptHistoryTest {
         val history = DeviceLinkAttemptHistory(context, nowSeconds = { NOW })
         history.observe(mapOf("alice" to snapshot(expired("old"))), watchedAccounts = setOf("alice"))
         history.forget("alice")
-
         assertTrue(DeviceLinkAttemptHistory(context, nowSeconds = { NOW }).missed("alice").isEmpty())
     }
 

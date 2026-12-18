@@ -7,8 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticsStateTest {
-    @Test
-    fun emptyDiagnosticsStateShowsAllSectionsAndEmptyPlaceholders() {
+    @Test fun emptyDiagnosticsStateShowsAllSectionsAndEmptyPlaceholders() {
         val state =
             diagnosticsState(
                 relayHealth = null,
@@ -20,7 +19,6 @@ class DiagnosticsStateTest {
                 sendingPing = false,
                 performanceStatus = PerformanceDiagnosticStatus.Unavailable,
             )
-
         assertEquals(
             listOf(
                 DiagnosticsSection.Actions,
@@ -44,8 +42,7 @@ class DiagnosticsStateTest {
         )
     }
 
-    @Test
-    fun relaySnapshotFormatsCountsAndAccountStateForDisplay() {
+    @Test fun relaySnapshotFormatsCountsAndAccountStateForDisplay() {
         val state =
             diagnosticsState(
                 relayHealth =
@@ -65,20 +62,15 @@ class DiagnosticsStateTest {
                 sendingPing = false,
                 performanceStatus = PerformanceDiagnosticStatus.Unavailable,
             )
-
         assertFalse(state.showRelayHealthEmptyState)
         assertFalse(state.showEventLogEmptyState)
         assertTrue(state.sendToSelfEnabled)
         assertEquals(DiagnosticsStreamStatus.Live, state.streamStatus)
-        assertEquals(
-            listOf("5", "3", "1", "1", "8", "6"),
-            state.relayHealthValues.map { it.value },
-        )
+        assertEquals(listOf("5", "3", "1", "1", "8", "6"), state.relayHealthValues.map { it.value })
         assertEquals(listOf("personal", "2", "4"), state.runtimeValues.map { it.value })
     }
 
-    @Test
-    fun availablePerformanceDiagnosticsShowsLocalOptInAndStatus() {
+    @Test fun availablePerformanceDiagnosticsShowsLocalOptInAndStatus() {
         val performanceStatus =
             PerformanceDiagnosticStatus(
                 available = true,
@@ -87,7 +79,6 @@ class DiagnosticsStateTest {
                 emittedCount = 3,
                 droppedCount = 0,
             )
-
         val state =
             diagnosticsState(
                 relayHealth = null,
@@ -99,7 +90,6 @@ class DiagnosticsStateTest {
                 sendingPing = false,
                 performanceStatus = performanceStatus,
             )
-
         assertTrue(DiagnosticsSection.Performance in state.sections)
         assertEquals(performanceStatus, state.performanceStatus)
     }

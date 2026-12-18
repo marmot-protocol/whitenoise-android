@@ -30,11 +30,7 @@ import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 
-/**
- * Native-handle stubs for the MarmotKit 0.10.0 subscriptions that runtime fixtures must answer: the
- * per-view chat-list windows, the account attention summary and the block list. They are allocated
- * without the UniFFI constructor so JVM tests never touch the native library.
- */
+/** Native-handle stubs for chat-list windows, attention summary and block list, without the UniFFI constructor. */
 internal object MarmotWindowTestFakes {
     /** A chat-list window whose initial replacement holds [rows] and whose stream ends after [next] runs dry. */
     fun chatListWindow(
@@ -208,13 +204,7 @@ internal object MarmotWindowTestFakes {
     }
 }
 
-/**
- * Neutral chat-list row companions for fixtures that assert nothing about them.
- *
- * MarmotKit projects a preview and a row-action capability set beside every presented row. No surface
- * consumes them yet, so a fixture states the absence of both rather than inventing capabilities the
- * engine would have decided.
- */
+/** Neutral row companions: fixtures state an absent preview and capability set rather than invent them. */
 internal fun emptyChatRowPreview(): SelectedChatPreviewFfi = SelectedChatPreviewFfi.Empty
 
 /** Every row action withheld: a fixture opts in explicitly when it exercises one. */

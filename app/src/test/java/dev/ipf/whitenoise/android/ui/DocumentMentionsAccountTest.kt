@@ -33,46 +33,39 @@ class DocumentMentionsAccountTest {
             blankLinesBefore = ByteArray(0),
         )
 
-    @Test
-    fun mentionOfSelfMatches() {
+    @Test fun mentionOfSelfMatches() {
         val doc = docOf(MarkdownInlineFfi.Text("hey "), mention(aliceNpub))
         assertTrue(documentMentionsAccount(doc, aliceHex, resolve))
     }
 
-    @Test
-    fun mentionOfSomeoneElseDoesNotMatch() {
+    @Test fun mentionOfSomeoneElseDoesNotMatch() {
         val doc = docOf(MarkdownInlineFfi.Text("hey "), mention(bobNpub))
         assertFalse(documentMentionsAccount(doc, aliceHex, resolve))
     }
 
-    @Test
-    fun matchIsCaseInsensitiveOnHex() {
+    @Test fun matchIsCaseInsensitiveOnHex() {
         val doc = docOf(mention(aliceNpub))
         // Account hex supplied in upper case still matches the resolver's lower.
         assertTrue(documentMentionsAccount(doc, aliceHex.uppercase(), resolve))
     }
 
-    @Test
-    fun noMentionsNeverMatches() {
+    @Test fun noMentionsNeverMatches() {
         val doc = docOf(MarkdownInlineFfi.Text("plain message, no mentions"))
         assertFalse(documentMentionsAccount(doc, aliceHex, resolve))
     }
 
-    @Test
-    fun nullOrBlankAccountNeverMatches() {
+    @Test fun nullOrBlankAccountNeverMatches() {
         val doc = docOf(mention(aliceNpub))
         assertFalse(documentMentionsAccount(doc, null, resolve))
         assertFalse(documentMentionsAccount(doc, "  ", resolve))
     }
 
-    @Test
-    fun nestedMentionInsideEmphasisStillMatches() {
+    @Test fun nestedMentionInsideEmphasisStillMatches() {
         val doc = docOf(MarkdownInlineFfi.Strong(listOf(mention(aliceNpub))))
         assertTrue(documentMentionsAccount(doc, aliceHex, resolve))
     }
 
-    @Test
-    fun mentionInBlockQuoteMatches() {
+    @Test fun mentionInBlockQuoteMatches() {
         val quote =
             MarkdownBlockFfi.BlockQuote(
                 listOf(MarkdownBlockFfi.Paragraph(listOf(mention(aliceNpub)))),
@@ -82,8 +75,7 @@ class DocumentMentionsAccountTest {
         assertTrue(documentMentionsAccount(doc, aliceHex, resolve))
     }
 
-    @Test
-    fun unresolvableMentionDoesNotMatch() {
+    @Test fun unresolvableMentionDoesNotMatch() {
         val unknownNpub = "npub1" + "z".repeat(58)
         val doc = docOf(mention(unknownNpub))
         assertFalse(documentMentionsAccount(doc, aliceHex, resolve))

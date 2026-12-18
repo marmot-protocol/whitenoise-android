@@ -18,13 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * The composer's attachment menu sizes to its widest label rather than to the window.
- *
- * A popup hands its content the whole window width and the Expressive menu rows fill whatever they are
- * given, so without an intrinsic-width bound the menu runs edge to edge — which is what #2596 reported.
- * The design port bounded it; nothing pinned that, and this does.
- */
+/** The composer's attachment menu sizes to its widest label rather than to the window. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ComposerAttachmentMenuWidthTest {

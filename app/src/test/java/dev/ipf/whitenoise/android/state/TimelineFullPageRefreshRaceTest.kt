@@ -3,19 +3,10 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,11 +26,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
 
-/**
- * Regression for #1849: a full-page [ConversationController.refreshCurrentTimeline]
- * must not replace in-memory state when a newer live subscription projection
- * landed while the FFI page was in flight.
- */
+/** Regression for #1849: a full-page refresh cannot replace state with an older page than a live projection. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class TimelineFullPageRefreshRaceTest {
@@ -61,12 +48,10 @@ class TimelineFullPageRefreshRaceTest {
                             onCommitted = { committed = true },
                         )
                     }
-
                 assertFalse("window preparation must suspend off the caller", staleApply.isCompleted)
                 applyLiveProjectionDuringRefresh(controller)
                 preparationDispatcher.runPending()
                 advanceUntilIdle()
-
                 staleApply.await()
                 assertFalse("stale preparations must not report a committed page", committed)
                 val timelineIds = controller.timeline.map { it.record.messageIdHex }.toSet()
@@ -103,7 +88,6 @@ class TimelineFullPageRefreshRaceTest {
             val staleOnlyPage = staleOnlyRefreshPage()
             val refreshAwaitingLiveGate = CompletableDeferred<Unit>()
             val releaseStalePage = CompletableDeferred<Unit>()
-
             val refreshJob =
                 async {
                     controller.testRefreshCurrentTimeline(ACCOUNT_REF) {
@@ -112,18 +96,13 @@ class TimelineFullPageRefreshRaceTest {
                         staleOnlyPage
                     }
                 }
-
             refreshAwaitingLiveGate.await()
             applyLiveProjectionDuringRefresh(controller)
             releaseStalePage.complete(Unit)
             refreshJob.await()
             shadowOf(Looper.getMainLooper()).idle()
-
             val timelineIds = controller.timeline.map { it.record.messageIdHex }.toSet()
-            assertTrue(
-                "live plain message must remain after stale refresh",
-                NEW_MESSAGE_ID in timelineIds,
-            )
+            assertTrue("live plain message must remain after stale refresh", NEW_MESSAGE_ID in timelineIds)
         }
 
     /** Applies a newer live row while an older window read or preparation is still in flight. */
@@ -133,10 +112,7 @@ class TimelineFullPageRefreshRaceTest {
                 TimelineMessageChangeFfi.Upsert(
                     trigger = TimelineUpdateTriggerFfi.NEW_MESSAGE,
                     message =
-                        timelineRecord(
-                            messageId = NEW_MESSAGE_ID,
-                            timelineAt = 3uL,
-                        ),
+                        timelineRecord(messageId = NEW_MESSAGE_ID, timelineAt = 3uL),
                 ),
             ),
         )
@@ -145,10 +121,7 @@ class TimelineFullPageRefreshRaceTest {
     /** The older window a refresh reads before the newer live row lands. */
     private fun staleOnlyRefreshPage(): TimelinePageFfi =
         timelinePage(
-            timelineRecord(
-                messageId = OLD_MESSAGE_ID,
-                timelineAt = 1uL,
-            ),
+            timelineRecord(messageId = OLD_MESSAGE_ID, timelineAt = 1uL),
         )
 
     /** Builds a controller whose preparation dispatcher can be paused at the race boundary. */
@@ -157,21 +130,11 @@ class TimelineFullPageRefreshRaceTest {
         val appState =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(InMemoryDraftPersistence()),
+                draftStore = DraftStore(StateBNoDrafts),
                 accountIdHexResolver = { ACCOUNT_ID },
                 profileReader = { null },
                 accounts =
-                    listOf(
-                        AccountSummaryFfi(
-                            label = ACCOUNT_REF,
-                            accountIdHex = ACCOUNT_ID,
-                            localSigning = true,
-                            externalSigning = false,
-                            signedOut = false,
-                            running = true,
-                            unlinked = false,
-                        ),
-                    ),
+                    listOf(stateBAccount(ACCOUNT_REF, ACCOUNT_ID)),
                 activeAccountRef = ACCOUNT_REF,
             )
         return if (dispatcher == null) {
@@ -186,116 +149,35 @@ class TimelineFullPageRefreshRaceTest {
     }
 
     private fun group() =
-        AppGroupRecordFfi(
+        stateBGroupRecord().copy(
             groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Race group",
-            description = "",
             admins = listOf(ACCOUNT_ID),
             relays = emptyList(),
             nostrGroupIdHex = "04".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
 
     private fun timelinePage(vararg messages: TimelineMessageRecordFfi): TimelinePageFfi =
-        TimelinePageFfi(
-            messages = messages.toList(),
-            hasMoreBefore = false,
-            hasMoreAfter = false,
-        )
+        TimelinePageFfi(messages = messages.toList(), hasMoreBefore = false, hasMoreAfter = false)
 
     /** Builds a received kind-9 timeline record with the given id and timestamp. */
     private fun timelineRecord(
         messageId: String,
         timelineAt: ULong,
     ): TimelineMessageRecordFfi =
-        TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        stateBTimelineRecord().copy(
             messageIdHex = messageId,
             sourceMessageIdHex = messageId,
-            direction = "received",
             groupIdHex = GROUP_ID,
             sender = "peer",
             plaintext = "body-$messageId",
             contentTokens = emptyMarkdown(),
-            kind = 9uL,
-            tags = emptyList(),
             timelineAt = timelineAt,
             receivedAt = timelineAt,
-            replyToMessageIdHex = null,
-            replyPreview = null,
-            mediaJson = null,
-            media = emptyList(),
-            thread = null,
-            poll = null,
-            groupSystem = null,
-            hasReports = false,
-            edit = null,
-            reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
-            invalidationStatus = null,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
 
-    private fun emptyMarkdown(): MarkdownDocumentFfi =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = emptyList(),
-            blankLinesBefore = ByteArray(0),
-        )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun emptyMarkdown(): MarkdownDocumentFfi = stateBMarkdown()
 
     companion object {
         private const val ACCOUNT_REF = "alice"

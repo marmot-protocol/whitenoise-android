@@ -10,15 +10,15 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appString
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -39,18 +39,12 @@ class VideoAlbumTileFailureTest {
     private lateinit var fixture: MediaDownloadIntegrationFixture
     private lateinit var controller: ConversationController
 
-    /** Uses the real controller with only its native download boundary replaced. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
     }
 
-    /** Cancels fixture transfers and removes its private temporary cache. */
     @After
     fun tearDown() {
         fixture.close()
@@ -59,20 +53,18 @@ class VideoAlbumTileFailureTest {
     /** The warning badge dims a failed tile but must not draw a second glyph over the Retry control. */
     @Test
     fun aFailedAlbumVideoShowsOnlyTheRetryControlAtItsCentre() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                MediaVideoGridTile(
-                    messageIdHex = request(0).messageIdHex,
-                    attachmentIndex = 0,
-                    reference = reference(0),
-                    controller = controller,
-                    appState = fixture.state,
-                    mine = false,
-                    onTap = {},
-                    overflowCount = 0,
-                    modifier = Modifier.size(TILE_SIZE).testTag(TILE_TAG),
-                )
-            }
+        composeRule.setThemed {
+            MediaVideoGridTile(
+                messageIdHex = request(0).messageIdHex,
+                attachmentIndex = 0,
+                reference = reference(0),
+                controller = controller,
+                appState = fixture.state,
+                mine = false,
+                onTap = {},
+                overflowCount = 0,
+                modifier = Modifier.size(TILE_SIZE).testTag(TILE_TAG),
+            )
         }
         // The tile ignores taps until its off-main cache probe offers a download
         composeRule.waitUntil(WAIT_MILLIS) { offers(R.string.media_tap_to_download) }
@@ -81,26 +73,18 @@ class VideoAlbumTileFailureTest {
             composeRule.waitForIdle()
             fixture.calls.size == 1
         }
-
         composeRule.runOnIdle { fixture.calls.single().fail(MarmotKitException.InvalidMediaReference("synthetic")) }
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             offers(R.string.media_tap_to_retry)
         }
-
-        composeRule.onAllNodesWithContentDescription(text(R.string.video_failed)).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(appString(R.string.video_failed)).assertCountEquals(0)
     }
 
     /** True once a node carries the [label] string resource as its content description. */
     private fun offers(label: Int): Boolean {
-        val nodes = composeRule.onAllNodesWithContentDescription(text(label))
+        val nodes = composeRule.onAllNodesWithContentDescription(appString(label))
         return nodes.fetchSemanticsNodes().isNotEmpty()
-    }
-
-    /** Localized text for a string resource. */
-    private fun text(id: Int): String {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return context.getString(id)
     }
 
     private companion object {

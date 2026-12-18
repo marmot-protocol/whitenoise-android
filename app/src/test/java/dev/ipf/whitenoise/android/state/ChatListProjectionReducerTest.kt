@@ -1,15 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListAvatarFfi
-import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
@@ -42,17 +36,9 @@ class ChatListProjectionReducerTest {
                 row(
                     groupId = "g1",
                     rawTitle = "Marmot Lab",
-                    preview =
-                        preview(
-                            messageId = "m-99",
-                            sender = "peer-pubkey",
-                            plaintext = "the latest line",
-                            kind = 9uL,
-                            timelineAt = 42uL,
-                        ),
+                    preview = preview("m-99", "peer-pubkey", "the latest line", 9uL, 42uL),
                 ),
             )
-
         val latest = requireNotNull(item.latest) { "a row with a lastMessage must synthesize a latest record" }
         assertEquals("m-99", latest.messageIdHex)
         // The chat-list FFI only carries received previews, so the synthesized
@@ -74,29 +60,15 @@ class ChatListProjectionReducerTest {
         // (parsed async by ChatsController), never this record. Parsing here would
         // force an FFI hop inside a pure helper.
         val item =
-            chatListItemFromProjection(
-                row(
-                    groupId = "g1",
-                    rawTitle = "Marmot Lab",
-                    preview = preview(plaintext = "**bold** preview"),
-                ),
-            )
-
+            chatListItemFromProjection(row("g1", "Marmot Lab", preview = preview(plaintext = "**bold** preview")))
         val latest = requireNotNull(item.latest)
-        assertTrue(
-            "synthesized latest must have empty contentTokens",
-            latest.contentTokens.blocks.isEmpty(),
-        )
+        assertTrue("synthesized latest must have empty contentTokens", latest.contentTokens.blocks.isEmpty())
         assertEquals(emptyList<Any>(), latest.tags)
     }
 
     @Test
     fun latestIsNullWhenTheRowHasNoLastMessage() {
-        val item =
-            chatListItemFromProjection(
-                noMessageRow(groupId = "fresh", rawTitle = "New DM", updatedAt = 7uL),
-            )
-
+        val item = chatListItemFromProjection(noMessageRow(groupId = "fresh", rawTitle = "New DM", updatedAt = 7uL))
         assertNull("a row with no lastMessage must not synthesize a latest record", item.latest)
     }
 
@@ -109,7 +81,6 @@ class ChatListProjectionReducerTest {
                 row(groupId = "g1", rawTitle = "ignored title", groupName = "Renamed In Row"),
                 group = group(name = "Stale Base Name"),
             )
-
         assertEquals("Renamed In Row", item.group.name)
     }
 
@@ -120,7 +91,6 @@ class ChatListProjectionReducerTest {
                 row(groupId = "g1", rawTitle = "ignored title", groupName = ""),
                 group = group(name = "Stable Base Name"),
             )
-
         assertEquals("Stable Base Name", item.group.name)
     }
 
@@ -131,16 +101,9 @@ class ChatListProjectionReducerTest {
         // display group (sortChatListItems floats pendingConfirmation to the top).
         val item =
             chatListItemFromProjection(
-                row(
-                    groupId = "g1",
-                    rawTitle = "Invite",
-                    groupName = "Invite",
-                    archived = true,
-                    pendingConfirmation = true,
-                ),
+                row("g1", "Invite", "Invite", true, true),
                 group = group(name = "Invite", archived = false, pendingConfirmation = false),
             )
-
         assertTrue(item.group.archived)
         assertTrue(item.group.pendingConfirmation)
     }
@@ -167,12 +130,7 @@ class ChatListProjectionReducerTest {
     fun avatarProjectionOverridesAStaleGroupRecord() {
         val item =
             chatListItemFromProjection(
-                row(
-                    groupId = "g1",
-                    rawTitle = "Image group",
-                    avatarUrl = null,
-                    imageHashHex = "ab".repeat(32),
-                ),
+                row("g1", "Image group", avatarUrl = null, imageHashHex = "ab".repeat(32)),
                 group =
                     group(name = "Image group").copy(
                         avatarUrl = "https://example.com/stale.jpg",
@@ -181,7 +139,6 @@ class ChatListProjectionReducerTest {
                         imageHashHex = null,
                     ),
             )
-
         assertNull(item.group.avatarUrl)
         assertNull(item.group.avatarDim)
         assertNull(item.group.avatarThumbhash)
@@ -197,7 +154,6 @@ class ChatListProjectionReducerTest {
                 SelfMembershipFfi.LEFT to SelfMembershipFfi.MEMBER,
                 SelfMembershipFfi.MEMBER to SelfMembershipFfi.LEFT,
             )
-
         snapshotMemberships.forEach { (rowMembership, groupMembership) ->
             val item =
                 chatListItemFromProjection(
@@ -214,18 +170,9 @@ class ChatListProjectionReducerTest {
                             pendingConfirmation = true,
                         ).copy(selfMembership = groupMembership),
                 )
-
             assertFalse(item.group.pendingConfirmation)
-            assertEquals(
-                rowMembership.takeIf { it.isNonMember() } ?: groupMembership,
-                item.group.selfMembership,
-            )
-            val seed =
-                conversationMembershipSeed(
-                    item.group,
-                    initialMemberSnapshot = null,
-                    activeAccountIdHex = "self",
-                )
+            assertEquals(rowMembership.takeIf { it.isNonMember() } ?: groupMembership, item.group.selfMembership)
+            val seed = conversationMembershipSeed(item.group, initialMemberSnapshot = null, activeAccountIdHex = "self")
             assertTrue(seed.membersVerified)
             assertFalse(seed.seededSelfMember)
         }
@@ -238,27 +185,17 @@ class ChatListProjectionReducerTest {
             val staleInvite = group(name = "Stale invite", pendingConfirmation = true)
             val afterTerminalUpdate =
                 reconcileTerminalSelfMembership(
-                    update =
-                        staleInvite.copy(
-                            selfMembership = terminalMembership,
-                            pendingConfirmation = true,
-                        ),
+                    update = staleInvite.copy(selfMembership = terminalMembership, pendingConfirmation = true),
                     previous = staleInvite,
                 )
-
             assertEquals(terminalMembership, afterTerminalUpdate.selfMembership)
             assertFalse(afterTerminalUpdate.pendingConfirmation)
-
             val afterLaterStaleUpdate =
                 reconcileTerminalSelfMembership(
                     update =
-                        afterTerminalUpdate.copy(
-                            selfMembership = SelfMembershipFfi.MEMBER,
-                            pendingConfirmation = true,
-                        ),
+                        afterTerminalUpdate.copy(selfMembership = SelfMembershipFfi.MEMBER, pendingConfirmation = true),
                     previous = afterTerminalUpdate,
                 )
-
             assertEquals(terminalMembership, afterLaterStaleUpdate.selfMembership)
             assertFalse(afterLaterStaleUpdate.pendingConfirmation)
         }
@@ -272,14 +209,9 @@ class ChatListProjectionReducerTest {
                 selfMembership = SelfMembershipFfi.REMOVED,
                 viaWelcomeMessageIdHex = "old-welcome",
             )
-
         val sameWelcomeReplay =
             reconcileTerminalSelfMembership(
-                update =
-                    removed.copy(
-                        selfMembership = SelfMembershipFfi.MEMBER,
-                        pendingConfirmation = true,
-                    ),
+                update = removed.copy(selfMembership = SelfMembershipFfi.MEMBER, pendingConfirmation = true),
                 previous = removed,
             )
         val distinctWelcome =
@@ -292,7 +224,6 @@ class ChatListProjectionReducerTest {
                     ),
                 previous = removed,
             )
-
         assertEquals(SelfMembershipFfi.REMOVED, sameWelcomeReplay.selfMembership)
         assertFalse(sameWelcomeReplay.pendingConfirmation)
         assertEquals(SelfMembershipFfi.MEMBER, distinctWelcome.selfMembership)
@@ -318,7 +249,6 @@ class ChatListProjectionReducerTest {
                         ),
                     previous = terminal,
                 )
-
             assertEquals(SelfMembershipFfi.REMOVED, replay.selfMembership)
             assertFalse(replay.pendingConfirmation)
         }
@@ -331,7 +261,6 @@ class ChatListProjectionReducerTest {
         val me = "me-acc"
         val peer = "peer-acc"
         val members = listOf(member(me, local = true), member(peer, local = false))
-
         val item =
             chatListItemFromProjection(
                 row(groupId = "g1", rawTitle = "00deadbeef".repeat(6)),
@@ -339,7 +268,6 @@ class ChatListProjectionReducerTest {
                 activeAccountIdHex = me,
                 members = members,
             )
-
         assertEquals(2, item.memberCount)
         assertEquals(peer, item.otherMemberAccount)
         assertEquals(members, item.memberSnapshot?.members)
@@ -356,7 +284,6 @@ class ChatListProjectionReducerTest {
                 activeAccountIdHex = "me-acc",
                 members = null,
             )
-
         assertNull(item.otherMemberAccount)
         assertEquals(0, item.memberCount)
         assertNull(item.memberSnapshot)
@@ -380,7 +307,6 @@ class ChatListProjectionReducerTest {
                 members = listOf(member(me, local = true), member("peer-acc", local = false)),
                 removed = true,
             )
-
         assertTrue(item.removedFromGroup(me))
         assertEquals(0uL, item.effectiveUnreadCount(me))
     }
@@ -390,18 +316,11 @@ class ChatListProjectionReducerTest {
         val me = "me-acc"
         val item =
             chatListItemFromProjection(
-                row =
-                    row(
-                        groupId = "g1",
-                        rawTitle = "Marmot Lab",
-                        unreadCount = 7uL,
-                        hasUnread = true,
-                    ),
+                row = row("g1", "Marmot Lab", unreadCount = 7uL, hasUnread = true),
                 group = group(name = "Marmot Lab").copy(selfMembership = SelfMembershipFfi.REMOVED),
                 activeAccountIdHex = me,
                 members = listOf(member(me, local = true), member("peer-acc", local = false)),
             )
-
         assertEquals(SelfMembershipFfi.REMOVED, item.group.selfMembership)
         assertTrue(item.removedFromGroup(me))
         assertEquals(0uL, item.effectiveUnreadCount(me))
@@ -421,7 +340,6 @@ class ChatListProjectionReducerTest {
                 members = listOf(member(me, local = true), member("peer-acc", local = false)),
                 removed = false,
             )
-
         assertEquals(false, item.removedFromGroup(me))
     }
 
@@ -431,18 +349,8 @@ class ChatListProjectionReducerTest {
     fun retainsTheSourceRowAsProjectionAndPassesPreviewTokensThrough() {
         val sourceRow = row(groupId = "g1", rawTitle = "Marmot Lab")
         val tokens =
-            MarkdownDocumentFfi(
-                truncated = false,
-                blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("hi")))),
-                blankLinesBefore = ByteArray(0),
-            )
-
-        val item =
-            chatListItemFromProjection(
-                sourceRow,
-                previewTokens = tokens,
-            )
-
+            StateRecords.markdown(blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text("hi")))))
+        val item = chatListItemFromProjection(sourceRow, previewTokens = tokens)
         // The row is retained verbatim so the derived getters (projectedTitle,
         // unreadCount, latestAt) read straight from the live projection.
         assertEquals(sourceRow, item.projection)
@@ -459,15 +367,8 @@ class ChatListProjectionReducerTest {
     @Test
     fun projectedMarkdownTokensOwnTheFirstEligibleBodyProjection() {
         val tokens = markdown("rendered")
-        val sourceRow =
-            row(
-                groupId = "g1",
-                rawTitle = "Marmot Lab",
-                preview = preview(plaintext = "**rendered**", contentTokens = tokens),
-            )
-
+        val sourceRow = row("g1", "Marmot Lab", preview = preview(plaintext = "**rendered**", contentTokens = tokens))
         val item = chatListItemFromProjection(sourceRow)
-
         assertSame(tokens, item.previewTokens)
     }
 
@@ -480,9 +381,7 @@ class ChatListProjectionReducerTest {
                 rawTitle = "Marmot Lab",
                 preview = preview(plaintext = "edit wrapper", kind = 1009uL, contentTokens = markdown("wrong body")),
             )
-
         val item = chatListItemFromProjection(sourceRow)
-
         assertNull(item.previewTokens)
     }
 
@@ -491,13 +390,7 @@ class ChatListProjectionReducerTest {
     fun projectedMarkdownWinsOverAStaleExactTextCacheEntry() {
         val projected = markdown("current")
         val cached = markdown("stale")
-        val sourceRow =
-            row(
-                groupId = "g1",
-                rawTitle = "Marmot Lab",
-                preview = preview(plaintext = "same source", contentTokens = projected),
-            )
-
+        val sourceRow = row("g1", "Marmot Lab", preview = preview(plaintext = "same source", contentTokens = projected))
         assertSame(projected, chatRowPreviewTokens(sourceRow, mapOf("same source" to cached)))
         assertNull(chatRowPreviewMarkdownFallbackSource(sourceRow))
     }
@@ -507,7 +400,6 @@ class ChatListProjectionReducerTest {
     fun emptyProjectedMarkdownUsesTheExactTextParserFallback() {
         val cached = markdown("fallback")
         val sourceRow = row(groupId = "g1", rawTitle = "Marmot Lab", preview = preview(plaintext = "source"))
-
         assertSame(cached, chatRowPreviewTokens(sourceRow, mapOf("source" to cached)))
         assertEquals("source", chatRowPreviewMarkdownFallbackSource(sourceRow))
     }
@@ -517,17 +409,7 @@ class ChatListProjectionReducerTest {
         // group = null path: the reducer synthesizes a placeholder group from the
         // row so the item still has a stable id and the row's archived/pending
         // flags survive until the real group record arrives.
-        val item =
-            chatListItemFromProjection(
-                row(
-                    groupId = "ghost-group",
-                    rawTitle = "Ghost",
-                    groupName = "Ghost",
-                    archived = true,
-                    pendingConfirmation = true,
-                ),
-            )
-
+        val item = chatListItemFromProjection(row("ghost-group", "Ghost", "Ghost", true, true))
         assertEquals("ghost-group", item.id)
         assertEquals("ghost-group", item.group.groupIdHex)
         assertEquals("Ghost", item.group.name)
@@ -548,9 +430,7 @@ class ChatListProjectionReducerTest {
 
     @Test
     fun previewMarkdownSourceIsNullWhenThereIsNoLastMessage() {
-        assertNull(
-            chatRowPreviewMarkdownSource(noMessageRow(groupId = "g1", rawTitle = "x", updatedAt = 1uL)),
-        )
+        assertNull(chatRowPreviewMarkdownSource(noMessageRow(groupId = "g1", rawTitle = "x", updatedAt = 1uL)))
     }
 
     @Test
@@ -567,9 +447,7 @@ class ChatListProjectionReducerTest {
     @Test
     fun previewMarkdownSourceIsNullForABlankPlaintext() {
         assertNull(
-            chatRowPreviewMarkdownSource(
-                row(groupId = "g1", rawTitle = "x", preview = preview(plaintext = "   ")),
-            ),
+            chatRowPreviewMarkdownSource(row(groupId = "g1", rawTitle = "x", preview = preview(plaintext = "   "))),
         )
     }
 
@@ -584,31 +462,20 @@ class ChatListProjectionReducerTest {
         timelineAt: ULong = 1uL,
         deleted: Boolean = false,
         contentTokens: MarkdownDocumentFfi = markdown(),
-    ) = ChatListMessagePreviewFfi(
-        retentionSeconds = null,
-        retentionExpiresAt = null,
+    ) = StateRecords.chatListPreview(
         messageIdHex = messageId,
         sender = sender,
-        senderDisplayName = null,
         plaintext = plaintext,
         contentTokens = contentTokens,
         kind = kind,
         timelineAt = timelineAt,
         deleted = deleted,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        attachmentKind = null,
-        attachmentCount = 0u,
-        groupSystem = null,
-        deliveryState = ChatListMessageDeliveryStateFfi.NOT_APPLICABLE,
-        sticker = null,
     )
 
     /** Builds either an empty legacy document or one projected paragraph. */
     private fun markdown(text: String? = null) =
-        MarkdownDocumentFfi(
-            truncated = false,
+        StateRecords.markdown(
             blocks = text?.let { listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(it)))) }.orEmpty(),
-            blankLinesBefore = ByteArray(0),
         )
 
     private fun row(
@@ -623,10 +490,7 @@ class ChatListProjectionReducerTest {
         hasUnread: Boolean = false,
         avatarUrl: String? = null,
         imageHashHex: String? = null,
-    ) = ChatListRowFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
-        unreadMentionCount = 0uL,
-        unreadMention = false,
+    ) = StateRecords.chatListRow(
         groupIdHex = groupId,
         archived = archived,
         pendingConfirmation = pendingConfirmation,
@@ -646,24 +510,7 @@ class ChatListProjectionReducerTest {
         lastMessage = preview,
         unreadCount = unreadCount,
         hasUnread = hasUnread,
-        firstUnreadMessageIdHex = null,
-        lastReadMessageIdHex = null,
-        lastReadTimelineAt = null,
-        conversationCreatedAt = 0uL,
-        activitySortAt = 0uL,
         updatedAt = updatedAt,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        manuallyMarkedUnread = false,
-        conversationKind = ChatConversationKindFfi.UNKNOWN,
-        muted = false,
-        mutedUntilMs = null,
-        pinned = false,
-        pinnedPosition = null,
-        lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-        disbanding = false,
-        disbandRequest = null,
     )
 
     private fun noMessageRow(
@@ -677,59 +524,23 @@ class ChatListProjectionReducerTest {
         groupId: String = "g1",
         archived: Boolean = false,
         pendingConfirmation: Boolean = false,
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
+    ) = StateRecords.groupRecord(
         groupIdHex = groupId,
-        protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint-$groupId",
         name = name,
-        description = "",
-        admins = emptyList(),
-        relays = emptyList(),
         nostrGroupIdHex = "nostr-$groupId",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
-        encryptedMedia = encryptedMedia(),
         archived = archived,
         pendingConfirmation = pendingConfirmation,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
     private fun member(
         accountIdHex: String,
         local: Boolean,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = accountIdHex,
-        account = if (local) accountIdHex else null,
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = accountIdHex, account = if (local) accountIdHex else null, local = local)
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.primal.net",
-                    ),
-                ),
+                listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )
 }

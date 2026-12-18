@@ -27,6 +27,24 @@ internal class BoundedNpubCache(
         entries.put(accountIdHex, npub)
     }
 
+    /**
+     * Atomically stores [npub] for [accountIdHex] under the cache lock only while [isCurrent]
+     * holds, returning true when a new or changed value was stored.
+     */
+    fun putIfCurrent(
+        accountIdHex: String,
+        npub: String,
+        isCurrent: () -> Boolean,
+    ): Boolean =
+        synchronized(entries.lock) {
+            if (!isCurrent() || entries[accountIdHex] == npub) {
+                false
+            } else {
+                entries.put(accountIdHex, npub)
+                true
+            }
+        }
+
     fun clear() = entries.clear()
 
     fun size(): Int = entries.size

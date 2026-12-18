@@ -32,6 +32,7 @@
     <string name="agent_approval_declined">Отклонено</string>
     <string name="agent_approval_expired">Больше не нужно</string>
     <string name="agent_request_sent">Ждём %1$s.</string>
+    <string name="agent_request_unanswered">Пока нет ответа. Повторите попытку.</string>
     <string name="agent_question_send">Отправить ответ</string>
     <string name="agent_question_single_choice">Выберите один вариант</string>
     <string name="agent_question_multiple_choice">Выберите любые варианты</string>
@@ -78,6 +79,7 @@
     <string name="agent_selector_description_waiting_for_you">%1$s, ждёт вас. Параметры агента</string>
     <string name="agent_selector_description_waiting">%1$s, ждёт ответа. Параметры агента</string>
     <string name="agent_selector_details">Сведения об агенте</string>
+    <string name="agent_selector_more_settings">Другие настройки</string>
     <string name="agent_selector_loading">Загрузка…</string>
     <string name="agent_selector_description_unknown">%1$s. Параметры агента</string>
     <string name="composer_agent_commands">Команды агента</string>
@@ -93,6 +95,35 @@
         <item quantity="many">%1$d запросов ждут вас</item>
         <item quantity="other">%1$d запроса ждут вас</item>
     </plurals>
+    <string name="agent_working_two">%1$s и %2$s работают</string>
+    <plurals name="agent_working_many">
+        <item quantity="one">%1$d агент работает</item>
+        <item quantity="few">%1$d агента работают</item>
+        <item quantity="many">%1$d агентов работают</item>
+        <item quantity="other">%1$d агента работают</item>
+    </plurals>
+    <string name="agent_working_show_stops">Показать кнопку остановки для каждого агента</string>
+    <string name="agent_working_description">Работают: %1$s</string>
     <string name="agent_needs_you_review">Открыть</string>
     <string name="agent_needs_you_review_description">Открыть запрос от %1$s</string>
+    <string name="agent_selector_description_several">Агенты в этом чате: %1$d. Параметры агента</string>
+    <string name="agent_selector_description_several_waiting_for_you">Агенты в этом чате: %1$d, %2$s ждёт вас. Параметры агента</string>
+    <string name="agent_selector_description_several_waiting">Агенты в этом чате: %1$d, %2$s ждёт ответа. Параметры агента</string>
+    <string name="agent_overview_no_session_status">Нет активной сессии</string>
+    <string name="agent_overview_no_session_message">Управление сессией для этого агента пока недоступно. Откройте «Активность» ниже, чтобы посмотреть события чата.</string>
+    <string name="agent_account_badge_label">Агент</string>
+    <string name="agent_account_badge_description">ИИ-агент</string>
+    <string name="agent_setting_suggestions">Только предложения. Доступность зависит от агента.</string>
+    <string name="agent_setting_no_choices">Этот агент пока не предоставил варианты.</string>
+    <string name="agent_attachment_cant_read_one">%1$s не может прочитать этот файл</string>
+    <string name="agent_attachment_cant_read_all">%1$s не может прочитать все эти файлы</string>
+    <string name="agent_attachment_some_agents_cant_read">Некоторые агенты не могут прочитать все эти файлы</string>
+    <string name="agent_model_change_pending">Ожидаем, что %1$s подтвердит модель %2$s.</string>
+    <string name="agent_model_change_unconfirmed">%1$s ещё не подтвердил модель %2$s для следующего хода.</string>
+    <string name="agent_model_next_prompt">%1$s использует модель %2$s в следующем ходе.</string>
+    <string name="agent_model_wait_for_turn">%1$s использует модель %2$s после завершения текущего хода.</string>
+    <string name="agent_model_follow_up_selected">Сообщение продолжит текущий ход агента %1$s. Модель %2$s будет использована в следующем ходе.</string>
+    <string name="agent_model_follow_up">Продолжить текущий ход</string>
+    <string name="agent_model_use_current">Использовать %1$s</string>
+    <string name="agent_model_send_wait">Проверьте модель агента перед отправкой</string>
 </resources>

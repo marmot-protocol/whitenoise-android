@@ -1,71 +1,55 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.GroupCommitRefusalCauseFfi
 import dev.ipf.marmotkit.GroupCommitRefusedRelayFfi
-import dev.ipf.marmotkit.GroupRecoveryStatusFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.FeatureShotTheme
+import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The recovery card's banner for relays that refused one of the user's group changes for good: one relay named for a
  * change too large, two relays counted, a dismissal that failed, and the dismissal in progress, across themes.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupCommitRefusalNoticeScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupCommitRefusalNoticeScreenshotTest : ShotsComposeTest() {
     /** One relay that refused a too-large change is named by host, light theme. */
-    @Test
-    fun oneRelayTooLargeLight() = capture(State.ONE_TOO_LARGE, Theme.LIGHT)
+    @Test fun oneRelayTooLargeLight() = capture(State.ONE_TOO_LARGE, FeatureShotTheme.LIGHT)
 
     /** Two relays that refused for other reasons are counted, dark theme. */
-    @Test
-    fun twoRelaysRejectedDark() = capture(State.TWO_REJECTED, Theme.DARK)
+    @Test fun twoRelaysRejectedDark() = capture(State.TWO_REJECTED, FeatureShotTheme.DARK)
 
     /** A dismissal MDK refused explains itself and keeps the banner, AMOLED. */
-    @Test
-    fun dismissFailedAmoled() = capture(State.DISMISS_FAILED, Theme.AMOLED)
+    @Test fun dismissFailedAmoled() = capture(State.DISMISS_FAILED, FeatureShotTheme.AMOLED)
 
     /** At 200% RTL text the banner wraps and Dismiss stays reachable. */
     @Test
     @Config(qualifiers = "en-w600dp-h900dp-mdpi")
-    fun oneRelayTooLargeLargeRtl() = capture(State.ONE_TOO_LARGE, Theme.LARGE_RTL)
+    fun oneRelayTooLargeLargeRtl() = capture(State.ONE_TOO_LARGE, FeatureShotTheme.LARGE_RTL)
 
     /** A dismissal in progress disables Dismiss so it cannot be sent twice. */
-    @Test
-    fun dismissingDisablesDismiss() {
-        render(State.DISMISSING, Theme.LIGHT) {}
+    @Test fun dismissingDisablesDismiss() {
+        render(State.DISMISSING, FeatureShotTheme.LIGHT) {}
         composeRule.onNodeWithText(DISMISS).assertIsNotEnabled()
     }
 
-    /** Renders one banner state in one theme, checks its text and Dismiss, and records the baseline. */
     private fun capture(
         state: State,
-        theme: Theme,
+        theme: FeatureShotTheme,
     ) {
         var dismissals = 0
         render(state, theme) { dismissals++ }
@@ -86,44 +70,23 @@ class GroupCommitRefusalNoticeScreenshotTest {
     /** Shows the recovery card holding only [state]'s refusal banner in [theme]. */
     private fun render(
         state: State,
-        theme: Theme,
+        theme: FeatureShotTheme,
         onDismiss: () -> Unit,
     ) {
-        val largeRtl = theme == Theme.LARGE_RTL
-        composeRule.setContent {
-            WhiteNoiseTheme(
-                darkTheme = theme != Theme.LIGHT,
-                amoled = theme == Theme.AMOLED,
-                fontScale = if (largeRtl) 2f else 1f,
-            ) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    GroupRecoveryCard(
-                        status = healthyStatus(),
-                        busy = false,
-                        inviterName = { it },
-                        inviterIdentity = { it },
-                        onConfirm = {},
-                        onDecline = {},
-                        refusal = state.model(),
-                        onDismissCommitRefusal = onDismiss,
-                        modifier = Modifier.width(if (largeRtl) 600.dp else 360.dp).testTag(CARD_TAG),
-                    )
-                }
-            }
+        composeRule.setFeatureShotContent(theme.darkTheme, theme.amoled, theme.fontScale, theme.rtl) {
+            GroupRecoveryCard(
+                status = featureRecoveryStatus(),
+                busy = false,
+                inviterName = { it },
+                inviterIdentity = { it },
+                onConfirm = {},
+                onDecline = {},
+                refusal = state.model(),
+                onDismissCommitRefusal = onDismiss,
+                modifier = Modifier.width(if (theme.rtl) 600.dp else 360.dp).testTag(CARD_TAG),
+            )
         }
     }
-
-    /** A recovery status with nothing to show, so only the refusal can raise the card. */
-    private fun healthyStatus() =
-        GroupRecoveryStatusFfi(
-            groupIdHex = "group",
-            automaticRecoveryFailed = false,
-            pendingReinvites = 0u,
-            failedReinvites = 0u,
-            rejoinInvitations = emptyList(),
-        )
 
     private enum class State(
         val slug: String,
@@ -134,7 +97,6 @@ class GroupCommitRefusalNoticeScreenshotTest {
         DISMISSING("dismissing"),
         ;
 
-        /** The banner model this state shows. */
         fun model(): GroupCommitRefusalNoticeModel =
             when (this) {
                 ONE_TOO_LARGE -> GroupCommitRefusalNoticeModel(listOf(relay("wss://relay.example", true)))
@@ -162,15 +124,6 @@ class GroupCommitRefusalNoticeScreenshotTest {
                 sizeClass = null,
             )
         }
-    }
-
-    private enum class Theme(
-        val slug: String,
-    ) {
-        LIGHT("light"),
-        DARK("dark"),
-        AMOLED("amoled"),
-        LARGE_RTL("large_rtl"),
     }
 
     private companion object {

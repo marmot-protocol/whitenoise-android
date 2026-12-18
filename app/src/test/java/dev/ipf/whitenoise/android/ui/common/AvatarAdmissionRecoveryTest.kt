@@ -6,7 +6,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,9 +21,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class AvatarAdmissionRecoveryTest {
     /** A decode refused for a busy admission group parks and retries only after the ownership generation changes. */
-    @Test
-    fun busyGroupRecoversOnlyAfterAnOwnershipChange() =
-        runBlocking {
+    @Test fun busyGroupRecoversOnlyAfterAnOwnershipChange() =
+        runTest {
             val generation = MutableStateFlow(0L)
             val drawable = ColorDrawable()
             var attempts = 0
@@ -46,9 +45,8 @@ class AvatarAdmissionRecoveryTest {
      * A source that decodes to null counts as corrupt and returns after one attempt, without entering contention
      * recovery.
      */
-    @Test
-    fun corruptSourceDoesNotEnterContentionRecovery() =
-        runBlocking {
+    @Test fun corruptSourceDoesNotEnterContentionRecovery() =
+        runTest {
             var attempts = 0
             assertNull(
                 decodeAvatarWhenAvailable {
@@ -60,9 +58,8 @@ class AvatarAdmissionRecoveryTest {
         }
 
     /** Cancelling a decode parked on a busy group prevents any later decode attempt when ownership changes. */
-    @Test
-    fun cancellingParkedGroupPreventsLaterDecode() =
-        runBlocking {
+    @Test fun cancellingParkedGroupPreventsLaterDecode() =
+        runTest {
             val generation = MutableStateFlow(0L)
             var attempts = 0
             val result =

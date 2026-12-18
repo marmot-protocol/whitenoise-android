@@ -11,16 +11,27 @@ import android.widget.RemoteViews
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.notifications.emojiPlainText
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 class ConversationWidgetProvider : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        ConversationWidgets.ensureObserving(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        ConversationWidgets.stopObserving(context)
+    }
+
     override fun onUpdate(
         context: Context,
         manager: AppWidgetManager,
         ids: IntArray,
     ) {
+        ConversationWidgets.ensureObserving(context)
         refresh(context)
     }
 
@@ -117,10 +128,15 @@ private fun conversationWidgetRowViews(
 ): RemoteViews {
     val item = RemoteViews(context.packageName, R.layout.conversation_widget_row)
     val title = context.emojiPlainText(row.title).ifBlank { context.getString(R.string.widget_conversation) }
+    val accountTitle =
+        row.accountDisplayTitle
+            ?.let(ProfileSanitizer::displayName)
+            ?.takeUnless(IdentityFormatter::isNostrIdentityFallback)
+            ?: context.getString(R.string.profile)
     item.setTextViewText(
         R.id.widget_row_title,
         if (allAccounts) {
-            "${row.account}: $title"
+            "$accountTitle: $title"
         } else {
             title
         },

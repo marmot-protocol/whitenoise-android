@@ -17,7 +17,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -54,7 +53,6 @@ internal fun WhiteNoiseAppState.withGroupReviewActorNpub(
 
 internal const val GROUP_REVIEW_ACTOR_HEX = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 internal const val GROUP_REVIEW_ACTOR_NPUB = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
-
 internal const val REVIEW_FIRST_MEMBER_HEX = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 internal const val REVIEW_FIRST_MEMBER_NPUB = "npub1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0st5hsmq"
 internal const val REVIEW_SECOND_MEMBER_HEX = "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
@@ -74,9 +72,7 @@ internal fun ComposeContentTestRule.showGroupMembersReview(
     val admins = mutableStateListOf<String>()
     val groupImage = groupReviewAvatar(0xff1565c0.toInt())
     setContent {
-        CompositionLocalProvider(
-            LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-        ) {
+        CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
                 ContactPickerScreen(
                     appState = state,
@@ -94,7 +90,7 @@ internal fun ComposeContentTestRule.showGroupMembersReview(
             }
         }
     }
-    onNodeWithContentDescription("Review selected members").performClick()
+    onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
 }
 
 private fun groupReviewMember(rtl: Boolean): RecipientSearch.Candidate {
@@ -152,9 +148,7 @@ private fun assertReviewNpubCopy(
     scroll: Boolean = false,
 ) {
     if (scroll) node.performScrollTo()
-    node.assert(
-        SemanticsMatcher("announces Copy") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Copy" },
-    )
+    node.assert(SemanticsMatcher("announces Copy") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Copy" })
     val bounds = node.fetchSemanticsNode().boundsInRoot
     assertTrue(bounds.height >= 48f && bounds.width >= 48f)
     node.performClick()
@@ -178,10 +172,12 @@ private fun ComposeContentTestRule.assertPublicReviewIdentity(
 ) {
     onNodeWithText("to Garden club").assertIsDisplayed()
     val name = if (rtl) "Alice Public with a long profile name" else "alice"
-    onNodeWithText(name).performScrollTo().assertIsDisplayed()
+    val inReview = hasAnyAncestor(isDialog())
+    onNode(hasText(name) and inReview).performScrollTo().assertIsDisplayed()
     onNodeWithTag("group.members.review.member").assert(hasContentDescription("$name, Member, $npub"))
-    onNodeWithText(IdentityFormatter.short(npub, prefix = 10, suffix = 8)).performScrollTo().assertIsDisplayed()
-    onNode(hasText("Private Alice") and hasAnyAncestor(hasTestTag("group.members.review.member"))).assertDoesNotExist()
+    val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
+    onNode(hasText(shortKey) and inReview).performScrollTo().assertIsDisplayed()
+    onNode(hasText("Private Alice") and inReview).assertDoesNotExist()
     val group = onNodeWithTag("group.members.review.destination").fetchSemanticsNode().boundsInRoot
     val person = onNodeWithTag("group.members.review.member").fetchSemanticsNode().boundsInRoot
     assertTrue("The destination heads the member rows", group.bottom <= person.top)

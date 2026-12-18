@@ -121,10 +121,7 @@ class ComposerSendMotionDurationScaleTest {
             assertEquals(336L, testScheduler.currentTime)
         }
 
-    /**
-     * Runs a flight under [scale], asserting it ends at full progress within its deadline and, when slowed,
-     * outlasts the unscaled 360 ms timeout.
-     */
+    /** Runs a flight under [scale]; it ends within its deadline and, when slowed, outlasts the 360 ms timeout. */
     private fun scaledFlight(scale: Float) =
         runTest {
             val progress = Animatable(0f)

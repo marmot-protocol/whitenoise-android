@@ -59,6 +59,7 @@ internal fun EmptyConversationRecoveryContent(
 internal fun ConversationGroupRecoveryCard(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    modifier: Modifier = Modifier,
 ) {
     GroupRecoveryCard(
         status = controller.groupRecoveryStatus,
@@ -89,6 +90,7 @@ internal fun ConversationGroupRecoveryCard(
                 dismissFailure = controller.groupCommitRefusal.dismissFailure,
             ),
         onDismissCommitRefusal = { appState.launchMutation { controller.dismissGroupCommitRefusal() } },
+        modifier = modifier,
     )
 }
 
@@ -160,7 +162,6 @@ internal fun GroupRecoveryCard(
                     stringResource(
                         R.string.group_recovery_review_invitation_from,
                         inviterName(invitation.welcomerAccountIdHex),
-                        invitation.epoch.toString(),
                     ),
                 )
             }
@@ -294,9 +295,11 @@ private fun GroupRejoinInvitationDialog(
 ) {
     val currentBusy = rememberUpdatedState(busy)
     val currentInvitation = rememberUpdatedState(invitation)
+    val currentInviterIdentity = rememberUpdatedState(inviterIdentity)
     val currentOnDismiss = rememberUpdatedState(onDismiss)
     val currentOnConfirm = rememberUpdatedState(onConfirm)
     val currentOnDecline = rememberUpdatedState(onDecline)
+    val canConfirm = !busy && inviterIdentity.isNotBlank()
     key(invitation, busy) {
         WhiteNoiseAlertDialog(
             onDismissRequest = { if (!busy) onDismiss() },
@@ -313,13 +316,17 @@ private fun GroupRejoinInvitationDialog(
                 TextButton(
                     onClick = {
                         close {
-                            if (!currentBusy.value && currentInvitation.value == invitation) {
+                            if (
+                                !currentBusy.value &&
+                                currentInviterIdentity.value.isNotBlank() &&
+                                currentInvitation.value == invitation
+                            ) {
                                 currentOnDismiss.value()
                                 currentOnConfirm.value(invitation)
                             }
                         }
                     },
-                    enabled = !busy,
+                    enabled = canConfirm,
                 ) {
                     Text(stringResource(R.string.group_rejoin_confirm))
                 }

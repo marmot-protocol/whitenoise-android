@@ -51,7 +51,7 @@
     <string name="link_device_this_detail">Tritt den Geräten bei, die bereits mit diesem Konto verknüpft sind.</string>
     <string name="link_device_add_title">Neues Gerät hinzufügen</string>
     <string name="link_device_add_steps">Melde dich auf dem neuen Gerät bei diesem Konto an und wähle „Dieses Gerät verknüpfen“, wenn du gefragt wirst. Bestätige dann hier die Emojis. Lass White Noise auf beiden Geräten geöffnet, bis die Verknüpfung abgeschlossen ist.</string>
-    <string name="link_device_external_signer">Für Konten, die mit einer externen Signier-App signieren, ist die Verknüpfung noch nicht verfügbar.</string>
+    <string name="link_device_signer_approves">Deine Signier-App wird dich um Bestätigung bitten.</string>
     <string name="link_device_waiting_title">Öffne White Noise auf einem anderen Gerät</string>
     <string name="link_device_waiting_detail">Öffne White Noise auf einem anderen Gerät, auf dem du mit diesem Konto angemeldet bist. Suche dort nach der Verknüpfungsanfrage und lass beide Apps geöffnet.</string>
     <string name="link_device_compare_title">Emoji vergleichen</string>
@@ -171,9 +171,6 @@
     <string name="link_offer_detail">Wenn du dieses Konto auf einem anderen Gerät nutzt, verknüpfe dieses Gerät, um deine Chats hier zu sehen. Du vergleichst dazu die Emojis auf beiden Geräten.</string>
     <string name="link_offer_reminder">Verknüpfe dieses Gerät, um die Chats deiner anderen Geräte zu sehen.</string>
     <string name="link_request_default_label">Neues Gerät</string>
-    <string name="link_request_options">Optionen</string>
-    <string name="link_request_options_detail">Entscheide, ob Chats und ihr Verlauf geteilt werden sollen.</string>
-    <string name="explanation_link_request_options">Öffnet, was das neue Gerät erhält.</string>
     <string name="device_move_advanced">Erweitert</string>
     <string name="setup_device_link_next">Nach der Anmeldung kannst du dieses Gerät verknüpfen, um Chats von deinen anderen Geräten zu erhalten.</string>
     <string name="unlinked_account_remove_for">%1$s von diesem Gerät entfernen</string>
@@ -217,15 +214,17 @@
     </plurals>
     <string name="link_request_expired_attempt">Ein Gerät hat um %1$s versucht, sich zu verknüpfen.</string>
     <string name="link_consent_requested_at">Angefragt um %1$s</string>
-    <string name="link_consent_access">Ein verknüpftes Gerät kann deine Chats lesen, den Chatverlauf abrufen und in deinem Namen Nachrichten senden.</string>
-    <string name="link_consent_have_device">Fahre nur fort, wenn du White Noise selbst auf einem Gerät vor dir einrichtest.</string>
+    <string name="link_consent_access">Das neue Gerät kann auch ältere Nachrichten lesen und in deinem Namen schreiben.</string>
     <string name="link_consent_scam">White Noise wird dich nie kontaktieren und dich bitten, ein Gerät zu verknüpfen oder Emojis zu prüfen. Wenn dich jemand darum gebeten hat, ist es ein Betrugsversuch.</string>
     <string name="link_consent_on_call">Du telefonierst gerade. Betrüger leiten Menschen oft am Telefon durch die Geräteverknüpfung.</string>
     <string name="link_consent_with_me">Ich habe das neue Gerät vor mir</string>
     <string name="link_consent_did_not_start">Ich habe das nicht gestartet</string>
     <string name="link_consent_someone_asked">Jemand hat mich darum gebeten</string>
     <string name="link_consent_unlock">Entsperre dieses Telefon, um Emojis zu vergleichen</string>
-    <string name="link_consent_lock_required">Richte auf diesem Telefon eine Displaysperre ein, um ein Gerät zu verknüpfen.</string>
+    <string name="link_device_auth_title">Bestätige deine Identität, um dieses Gerät zu verknüpfen</string>
+    <string name="device_move_auth_title">Bestätige deine Identität, um dieses Gerät zu verschieben</string>
+    <string name="device_detail_remove_auth_title">Bestätige deine Identität, um dieses Gerät zu entfernen</string>
+    <string name="devices_repair_auth_title">Bestätige deine Identität, um die Verknüpfung dieses Geräts zu reparieren</string>
     <string name="link_consent_report_guidance">Kopplung abgelehnt. Öffne die Anmeldung unter „Geräte“, um sie zu melden.</string>
     <string name="link_touch_blocked">Eine andere App verdeckt White Noise. Schließe ihr Fenster und versuche es erneut.</string>
 </resources>

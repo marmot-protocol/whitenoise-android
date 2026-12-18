@@ -8,6 +8,7 @@ DISABLED_UPLOADS = 2
 UPLOADS = BACKGROUND_ATTACHMENTS + DISABLED_UPLOADS + 1 + 1
 DISABLED_START, DISABLED_END = 10, 11
 NETWORK_START, NETWORK_RESTORED = 20, 21
+RESUME_RELEASE = 30
 
 MAIN_FACTS = (
     (("success",), True),
@@ -171,7 +172,25 @@ def _check_rows(metrics, phase, facts, violations):
         _require(rows[0], path, expected, violations)
 
 
-def check_background_receipt(metrics, events):
+def _check_resume_pause(metrics, events, violations):
+    """Both PAUSED demands must stay offline through retry, with no fetch until release."""
+    rows = [m for m in metrics if m.get("phase") == "background-receipt-pause"]
+    if len(rows) != 1:
+        violations.append("expected exactly one background-receipt-pause row")
+        return
+    _require(rows[0], ("success_attempt",), 3, violations)
+    shortest = rows[0].get("shortest_demand_interval_ms")
+    if not isinstance(shortest, int) or shortest < 60_000:
+        violations.append("a paused demand was followed by another demand or retry within 60 seconds")
+    stopped = _marker(events, "platform_stop_marker")
+    released = _numbered(events, RESUME_RELEASE)
+    if stopped is None or released is None or released <= stopped:
+        violations.append("expected one retry release after the stop")
+    elif any(e["kind"] == "get" and stopped < e["seq"] < released for e in events):
+        violations.append("a fetch started before the paused run retried")
+
+
+def check_background_receipt(metrics, events, pause_first_resume=False):
     """Fail closed on a missing or duplicated report row, any unproven fact, or a ledger that disagrees."""
     if not isinstance(metrics, list) or any(not isinstance(m, dict) for m in metrics):
         return {"passed": False, "violations": ["invalid metric collection"], "scope": SCOPE,
@@ -181,4 +200,6 @@ def check_background_receipt(metrics, events):
     _check_rows(metrics, "background-receipt-held", (), violations)
     _check_rows(metrics, "background-receipt-resumed", RESUMED_FACTS, violations)
     _check_ledger(events, violations)
+    if pause_first_resume:
+        _check_resume_pause(metrics, events, violations)
     return {"passed": not violations, "violations": violations, "scope": SCOPE, "performance_qualified": False}

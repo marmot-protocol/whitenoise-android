@@ -12,6 +12,7 @@ import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.state.ChatUpgradeResources
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,11 +72,11 @@ internal class AndroidPinnedShortcutPlatform(
     override fun request(
         shortcut: ShortcutInfoCompat,
         callback: IntentSender,
-    ): Boolean = ShortcutManagerCompat.requestPinShortcut(context, shortcut, callback)
+    ): Boolean = ConversationShortcutWrites.requestPin(context, shortcut, callback)
 
     /** Updates existing IDs in place without requesting approval or creating a new pin. */
     override fun update(shortcuts: List<ShortcutInfoCompat>): Boolean =
-        ShortcutManagerCompat.updateShortcuts(
+        ConversationShortcutWrites.update(
             context,
             shortcuts,
         )
@@ -109,9 +110,9 @@ internal class PinnedConversationShortcuts(
                 when {
                     !platform.supported() -> ConversationPinResult.UNSUPPORTED
                     !stillCurrent() || !tokens.isValid(capability) -> ConversationPinResult.UNAVAILABLE
-                    platform.shortcuts().any { it.id == capability.shortcutId && it.isPinned && it.isEnabled } -> {
-                        val prior = platform.shortcuts().firstOrNull { it.id == capability.shortcutId }
-                        val current = build(capability, title, avatarUrl, avatar, presentation, prior)
+                    platform.findEnabledPin(context, capability) != null -> {
+                        val prior = platform.findEnabledPin(context, capability)
+                        val current = build(capability, title, avatarUrl, avatar, presentation, prior).shortcut
                         if (!stillCurrent() || !tokens.isValid(capability)) {
                             return@synchronized ConversationPinResult.UNAVAILABLE
                         }
@@ -129,7 +130,7 @@ internal class PinnedConversationShortcuts(
                                     PinnedConversationNavigation.callbackIntent(context, capability),
                                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                                 ).intentSender
-                        val current = build(capability, title, avatarUrl, avatar, presentation)
+                        val current = build(capability, title, avatarUrl, avatar, presentation).shortcut
                         if (!stillCurrent() || !tokens.isValid(capability)) {
                             return@synchronized ConversationPinResult.UNAVAILABLE
                         }
@@ -142,26 +143,47 @@ internal class PinnedConversationShortcuts(
 
     /**
      * Scrubs peer-owned pixels captured before approval; true asks the caller to rebuild from a current native row.
-     * A stale approval can disable only its old platform ID, and group-owned pictures retain precedence.
+     * A stale approval can disable only its old platform ID, and group-owned pictures retain precedence. Every
+     * approval counts as a pin write, since the launcher may have installed a captured payload over a refreshed pin.
      */
     fun approved(capability: PinnedConversationCapability): Boolean =
         synchronized(UserEventNotificationGroup.mutationLock) {
-            val prior = runCatching { platform.shortcuts().firstOrNull { it.id == capability.shortcutId } }.getOrNull()
+            ConversationShortcutWrites.pinApproved()
+            val matches =
+                runCatching {
+                    platform.shortcuts().filter { it.matchesCapability(context, capability) }
+                }.getOrDefault(emptyList())
+            val keyedId = capability.keyedShortcutIdOrNull(context)
+            val prior =
+                matches.firstOrNull { it.isPinned && it.id == keyedId }
+                    ?: matches.firstOrNull { it.isPinned }
+                    ?: matches.firstOrNull { it.id == keyedId }
+                    ?: matches.firstOrNull()
+            val targetIds = matches.map { it.id }.ifEmpty { listOf(keyedId ?: capability.shortcutId) }
             if (!tokens.isValid(capability)) {
                 try {
-                    prior?.let { platform.update(listOf(genericNotificationShortcut(context, it))) }
+                    if (matches.isNotEmpty()) {
+                        platform.update(matches.map { genericNotificationShortcut(context, it) })
+                    }
                 } finally {
-                    platform.disable(listOf(capability.shortcutId))
+                    platform.disable(targetIds)
                 }
                 return@synchronized false
             }
             if (prior == null) return@synchronized false
             val previewAllowed = shortcutPreviewAllowed(context, prior)
             val contactOwned = contactPictureOwnsConversationIcon(prior)
-            if (!previewAllowed || contactOwned) {
-                val scrubbed = runCatching { platform.update(listOf(genericNotificationShortcut(context, prior))) }
+            val toScrub =
+                matches.filter {
+                    !shortcutPreviewAllowed(context, it) || contactPictureOwnsConversationIcon(it)
+                }
+            if (toScrub.isNotEmpty()) {
+                val scrubbed =
+                    runCatching {
+                        platform.update(toScrub.map { genericNotificationShortcut(context, it) })
+                    }
                 if (!scrubbed.getOrDefault(false)) {
-                    platform.disable(listOf(capability.shortcutId))
+                    platform.disable(toScrub.map { it.id })
                     scrubbed.getOrThrow()
                     return@synchronized false
                 }
@@ -169,53 +191,70 @@ internal class PinnedConversationShortcuts(
             previewAllowed && contactOwned
         }
 
-    /** Queries launcher ownership off-main before the caller prepares titles or cached avatar pixels. */
-    fun hasPinnedConversations(accountRef: String): Boolean =
-        synchronized(UserEventNotificationGroup.mutationLock) {
-            platform.shortcuts().any { it.isPinned && pinCapability(it)?.accountRef == accountRef }
+    /**
+     * Queries launcher ownership off-main before the caller prepares titles or cached avatar pixels. A remembered
+     * empty answer in [noPins] skips the lock and the launcher query.
+     */
+    fun hasPinnedConversations(
+        accountRef: String,
+        noPins: NoPinnedConversations? = null,
+    ): Boolean {
+        if (noPins?.holds(accountRef) == true) return false
+        return synchronized(UserEventNotificationGroup.mutationLock) {
+            val writesSeen = ConversationShortcutWrites.pins()
+            val has = platform.shortcuts().any { it.isPinned && pinCapability(it)?.accountRef == accountRef }
+            if (has) noPins?.forget() else noPins?.record(accountRef, writesSeen)
+            has
         }
+    }
 
     /**
      * Current labels come from source projections; omitted valid pins retain only current-privacy presentations.
-     * Obsolete refreshes cannot publish after waiting for the lock.
+     * Obsolete refreshes cannot publish after waiting for the lock. With a [receipt], a refresh that would write
+     * exactly what it last wrote, to the same pins, with no other pin write since, leaves the launcher alone (#4847).
      */
     fun refresh(
         accountRef: String,
         presentations: Map<String, PinnedConversationPresentation>,
+        receipt: ShortcutPublicationReceipt<PinRefreshFingerprint>? = null,
         isCurrent: () -> Boolean = { true },
     ): Boolean =
         synchronized(UserEventNotificationGroup.mutationLock) {
             if (!isCurrent()) return@synchronized false
             val pinned = platform.shortcuts().filter { it.isPinned && pinCapability(it)?.accountRef == accountRef }
             if (pinned.isEmpty()) return@synchronized true
+            val heads = runCatching { ChatUpgradeResources(context).entries(accountRef) }.getOrDefault(emptyMap())
             val revoked = mutableListOf<String>()
             val prepared =
                 pinned.mapNotNull { original ->
                     val capability = checkNotNull(pinCapability(original))
-                    val presentation = presentations[capability.groupIdHex]
+                    val presentation = presentations.forPinnedId(heads, capability.groupIdHex)
                     if (!tokens.isValid(capability)) {
                         revoked += original.id
-                        genericNotificationShortcut(context, original)
+                        BuiltPin(genericNotificationShortcut(context, original))
                     } else if (presentation == null && shortcutPreviewAllowed(context, original)) {
                         null
                     } else if (presentation == null) {
-                        genericNotificationShortcut(context, original)
+                        BuiltPin(genericNotificationShortcut(context, original))
                     } else {
                         runCatching {
                             build(capability, presentation.title, null, presentation.avatar, presentation, original)
-                        }.getOrElse { genericNotificationShortcut(context, original) }
+                        }.getOrElse { BuiltPin(genericNotificationShortcut(context, original)) }
                     }
                 }
-            val generic = prepared.map { genericNotificationShortcut(context, it) }
             if (!isCurrent()) return@synchronized false
             if (prepared.isEmpty()) {
                 platform.disable(revoked)
                 return@synchronized true
             }
-            val updated =
-                runCatching { platform.update(prepared) }.getOrDefault(false) ||
-                    (isCurrent() && runCatching { platform.update(generic) }.getOrDefault(false))
+            val fingerprint = pinRefreshFingerprint(receipt, pinned, revoked, prepared)
+            if (receipt?.matches(fingerprint) == true) return@synchronized true
+            receipt?.forget()
+            val shortcuts = prepared.map { it.shortcut }
+            val written = runCatching { platform.update(shortcuts) }.getOrDefault(false)
+            val updated = written || platform.updateGeneric(context, shortcuts, isCurrent)
             platform.disable(revoked)
+            if (written) receipt?.record(fingerprint)
             updated
         }
 
@@ -257,7 +296,10 @@ internal class PinnedConversationShortcuts(
         check(redacted) { "Pinned shortcut labels were not replaced" }
     }
 
-    /** Builds privacy-checked labels and cached pixels only; it never acquires media or includes message text. */
+    /**
+     * Builds privacy-checked labels and cached pixels only; it never acquires media or includes message text. It also
+     * returns the decoded picture its icon was drawn from, none when the icon is generic or retained.
+     */
     @Suppress("LongParameterList") // Initial requests and updates share the same privacy-checked builder.
     private fun build(
         capability: PinnedConversationCapability,
@@ -266,7 +308,7 @@ internal class PinnedConversationShortcuts(
         avatar: Bitmap?,
         presentation: PinnedConversationPresentation?,
         original: ShortcutInfoCompat? = null,
-    ): ShortcutInfoCompat {
+    ): BuiltPin {
         val privacy = NotificationPreviewPreferences.capture(context)
         val label =
             if (privacy.allowed) {
@@ -286,9 +328,10 @@ internal class PinnedConversationShortcuts(
                 priorIdentity in picture.missingIdentities &&
                 original != null &&
                 shortcutPreviewAllowed(context, original)
+        val platformId = original?.id ?: capability.shortcutId
         val icon =
             if (privacy.allowed) {
-                notificationConversationIcon(label, capability.shortcutId, picture.bitmap?.let(::boundedPinnedAvatar))
+                notificationConversationIcon(label, platformId, picture.bitmap?.let(::boundedPinnedAvatar))
             } else {
                 IconCompat.createWithResource(context, R.drawable.ic_conversation_shortcut_mark)
             }
@@ -299,19 +342,20 @@ internal class PinnedConversationShortcuts(
                 val iconIdentity = if (retainIcon) priorIdentity else picture.identity
                 if (iconIdentity != null) putString(PICTURE_IDENTITY, iconIdentity)
             }
-        return ShortcutInfoCompat
-            .Builder(context, capability.shortcutId)
-            .setShortLabel(label.take(MAX_LABEL_LENGTH))
-            .setLongLabel(label)
-            // Android preserves its existing icon when an update omits that property.
-            .apply { if (!retainIcon) setIcon(icon) }
-            .setIntent(PinnedConversationNavigation.intent(context, capability))
-            .setLongLived(true)
-            .setExtras(extras)
-            .build()
-            .also { shortcut ->
-                presentation?.contact?.let { stampContactPictureShortcut(shortcut, it, conversationIcon = true) }
-            }
+        val shortcut =
+            ShortcutInfoCompat
+                .Builder(context, platformId)
+                .setShortLabel(label.take(MAX_LABEL_LENGTH))
+                .setLongLabel(label)
+                // Android preserves its existing icon when an update omits that property.
+                .apply { if (!retainIcon) setIcon(icon) }
+                .setIntent(PinnedConversationNavigation.intent(context, capability))
+                .setLongLived(true)
+                .setExtras(extras)
+                .build()
+        presentation?.contact?.let { stampContactPictureShortcut(shortcut, it, conversationIcon = true) }
+        // The source pixels, not their bounded copy, which is a new bitmap on every build.
+        return BuiltPin(shortcut, picture.bitmap.takeUnless { retainIcon })
     }
 
     /** Evaluate live selection only at the final privacy-checked write; legacy callers supply pixels directly. */
@@ -342,12 +386,9 @@ internal class PinnedConversationShortcuts(
         )
     }
 
-    /** Only our explicit pin action can identify an owned pinned conversation. */
+    /** Recognizes app-owned launcher entries by their stored pin action and matching shortcut ID. */
     private fun pinCapability(shortcut: ShortcutInfoCompat): PinnedConversationCapability? =
-        shortcut.intent
-            .takeIf { it.action == PinnedConversationNavigation.ACTION_OPEN }
-            ?.let(PinnedConversationNavigation::capability)
-            ?.takeIf { it.shortcutId == shortcut.id }
+        PinnedConversationNavigation.launcherInventoryCapability(shortcut.intent, shortcut.id, context)
 
     private companion object {
         const val PICTURE_IDENTITY = "dev.ipf.whitenoise.PINNED_PICTURE_IDENTITY"
@@ -364,7 +405,7 @@ class PinnedConversationPinReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         if (intent.action != PinnedConversationNavigation.ACTION_PINNED) return
-        val capability = PinnedConversationNavigation.capability(intent) ?: return
+        val capability = PinnedConversationNavigation.capability(intent, context) ?: return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -389,12 +430,96 @@ class PinnedConversationPinReceiver : BroadcastReceiver() {
     }
 }
 
-/** The group's base, reaction and pinned shortcuts currently known to the platform. */
+/**
+ * Builds and writes generic presentations of [prepared] only after Android rejected them, rechecking that this refresh
+ * is still current once they are built, so a refresh superseded meanwhile writes nothing.
+ */
+private fun PinnedShortcutPlatform.updateGeneric(
+    context: Context,
+    prepared: List<ShortcutInfoCompat>,
+    isCurrent: () -> Boolean,
+): Boolean =
+    isCurrent() &&
+        prepared
+            .map { genericNotificationShortcut(context, it) }
+            .let { generic -> isCurrent() && runCatching { update(generic) }.getOrDefault(false) }
+
+/** What one broad pin refresh wrote: each pin's id and enabled state, the revoked pins, and the shortcuts written. */
+internal data class PinRefreshFingerprint(
+    val pins: List<Pair<String, Boolean>>,
+    val revoked: List<String>,
+    val shortcuts: List<ShortcutFingerprint>,
+)
+
+/** A pin shortcut ready to write and the decoded picture its icon was drawn from, if any. */
+private class BuiltPin(
+    val shortcut: ShortcutInfoCompat,
+    val picture: Bitmap? = null,
+)
+
+/** What a broad refresh is about to write to [pinned], built only when the caller keeps a [receipt]. */
+private fun pinRefreshFingerprint(
+    receipt: ShortcutPublicationReceipt<PinRefreshFingerprint>?,
+    pinned: List<ShortcutInfoCompat>,
+    revoked: List<String>,
+    prepared: List<BuiltPin>,
+): PinRefreshFingerprint? {
+    if (receipt == null) return null
+    return PinRefreshFingerprint(
+        pinned.map { it.id to it.isEnabled },
+        revoked.toList(),
+        prepared.map { shortcutFingerprint(it.shortcut, it.picture) },
+    )
+}
+
+/** Matches either a post-migration keyed pin ID or a pre-upgrade legacy unkeyed pin ID. */
+private fun ShortcutInfoCompat.matchesCapability(
+    context: Context,
+    capability: PinnedConversationCapability,
+): Boolean = id == capability.keyedShortcutIdOrNull(context) || id == capability.legacyShortcutId
+
+/** Finds an existing enabled pin for [capability], matching both keyed and pre-upgrade legacy IDs. */
+private fun PinnedShortcutPlatform.findEnabledPin(
+    context: Context,
+    capability: PinnedConversationCapability,
+): ShortcutInfoCompat? =
+    shortcuts().firstOrNull {
+        it.matchesCapability(context, capability) && it.isPinned && it.isEnabled
+    }
+
+/** The group's channel, reaction, Direct Share, and pinned shortcuts (both legacy and keyed) on the platform. */
 private fun PinnedShortcutPlatform.groupShortcuts(
     accountRef: String,
     groupIdHex: String,
 ): List<ShortcutInfoCompat> {
     val baseId = conversationShortcutId(accountRef, groupIdHex) ?: return emptyList()
+    val keyedBaseId = keyedConversationShortcutId(accountRef, groupIdHex)
+    val directShareId = directShareConversationShortcutId(accountRef, groupIdHex)
     val reactionId = reactionConversationShortcutId(accountRef, groupIdHex)
-    return shortcuts().filter { it.id == baseId || it.id == reactionId || it.id.startsWith("$baseId-pin-") }
+    return shortcuts().filter { shortcut ->
+        val id = shortcut.id
+        id == baseId ||
+            id == reactionId ||
+            id == directShareId ||
+            id.startsWith("$baseId-pin-") ||
+            (keyedBaseId != null && (id == keyedBaseId || id.startsWith("$keyedBaseId-pin-")))
+    }
 }
+
+/** Never change the authority on the installed intent. Only the displayed presentation follows its head. */
+private fun Map<String, PinnedConversationPresentation>.forPinnedId(
+    heads: Map<String, String>,
+    id: String,
+): PinnedConversationPresentation? = get(heads[id] ?: id) ?: get(id)
+
+/** Read existing launcher destinations for reconciliation without issuing new credentials. */
+internal fun Context.pinnedGroupIds(): Map<String, List<String>> =
+    synchronized(UserEventNotificationGroup.mutationLock) {
+        val tokens = PinnedConversationTokens.create(this)
+        AndroidPinnedShortcutPlatform(this)
+            .shortcuts()
+            .filter { it.isPinned }
+            .mapNotNull { PinnedConversationNavigation.launcherInventoryCapability(it.intent, it.id, this) }
+            .filter(tokens::isValid)
+            .groupBy({ it.accountRef }, { it.groupIdHex })
+    }

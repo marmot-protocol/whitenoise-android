@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoViewerPlaybackFailure.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "VideoViewerPlaybackFailure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoViewerPlaybackFailure.kt",
+        "anchor": "fun VideoViewerPlaybackFailure(",
+        "test_ids": [
+          "MED-086"
+        ]
+      },
+      {
+        "surface": "Video viewer playback failure notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoViewerPlaybackFailure.kt",
+        "anchor": "R.string.nostr_video_playback_failed",
+        "test_ids": [
+          "MED-086"
+        ]
+      },
+      {
+        "surface": "Video viewer playback failure Retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/VideoViewerPlaybackFailure.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "MED-086"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

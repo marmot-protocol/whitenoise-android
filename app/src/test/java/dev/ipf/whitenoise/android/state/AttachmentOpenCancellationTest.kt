@@ -24,6 +24,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AttachmentOpenCancellationTest {
+    /** Runs [block] with this scope and cancels it afterwards. */
+    private inline fun CoroutineScope.cancelAfter(block: (CoroutineScope) -> Unit) {
+        try {
+            block(this)
+        } finally {
+            cancel()
+        }
+    }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val preferences by lazy {
         context.getSharedPreferences("attachment-open-cancellation-test", Context.MODE_PRIVATE)
@@ -38,20 +47,15 @@ class AttachmentOpenCancellationTest {
     fun cancellingAPendingOpenRevokesItsPersistedHandoff() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
                 val store = AttachmentDownloadIntentStore(preferences)
                 val coordinator = coordinator(store, scope, dispatcher)
                 coordinator.setDestination(DESTINATION)
                 assertTrue(coordinator.requestOpen(REQUEST))
                 assertTrue(store.hasOpenIntent(openRequest()))
-
                 coordinator.cancelOpen(openRequest())
                 testScheduler.advanceUntilIdle()
-
                 assertFalse(store.hasOpenIntent(openRequest()))
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -59,24 +63,19 @@ class AttachmentOpenCancellationTest {
     fun aTapDuringAnInFlightRevocationKeepsItsFreshHandoff() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
                 val store = AttachmentDownloadIntentStore(preferences)
                 val coordinator = coordinator(store, scope, dispatcher)
                 coordinator.setDestination(DESTINATION)
                 assertTrue(coordinator.requestOpen(REQUEST))
-
                 // The revocation is queued but has not reached disk yet.
                 coordinator.cancelOpen(openRequest())
                 assertTrue(coordinator.requestOpen(REQUEST))
                 testScheduler.advanceUntilIdle()
-
                 assertTrue(
                     "the second tap's handoff must survive the earlier cancel",
                     store.hasOpenIntent(openRequest()),
                 )
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -85,8 +84,7 @@ class AttachmentOpenCancellationTest {
     fun pendingRetryReservationDoesNotPreventOldIntentRevocation() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
                 val store = AttachmentDownloadIntentStore(preferences)
                 val coordinator = coordinator(store, scope, dispatcher)
                 coordinator.setDestination(DESTINATION)
@@ -96,8 +94,6 @@ class AttachmentOpenCancellationTest {
                 testScheduler.advanceUntilIdle()
                 assertTrue(coordinator.isCurrentUserAction(pending))
                 assertFalse(store.hasOpenIntent(openRequest()))
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -106,8 +102,7 @@ class AttachmentOpenCancellationTest {
     fun delayedRetryCannotSupersedeANewerOpenOrDestination() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
                 val store = AttachmentDownloadIntentStore(preferences)
                 val coordinator = coordinator(store, scope, dispatcher)
                 coordinator.setDestination(DESTINATION)
@@ -117,8 +112,6 @@ class AttachmentOpenCancellationTest {
                 val latest = coordinator.beginUserAction()
                 coordinator.setDestination(DESTINATION.copy(navigationGeneration = 2L))
                 assertFalse(coordinator.isCurrentUserAction(latest))
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -127,8 +120,7 @@ class AttachmentOpenCancellationTest {
     fun cancelImmediatelyFencesClaimedDispatchAndLateRestore() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
                 val store = AttachmentDownloadIntentStore(preferences)
                 val coordinator = coordinator(store, scope, dispatcher)
                 coordinator.setDestination(DESTINATION)
@@ -145,8 +137,6 @@ class AttachmentOpenCancellationTest {
                 assertTrue(coordinator.captureDispatchGuard(openRequest())())
                 testScheduler.advanceUntilIdle()
                 assertTrue(store.hasOpenIntent(openRequest()))
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -155,8 +145,7 @@ class AttachmentOpenCancellationTest {
     fun cancellingOneFileDoesNotFenceAnotherOrLetItsTapRescueCancelledIntent() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
                 val store = AttachmentDownloadIntentStore(preferences)
                 val coordinator = coordinator(store, scope, dispatcher)
                 coordinator.setDestination(DESTINATION)
@@ -172,8 +161,6 @@ class AttachmentOpenCancellationTest {
                 testScheduler.advanceUntilIdle()
                 assertFalse(store.hasOpenIntent(openRequest()))
                 assertTrue(store.hasOpenIntent(otherOpen))
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -182,8 +169,7 @@ class AttachmentOpenCancellationTest {
     fun leavingAndReturningCannotReviveOldDispatchGuard() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
-            val scope = CoroutineScope(SupervisorJob() + dispatcher)
-            try {
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
                 val coordinator = coordinator(AttachmentDownloadIntentStore(preferences), scope, dispatcher)
                 coordinator.setDestination(DESTINATION)
                 coordinator.requestOpen(REQUEST)
@@ -191,8 +177,6 @@ class AttachmentOpenCancellationTest {
                 coordinator.setDestination(null)
                 coordinator.setDestination(DESTINATION)
                 assertFalse(canDispatch())
-            } finally {
-                scope.cancel()
             }
         }
 
@@ -214,11 +198,9 @@ class AttachmentOpenCancellationTest {
                         foregroundEligible = { true },
                         persistence = dispatcher,
                     )
-
                 coordinator.cancel(REQUEST)
                 assertFalse(coordinator.hasPending(installerRequest))
                 testScheduler.advanceUntilIdle()
-
                 assertFalse(store.hasInstallerHandoff(installerRequest))
             } finally {
                 scope.cancel()

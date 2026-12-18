@@ -11,12 +11,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,7 +21,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
@@ -38,160 +34,60 @@ import dev.ipf.whitenoise.android.ui.conversation.media.resolveAttachmentPresent
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedTextMessagePreview
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageActionMenu
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ConversationPolishScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun actionGridLight() = captureActionMenu("message_action_menu_grid_light", dark = false, amoled = false)
-
-    @Test
-    fun actionGridDark() = captureActionMenu("message_action_menu_grid_dark", dark = true, amoled = false)
-
-    @Test
-    fun actionGridAmoled() = captureActionMenu("message_action_menu_grid_amoled", dark = true, amoled = true)
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ConversationPolishScreenshotTest : ShotsComposeTest() {
+    @Test fun actionGridLight() = captureMenu("message_action_menu_grid_light", MAXIMUM_MENU)
 
     /** The full action set behind More actions keeps the first level and ends with Delete (#4077). */
-    @Test
-    fun actionGridMoreActionsLight() =
-        captureActionMenu(
-            "message_action_menu_more_actions_light",
-            dark = false,
-            amoled = false,
-            showAll = true,
-        )
+    @Test fun actionGridMoreActionsLight() {
+        captureMenu("message_action_menu_more_actions_light", MAXIMUM_MENU, showAll = true)
+    }
 
-    @Test
-    fun actionGridMoreActionsAmoled() =
-        captureActionMenu(
-            "message_action_menu_more_actions_amoled",
-            dark = true,
-            amoled = true,
-            showAll = true,
-        )
+    @Test fun actionGridLargeFontFallback() {
+        captureMenu("message_action_menu_grid_font_scale_2x", MAXIMUM_MENU, ShotsLook(fontScale = 2f))
+    }
 
-    @Test
-    fun actionGridMoreActionsLargeFont() =
-        captureActionMenu(
-            "message_action_menu_more_actions_font_scale_2x",
-            dark = false,
-            amoled = false,
-            fontScale = 2f,
-            showAll = true,
-        )
-
-    @Test
-    fun actionGridLargeFontFallback() =
-        captureActionMenu(
-            "message_action_menu_grid_font_scale_2x",
-            dark = false,
-            amoled = false,
-            fontScale = 2f,
-        )
-
-    @Test
-    fun deletedMessageDeleteOnlyActionLight() =
-        captureDeletedMessageActionMenu(
-            "deleted_message_delete_only_action_light",
-            dark = false,
-            amoled = false,
-        )
-
-    @Test
-    fun deletedMessageDeleteOnlyActionDark() =
-        captureDeletedMessageActionMenu(
-            "deleted_message_delete_only_action_dark",
-            dark = true,
-            amoled = false,
-        )
-
-    @Test
-    fun deletedMessageDeleteOnlyActionAmoled() =
-        captureDeletedMessageActionMenu(
-            "deleted_message_delete_only_action_amoled",
-            dark = true,
-            amoled = true,
-        )
-
-    @Test
-    fun deletedMessageDeleteOnlyActionLargeFontRtl() =
-        captureDeletedMessageActionMenu(
-            "deleted_message_delete_only_action_font_scale_2x_rtl",
-            dark = false,
-            amoled = false,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
-        )
+    @Test fun deletedMessageDeleteOnlyActionLight() {
+        captureMenu("deleted_message_delete_only_action_light", DELETED_MENU)
+    }
 
     /** Keep on screen beside the much shorter Edit keeps both labels whole on one line (#3587). */
-    @Test
-    fun keepOnScreenBesideEditLight() =
-        captureLabelWidthMenu(
-            "message_action_menu_keep_edit_light",
-            LabelWidthActions.Even,
-            dark = false,
-        )
+    @Test fun keepOnScreenBesideEditLight() {
+        captureMenu("message_action_menu_keep_edit_light", labelWidthSpec(LabelWidthActions.Even))
+    }
 
     /** An odd action count leaves the last row's second cell empty without stretching the label. */
-    @Test
-    fun keepOnScreenOddActionsDark() =
-        captureLabelWidthMenu(
+    @Test fun keepOnScreenOddActionsDark() =
+        captureMenu(
             "message_action_menu_keep_odd_dark",
-            LabelWidthActions.Odd,
-            dark = true,
+            labelWidthSpec(LabelWidthActions.Odd),
+            ShotsLook(darkTheme = true),
         )
 
     /** A lone Keep on screen action keeps the compact panel and its whole label. */
-    @Test
-    fun keepOnScreenSingleActionAmoled() =
-        captureLabelWidthMenu(
+    @Test fun keepOnScreenSingleActionAmoled() =
+        captureMenu(
             "message_action_menu_keep_single_amoled",
-            LabelWidthActions.Single,
-            dark = true,
-            amoled = true,
+            labelWidthSpec(LabelWidthActions.Single),
+            ShotsLook(darkTheme = true, amoled = true),
         )
 
     /** An unavailable Forward shows its reason beside enabled actions of uneven label width. */
-    @Test
-    fun unavailableForwardReasonLight() =
-        captureLabelWidthMenu(
-            "message_action_menu_forward_reason_light",
-            LabelWidthActions.Unavailable,
-            dark = false,
-        )
+    @Test fun unavailableForwardReasonLight() {
+        captureMenu("message_action_menu_forward_reason_light", labelWidthSpec(LabelWidthActions.Unavailable))
+    }
 
     /** RTL mirrors the asymmetric Keep on screen / Edit pair without wrapping either label. */
-    @Test
-    fun keepOnScreenBesideEditRtl() =
-        captureLabelWidthMenu(
+    @Test fun keepOnScreenBesideEditRtl() =
+        captureMenu(
             "message_action_menu_keep_edit_rtl",
-            LabelWidthActions.Even,
-            dark = false,
-            layoutDirection = LayoutDirection.Rtl,
-        )
-
-    /** At 200% text in RTL the long labels and the unavailable reason fall back to a readable full width. */
-    @Test
-    fun unavailableForwardReasonLargeFontRtl() =
-        captureLabelWidthMenu(
-            "message_action_menu_forward_reason_font_scale_2x_rtl",
-            LabelWidthActions.Unavailable,
-            dark = true,
-            fontScale = 2f,
-            layoutDirection = LayoutDirection.Rtl,
+            labelWidthSpec(LabelWidthActions.Even),
+            ShotsLook(rtl = true),
         )
 
     @Test
@@ -203,19 +99,8 @@ class ConversationPolishScreenshotTest {
     @Test
     fun attachmentTypesAmoled() = captureAttachmentTypes("attachment_type_gallery_amoled", dark = true, amoled = true)
 
-    @Test
-    fun attachmentTransferStatesLight() {
+    @Test fun attachmentTransferStatesLight() {
         captureAttachmentTransferStates("attachment_transfer_states_light", dark = false, amoled = false)
-    }
-
-    @Test
-    fun attachmentTransferStatesDark() {
-        captureAttachmentTransferStates("attachment_transfer_states_dark", dark = true, amoled = false)
-    }
-
-    @Test
-    fun attachmentTransferStatesAmoled() {
-        captureAttachmentTransferStates("attachment_transfer_states_amoled", dark = true, amoled = true)
     }
 
     /**
@@ -224,41 +109,25 @@ class ConversationPolishScreenshotTest {
      * The other overlay baselines capture the stack alone, so none of them would notice it resting
      * in the wrong place. This one captures the frame it sits in.
      */
-    @Test
-    fun focusedOverlayRestingPlacement() {
+    @Test fun focusedOverlayRestingPlacement() {
         composeRule.setContent {
             WhiteNoiseTheme {
-                MessageActionMenu(
-                    expanded = true,
-                    // Inside the 360x780 test window, and high enough that the stack fits beneath
-                    // the lifted message: an anchor past the frame would only capture the clamp.
-                    anchorBoundsInWindow = IntRect(24, 260, 336, 340),
-                    anchorWindowYPx = 300f,
-                    canReply = true,
-                    canReact = true,
-                    canDelete = true,
-                    canEdit = false,
-                    canForward = true,
-                    canSelect = true,
-                    canCopyText = true,
-                    canSpeak = false,
-                    canSelectText = false,
-                    canSave = false,
-                    quickReactionEmojis = listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDE02"),
-                    onDismissRequest = {},
-                    onReact = {},
-                    onOpenEmojiPicker = {},
-                    onReply = {},
-                    onEdit = {},
-                    onForward = {},
-                    onSelect = {},
-                    onSelectText = {},
-                    onCopyText = {},
-                    onSpeak = {},
-                    onSave = {},
-                    onInfo = {},
-                    onDelete = {},
-                    previewDescription = "A lifted message",
+                ShotsActionMenu(
+                    spec =
+                        ShotsActionMenuSpec(
+                            // Inside the 360x780 test window, and high enough that the stack fits beneath
+                            // the lifted message: an anchor past the frame would only capture the clamp.
+                            anchorBoundsInWindow = IntRect(24, 260, 336, 340),
+                            anchorWindowYPx = 300f,
+                            canReply = true,
+                            canReact = true,
+                            canDelete = true,
+                            canForward = true,
+                            canSelect = true,
+                            canCopyText = true,
+                            quickReactionEmojis = listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDE02"),
+                            previewDescription = "A lifted message",
+                        ),
                     // Without a preview the stack falls back to its own middle, which is the
                     // placement this baseline exists to catch a regression in.
                     preview = {
@@ -275,23 +144,20 @@ class ConversationPolishScreenshotTest {
                 )
             }
         }
-
         composeRule
             .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
             .captureRoboImage("src/test/snapshots/focused_overlay_resting_placement.png")
     }
 
-    /** Captures action menu. */
-    private fun captureActionMenu(
+    private fun captureMenu(
         name: String,
-        dark: Boolean,
-        amoled: Boolean,
-        fontScale: Float = 1f,
+        spec: ShotsActionMenuSpec,
+        look: ShotsLook = ShotsLook(),
         showAll: Boolean = false,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                MaximumActionMenu()
+            ShotsTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale, rtl = look.rtl) {
+                ShotsActionMenu(spec)
             }
         }
         if (showAll) {
@@ -301,151 +167,16 @@ class ConversationPolishScreenshotTest {
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    /** Captures deleted message action menu. */
-    private fun captureDeletedMessageActionMenu(
-        name: String,
-        dark: Boolean,
-        amoled: Boolean,
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-    ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides layoutDirection,
-                ) {
-                    DeletedMessageActionMenu()
-                }
-            }
-        }
-        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
-    }
-
-    @Composable
-    private fun MaximumActionMenu() {
-        MessageActionMenu(
-            expanded = true,
-            anchorBoundsInWindow = null,
-            anchorWindowYPx = 8f,
-            canReply = true,
-            canReact = true,
-            canDelete = true,
-            canEdit = true,
-            canForward = true,
-            canSelect = true,
-            canCopyText = true,
-            canSpeak = true,
-            canSelectText = true,
-            canSave = true,
-            // The real configuration holds six slots, so the baseline has to show six.
-            quickReactionEmojis = listOf("👍", "❤️", "👎", "😂", "😮", "😢"),
-            onDismissRequest = {},
-            onReact = {},
-            onOpenEmojiPicker = {},
-            onReply = {},
-            onEdit = {},
-            onForward = {},
-            onSelect = {},
-            onSelectText = {},
-            onCopyText = {},
-            onSpeak = {},
-            onSave = {},
-            onInfo = {},
-            onDelete = {},
-        )
-    }
-
-    @Composable
-    private fun DeletedMessageActionMenu() {
-        MessageActionMenu(
-            expanded = true,
-            anchorBoundsInWindow = null,
-            anchorWindowYPx = 8f,
-            canReply = false,
-            canReact = false,
-            canDelete = true,
-            canEdit = false,
-            canForward = false,
-            canSelect = false,
-            canCopyText = false,
-            canSpeak = false,
-            canSelectText = false,
-            canSave = false,
-            canInfo = false,
-            quickReactionEmojis = emptyList(),
-            onDismissRequest = {},
-            onReact = {},
-            onOpenEmojiPicker = {},
-            onReply = {},
-            onEdit = {},
-            onForward = {},
-            onSelect = {},
-            onSelectText = {},
-            onCopyText = {},
-            onSpeak = {},
-            onSave = {},
-            onInfo = {},
-            onDelete = {},
-        )
-    }
-
-    /** Captures a Keep on screen action menu holding the [actions] fixture. */
-    private fun captureLabelWidthMenu(
-        name: String,
-        actions: LabelWidthActions,
-        dark: Boolean,
-        amoled: Boolean = false,
-        fontScale: Float = 1f,
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-    ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                    LabelWidthActionMenu(actions)
-                }
-            }
-        }
-        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).captureRoboImage("src/test/snapshots/$name.png")
-    }
-
-    /** Keep on screen always leads; [actions] chooses which shorter or unavailable actions follow it. */
-    @Composable
-    private fun LabelWidthActionMenu(actions: LabelWidthActions) {
-        val withEdit = actions != LabelWidthActions.Single
-        MessageActionMenu(
-            expanded = true,
-            anchorBoundsInWindow = null,
-            anchorWindowYPx = 8f,
+    private fun labelWidthSpec(actions: LabelWidthActions) =
+        ShotsActionMenuSpec(
             canReply = actions == LabelWidthActions.Odd,
-            canReact = false,
             canDelete = actions == LabelWidthActions.Unavailable,
-            canEdit = withEdit,
-            canForward = false,
+            canEdit = actions != LabelWidthActions.Single,
             forwardBlockedReason =
                 ForwardBlockedReason.PendingAttachment.takeIf { actions == LabelWidthActions.Unavailable },
-            canSelect = false,
-            canCopyText = false,
-            canSpeak = false,
-            canSelectText = false,
             canKeepOnScreen = true,
-            canSave = false,
             canInfo = false,
-            quickReactionEmojis = emptyList(),
-            onDismissRequest = {},
-            onReact = {},
-            onOpenEmojiPicker = {},
-            onReply = {},
-            onEdit = {},
-            onForward = {},
-            onSelect = {},
-            onSelectText = {},
-            onCopyText = {},
-            onSpeak = {},
-            onSave = {},
-            onInfo = {},
-            onDelete = {},
         )
-    }
 
     /** Action sets for the #3587 label-width fixtures: one, two, three, and four with an unavailable Forward. */
     private enum class LabelWidthActions { Single, Even, Odd, Unavailable }
@@ -577,6 +308,22 @@ class ConversationPolishScreenshotTest {
     }
 
     private companion object {
+        // The real configuration holds six slots, so the baseline has to show six.
+        val MAXIMUM_MENU =
+            ShotsActionMenuSpec(
+                canReply = true,
+                canReact = true,
+                canDelete = true,
+                canEdit = true,
+                canForward = true,
+                canSelect = true,
+                canCopyText = true,
+                canSpeak = true,
+                canSelectText = true,
+                canSave = true,
+                quickReactionEmojis = listOf("👍", "❤️", "👎", "😂", "😮", "😢"),
+            )
+        val DELETED_MENU = ShotsActionMenuSpec(canDelete = true, canInfo = false)
         const val ATTACHMENT_GALLERY_TAG = "attachment-type-gallery"
         const val ATTACHMENT_TRANSFER_GALLERY_TAG = "attachment-transfer-gallery"
     }

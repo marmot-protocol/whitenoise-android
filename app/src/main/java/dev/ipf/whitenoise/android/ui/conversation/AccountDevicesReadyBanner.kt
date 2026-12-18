@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountDevicesRevision
 import dev.ipf.whitenoise.android.state.enableAccountDevices
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.ownsAccountDevicesRead
 import dev.ipf.whitenoise.android.state.readAccountDevicesActivation
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkNoticeBanner
@@ -81,7 +82,7 @@ internal fun AccountDevicesReadyNotice(
             eligible = activation == AccountDevicesActivationFfi.ELIGIBLE,
             activeMember = controller.isSelfMember,
             invitePending = controller.inviteBlocksHistory,
-            ending = group.disbanding || group.disbanded || group.unrecoverable,
+            ending = group.disbanding || group.isRetired || group.unrecoverable,
             searchOpen = searchOpen,
             recoveryShown = syncNoticeShown || controller.conversationGroupRecoveryRowVisible(),
             coolingDown = store.readyBannerCoolingDown(account, groupId),

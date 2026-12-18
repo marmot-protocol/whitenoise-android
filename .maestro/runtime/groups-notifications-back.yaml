@@ -10,16 +10,58 @@ name: groups-notifications-back
     id: "chat_info.list"
 - scrollUntilVisible:
     element:
-      text: "Sounds & notifications"
+      text: "Chat settings"
     direction: DOWN
-- tapOn: "Sounds & notifications"
-- assertVisible: "Sounds & notifications"
+- tapOn: "Chat settings"
+- assertVisible: "Chat settings"
+- scrollUntilVisible:
+    element:
+      text: "Notifications"
+    direction: DOWN
+- tapOn: "Notifications"
+- assertVisible: "Notifications"
 - scrollUntilVisible:
     element:
       id: "conversation-mute-switch-row"
     direction: DOWN
 - assertVisible:
     id: "conversation-mute-switch-row"
+- back
+- assertVisible: "Chat settings"
+- tapOn: "Wide group messages"
+- assertVisible: "Hide sender photos beside group messages for extra width."
+- assertVisible: "Default · Off.*"
+- assertVisible: "On"
+- assertVisible: "Off"
+- back
+- assertVisible: "Chat settings"
+- scrollUntilVisible:
+    element:
+      text: "Collapse long messages"
+    direction: DOWN
+- tapOn: "Collapse long messages"
+- assertVisible: "Show a preview of long messages."
+- assertVisible: "Default · On.*"
+- assertVisible: "On"
+- assertVisible: "Off"
+- back
+- assertVisible: "Chat settings"
+- scrollUntilVisible:
+    element:
+      text: "Chat header shortcuts"
+    direction: DOWN
+- tapOn: "Chat header shortcuts"
+- assertVisible: "The header shows as many as fit beside the chat name, in the order you check them."
+- assertVisible:
+    id: "chatHeader.search"
+- back
+- assertVisible: "Chat settings"
+- tapOn: "Composer"
+- assertVisible: "Default · .*"
+- assertVisible:
+    id: "composer.customize"
+- back
+- assertVisible: "Chat settings"
 - back
 - assertVisible:
     id: "chat_info.list"

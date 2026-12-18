@@ -51,7 +51,6 @@ class AccountWideProfileGroupsTest {
             val (appState, controller) = profileController { _, _ -> roster(TARGET) }
             val snapshot = requireNotNull(controller.loadAccountWideForwardTargets())
             val accountWide = ProfileAccountWideGroups(snapshot)
-
             assertEquals(setOf(RETAINED), appState.personSharedGroupsForProfile(TARGET).groups.ids())
             assertEquals(setOf(BEYOND), appState.personSharedGroupsForProfile(TARGET, accountWide).unresolvedGroupIds)
             assertTrue(snapshot.resolveMembersBeyondWindow(setOf(BEYOND)).isEmpty())
@@ -66,12 +65,10 @@ class AccountWideProfileGroupsTest {
             val (_, controller) = profileController(retainedMembers = roster()) { _, _ -> roster() }
             val snapshot = requireNotNull(controller.loadAccountWideForwardTargets())
             val accountWide = ProfileAccountWideGroups(snapshot)
-
             assertEquals(setOf(RETAINED), controller.profileAddableGroupsState(TARGET, ACCOUNT_HEX).groups.ids())
             val loading = controller.profileAddableGroupsState(TARGET, ACCOUNT_HEX, accountWide)
             assertEquals(setOf(BEYOND), loading.pendingGroupIds)
             assertEquals(ProfileGroupPickerLoadState.LOADING, loading.loadState)
-
             snapshot.resolveMembersBeyondWindow(loading.pendingGroupIds)
             val ready = controller.profileAddableGroupsState(TARGET, ACCOUNT_HEX, accountWide)
             assertEquals(setOf(RETAINED, BEYOND), ready.groups.ids())
@@ -85,10 +82,8 @@ class AccountWideProfileGroupsTest {
             val (_, controller) = profileController { _, _ -> roster(TARGET) }
             val snapshot = requireNotNull(controller.loadAccountWideForwardTargets())
             snapshot.resolveMembersBeyondWindow(setOf(BEYOND))
-
             val accountWide = ProfileAccountWideGroups(snapshot)
             val promotable = controller.profilePromotableGroupsState(TARGET, ACCOUNT_HEX, accountWide)
-
             assertEquals(setOf(RETAINED, BEYOND), promotable.groups.ids())
         }
 
@@ -103,13 +98,11 @@ class AccountWideProfileGroupsTest {
                     roster()
                 }
             val snapshot = requireNotNull(controller.loadAccountWideForwardTargets())
-
             val missing = snapshot.resolveMembersBeyondWindow(setOf(BEYOND))
             val withFailures = ProfileAccountWideGroups(snapshot, missing)
             val failed = controller.profileAddableGroupsState(TARGET, ACCOUNT_HEX, withFailures)
             assertEquals(setOf(BEYOND), missing)
             assertEquals(ProfileGroupPickerLoadState.FAILED, failed.loadState)
-
             unreadable = false
             assertTrue(snapshot.resolveMembersBeyondWindow(setOf(BEYOND)).isEmpty())
             val ready = controller.profileAddableGroupsState(TARGET, ACCOUNT_HEX, ProfileAccountWideGroups(snapshot))
@@ -135,7 +128,6 @@ class AccountWideProfileGroupsTest {
             started.await()
             controller.closeLiveSubscriptionsForAccountTeardown(ACCOUNT_REF)
             release.complete(Unit)
-
             val accountWide = ProfileAccountWideGroups(snapshot)
             assertTrue(resolving.await().isEmpty())
             val promotable = controller.profilePromotableGroupsState(TARGET, ACCOUNT_HEX, accountWide)
@@ -156,11 +148,9 @@ class AccountWideProfileGroupsTest {
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val holder = ProfileAccountWideGroupsHolder(appState, scope)
             holder.load()
-
             holder.requestMembers(setOf(BEYOND))
             scope.settle()
             assertEquals(setOf(BEYOND), holder.value.failedGroupIds)
-
             unreadable = false
             holder.requestMembers(setOf(BEYOND), retry = true)
             scope.settle()
@@ -180,13 +170,11 @@ class AccountWideProfileGroupsTest {
             val holder = ProfileAccountWideGroupsHolder(appState, CoroutineScope(coroutineContext + SupervisorJob()))
             holder.load()
             assertTrue(RETAINED in appState.personSharedGroupsForProfile(TARGET, holder.current()).listed())
-
             presented.remove(RETAINED)
             val delete = ChatListSubscriptionUpdateFfi.RemoveRow(ChatListUpdateTriggerFfi.REMOVED, RETAINED)
             controller.applyChatListSubscriptionUpdate(ACCOUNT_REF, delete)
             assertNull(holder.current().snapshot)
             assertFalse(RETAINED in appState.personSharedGroupsForProfile(TARGET, holder.current()).listed())
-
             holder.load()
             assertFalse(RETAINED in appState.personSharedGroupsForProfile(TARGET, holder.current()).listed())
             assertTrue(BEYOND in appState.personSharedGroupsForProfile(TARGET, holder.current()).listed())
@@ -207,12 +195,10 @@ class AccountWideProfileGroupsTest {
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val holder = ProfileAccountWideGroupsHolder(appState, scope)
             holder.load()
-
             val failed = appState.profileAddableGroupsState(TARGET, holder.current())
             assertEquals(ProfileGroupPickerLoadState.FAILED, failed.loadState)
             assertEquals(setOf(RETAINED), failed.groups.ids())
             assertTrue(appState.personSharedGroupsForProfile(TARGET, holder.current()).incomplete)
-
             holder.requestMembers(emptySet(), retry = true)
             scope.settle()
             val recovered = appState.profileAddableGroupsState(TARGET, holder.current())
@@ -239,13 +225,11 @@ class AccountWideProfileGroupsTest {
             val holder = ProfileAccountWideGroupsHolder(appState, CoroutineScope(coroutineContext + SupervisorJob()))
             val older = async { holder.load() }
             yield()
-
             controller.applyChatListRow(chatRow(ADDED))
             holder.load()
             val newer = holder.current().snapshot
             release.complete(Unit)
             older.await()
-
             assertEquals(2, reads)
             assertNotNull(newer)
             assertSame(newer, holder.current().snapshot)
@@ -262,17 +246,14 @@ class AccountWideProfileGroupsTest {
             departing.setShown("message", true)
             val offWindow = adminGroup(BEYOND)
             assertFalse(controller.containsGroup(BEYOND))
-
             controller.foldGroupRecordForTest(offWindow.copy(archived = true))
             assertEquals(complete, departing.result("recording"))
             assertTrue(departing.shown("message"))
-
             val removed = offWindow.copy(selfMembership = SelfMembershipFfi.REMOVED)
             controller.foldGroupRecordForTest(removed)
             val rejoined = VoiceTranscriptionScope(cache, ACCOUNT_REF, automatic = false, group = BEYOND)
             assertNull(rejoined.result("recording"))
             assertFalse(rejoined.shown("message"))
-
             controller.foldGroupRecordForTest(offWindow)
             rejoined.storeResult("recording", complete)
             rejoined.setShown("message", true)
@@ -298,7 +279,6 @@ class AccountWideProfileGroupsTest {
             val departed = joined.copy(selfMembership = SelfMembershipFfi.REMOVED)
             controller.installGroupRecordSnapshot(mapOf(BEYOND to departed))
             controller.foldGroupRecordForTest(joined)
-
             preDeparture.storeResult("recording", AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, "Late words"))
             assertFalse(preDeparture.active)
             val current = VoiceTranscriptionScope(cache, ACCOUNT_REF, automatic = false, group = BEYOND)
@@ -317,10 +297,8 @@ class AccountWideProfileGroupsTest {
         val complete = AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, "Cached words")
         old.storeResult("recording", complete)
         old.setShown("message", true)
-
         appState.onTaskRemoved()
         old.storeResult("recording", complete)
-
         assertFalse(old.active)
         val reopened = VoiceTranscriptionScope(cache, ACCOUNT_REF, automatic = false, group = BEYOND)
         assertNull(reopened.result("recording"))
@@ -348,11 +326,9 @@ class AccountWideProfileGroupsTest {
             scope.settle()
             assertTrue(BEYOND in appState.personSharedGroupsForProfile(TARGET, holder.current()).groups.ids())
             assertFalse(controller.containsGroup(BEYOND))
-
             // Same publication boundary used by ConversationController.applyMutationDetails on removal success.
             appState.attachedChatList.applyLocalGroupDetails(ACCOUNT_REF, adminGroup(BEYOND), roster())
             holder.refreshAfterMembershipChange()
-
             assertEquals(2, reads)
             val common = appState.personSharedGroupsForProfile(TARGET, holder.current())
             assertFalse(BEYOND in common.groups.ids())

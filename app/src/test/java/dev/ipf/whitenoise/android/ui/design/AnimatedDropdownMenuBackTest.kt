@@ -104,8 +104,7 @@ class AnimatedDropdownMenuBackTest {
     }
 
     /** A physical outside tap can finish after recomposition and invoke the current owner's callback. */
-    @Test
-    fun outsideTapSurvivesRecomposition() {
+    @Test fun outsideTapSurvivesRecomposition() {
         val version = mutableIntStateOf(1)
         val dismissed = mutableListOf<Int>()
         rule.mainClock.autoAdvance = false
@@ -116,9 +115,7 @@ class AnimatedDropdownMenuBackTest {
                     expanded = true,
                     onDismissRequest = { dismissed.add(currentVersion) },
                     keyboardPreserving = true,
-                ) {
-                    Box(Modifier.size(120.dp).testTag("menu-content"))
-                }
+                ) { Box(Modifier.size(120.dp).testTag("menu-content")) }
             }
         }
         rule.mainClock.advanceTimeBy(400)
@@ -148,9 +145,7 @@ class AnimatedDropdownMenuBackTest {
             }
         }
         rule.waitForIdle()
-
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-
         rule.runOnIdle { assertEquals(1, dismissals) }
     }
 }

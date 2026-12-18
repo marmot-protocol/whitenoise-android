@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.MutableState
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.R
@@ -28,11 +27,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Group changes run inside the group's commit lock, which sends to that group also take (#3289). Asking the user about
- * a refused change must not hold that lock, or a reply from a notification would wait for an answer. The one-attempt
- * acknowledgement and its retry must share one hold, and an answer only counts for the account it was asked for.
- */
+/** #3289: asking about a refused change never holds the commit lock; acknowledgement and retry share one hold. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class GroupChangeCommitLockTest {
@@ -51,10 +46,8 @@ class GroupChangeCommitLockTest {
                 }
             awaitUntil { state.groupChangeConfirmations.pending != null }
             val question = checkNotNull(state.groupChangeConfirmations.pending)
-
             val send = background.async { state.withGroupCommitLock(ACCOUNT, GROUP) { "sent" } }
             assertEquals("a send waited for the user's answer", "sent", withTimeout(SETTLE_MILLIS * 5) { send.await() })
-
             question.answer(proceed = false)
             assertTrue(change.await() is GroupChangeDeclinedException)
             assertEquals("free", state.withGroupCommitLock(ACCOUNT, GROUP) { "free" })
@@ -91,11 +84,9 @@ class GroupChangeCommitLockTest {
             awaitUntil { state.groupChangeConfirmations.pending != null }
             checkNotNull(state.groupChangeConfirmations.pending).answer(proceed = true)
             assertTrue(acknowledging.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-
             val competitor = background.async { state.withGroupCommitLock(ACCOUNT, GROUP) { order += "competitor" } }
             delay(SETTLE_MILLIS)
             assertFalse("another change took the lock between acknowledgement and retry", competitor.isCompleted)
-
             finishAcknowledgement.countDown()
             change.await()
             competitor.await()
@@ -120,12 +111,10 @@ class GroupChangeCommitLockTest {
             awaitUntil { state.groupChangeConfirmations.pending != null }
             val question = checkNotNull(state.groupChangeConfirmations.pending)
             assertEquals(ACCOUNT, question.target.accountRef)
-
             switchActiveAccount(state, "bob")
             assertFalse(state.ownsGroupChange(question.target))
             awaitUntil { state.groupChangeConfirmations.pending == null }
             question.answer(proceed = true)
-
             assertTrue(change.await() is GroupChangeDeclinedException)
             assertEquals(1, attempts)
         }
@@ -147,10 +136,8 @@ class GroupChangeCommitLockTest {
                     }.exceptionOrNull()
                 }
             awaitUntil { state.groupChangeConfirmations.pending != null }
-
             wanted.set(false)
             awaitUntil { state.groupChangeConfirmations.pending == null }
-
             assertTrue(change.await() is GroupChangeDeclinedException)
             assertEquals(1, attempts)
         }
@@ -182,7 +169,6 @@ class GroupChangeCommitLockTest {
             checkNotNull(state.groupChangeConfirmations.pending).answer(proceed = true)
             awaitUntil { state.groupChangeConfirmations.pending?.caution == GroupChangeCaution.Undelivered }
             checkNotNull(state.groupChangeConfirmations.pending).answer(proceed = false)
-
             assertTrue(change.await() is GroupChangeDeclinedException)
             assertEquals("nothing was acknowledged", listOf("groupCommitDelivery"), native.distinct())
             assertEquals(1, attempts)
@@ -194,14 +180,12 @@ class GroupChangeCommitLockTest {
         runBlocking {
             val state = appState(runtime(::nothingOwed))
             val refusal = MarmotKitException.GroupCatchingUp(GROUP)
-
             val failure =
                 runCatching {
                     withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) {
                         state.runGroupChange(ACCOUNT, GROUP, askUser = false) { throw refusal }
                     }
                 }.exceptionOrNull()
-
             assertSame(refusal, failure)
             assertNull(state.groupChangeConfirmations.pending)
         }
@@ -212,14 +196,12 @@ class GroupChangeCommitLockTest {
         runBlocking {
             val state = appState(runtime(::nothingOwed))
             val refusal = MarmotKitException.GroupCatchingUp(GROUP)
-
             val failure =
                 runCatching {
                     withTimeout(TIMEOUT_SECONDS * MILLIS_PER_SECOND) {
                         state.runGroupChange("bob", GROUP) { throw refusal }
                     }
                 }.exceptionOrNull()
-
             assertSame(refusal, failure)
             assertNull(state.groupChangeConfirmations.pending)
         }
@@ -228,14 +210,12 @@ class GroupChangeCommitLockTest {
     @Test
     fun aDeclinedChangeIsNeverPresentedAsAFailure() {
         val state = appState()
-
         state.presentFailure(
             R.string.group_action_add_members,
             "GROUP_CHANGE",
             GroupChangeDeclinedException(MarmotKitException.GroupCatchingUp(GROUP)),
         )
         assertNull(state.toast)
-
         state.presentFailure(R.string.group_action_add_members, "GROUP_CHANGE", IllegalStateException("refused"))
         assertEquals(AppText.Resource(R.string.group_action_add_members), state.toast?.title)
     }
@@ -277,39 +257,16 @@ class GroupChangeCommitLockTest {
             } as MarmotInterface,
         )
 
-    /** One signed-in account, with [runtime] attached when given. */
     private fun appState(runtime: AppMarmotRuntime? = null) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(NoDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { it },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT,
-                        accountIdHex = ACCOUNT,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ACCOUNT, ACCOUNT)),
             activeAccountRef = ACCOUNT,
             initialMarmotRuntime = runtime,
         )
-
-    /** Draft storage that keeps nothing. */
-    private object NoDrafts : DraftPersistence {
-        /** No drafts are ever restored. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Writes are discarded. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT = "alice"

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import kotlin.math.ceil
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 internal const val SEARCH_EXPAND_REVEAL_MILLIS = APP_MOTION_OPEN_MILLIS
 internal const val SEARCH_COLLAPSE_MILLIS = APP_MOTION_CLOSE_MILLIS
@@ -59,19 +61,74 @@ internal class SearchCollapse {
     internal var fieldInRoot: Offset = Offset.Zero
     internal var fieldSize: Size = Size.Zero
     internal var hostInRoot: Offset = Offset.Zero
-    internal var hostHeightPx: Int = 0
     internal var revealProgress: Float = 1f
+    internal var revealAlpha: Float = 1f
+    internal var closeStartProgress: Float = 1f
+    internal var closeStartAlpha: Float = 1f
+    internal var resumeFrom: Float? = null
+    internal var resumeFromAlpha: Float? = null
     internal var contentKey: Any? = null
+    internal var wasOpen: Boolean = false
+    internal var pendingClose: Boolean = false
     internal val progress = Animatable(1f)
 
+    private var animatingClose by mutableStateOf(false)
+
     /** True while the closed field's picture is shrinking; callers may hold its space until then. */
-    var closing by mutableStateOf(false)
-        internal set
+    val closing: Boolean
+        get() = animatingClose || pendingClose
+
+    internal fun canAnimateClose(animationsEnabled: Boolean): Boolean {
+        val hasFrame = picture != null && !fieldSize.isEmpty()
+        return animationsEnabled && hasFrame
+    }
+
+    internal fun currentCloseProgress(): Float = (if (pendingClose) revealProgress else progress.value).coerceIn(0f, 1f)
+
+    /** Returns the rendered opacity for the closing pill, carrying over any partial open alpha. */
+    internal fun currentCloseAlpha(): Float {
+        val current = currentCloseProgress()
+        return searchCollapseAlpha(current, closeStartProgress, closeStartAlpha)
+    }
+
+    /** Captures the live open progress and alpha synchronously when search closes to avoid a 1-frame flash. */
+    internal fun armPendingClose() {
+        closeStartProgress = revealProgress.coerceIn(0f, 1f)
+        closeStartAlpha = revealAlpha.coerceIn(0f, 1f)
+        pendingClose = true
+    }
+
+    /** Captures the live closing progress and alpha when search reopens before collapse finishes. */
+    internal fun armReopenFromClose() {
+        resumeFrom = currentCloseProgress()
+        resumeFromAlpha = currentCloseAlpha()
+        pendingClose = false
+    }
+
+    internal fun consumeResumeFrom(): Float? = resumeFrom.also { resumeFrom = null }
+
+    /** Consumes and returns the carried closing alpha once for the newly mounted search field. */
+    internal fun consumeResumeFromAlpha(): Float? = resumeFromAlpha.also { resumeFromAlpha = null }
+
+    internal fun beginCloseAnimation() {
+        animatingClose = true
+        pendingClose = false
+    }
+
+    internal fun stopCloseAnimation() {
+        animatingClose = false
+        pendingClose = false
+    }
 
     internal fun clear() {
-        closing = false
+        stopCloseAnimation()
         picture = null
         revealProgress = 1f
+        revealAlpha = 1f
+        closeStartProgress = 1f
+        closeStartAlpha = 1f
+        resumeFrom = null
+        resumeFromAlpha = null
     }
 }
 
@@ -88,21 +145,42 @@ internal fun rememberSearchCollapse(
     animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
 ): SearchCollapse {
     val collapse = remember { SearchCollapse() }
+    val justClosed = !open && collapse.wasOpen && collapse.canAnimateClose(animationsEnabled)
+    val reopenedMidCollapse = open && !collapse.wasOpen && collapse.closing
+    if (justClosed) {
+        // Arm pending close synchronously before the first post-close layout/draw to avoid a 1-frame flash.
+        collapse.armPendingClose()
+    } else if (reopenedMidCollapse) {
+        collapse.armReopenFromClose()
+    }
+    SideEffect {
+        collapse.wasOpen = open
+        if (!open && !justClosed && !collapse.closing) {
+            collapse.resumeFrom = null
+            collapse.resumeFromAlpha = null
+        }
+    }
     LaunchedEffect(collapse, open, animationsEnabled) {
         if (open) {
-            collapse.closing = false
+            collapse.stopCloseAnimation()
             return@LaunchedEffect
         }
-        if (!animationsEnabled || collapse.picture == null || collapse.fieldSize.isEmpty()) {
+        if (!collapse.canAnimateClose(animationsEnabled)) {
             collapse.clear()
             return@LaunchedEffect
         }
-        collapse.closing = true
+        if (!collapse.pendingClose) {
+            collapse.closeStartProgress = collapse.revealProgress.coerceIn(0f, 1f)
+            collapse.closeStartAlpha = collapse.revealAlpha.coerceIn(0f, 1f)
+        }
+        val start = collapse.closeStartProgress
+        collapse.beginCloseAnimation()
         try {
-            collapse.progress.snapTo(collapse.revealProgress)
-            collapse.progress.animateTo(0f, tween(SEARCH_COLLAPSE_MILLIS, easing = SearchCollapseEasing))
+            collapse.progress.snapTo(start)
+            val duration = (SEARCH_COLLAPSE_MILLIS * start).roundToInt().coerceAtLeast(1)
+            collapse.progress.animateTo(0f, tween(duration, easing = SearchCollapseEasing))
         } finally {
-            collapse.clear()
+            if (!collapse.wasOpen) collapse.clear() else collapse.stopCloseAnimation()
         }
     }
     return collapse
@@ -116,17 +194,16 @@ internal fun rememberSearchCollapse(
 internal fun Modifier.searchCollapseHost(collapse: SearchCollapse): Modifier =
     onGloballyPositioned {
         collapse.hostInRoot = it.positionInRoot()
-        collapse.hostHeightPx = it.size.height
     }.drawWithContent {
         drawContent()
-        if (!collapse.closing) return@drawWithContent
+        if (!collapse.closing || collapse.wasOpen) return@drawWithContent
         val picture = collapse.picture ?: return@drawWithContent
-        val p = collapse.progress.value.coerceIn(0f, 1f)
+        val p = collapse.currentCloseProgress()
         val field = collapse.fieldSize
         val origin = collapse.fieldInRoot - collapse.hostInRoot
         val bubble = searchExpandBubble(field.width, field.height, p, layoutDirection)
         val clip = Path().apply { addRoundRect(RoundRect(bubble, CornerRadius(field.height / 2f))) }
-        val alpha = (p / SEARCH_COLLAPSE_FADE).coerceIn(0f, 1f)
+        val alpha = collapse.currentCloseAlpha()
         translate(origin.x, origin.y) {
             clipPath(clip) {
                 drawIntoCanvas { canvas ->
@@ -159,11 +236,21 @@ internal fun Modifier.searchExpandReveal(
     animationsEnabled: Boolean = rememberSystemAnimationsEnabled(),
     fixedProgress: Float? = null,
 ): Modifier {
-    val progress = remember { Animatable(if (animationsEnabled) 0f else 1f) }
     val collapse = LocalSearchCollapse.current
+    val resumedFrom = remember { collapse?.consumeResumeFrom() }
+    val resumedFromAlpha = remember { collapse?.consumeResumeFromAlpha() }
+    val startProgress =
+        when {
+            !animationsEnabled -> 1f
+            resumedFrom != null -> resumedFrom
+            else -> 0f
+        }
+    val progress = remember { Animatable(startProgress) }
     LaunchedEffect(animationsEnabled) {
         if (animationsEnabled) {
-            progress.animateTo(1f, tween(SEARCH_EXPAND_REVEAL_MILLIS, easing = SearchExpandEasing))
+            val remaining = (1f - progress.value).coerceIn(0f, 1f)
+            val duration = (SEARCH_EXPAND_REVEAL_MILLIS * remaining).roundToInt().coerceAtLeast(1)
+            progress.animateTo(1f, tween(duration, easing = SearchExpandEasing))
         } else {
             progress.snapTo(1f)
         }
@@ -179,9 +266,11 @@ internal fun Modifier.searchExpandReveal(
         }
     return positioned.drawWithContent {
         val p = (fixedProgress ?: progress.value).coerceIn(0f, 1f)
+        val alpha = searchRevealAlpha(p, resumedFrom, resumedFromAlpha)
         if (collapse != null) {
             collapse.contentKey = contentKey
             collapse.revealProgress = p
+            collapse.revealAlpha = alpha
             recordSearchField(collapse)
         }
         if (p >= 1f) {
@@ -190,7 +279,19 @@ internal fun Modifier.searchExpandReveal(
         }
         val bubble = searchExpandBubble(size.width, size.height, p, layoutDirection)
         val path = Path().apply { addRoundRect(RoundRect(bubble, CornerRadius(size.height / 2f))) }
-        clipPath(path) { this@drawWithContent.drawContent() }
+        clipPath(path) { this@drawWithContent.drawRevealContent(alpha) }
+    }
+}
+
+private fun ContentDrawScope.drawRevealContent(alpha: Float) {
+    if (alpha >= 1f) {
+        drawContent()
+        return
+    }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(size.toRect(), Paint().apply { this.alpha = alpha })
+        drawContent()
+        canvas.restore()
     }
 }
 
@@ -218,4 +319,40 @@ internal fun searchExpandBubble(
         Offset(left, 0f),
         Size(bubbleWidth, height),
     )
+}
+
+/** Carries the rendered open alpha into an interrupted early close so Back never flashes dimmer. */
+internal fun searchCollapseAlpha(
+    progress: Float,
+    startProgress: Float,
+    startAlpha: Float,
+): Float {
+    val clampedStart = startProgress.coerceIn(0f, 1f)
+    val clampedAlpha = startAlpha.coerceIn(0f, 1f)
+    val fadeSpan = min(SEARCH_COLLAPSE_FADE, clampedStart)
+    val p = progress.coerceIn(0f, clampedStart)
+    return when {
+        fadeSpan <= 0f -> 0f
+        p >= fadeSpan -> clampedAlpha
+        else -> clampedAlpha * (p / fadeSpan)
+    }
+}
+
+/** Restores opacity smoothly from the live closing alpha when search reopens mid-collapse. */
+internal fun searchRevealAlpha(
+    progress: Float,
+    resumedFrom: Float?,
+    resumedFromAlpha: Float?,
+): Float {
+    val start = resumedFrom?.coerceIn(0f, 1f)
+    val startAlpha =
+        if (start == null) 1f else (resumedFromAlpha ?: (start / SEARCH_COLLAPSE_FADE)).coerceIn(0f, 1f)
+    val end = if (start != null && start < SEARCH_COLLAPSE_FADE) SEARCH_COLLAPSE_FADE else 1f
+    val span = if (start != null) end - start else 0f
+    return if (start == null || startAlpha >= 1f || span <= 0f) {
+        1f
+    } else {
+        val fraction = ((progress.coerceIn(0f, 1f) - start) / span).coerceIn(0f, 1f)
+        startAlpha + (1f - startAlpha) * fraction
+    }
 }

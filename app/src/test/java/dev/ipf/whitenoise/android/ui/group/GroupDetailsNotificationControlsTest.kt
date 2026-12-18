@@ -17,7 +17,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationAlertPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -29,25 +29,21 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupDetailsNotificationControlsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     @get:Rule
     val visualErrors = ErrorCollector()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** New groups keep All; independent device switches can retain mentions-only and restore All. */
-    @Test
-    fun newGroupStartsWithAllAndCanChooseOnlyMentions() = verifyCategoryControls()
+    @Test fun newGroupStartsWithAllAndCanChooseOnlyMentions() = verifyCategoryControls()
 
-    @Test
-    fun notificationCategoryControlsDark() = verifyCategoryControls(darkTheme = true, suffix = "_dark")
+    @Test fun notificationCategoryControlsDark() = verifyCategoryControls(darkTheme = true, suffix = "_dark")
 
-    @Test
-    fun notificationCategoryControlsAmoled() {
+    @Test fun notificationCategoryControlsAmoled() {
         verifyCategoryControls(darkTheme = true, amoled = true, suffix = "_amoled")
     }
 
@@ -66,8 +62,9 @@ class GroupDetailsNotificationControlsTest {
         val fixture = notificationControlsFixture()
         val groupId = fixture.controller.group.groupIdHex
         render(fixture, darkTheme = darkTheme, amoled = amoled)
+        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
         composeRule
-            .onNodeWithText(context.getString(R.string.sounds_and_notifications))
+            .onNodeWithText(context.getString(R.string.notifications))
             .performScrollTo()
             .performClick()
         val messagesTag = "conversation-alert-messages_group"
@@ -133,17 +130,15 @@ class GroupDetailsNotificationControlsTest {
         darkTheme: Boolean,
         amoled: Boolean,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                GroupDetailsScreen(
-                    appState = testController.appState,
-                    controller = testController.controller,
-                    onBack = {},
-                    onLeft = {},
-                    onOpenSearch = null,
-                    onStartGroupWithPeer = {},
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = darkTheme, amoled = amoled) {
+            GroupDetailsScreen(
+                appState = testController.appState,
+                controller = testController.controller,
+                onBack = {},
+                onLeft = {},
+                onOpenSearch = null,
+                onStartGroupWithPeer = {},
+            )
         }
         composeRule.waitForIdle()
     }

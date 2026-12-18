@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="peer_key_invite_blocked">Revisa el cambio de clave antes de unirte.</string>
+    <string name="peer_key_retry">Volver a comprobar las claves</string>
+    <string name="peer_key_missing">Falta la clave de seguridad cuántica de un contacto</string>
+    <string name="peer_key_changed">La clave de seguridad cuántica de un contacto cambió</string>
+    <string name="peer_key_failed">No se pudo verificar la clave. Inténtalo de nuevo.</string>
+    <string name="peer_key_review">Revisar</string>
+    <string name="peer_key_confirm">Lo he verificado</string>
+    <string name="peer_key_hide">¿Ocultar este aviso de %1$s? El cambio no se aceptará.</string>
+    <string name="peer_key_verify_missing">Consulta con %1$s por otro medio. Continúa solo si confirma que ya no tiene una clave de seguridad cuántica. Aceptarás perder esa protección.</string>
+    <string name="peer_key_verify">Consulta con %1$s por otro medio. Acepta solo si confirma esta nueva huella de clave.\n\n%2$s</string>
+    <string name="peer_key_contact_blocked">Revisa el cambio de clave en el perfil del contacto antes de invitarlo.</string>
+    <string name="peer_key_changed_named">Cambió la clave de seguridad cuántica de %1$s</string>
+    <string name="peer_key_missing_named">Falta la clave de seguridad cuántica de %1$s</string>
+    <string name="key_refresh_open_devices">Abrir Dispositivos</string>
+    <string name="key_refresh_overdue_title">La renovación de la clave de invitación está pendiente</string>
+    <string name="key_refresh_overdue_detail">Es posible que pronto no se pueda añadir este dispositivo a nuevos chats.</string>
+</resources>

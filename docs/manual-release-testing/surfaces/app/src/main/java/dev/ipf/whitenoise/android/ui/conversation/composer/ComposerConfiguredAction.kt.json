@@ -38,6 +38,24 @@
         "test_ids": [
           "CON-045"
         ]
+      },
+      {
+        "surface": "ComposerCommandsAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerConfiguredAction.kt",
+        "anchor": "private fun ComposerCommandsAction(",
+        "test_ids": [
+          "CON-074"
+        ]
+      },
+      {
+        "surface": "ComposerMoreShortcutAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerConfiguredAction.kt",
+        "anchor": "private fun ComposerMoreShortcutAction(",
+        "test_ids": [
+          "CON-041",
+          "CON-042",
+          "CON-040"
+        ]
       }
     ],
     "settings_controls": [

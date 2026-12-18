@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.media.readWithin
+import dev.ipf.whitenoise.android.media.requirePreview
+import dev.ipf.whitenoise.android.media.useClosingOffMain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -66,6 +68,7 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
     messageIdHex: String,
     attachmentIndex: Int,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
+    previewMediaType: String = "image/*",
 ): ByteArray? {
     val account = boundAccountRef ?: return null
     val request =
@@ -76,30 +79,48 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
             attachmentIndex,
             sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex),
         )
-    return appState.readRetainedAttachmentBytes(account, maxBytes) { appState.openNativeAttachment(request, maxBytes) }
+    return appState.readRetainedAttachmentBytes(account, maxBytes, previewMediaType) {
+        appState.openNativeAttachment(request, maxBytes)
+    }
 }
 
 /**
  * Materializes the plaintext [open] returns off the main thread, within [maxBytes], and hands it back only while
- * [accountRef] and the media session epoch are still the live ones.
+ * [accountRef] and the media session epoch are still the live ones, see [useRetainedAttachment].
  *
- * A controller's bound account never changes after it is created, so it cannot detect a switch. The live active
- * account and the epoch are read on Main both before the open starts and after the bytes are in memory. A retained
- * asset above [maxBytes] is rejected before any array is allocated and its lease is closed, the caller presents it
- * as too large to preview rather than as a failed transfer.
+ * A retained asset above [maxBytes] is rejected before any array is allocated and its lease is closed, the caller
+ * presents it as too large to preview rather than as a failed transfer.
  */
 internal suspend fun WhiteNoiseAppState.readRetainedAttachmentBytes(
     accountRef: String,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
+    previewMediaType: String = "image/*",
     open: suspend () -> AttachmentPlaintext?,
-): ByteArray? {
+): ByteArray? =
+    useRetainedAttachment(accountRef, open) { plaintext ->
+        plaintext.requirePreview(previewMediaType)
+        plaintext.readWithin(maxBytes)
+    }
+
+/**
+ * Hands the plaintext [open] returns to [block], closes it off the main thread, a lease deleting its file, and returns
+ * the result only while [accountRef] and the media session epoch are still the live ones.
+ *
+ * A controller's bound account never changes after it is created, so it cannot detect a switch. The live active
+ * account and the epoch are read on Main both before the open starts and after [block] returns.
+ */
+internal suspend fun <T : Any> WhiteNoiseAppState.useRetainedAttachment(
+    accountRef: String,
+    open: suspend () -> AttachmentPlaintext?,
+    block: suspend (AttachmentPlaintext) -> T?,
+): T? {
     val session =
         withContext(Dispatchers.Main.immediate) {
             MediaCachePresentationSession(accountRef, mediaUploadSessionEpoch())
         }
     if (!withContext(Dispatchers.Main.immediate) { mediaCachePresentationSessionCurrent(session) }) return null
-    val bytes = open()?.use { plaintext -> plaintext.readWithin(maxBytes) }
-    return bytes?.takeIf { withContext(Dispatchers.Main.immediate) { mediaCachePresentationSessionCurrent(session) } }
+    val result = open()?.useClosingOffMain { plaintext -> block(plaintext) }
+    return result?.takeIf { withContext(Dispatchers.Main.immediate) { mediaCachePresentationSessionCurrent(session) } }
 }
 
 /** Reconcile presentation state with the encrypted L1/L2 cache. */

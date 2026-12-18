@@ -31,7 +31,6 @@ import org.robolectric.annotation.GraphicsMode
 class ImageViewerAspectTest {
     @get:Rule val rule = createComposeRule()
 
-    /** Uses an extreme one-pixel source aspect to detect rounding before fit geometry reaches the deep viewer. */
     @Test
     fun aOnePixelSourceKeepsItsFractionalFitBeforeDeepZoom() = renderAndCheck(sourceHeight = 1, scale = 1024f)
 
@@ -39,7 +38,6 @@ class ImageViewerAspectTest {
     @Test
     fun aNonIntegralSampledAspectStillUsesOriginalSourceGeometry() = renderAndCheck(sourceHeight = 7, scale = 128f)
 
-    /** Renders an extreme-aspect sampled bitmap against original source geometry before checking its fitted bounds. */
     private fun renderAndCheck(
         sourceHeight: Int,
         scale: Float,

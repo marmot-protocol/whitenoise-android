@@ -4,10 +4,13 @@ import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.widget.TextView
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -163,6 +166,59 @@ class ConversationWidgetRefreshTest {
         idleMainUntil { refresh.isCompleted }
 
         assertEquals("Newer conversation", rowTitle(id))
+    }
+
+    /**
+     * After a cold start, All-accounts widget title lookup warms uncached inactive accounts from local storage
+     * instead of labeling them Unknown, and widget refresh signals observe displayed account name updates (#5136).
+     */
+    @Test fun allAccountsWidgetWarmsInactiveLocalNamesAndRefreshesWhenNamesChange() {
+        val activeHex = "1".repeat(64)
+        val inactiveHex = "2".repeat(64)
+        val unnamedHex = "3".repeat(64)
+        val localNames = mapOf(activeHex to "Alice", inactiveHex to "Bob")
+        val state =
+            context.widgetTestState(
+                accounts = {
+                    listOf(
+                        testAccount("npub1activeaccount", activeHex),
+                        testAccount("npub1inactiveaccount", inactiveHex),
+                        testAccount("npub1unnamedaccount", unnamedHex),
+                    )
+                },
+                profileDisplayNameReader = { id -> localNames[id] },
+            )
+        var titles: Map<String, String> = emptyMap()
+        application.awaitApplicationWork {
+            application.applicationScope.launch(Dispatchers.IO) {
+                titles =
+                    loadWidgetAccountDisplayTitles(
+                        state = state,
+                        accounts = setOf("npub1activeaccount", "npub1inactiveaccount", "npub1unnamedaccount"),
+                        profileFallback = "Profile",
+                    )
+            }
+        }
+        assertEquals("Alice", titles["npub1activeaccount"])
+        assertEquals("Bob", titles["npub1inactiveaccount"])
+        assertEquals("Profile 3", titles["npub1unnamedaccount"])
+
+        val emitted = mutableListOf<WidgetRefreshSignal>()
+        val collector =
+            application.applicationScope.launch(Dispatchers.Main) {
+                widgetRefreshSignals(state).collect { emitted += it }
+            }
+        idleMainUntil { emitted.isNotEmpty() }
+        val beforeCount = emitted.size
+        state.profiles.applyAccountSwitchProfileSeed(
+            AccountSwitchProfileSeed(inactiveHex, profile = null, displayName = "Bobby", avatarUrl = null),
+        )
+        Snapshot.sendApplyNotifications()
+        idleMainUntil { emitted.size > beforeCount }
+        collector.cancel()
+        assertEquals(emitted.first().privacy, emitted.last().privacy)
+        val latestContent = emitted.last().content.toString()
+        assertTrue(latestContent.contains("Bobby"))
     }
 
     /**

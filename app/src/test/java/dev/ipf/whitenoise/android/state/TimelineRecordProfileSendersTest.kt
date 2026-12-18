@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineReplyPreviewFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
@@ -11,12 +9,7 @@ import org.junit.Test
 
 /** Regression coverage for the bounded, newest-first first-presentation warm. */
 class TimelineRecordProfileSendersTest {
-    private fun emptyDoc() =
-        MarkdownDocumentFfi(
-            truncated = false,
-            blocks = emptyList(),
-            blankLinesBefore = ByteArray(0),
-        )
+    private fun emptyDoc() = stateBMarkdown()
 
     private fun reaction(sender: String) =
         TimelineUserReactionFfi(
@@ -54,46 +47,19 @@ class TimelineRecordProfileSendersTest {
         replyPreview: TimelineReplyPreviewFfi? = null,
         reactionSenders: List<String> = emptyList(),
         timelineAt: ULong = 0uL,
-    ) = TimelineMessageRecordFfi(
-        agentItem = null,
-        agentItemFirstEventMissing = false,
-        clientToken = null,
+    ) = stateBTimelineRecord().copy(
         messageIdHex = id,
         sourceMessageIdHex = id,
-        direction = "received",
         groupIdHex = "g",
         sender = sender,
         plaintext = "hi",
         contentTokens = emptyDoc(),
-        kind = 9uL,
-        tags = emptyList(),
         timelineAt = timelineAt,
         receivedAt = 0uL,
         replyToMessageIdHex = replyPreview?.messageIdHex,
         replyPreview = replyPreview,
-        mediaJson = null,
-        media = emptyList(),
-        thread = null,
-        poll = null,
-        groupSystem = null,
         reactions =
-            TimelineReactionSummaryFfi(
-                byEmoji = emptyList(),
-                userReactions = reactionSenders.map(::reaction),
-            ),
-        deleted = false,
-        deletionSource = DeletionSourceFfi.UNKNOWN,
-        deletedByMessageIdHex = null,
-        invalidationStatus = null,
-        hasReports = false,
-        edit = null,
-        sourceEpoch = null,
-        retentionSeconds = null,
-        retentionExpiresAt = null,
-        sticker = null,
-        importedFrom = null,
-        recipientConfirmed = false,
-        historyImportProvenance = null,
+            TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = reactionSenders.map(::reaction)),
     )
 
     @Test
@@ -104,11 +70,7 @@ class TimelineRecordProfileSendersTest {
                 record("m2", sender = "bob", reactionSenders = listOf("offscreen-reaction")),
                 record("m3", sender = "carol", replyPreview = replyPreview("dave")),
             )
-
-        assertEquals(
-            listOf("carol", "dave", "bob"),
-            initialPresentationProfileSenders(records, maxProfiles = 3),
-        )
+        assertEquals(listOf("carol", "dave", "bob"), initialPresentationProfileSenders(records, maxProfiles = 3))
     }
 
     @Test
@@ -119,11 +81,7 @@ class TimelineRecordProfileSendersTest {
                 record("m1", sender = "oldest", timelineAt = 1uL),
                 record("m5", sender = "middle", timelineAt = 5uL),
             )
-
-        assertEquals(
-            listOf("newest", "middle"),
-            initialPresentationProfileSenders(records, maxProfiles = 2),
-        )
+        assertEquals(listOf("newest", "middle"), initialPresentationProfileSenders(records, maxProfiles = 2))
     }
 
     @Test
@@ -138,10 +96,6 @@ class TimelineRecordProfileSendersTest {
                     reactionSenders = listOf("new-reaction"),
                 ),
             )
-
-        assertEquals(
-            listOf("bob"),
-            initialPresentationProfileSenders(records, maxProfiles = 12),
-        )
+        assertEquals(listOf("bob"), initialPresentationProfileSenders(records, maxProfiles = 12))
     }
 }

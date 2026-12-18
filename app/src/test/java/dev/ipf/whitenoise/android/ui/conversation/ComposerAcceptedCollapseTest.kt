@@ -11,9 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
@@ -126,22 +124,5 @@ class ComposerAcceptedCollapseTest {
     }
 
     /** A minimal received message for the composer to reply to. */
-    private fun replyRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
-            messageIdHex = "1".repeat(64),
-            direction = "received",
-            groupIdHex = "group",
-            sender = "alice",
-            plaintext = "Reply",
-            contentTokens = EMPTY_MARKDOWN_DOCUMENT,
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
-        )
+    private fun replyRecord() = ConversationCoreRecords.received("1".repeat(64), "Reply")
 }

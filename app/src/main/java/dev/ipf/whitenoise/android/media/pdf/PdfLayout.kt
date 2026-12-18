@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.media.pdf
 
 private const val INDEX_SHIFT = 32
+
 private const val LOW_BITS = 0xFFFFFFFFL
+
 private const val MAX_OBJECTS = 250_000
+
 private const val INITIAL_OBJECTS = 256
 
 /** A stream the metadata plan reads: its object number and generation, its dictionary and its data range. */
@@ -105,6 +108,7 @@ internal class PdfObjectIndex {
 }
 
 private val INFO_KEYS = setOf("Author", "Creator", "Producer", "CreationDate", "ModDate")
+
 private val CONTENT_KEYS = setOf("Type", "Subtype", "Parent", "Rect", "P", "FT", "Kids", "Contents")
 
 /**

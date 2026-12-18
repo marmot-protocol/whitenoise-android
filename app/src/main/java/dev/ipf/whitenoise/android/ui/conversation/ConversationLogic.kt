@@ -2,8 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.PendingAttachment
@@ -28,19 +28,6 @@ internal fun shouldShowConversationMembersSubtitle(
     membersLoaded &&
         !GroupProjector.isDm(memberCount, groupName) &&
         !(openedAsDmHint && GroupProjector.isUnnamed(groupName) && memberCount < 2)
-
-/** Formats the stable group-member subtitle, including the self-only case. */
-internal fun conversationMemberCountLabel(
-    count: Int,
-    justYou: String,
-    oneMember: String,
-    membersFormat: String,
-): String =
-    when (count) {
-        0 -> justYou
-        1 -> oneMember
-        else -> String.format(membersFormat, count)
-    }
 
 /** Freezes transition consumers immediately and through the retained terminal-frame hold. */
 internal fun conversationRoutePresentationShouldFreeze(
@@ -143,23 +130,38 @@ internal const val OLDER_PAGE_PREFETCH_ROWS = 25
 // after an unread-anchor or reply jump reached the newest loaded row before the next page arrived.
 internal const val NEWER_PAGE_PREFETCH_ROWS = 25
 
+// How many pages already in flight one jump waits out before it gives the tap back (#4863).
+internal const val CONVERSATION_TAIL_BUSY_WAITS = 3
+
 /**
  * Restore a bounded timeline to its physical newest edge before a jump-to-bottom.
  * A live window can return there directly; legacy pagers fall back to walking
  * forward and stop on the first no-progress result without imposing an arbitrary
  * history-size limit on legitimate conversations.
+ *
+ * A page already in flight answers no progress without trying, so [awaitPageInFlight]
+ * tells that busy answer apart from a finished page: it waits for the page and is true
+ * when one was running, and the walk then asks the window that page left to return to
+ * the latest (#4863). Only [CONVERSATION_TAIL_BUSY_WAITS] such waits run per walk.
+ * `formal/conversation-window` models this walk, and `NewestEdgeWalkModelCoverageTest` replays it.
  */
 internal suspend fun loadConversationTimelineToNewest(
     hasMoreAfter: () -> Boolean,
     loadNewer: suspend () -> Boolean,
     returnToLatest: suspend () -> Boolean = { false },
+    awaitPageInFlight: suspend () -> Boolean = { false },
 ): Boolean {
     if (returnToLatest() && !hasMoreAfter()) return true
-    while (hasMoreAfter()) {
-        if (!loadNewer()) break
+    var busyWaits = 0
+    var returned = false
+    while (!returned && hasMoreAfter()) {
+        if (!loadNewer()) {
+            if (busyWaits++ == CONVERSATION_TAIL_BUSY_WAITS || !awaitPageInFlight()) break
+            returned = returnToLatest() && !hasMoreAfter()
+        }
     }
     val reachedNewest = !hasMoreAfter()
-    if (reachedNewest) returnToLatest()
+    if (reachedNewest && !returned) returnToLatest()
     return reachedNewest
 }
 
@@ -173,6 +175,7 @@ internal fun isNearBottom(
     timelineSize: Int,
     trailingRowCount: Int = 0,
     timelineViewport: ConversationTimelineViewport? = null,
+    hasPendingAttachments: Boolean = false,
 ): Boolean {
     // The transcript is reversed, so history lies toward higher indices and the
     // newest edge is exhausted when the list can no longer scroll backward.
@@ -181,6 +184,7 @@ internal fun isNearBottom(
         conversationTimelineTailListIndex(
             timelineSize = timelineSize,
             trailingRowCount = trailingRowCount,
+            hasPendingAttachments = hasPendingAttachments,
         )
             ?: return true
     // Check the FIRST visible item, not the last — the reversed list lays its
@@ -222,27 +226,27 @@ internal fun isConversationItemTopAligned(
 }
 
 /**
- * Scroll-backed near-bottom flag for the conversation timeline. Keyed on the
- * rendered timeline size so async hydration cannot capture an initial zero in
- * the derived-state closure (issue #1253).
+ * Scroll-backed near-bottom flag for the conversation timeline, as state, so the screen can hand it to the controls
+ * that show it without reading it: a scroll across the newest edge then recomposes those controls, not the whole
+ * conversation. Keyed on the rendered timeline size so async hydration cannot capture an initial zero in the
+ * derived-state closure (issue #1253).
  */
 @Composable
-internal fun rememberConversationNearBottom(
+internal fun rememberConversationNearBottomState(
     listState: LazyListState,
     renderedTimelineSize: Int,
     trailingRowCount: Int = 0,
     timelineViewport: ConversationTimelineViewport? = null,
-): Boolean {
-    val nearBottom by
-        remember(listState, renderedTimelineSize, trailingRowCount, timelineViewport) {
-            derivedStateOf {
-                isNearBottom(
-                    listState,
-                    renderedTimelineSize,
-                    trailingRowCount,
-                    timelineViewport,
-                )
-            }
+    hasPendingAttachments: Boolean = false,
+): State<Boolean> =
+    remember(listState, renderedTimelineSize, trailingRowCount, timelineViewport, hasPendingAttachments) {
+        derivedStateOf {
+            isNearBottom(
+                listState,
+                renderedTimelineSize,
+                trailingRowCount,
+                timelineViewport,
+                hasPendingAttachments,
+            )
         }
-    return nearBottom
-}
+    }

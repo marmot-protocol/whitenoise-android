@@ -34,22 +34,18 @@ internal class DictationControlExitScreenshotTest : DictationNavigationScenarioF
         composeRule.onRoot().captureRoboImage(path)
     }
 
-    @After
-    fun releaseMotionVoiceFixture() = releasePreviewVoiceController()
+    @After fun releaseMotionVoiceFixture() = releasePreviewVoiceController()
 
     /** Cancel ends the session; the frozen capsule shrinks without reopening any command. */
-    @Test
-    fun cancelShrinksTheCapsuleAwayLight() = captureExit(action = "Cancel", dark = false, largeRtl = false)
+    @Test fun cancelShrinksTheCapsuleAwayLight() = captureExit(action = "Cancel", dark = false, largeRtl = false)
 
     /** Paste ends when transcription finishes; the same exit holds under doubled fonts and RTL. */
-    @Test
-    fun pasteShrinksTheCapsuleAwayLargeRtlDark() {
+    @Test fun pasteShrinksTheCapsuleAwayLargeRtlDark() {
         captureExit(action = transcriptPasteLabel, dark = true, largeRtl = true)
     }
 
     /** System-disabled motion removes the capsule on the first ended frame. */
-    @Test
-    fun reducedMotionRemovesTheCapsuleAtOnce() {
+    @Test fun reducedMotionRemovesTheCapsuleAtOnce() {
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
         val old = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         try {
@@ -63,8 +59,7 @@ internal class DictationControlExitScreenshotTest : DictationNavigationScenarioF
     }
 
     /** Export the real floating-control exit independently of its conversation entrance. */
-    @Test
-    fun captureFloatingDictationExitFrames() {
+    @Test fun captureFloatingDictationExitFrames() {
         org.junit.Assume.assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         val fixture = showFloatingCapsule(dark = true, largeRtl = false)
         val folder = File("build/animation-frames/dictation-floating-exit/exit").apply { mkdirs() }

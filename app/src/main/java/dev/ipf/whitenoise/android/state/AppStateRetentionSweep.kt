@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
+import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -11,7 +13,7 @@ import kotlinx.coroutines.withContext
 private const val RETENTION_LOG_GROUP_LENGTH = 8
 
 /**
- * Sweeps closed conversations across signed-in accounts (#745) on the coarse worker cadence.
+ * Sweeps closed conversations across signed-in accounts (#745) when a deadline falls due.
  * Expired messages, decrypted L2 media, and stale tray cards are removed without reopening a
  * conversation; [ConversationController.start] handles the open-conversation path.
  *
@@ -32,6 +34,7 @@ suspend fun WhiteNoiseAppState.sweepExpiredDisappearingMessages() {
         runAdmittedRetentionSweep(account.label, System.currentTimeMillis())
     }
     scheduleDisplayThumbnailReconciliation().join()
+    withContext(Dispatchers.IO) { sweepAgedSharedMedia(appContext, SHARED_MEDIA_MAX_AGE_MS) }
 }
 
 /**
@@ -63,9 +66,12 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     val report =
         runCatchingCancellable { marmotIo { sweepExpiredRetention(accountRef, nowMillis.toULong()) } }
             .onFailure {
+                retentionWakes.pruneFailed(accountRef)
                 appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
             }.getOrNull()
             ?: return null
+    if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
+    retentionWakes.invalidate()
     return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex)
 }
 

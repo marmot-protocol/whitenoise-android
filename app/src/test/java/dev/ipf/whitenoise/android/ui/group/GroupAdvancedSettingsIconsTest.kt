@@ -7,35 +7,34 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
 import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.TtsEngineInfo
 import dev.ipf.whitenoise.android.audio.tts.TtsResolutionResult
 import dev.ipf.whitenoise.android.state.AppReadAloud
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.SettingSource
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.settings.settingSourceDescription
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,32 +42,23 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * The Advanced group of a chat's details carries one semantic glyph per row (#2619).
- *
- * The goldens render the real details screen rather than isolated rows, so the leading column, the
- * trailing switch and chevron, and the RTL mirroring of the direction-dependent glyphs are all pinned
- * together. The decorative icons must stay out of the accessibility tree.
- */
+/** The Advanced group of a chat's details carries one semantic glyph per row (#2619). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class GroupAdvancedSettingsIconsTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** All six rows show their glyph in the light theme, aligned across switch and chevron rows. */
-    @Test
-    fun advancedGroupLight() {
+    @Test fun advancedGroupLight() {
         render()
         capture("group_advanced_icons_light")
     }
 
     /** AMOLED seams keep the leading column readable at the shared one-pixel row edge. */
-    @Test
-    fun advancedGroupAmoledDark() {
+    @Test fun advancedGroupAmoledDark() {
         render(darkTheme = true, amoled = true)
         capture("group_advanced_icons_amoled_dark")
     }
@@ -85,30 +75,30 @@ class GroupAdvancedSettingsIconsTest {
     }
 
     /** Each row keeps its own control role, so the glyph changes none of the reported actions. */
-    @Test
-    fun rowsKeepTheirControlRoles() {
+    @Test fun rowsKeepTheirControlRoles() {
         render()
-        assertRoleCount(Role.Switch, 1)
-        assertRoleCount(Role.Button, EXPECTED_BUTTON_ROWS)
+        assertRoleCount(Role.Switch, 0)
+        assertRoleCount(Role.Button, OTHER_BUTTON_ROWS + chatScopedSettings(isDm = false).size)
     }
 
-    /**
-     * The glyphs are decorative. Only the Read aloud row describes itself, pairing its title with the
-     * resolved provenance; no icon contributes a second description for a screen reader to repeat.
-     */
-    @Test
-    fun decorativeIconsAddNoDescription() {
+    /** The glyphs are decorative, and each scoped row announces its inherited device source once. */
+    @Test fun decorativeIconsAddNoDescription() {
         render()
-        val descriptions =
-            composeRule
-                .onAllNodes(inAdvancedGroup(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)))
-                .fetchSemanticsNodes()
-                .flatMap { it.config[SemanticsProperties.ContentDescription] }
-        val readAloud = context.getString(R.string.tts_auto_read_title)
-        assert(descriptions.size == 1 && descriptions.single().startsWith(readAloud)) {
-            "Advanced group should describe only the Read aloud row, found: $descriptions"
+        val described = SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
+        val source = context.getString(settingSourceDescription(SettingSource.Factory))
+        val scopedRows = chatScopedSettings(isDm = false).map { hasTestTag(chatSettingRowTag(it)) }
+        scopedRows.forEach { row ->
+            assertEquals(listOf(source), descriptions(inAdvancedGroup(described and (row or hasAnyAncestor(row)))))
         }
+        assertEquals(scopedRows.size, descriptions(inAdvancedGroup(described)).size)
     }
+
+    /** Every content description that the merged nodes matching [matcher] expose. */
+    private fun descriptions(matcher: SemanticsMatcher): List<String> =
+        composeRule
+            .onAllNodes(matcher)
+            .fetchSemanticsNodes()
+            .flatMap { it.config[SemanticsProperties.ContentDescription] }
 
     /** Counts the merged rows of the Advanced group that report [role]. */
     private fun assertRoleCount(
@@ -128,10 +118,7 @@ class GroupAdvancedSettingsIconsTest {
 
     /** Scrolls the Advanced group into view and records it alone, not the whole viewport. */
     private fun capture(name: String) {
-        composeRule
-            .onNodeWithTag(ADVANCED_GROUP_TAG)
-            .performScrollTo()
-            .captureRoboImage("src/test/snapshots/$name.png")
+        composeRule.onNodeWithTag(ADVANCED_GROUP_TAG).performScrollTo().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     /** Composes the real details screen for a group whose device has a usable speech engine. */
@@ -162,26 +149,17 @@ class GroupAdvancedSettingsIconsTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
+        composeRule.waitForIdle()
     }
 
     /** A state whose resolved speech catalog makes the Read aloud row part of the group. */
     private fun appState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
             accountIdHexResolver = { SELF_HEX },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = SELF_HEX,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX)),
             activeAccountRef = ACCOUNT_REF,
             profileReader = { null },
         ).also { it.applyUsableSpeechEngine() }
@@ -204,34 +182,10 @@ class GroupAdvancedSettingsIconsTest {
 
     /** A named group so the section reads Advanced rather than the direct-message actions. */
     private fun group(): AppGroupRecordFfi =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = GROUP_HEX,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
-            endpoint = "endpoint",
+        UiOtherFixtures.groupRecord(GROUP_HEX, "nostr-$GROUP_HEX").copy(
             name = "Weekend hikers",
-            description = "",
             admins = listOf(SELF_HEX),
-            relays = emptyList(),
-            nostrGroupIdHex = "nostr-$GROUP_HEX",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     /** The media component every group record carries. */
@@ -259,26 +213,13 @@ class GroupAdvancedSettingsIconsTest {
             local = local,
         )
 
-    /** Drafts are irrelevant here, so persistence reads empty and discards writes. */
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
-
     private companion object {
         const val ACCOUNT_REF = "account-a"
         const val SELF_HEX = "self-a"
         const val GROUP_HEX = "group-a"
         const val ADVANCED_GROUP_TAG = "chat_info.actions"
 
-        /**
-         * Read aloud, notification settings, bubble colors, Add to Home screen and Copy chat link
-         * expose distinct actions.
-         */
-        const val EXPECTED_BUTTON_ROWS = 6
+        /** The Sounds & notifications and Folders links. */
+        const val OTHER_BUTTON_ROWS = 2
     }
 }

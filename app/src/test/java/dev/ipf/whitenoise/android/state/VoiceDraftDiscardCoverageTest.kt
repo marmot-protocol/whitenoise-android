@@ -11,17 +11,22 @@ class VoiceDraftDiscardCoverageTest {
     /** Leave, local-delete journal cleanup and confirmed eviction all revoke this chat's capture. */
     @Test
     fun removedChatsReleaseBothCaptureOwners() {
-        val owner = source("state/AppStateCaptureOwners.kt", "releaseCaptureTarget")
+        val owner = source("state/AppStateCaptureOwners.kt", "retireCaptureTarget")
         assertTrue("conversationDictation.onTargetRemoved(account, groupIdHex)" in owner)
         assertTrue("voiceNotes.onTargetRemoved(account, groupIdHex)" in owner)
-        assertTrue("voiceDraftEvictions.stage(key, confirmed = true)" in owner)
-        assertTrue("voiceDraftEvictions.isolate(key)" in owner)
+        assertTrue("voiceDraftEvictions.stageRequest(key, confirmed = true)" in owner)
+        assertTrue("voiceDraftEvictions.isolate(key, staged)" in owner)
+        assertTrue("voiceDraftEvictions.purgeActive(key, request, deleteDraft)" in owner)
+        assertTrue(
+            "mutationsScope.launch(start = CoroutineStart.UNDISPATCHED) { retireCaptureTarget(account, groupIdHex) }" in
+                source("state/AppStateCaptureOwners.kt", "releaseCaptureTarget"),
+        )
         assertTrue(
             "releaseCaptureTarget(accountRef, groupIdHex)" in
                 source("state/AppState.kt", "removeActiveAccountFromGroupMemberSnapshot"),
         )
         assertTrue(
-            "releaseCaptureTarget(account, groupIdHex)" in
+            "check(retireCaptureTarget(account, groupIdHex))" in
                 source("state/GroupLocalRemoval.kt", "finishLocalGroupDeleteCleanup"),
         )
         assertTrue(

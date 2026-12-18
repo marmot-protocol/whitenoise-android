@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -55,6 +54,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleFrame
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -62,29 +63,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
  * A received voice message keeps its transcribe disc in the side gutter, like translation, and shows the
  * transcript as labelled body text directly beneath the voice row inside the same bubble; no dialog is ever shown.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-mdpi")
+@Config(qualifiers = "en-rUS-w360dp-h640dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalRoborazziApi::class)
-class AudioTranscriptionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
+class AudioTranscriptionScreenshotTest : ShotsRobolectricTest() {
+    @get:Rule val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
 
-    @Test
-    fun idleLight() = capture("idle-light", null)
+    @Test fun idleLight() = capture("idle-light", null)
 
-    @Test
-    fun shortTranscriptSharesItsLastLineWithTheTimestamp() {
+    @Test fun shortTranscriptSharesItsLastLineWithTheTimestamp() {
         composeRule.setContent {
             AudioTranscriptWithFooter("Hello") {
                 Text("12:34", style = MaterialTheme.typography.labelSmall)
@@ -97,12 +90,10 @@ class AudioTranscriptionScreenshotTest {
     }
 
     /** An edge tap in the wide gutter toggles the action, while its press state stays inside the disc. */
-    @Test
-    fun pressedDiscKeepsCircularFeedback() = capturePressed("pressed-dark", Appearance.DARK)
+    @Test fun pressedDiscKeepsCircularFeedback() = capturePressed("pressed-dark", Appearance.DARK)
 
     /** The off-state feedback is also visible and circular in the light theme. */
-    @Test
-    fun pressedDiscLight() = capturePressed("pressed-light", Appearance.LIGHT)
+    @Test fun pressedDiscLight() = capturePressed("pressed-light", Appearance.LIGHT)
 
     /** The active disc keeps its circular feedback with large text and RTL in AMOLED. */
     @Test
@@ -133,7 +124,6 @@ class AudioTranscriptionScreenshotTest {
         assertEquals(listOf(toggleTo), requests)
         val faded = disc.captureToImage().toPixelMap()
         assertEquals("feedback fades to idle", idle[middleX + 9, middleY], faded[middleX + 9, middleY])
-
         disc.performTouchInput { down(Offset(2f, center.y)) }
         composeRule.mainClock.advanceTimeBy(300)
         val pressed = disc.captureToImage().toPixelMap()
@@ -156,17 +146,16 @@ class AudioTranscriptionScreenshotTest {
     ) {
         val amoledRtl = appearance == Appearance.AMOLED_RTL
         val direction = if (amoledRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-        WhiteNoiseTheme(
+        ShotsTheme(
             darkTheme = appearance != Appearance.LIGHT,
             amoled = amoledRtl,
             fontScale = if (amoledRtl) 2f else 1f,
+            rtl = direction == LayoutDirection.Rtl,
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                LazyColumn {
-                    item {
-                        Surface(Modifier.width(360.dp).testTag(FRAME)) {
-                            IncomingVoiceMessage(state, onToggle = onToggle)
-                        }
+            LazyColumn {
+                item {
+                    Surface(Modifier.width(360.dp).testTag(FRAME)) {
+                        IncomingVoiceMessage(state, onToggle = onToggle)
                     }
                 }
             }
@@ -176,32 +165,25 @@ class AudioTranscriptionScreenshotTest {
     @Test
     fun processingDark() = capture("working-dark", AudioTranscriptUi(AudioTranscriptPhase.WORKING), Appearance.DARK)
 
-    @Test
-    fun completedLight() = capture("complete-light", completed())
+    @Test fun completedLight() = capture("complete-light", completed())
 
-    @Test
-    fun completedDark() = capture("complete-dark", completed(), Appearance.DARK)
+    @Test fun completedDark() = capture("complete-dark", completed(), Appearance.DARK)
 
-    @Test
-    fun completedLargeRtlAmoled() = capture("complete-amoled-rtl-large", completed(), Appearance.AMOLED_RTL)
+    @Test fun completedLargeRtlAmoled() = capture("complete-amoled-rtl-large", completed(), Appearance.AMOLED_RTL)
 
     /** The production frame: the player on top, the transcript, then the time, all in one bubble. */
     @Test
     fun completedInBubbleLight() = capture("bubble-light", completed(), placement = TranscriptPlacement.SEPARATE_FOOTER)
 
-    @Test
-    fun completedInBubbleAmoledRtlLarge() {
+    @Test fun completedInBubbleAmoledRtlLarge() {
         capture("bubble-amoled-rtl-large", completed(), Appearance.AMOLED_RTL, TranscriptPlacement.SEPARATE_FOOTER)
     }
 
-    @Test
-    fun completedWithFooterLight() = captureFooter("footer-light", Appearance.LIGHT)
+    @Test fun completedWithFooterLight() = captureFooter("footer-light", Appearance.LIGHT)
 
-    @Test
-    fun completedWithFooterDark() = captureFooter("footer-dark", Appearance.DARK)
+    @Test fun completedWithFooterDark() = captureFooter("footer-dark", Appearance.DARK)
 
-    @Test
-    fun completedWithFooterAmoledRtlLarge() = captureFooter("footer-amoled-rtl-large", Appearance.AMOLED_RTL)
+    @Test fun completedWithFooterAmoledRtlLarge() = captureFooter("footer-amoled-rtl-large", Appearance.AMOLED_RTL)
 
     private fun captureFooter(
         name: String,
@@ -216,8 +198,7 @@ class AudioTranscriptionScreenshotTest {
     }
 
     /** Automatic mode shows a transcript that is already known at once, with the disc on and no tap. */
-    @Test
-    fun automaticShowsKnownTranscriptWithoutTap() {
+    @Test fun automaticShowsKnownTranscriptWithoutTap() {
         val scope = VoiceTranscriptionScope(ReceivedVoiceTranscripts(), "alice", automatic = true)
         scope.storeResult(ATTACHMENT, completed())
         setReceivedTranscription(scope, File("never-read.ogg"))
@@ -227,8 +208,7 @@ class AudioTranscriptionScreenshotTest {
     }
 
     /** Turning the disc off hides the transcript but keeps it, so turning it on again shows it immediately. */
-    @Test
-    fun hidingKeepsTranscriptForTheNextShow() {
+    @Test fun hidingKeepsTranscriptForTheNextShow() {
         val scope = VoiceTranscriptionScope(ReceivedVoiceTranscripts(), "alice", automatic = true)
         scope.storeResult(ATTACHMENT, completed())
         setReceivedTranscription(scope, File("never-read.ogg"))
@@ -243,8 +223,7 @@ class AudioTranscriptionScreenshotTest {
      * An automatic attempt that fails turns the disc off without putting guidance under the recording; asking
      * for that transcript explicitly runs it again and shows the guidance.
      */
-    @Test
-    fun automaticFailureStaysQuietUntilRequested() {
+    @Test fun automaticFailureStaysQuietUntilRequested() {
         val scope = VoiceTranscriptionScope(ReceivedVoiceTranscripts(), "alice", automatic = true)
         val file = File.createTempFile("voice", ".ogg").apply { deleteOnExit() }
         setReceivedTranscription(scope, file)
@@ -254,7 +233,6 @@ class AudioTranscriptionScreenshotTest {
         }
         assertTrue(scope.shown(MESSAGE))
         composeRule.onNodeWithTag(AUDIO_TRANSCRIPT_TEST_TAG).assertDoesNotExist()
-
         composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertIsOff().performClick()
         composeRule.waitUntil(TIMEOUT_MS) {
             composeRule.onAllNodesWithTag(AUDIO_TRANSCRIPT_TEST_TAG).fetchSemanticsNodes().isNotEmpty()
@@ -280,16 +258,14 @@ class AudioTranscriptionScreenshotTest {
         }
     }
 
-    @Test
-    fun missingProviderLargeRtl() =
+    @Test fun missingProviderLargeRtl() =
         capture(
             "missing-amoled-rtl-large",
             AudioTranscriptUi(AudioTranscriptPhase.FAILED, failure = AttachmentSpeechFailure.PROVIDER_MISSING),
             Appearance.AMOLED_RTL,
         )
 
-    @Test
-    fun outdatedProviderLargeRtl() =
+    @Test fun outdatedProviderLargeRtl() =
         capture(
             "outdated-amoled-rtl-large",
             AudioTranscriptUi(AudioTranscriptPhase.FAILED, failure = AttachmentSpeechFailure.PROVIDER_OUTDATED),
@@ -297,8 +273,7 @@ class AudioTranscriptionScreenshotTest {
         )
 
     /** One tap on the side disc requests the transcript and a second tap hides it, without any dialog. */
-    @Test
-    fun singleTapTogglesWithoutDialog() {
+    @Test fun singleTapTogglesWithoutDialog() {
         val requests = mutableListOf<Boolean>()
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -323,8 +298,7 @@ class AudioTranscriptionScreenshotTest {
     }
 
     /** The disc stays hidden until a received recording registers, so other bubbles keep an empty gutter. */
-    @Test
-    fun toggleEmitsNothingWithoutRecording() {
+    @Test fun toggleEmitsNothingWithoutRecording() {
         val toggle = AudioTranscriptionToggleState()
         composeRule.setContent { WhiteNoiseTheme { AudioTranscriptionToggle(toggle) } }
         composeRule.onNodeWithTag(AUDIO_TRANSCRIBE_TEST_TAG).assertDoesNotExist()
@@ -411,15 +385,14 @@ class AudioTranscriptionScreenshotTest {
         val amoledRtl = appearance == Appearance.AMOLED_RTL
         val direction = if (amoledRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         composeRule.setContent {
-            WhiteNoiseTheme(
+            ShotsTheme(
                 darkTheme = appearance != Appearance.LIGHT,
                 amoled = amoledRtl,
                 fontScale = if (amoledRtl) 2f else 1f,
+                rtl = direction == LayoutDirection.Rtl,
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                    Surface(modifier = Modifier.width(360.dp).testTag(FRAME)) {
-                        IncomingVoiceMessage(state, placement = placement)
-                    }
+                Surface(modifier = Modifier.width(360.dp).testTag(FRAME)) {
+                    IncomingVoiceMessage(state, placement = placement)
                 }
             }
         }
@@ -433,7 +406,6 @@ class AudioTranscriptionScreenshotTest {
         composeRule.onNodeWithTag(FRAME).captureRoboImage("src/test/snapshots/audio-transcription-$name.png")
     }
 
-    /** The production order: avatar, bubble with the voice row and transcript, then the side disc column. */
     @Composable
     private fun IncomingVoiceMessage(
         state: AudioTranscriptUi?,

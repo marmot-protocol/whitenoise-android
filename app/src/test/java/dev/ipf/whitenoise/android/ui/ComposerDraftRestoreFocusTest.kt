@@ -44,11 +44,9 @@ class ComposerDraftRestoreFocusTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun inPlaceDictationCompletionRehydratesComposerWithoutRequestingFocusOrIme() {
+    @Test fun inPlaceDictationCompletionRehydratesComposerWithoutRequestingFocusOrIme() {
         val fixture = DictationRestoreFixture()
         val restorationTester = StateRestorationTester(composeRule)
-
         restorationTester.setContent {
             val snapshot = fixture.persistedDraft
             val autoFocusConsumed = remember(fixture.draftKey) { mutableStateOf(false) }
@@ -89,30 +87,23 @@ class ComposerDraftRestoreFocusTest {
             }
         }
         composeRule.waitForIdle()
-
         val accepted = TextFieldValue("accepted words", TextRange(3, 11))
         composeRule.runOnIdle {
             fixture.persistedDraft = ComposerDraftSnapshot(accepted, focusOnRestore = true)
             fixture.dictationRevision += 1
         }
         composeRule.waitForIdle()
-
         restorationTester.emulateSavedInstanceStateRestore()
-        composeRule.waitForIdle()
-
         composeRule.runOnIdle {
             assertEquals(accepted, fixture.composerState.valueState.value)
             assertEquals(0, fixture.focusGainCount)
             assertEquals(0, fixture.keyboardController.showRequests)
         }
-
         assertManualComposerFocusStillWorks(fixture)
     }
 
-    @Test
-    fun draftRestorePolicyCoversGenuineDictationAndMissingDraftCases() {
+    @Test fun draftRestorePolicyCoversGenuineDictationAndMissingDraftCases() {
         val snapshot = ComposerDraftSnapshot(TextFieldValue("saved draft"), focusOnRestore = true)
-
         assertTrue(
             shouldAutoFocusComposerOnDraftRestore(
                 snapshot = snapshot,
@@ -159,7 +150,6 @@ class ComposerDraftRestoreFocusTest {
     /** Confirms suppressing restore focus does not prevent a later explicit user focus. */
     private fun assertManualComposerFocusStillWorks(fixture: DictationRestoreFixture) {
         composeRule.onNodeWithText("accepted words").performClick()
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(1, fixture.focusGainCount) }
     }
 
@@ -175,7 +165,6 @@ class ComposerDraftRestoreFocusTest {
         var phase = "initial"
         val focusEvents = mutableListOf<String>()
         val keyboard = RecordingSoftwareKeyboardController()
-
         composeRule.setContent {
             focusManager = LocalFocusManager.current
             hostView = LocalView.current
@@ -208,7 +197,6 @@ class ComposerDraftRestoreFocusTest {
                 }
             }
         }
-
         composeRule.waitForIdle()
         val previousTouchMode = hostView.isInTouchMode
         try {
@@ -220,18 +208,15 @@ class ComposerDraftRestoreFocusTest {
                 phase = "clear"
                 focusManager.clearFocus(force = true)
             }
-            composeRule.waitForIdle()
             composeRule.onNodeWithText("saved draft").assertIsNotFocused()
             composeRule.runOnIdle {
                 phase = "unmount"
                 showComposer = false
             }
-            composeRule.waitForIdle()
             composeRule.runOnIdle {
                 phase = "remount"
                 showComposer = true
             }
-            composeRule.waitForIdle()
             composeRule.runOnIdle {
                 assertEquals("focus=$focusEvents keyboardShows=${keyboard.showRequests}", 1, focusGainCount)
             }
@@ -240,10 +225,7 @@ class ComposerDraftRestoreFocusTest {
         }
     }
 
-    /**
-     * Robolectric's Instrumentation changes only its window-session flag. Deliver the matching real
-     * ViewRoot callback too, so clearFocus cannot immediately select the first editor in keyboard mode.
-     */
+    /** Robolectric's Instrumentation changes only its window-session flag. */
     private fun setHostTouchMode(
         view: android.view.View,
         inTouchMode: Boolean,
@@ -257,12 +239,10 @@ class ComposerDraftRestoreFocusTest {
         )
     }
 
-    @Test
-    fun restoredDraftFocusRunsAgainWhenConversationChanges() {
+    @Test fun restoredDraftFocusRunsAgainWhenConversationChanges() {
         var draftKey by mutableStateOf("first")
         lateinit var focusManager: FocusManager
         var focusGainCount = 0
-
         composeRule.setContent {
             focusManager = LocalFocusManager.current
             val autoFocusConsumed = remember(draftKey) { mutableStateOf(false) }
@@ -284,24 +264,18 @@ class ComposerDraftRestoreFocusTest {
                 }
             }
         }
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertEquals(1, focusGainCount)
             focusManager.clearFocus(force = true)
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { draftKey = "second" }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(2, focusGainCount) }
     }
 
     /** Restored-draft focus waits until route presentation has released its terminal frame. */
-    @Test
-    fun restoredDraftFocusWaitsForRouteSettlement() {
+    @Test fun restoredDraftFocusWaitsForRouteSettlement() {
         var routePresentationFrozen by mutableStateOf(true)
         var focusGainCount = 0
-
         composeRule.setContent {
             val autoFocusConsumed = remember { mutableStateOf(false) }
             WhiteNoiseTheme {
@@ -322,17 +296,13 @@ class ComposerDraftRestoreFocusTest {
                 }
             }
         }
-
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(0, focusGainCount) }
         composeRule.runOnIdle { routePresentationFrozen = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { assertEquals(1, focusGainCount) }
     }
 
     /** A reused controller freezes its consumers in the first composition of a new transition. */
-    @Test
-    fun reusedControllerFreezesSynchronouslyOnTheNextTransitionEdge() {
+    @Test fun reusedControllerFreezesSynchronouslyOnTheNextTransitionEdge() {
         assertEquals(
             false,
             conversationRoutePresentationShouldFreeze(

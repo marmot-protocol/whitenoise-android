@@ -10,18 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.StickerFfi
@@ -31,38 +26,29 @@ import dev.ipf.whitenoise.android.state.StickerAssetCache
 import dev.ipf.whitenoise.android.state.StickerKey
 import dev.ipf.whitenoise.android.state.StickerLibrary
 import dev.ipf.whitenoise.android.state.WhiteNoiseStickerPacks
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class StickerScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class StickerScreenshotTest : ShotsComposeTest() {
     /** A loaded sticker, one waiting for a tap and one that failed, side by side in the timeline size. */
     @Test fun messageStickerStatesAmoled() {
         val loaded = cache()
         val failing = cache(failing = true)
-        composeRule.setContent {
-            Frame(darkTheme = true, amoled = true, height = null) {
-                Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val side = Modifier.size(110.dp)
-                    for ((index, name) in listOf("wave", "nod", "oops").withIndex()) {
-                        StickerImage(
-                            StickerKey.from(sticker(name, index)),
-                            loadsAutomatically = name != "nod",
-                            cache = if (name == "oops") failing else loaded,
-                            modifier = side,
-                        )
-                    }
+        setFrame(darkTheme = true, amoled = true, height = null) {
+            Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val side = Modifier.size(110.dp)
+                for ((index, name) in listOf("wave", "nod", "oops").withIndex()) {
+                    StickerImage(
+                        StickerKey.from(sticker(name, index)),
+                        loadsAutomatically = name != "nod",
+                        cache = if (name == "oops") failing else loaded,
+                        modifier = side,
+                    )
                 }
             }
         }
@@ -76,31 +62,18 @@ class StickerScreenshotTest {
 
     /** With no installed packs the picker points to the pack browser. */
     @Test fun pickerEmptyAmoled() {
-        val library = library(installed = emptyList())
-        composeRule.setContent {
-            Frame(darkTheme = true, amoled = true) {
-                StickerPickerPage(library, cache(), onBrowse = {}, onSend = {}, onClose = {})
-            }
-        }
-        capture("sticker_picker_empty_amoled")
+        capturePicker("sticker_picker_empty_amoled", library(installed = emptyList()), darkTheme = true, amoled = true)
     }
 
     /** When the installed packs can't be read the picker offers a retry instead of a spinner or the empty state. */
     @Test fun pickerLoadFailedAmoled() {
-        composeRule.setContent {
-            Frame(darkTheme = true, amoled = true) {
-                StickerPickerPage(unreadableLibrary(), cache(), onBrowse = {}, onSend = {}, onClose = {})
-            }
-        }
-        capture("sticker_picker_load_failed_amoled")
+        capturePicker("sticker_picker_load_failed_amoled", unreadableLibrary(), darkTheme = true, amoled = true)
     }
 
     /** When cached packs can't be read Discover says so and offers a retry, in RTL at a large font. */
     @Test fun browserLoadFailedRtlLargeFont() {
-        composeRule.setContent {
-            Frame(darkTheme = true, amoled = true, rtlLarge = true) {
-                StickerBrowserPage(unreadableLibrary(), { _, _, _ -> }, onOpen = {}, onBack = {}, onClose = {})
-            }
+        setFrame(darkTheme = true, amoled = true, rtlLarge = true) {
+            StickerBrowserPage(unreadableLibrary(), { _, _, _ -> }, onOpen = {}, onBack = {}, onClose = {})
         }
         capture("sticker_browser_load_failed_rtl_large")
     }
@@ -117,20 +90,18 @@ class StickerScreenshotTest {
     /** A pack's detail shows its tappable author, description, send hint, stickers, share and add actions. */
     @Test fun packDetailLight() {
         val pack = pack("cats", "Office cats", installed = false, description = "Cats who attend standups.")
-        composeRule.setContent {
-            Frame(darkTheme = false, amoled = false) {
-                StickerPackDetailPage(
-                    pack,
-                    library(installed = emptyList()),
-                    cache(),
-                    "Alice",
-                    onOpenAuthor = {},
-                    onSend = {},
-                    onFailure = { _, _, _ -> },
-                    onBack = {},
-                    onClose = {},
-                )
-            }
+        setFrame(darkTheme = false, amoled = false) {
+            StickerPackDetailPage(
+                pack,
+                library(installed = emptyList()),
+                cache(),
+                "Alice",
+                onOpenAuthor = {},
+                onSend = {},
+                onFailure = { _, _, _ -> },
+                onBack = {},
+                onClose = {},
+            )
         }
         capture("sticker_pack_detail_light")
     }
@@ -139,12 +110,21 @@ class StickerScreenshotTest {
         darkTheme: Boolean,
         amoled: Boolean,
         name: String,
+    ) = capturePicker(
+        name,
+        library(installed = listOf(pack("cats", "Office cats"), pack("dogs", "Good dogs"))),
+        darkTheme = darkTheme,
+        amoled = amoled,
+    )
+
+    private fun capturePicker(
+        name: String,
+        library: StickerLibrary,
+        darkTheme: Boolean,
+        amoled: Boolean,
     ) {
-        val library = library(installed = listOf(pack("cats", "Office cats"), pack("dogs", "Good dogs")))
-        composeRule.setContent {
-            Frame(darkTheme = darkTheme, amoled = amoled) {
-                StickerPickerPage(library, cache(), onBrowse = {}, onSend = {}, onClose = {})
-            }
+        setFrame(darkTheme = darkTheme, amoled = amoled) {
+            StickerPickerPage(library, cache(), onBrowse = {}, onSend = {}, onClose = {})
         }
         capture(name)
     }
@@ -156,7 +136,6 @@ class StickerScreenshotTest {
     @Test
     fun browserWhiteNoiseRtlLargeFont() = whiteNoiseBrowser(rtlLarge = true, name = "sticker_browser_white_noise_rtl")
 
-    /** Captures the browser with White Noise's packs fetched through their relay links and also cached for Discover. */
     private fun whiteNoiseBrowser(
         rtlLarge: Boolean,
         name: String,
@@ -174,10 +153,8 @@ class StickerScreenshotTest {
                 installPack = { error("No install in screenshots") },
                 uninstallPack = { error("No uninstall in screenshots") },
             )
-        composeRule.setContent {
-            Frame(darkTheme = rtlLarge, amoled = rtlLarge, rtlLarge = rtlLarge) {
-                StickerBrowserPage(library, { _, _, _ -> }, onOpen = {}, onBack = {}, onClose = {})
-            }
+        setFrame(darkTheme = rtlLarge, amoled = rtlLarge, rtlLarge = rtlLarge) {
+            StickerBrowserPage(library, { _, _, _ -> }, onOpen = {}, onBack = {}, onClose = {})
         }
         capture(name)
     }
@@ -193,10 +170,8 @@ class StickerScreenshotTest {
                 discoverable =
                     listOf(pack("frogs", "Frog moods", installed = false), pack("space", "Space", installed = false)),
             )
-        composeRule.setContent {
-            Frame(darkTheme = true, amoled = true, rtlLarge = rtlLarge) {
-                StickerBrowserPage(library, { _, _, _ -> }, onOpen = {}, onBack = {}, onClose = {})
-            }
+        setFrame(darkTheme = true, amoled = true, rtlLarge = rtlLarge) {
+            StickerBrowserPage(library, { _, _, _ -> }, onOpen = {}, onBack = {}, onClose = {})
         }
         if (linkOpen) composeRule.onNodeWithTag("sticker.link.toggle").performClick()
         capture(name)
@@ -207,22 +182,20 @@ class StickerScreenshotTest {
         composeRule.onNodeWithTag("sticker-frame").captureRoboImage("src/test/snapshots/$name.png")
     }
 
-    @Composable
-    private fun Frame(
+    private fun setFrame(
         darkTheme: Boolean,
         amoled: Boolean,
         rtlLarge: Boolean = false,
         height: Int? = 640,
         content: @Composable () -> Unit,
+    ) = composeRule.setFeatureShotSurface(
+        darkTheme = darkTheme,
+        amoled = amoled,
+        fontScale = if (rtlLarge) 2f else 1f,
+        rtl = rtlLarge,
+        modifier = Modifier.width(360.dp).testTag("sticker-frame"),
     ) {
-        val direction = if (rtlLarge) LayoutDirection.Rtl else LayoutDirection.Ltr
-        CompositionLocalProvider(LocalLayoutDirection provides direction) {
-            WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = if (rtlLarge) 2f else 1f) {
-                Surface(Modifier.width(360.dp).testTag("sticker-frame")) {
-                    Column(if (height != null) Modifier.height(height.dp) else Modifier) { content() }
-                }
-            }
-        }
+        Column(if (height != null) Modifier.height(height.dp) else Modifier) { content() }
     }
 
     private companion object {
@@ -251,22 +224,19 @@ class StickerScreenshotTest {
             title: String,
             installed: Boolean = true,
             description: String? = null,
-        ): StickerPackFfi {
-            val stickers = (0 until 7).map { sticker("$id$it", it, id) }
-            return StickerPackFfi(
-                coordinate(id),
-                "cd".repeat(32),
-                id,
-                "ef".repeat(32),
-                1uL,
-                title,
-                description,
-                null,
-                stickers,
-                null,
-                installed,
-            )
-        }
+        ) = StickerPackFfi(
+            coordinate(id),
+            "cd".repeat(32),
+            id,
+            "ef".repeat(32),
+            1uL,
+            title,
+            description,
+            null,
+            (0 until 7).map { sticker("$id$it", it, id) },
+            null,
+            installed,
+        )
 
         fun library(
             installed: List<StickerPackFfi>,

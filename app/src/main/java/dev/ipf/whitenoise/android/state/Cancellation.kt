@@ -8,15 +8,35 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * Use this at coroutine boundaries where a failure is logged, displayed, or
  * replaced with a fallback value. Cancellation remains structural instead of
- * relying on every result handler to remember a manual rethrow.
+ * relying on every result handler to remember a manual rethrow. [onCancellation]
+ * performs synchronous cleanup before the original cancellation is rethrown.
  */
-internal inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+internal inline fun <T> runCatchingCancellable(
+    crossinline onCancellation: () -> Unit = {},
+    block: () -> T,
+): Result<T> =
+    try {
+        Result.success(block())
+    } catch (cancel: CancellationException) {
+        onCancellation()
+        throw cancel
+    } catch (throwable: Throwable) {
+        Result.failure(throwable)
+    }
+
+/**
+ * Like [runCatchingCancellable], but only [Exception]s become a failed [Result].
+ * JVM [Error]s such as OutOfMemoryError still propagate.
+ */
+internal inline fun <T> runCatchingException(block: () -> T): Result<T> =
     try {
         Result.success(block())
     } catch (cancel: CancellationException) {
         throw cancel
-    } catch (throwable: Throwable) {
-        Result.failure(throwable)
+    } catch (
+        @Suppress("TooGenericExceptionCaught") failure: Exception,
+    ) {
+        Result.failure(failure)
     }
 
 /**

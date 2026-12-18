@@ -285,6 +285,49 @@ class ZapstoreAssetEventsTest {
         assertEquals(setOf(PLATFORM_ID), asset?.platformIds)
     }
 
+    @Test
+    fun parseApkAssetTagsRejectsUnsafeDownloadUrls() {
+        val unsafeUrls =
+            listOf(
+                "http://cdn.example.com/app.apk",
+                "https://127.0.0.1/app.apk",
+                "https://[::1]/app.apk",
+                "https://169.254.169.254/latest/meta-data",
+                "https://[::ffff:127.0.0.1]/app.apk",
+                "https://10.0.0.1/app.apk",
+                "https://localhost/app.apk",
+                "https://cdn.example.com:8443/app.apk",
+                "https://user:pass@cdn.example.com/app.apk",
+                "https://@cdn.example.com/app.apk",
+            )
+        val tagsWithoutUrl = baseAssetTags().filterNot { it.firstOrNull() == "url" }
+        for (url in unsafeUrls) {
+            val event = assetEvent(tagsWithoutUrl + listOf(listOf("url", url)))
+            assertNull(
+                "Expected unsafe URL to be rejected: $url",
+                ZapstoreAssetEvents.parseApkAssetTags(
+                    event = event,
+                    appId = APP_ID,
+                    version = VERSION,
+                    platformId = PLATFORM_ID,
+                ),
+            )
+        }
+
+        val explicitPort443 =
+            assetEvent(tagsWithoutUrl + listOf(listOf("url", "https://cdn.example.com:443/app.apk")))
+        assertEquals(
+            "https://cdn.example.com:443/app.apk",
+            ZapstoreAssetEvents
+                .parseApkAssetTags(
+                    event = explicitPort443,
+                    appId = APP_ID,
+                    version = VERSION,
+                    platformId = PLATFORM_ID,
+                )?.downloadUrl,
+        )
+    }
+
     private fun baseAssetTags(): List<List<String>> =
         listOf(
             listOf("i", APP_ID),

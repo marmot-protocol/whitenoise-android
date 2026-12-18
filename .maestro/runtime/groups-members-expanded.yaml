@@ -21,6 +21,13 @@ name: groups-members-expanded
     text: Members
 - assertVisible:
     text: Maestro Grace
+- tapOn:
+    id: chat_info.member_view
+- assertVisible:
+    text: Sort by
+- back
+- assertVisible:
+    id: chat_info.members_screen
 - back
 - assertVisible:
     id: chat_info.list

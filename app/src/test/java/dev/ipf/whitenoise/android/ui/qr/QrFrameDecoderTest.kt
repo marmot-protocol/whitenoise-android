@@ -11,8 +11,7 @@ import org.junit.Test
 import java.nio.ByteBuffer
 
 class QrFrameDecoderTest {
-    @Test
-    fun decodesQrPayloadsWithRotationAndInvertedLuminance() {
+    @Test fun decodesQrPayloadsWithRotationAndInvertedLuminance() {
         val payload = "nostr:npub1test-" + "0123456789abcdef".repeat(24)
         val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 640, 480, mapOf(EncodeHintType.MARGIN to 4))
         val normal =
@@ -26,8 +25,7 @@ class QrFrameDecoderTest {
         }
     }
 
-    @Test
-    fun copiesCroppedPaddedPixelsWithoutMovingCameraBufferPosition() {
+    @Test fun copiesCroppedPaddedPixelsWithoutMovingCameraBufferPosition() {
         val data = ByteArray(44) { it.toByte() }
         val buffer = ByteBuffer.wrap(data).apply { position(2) }
         val cropped = copyQrLuminance(buffer, 12, 2, QrLuminanceCrop(1, 1, 3, 2))
@@ -35,8 +33,7 @@ class QrFrameDecoderTest {
         assertEquals(2, buffer.position())
     }
 
-    @Test
-    fun rejectsTruncatedOrOverflowingFramesAndUnsupportedRotation() {
+    @Test fun rejectsTruncatedOrOverflowingFramesAndUnsupportedRotation() {
         assertThrows(IllegalArgumentException::class.java) {
             copyQrLuminance(ByteBuffer.allocate(8), 8, 1, QrLuminanceCrop(0, 1, 8, 1))
         }

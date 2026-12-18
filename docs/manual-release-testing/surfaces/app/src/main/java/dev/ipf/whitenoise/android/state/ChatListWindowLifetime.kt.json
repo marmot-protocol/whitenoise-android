@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Chat-list native handles outlive admitted calls while receive workers cancel",
+        "surface": "Chat-list native handles outlive admitted calls while receive workers cancel and close off the main thread",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatListWindowLifetime.kt",
         "anchor": "internal class ChatListWindowLifetime<K>(",
         "test_ids": [

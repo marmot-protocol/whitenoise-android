@@ -4,6 +4,7 @@
     <string name="translation_automatic">Käännä viestit automaattisesti</string>
     <string name="translation_detect_language">Tunnista kieli</string>
     <string name="translation_target_language">Kohdekieli</string>
+    <string name="settings_search_alias_translation_target">käännä|käännös</string>
     <string name="translation_loading">Käännetään laitteella…</string>
     <string name="translation_open_engine">Avaa Offline Translator</string>
     <string name="translation_missing_engine">Asenna Offline Translator, jotta voit kääntää tällä laitteella.</string>
@@ -12,10 +13,6 @@
     <string name="translation_source_model_missing">Asenna lähdekielen kielipaketti käännösohjelmaan.</string>
     <string name="translation_engine_failed">Käännös epäonnistui. Tarkista käännösohjelman kielipaketit ja yritä sitten uudelleen.</string>
     <string name="translation_recovery_notice">Käännös ei ole saatavilla. Yritä uudelleen napauttamalla Käännä tai avaa käännösohjelma.</string>
-    <string name="translation_inherit">Käytä yleistä asetusta</string>
-    <string name="translation_on">Päällä</string>
-    <string name="translation_off">Pois</string>
-    <string name="translation_inherit_language">Käytä yleistä kohdekieltä</string>
     <string name="translation_privacy_warning">Offline Translator voi kirjoittaa viestejä ja käännöksiä Androidin järjestelmälokeihin.</string>
     <string name="translation_choose_language">Valitse kieli</string>
     <string name="translation_unsupported_target">Tallennettu kohdekieli ei ole saatavilla Offline Translatorissa. Valitse toinen kieli.</string>
@@ -28,4 +25,7 @@
     <string name="translation_composer_missing_engine">Käännössovellus puuttuu.</string>
     <string name="translation_composer_detection_failed">Kieltä ei voitu tunnistaa. Kirjoita vähän lisää.</string>
     <string name="translation_search_languages">Hae kieliä</string>
+    <string name="translation_connection_failed">Offline Translatoriin ei saatu yhteyttä. Avaa se kerran ja yritä uudelleen.</string>
+    <string name="translation_service_stopped">Offline Translator pysähtyi tai kesti liian kauan. Yritä uudelleen.</string>
+    <string name="translation_incompatible_engine">Tätä Offline Translatorin versiota ei tueta. Päivitä se ja yritä uudelleen.</string>
 </resources>

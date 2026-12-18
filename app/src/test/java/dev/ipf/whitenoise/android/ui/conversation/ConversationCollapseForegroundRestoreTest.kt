@@ -1,13 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
+import dev.ipf.whitenoise.android.mainMotionSource
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** Collapse is explicit reader intent even after the retained transcript's draw gate opens. */
 class ConversationCollapseForegroundRestoreTest {
@@ -77,31 +76,6 @@ class ConversationCollapseForegroundRestoreTest {
             assertEquals(ConversationScrollMode.ReadingHistory("body", 0), coordinator.mode)
         }
 
-    @Test
-    fun shippedCollapseCallbackCancelsBeforeCapturingOrSettlingItsViewport() {
-        val source =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-            ).first { it.exists() }.motionOwnerSource()
-        val start = source.indexOf("onBeforeBodyCollapse = {")
-        assertTrue("The actual message collapse callback must exist", start >= 0)
-        assertTrue(
-            "The row's collapse callback must route to the shipped collapse handler",
-            source
-                .substring(start)
-                .substringBefore("collapseLongMessages =")
-                .contains("bodyExpansionPosition.preserveReadingPositionOnCollapse(item)"),
-        )
-        val callback = source.functionBody("preserveReadingPositionOnCollapse")
-        val cancellation = callback.indexOf("scrollCoordinator.cancelForegroundRestoreForUserIntent()")
-        val capturedIntent = callback.indexOf("val keepFollowingTail =")
-        val settlement = callback.indexOf("scrollCoordinator.settleLandingAt(")
-        assertTrue("Collapse must retire its retained foreground token first", cancellation >= 0)
-        assertTrue(capturedIntent > cancellation)
-        assertTrue(settlement > capturedIntent)
-    }
-
     private class RecordingWriter : ConversationScrollWriter {
         val writes = mutableListOf<Pair<Int, Int>>()
         override var firstVisibleItemIndex = 0
@@ -118,5 +92,26 @@ class ConversationCollapseForegroundRestoreTest {
             index: Int,
             scrollOffset: Int,
         ) = scrollToItem(index, scrollOffset)
+    }
+
+    @Test
+    fun shippedCollapseCallbackCancelsBeforeCapturingOrSettlingItsViewport() {
+        val source = mainMotionSource("ui/conversation/ConversationScreen.kt")
+        val start = source.indexOf("onBeforeBodyCollapse = {")
+        assertTrue("The actual message collapse callback must exist", start >= 0)
+        assertTrue(
+            "The row's collapse callback must route to the shipped collapse handler",
+            source
+                .substring(start)
+                .substringBefore("collapseLongMessages =")
+                .contains("bodyExpansionPosition.preserveReadingPositionOnCollapse(item)"),
+        )
+        val callback = source.functionBody("preserveReadingPositionOnCollapse")
+        val cancellation = callback.indexOf("scrollCoordinator.cancelForegroundRestoreForUserIntent()")
+        val capturedIntent = callback.indexOf("val keepFollowingTail =")
+        val settlement = callback.indexOf("scrollCoordinator.settleLandingAt(")
+        assertTrue("Collapse must retire its retained foreground token first", cancellation >= 0)
+        assertTrue(capturedIntent > cancellation)
+        assertTrue(settlement > capturedIntent)
     }
 }

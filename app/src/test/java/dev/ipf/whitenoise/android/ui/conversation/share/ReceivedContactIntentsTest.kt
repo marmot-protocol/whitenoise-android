@@ -78,6 +78,28 @@ class ReceivedContactIntentsTest {
         assertEquals("Alice", parseSingleVCard(card.toByteArray())!!.name)
     }
 
+    /** vCard fields strip bidi overrides, invisible format chars, tag chars, control chars, and combining floods. */
+    @Test fun vCardParserStripsUnsafeBidiInvisibleAndControlCharacters() {
+        val zalgo = "a" + "\u0301".repeat(16)
+        val expectedZalgo = "a" + "\u0301".repeat(4)
+        val card =
+            listOf(
+                "BEGIN:VCARD",
+                "VERSION:4.0",
+                "FN:Ada\u202E\u200B\u0007\uDB40\uDC01 $zalgo",
+                "TEL:+1 555\u202E 0100\uFEFF",
+                "EMAIL:ada\u200B@example.org\u00AD",
+                "END:VCARD",
+            ).joinToString("\n", postfix = "\n")
+        val contact = parseSingleVCard(card.toByteArray())!!
+        assertEquals("Ada $expectedZalgo", contact.name)
+        assertEquals("+1 555 0100", contact.phone)
+        assertEquals("ada@example.org", contact.email)
+
+        val invisibleOnly = "BEGIN:VCARD\nVERSION:4.0\nFN:\u202E\u200B\u0007\nTEL:+123456\nEND:VCARD\n"
+        assertNull(parseSingleVCard(invisibleOnly.toByteArray())!!.name)
+    }
+
     /** View passes the exact content URI as data and ClipData with a temporary read grant. */
     @Test fun viewIntentGrantsOnlyReadAccess() {
         val uri = Uri.parse("content://test.example/contact.vcf")

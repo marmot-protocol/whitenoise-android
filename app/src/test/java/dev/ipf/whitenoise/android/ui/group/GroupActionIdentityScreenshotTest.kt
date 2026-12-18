@@ -1,18 +1,14 @@
 package dev.ipf.whitenoise.android.ui.group
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.IdentityFormatter
@@ -21,23 +17,17 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class GroupActionIdentityScreenshotTest {
-    @get:Rule val rule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class GroupActionIdentityScreenshotTest : ShotsComposeV2Test() {
     /** A member action must identify its recipient, never substitute the acting account. */
     @Test fun memberActionsUseRecipientAndRejectMissingTargets() {
         listOf(
@@ -54,7 +44,7 @@ class GroupActionIdentityScreenshotTest {
     /** Unknown bound identity cannot submit a destructive self-action. */
     @Test fun unresolvedSelfIdentityCannotConfirm() {
         var submitted = 0
-        rule.setContent {
+        composeRule.setContent {
             WhiteNoiseTheme {
                 GroupDetailsConfirmation(
                     model = GroupDetailsConfirmationState.Leave("Garden club") { submitted += 1 },
@@ -63,7 +53,7 @@ class GroupActionIdentityScreenshotTest {
                 )
             }
         }
-        rule.onNodeWithTag("confirmation.confirm").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsNotEnabled().performClick()
         assertEquals(0, submitted)
     }
 
@@ -82,7 +72,6 @@ class GroupActionIdentityScreenshotTest {
     /** Keeps warning, identity and buttons reachable with large RTL text. */
     @Test fun transferIdentityLargeRtl() = capture("large_rtl", rtl = true)
 
-    /** Renders a recipient with a canonical matching key and npub, retaining the existing consequence copy. */
     private fun capture(
         name: String,
         dark: Boolean = false,
@@ -96,49 +85,45 @@ class GroupActionIdentityScreenshotTest {
         val hex = "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
         val npub = "npub1yqsjygeyy5nzw2pf9g4jctfw9ucrzv3nxs6nvdec8yark0pa8clst3m4tg"
         var submitted = 0
-        rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                    GroupDetailsConfirmation(
-                        model =
-                            if (remove) {
-                                GroupDetailsConfirmationState.RemoveMember("Private alias") { submitted += 1 }
-                            } else {
-                                GroupDetailsConfirmationState.TransferAdmin("Private alias") { submitted += 1 }
-                            },
-                        onDismiss = {},
-                        identity = {
-                            GroupActingAccountIdentity(state)
-                            GroupMemberReviewPair(
-                                appState = state,
-                                group = MemberReviewGroup("garden", "Garden club"),
-                                member =
-                                    RecipientSearch.Candidate(
-                                        hex,
-                                        "Private alias",
-                                        npub,
-                                        searchProfile =
-                                            UserProfileMetadataFfi("Public Alice", null, null, null, null, null, null),
-                                    ),
-                            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f, rtl = rtl) {
+                GroupDetailsConfirmation(
+                    model =
+                        if (remove) {
+                            GroupDetailsConfirmationState.RemoveMember("Private alias") { submitted += 1 }
+                        } else {
+                            GroupDetailsConfirmationState.TransferAdmin("Private alias") { submitted += 1 }
                         },
-                    )
-                }
+                    onDismiss = {},
+                    identity = {
+                        GroupActingAccountIdentity(state)
+                        GroupMemberReviewPair(
+                            appState = state,
+                            group = MemberReviewGroup("garden", "Garden club"),
+                            member =
+                                RecipientSearch.Candidate(
+                                    hex,
+                                    "Private alias",
+                                    npub,
+                                    searchProfile =
+                                        UserProfileMetadataFfi("Public Alice", null, null, null, null, null, null),
+                                ),
+                        )
+                    },
+                )
             }
         }
-        rule.onNodeWithTag("group.action.acting_account").assertExists()
-        rule.onNodeWithText("Public Alice").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Garden club").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Private alias").assertDoesNotExist()
-        rule.onAllNodesWithText(npub).assertCountEquals(0)
-        rule.onAllNodesWithText(IdentityFormatter.short(npub, prefix = 10, suffix = 8)).assertCountEquals(1)
-        rule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
-        rule.onNodeWithTag("confirmation.cancel").assertIsDisplayed()
-        rule.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_action_identity_$name.png")
-        rule.onNodeWithTag("confirmation.confirm").performClick()
-        rule.waitForIdle()
+        composeRule.onNodeWithTag("group.action.acting_account").assertExists()
+        composeRule.onNodeWithText("Public Alice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Garden club").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Private alias").assertDoesNotExist()
+        composeRule.onAllNodesWithText(npub).assertCountEquals(0)
+        composeRule.onAllNodesWithText(IdentityFormatter.short(npub, prefix = 10, suffix = 8)).assertCountEquals(1)
+        composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/group_action_identity_$name.png")
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
         assertEquals(1, submitted)
     }
 }

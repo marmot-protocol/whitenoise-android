@@ -36,10 +36,7 @@ class ComposerResizeHandleTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    /**
-     * An expanded composer draws the grip, so the draggable top border is discoverable. Its 32 x 4dp
-     * size is asserted at mdpi, where one density-independent pixel is one pixel.
-     */
+    /** An expanded composer draws the grip, so the draggable top border is discoverable. */
     @Test
     fun expandedComposerDrawsTheResizeHandle() {
         render(ComposerExpansionMode.Manual, draft = "Line one\nLine two\nLine three")
@@ -60,10 +57,7 @@ class ComposerResizeHandleTest {
         assertEquals("the grip covers the outline", surface.top + 0.5f, handle.center.y, 0.5f)
     }
 
-    /**
-     * Drawing the grip does not replace the resize action a screen reader uses: the pill keeps the
-     * custom action that toggles the composer's height without any drag.
-     */
+    /** The grip keeps the pill's custom action that toggles composer height without a drag. */
     @Test
     fun theExpandedComposerKeepsItsAccessibleResizeAction() {
         render(ComposerExpansionMode.Manual, draft = "Line one\nLine two\nLine three")
@@ -81,20 +75,14 @@ class ComposerResizeHandleTest {
         )
     }
 
-    /**
-     * The one-line composer can still grow, so it keeps the visible grip. The draft is non-empty because
-     * that is what a real one-line composer holds, and non-empty text is itself an editing request.
-     */
+    /** The one-line composer can still grow, so it keeps the visible grip. */
     @Test
     fun oneLineComposerKeepsTheResizeHandle() {
         render(ComposerExpansionMode.Automatic, draft = "Line one")
         composeRule.onNodeWithTag(COMPOSER_RESIZE_HANDLE_TAG).assertIsDisplayed()
     }
 
-    /**
-     * A two-line draft already has a border worth dragging, so it draws the grip. The multiline controls
-     * do not appear until the third line, and tying the grip to them left this row unmarked.
-     */
+    /** A two-line draft already has a border worth dragging, so it draws the grip. */
     @Test
     fun twoLineComposerDrawsTheResizeHandle() {
         render(ComposerExpansionMode.Automatic, draft = "Line one\nLine two")

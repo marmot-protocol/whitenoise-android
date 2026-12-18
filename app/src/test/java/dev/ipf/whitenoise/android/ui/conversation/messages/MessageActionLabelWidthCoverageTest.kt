@@ -18,7 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -41,22 +41,18 @@ import org.robolectric.annotation.GraphicsMode
 class MessageActionLabelWidthCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** At normal scale Keep on screen and every other label sit on one line in two label-sized columns. */
     @Test
     fun normalScaleKeepsEveryLabelOnOneLineInTwoColumns() {
         render(fontScale = 1f)
-
         assertEquals("Keep on screen pairs with Save", cell("Keep on screen").top, cell("Save").top, 0.5f)
         assertTrue("Keep on screen gets the second column", cell("Keep on screen").left > cell("Save").left)
         assertEquals("which is as wide as its widest label", cell("Edit").width, cell("Keep on screen").width, 0.5f)
         MAXIMUM_LABELS.forEach { assertEquals("$it wrapped", 1, labelLines(it)) }
     }
 
-    /** The panel hugs its two columns, with no strip wider than the widest cells left unused. */
     @Test
     fun thePanelWrapsItsColumnsWithoutAFillerStrip() {
         render(fontScale = 1f)
-
         val cells = MAXIMUM_LABELS.map(::cell)
         // The tagged stack bounds are already inside its 16dp padding.
         val stack = composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).fetchSemanticsNode().boundsInRoot
@@ -69,11 +65,9 @@ class MessageActionLabelWidthCoverageTest {
         assertTrue("and stays inside the grid", fewer.right <= cells.maxOf { it.right } + 0.5f)
     }
 
-    /** A larger text scale first uses spare width: every label still fits one line at 130%. */
     @Test
     fun largerTextUsesSpareWidthBeforeWrapping() {
         render(fontScale = 1.3f)
-
         MAXIMUM_LABELS.forEach { assertEquals("$it wrapped at 130%", 1, labelLines(it)) }
     }
 
@@ -84,7 +78,6 @@ class MessageActionLabelWidthCoverageTest {
     @Test
     fun hugeTextWrapsOnlyAtTheFullWidthOfOneColumn() {
         render(fontScale = 2f)
-
         val stack = composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).fetchSemanticsNode().boundsInRoot
         val stackContentWidth = stack.width - with(composeRule.density) { 32.dp.toPx() }
         val columnLeft = cell("Keep on screen").left
@@ -102,15 +95,10 @@ class MessageActionLabelWidthCoverageTest {
         }
     }
 
-    /**
-     * A wide window lets the action panel grow past the 560dp column, so 300% labels keep two one-line
-     * columns there, while the lifted message keeps the centred column it was placed in before.
-     */
     @Test
     @Config(qualifiers = "en-rUS-w900dp-h780dp-mdpi")
     fun aWideWindowLetsTheActionsOutgrowTheColumn() {
         render(fontScale = 3f)
-
         val columnWidth = with(composeRule.density) { (560.dp - 32.dp).toPx() }
         val cells = MAXIMUM_LABELS.map(::cell)
         assertEquals("two columns at 300% on a wide window", cell("Keep on screen").top, cell("Save").top, 0.5f)
@@ -124,11 +112,9 @@ class MessageActionLabelWidthCoverageTest {
         assertTrue("and the panel stays inside the window", cells.maxOf { it.right } <= stack.right)
     }
 
-    /** An unavailable Forward keeps its whole reason in two lines instead of shrinking to its short label. */
     @Test
     fun anUnavailableActionKeepsItsWholeReason() {
         render(fontScale = 1f, forwardBlockedReason = ForwardBlockedReason.PendingAttachment)
-
         composeRule.onNodeWithText("Forward", substring = false).performScrollTo()
         val reasonText =
             ApplicationProvider.getApplicationContext<Context>().getString(R.string.forward_blocked_pending)
@@ -142,25 +128,19 @@ class MessageActionLabelWidthCoverageTest {
         assertEquals("the label stays on one line", 1, labelLines("Forward"))
     }
 
-    /** Right-to-left mirrors the label-sized columns and keeps their one-line labels. */
     @Test
     fun rightToLeftMirrorsTheLabelSizedColumns() {
         render(fontScale = 1f, layoutDirection = LayoutDirection.Rtl)
-
         assertTrue("the first action sits on the right", cell("Reply").left > cell("Edit").left)
         MAXIMUM_LABELS.forEach { assertEquals("$it wrapped in RTL", 1, labelLines(it)) }
     }
 
-    /** The merged action cell carrying [label], in root coordinates. */
     private fun cell(label: String): Rect = composeRule.onNodeWithText(label, substring = false).boundsInRoot()
 
-    /** This node's bounds in root coordinates. */
     private fun SemanticsNodeInteraction.boundsInRoot(): Rect = fetchSemanticsNode().boundsInRoot
 
-    /** How many lines [label] occupies. */
     private fun labelLines(label: String): Int = labelLayout(label).lineCount
 
-    /** The primary label's own text layout inside its merged action cell. */
     private fun labelLayout(label: String): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule
@@ -178,60 +158,58 @@ class MessageActionLabelWidthCoverageTest {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         forwardBlockedReason: ForwardBlockedReason? = null,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = fontScale) {
-                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                    MessageActionMenu(
-                        expanded = true,
-                        anchorBoundsInWindow = null,
-                        anchorWindowYPx = 8f,
-                        canReply = true,
-                        canReact = false,
-                        canDelete = true,
-                        canEdit = true,
-                        canForward = forwardBlockedReason == null,
-                        forwardBlockedReason = forwardBlockedReason,
-                        canSelect = true,
-                        canCopyText = true,
-                        canSpeak = true,
-                        canSpeakCodeLiterally = false,
-                        canSelectText = true,
-                        canKeepOnScreen = true,
-                        canShowLess = false,
-                        canShare = true,
-                        canSave = true,
-                        quickReactionEmojis = emptyList(),
-                        onDismissRequest = {},
-                        onReact = {},
-                        onOpenEmojiPicker = {},
-                        onReply = {},
-                        onEdit = {},
-                        onForward = {},
-                        onSelect = {},
-                        onSelectText = {},
-                        onCopyText = {},
-                        onSpeak = {},
-                        onSpeakCodeLiterally = {},
-                        onKeepOnScreen = {},
-                        onShowLess = {},
-                        onShare = {},
-                        onSave = {},
-                        onInfo = {},
-                        onDelete = {},
-                        previewDescription = "A real presentation-only message preview",
-                        preview = {
-                            FocusedTextMessagePreview(
-                                presentation = messageBubblePresentation(deleted = false, mine = false),
-                                mine = false,
-                                text = "A real presentation-only message preview",
-                                document = null,
-                                time = "12:34",
-                                status = MessageStatus.Received,
-                                showStatus = false,
-                            )
-                        },
-                    )
-                }
+        composeRule.setThemed(fontScale = fontScale) {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                MessageActionMenu(
+                    expanded = true,
+                    anchorBoundsInWindow = null,
+                    anchorWindowYPx = 8f,
+                    canReply = true,
+                    canReact = false,
+                    canDelete = true,
+                    canEdit = true,
+                    canForward = forwardBlockedReason == null,
+                    forwardBlockedReason = forwardBlockedReason,
+                    canSelect = true,
+                    canCopyText = true,
+                    canSpeak = true,
+                    canSpeakCodeLiterally = false,
+                    canSelectText = true,
+                    canKeepOnScreen = true,
+                    canShowLess = false,
+                    canShare = true,
+                    canSave = true,
+                    quickReactionEmojis = emptyList(),
+                    onDismissRequest = {},
+                    onReact = {},
+                    onOpenEmojiPicker = {},
+                    onReply = {},
+                    onEdit = {},
+                    onForward = {},
+                    onSelect = {},
+                    onSelectText = {},
+                    onCopyText = {},
+                    onSpeak = {},
+                    onSpeakCodeLiterally = {},
+                    onKeepOnScreen = {},
+                    onShowLess = {},
+                    onShare = {},
+                    onSave = {},
+                    onInfo = {},
+                    onDelete = {},
+                    previewDescription = "A real presentation-only message preview",
+                    preview = {
+                        FocusedTextMessagePreview(
+                            presentation = messageBubblePresentation(deleted = false, mine = false),
+                            mine = false,
+                            text = "A real presentation-only message preview",
+                            document = null,
+                            time = "12:34",
+                            status = MessageStatus.Received,
+                            showStatus = false,
+                        )
+                    },
+                )
             }
         }
         // Measure the full action set, whose longest labels wait behind More actions (#4077).

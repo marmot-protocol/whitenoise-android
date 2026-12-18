@@ -29,10 +29,7 @@ class ConversationEmptyStateTest {
         )
     }
 
-    /**
-     * The engine writes zero for "retention off". Reading that as a policy would tell the reader
-     * their messages vanish instantly, which is both wrong and alarming.
-     */
+    /** The engine writes zero for "retention off". */
     @Test
     fun zeroIsRetentionOffRatherThanAnInstantTimer() {
         assertEquals(ConversationEmptyState.NoMessages, conversationEmptyState(0uL))

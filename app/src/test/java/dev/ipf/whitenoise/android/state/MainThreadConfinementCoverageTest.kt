@@ -4,6 +4,8 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.chatsControllerSource
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,10 +16,8 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun mediaLruAccessIsPrivateAndGuardedAtTheNarrowBoundary() {
         val source = appStateSource().readText()
-
         assertTrue("the non-thread-safe plaintext LRU must not be exposed", "private val mediaPlaintextCache" in source)
         assertTrue("the non-thread-safe thumbnail LRU must not be exposed", "private val mediaThumbnailCache" in source)
-
         mapOf(
             "cachedMediaPlaintext" to "mediaPlaintextCache.get",
             "cacheMediaPlaintext" to "mediaPlaintextCache.put",
@@ -46,7 +46,6 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun controllerMediaPathsUseTheGuardedAppStateBoundary() {
         val source = controllerSources()
-
         assertFalse(
             "controllers must not bypass the guarded plaintext LRU boundary",
             Regex("""appState\.mediaPlaintextCache\b""").containsMatchIn(source),
@@ -55,7 +54,6 @@ class MainThreadConfinementCoverageTest {
             "controllers must not bypass the guarded thumbnail LRU boundary",
             Regex("""appState\.mediaThumbnailCache\b""").containsMatchIn(source),
         )
-
         mapOf(
             "performMediaUpload" to listOf("cacheUploadedAttachment", "cacheMediaThumbnail"),
             "evictExpiredMediaCaches" to listOf("removeMediaMemoryCacheEntry"),
@@ -81,11 +79,9 @@ class MainThreadConfinementCoverageTest {
             "downloadAttachment must use the shared guarded AppState boundary",
             "downloadAttachmentPlaintext" in source.attachmentPresentationFunction("downloadAttachment"),
         )
-
         val eviction = source.functionSection("removeMediaMemoryCacheKeys")
         assertTrue("L1 eviction must dispatch before touching the caches", "withContext(dispatcher)" in eviction)
         assertTrue("both L1 tiers must be removed through one guarded boundary", "cacheKeys.forEach(removeEntry)" in eviction)
-
         assertFalse(
             "cache availability must not retain one sticky entry per attachment",
             "attachmentCacheAvailability" in source,
@@ -95,13 +91,11 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun mixedMediaPathsConfineL1ToMainAndKeepSlowWorkOffMain() {
         val source = controllerSources()
-
         listOf("evictExpiredMediaCaches", "evictCachedAttachment").forEach { functionName ->
             val body = source.functionSection(functionName)
             assertTrue("$functionName must remove L1 entries on Main", "Dispatchers.Main.immediate" in body)
             assertTrue("$functionName must keep L2 removal on IO", "Dispatchers.IO" in body)
         }
-
         val appState = appStateSource().readText()
         val downloads = sourceFile("AppAttachmentDownloads.kt").readText()
         val resolver = sourceFile("AttachmentPlaintextResolver.kt").readText()
@@ -120,7 +114,6 @@ class MainThreadConfinementCoverageTest {
             "AppState must forward memoizedDownload to the downloads owner",
             "downloads.memoizedDownload(" in appState.functionSection("memoizedDownload"),
         )
-
         val decode = source.functionSection("decodeMediaThumbnailOffMain")
         assertTrue("thumbnail decoding must stay on Default", "withContext(Dispatchers.Default)" in decode)
     }
@@ -128,7 +121,6 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun profilePublicationAndCacheClearsAssertBeforeComposeMutation() {
         val source = appStateSource().readText() + profilePresentationsSource().readText()
-
         mapOf(
             "applyProfilePresentation" to "profilePresentations.put",
             "notifyProfilesChanged" to "profilePresentations.clear",
@@ -149,7 +141,6 @@ class MainThreadConfinementCoverageTest {
         val networkRegistration =
             sourceFile("AppNetworkConnectivity.kt").readText().functionSection("registerActiveNetworkListener")
         assertFalse("ConnectivityManager Binder work intentionally runs off-main", "assertMainThread" in networkRegistration)
-
         val profiles = profilePresentationsSource().readText()
         val materialization = profiles.functionSection("materializeProfileLocally")
         assertFalse("profile FFI reads intentionally run off-main", "assertMainThread" in materialization)
@@ -162,17 +153,14 @@ class MainThreadConfinementCoverageTest {
             "materialization must publish through the account-switch seed boundary",
             "applyAccountSwitchProfileSeed" in materialization,
         )
-
         val seedPublication = profiles.functionSection("applyAccountSwitchProfileSeed")
         assertTrue(
             "the account-switch seed boundary must route to the guarded presentation helper",
             "applyProfilePresentation" in seedPublication,
         )
-
         val persistedProfileRead = profiles.functionSection("loadAccountSwitchProfileSeed")
         assertFalse("persisted profile reads intentionally run off-main", "assertMainThread" in persistedProfileRead)
         assertTrue("persisted profile reads must stay on marmotIo", "marmotIo" in persistedProfileRead)
-
         val refresh = profiles.functionSection("refreshProfile")
         assertTrue("profile refresh reads must stay on marmotIo", "marmotIo" in refresh)
         assertTrue("profile refresh publication must resume on Main", "withContext(Dispatchers.Main.immediate)" in refresh)
@@ -191,7 +179,6 @@ class MainThreadConfinementCoverageTest {
             assertTrue("$name must suspend so no caller can block on it", "suspend fun $name(" in store)
         }
         assertEquals(emptyList<String>(), widgetStoreAccessesOnCallerThread(store))
-
         val companion = "    companion object {"
         val bypass = store.replace(companion, "    fun peek() = store.readAll()\n\n$companion")
         assertEquals("a direct store read must be caught", listOf("peek"), widgetStoreAccessesOnCallerThread(bypass))
@@ -201,7 +188,7 @@ class MainThreadConfinementCoverageTest {
     @Test
     fun widgetRefreshReadsNothingWithoutAPlacedWidgetOrAnAccount() {
         val refresh = widgetSource("ConversationWidgets.kt").functionBody("refresh")
-        val noWidget = refresh.indexOf("if (ids.isEmpty()) return@withContext")
+        val noWidget = refresh.indexOf("if (ids.isEmpty()) {")
         val lookup = refresh.indexOf("availableAccounts(")
         val noAccount = refresh.indexOf("return@withContext", lookup)
         val store = refresh.indexOf("ConversationWidgetConfiguration(")
@@ -210,9 +197,23 @@ class MainThreadConfinementCoverageTest {
     }
 
     /**
-     * Composition reads of private contact details and profile alert choices use the committed snapshot, never the
-     * lock their writers hold across `SharedPreferences.commit()` and never the preferences' uncommitted memory.
+     * #4905: every `AppWidgetManager` Binder call of a refresh runs off Main, and an unchanged widget is not pushed
+     * again: the only `updateAppWidget` calls besides blanking sit behind the shown-content comparison.
      */
+    @Test
+    fun widgetRefreshBinderCallsStayOffMainAndSkipUnchangedContent() {
+        val source = widgetSource("ConversationWidgets.kt")
+        val refresh = source.functionBody("refresh")
+        // The hop is the expression body, so it sits between the parameter list and the extracted block.
+        val hop = Regex("""suspend fun refresh\([^{]*?\)\s*=\s*withContext\(Dispatchers\.IO\) \{""")
+        assertTrue("refresh must hop to IO", hop.containsMatchIn(source))
+        assertFalse("refresh must not run on Main", "Dispatchers.Main" in refresh)
+        val draw = source.functionBody("draw")
+        val skip = draw.indexOf("shown[id] == drawn")
+        assertTrue("draw must skip identical content", skip in 0 until draw.indexOf("updateAppWidget"))
+    }
+
+    /** Composition reads of contact details and alert choices use the committed snapshot, never the writer's lock. */
     @Test
     fun compositionPreferenceReadsNeverTakeTheCommitLock() {
         val pictures = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ContactPictureStore.kt")
@@ -233,10 +234,9 @@ class MainThreadConfinementCoverageTest {
             "slot?.takeIf { it.first === preferences }?.second ?: synchronized(lock)" in snapshotRead,
         )
         assertEquals(emptyList<String>(), readersTouchingWriterState(overrides, listOf("get", "hasChoice")))
-
         val appDetails = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppContactDetails.kt")
         val bypassesSnapshot = { source: String ->
-            listOf("contactNotes", "contactNicknameFor").filter { name ->
+            listOf("contactNotes", "contactNicknameFor", "contactNicknameWithoutRevision").filter { name ->
                 val section = source.functionSection(name)
                 // A composition reader must never read the live preferences or take the commit lock.
                 listOf("readNickname(", "readNotes(", "synchronized(").any(section::contains)
@@ -245,12 +245,11 @@ class MainThreadConfinementCoverageTest {
         assertEquals(emptyList<String>(), bypassesSnapshot(appDetails))
         mapOf(
             "contactNotes" to ("records.notes(" to "ContactNotesPreferences.readNotes(host.preferences, "),
-            "contactNicknameFor" to ("records.nickname(" to "synchronized(lock) { records }.nickname("),
+            "contactNicknameWithoutRevision" to ("records.nickname(" to "synchronized(lock) { records }.nickname("),
         ).forEach { (reader, change) ->
             val probe = appDetails.replace(change.first, change.second)
             assertEquals("a bypass in $reader must be caught", listOf(reader), bypassesSnapshot(probe))
         }
-
         val recordRead = "records[CONTACT_PICTURE_PREFIX"
         mapOf(
             "a locked read must be caught" to "synchronized(lock) { records }[CONTACT_PICTURE_PREFIX",
@@ -269,12 +268,30 @@ class MainThreadConfinementCoverageTest {
                 .functionBody("GlobalAttachmentTile")
         assertTrue("library tiles must use the off-main thumbhash helper", "rememberThumbhashImage(" in tile)
         assertFalse("library tiles must not decode in composition", "Thumbhash.decodeToBitmap" in tile)
-        val helper =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt")
-                .functionBody("rememberThumbhashImage")
+        val helperPath = "src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageFirstFrameHelpers.kt"
+        val helper = appModuleSource(helperPath).functionBody("rememberThumbhashImage")
         val offMain = helper.indexOf("withContext(Dispatchers.Default)")
         assertTrue("the shared helper must switch to Default", offMain >= 0)
-        assertTrue("the decode must run inside that switch", helper.indexOf("Thumbhash.decodeToBitmap") > offMain)
+        assertTrue(
+            "the decode must run inside that switch",
+            helper.indexOf("Thumbhash.decodeToImageBitmapCached") > offMain,
+        )
+    }
+
+    /** The retained-upload budget walks every conversation's upload queue, so debug builds trip when it leaves Main. */
+    @Test
+    fun retainedUploadBudgetAssertsMainBeforeTouchingAnyQueue() {
+        val budget = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/RetainedUploadBudget.kt")
+        assertGuardPrecedesMutation(budget.functionSection("enforce"), "RetainedUploadBudget.enforce", "owners()")
+        assertTrue(
+            "the guard follows the limits' switch",
+            "assertMainThread(limits.checksMainThread)" in budget.functionSection("enforce"),
+        )
+        val factory =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/RetainedUploadSpill.kt")
+                .substringAfter("fun WhiteNoiseAppState.newRetainedConversationStates(")
+                .substringBefore("\n/**")
+        assertTrue("the app's budget checks in debug builds", "checksMainThread = BuildConfig.DEBUG" in factory)
     }
 
     /** Reader functions in [source] that take a lock or read the preferences instead of the committed snapshot. */
@@ -363,8 +380,7 @@ class MainThreadConfinementCoverageTest {
 
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
-    /** Reads a widget package source file. */
-    private fun widgetSource(name: String) = appModuleSource("src/main/java/dev/ipf/whitenoise/android/widget/$name")
+    private fun widgetSource(name: String) = mainSource("widget/$name")
 
     private fun profilePresentationsSource(): File = sourceFile("AppProfilePresentations.kt")
 
@@ -377,12 +393,7 @@ class MainThreadConfinementCoverageTest {
             sourceFile("ConversationAttachmentPresentation.kt").readText(),
         ).joinToString(separator = "\n")
 
-    private fun sourceFile(name: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/$name"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/$name"),
-        ).firstOrNull(File::exists)
-            ?: error("Missing $name source file")
+    private fun sourceFile(name: String): File = mainSourceFile("state/$name")
 
     private companion object {
         /** Visibility and suspend modifiers between a function's annotations and its `fun` keyword. */

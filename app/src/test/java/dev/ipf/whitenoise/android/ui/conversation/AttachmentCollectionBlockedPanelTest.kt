@@ -30,10 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * A failed photo send does not take over the composer: the blocked panel is one line with a single Retry, and the
- * explanation, Skip, Cancel and the item list wait behind Details.
- */
+/** A failed photo send shows a one-line panel with Retry; the rest waits behind Details. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 class AttachmentCollectionBlockedPanelTest {

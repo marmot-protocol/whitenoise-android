@@ -3,6 +3,21 @@ name: presentation-extra-composer-agent-selector
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - tapOn:
+    id: agent.working.summary
+- assertVisible:
+    id: agent.working.list
+- assertVisible:
+    text: Stop Codex
+    childOf:
+      id: agent.working.list
+- assertVisible:
+    text: Stop Claude Code
+    childOf:
+      id: agent.working.list
+- back
+- assertNotVisible:
+    id: agent.working.list
+- tapOn:
     id: composer.agent
 - assertVisible:
     id: composer.agent.menu
@@ -20,6 +35,7 @@ name: presentation-extra-composer-agent-selector
     id: composer.agent.menu
 - tapOn:
     id: composer.agent
+- tapOn: Codex
 - tapOn: Reasoning effort
 - assertVisible:
     id: composer.agent.options
@@ -31,6 +47,7 @@ name: presentation-extra-composer-agent-selector
     id: composer.agent.options
 - tapOn:
     id: composer.agent
-- tapOn: Agent details
+- tapOn: Codex
+- tapOn: More settings
 - assertVisible:
     id: presentation.complete

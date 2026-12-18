@@ -65,12 +65,10 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
         composeRule.onRoot().captureRoboImage(path)
     }
 
-    @After
-    fun releaseMotionVoiceFixture() = releasePreviewVoiceController()
+    @After fun releaseMotionVoiceFixture() = releasePreviewVoiceController()
 
     /** The origin uses the same single floating owner as every other route. */
-    @Test
-    fun sameOriginBubbleLight() {
+    @Test fun sameOriginBubbleLight() {
         render(configured = true)
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dictate text").assertIsNotEnabled()
@@ -86,35 +84,30 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_navigation_same_origin_light.png")
     }
 
-    @Test
-    fun sameOriginTypedSendLargeFontRtlDark() {
+    @Test fun sameOriginTypedSendLargeFontRtlDark() {
         render(dark = true, largeRtl = true, configured = true)
-        composeRule.onNode(hasSetTextAction()).performTextReplacement("Draft in progress")
-        composeRule
-            .onNode(hasContentDescription("Send") and hasAnyAncestor(hasTestTag(COMPOSER_TAG)))
-            .assertIsDisplayed()
-            .assertIsNotEnabled()
+        typeDraftAndAssertSendDisabled()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_navigation_same_origin_typed_rtl_dark.png")
     }
 
-    @Test
-    fun sameOriginTypedSendAmoled() {
+    @Test fun sameOriginTypedSendAmoled() {
         render(dark = true, amoled = true, configured = true)
+        typeDraftAndAssertSendDisabled()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_navigation_same_origin_typed_amoled.png")
+    }
+
+    private fun typeDraftAndAssertSendDisabled() {
         composeRule.onNode(hasSetTextAction()).performTextReplacement("Draft in progress")
         composeRule
             .onNode(hasContentDescription("Send") and hasAnyAncestor(hasTestTag(COMPOSER_TAG)))
             .assertIsDisplayed()
             .assertIsNotEnabled()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_navigation_same_origin_typed_amoled.png")
     }
 
     /** The persistent origin bubble does not take over the destination's ordinary Send. */
-    @Test
-    fun foreignTypedSendLight() {
+    @Test fun foreignTypedSendLight() {
         val fixture = render(configured = true)
-        composeRule.runOnIdle {
-            fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
-        }
+        composeRule.runOnIdle { fixture.route = OTHER_CHAT_ROUTE }
         composeRule.onNode(hasSetTextAction()).performTextReplacement("Another conversation")
         val voiceLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.voice_message_record)
         composeRule.onAllNodesWithContentDescription(voiceLabel).assertCountEquals(1)
@@ -126,65 +119,41 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_navigation_foreign_typed_send_light.png")
     }
 
-    @Test
-    fun persistentActionsAboveKeyboardLight() = captureKeyboardActions(dark = false, largeRtl = false)
+    @Test fun persistentActionsAboveKeyboardLight() = captureKeyboardActions(dark = false, largeRtl = false)
 
-    @Test
-    fun persistentActionsAboveKeyboardLargeRtlDark() = captureKeyboardActions(dark = true, largeRtl = true)
+    @Test fun persistentActionsAboveKeyboardLargeRtlDark() = captureKeyboardActions(dark = true, largeRtl = true)
 
-    @Test
-    fun keyboardAmoled() = captureKeyboardActions(dark = true, largeRtl = false, amoled = true)
+    @Test fun keyboardAmoled() = captureKeyboardActions(dark = true, largeRtl = false, amoled = true)
 
     @Test
     fun returnedComposerAmoled() = captureNavigation(dark = true, largeRtl = false, returning = true, amoled = true)
 
-    @Test
-    fun departureAmoled() = captureNavigation(dark = true, largeRtl = false, returning = false, amoled = true)
+    @Test fun departureAmoled() = captureNavigation(dark = true, largeRtl = false, returning = false, amoled = true)
 
-    @Test
-    fun settledChatListLight() = captureChatList(dark = false, amoled = false)
+    @Test fun settledChatListLight() = captureChatList(dark = false, amoled = false)
 
-    @Test
-    fun settledChatListDark() = captureChatList(dark = true, amoled = false)
+    @Test fun settledChatListDark() = captureChatList(dark = true, amoled = false)
 
-    @Test
-    fun settledChatListAmoled() = captureChatList(dark = true, amoled = true)
+    @Test fun settledChatListAmoled() = captureChatList(dark = true, amoled = true)
 
-    @Test
-    fun otherChatPaintedComposerGapLight() = captureOtherChatGap(largeRtl = false)
+    @Test fun otherChatPaintedComposerGapLight() = captureOtherChatGap(largeRtl = false)
 
-    @Test
-    fun otherChatPaintedComposerGapLargeRtlDark() = captureOtherChatGap(largeRtl = true)
+    @Test fun otherChatPaintedComposerGapLargeRtlDark() = captureOtherChatGap(largeRtl = true)
 
     /** Light: another chat's jump stack rests above the floating capsule. */
-    @Test
-    fun otherChatJumpStackAboveCapsuleLight() =
-        captureOtherChatJumpStack(
-            dark = false,
-            amoled = false,
-            largeRtl = false,
-            variant = "light",
-        )
+    @Test fun otherChatJumpStackAboveCapsuleLight() {
+        captureOtherChatJumpStack(dark = false, amoled = false, largeRtl = false, variant = "light")
+    }
 
     /** AMOLED: the lifted jump stack stays legible above the capsule on pure black. */
-    @Test
-    fun otherChatJumpStackAboveCapsuleAmoled() =
-        captureOtherChatJumpStack(
-            dark = true,
-            amoled = true,
-            largeRtl = false,
-            variant = "amoled",
-        )
+    @Test fun otherChatJumpStackAboveCapsuleAmoled() {
+        captureOtherChatJumpStack(dark = true, amoled = true, largeRtl = false, variant = "amoled")
+    }
 
     /** Dark RTL at 200% text: the mirrored stack and the larger capsule keep clear of each other. */
-    @Test
-    fun otherChatJumpStackAboveCapsuleLargeRtlDark() =
-        captureOtherChatJumpStack(
-            dark = true,
-            amoled = false,
-            largeRtl = true,
-            variant = "large_rtl_dark",
-        )
+    @Test fun otherChatJumpStackAboveCapsuleLargeRtlDark() {
+        captureOtherChatJumpStack(dark = true, amoled = false, largeRtl = true, variant = "large_rtl_dark")
+    }
 
     @Test
     @Config(qualifiers = "w360dp-h480dp-mdpi")
@@ -194,27 +163,20 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     @Config(qualifiers = "w360dp-h480dp-mdpi")
     fun compactExpandedOtherChatLargeRtlDark() = captureCompactExpanded(largeRtl = true)
 
-    @Test
-    fun departureFirstFrameLight() = captureNavigation(dark = false, largeRtl = false, returning = false)
+    @Test fun departureFirstFrameLight() = captureNavigation(dark = false, largeRtl = false, returning = false)
 
-    @Test
-    fun departureFirstFrameLargeFontRtlDark() = captureNavigation(dark = true, largeRtl = true, returning = false)
+    @Test fun departureFirstFrameLargeFontRtlDark() = captureNavigation(dark = true, largeRtl = true, returning = false)
 
-    @Test
-    fun returnedComposerLight() = captureNavigation(dark = false, largeRtl = false, returning = true)
+    @Test fun returnedComposerLight() = captureNavigation(dark = false, largeRtl = false, returning = true)
 
-    @Test
-    fun returnedComposerLargeFontRtlDark() = captureNavigation(dark = true, largeRtl = true, returning = true)
+    @Test fun returnedComposerLargeFontRtlDark() = captureNavigation(dark = true, largeRtl = true, returning = true)
 
     /** A navigation commit retains one floating action set above the outgoing composer. */
-    @Test
-    fun leaveOriginShowsActionsOnFirstCommittedFrame() {
+    @Test fun leaveOriginShowsActionsOnFirstCommittedFrame() {
         val fixture = render()
         assertSingleActionSet()
         val capture = fixture.controller.state
-
-        firstNavigationFrame { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
-
+        firstNavigationFrame { fixture.route = CHATS_ROUTE }
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(COMPOSER_TAG).assertExists()
         assertSingleActionSet()
@@ -226,23 +188,19 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     }
 
     /** Re-entering before outgoing disposal retains one persistent root action set. */
-    @Test
-    fun returnTransfersOwnershipOnFirstCommittedFrame() {
+    @Test fun returnTransfersOwnershipOnFirstCommittedFrame() {
         val fixture = render()
         val capture = fixture.controller.state
-        firstNavigationFrame { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
+        firstNavigationFrame { fixture.route = CHATS_ROUTE }
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
-
         firstNavigationFrame { fixture.route = origin }
-
         composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).assertIsDisplayed()
         assertSingleActionSet()
         assertSame(capture, fixture.controller.state)
     }
 
     /** Covers same-group account switches and covered composers without touching capture state. */
-    @Test
-    fun accountAndCoveringRouteChangesDoNotWaitForRecognitionCallbacks() {
+    @Test fun accountAndCoveringRouteChangesDoNotWaitForRecognitionCallbacks() {
         val fixture = render()
         listOf(
             origin.copy(renderedAccountRef = "other-account"),
@@ -259,8 +217,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     }
 
     /** The lock boundary suppresses both the persistent strip and the protected content. */
-    @Test
-    fun lockNeverExposesEitherActionSet() {
+    @Test fun lockNeverExposesEitherActionSet() {
         val fixture = render()
         firstNavigationFrame {
             fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null)
@@ -278,8 +235,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     }
 
     /** Shell actions keep the captured account/group even after a different destination is selected. */
-    @Test
-    fun pasteAfterNavigationWritesOnlyTheImmutableOrigin() {
+    @Test fun pasteAfterNavigationWritesOnlyTheImmutableOrigin() {
         val fixture = render()
         firstNavigationFrame {
             fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
@@ -298,8 +254,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     }
 
     /** Actual transformed hit testing keeps Cancel owned until its pointer-up dispatch. */
-    @Test
-    fun midpointCancelUsesOneRealActionAndCancelsOnce() {
+    @Test fun midpointCancelUsesOneRealActionAndCancelsOnce() {
         val fixture = render()
         firstNavigationFrame { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
         composeRule.mainClock.advanceTimeBy(80)
@@ -471,7 +426,6 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
                 composeRule.mainClock.advanceTimeBy(16)
             }
         }
-
         repeat(3) { cycle ->
             // Re-created route content owns its own edit/expansion state; seed through its real actions.
             composeRule.mainClock.autoAdvance = true
@@ -518,8 +472,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     }
 
     /** The same floating shell actions keep their measured size while the route changes. */
-    @Test
-    fun dictationActionsKeepWidthWhenLeavingComposer() {
+    @Test fun dictationActionsKeepWidthWhenLeavingComposer() {
         val fixture = render(dark = true, amoled = true)
         val embedded =
             composeRule.onNodeWithTag(APP_DICTATION_CONTROL_TAG).fetchSemanticsNode().boundsInRoot
@@ -535,8 +488,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     }
 
     /** Captures the production listening indicator and chrome before and after an interrupted return. */
-    @Test
-    fun dictationMorphReversalFramesAmoled() {
+    @Test fun dictationMorphReversalFramesAmoled() {
         val fixture = render(dark = true, amoled = true)
         firstNavigationFrame { fixture.route = origin.copy(selectedChatId = null, selectedGroupIdHex = null) }
         composeRule.mainClock.advanceTimeBy(64)
@@ -554,18 +506,9 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     }
 
     /** Keeps failed-recovery label changes visible for review rather than claiming active-capture coverage. */
-    @Test
-    fun dictationFailedReturnFramesAmoled() {
+    @Test fun dictationFailedReturnFramesAmoled() {
         val fixture = render(dark = true, amoled = true)
-        composeRule.runOnIdle {
-            fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
-            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
-            assertTrue(fixture.controller.state is ConversationDictationState.Failed)
-            Snapshot.sendApplyNotifications()
-        }
-        scheduler.runCurrent()
-        composeRule.waitForIdle()
-        assertCommittedFailedFixture(fixture, persistent = true)
+        failDictationProvider(fixture, route = OTHER_CHAT_ROUTE)
         firstNavigationFrame { fixture.route = origin }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_failed_return_first_amoled.png")
         composeRule.mainClock.advanceTimeBy(64)
@@ -575,23 +518,19 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     }
 
     /** Failed-label width changes must not teleport the one command set on the first frame. */
-    @Test
-    fun failedCommandsKeepTrailingEdgeDuringEveryFrame() = verifyFailedCommandTrajectory(largeRtl = false)
+    @Test fun failedCommandsKeepTrailingEdgeDuringEveryFrame() = verifyFailedCommandTrajectory(largeRtl = false)
 
-    @Test
-    fun failedCommandsKeepTrailingEdgeDuringEveryFrameLargeRtl() = verifyFailedCommandTrajectory(largeRtl = true)
+    @Test fun failedCommandsKeepTrailingEdgeDuringEveryFrameLargeRtl() = verifyFailedCommandTrajectory(largeRtl = true)
 
     @Test
     fun activeCapsuleDimensionsMatchBetweenChatsAndOtherChatLight() = compareActiveCapsuleDimensions(largeRtl = false)
 
-    @Test
-    fun activeCapsuleDimensionsMatchBetweenChatsAndOtherChatLargeRtlDark() {
+    @Test fun activeCapsuleDimensionsMatchBetweenChatsAndOtherChatLargeRtlDark() {
         compareActiveCapsuleDimensions(largeRtl = true)
     }
 
     /** Same-owner navigation has no dictation animation: the existing container clock owns placement. */
-    @Test
-    fun persistentCapsuleFollowsPaintedBorderThroughNavigationAndReverse() {
+    @Test fun persistentCapsuleFollowsPaintedBorderThroughNavigationAndReverse() {
         verifyPersistentTrajectory(largeRtl = false)
     }
 
@@ -600,44 +539,32 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
     fun persistentCapsuleFollowsTallRtlBorderThroughNavigationAndReverse() = verifyPersistentTrajectory(largeRtl = true)
 
     /** Changing actual insets during the same-owner morph keeps the controls on the painted border. */
-    @Test
-    fun persistentCapsuleFollowsBorderWhileKeyboardMoves() {
+    @Test fun persistentCapsuleFollowsBorderWhileKeyboardMoves() {
         verifyPersistentTrajectory(largeRtl = false, moveIme = true)
     }
 
     /** Interrupted route motion must not detach the persistent bubble from the painted border. */
-    @Test
-    fun rapidInlineToChatsToOtherChatKeepsBothClocksContinuous() = verifyMixedOwnershipTrajectory(moveIme = false)
+    @Test fun rapidInlineToChatsToOtherChatKeepsBothClocksContinuous() = verifyMixedOwnershipTrajectory(moveIme = false)
 
     /** The same interrupted route path keeps its real action geometry while the IME changes the destination. */
-    @Test
-    fun rapidInlineToChatsToOtherChatWithKeyboardKeepsBothClocksContinuous() {
+    @Test fun rapidInlineToChatsToOtherChatWithKeyboardKeepsBothClocksContinuous() {
         verifyMixedOwnershipTrajectory(moveIme = true)
     }
 
     /** The existing frame clock captures the currently drawn command edge on a Failed-route reversal. */
-    @Test
-    fun failedCommandsStayContinuousOnMidpointReverse() {
+    @Test fun failedCommandsStayContinuousOnMidpointReverse() {
         val fixture = render(dark = true, amoled = true, withComposerMorph = true)
-        composeRule.runOnIdle {
-            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
-            assertTrue(fixture.controller.state is ConversationDictationState.Failed)
-            Snapshot.sendApplyNotifications()
-        }
-        scheduler.runCurrent()
-        composeRule.waitForIdle()
-        assertCommittedFailedFixture(fixture, persistent = true)
+        failDictationProvider(fixture)
 
-        fun commands(): androidx.compose.ui.geometry.Rect {
-            val semanticsNode = composeRule.onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG).fetchSemanticsNode()
-            return semanticsNode.boundsInRoot
-        }
+        fun commands() =
+            composeRule
+                .onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
+                .fetchSemanticsNode()
+                .boundsInRoot
         // Reference the uninterrupted trajectory at the same presentation time as the
         // reversing commit. That commit itself advances 16 ms of the existing clock.
         val referenceStart = composeRule.mainClock.currentTime
-        firstNavigationFrame {
-            fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
-        }
+        firstNavigationFrame { fixture.route = OTHER_CHAT_ROUTE }
         composeRule.mainClock.advanceTimeBy(80)
         val reference = commands()
         assertEquals(referenceStart + 96L, composeRule.mainClock.currentTime)
@@ -646,9 +573,7 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
         assertCommittedFailedFixture(fixture, persistent = true)
 
         val reversalStart = composeRule.mainClock.currentTime
-        firstNavigationFrame {
-            fixture.route = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
-        }
+        firstNavigationFrame { fixture.route = OTHER_CHAT_ROUTE }
         composeRule.mainClock.advanceTimeBy(64)
         val beforeReverse = commands()
         firstNavigationFrame { fixture.route = origin }
@@ -662,9 +587,28 @@ internal class ConversationDictationNavigationOwnershipScreenshotTest : Dictatio
         }
     }
 
+    private fun failDictationProvider(
+        fixture: Fixture,
+        route: ConversationDictationComposerRoute? = null,
+    ) {
+        composeRule.runOnIdle {
+            if (route != null) fixture.route = route
+            fixture.platform.listener.onError(ConversationDictationFailure.ProviderUnavailable)
+            assertTrue(fixture.controller.state is ConversationDictationState.Failed)
+            Snapshot.sendApplyNotifications()
+        }
+        scheduler.runCurrent()
+        composeRule.waitForIdle()
+        assertCommittedFailedFixture(fixture, persistent = true)
+    }
+
+    private companion object {
+        val CHATS_ROUTE = origin.copy(selectedChatId = null, selectedGroupIdHex = null)
+        val OTHER_CHAT_ROUTE = origin.copy(selectedChatId = "other-chat", selectedGroupIdHex = "other-group")
+    }
+
     /** Persistent dictation stays single-owned while the production composer handoff reverses. */
-    @Test
-    fun combinedComposerAndDictationFramesAmoled() {
+    @Test fun combinedComposerAndDictationFramesAmoled() {
         val fixture = render(dark = true, amoled = true, withComposerMorph = true)
         listOf(false, true).forEach { returning ->
             firstNavigationFrame {

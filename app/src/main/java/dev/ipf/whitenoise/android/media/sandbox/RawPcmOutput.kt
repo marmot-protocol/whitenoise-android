@@ -33,6 +33,7 @@ internal class RawPcmOutput(
     private var lastHeadAdvanceMs = 0L
     private var presentationLag: PresentationLag? = null
     private var presentationRouteGeneration = 0
+    private var checkedRouteGeneration = -1
     private var stalledSinceMs: Long? = null
     private var position = 0L
     private var buffered = 0L
@@ -47,6 +48,7 @@ internal class RawPcmOutput(
         try {
             require(sampleRate in 8_000..96_000 && channels in 1..2)
             val normal = device.normalFrames
+            checkedRouteGeneration = device.presentationRouteGeneration
             checkCapacity()
             if (normal <= 0 || normal > device.capacityFrames) throw RawOutputFailure("Raw audio buffer refused")
             checkThreshold()
@@ -196,8 +198,12 @@ internal class RawPcmOutput(
     @Suppress("CyclomaticComplexMethod") // One serialized transition owns output credits, EOS and rate anchors.
     private fun pump(): Long {
         if (!playing) return 1000L
-        checkCapacity()
-        checkThreshold()
+        val currentRoute = device.presentationRouteGeneration
+        if (currentRoute != checkedRouteGeneration) {
+            checkCapacity()
+            checkThreshold()
+            checkedRouteGeneration = currentRoute
+        }
         queue.poll()
         var output = segment.output()
         if (output.hasRemaining()) {
@@ -376,4 +382,13 @@ internal class RawPcmOutput(
     companion object {
         const val MAX_CHUNK_BYTES = 256 * 1024
     }
+}
+
+internal fun scaledAudioBackpressureDelayMs(
+    bufferedUs: Long,
+    positionUs: Long,
+    speed: Float,
+): Long {
+    val wallMs = (((bufferedUs - positionUs) / speed.coerceAtLeast(0.5f)) / 2_000f).toLong()
+    return wallMs.coerceIn(8L, 40L)
 }

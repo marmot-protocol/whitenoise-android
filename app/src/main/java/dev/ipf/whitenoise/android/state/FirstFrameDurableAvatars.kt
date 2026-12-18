@@ -189,13 +189,14 @@ private suspend fun WhiteNoiseAppState.prepareFirstFrameAvatarPixels(
 }
 
 /**
- * Decodes MDK's stored bytes for [selections] into the in-memory pixel cache, waiting at most
- * [FIRST_FRAME_DURABLE_AVATAR_BUDGET_MS]. No acquisition is started; a decode still queued when the budget ends is
- * skipped unless a mounted row asks for it again.
+ * Decodes MDK's stored bytes for [selections] into the in-memory pixel cache, waiting at most [budgetMillis]. No
+ * acquisition is started; a decode still queued when the budget ends is skipped unless a mounted row asks for it
+ * again.
  */
 private suspend fun WhiteNoiseAppState.decodeDurableAvatarsWithinBudget(
     selections: List<Pair<AvatarAssetFfi, MediaTrustDomain>>,
     accountRef: String,
+    budgetMillis: Long = FIRST_FRAME_DURABLE_AVATAR_BUDGET_MS,
 ) {
     if (selections.isEmpty()) return
     val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -204,7 +205,7 @@ private suspend fun WhiteNoiseAppState.decodeDurableAvatarsWithinBudget(
             val key = asset.cacheKey(accountRef) ?: return@mapNotNull null
             if (AvatarImageLoader.cachedImage(key) == null) Triple(key, asset, domain) else null
         }
-    withTimeoutOrNull(FIRST_FRAME_DURABLE_AVATAR_BUDGET_MS) {
+    withTimeoutOrNull(budgetMillis) {
         coroutineScope {
             misses
                 .chunked(DURABLE_AVATAR_BATCH_ITEMS)
@@ -261,14 +262,16 @@ internal fun changedDurableAvatarSelections(
 /**
  * Decodes the pictures a chat-list frame changes on rows the list already shows before that frame publishes, so a
  * row whose picture changed draws the new one on its first frame instead of generated initials while MDK's stored
- * bytes decode. Bounded by the first-frame budget; a slower decode keeps the lazy path.
+ * bytes decode. Bounded by [budgetMillis], the first-frame budget in production; a slower decode keeps the lazy
+ * path.
  */
 internal suspend fun WhiteNoiseAppState.prepareChangedChatListAvatars(
     accountRef: String,
     rows: List<PresentedChatRowFfi>,
     shown: Map<String, AvatarAssetFfi?>,
+    budgetMillis: Long = FIRST_FRAME_DURABLE_AVATAR_BUDGET_MS,
 ) {
-    decodeDurableAvatarsWithinBudget(changedDurableAvatarSelections(rows, accountRef, shown), accountRef)
+    decodeDurableAvatarsWithinBudget(changedDurableAvatarSelections(rows, accountRef, shown), accountRef, budgetMillis)
 }
 
 /** The [selections] that need no new decoder worker: pixels already cached, or a domain a worker serves now. */

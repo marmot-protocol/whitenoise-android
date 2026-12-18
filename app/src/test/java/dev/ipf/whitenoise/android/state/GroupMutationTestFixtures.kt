@@ -16,10 +16,7 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
-/**
- * A group change as MDK returns it for the shared test group: [ids] are members, [admins] are admins, and [self] is
- * the local account [selfRef].
- */
+/** A group change for the shared test group with members [ids], admins [admins] and self [selfRef]. */
 internal fun testGroupMutationResult(
     ids: List<String>,
     admins: List<String>,

@@ -1,55 +1,41 @@
 package dev.ipf.whitenoise.android.audio
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
-import java.util.concurrent.CopyOnWriteArrayList
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class VoicePlaybackRequestSerializerTest {
     @Test
-    fun playbackRequestsDoNotOverlapAcrossSuspendingPrepareWork() {
-        runBlocking {
+    fun playbackRequestsDoNotOverlapAcrossSuspendingPrepareWork() =
+        runTest {
             // MediaPlayer itself is not usable in JVM tests, so this covers the
             // serialization seam that VoicePlaybackController.play() holds around prepare().
             val serializer = VoicePlaybackRequestSerializer()
-            val firstEntered = CompletableDeferred<Unit>()
             val releaseFirst = CompletableDeferred<Unit>()
-            val secondEntered = CompletableDeferred<Unit>()
-            val events = CopyOnWriteArrayList<String>()
+            val events = mutableListOf<String>()
 
-            val first =
-                async(Dispatchers.Default) {
-                    serializer.withSerializedPlayback {
-                        events += "first-enter"
-                        firstEntered.complete(Unit)
-                        releaseFirst.await()
-                        events += "first-exit"
-                    }
+            launch {
+                serializer.withSerializedPlayback {
+                    events += "first-enter"
+                    releaseFirst.await()
+                    events += "first-exit"
                 }
-            firstEntered.await()
+            }
+            runCurrent()
+            launch { serializer.withSerializedPlayback { events += "second-enter" } }
+            runCurrent()
 
-            val second =
-                async(Dispatchers.Default) {
-                    serializer.withSerializedPlayback {
-                        events += "second-enter"
-                        secondEntered.complete(Unit)
-                    }
-                }
-
-            assertNull(withTimeoutOrNull(100) { secondEntered.await() })
+            assertEquals(listOf("first-enter"), events)
 
             releaseFirst.complete(Unit)
-            withTimeout(1_000) { secondEntered.await() }
-            first.await()
-            second.await()
+            advanceUntilIdle()
 
-            assertEquals(listOf("first-enter", "first-exit", "second-enter"), events.toList())
+            assertEquals(listOf("first-enter", "first-exit", "second-enter"), events)
         }
-    }
 }

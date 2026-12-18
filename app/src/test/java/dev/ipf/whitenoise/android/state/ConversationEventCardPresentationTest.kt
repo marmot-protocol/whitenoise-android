@@ -82,7 +82,6 @@ class ConversationEventCardPresentationTest {
             installed = timelinePage(first.copy(hasReports = true), second)
             blocked.countDown()
             fixture.awaitIdleCondition { result != null }
-
             val warmed = checkNotNull(result)
             assertEquals(listOf(FIRST_ID, SECOND_ID), warmed.messages.map { it.messageIdHex })
             assertTrue(warmed.messages.first().hasReports)
@@ -110,7 +109,6 @@ class ConversationEventCardPresentationTest {
             val warmed = checkNotNull(result)
             val reference = nostrEventReferences(warmed.messages.single().contentTokens).single().reference.stableId
             assertFalse(owner.eventCardSnapshots.isKnown(reference))
-
             val pendingReads = checkNotNull(scope.coroutineContext[Job]).children.toList()
             blocked.countDown()
             var readsFinished = false

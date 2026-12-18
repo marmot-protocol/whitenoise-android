@@ -193,7 +193,7 @@ internal fun objectMemberValues(sources: Collection<String>): Map<String, String
         sources.flatMap { source ->
             val code = blankCommentsAndStrings(source)
             objectDeclaration
-                .findAll(code)
+                .findAllStartingWith("object", code)
                 .filter { code.isTopLevel(it) && !code.isPrivateDeclaration(it) }
                 .flatMap { match ->
                     val body = code.topLevelOf(match.range.last)
@@ -233,7 +233,6 @@ private fun String.withMemberKeys(
 
 /** Marks a shared initializer's radius token that its own file resolved to a scanned object member's full key. */
 private const val RESOLVED_MEMBER = "@"
-
 private val memberToken = Regex("""(?<![\w.])[A-Z]\w*\.\w+(?![\w.(])""")
 
 /**
@@ -250,7 +249,7 @@ internal fun topLevelShapeConstants(
         sources.flatMap { source ->
             val code = blankCommentsAndStrings(source)
             definition
-                .findAll(code)
+                .findAllStartingWith("val", code)
                 .filter { code.isTopLevel(it) && !code.isPrivateDeclaration(it) }
                 .map { match ->
                     val initializer = code.initializerFrom(match.range.last + 1)
@@ -260,7 +259,7 @@ internal fun topLevelShapeConstants(
     // A name some scanned file also declares as an extension property may resolve to that instead.
     val extensions =
         Regex("""\b(?:val|var)\s+[^=\n]*?\.\s*(${shapeConstant.pattern})\b""")
-            .findAll(sources.joinToString("\n") { blankCommentsAndStrings(it) })
+            .findAllStartingWith("va", sources.joinToString("\n") { blankCommentsAndStrings(it) })
             .map { it.groupValues[1] }
             .toSet()
     return found

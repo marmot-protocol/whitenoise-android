@@ -20,6 +20,7 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
+import dev.ipf.whitenoise.android.state.reconcileSavedDictationProvider
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -53,10 +54,16 @@ internal class AndroidConversationDictationPlatform(
     private var sessionRecognitionService: ComponentName? = null
     private var nextCallerAudioSessionId = 0L
     private val callerAudio =
-        ConversationDictationCaptureOwner { ConversationDictationCallerAudio.open(++nextCallerAudioSessionId) }
+        ConversationDictationCaptureOwner {
+            ConversationDictationCallerAudio.open(
+                sessionId = ++nextCallerAudioSessionId,
+                continuousStreaming = sessionUsesContinuousCallerAudio(),
+            )
+        }
     private var sessionProvider: ConversationDictationProviderChoice? = null
     private var providerPrepared = false
     private var sessionProviderCanRecord = false
+    private var sessionProviderSupportsContinuous = false
     private val dictationPreferences by lazy { ConversationDictationPreferences(context) }
 
     override fun beginCaptureSession() = callerAudio.beginSession()
@@ -79,25 +86,20 @@ internal class AndroidConversationDictationPlatform(
         )
 
     /** Reports the runtime microphone grant required before creating an app-owned recognizer. */
-    override fun hasRecordAudioPermission(): Boolean {
-        val granted =
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO,
-            ) == PackageManager.PERMISSION_GRANTED
-        conversationDictationDiagnostic("event=app_record_audio_permission granted=$granted")
-        return granted
-    }
+    override fun hasRecordAudioPermission(): Boolean =
+        (
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        ).also { conversationDictationDiagnostic("event=app_record_audio_permission granted=$it") }
 
     /** Detects system microphone blocking before opening a silent recorder. */
-    override fun microphoneAccess(): ConversationDictationMicrophoneAccess {
-        if (!hasRecordAudioPermission()) return ConversationDictationMicrophoneAccess.RuntimePermissionRequired
-        return if (context.getSystemService(AudioManager::class.java).isMicrophoneMute) {
-            ConversationDictationMicrophoneAccess.MicrophoneMuted
-        } else {
-            microphoneAppOpAccess()
+    override fun microphoneAccess(): ConversationDictationMicrophoneAccess =
+        when {
+            !hasRecordAudioPermission() -> ConversationDictationMicrophoneAccess.RuntimePermissionRequired
+            context.getSystemService(AudioManager::class.java).isMicrophoneMute ->
+                ConversationDictationMicrophoneAccess.MicrophoneMuted
+            else -> microphoneAppOpAccess()
         }
-    }
 
     // Any platform RuntimeException must release the registered receiver before propagating.
     @Suppress("TooGenericExceptionCaught", "DEPRECATION")
@@ -172,18 +174,28 @@ internal class AndroidConversationDictationPlatform(
 
     override fun prepareProviderSelection(): Boolean {
         val choices = discoverConversationDictationProviders(context).flatMap { it.choices }
-        val saved = dictationPreferences.current().providerSelection
-        val stale = saved != null && choices.none(saved::sameInstallation)
-        if (stale) dictationPreferences.setProviderSelection(null)
+        val storedSelection = dictationPreferences.current().providerSelection
+        // An update changes only the version, so the same component keeps the person's choice.
+        val saved = reconcileSavedDictationProvider(dictationPreferences, choices)
+        val stale = storedSelection != null && saved == null
         val androidSelected = selectedRecognitionService()
         sessionProvider =
-            if (stale && choices.none { androidSelected != null && it.service == androidSelected }) {
-                null
+            if (stale) {
+                // A removed explicit choice never falls back to an arbitrary provider; only the default
+                // offline engine or Android's own selection can replace it.
+                resolveConversationDictationProvider(
+                    androidSelected,
+                    null,
+                    choices.filter { it.isDefaultOfflineProvider || (androidSelected != null && it.service == androidSelected) },
+                )
             } else {
                 resolveConversationDictationProvider(androidSelected, saved, choices)
             }
         sessionRecognitionService = sessionProvider?.service
         sessionProviderCanRecord = providerCanRecord(sessionRecognitionService)
+        sessionProviderSupportsContinuous =
+            sessionProvider?.verifiedOffline == true &&
+            sessionRecognitionService?.let(context.packageManager::supportsContinuousCallerAudio) == true
         providerPrepared = true
         return sessionProvider != null
     }
@@ -210,10 +222,16 @@ internal class AndroidConversationDictationPlatform(
             }
         } ?: false
 
-    override fun speechProviderPackage(): String? {
+    /** Resolves the speech provider once per session and returns it, or null when none is usable. */
+    private fun preparedProvider(): ConversationDictationProviderChoice? {
         if (!providerPrepared) prepareProviderSelection()
-        return sessionProvider?.packageName
+        return sessionProvider
     }
+
+    override fun speechProviderPackage(): String? = preparedProvider()?.packageName
+
+    /** Returns the pinned SHA-256 signing digest of the resolved speech provider, if readable. */
+    override fun speechProviderSignerSha256(): String? = preparedProvider()?.signerSha256
 
     override fun isVerifiedOfflineSpeechProvider(): Boolean = sessionProvider?.verifiedOffline == true
 
@@ -261,11 +279,17 @@ internal class AndroidConversationDictationPlatform(
         )
     }
 
+    /** Confirms [pinned] still matches the installed version and signing certificate before audio runs. */
     private fun providerInstallationIsCurrent(pinned: ConversationDictationProviderChoice): Boolean =
         if (pinned.verifiedOffline) {
             context.packageManager.verifiedOfflineSpeechProvider() == pinned.offlineInstallation
         } else {
-            providerVersionCode(pinned.packageName) == pinned.versionCode
+            val installation = context.packageManager.speechProviderInstallation(pinned.packageName)
+            val expectedSigner = pinned.signerSha256?.takeIf(String::isNotBlank)
+            installation != null &&
+                installation.versionCode == pinned.versionCode &&
+                expectedSigner != null &&
+                installation.signer == expectedSigner
         }
 
     /**
@@ -286,17 +310,36 @@ internal class AndroidConversationDictationPlatform(
             callerAudio.acquire(
                 allowCreate = conversationDictationUsesCallerAudio(providerRecords, supported, requirement),
             )
+        val captureContinuous = capture?.continuousStreaming == true
+        val providerContinuous = verifiedOffline && sessionProviderSupportsContinuous
+        val continuousStreaming = captureContinuous && providerContinuous
+        // Never feed a continuous-sized capture buffer through a chunked/context-edge stream.
         val source =
-            capture?.openProviderStream(
-                mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure),
-                contextEdges = if (verifiedOffline) context.packageManager.callerAudioContextEdges(component) else null,
-            )
+            if (captureContinuous && !providerContinuous) {
+                null
+            } else {
+                val contextEdges =
+                    if (verifiedOffline && !continuousStreaming) {
+                        context.packageManager.callerAudioContextEdges(component)
+                    } else {
+                        null
+                    }
+                capture?.openProviderStream(
+                    mainThreadDictationCallerAudioFailure(listener, capture::acknowledgeFailure),
+                    contextEdges = contextEdges,
+                    continuousStreaming = continuousStreaming,
+                )
+            }
         conversationDictationDiagnostic(
-            "event=caller_audio_mode enabled=${source != null} context_edges=${source?.contextEdges != null} " +
-                "system_selected=$systemSelected provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
+            "event=caller_audio_mode enabled=${source != null} continuous=${source?.continuousStreaming == true} " +
+                "context_edges=${source?.contextEdges != null} system_selected=$systemSelected " +
+                "provider_records=$providerRecords supported=$supported requirement=${requirement.name}",
         )
         return source
     }
+
+    /** Returns true when the active session targets the verified offline provider with continuous audio support. */
+    private fun sessionUsesContinuousCallerAudio(): Boolean = sessionProvider?.verifiedOffline == true && sessionProviderSupportsContinuous
 
     /** Reports retained audio even after microphone closure. */
     override fun callerAudioHasPending(): Boolean = callerAudio.hasPending()
@@ -307,6 +350,7 @@ internal class AndroidConversationDictationPlatform(
         val provider = sessionProvider
         val service = sessionRecognitionService
         val providerCanRecord = sessionProviderCanRecord
+        val providerSupportsContinuous = sessionProviderSupportsContinuous
         val prepared = providerPrepared
         return object : ConversationDictationParkedAudio {
             override fun restore(): Boolean {
@@ -314,6 +358,7 @@ internal class AndroidConversationDictationPlatform(
                 sessionProvider = provider
                 sessionRecognitionService = service
                 sessionProviderCanRecord = providerCanRecord
+                sessionProviderSupportsContinuous = providerSupportsContinuous
                 providerPrepared = prepared
                 return true
             }

@@ -8,7 +8,11 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationCategoryRows.kt",
         "anchor": "fun notificationChannelTitle(",
         "test_ids": [
-          "NTF-031"
+          "NTF-031",
+          "NTF-067",
+          "NTF-071",
+          "SET-077",
+          "SET-078"
         ]
       },
       {
@@ -29,14 +33,6 @@
       }
     ],
     "settings_controls": [
-      {
-        "surface": "Summary channel excluded from conversation notification settings",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationCategoryRows.kt",
-        "anchor": "R.string.notification_channel_summary",
-        "test_ids": [
-          "NTF-026"
-        ]
-      },
       {
         "surface": "string:notification_scope_custom_chat",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationCategoryRows.kt",
@@ -87,24 +83,6 @@
         "anchor": "R.string.explanation_privacy_conversation_alert",
         "test_ids": [
           "GRP-042"
-        ]
-      },
-      {
-        "surface": "Sign-in alerts: R.string.notification_channel_account_security",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationCategoryRows.kt",
-        "anchor": "R.string.notification_channel_account_security",
-        "test_ids": [
-          "SET-077",
-          "SET-078"
-        ]
-      },
-      {
-        "surface": "Sign-in alerts: R.string.sign_in_alert_badge_review",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationCategoryRows.kt",
-        "anchor": "R.string.sign_in_alert_badge_review",
-        "test_ids": [
-          "SET-077",
-          "SET-078"
         ]
       }
     ]

@@ -54,21 +54,11 @@ class DropdownAnchorPositionTest {
             val expectedRight = if (direction == LayoutDirection.Ltr) 80 else 70
             assertEquals(
                 IntOffset(expectedLeft, 155),
-                offset.calculatePosition(
-                    IntRect(138, 100, 202, 150),
-                    IntSize(360, 700),
-                    direction,
-                    IntSize(280, 200),
-                ),
+                offset.calculatePosition(IntRect(138, 100, 202, 150), IntSize(360, 700), direction, IntSize(280, 200)),
             )
             assertEquals(
                 IntOffset(expectedRight, 155),
-                offset.calculatePosition(
-                    IntRect(158, 100, 222, 150),
-                    IntSize(360, 700),
-                    direction,
-                    IntSize(280, 200),
-                ),
+                offset.calculatePosition(IntRect(158, 100, 222, 150), IntSize(360, 700), direction, IntSize(280, 200)),
             )
         }
     }
@@ -78,21 +68,11 @@ class DropdownAnchorPositionTest {
         for (direction in LayoutDirection.entries) {
             assertEquals(
                 IntOffset(-20, 0),
-                zero.calculatePosition(
-                    IntRect(148, 100, 212, 150),
-                    IntSize(360, 480),
-                    direction,
-                    IntSize(400, 480),
-                ),
+                zero.calculatePosition(IntRect(148, 100, 212, 150), IntSize(360, 480), direction, IntSize(400, 480)),
             )
             assertEquals(
                 IntOffset(148, 40),
-                zero.calculatePosition(
-                    IntRect(148, 100, 212, 150),
-                    IntSize(360, 480),
-                    direction,
-                    IntSize(64, 400),
-                ),
+                zero.calculatePosition(IntRect(148, 100, 212, 150), IntSize(360, 480), direction, IntSize(64, 400)),
             )
         }
     }

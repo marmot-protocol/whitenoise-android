@@ -16,7 +16,7 @@ import dev.ipf.marmotkit.Nip46StatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.rememberRemoteSignerAccountActions
 import dev.ipf.whitenoise.android.ui.settings.remoteSignerAccountItems
@@ -37,8 +37,7 @@ class RemoteSignerApprovalLaunchTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Android receives a normalized HTTPS browser intent, and a launch failure is visible to the caller. */
-    @Test
-    fun launchesOnlyHttpsAndReportsMissingBrowser() {
+    @Test fun launchesOnlyHttpsAndReportsMissingBrowser() {
         val intents = mutableListOf<Intent>()
         var hasBrowser = true
         val context =
@@ -49,36 +48,26 @@ class RemoteSignerApprovalLaunchTest {
                     if (!hasBrowser) throw ActivityNotFoundException()
                 }
             }
-
         assertFalse(context.openRemoteSignerApproval("http://signer.example/check"))
         assertTrue(intents.isEmpty())
         assertTrue(context.openRemoteSignerApproval("HTTPS://signer.example/check"))
         assertEquals("https://signer.example/check", intents.single().dataString)
         assertTrue(intents.single().hasCategory(Intent.CATEGORY_BROWSABLE))
-
         hasBrowser = false
         assertFalse(context.openRemoteSignerApproval("https://signer.example/check"))
         assertEquals(2, intents.size)
     }
 
     /** Account Keys reports an unavailable browser and withholds acknowledgement until a successful launch. */
-    @Test
-    fun accountKeysReportsLaunchFailureAndAllowsRetry() {
+    @Test fun accountKeysReportsLaunchFailureAndAllowsRetry() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val state =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = null,
-            )
+            UiOtherFixtures.appState(app, null, draftStore = DraftStore.forContext(app))
         val account = "a1b2c3"
         val session = FakeRemoteSignerSession()
         session.status = Nip46StatusFfi(Nip46StateFfi.APPROVAL, null, "HTTPS://signer.example/check", "r1", 1u)
         state.remoteSigners.adopt(Any(), account, session)
         var hasBrowser = false
-
         composeRule.setContent {
             val context = LocalContext.current
             val browser =

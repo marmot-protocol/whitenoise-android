@@ -17,9 +17,7 @@ class ChatNotificationWipePersistenceTest {
     @Test
     fun retriesTransientRemovalFailuresBeforeReturning() {
         val fixture = removalFixture(failures = 2)
-
         fixture.preferences.removeAccount("alice")
-
         assertEquals(3, fixture.disk.attempts)
         val restored = ChatMutePreferences(RuntimeEnvironment.getApplication(), fixture.disk.underlying)
         assertEquals(ChatNotifyMode.ALL, restored.mode("alice", "group"))
@@ -31,9 +29,7 @@ class ChatNotificationWipePersistenceTest {
     @Test
     fun removesPendingLegacyPreferencesForOnlyTheErasedIdentity() {
         val fixture = removalFixture(failures = 0)
-
         fixture.preferences.removeAccount(" alice ")
-
         val restored = ChatMutePreferences(RuntimeEnvironment.getApplication(), fixture.disk.underlying)
         assertLegacyCleanup(restored, fixture.disk.underlying)
         assertEquals(1, fixture.disk.attempts)
@@ -56,9 +52,7 @@ class ChatNotificationWipePersistenceTest {
     @Test
     fun boundsPersistentFailureWithoutAbortingWipeCleanup() {
         val fixture = removalFixture(failures = Int.MAX_VALUE)
-
         fixture.preferences.removeAccount("alice")
-
         assertEquals(3, fixture.disk.attempts)
         assertEquals(ChatNotifyMode.ALL, fixture.preferences.mode("alice", "group"))
         assertEquals(ChatNotifyMode.MENTIONS_ONLY, fixture.preferences.mode("bob", "group"))

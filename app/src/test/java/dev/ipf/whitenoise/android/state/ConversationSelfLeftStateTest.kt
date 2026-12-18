@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -17,17 +15,13 @@ class ConversationSelfLeftStateTest {
     fun staleGroupDetailsCannotReaddSelfAfterLocalLeave() {
         val state = ConversationSelfLeftState(seededMembershipKnown = true, seededSelfMember = true)
         val staleDetailsMembers = applyDetailsMembers("alice", "bob")
-
         assertTrue(state.isSelfMember(staleDetailsMembers, activeAccountIdHex = "alice"))
-
         // Mirrors ConversationController.leaveGroup(): after a successful local
         // self-leave, recordSelfLeft() runs before any refreshMembers() result can
         // arrive. A stale groupDetails() response still listing self must not be
         // able to restore the full roster/composer.
         state.recordSelfLeft()
-
         val committedMembers = state.rosterHonoringSelfLeft(staleDetailsMembers, activeAccountIdHex = "alice")
-
         assertEquals(listOf(appMember("bob")), committedMembers)
         assertFalse(state.isSelfMember(committedMembers, activeAccountIdHex = "alice"))
     }
@@ -36,15 +30,12 @@ class ConversationSelfLeftStateTest {
     fun seededLeftSnapshotPreventsFirstDetailsRefreshFromReaddingSelf() {
         val state = ConversationSelfLeftState(seededMembershipKnown = true, seededSelfMember = false)
         val staleDetailsMembers = applyDetailsMembers("alice", "bob")
-
         assertTrue(state.selfLeft)
-
         // Mirrors reopening a just-left conversation: the new controller did not
         // run leaveGroup(), but the seeded member snapshot already omitted self.
         // The initial refreshMembers()/applyGroupDetails() round-trip may still
         // return a pre-eviction roster; the seed-derived latch must strip self.
         val committedMembers = state.rosterHonoringSelfLeft(staleDetailsMembers, activeAccountIdHex = "alice")
-
         assertEquals(listOf(appMember("bob")), committedMembers)
         assertFalse(state.isSelfMember(committedMembers, activeAccountIdHex = "alice"))
     }
@@ -53,9 +44,7 @@ class ConversationSelfLeftStateTest {
     fun acceptInviteClearsSelfLeftSoDetailsCanRestoreSelf() {
         val state = ConversationSelfLeftState(seededMembershipKnown = true, seededSelfMember = false)
         val joinedDetailsMembers = applyDetailsMembers("alice", "bob")
-
         state.clearSelfLeft()
-
         assertFalse(state.selfLeft)
         assertEquals(
             listOf(appMember("alice", local = true), appMember("bob")),
@@ -76,7 +65,6 @@ class ConversationSelfLeftStateTest {
             )
         val state =
             ConversationSelfLeftState(seed.seededMembershipKnown, seed.seededSelfMember, seed.accountStaysOnRoster)
-
         assertEquals(members, seed.members)
         assertTrue(state.selfLeft)
         // A later roster refresh still lists the account through its other device.
@@ -90,14 +78,10 @@ class ConversationSelfLeftStateTest {
     fun deviceRemovalKeepsTheAccountUntilTheAccountIsRemoved() {
         val state = ConversationSelfLeftState(seededMembershipKnown = true, seededSelfMember = true)
         val members = applyDetailsMembers("alice", "bob")
-
         state.recordSelfLeft(accountStaysOnRoster = true)
-
         assertEquals(members, state.rosterHonoringSelfLeft(members, activeAccountIdHex = "alice"))
         assertFalse(state.isSelfMember(members, activeAccountIdHex = "alice"))
-
         state.recordSelfLeft()
-
         assertEquals(listOf(appMember("bob")), state.rosterHonoringSelfLeft(members, activeAccountIdHex = "alice"))
     }
 
@@ -120,41 +104,17 @@ class ConversationSelfLeftStateTest {
     private fun appMember(
         memberId: String,
         local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = memberId,
-        account = if (local) memberId else null,
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = memberId, account = if (local) memberId else null, local = local)
 
     private fun group(admins: List<String>) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
+        StateRecords.groupRecord(
             groupIdHex = "group",
-            protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
             endpoint = "endpoint",
             name = "Test Group",
             description = "A group",
             admins = admins,
             relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "nostr",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     private fun member(
@@ -174,20 +134,9 @@ class ConversationSelfLeftStateTest {
     )
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(
-                        locatorKind = "blossom-v1",
-                        baseUrl = "https://blossom.primal.net",
-                    ),
-                ),
+                listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )
 }
 

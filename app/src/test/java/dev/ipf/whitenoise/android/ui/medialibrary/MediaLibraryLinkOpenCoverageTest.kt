@@ -11,13 +11,16 @@ import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,7 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
 import java.util.UUID
 
 /**
@@ -42,7 +44,6 @@ import java.util.UUID
 class MediaLibraryLinkOpenCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val fixture = MediaDownloadIntegrationFixture()
     private val application = ApplicationProvider.getApplicationContext<Application>()
 
@@ -57,22 +58,19 @@ class MediaLibraryLinkOpenCoverageTest {
         val run = UUID.randomUUID()
         val messages = urls.mapIndexed { index, url -> linkMessage("link-$run-$index", url, index.toULong() + 1uL) }
         val tiles = buildVisibleSharedMediaTiles(messages, null, emptySet(), emptySet(), 100uL)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                UrlLibraryTab(
-                    tiles = tiles,
-                    listState = rememberLazyListState(),
-                    appState = fixture.state,
-                    onJumpToMessage = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(
+                tiles = tiles,
+                listState = rememberLazyListState(),
+                appState = fixture.state,
+                onJumpToMessage = {},
+            )
         }
     }
 
     private fun launchedUrl(): String? = shadowOf(application).nextStartedActivity?.data?.toString()
 
-    @Test
-    fun linksTheChatRefusesHaveNoRowAndAnOnlyRefusedTabIsEmpty() {
+    @Test fun linksTheChatRefusesHaveNoRowAndAnOnlyRefusedTabIsEmpty() {
         val userInfo = "https://good.example@evil.example/path"
         val backslash = "https://good.example\\@evil.example/path"
         assertNull(parsedOpenableMarkdownLink(userInfo))
@@ -84,8 +82,7 @@ class MediaLibraryLinkOpenCoverageTest {
         assertNull(launchedUrl())
     }
 
-    @Test
-    fun refusedLinkNextToAnAcceptedOneLeavesOnlyTheAcceptedRow() {
+    @Test fun refusedLinkNextToAnAcceptedOneLeavesOnlyTheAcceptedRow() {
         val refused = "https://good.example@evil.example/path"
         showTab(refused, "https://example.com/page")
         composeRule.onNodeWithText("example.com").assertIsDisplayed()
@@ -93,8 +90,7 @@ class MediaLibraryLinkOpenCoverageTest {
         composeRule.onNodeWithText("evil.example").assertDoesNotExist()
     }
 
-    @Test
-    fun tappingAnOrdinaryRowConfirmsFirstAndLaunchesOnlyOnOpen() {
+    @Test fun tappingAnOrdinaryRowConfirmsFirstAndLaunchesOnlyOnOpen() {
         showTab("https://example.com/page")
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
@@ -105,8 +101,7 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://example.com/page", launchedUrl())
     }
 
-    @Test
-    fun internationalHostRowShowsAsciiAuthorityAndConfirmsBeforeLaunch() {
+    @Test fun internationalHostRowShowsAsciiAuthorityAndConfirmsBeforeLaunch() {
         val url = "https://bücher.example/path"
         assertNotNull(parsedOpenableMarkdownLink(url))
         showTab(url)
@@ -118,32 +113,24 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://xn--bcher-kva.example/path", launchedUrl())
     }
 
-    @Test
-    fun cancellingTheConfirmationLaunchesNothing() {
+    @Test fun cancellingTheConfirmationLaunchesNothing() {
         showTab("https://example.com/page")
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
         assertNull(launchedUrl())
     }
 
     /** No library file may launch a message URL itself; the Links tab must use the shared opener. */
-    @Test
-    fun libraryLaunchesMessageUrlsOnlyThroughTheSharedOpener() {
-        val directory =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/ui/medialibrary"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary"),
-            ).first(File::isDirectory)
-        val sources = directory.listFiles { file -> file.extension == "kt" }.orEmpty()
+    @Test fun libraryLaunchesMessageUrlsOnlyThroughTheSharedOpener() {
+        val sources = mainKotlinFiles("ui/medialibrary")
         assertTrue(sources.isNotEmpty())
         sources.forEach { file ->
             val text = file.readText()
             assertFalse("${file.name} launches ACTION_VIEW directly", "ACTION_VIEW" in text)
             assertFalse("${file.name} starts an activity directly", "startActivity(" in text)
         }
-        val tab = File(directory, "MediaLibraryUrlTab.kt").readText()
+        val tab = mainSource("ui/medialibrary/MediaLibraryUrlTab.kt")
         assertTrue("openMarkdownLink(context, url)" in tab)
         assertTrue("rememberLibraryLinkOpener {" in tab)
     }
@@ -161,7 +148,7 @@ class MediaLibraryLinkOpenCoverageTest {
                         MarkdownBlockFfi.Paragraph(
                             inlines =
                                 listOf(
-                                    MarkdownInlineFfi.Link(
+                                    linkFixture(
                                         dest = url,
                                         title = null,
                                         children = listOf(MarkdownInlineFfi.Text(url)),

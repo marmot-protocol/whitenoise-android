@@ -6,12 +6,12 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import kotlinx.coroutines.runBlocking
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,15 +24,12 @@ import java.lang.reflect.Proxy
 @Config(sdk = [36])
 class AccountSetupCoordinatorTest {
     /** One unreadable checkpoint fails closed without hiding valid states for sibling accounts. */
-    @Test
-    fun setupReadFailuresStayAccountScopedAndFailClosed() =
-        runBlocking {
+    @Test fun setupReadFailuresStayAccountScopedAndFailClosed() =
+        runTest {
             val accounts = listOf("recovery", "pending", "broken-recovery", "broken-snapshot", "ready").map(::account)
             val appState = appState(accounts, setupMarmot())
-
             val state = appState.accountSetup.accountsState(accounts)
             appState.accountSetup.acceptAccounts(state)
-
             assertEquals(setOf("recovery"), state.recoveryRequired)
             assertEquals(setOf("pending", "broken-recovery", "broken-snapshot"), state.pending)
             assertTrue(appState.accountSetup.needsRecovery("recovery"))
@@ -42,9 +39,8 @@ class AccountSetupCoordinatorTest {
         }
 
     /** A transient startup failure cannot bypass a recovery marker discovered at activation time. */
-    @Test
-    fun activationRechecksRecoveryAfterStartupReadFailure() =
-        runBlocking {
+    @Test fun activationRechecksRecoveryAfterStartupReadFailure() =
+        runTest {
             val account = account("flaky-recovery")
             var recoveryReads = 0
             val appState =
@@ -59,10 +55,8 @@ class AccountSetupCoordinatorTest {
                         onboardingSnapshot = { error("recovery-required accounts must not read a snapshot") },
                     ),
                 )
-
             val state = appState.accountSetup.accountsState(listOf(account))
             appState.accountSetup.acceptAccounts(state)
-
             assertFalse(appState.accountSetup.needsRecovery(account.label))
             assertTrue(appState.accountSetup.routeIfPending(account.label))
             assertTrue(appState.accountSetup.needsRecovery(account.label))
@@ -71,9 +65,8 @@ class AccountSetupCoordinatorTest {
         }
 
     /** A repeated recovery-status failure keeps ordinary account activation blocked. */
-    @Test
-    fun activationFailsClosedWhileRecoveryReadIsUnavailable() =
-        runBlocking {
+    @Test fun activationFailsClosedWhileRecoveryReadIsUnavailable() =
+        runTest {
             val account = account("unreadable-recovery")
             val appState =
                 appState(
@@ -83,12 +76,110 @@ class AccountSetupCoordinatorTest {
                         onboardingSnapshot = { error("failed recovery reads must not fall through") },
                     ),
                 )
-
             val state = appState.accountSetup.accountsState(listOf(account))
             appState.accountSetup.acceptAccounts(state)
-
             assertTrue(appState.accountSetup.routeIfPending(account.label))
             assertFalse(appState.accountSetup.needsRecovery(account.label))
+            assertFalse(appState.accountSetup.eligible(account))
+        }
+
+    /** Backup eligibility retry rereads onboarding state and recovers ready accounts without an external refresh. */
+    @Test fun backupEligibilityRetryRecoversReadyAccountAfterTransientReadFailure() =
+        runTest {
+            val account = account("flaky-ready")
+            var recoveryReads = 0
+            val appState =
+                appState(
+                    listOf(account),
+                    setupMarmot(
+                        recoveryRequired = {
+                            recoveryReads += 1
+                            if (recoveryReads == 1) error("transient recovery read failure")
+                            false
+                        },
+                        onboardingSnapshot = { null },
+                    ),
+                )
+            appState.accountSetup.acceptAccounts(appState.accountSetup.accountsState(listOf(account)))
+            assertFalse(appState.accountSetup.eligible(account))
+
+            assertEquals(true, appState.accountSetup.resolveBackupScheduleEligibility(account))
+            assertTrue(appState.accountSetup.eligible(account))
+            assertEquals(2, recoveryReads)
+        }
+
+    /** Backup eligibility retry preserves recovery and unfinished-setup guards when reread succeeds. */
+    @Test fun backupEligibilityRetryPreservesRecoveryAndPendingSetupGuards() =
+        runTest {
+            val recoveryAccount = account("flaky-recovery")
+            val pendingAccount = account("flaky-pending")
+            var recoveryReads = 0
+            var pendingReads = 0
+            val appState =
+                appState(
+                    listOf(recoveryAccount, pendingAccount),
+                    setupMarmot(
+                        recoveryRequired = { ref ->
+                            when (ref) {
+                                recoveryAccount.label -> {
+                                    recoveryReads += 1
+                                    if (recoveryReads == 1) error("transient recovery read error")
+                                    true
+                                }
+                                else -> false
+                            }
+                        },
+                        onboardingSnapshot = { ref ->
+                            when (ref) {
+                                recoveryAccount.label -> error("recovery-required accounts must not read a snapshot")
+                                pendingAccount.label -> {
+                                    pendingReads += 1
+                                    if (pendingReads == 1) error("transient snapshot read error")
+                                    setupSnapshot()
+                                }
+                                else -> null
+                            }
+                        },
+                    ),
+                )
+            appState.accountSetup.acceptAccounts(
+                appState.accountSetup.accountsState(listOf(recoveryAccount, pendingAccount)),
+            )
+
+            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(recoveryAccount))
+            assertTrue(appState.accountSetup.needsRecovery(recoveryAccount.label))
+            assertFalse(appState.accountSetup.eligible(recoveryAccount))
+
+            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(pendingAccount))
+            assertFalse(appState.accountSetup.eligible(pendingAccount))
+            assertEquals(false, appState.accountSetup.resolveBackupScheduleEligibility(pendingAccount))
+            assertEquals("confirmed pending account must not keep rereading", 2, pendingReads)
+        }
+
+    /** Replacing the runtime mid-reread rejects the stale onboarding result and leaves setup state untouched. */
+    @Test fun backupEligibilityRetryRejectsStaleResultAfterRuntimeReplacement() =
+        runTest {
+            val account = account("replaced-runtime")
+            var stateRef: WhiteNoiseAppState? = null
+            var reads = 0
+            val replacement = setupMarmot(recoveryRequired = { true })
+            val initial =
+                setupMarmot(
+                    recoveryRequired = {
+                        reads += 1
+                        if (reads == 1) error("transient read failure")
+                        WhiteNoiseAppState::class.java
+                            .getDeclaredField("marmotRuntime")
+                            .apply { isAccessible = true }
+                            .set(stateRef, AppMarmotRuntime(rootPath = "replacement", marmot = replacement))
+                        false
+                    },
+                    onboardingSnapshot = { null },
+                )
+            val appState = appState(listOf(account), initial).also { stateRef = it }
+            appState.accountSetup.acceptAccounts(appState.accountSetup.accountsState(listOf(account)))
+
+            assertNull(appState.accountSetup.resolveBackupScheduleEligibility(account))
             assertFalse(appState.accountSetup.eligible(account))
         }
 
@@ -134,13 +225,7 @@ class AccountSetupCoordinatorTest {
         marmot: MarmotInterface,
     ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        return WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptyDraftPersistence),
-            accountIdHexResolver = { null },
-            accounts = accounts,
-            activeAccountRef = "ready",
-        ).also { state ->
+        return UiOtherFixtures.appState(context, "ready", accounts = accounts).also { state ->
             WhiteNoiseAppState::class.java
                 .getDeclaredField("marmotRuntime")
                 .apply { isAccessible = true }
@@ -149,23 +234,5 @@ class AccountSetupCoordinatorTest {
     }
 
     /** Creates one local signer account with a stable synthetic identity. */
-    private fun account(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = label.padEnd(64, 'a').take(64),
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun account(label: String) = UiOtherFixtures.account(label, label.padEnd(64, 'a').take(64))
 }

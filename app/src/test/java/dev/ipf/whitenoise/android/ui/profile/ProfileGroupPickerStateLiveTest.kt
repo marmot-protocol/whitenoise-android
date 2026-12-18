@@ -20,17 +20,14 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** A profile group picker follows group changes while the chat list is hidden behind a conversation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ProfileGroupPickerStateLiveTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Losing admin rights drops a group from Add to a group although the visible chat list stays frozen. */
-    @Test
-    fun hiddenAdminChangeRefreshesTheAddToGroupsPicker() {
+    @Test fun hiddenAdminChangeRefreshesTheAddToGroupsPicker() {
         val appState = emptyAppState()
         val controller = ChatsController(appState, ACCOUNT_REF) { _, _ -> emptyList() }
         val adminGroup = group(GROUP).copy(name = "Group", admins = listOf(ACCOUNT_HEX))
@@ -52,7 +49,6 @@ class ProfileGroupPickerStateLiveTest {
         }
         composeRule.runOnIdle { assertEquals(listOf(GROUP), state.groups.map { it.group.groupIdHex }) }
         val frozen = controller.items
-
         composeRule.runOnIdle {
             controller.applyLocalGroupUpdate(adminGroup.copy(admins = emptyList()))
             // A draft change behind the open conversation recomputes the hidden projection synchronously, so the

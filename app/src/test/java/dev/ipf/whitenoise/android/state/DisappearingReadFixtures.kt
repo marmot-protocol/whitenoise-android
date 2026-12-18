@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 
@@ -89,14 +88,9 @@ internal object DisappearingReadFixtures {
             context = ApplicationProvider.getApplicationContext(),
             accounts =
                 listOf(
-                    AccountSummaryFfi(
+                    StateRecords.accountSummary(
                         label = ACCOUNT_REF,
                         accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
                     ),
                 ),
             chatListRows = listOf(row),

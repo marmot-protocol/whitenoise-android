@@ -4,7 +4,7 @@ import android.graphics.drawable.AnimatedImageDrawable
 import dev.ipf.whitenoise.android.ui.common.decodeAnimatedProfileAvatar
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -35,7 +35,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** A GIF publishes its first frame for every consumer and keeps the encoded bytes for animation. */
     @Test
     fun gifAvatarKeepsItsStaticFirstFrameAndAnimatedSource() =
-        runBlocking {
+        runTest {
             val gif = twoFrameGif()
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> gif }
             val url = "https://profiles.example/alice"
@@ -50,7 +50,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** Static images keep today's behaviour and never gain an animated source. */
     @Test
     fun staticAvatarHasNoAnimatedSource() =
-        runBlocking {
+        runTest {
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> pngBytes() }
             val url = "https://profiles.example/static.png"
 
@@ -82,7 +82,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** Content decides, not the URL: a `.gif` URL serving PNG stays static, a `.png` URL serving GIF animates. */
     @Test
     fun mislabeledUrlsAreClassifiedByContent() =
-        runBlocking {
+        runTest {
             AvatarImageLoader.attachProfileImageFetcher { url, _ ->
                 if (url.endsWith(".gif")) pngBytes() else twoFrameGif()
             }
@@ -96,7 +96,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** A truncated GIF fails like any undecodable avatar: no source, and the failure TTL blocks a refetch. */
     @Test
     fun truncatedGifFallsBackWithoutRetrying() =
-        runBlocking {
+        runTest {
             val fetches = AtomicInteger()
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetches.incrementAndGet()
@@ -113,7 +113,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** Concurrent surfaces share one fetch and one source. */
     @Test
     fun concurrentLoadsShareOneFetchAndSource() =
-        runBlocking {
+        runTest {
             val fetches = AtomicInteger()
             AvatarImageLoader.attachProfileImageFetcher { _, _ ->
                 fetches.incrementAndGet()
@@ -130,7 +130,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** An account clear drops animated sources with the pixels, so nothing survives into the next owner. */
     @Test
     fun clearDropsAnimatedSources() =
-        runBlocking {
+        runTest {
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> twoFrameGif() }
             val url = "https://profiles.example/cleared"
             assertNotNull(AvatarImageLoader.load(url))
@@ -144,7 +144,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** A stored GIF keeps its account-private source; the stored clear drops it but keeps public URL sources. */
     @Test
     fun storedClearDropsStoredAnimationButKeepsPublicSources() =
-        runBlocking {
+        runTest {
             val storedKey = "marmot-avatar:owner:reference@1"
             val publicUrl = "https://profiles.example/public"
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> twoFrameGif() }
@@ -165,7 +165,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** Banners are out of scope: a GIF banner decodes statically and leaves no avatar source behind. */
     @Test
     fun bannerRequestsNeverKeepAnAnimatedSource() =
-        runBlocking {
+        runTest {
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> twoFrameGif() }
             val url = "https://profiles.example/banner"
 
@@ -189,7 +189,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** An oversized GIF canvas, an animation-bomb shape, keeps only its static first frame. */
     @Test
     fun oversizedGifCanvasStaysStatic() =
-        runBlocking {
+        runTest {
             AvatarImageLoader.attachProfileImageFetcher { _, _ -> twoFrameGif(MAX_ANIMATED_PROFILE_AVATAR_EDGE * 2, 2) }
             val url = "https://profiles.example/huge-canvas"
 
@@ -209,7 +209,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** The shared decoder yields a real animated drawable no larger than the requested edge. */
     @Test
     fun decodeProducesABoundedAnimatedDrawable() =
-        runBlocking {
+        runTest {
             val drawable = decodeAnimatedProfileAvatar(twoFrameGif(64, 32), maxEdgePx = 16)
 
             assertTrue(drawable is AnimatedImageDrawable)
@@ -220,7 +220,7 @@ class AnimatedProfileAvatarLoaderTest {
     /** A malformed animated source decodes to nothing, leaving the caller on its first frame. */
     @Test
     fun malformedSourceDecodesToNothing() =
-        runBlocking {
+        runTest {
             assertNull(decodeAnimatedProfileAvatar(twoFrameGif().copyOf(GIF_HEADER_ONLY_BYTES), maxEdgePx = 16))
         }
 

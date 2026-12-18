@@ -47,9 +47,6 @@ import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
 import dev.ipf.whitenoise.android.ui.common.PopupSourceActivation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
-import dev.ipf.whitenoise.android.ui.group.TTS_AUTO_READ_GROUP_ROW_TAG
-import dev.ipf.whitenoise.android.ui.group.TtsAutoReadGroupActionRow
-import dev.ipf.whitenoise.android.ui.group.TtsAutoReadPickerContent
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -59,18 +56,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ErrorCollector
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Actual Material native window and production read-aloud body; no replacement dialog renderer. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
+/** Actual Material native window and production settings row and choice rows; no replacement dialog renderer. */
+@Config(qualifiers = "w360dp-h780dp-mdpi")
 @OptIn(ExperimentalMaterial3Api::class)
-class PopupSourceMotionScreenshotTest {
+class PopupSourceMotionScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val composeRule = createComposeRule()
 
     @get:Rule val screenshotErrors = ErrorCollector()
@@ -126,14 +118,12 @@ class PopupSourceMotionScreenshotTest {
                     SettingsGroup(Modifier.padding(bottom = sourceBottom.dp)) {
                         row("read-aloud") { rowContext ->
                             CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                                TtsAutoReadGroupActionRow(
+                                PopupSourceRow(
                                     context = rowContext,
-                                    title = "Read aloud",
-                                    provenanceLabel = "Use global default",
-                                    onClick = { shown = true },
                                     sourceOwner = "read-aloud",
                                     sourceActivation = activation,
                                     onSourceActivated = { activation = it },
+                                    onClick = { shown = true },
                                 )
                             }
                         }
@@ -159,9 +149,7 @@ class PopupSourceMotionScreenshotTest {
                             },
                         title = { Text("Read aloud") },
                         text = {
-                            TtsAutoReadPickerContent(
-                                globalDefaultEnabled = false,
-                                selectedOverride = null,
+                            PopupSourceChoices(
                                 enabled = acceptsInput,
                                 onSelect = {
                                     close {
@@ -190,7 +178,7 @@ class PopupSourceMotionScreenshotTest {
         repeat(3) { cycle ->
             startDenseCapture("cycle_${cycle}_opening")
             surface = null
-            composeRule.onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG).performClick()
+            composeRule.onNodeWithTag(POPUP_SOURCE_ROW_TAG).performClick()
             advanceCapturedTime(16L)
             composeRule.waitForIdle()
             assertNotNull("The real row must capture its own source", activation)
@@ -264,14 +252,14 @@ class PopupSourceMotionScreenshotTest {
             composeRule.onNode(isDialog()).assertDoesNotExist()
             assertEquals(cycle + 1, dismissals)
             assertEquals(0, selections)
-            composeRule.onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG).assertExists()
+            composeRule.onNodeWithTag(POPUP_SOURCE_ROW_TAG).assertExists()
             screenshotErrors.checkSucceeds {
                 composeRule
-                    .onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG)
+                    .onNodeWithTag(POPUP_SOURCE_ROW_TAG)
                     .captureRoboImage("src/test/snapshots/popup_source_cycle_${cycle}_return_settled.png")
             }
         }
-        composeRule.onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG).performClick()
+        composeRule.onNodeWithTag(POPUP_SOURCE_ROW_TAG).performClick()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.waitForIdle()
         traverseNativeWindow()
@@ -293,8 +281,7 @@ class PopupSourceMotionScreenshotTest {
         assertFalse("Disposal releases the activated source", activation!!.ownsContour)
     }
 
-    @Test
-    fun reducedMotionKeepsNativeSourceChrome() {
+    @Test fun reducedMotionKeepsNativeSourceChrome() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         var shown by mutableStateOf(false)
@@ -304,14 +291,12 @@ class PopupSourceMotionScreenshotTest {
                 Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.BottomCenter) {
                     SettingsGroup(Modifier.padding(bottom = 24.dp)) {
                         row("read-aloud") { rowContext ->
-                            TtsAutoReadGroupActionRow(
+                            PopupSourceRow(
                                 context = rowContext,
-                                title = "Read aloud",
-                                provenanceLabel = "Use global default",
-                                onClick = { shown = true },
                                 sourceOwner = "read-aloud",
                                 sourceActivation = activation,
                                 onSourceActivated = { activation = it },
+                                onClick = { shown = true },
                             )
                         }
                     }
@@ -327,7 +312,7 @@ class PopupSourceMotionScreenshotTest {
             }
         }
         val nativeSourceSide = sourceSidePixel()
-        composeRule.onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG).performClick()
+        composeRule.onNodeWithTag(POPUP_SOURCE_ROW_TAG).performClick()
         composeRule.onNodeWithText("Cancel").assertIsEnabled()
         assertNotNull(activation)
         assertFalse("Reduced motion never transfers chrome to a travelling contour", activation!!.ownsContour)
@@ -337,9 +322,8 @@ class PopupSourceMotionScreenshotTest {
         assertFalse(activation!!.ownsContour)
     }
 
-    /** Sample the straight connected-row side, away from rounded corners and text. */
     private fun sourceSidePixel(): Color {
-        val pixels = composeRule.onNodeWithTag(TTS_AUTO_READ_GROUP_ROW_TAG).captureToImage().toPixelMap()
+        val pixels = composeRule.onNodeWithTag(POPUP_SOURCE_ROW_TAG).captureToImage().toPixelMap()
         return pixels[0, pixels.height / 2]
     }
 

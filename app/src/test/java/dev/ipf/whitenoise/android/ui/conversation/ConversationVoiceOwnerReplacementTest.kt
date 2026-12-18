@@ -20,11 +20,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 internal class ConversationVoiceOwnerReplacementTest : ConversationVoiceDownloadAnchorTestBase() {
-    /**
-     * Replaces account and controller in place while both owners use identical
-     * chat, message, attachment, and runtime keys. The current owner must reuse
-     * the serialized publication without accepting the stale owner's row state.
-     */
+    /** A replaced owner with identical keys reuses the serialized publication but not the stale row state. */
     @Test
     fun inPlaceOwnerReplacementReusesTheFileButRejectsTheOldPresentation() {
         val scenario = ownerReplacementScenario()
@@ -149,7 +145,8 @@ internal class ConversationVoiceOwnerReplacementTest : ConversationVoiceDownload
                 reference = scenario.oldFixture.references.getValue(scenario.voiceId),
             ) != null
         }
-        scenario.oldControl.awaitSuccessfulMaterializationReturn()
+        scenario.oldControl.awaitCancelledMaterializationReturn()
+        assertFalse(scenario.oldControl.successfulMaterializationReturned.isCompleted)
         scenario.newControl.awaitSuccessfulMaterializationReturn()
         scenario.newControl.awaitHydrationStarted()
 

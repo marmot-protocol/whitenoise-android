@@ -2,16 +2,10 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.MutableState
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MissingKeyPackageReasonFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -37,18 +31,11 @@ class GroupMemberAdministrationGateTest {
             val controller = ConversationController(appState(), group())
             assertEquals(GroupRosterLoadState.LOADING, controller.memberRosterState)
             replaceLastMutationError(controller, "Previous unrelated failure")
-
             assertFalse(controller.inviteMembers(listOf("bob")))
-
             assertNull(controller.lastMutationError)
         }
 
-    /**
-     * The optimistic presentation path: a warm seed lets the Add member action
-     * present enabled while the roster is LOADING, but an invite tapped from
-     * it must still be rejected before reaching the runtime until the roster
-     * is READY, and must reach the runtime once it is.
-     */
+    /** A warm-seeded Add member stays rejected before the runtime until the roster is READY. */
     @Test
     fun seededAdminInviteStillWaitsForTheAuthoritativeRosterBeforeReachingRuntime() =
         runBlocking {
@@ -59,20 +46,13 @@ class GroupMemberAdministrationGateTest {
                     appState = appState,
                     initialGroup = group(),
                     initialMemberSnapshot =
-                        GroupMemberSnapshot(
-                            listOf(
-                                member("alice", account = "alice", local = true),
-                                member("bob"),
-                            ),
-                        ),
+                        GroupMemberSnapshot(listOf(member("alice", account = "alice", local = true), member("bob"))),
                 )
             assertTrue("the warm seed must prove membership", controller.seededSelfMember)
             assertTrue(controller.isSelfAdmin)
             assertEquals(GroupRosterLoadState.LOADING, controller.memberRosterState)
-
             assertFalse(controller.inviteMembers(listOf("carol")))
             assertEquals("no runtime call may happen before the roster is authoritative", 0, runtimeAccess.callCount)
-
             rosterTracker(controller).transition(GroupRosterRefreshEvent.SUCCEEDED)
             assertEquals(GroupRosterLoadState.READY, controller.memberRosterState)
             controller.inviteMembers(listOf("carol"))
@@ -87,7 +67,6 @@ class GroupMemberAdministrationGateTest {
             val controller = readyController(appState)
             val tracker = rosterTracker(controller)
             assertEquals(GroupRosterLoadState.READY, controller.memberRosterState)
-
             val lockHeld = CompletableDeferred<Unit>()
             val releaseLock = CompletableDeferred<Unit>()
             val holder =
@@ -102,17 +81,14 @@ class GroupMemberAdministrationGateTest {
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.inviteMembers(listOf("carol"))
                 }
-            // UNDISPATCHED runs through all synchronous preconditions. Remaining
-            // active here proves the operation reached the held commit lock.
+            // UNDISPATCHED runs the synchronous preconditions; still active proves it reached the held commit lock.
             assertTrue(invite.isActive)
             assertEquals(
                 OptimisticGroupRosterMutation.Invite(listOf("carol")),
                 controller.pendingMembershipActivity?.mutation,
             )
-
             tracker.transition(GroupRosterRefreshEvent.INCONSISTENT)
             releaseLock.complete(Unit)
-
             assertFalse(invite.await())
             assertNull(controller.pendingMembershipActivity)
             holder.await()
@@ -131,7 +107,6 @@ class GroupMemberAdministrationGateTest {
             val releaseLock = CompletableDeferred<Unit>()
             val holder = holdGroupCommitLock(appState, lockHeld, releaseLock)
             lockHeld.await()
-
             val remove =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.removeMember(member("bob"))
@@ -140,7 +115,6 @@ class GroupMemberAdministrationGateTest {
             assertEquals(OptimisticGroupRosterMutation.Remove("bob"), controller.pendingMembershipActivity?.mutation)
             tracker.transition(GroupRosterRefreshEvent.INCONSISTENT)
             releaseLock.complete(Unit)
-
             assertFalse(remove.await())
             assertNull(controller.pendingMembershipActivity)
             holder.await()
@@ -158,7 +132,6 @@ class GroupMemberAdministrationGateTest {
             val releaseLock = CompletableDeferred<Unit>()
             val holder = holdGroupCommitLock(appState, lockHeld, releaseLock)
             lockHeld.await()
-
             val promote =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setMemberAdmin(member("bob"), admin = true)
@@ -166,7 +139,6 @@ class GroupMemberAdministrationGateTest {
             assertTrue(promote.isActive)
             replaceMembers(controller, listOf(member("alice", account = "alice", local = true)))
             releaseLock.complete(Unit)
-
             assertFalse(promote.await())
             holder.await()
             assertEquals(0, runtimeAccess.callCount)
@@ -184,7 +156,6 @@ class GroupMemberAdministrationGateTest {
             val releaseLock = CompletableDeferred<Unit>()
             val holder = holdGroupCommitLock(appState, lockHeld, releaseLock)
             lockHeld.await()
-
             val demote =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.setMemberAdmin(member("bob"), admin = false)
@@ -192,7 +163,6 @@ class GroupMemberAdministrationGateTest {
             assertTrue(demote.isActive)
             tracker.transition(GroupRosterRefreshEvent.INCONSISTENT)
             releaseLock.complete(Unit)
-
             assertFalse(demote.await())
             holder.await()
             assertEquals(0, runtimeAccess.callCount)
@@ -209,7 +179,6 @@ class GroupMemberAdministrationGateTest {
             val releaseLock = CompletableDeferred<Unit>()
             val holder = holdGroupCommitLock(appState, lockHeld, releaseLock)
             lockHeld.await()
-
             val demote =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.stepDownAsAdmin()
@@ -217,7 +186,6 @@ class GroupMemberAdministrationGateTest {
             assertTrue(demote.isActive)
             replaceGroup(controller, controller.group.copy(admins = listOf("alice")))
             releaseLock.complete(Unit)
-
             assertFalse(demote.await())
             holder.await()
             assertEquals(0, runtimeAccess.callCount)
@@ -241,7 +209,6 @@ class GroupMemberAdministrationGateTest {
             val releaseLock = CompletableDeferred<Unit>()
             val holder = holdGroupCommitLock(appState, lockHeld, releaseLock)
             lockHeld.await()
-
             val transfer =
                 async(start = CoroutineStart.UNDISPATCHED) {
                     controller.transferAdmin(member("bob"))
@@ -249,7 +216,6 @@ class GroupMemberAdministrationGateTest {
             assertTrue(transfer.isActive)
             replaceMembers(controller, listOf(member("alice", account = "alice", local = true)))
             releaseLock.complete(Unit)
-
             assertFalse(transfer.await())
             holder.await()
             assertEquals(0, runtimeAccess.callCount)
@@ -400,13 +366,11 @@ class GroupMemberAdministrationGateTest {
         val retired = ConversationController(state, group(), accountRefOverride = "previous-account")
         state.present(R.string.toast_group_roster_changed)
         val currentNotice = state.toast
-
         retired.recordMutationFailure(
             R.string.toast_couldnt_add_members,
             "GROUP_INVITE_MEMBER",
             MarmotKitException.Runtime("private"),
         )
-
         assertEquals(AppText.Resource(R.string.error_try_again), retired.lastMutationError?.message)
         assertEquals(currentNotice, state.toast)
     }
@@ -462,7 +426,6 @@ class GroupMemberAdministrationGateTest {
             assertTrue(update.isActive)
             current = false
             releaseLock.complete(Unit)
-
             assertFalse(update.await())
             holder.await()
             assertEquals(0, runtimeAccess.callCount)
@@ -504,12 +467,7 @@ class GroupMemberAdministrationGateTest {
                 appState = appState,
                 initialGroup = group(admins),
                 initialMemberSnapshot =
-                    GroupMemberSnapshot(
-                        listOf(
-                            member("alice", account = "alice", local = true),
-                            member("bob"),
-                        ),
-                    ),
+                    GroupMemberSnapshot(listOf(member("alice", account = "alice", local = true), member("bob"))),
             )
         rosterTracker(controller).transition(GroupRosterRefreshEvent.SUCCEEDED)
         return controller
@@ -567,80 +525,29 @@ class GroupMemberAdministrationGateTest {
         initialMarmotRuntime: AppMarmotRuntime? = null,
     ) = WhiteNoiseAppState(
         context = ApplicationProvider.getApplicationContext(),
-        draftStore = DraftStore(GroupMemberAdministrationDraftPersistence()),
+        draftStore = DraftStore(StateBMemoryDrafts()),
         accountIdHexResolver = accountIdHexResolver,
         accounts =
-            listOf(
-                AccountSummaryFfi(
-                    label = "alice",
-                    accountIdHex = "alice",
-                    localSigning = true,
-                    externalSigning = false,
-                    signedOut = false,
-                    running = true,
-                    unlinked = false,
-                ),
-            ),
+            listOf(stateBAccount("alice", "alice")),
         activeAccountRef = "alice",
         marmotAccessObserver = marmotAccessObserver,
         initialMarmotRuntime = initialMarmotRuntime,
     )
 
     private fun group(admins: List<String> = listOf("alice")) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
+        stateBGroupRecord().copy(
             groupIdHex = "group",
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
             endpoint = "endpoint",
             name = "Test Group",
-            description = "",
             admins = admins,
-            relays = listOf("wss://relay.example"),
             nostrGroupIdHex = "nostr",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     private fun member(
         memberIdHex: String,
         account: String? = null,
         local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = memberIdHex,
-        account = account,
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = memberIdHex, account = account, local = local)
 }
 
 private class RuntimeAccessRecorder {
@@ -649,19 +556,6 @@ private class RuntimeAccessRecorder {
 
     fun record() {
         callCount += 1
-    }
-}
-
-private class GroupMemberAdministrationDraftPersistence : DraftPersistence {
-    private val values = mutableMapOf<String, String>()
-
-    override fun read(): Map<String, String> = values.toMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) {
-        if (value == null) values.remove(key) else values[key] = value
     }
 }
 
@@ -688,8 +582,7 @@ private fun invitationFailureRuntime(
                 }
             }
         } as dev.ipf.marmotkit.MarmotInterface
-    // The generated interface does not declare checked exceptions. Throwing these
-    // from InvocationHandler would wrap MarmotKitException and erase typed failures.
+    // Undeclared checked exceptions thrown from a proxy would wrap MarmotKitException and erase typing.
     val native =
         object : dev.ipf.marmotkit.MarmotInterface by metadata {
             override suspend fun inviteMembersDetailed(

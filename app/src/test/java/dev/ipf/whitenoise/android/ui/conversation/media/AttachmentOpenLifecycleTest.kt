@@ -99,7 +99,6 @@ class AttachmentOpenLifecycleTest {
                 attachmentIndex = 0,
             )
         val request = AttachmentOpenRequest(transfer, navigationGeneration = 7L)
-
         assertTrue(
             attachmentOpenDestinationVisible(
                 selectedDestination = request.destination,
@@ -142,7 +141,6 @@ class AttachmentOpenLifecycleTest {
     fun coldNavigationSessionsCannotReuseLegacyOrAnotherSessionsGeneration() {
         val first = newAttachmentOpenNavigationGeneration(UUID(1L, 2L))
         val second = newAttachmentOpenNavigationGeneration(UUID(4L, 8L))
-
         assertTrue(first < 0L)
         assertTrue(second < 0L)
         assertNotEquals(first, second)
@@ -161,7 +159,7 @@ class AttachmentOpenLifecycleTest {
 
     @Test
     fun pendingOpenWaitsUntilTheOwningLifecycleResumes() =
-        runBlocking {
+        runTest {
             val owner = AttachmentLifecycleOwner().apply { moveTo(Lifecycle.Event.ON_START) }
             val resumed =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -175,7 +173,7 @@ class AttachmentOpenLifecycleTest {
 
     @Test
     fun destroyingTheOwningLifecycleDoesNotDispatchTheOpen() =
-        runBlocking {
+        runTest {
             val owner = AttachmentLifecycleOwner().apply { moveTo(Lifecycle.Event.ON_START) }
             val resumed =
                 async(start = CoroutineStart.UNDISPATCHED) {
@@ -186,10 +184,9 @@ class AttachmentOpenLifecycleTest {
             assertFalse(resumed.await())
         }
 
-    /** A download intent is retired exactly once across recreated owners, and nothing is opened either time. */
     @Test
     fun aDownloadIntentIsRetiredOnceAcrossRecreatedOwners() =
-        runBlocking {
+        runTest {
             var intentAvailable = true
 
             suspend fun settle(): Boolean =
@@ -203,10 +200,9 @@ class AttachmentOpenLifecycleTest {
             assertFalse(intentAvailable)
         }
 
-    /** A download intent stays pending until the bytes are ready in place, then is retired. */
     @Test
     fun aDownloadIntentIsRetiredOnlyOnceTheBytesAreReady() =
-        runBlocking {
+        runTest {
             val ready = CompletableDeferred<Unit>()
             var consumeCount = 0
             val settling =
@@ -231,7 +227,7 @@ class AttachmentOpenLifecycleTest {
     /** Once the bytes are ready, a leaving owner's cancellation cannot strand the intent mid-retirement. */
     @Test
     fun cancellationAfterReadinessStillRetiresTheDownloadIntent() =
-        runBlocking {
+        runTest {
             val consumeStarted = CompletableDeferred<Unit>()
             val releaseConsume = CompletableDeferred<Unit>()
             var consumed = false
@@ -255,10 +251,9 @@ class AttachmentOpenLifecycleTest {
             assertTrue(consumed)
         }
 
-    /** A failed launch of an explicitly opened file restores its claimed intent for a later owner. */
     @Test
     fun failedDispatchRestoresTheClaimedIntentForALaterOwner() =
-        runBlocking {
+        runTest {
             var intentAvailable = true
             var restoreCount = 0
 
@@ -279,10 +274,9 @@ class AttachmentOpenLifecycleTest {
             assertEquals(1, restoreCount)
         }
 
-    /** A reported launch failure restores the intent without escaping the effect. */
     @Test
     fun reportedDispatchFailureRestoresTheIntentWithoutEscapingTheEffect() =
-        runBlocking {
+        runTest {
             var intentAvailable = true
             var reportedFailure: Throwable? = null
 
@@ -299,10 +293,9 @@ class AttachmentOpenLifecycleTest {
             assertTrue(reportedFailure is IllegalStateException)
         }
 
-    /** An explicit open of a file evicted since its download waits out durable work, then launches exactly once. */
     @Test
     fun foregroundFailureThenDurableCompletionDispatchesThePendingOpenExactlyOnce() =
-        runBlocking {
+        runTest {
             val transferState = MutableStateFlow(AttachmentTransferState.Failed)
             val freshAvailability = Channel<Unit>(Channel.RENDEZVOUS)
             var materializeAttempts = 0
@@ -399,7 +392,7 @@ class AttachmentOpenLifecycleTest {
 
     @Test
     fun terminalDurableFailureSettlesPendingOpenInsteadOfWaitingForUnavailableBytes() =
-        runBlocking {
+        runTest {
             val neverAvailable = CompletableDeferred<Unit>()
             val workerFinished = CompletableDeferred<Unit>()
             var materializeAttempts = 0
@@ -434,7 +427,7 @@ class AttachmentOpenLifecycleTest {
 
     @Test
     fun terminalWorkEventRechecksCacheBeforeReportingFailure() =
-        runBlocking {
+        runTest {
             val neverAvailable = CompletableDeferred<Unit>()
             val workerFinished = CompletableDeferred<Unit>()
             var materializeAttempts = 0
@@ -461,13 +454,9 @@ class AttachmentOpenLifecycleTest {
             assertEquals(0, failureCount)
         }
 
-    /**
-     * Durable completion re-enters visual materialization so the download lands in place, then retires the intent;
-     * nothing is opened.
-     */
     @Test
     fun durableCompletionRestartsVisualMaterializationAndRetiresTheDownloadIntent() =
-        runBlocking {
+        runTest {
             val transferState = MutableStateFlow(AttachmentTransferState.Failed)
             val ready = MutableStateFlow(false)
             var ensureCount = 0
@@ -498,7 +487,6 @@ class AttachmentOpenLifecycleTest {
             assertFalse(intentAvailable)
         }
 
-    /** Cancellation of an explicit launch propagates instead of being reported as a launch failure. */
     @Test(expected = CancellationException::class)
     fun dispatchCancellationStillPropagates() {
         runBlocking {

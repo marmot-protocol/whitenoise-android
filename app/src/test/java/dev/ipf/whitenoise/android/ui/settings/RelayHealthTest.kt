@@ -30,15 +30,13 @@ import org.junit.Test
 /** How Relays reads MDK's relay health: row statuses, matching, the offered repair and the inbox check. */
 class RelayHealthTest {
     /** A relay MDK has not checked shows only its connection state. */
-    @Test
-    fun uncheckedRowShowsItsConnection() {
+    @Test fun uncheckedRowShowsItsConnection() {
         assertEquals(listOf(R.string.relay_health_connected), healthRow().statusLines())
         assertEquals(emptyList<Int>(), healthRow(liveness = RelayStatusFfi.UNKNOWN).statusLines())
     }
 
     /** A checked inbox relay adds the verdict after its connection, and a running check replaces the verdict. */
-    @Test
-    fun checkedRowAddsTheVerdictUnlessACheckIsRunning() {
+    @Test fun checkedRowAddsTheVerdictUnlessACheckIsRunning() {
         val refused = healthRow(state = RelayHealthStateFfi.FAILING, fault = RelayHealthFaultFfi.PAYMENT_REQUIRED)
         assertEquals(
             listOf(R.string.relay_health_connected, R.string.relay_health_inbox_refused),
@@ -51,8 +49,7 @@ class RelayHealthTest {
     }
 
     /** A relay this device refuses says so once: retired always, otherwise only when the address is not flagged. */
-    @Test
-    fun refusedRowIsNotDescribedTwice() {
+    @Test fun refusedRowIsNotDescribedTwice() {
         val retired = healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, fault = RelayHealthFaultFfi.RETIRED)
         val unsafe = healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, fault = RelayHealthFaultFfi.UNSAFE)
         assertEquals(listOf(R.string.relay_health_retired), retired.statusLines(addressNoted = true))
@@ -61,8 +58,7 @@ class RelayHealthTest {
     }
 
     /** A relay that connects and refuses invitations reads as connected, with the refusal, its reason and its time. */
-    @Test
-    fun detailsSeparateConnectionFromDelivery() {
+    @Test fun detailsSeparateConnectionFromDelivery() {
         val refused =
             healthRow(
                 state = RelayHealthStateFfi.FAILING,
@@ -81,8 +77,7 @@ class RelayHealthTest {
     }
 
     /** An inbox relay no check has decided says so, and an unknown connection says Unknown rather than nothing. */
-    @Test
-    fun uncheckedDeliveryAndUnknownConnectionAreNamed() {
+    @Test fun uncheckedDeliveryAndUnknownConnectionAreNamed() {
         val unknown = healthRow(liveness = RelayStatusFfi.UNKNOWN)
         assertEquals(listOf(RelayStatusText(R.string.relay_health_connection_unknown)), unknown.connectionLines())
         assertEquals(listOf(RelayStatusText(R.string.relay_health_not_checked)), unknown.deliveryLines())
@@ -91,8 +86,7 @@ class RelayHealthTest {
     }
 
     /** A relay this device refuses shows that policy and its reason as its connection, and never delivers here. */
-    @Test
-    fun refusedRelayKeepsItsPolicyAndReason() {
+    @Test fun refusedRelayKeepsItsPolicyAndReason() {
         val unsafe = healthRow(state = RelayHealthStateFfi.NOT_ALLOWED, fault = RelayHealthFaultFfi.UNSAFE)
         assertEquals(
             listOf(
@@ -107,8 +101,7 @@ class RelayHealthTest {
     }
 
     /** While a check runs, what the last one found stays visible and is marked as the previous result. */
-    @Test
-    fun recheckMarksThePreviousResult() {
+    @Test fun recheckMarksThePreviousResult() {
         val rechecking =
             healthRow(
                 state = RelayHealthStateFfi.FAILING,
@@ -139,8 +132,7 @@ class RelayHealthTest {
     }
 
     /** Removal copy names relays as the rows do, unless another relay shares the name; then the full address. */
-    @Test
-    fun removalNamesSpellOutRelaysThatShareAName() {
+    @Test fun removalNamesSpellOutRelaysThatShareAName() {
         val rows = listOf(healthRow(url = "ws://relay.example.com"), healthRow(url = "wss://b.example.com"))
         val health = health(rows = rows)
         assertEquals("b.example.com", relayNames(listOf("wss://b.example.com"), health))
@@ -152,8 +144,7 @@ class RelayHealthTest {
      * A list entry spelled differently from MDK's canonical row URL still finds its row and its removal entry, while a
      * slash after a path still names a different endpoint.
      */
-    @Test
-    fun rowsAndInboxEntriesMatchOnTheCanonicalAddress() {
+    @Test fun rowsAndInboxEntriesMatchOnTheCanonicalAddress() {
         val health = health(rows = listOf(healthRow(url = "wss://inbox.example.com")))
         assertEquals("wss://inbox.example.com", health.rowFor("WSS://Inbox.Example.com/")?.url)
         assertNull(health.rowFor("wss://other.example.com"))
@@ -166,8 +157,7 @@ class RelayHealthTest {
     }
 
     /** When MDK lists both repairs the screen offers the addition, which never empties the inbox list. */
-    @Test
-    fun bothRepairsOfferTheAdditionFirst() {
+    @Test fun bothRepairsOfferTheAdditionFirst() {
         val both = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY, RelayRepairActionFfi.ADD_INBOX_RELAY)
         assertEquals(RelayRepairActionFfi.ADD_INBOX_RELAY, warning(actions = both).offeredRepair())
         assertEquals(
@@ -178,8 +168,7 @@ class RelayHealthTest {
     }
 
     /** The check's answer, as MDK then reads it, replaces the shown health, and checking ends with it. */
-    @Test
-    fun checkShowsItsAnswer() =
+    @Test fun checkShowsItsAnswer() =
         runTest {
             val answer = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
             val state = AccountRelayHealthState(ACCOUNT, read = { answer }, inboxCheck = { answer })
@@ -190,8 +179,7 @@ class RelayHealthTest {
         }
 
     /** A check MDK is already running is not a failure; the screen re-reads and waits for its change event. */
-    @Test
-    fun checkAlreadyRunningIsNotAFailure() =
+    @Test fun checkAlreadyRunningIsNotAFailure() =
         runTest {
             val current = health(rows = listOf(healthRow(checking = true)))
             val state =
@@ -207,8 +195,7 @@ class RelayHealthTest {
         }
 
     /** Any other check failure is reported, keeping the health MDK still answers. */
-    @Test
-    fun failedCheckIsReported() =
+    @Test fun failedCheckIsReported() =
         runTest {
             val state =
                 AccountRelayHealthState(ACCOUNT, read = { health() }, inboxCheck = { error("account not active") })
@@ -218,8 +205,7 @@ class RelayHealthTest {
         }
 
     /** Only this account's relay-health event re-reads. */
-    @Test
-    fun onlyThisAccountsEventReReads() =
+    @Test fun onlyThisAccountsEventReReads() =
         runTest {
             var reads = 0
             val read = { health().also { reads++ } }
@@ -231,16 +217,13 @@ class RelayHealthTest {
         }
 
     /** The stream's opening and each later snapshot re-read health, so connection changes show while Relays is open. */
-    @Test
-    fun livenessSnapshotsReReadUntilTheStreamEnds() =
+    @Test fun livenessSnapshotsReReadUntilTheStreamEnds() =
         runTest {
             val statuses = ArrayDeque(listOf(RelayStatusFfi.OFFLINE, RelayStatusFfi.OFFLINE, RelayStatusFfi.CONNECTED))
             val read = { health(rows = listOf(healthRow(liveness = statuses.removeFirst()))) }
             val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { health() })
             val snapshots = ArrayDeque(listOf(livenessSnapshot(), livenessSnapshot()))
-
             state.followLiveness { snapshots.removeFirstOrNull() }
-
             assertEquals(
                 RelayStatusFfi.CONNECTED,
                 state.health
@@ -252,20 +235,16 @@ class RelayHealthTest {
         }
 
     /** A stream whose opening snapshot is the only one still re-reads, so a relay that connected meanwhile shows. */
-    @Test
-    fun openingSnapshotAloneReReads() =
+    @Test fun openingSnapshotAloneReReads() =
         runTest {
             val connected = health(rows = listOf(healthRow(liveness = RelayStatusFfi.CONNECTED)))
             val state = AccountRelayHealthState(ACCOUNT, read = { connected }, inboxCheck = { health() })
-
             state.followLiveness { null }
-
             assertSame(connected, state.health)
         }
 
     /** A read that resumes after a check answered keeps the check's answer rather than its older one. */
-    @Test
-    fun slowReadDoesNotReplaceANewerCheckAnswer() =
+    @Test fun slowReadDoesNotReplaceANewerCheckAnswer() =
         runTest {
             val stale = CompletableDeferred<AccountRelayHealthFfi>()
             val answer = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
@@ -274,17 +253,14 @@ class RelayHealthTest {
             val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { answer })
             val reading = launch { state.refresh() }
             runCurrent()
-
             state.check()
             stale.complete(health(rows = listOf(healthRow(state = RelayHealthStateFfi.FAILING))))
             reading.join()
-
             assertSame(answer, state.health)
         }
 
     /** A relay that connects while a check runs shows connected, though the check answered before the dropped read. */
-    @Test
-    fun connectionSeenDuringACheckOutlivesTheCheckAnswer() =
+    @Test fun connectionSeenDuringACheckOutlivesTheCheckAnswer() =
         runTest {
             val connected = health(rows = listOf(healthRow(liveness = RelayStatusFfi.CONNECTED)))
             val inFlight = CompletableDeferred<AccountRelayHealthFfi>()
@@ -294,11 +270,9 @@ class RelayHealthTest {
             val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { offlineAnswer })
             val reading = launch { state.refresh() }
             runCurrent()
-
             state.check()
             inFlight.complete(connected)
             reading.join()
-
             assertEquals(
                 RelayStatusFfi.CONNECTED,
                 state.health
@@ -309,16 +283,13 @@ class RelayHealthTest {
         }
 
     /** A check Relays did not start re-reads until MDK stops reporting it, since a same-verdict end sends no event. */
-    @Test
-    fun backgroundCheckSettlesWithoutAnEvent() =
+    @Test fun backgroundCheckSettlesWithoutAnEvent() =
         runTest {
             val answers = ArrayDeque(listOf(true, true, false).map { health(rows = listOf(healthRow(checking = it))) })
             val state = AccountRelayHealthState(ACCOUNT, read = { answers.removeFirst() }, inboxCheck = { health() })
             state.refresh()
             assertTrue(state.backgroundChecking)
-
             state.settleBackgroundCheck(pollMs = 1_000)
-
             assertFalse(state.checking)
             assertEquals(2_000L, currentTime)
         }

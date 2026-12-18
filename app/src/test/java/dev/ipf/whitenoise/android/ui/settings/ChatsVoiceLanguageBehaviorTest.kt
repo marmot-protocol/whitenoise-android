@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -32,18 +33,11 @@ class ChatsVoiceLanguageBehaviorTest {
             .edit()
             .clear()
             .commit()
-        return WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = "missing-account",
-        )
+        return UiOtherFixtures.appState(context, "missing-account", draftStore = DraftStore.forContext(context))
     }
 
     /** The Enter key dialog explains Shift+Enter, applies on tap, and Cancel keeps the stored choice. */
-    @Test
-    fun enterKeyDialogAppliesOnTapAndCancelKeepsIt() {
+    @Test fun enterKeyDialogAppliesOnTapAndCancelKeepsIt() {
         val appState = freshState()
         composeRule.setContent { WhiteNoiseTheme { ChatsScreen(appState, {}, {}) } }
         composeRule.onNodeWithText("Enter key behavior").performClick()
@@ -57,8 +51,7 @@ class ChatsVoiceLanguageBehaviorTest {
     }
 
     /** Chats rows open their existing destinations exactly once per tap. */
-    @Test
-    fun chatsRowsOpenTheirDestinations() {
+    @Test fun chatsRowsOpenTheirDestinations() {
         val opened = mutableListOf<SettingsDetail?>()
         composeRule.setContent { WhiteNoiseTheme { ChatsScreen(freshState(), {}, { opened += it }) } }
         composeRule.onNodeWithText("Custom emoji").performClick()
@@ -66,8 +59,7 @@ class ChatsVoiceLanguageBehaviorTest {
     }
 
     /** The language row shows the current choice and is a destination, so no list opens in place. */
-    @Test
-    fun languageRowShowsTheCurrentChoiceAndOpensNothingInPlace() {
+    @Test fun languageRowShowsTheCurrentChoiceAndOpensNothingInPlace() {
         val opened = mutableListOf<SettingsDetail?>()
         composeRule.setContent { WhiteNoiseTheme { VoiceLanguageScreen(freshState(), {}, { opened += it }) } }
         composeRule.onNode(hasText("Language") and hasText("System default")).assertExists()

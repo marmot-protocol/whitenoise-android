@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.media.PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME
+import dev.ipf.whitenoise.android.media.REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,11 +15,8 @@ import org.junit.Test
  * The departing account's residue is cleared through one registry, `accountResidueStores()` (#4620).
  */
 class AccountResidueCoverageTest {
-    private sealed interface Decision {
-        /**
-         * Cleared through `accountResidueStores()` or the wipe-only steps of
-         * the residue cleaner, which call [call].
-         */
+    internal sealed interface Decision {
+        /** Cleared by [call] in `accountResidueStores()` or in the residue cleaner's wipe-only steps. */
         data class Registry(
             val call: String,
         ) : Decision
@@ -48,16 +47,17 @@ class AccountResidueCoverageTest {
     }
 
     /** Resolved preference or encrypted-store file name -> decision. */
-    private val preferenceFiles: Map<String, Decision> =
+    internal val preferenceFiles: Map<String, Decision> =
         mapOf(
-            "amber_signer_prefs" to Decision.Device("signer package name"),
+            "amber_signer_prefs" to Decision.Registry("Nip55.removeAccountBindings("),
+            "chat_upgrade_resources.keystore" to Decision.Own("resources.remove(remove)"),
             "conversation_widget_choices" to
                 Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
             "conversation_widget_choices.keystore" to
                 Decision.Registry("ConversationWidgetConfiguration(appContext).removeAccounts("),
             "darkmatter_app_updates" to Decision.Device("update check state"),
-            "device_link_request_history" to Decision.Own("deviceLinkRequests.forgetAccount(account)"),
-            "missed_device_links" to Decision.Own("deviceLinkRequests.forgetAccount(account)"),
+            "device_link_request_history" to Decision.Registry("deviceLinkRequests.removeAccounts("),
+            "missed_device_links" to Decision.Registry("deviceLinkRequests.removeAccounts("),
             "notification_tap_tokens" to Decision.Registry("NotificationTapTokens.create(appContext).removeAccounts("),
             "pinned_conversation_token_verifiers" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
             "pinned_conversation_tokens" to Decision.Own("revokeTarget(accountRef, groupIdHex)"),
@@ -65,38 +65,49 @@ class AccountResidueCoverageTest {
             "review_demo_receipt_secure_v1" to
                 Decision.Device("one Developer Tools demo checkpoint, checked against the accounts"),
             "shared_plaintext_wipe" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
-            "sign_in_alerts" to Decision.Own("signInAlerts.wipe("),
-            "translation_choices" to Decision.Registry("lengthPrefixedAccountStore(TRANSLATION_PREFERENCES_NAME"),
+            "sign_in_alerts" to Decision.Registry("signInAlerts.removeAccounts("),
+            "translation_choices" to Decision.Registry("removeLegacyTranslationChoices(match, current)"),
             "tts_timing_preferences" to Decision.Device("speech timing setting"),
             "whitenoise" to Decision.ByKey,
             "whitenoise.app_lock.keystore" to Decision.Device("app lock setting"),
             "whitenoise.attachment_installer_handoff.keystore" to Decision.Registry("consumeInstallerHandoff"),
             "whitenoise.attachment_network_waits.keystore" to
                 Decision.Registry("AutomaticAttachmentNetworkWaits.get(appContext).forgetAccounts("),
-            "whitenoise.chat_folders" to Decision.Own("chatFolderPreferences.clearAllForAccount("),
-            "whitenoise.chat_mute" to Decision.Own("chatMutePreferences.removeAccount(wipedRef)"),
+            "whitenoise.chat_folders" to Decision.Registry("chatFolderPreferences.removeAccounts("),
+            "whitenoise.chat_folders.keystore" to Decision.Registry("chatFolderPreferences.removeAccounts("),
+            "whitenoise.chat_mute" to Decision.Registry("chatMutePreferences.removeAccounts("),
             "whitenoise.composer_dictation" to Decision.Device("dictation setting"),
+            "whitenoise.contact_details.keystore" to Decision.Own("clearContactPrivateDetails("),
             "whitenoise.conversation_alerts" to Decision.Own("conversationAlertPreferences.clearAccount("),
             "whitenoise.conversation_channel_owners" to Decision.Own("deleteAccountNotificationChannels("),
             "whitenoise.conversation_notification_routing" to
                 Decision.Registry("conversationNotificationRouting.forgetShortcuts("),
             "whitenoise.conversation_vibration" to
                 Decision.Registry("conversationVibrationPreferences.removeAccounts("),
-            "whitenoise.device_link_offers" to Decision.Own("offers.retainAccounts(accountIds)"),
-            "whitenoise.drafts.keystore" to Decision.Own("draftWriter.removeAccount(wipedRef)"),
+            "whitenoise.device_link_offers" to
+                Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
+            "whitenoise.document_save_destination" to Decision.Device("document save destination setting"),
+            "whitenoise.drafts.keystore" to Decision.Registry("legacyDraftMigrationSource.removeAccounts("),
+            "whitenoise.hidden_messages.keystore" to Decision.Registry("removeHiddenMessagesForAccounts("),
+            "whitenoise.known_agent_accounts" to Decision.Registry("knownAgentAccountsStore.removeAccounts("),
             "whitenoise.linked_device_notices" to
-                Decision.Own("LinkedDeviceNotices.shared(appContext).forgetAccount(account)"),
-            "whitenoise.member_mute" to Decision.Own("memberMutePreferences.clearAccount("),
+                Decision.Registry("LinkedDeviceNotices.shared(appContext).removeAccounts("),
+            "whitenoise.lookalike_dismissals" to
+                Decision.Registry("lookalikeDismissalPreferences.removeAccounts("),
+            "whitenoise.member_mute" to Decision.Registry("memberMutePreferences.removeAccounts("),
+            "whitenoise.member_mute.keystore" to Decision.Registry("memberMutePreferences.removeAccounts("),
             "whitenoise.notification_action_retries" to
                 Decision.Registry("NotificationActionRetryStore.create(appContext).removeAccounts("),
             "whitenoise.notification_profile_repeats" to Decision.Own("notificationProfileRepeats.retainAccounts("),
-            "whitenoise.notification_profiles" to Decision.Own("notificationProfiles.retainAccounts("),
+            "whitenoise.notification_profiles" to Decision.Registry("notificationProfiles.removeAccounts("),
+            "whitenoise.notification_profiles.keystore" to Decision.Registry("notificationProfiles.removeAccounts("),
             "whitenoise.notification_replies" to
                 Decision.Registry("NotificationReplyCompletionStore.create(appContext).removeAccounts("),
             "whitenoise.photo_editor_sessions" to Decision.Own("editorSessionStore.removeAccount(wipedRef)"),
             "whitenoise.photo_editor_source_records" to Decision.Own("editorSourceStore::reconcile"),
             "whitenoise.profile_notification_overrides" to Decision.Own("profileNotificationOverrides.clearAccount("),
-            "whitenoise.public_jpeg_previews" to Decision.Own("publicJpegPreviewPreferences.removeAccount(id)"),
+            PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME to Decision.Own("publicJpegPreviewPreferences.removeAccount(id)"),
+            REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME to Decision.Own("remoteGiphyAutoLoadPreferences.removeAccount(id)"),
             "whitenoise.push.safety" to Decision.Device("import and quarantine flags of the legacy push stores"),
             "whitenoise.push.tokens.keystore" to Decision.Own("pushTokenStore.clearPendingDisable(wipedRef)"),
             "whitenoise.tts_auto_read" to Decision.Registry("ttsAutoReadPreferences.removeAccounts("),
@@ -116,9 +127,13 @@ class AccountResidueCoverageTest {
             "notifications/PushTokenStore.kt|source" to
                 "legacy push stores, imported into the keystore store and deleted",
             "state/AccountResidueStores.kt|preferencesName" to "the registry opening registered stores",
+            "media/PerAccountConsentPreferences.kt|fileName" to
+                "the consent store factories, which pass their named constants",
             "state/AttachmentInstallerHandoffRecordStore.kt|fileName" to
                 "callers' constant names or the declared default",
             "state/KeystoreSecureStore.kt|fileName" to "the encrypted store's backing file, named by each caller",
+            "state/ScopedSettingsLegacyFiles.kt|file" to
+                "the legacy file a scoped-settings migration names by constant",
         )
 
     /**
@@ -133,6 +148,8 @@ class AccountResidueCoverageTest {
             "abandoned_outcome_" to Decision.OwnFile("whitenoise.notification_replies"),
             "account." to Decision.OwnFile("pinned_conversation_tokens"),
             "action_color:" to Decision.MainKey,
+            "action|" to Decision.OwnFile("notification_tap_tokens"),
+            "agent_message_target_chat:" to Decision.MainKey,
             "attachment_download_" to Decision.Device("WorkManager unique name, not a preference key"),
             "attachment_download_account_" to Decision.Registry("attachmentAccountTag(accountRef)"),
             "attachment_download_auto_account_" to Decision.Registry("attachmentAutomaticAccountTag(accountRef)"),
@@ -147,11 +164,11 @@ class AccountResidueCoverageTest {
             "contact_notes:" to Decision.Own("clearContactPrivateDetails("),
             "contact_picture:" to Decision.Own("clearContactPrivateDetails("),
             "conversation-" to Decision.Device("conversation shortcut id prefix, not a preference key"),
-            "default_disappearing_messages:" to
-                Decision.Own("defaultDisappearingMessagesPreferences.removeAccount(wipedRef)"),
+            "default_disappearing_messages:" to Decision.MainKey,
             "failure_count_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "group." to Decision.OwnFile("pinned_conversation_tokens"),
-            "hidden_messages:" to Decision.Own("clearHiddenMessagesForAccount(wipedRef)"),
+            "hidden_messages:" to Decision.Registry("removeHiddenMessagesForAccounts("),
+            "known_agent_accounts." to Decision.OwnFile("whitenoise.known_agent_accounts"),
             "lock_started_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "marmot-avatar:" to Decision.Device("in-memory image cache key"),
             "media_auto_download_matrix:" to Decision.MainKey,
@@ -166,20 +183,23 @@ class AccountResidueCoverageTest {
             "recovery_scope_" to Decision.OwnFile("whitenoise.notification_replies"),
             "recovery_sequence_" to Decision.OwnFile("whitenoise.notification_replies"),
             "recovery_timeline_at_" to Decision.OwnFile("whitenoise.notification_replies"),
-            "repair.rotation." to Decision.Own("offers.retainAccounts(accountIds)"),
+            "repair.rotation." to Decision.Registry("DeviceLinkOffers.shared(appContext).removeAccounts("),
             "review-demo:" to Decision.Device("Developer Tools demo run token"),
+            // Scoped settings: every account and chat key carries its owner, removed by owner.
+            "ss1:" to Decision.Registry("scopedSettings.removeOwners"),
             "stage." to Decision.OwnFile("whitenoise.device_link_offers"),
             "started_" to Decision.OwnFile("whitenoise.notification_replies"),
             "tap_" to Decision.OwnFile("notification_tap_tokens"),
             "tap_time_" to Decision.OwnFile("notification_tap_tokens"),
             "touched_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
             "voice." to Decision.OwnFile("whitenoise.tts_voice"),
+            "wide_group_messages_chat:" to Decision.MainKey,
         )
 
     /** `base/name` of an app-private file or directory -> decision. */
     private val directories: Map<String, Decision> =
         mapOf(
-            "cacheDir/audit_logs" to Decision.Registry("clearPreparedAuditLogShares("),
+            "cacheDir/audit_logs" to Decision.Registry("clearAuditAndDictationLogShares("),
             "cacheDir/camera" to Decision.SessionPlaintext,
             "cacheDir/composer_paste" to Decision.SessionPlaintext,
             "cacheDir/composer_paste/native_drafts" to Decision.SessionPlaintext,
@@ -189,25 +209,25 @@ class AccountResidueCoverageTest {
             "cacheDir/document_reader" to Decision.SessionPlaintext,
             "cacheDir/media-decoder-input" to Decision.Device("decoder input deleted after each decode"),
             "cacheDir/nostr_video" to Decision.SessionPlaintext,
-            "cacheDir/notification_emoji" to Decision.Device("copies of the device's custom emoji"),
+            "cacheDir/notification_emoji" to Decision.Registry("clearNotificationEmojiArtwork("),
             "cacheDir/shared_media" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
-            "cacheDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
+            "cacheDir/startup_diagnostics" to Decision.Registry("StartupDiagnostics.clear("),
             "cacheDir/transcripts" to Decision.Own("wipeSharedPlaintext(appContext, wipedAccountRef"),
             "cacheDir/upload_sources" to Decision.SessionPlaintext,
             "cacheDir/video_attachments" to Decision.SessionPlaintext,
             "cacheDir/voice_attachments" to Decision.SessionPlaintext,
             "dataDir/shared_prefs" to Decision.Device("legacy preference files read once for import"),
             "filesDir/Marmot" to Decision.Device("native runtime root; the native account wipe removes the account"),
-            "filesDir/diagnostics" to Decision.Device("closed performance labels and clamped numbers"),
+            "filesDir/diagnostics" to Decision.Registry("PerformanceDiagnostics.clearStoredLog("),
             "filesDir/emoji" to Decision.Device("the device's custom emoji images"),
             "filesDir/media-containment-canary" to Decision.Device("debug sandbox canary file"),
-            "filesDir/startup_diagnostics" to Decision.Device("build, stage timings and native startup counts"),
+            "filesDir/startup_diagnostics" to Decision.Registry("StartupDiagnostics.clear("),
             "noBackupFilesDir/account-wipe-cleanup" to
-                Decision.Own("voice && shares && journal.finish(cleanup.account)"),
+                Decision.Own("settleAccountWipeJournal("),
             "noBackupFilesDir/contact-pictures" to Decision.Own("clearContactPrivateDetails("),
-            "noBackupFilesDir/dictation-diagnostics" to Decision.Device("dictation events and uptimes"),
+            "noBackupFilesDir/dictation-diagnostics" to Decision.Registry("DictationDiagnostics.wipe("),
             "noBackupFilesDir/display_avatars_dek_v1.bin" to Decision.Device("wrapping key of the avatar cache"),
-            "noBackupFilesDir/dm-create-diagnostics" to Decision.Device("random interaction id and phases"),
+            "noBackupFilesDir/dm-create-diagnostics" to Decision.Registry("DmCreationDiagnostics.wipe("),
             "noBackupFilesDir/inbound-share-files" to Decision.Own("shareFiles.leases.releaseAccount(account)"),
             "noBackupFilesDir/local-group-delete-cleanup" to Decision.Registry("localGroupDeleteCleanupJournal.run {"),
             "noBackupFilesDir/pending-forward-requests" to
@@ -264,7 +284,9 @@ class AccountResidueCoverageTest {
             discovered,
         )
         assertEquals(
-            MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES.keys + AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX,
+            MAIN_PREFERENCE_ACCOUNT_KEY_PREFIXES.keys +
+                AppHostSettings.MEDIA_AUTO_DOWNLOAD_MATRIX_KEY_PREFIX +
+                DefaultDisappearingMessagesPreferences.KEY_PREFIX,
             keyPrefixes.filterValues { it == Decision.MainKey }.keys,
         )
         assertEvidence(keyPrefixes)
@@ -321,14 +343,37 @@ class AccountResidueCoverageTest {
      */
     @Test
     fun cleanersKeepTheirUntestedSteps() {
-        assertTrue("purgeWipedAccountSources(" in cleaner.functionBody("clearWipedAccountResidue"))
-        assertTrue("cancelNotificationActionsFor(" in cleaner.functionBody("clearSignedOutAccountResidue"))
+        val wipeBody = cleaner.functionBody("clearWipedAccountResidue")
+        assertTrue("clearOwnedSensitiveClipboard(" in wipeBody)
+        assertTrue("purgeWipedAccountSources(" in wipeBody)
+        assertTrue("removeKeptUnlinkedAccounts(" in wipeBody)
+        assertTrue("clearPreparedAuditLogShares(" in wipeBody)
+        assertTrue("clearLastAccountDeviceResidue(" in wipeBody)
+        val lastAccountBody = cleaner.functionBody("clearLastAccountDeviceResidue")
+        listOf(
+            "clearAuditAndDictationLogShares(",
+            "DictationDiagnostics.wipe(",
+            "DmCreationDiagnostics.wipe(",
+            "PerformanceDiagnostics.clearStoredLog(",
+            "StartupDiagnostics.clear(",
+            "clearNotificationEmojiArtwork(",
+        ).forEach { assertTrue(it, it in lastAccountBody) }
+        val signOutBody = cleaner.functionBody("clearSignedOutAccountResidue")
+        assertTrue("clearOwnedSensitiveClipboard(" in signOutBody)
+        assertTrue("cancelNotificationActionsFor(" in signOutBody)
+        assertFalse(
+            "list-absence reconciliation must never clear kept-unlinked safety markers",
+            "removeKeptUnlinkedAccounts(" in sources.getValue("state/AccountResidueStores.kt"),
+        )
         val retained = cleaner.functionBody("scheduleAccountResidueReconciliation")
+        assertFalse("removeKeptUnlinkedAccounts(" in retained)
         listOf(
             "scheduleDisplayAvatarAccountReconciliation(",
             "retryAccountWipeCleanup(accounts, accountListToken)",
             "accountListLifetime.runIfCurrent(accountListToken) { store.removeAccounts(absent) }",
             "conversationNotificationRouting.forgetAll()",
+            "clearNotificationEmojiArtwork(appContext)",
+            "reconcilePendingLastAccountDeviceResidue(",
         ).forEach { assertTrue(it, it in retained) }
     }
 
@@ -336,8 +381,8 @@ class AccountResidueCoverageTest {
      * Wipe receipt steps no behavior test catches by assertion through the production call site: the cleanup record
      * is durable before native removal, a refused wipe disarms it, the media wipe finishes cleanup as a confirmed
      * removal, a recorded wipe forgets an unrecorded removal, cleanup reads its record first and checks its
-     * account-list fence under the lock, the retry confirms removal and passes that fence, activation runs the cleanup
-     * gate, and a foreign share URI counts as deleted.
+     * account-list fence under the lock, the retry confirms removal and passes that fence, activation and the wipe's
+     * successor both run the cleanup gate, and a foreign share URI counts as deleted.
      * `AccountWipePrivateCleanupTest` and `AccountWipeShareCleanupFaultTest` own the rest of the receipt by behavior.
      */
     @Test
@@ -358,10 +403,15 @@ class AccountResidueCoverageTest {
         assertTrue("journal.pendingFor(cleanup.account)" in drafts)
         // The retry confirms removal and passes its account-list fence, which is checked under the cleanup lock.
         assertTrue(drafts.indexOf("if (!stillCurrent()) return@withLock false") in 0 until drafts.indexOf("journal"))
-        assertTrue("finishAccountWipeCleanup(cleanup.copy(removed = true), shareFiles, current)" in cleanup)
+        assertTrue("cleanup.copy(removed = true)" in cleanup && "deviceEmpty = accounts.isEmpty()" in cleanup)
+        assertTrue("retainPostWipeAccountState(" in wipe)
+        assertTrue("wipeReport(outcome, mediaFailure, editorFailure, residueFailure)" in wipe)
         val activation = appState.substringAfter("inner class AccountSessionActivation").functionBody("prepare")
-        val gate = activation.indexOf("if (!clearWipedDrafts(request.label) || ")
-        assertTrue(gate in 0 until activation.indexOf("restoreSignedOutAccountForActivation("))
+        val gate = activation.indexOf("if (!clearWipedDrafts(request.label,")
+        val refuse = activation.indexOf("return null", startIndex = gate)
+        assertTrue(gate >= 0 && refuse in gate until activation.indexOf("restoreSignedOutAccountForActivation("))
+        val successor = wipe.indexOf("nextActiveAfterWipe(refreshedAccounts, wipedRef, inView)")
+        assertTrue(successor in 0 until wipe.indexOf("activeAccountRef = next"))
         val delete = sources.getValue("share/PrivateShareFiles.kt").functionBody("delete")
         assertTrue("val id = shareId(uri) ?: return true" in delete && "resolve(" !in delete)
     }
@@ -499,6 +549,7 @@ class AccountResidueCoverageTest {
                 Opener(Regex("""\bgetSharedPreferences\("""), 0),
                 Opener(Regex("""(?<!class )\bKeystoreSecureStore\("""), 1),
                 Opener(Regex("""(?<!class )\bKeystoreEditorStringStore\("""), 1),
+                Opener(Regex("""(?<!class )\bPerAccountConsentPreferences\("""), 1),
                 Opener(
                     Regex("""\bEncryptedAttachmentInstallerHandoffRecordStore\.create\("""),
                     1,

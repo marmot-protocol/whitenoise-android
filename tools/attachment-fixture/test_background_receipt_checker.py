@@ -60,7 +60,7 @@ class Ledger:
         return request
 
 
-def ledger(retry_first_background_fetch=False):
+def ledger(retry_first_background_fetch=False, pause=False, early_get=False):
     """A passing ledger: four background fetches, one fetched and one untouched disabled slot, a network-held
     video fetched after Wi-Fi returns, and a held file fetched in full after the platform stop."""
     book = Ledger()
@@ -86,6 +86,10 @@ def ledger(retry_first_background_fetch=False):
     book.add("g", "held", 2 * 1024 * 1024, held)
     book.control("platform_stop_marker")
     book.add("g", "disconnect", request=held)
+    if early_get:
+        book.fetch("g", served=False)
+    if pause:
+        book.control("marker", 30)
     book.fetch("g")
     return book.events
 
@@ -108,6 +112,18 @@ class BackgroundReceiptCheckerTest(unittest.TestCase):
         """Every case proven by the device rows and the ledger passes."""
         result = check_background_receipt(rows(), ledger())
         self.assertTrue(result["passed"], result["violations"])
+
+    def test_paused_demands_must_span_the_grace_and_recover_on_the_next_run(self):
+        """Reject an early fetch, a short demand interval or a success on the wrong attempt."""
+        row = {"phase": "background-receipt-pause", "shortest_demand_interval_ms": 60000, "success_attempt": 3}
+        events = ledger(pause=True)
+        self.assertTrue(check_background_receipt(rows() + [row], events, True)["passed"])
+        for evidence in ([], [row, row], [dict(row, shortest_demand_interval_ms=59999)], [dict(row, shortest_demand_interval_ms=None)],
+                         [dict(row, success_attempt=2)], [dict(row, success_attempt=4)]):
+            with self.subTest(evidence=evidence):
+                self.assertFalse(check_background_receipt(rows() + evidence, events, True)["passed"])
+        for invalid in (ledger(), ledger(pause=True, early_get=True), appended(events, "control", "marker", 30)):
+            self.assertFalse(check_background_receipt(rows() + [row], invalid, True)["passed"])
 
     def test_a_transport_retry_in_the_background_window_is_tolerated(self):
         """A dropped attempt before the full body is a retry, not a second download."""

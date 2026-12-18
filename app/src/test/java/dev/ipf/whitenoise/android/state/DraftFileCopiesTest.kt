@@ -14,11 +14,14 @@ import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import dev.ipf.whitenoise.android.ui.conversation.media.StagedUploadSource
 import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
 import dev.ipf.whitenoise.android.ui.profile.personTestGroup
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +36,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /** Pins that a failed send of stored draft files owns private copies of them, whatever the draft does next. */
 class DraftFileCopiesTest {
@@ -45,10 +53,8 @@ class DraftFileCopiesTest {
         runBlocking {
             val engine = CopyEngine(mapOf("clip" to byteArrayOf(1, 2, 3)))
             val retained = RetainedMediaUpload(listOf(storedPick("clip", 3L)), "caption")
-
             retained.adoptDraftCopies(copiesFor(engine, retained))
             engine.clear()
-
             assertTrue(retained.ownsDraftCopies)
             val owned = retained.ownedUploadAttachments().single()
             assertNull(owned.draftFile)
@@ -63,9 +69,7 @@ class DraftFileCopiesTest {
             val retained = RetainedMediaUpload(listOf(storedPick("clip", 2L)), "caption")
             retained.adoptDraftCopies(copiesFor(engine, retained))
             val before = retained.ownedUploadAttachments().single().sourceFile
-
             engine.add("added", byteArrayOf(9))
-
             assertSame(before, retained.ownedUploadAttachments().single().sourceFile)
             assertArrayEquals(byteArrayOf(4, 5), checkNotNull(before).file.readBytes())
         }
@@ -82,10 +86,8 @@ class DraftFileCopiesTest {
                     engine.move()
                 }
             }
-
             val retained = RetainedMediaUpload(listOf(storedPick("clip", 3L)), "caption")
             val copies = DraftFileCopies()
-
             assertTrue(engine.copy(retained, copies))
             val copy = copies.take().getValue("clip")
             assertArrayEquals(byteArrayOf(0, 1, 2), copy.file.readBytes())
@@ -98,9 +100,7 @@ class DraftFileCopiesTest {
             val engine = CopyEngine(mapOf("a" to byteArrayOf(1, 2), "b" to byteArrayOf(3, 4)), chunk = 1)
             engine.beforeChunk = { offset -> if (offset == 1uL && engine.reading == "b") engine.clear() }
             val retained = RetainedMediaUpload(listOf(storedPick("a", 2L), storedPick("b", 2L)), "caption")
-
             retained.keepDraftCopies(StagedUploadSource::closeQuietly) { copies -> engine.copy(retained, copies) }
-
             assertFalse(retained.ownsDraftCopies)
             assertEquals(emptyList<String>(), folderFiles())
         }
@@ -118,7 +118,6 @@ class DraftFileCopiesTest {
             lateinit var keeping: Job
             // The end-of-file read cancels the send, so the copy still completes and renames its file.
             engine.beforeChunk = { offset -> if (offset == 3uL) keeping.cancel() }
-
             keeping =
                 launch {
                     retained.keepDraftCopies(recordingClose(closed)) { copies ->
@@ -126,7 +125,6 @@ class DraftFileCopiesTest {
                     }
                 }
             keeping.join()
-
             assertEquals(listOf(true), closed)
             assertFalse(retained.ownsDraftCopies)
             assertEquals(emptyList<String>(), folderFiles())
@@ -143,7 +141,6 @@ class DraftFileCopiesTest {
             val retained = RetainedMediaUpload(listOf(storedPick("a", 1L), storedPick("b", 2L)), "caption")
             val closed = mutableListOf<Boolean>()
             lateinit var keeping: Job
-
             keeping =
                 launch {
                     retained.keepDraftCopies(recordingClose(closed)) { copies ->
@@ -151,7 +148,6 @@ class DraftFileCopiesTest {
                     }
                 }
             keeping.join()
-
             assertEquals(listOf(true, true), closed)
             assertFalse(retained.ownsDraftCopies)
             assertEquals(emptyList<String>(), folderFiles())
@@ -163,9 +159,7 @@ class DraftFileCopiesTest {
         val retained = RetainedMediaUpload(listOf(storedPick("clip", 1L)), "caption")
         retained.releaseSource()
         val late = File(folder.root, "late").apply { writeBytes(byteArrayOf(1)) }
-
         retained.adoptDraftCopies(mapOf("clip" to StagedUploadSource(late, 1L)))
-
         assertFalse(late.exists())
         assertFalse(retained.ownsDraftCopies)
     }
@@ -177,9 +171,7 @@ class DraftFileCopiesTest {
         val copy = File(folder.root, "copy").apply { writeBytes(byteArrayOf(1)) }
         retained.adoptDraftCopies(mapOf("clip" to StagedUploadSource(copy, 1L)))
         assertNotNull(retained.ownedUploadAttachments().single().sourceFile)
-
         retained.releaseSource()
-
         assertFalse(copy.exists())
     }
 
@@ -230,7 +222,7 @@ class DraftStoredAdmissionRefusalTest {
             val appState =
                 WhiteNoiseAppState(
                     context = ApplicationProvider.getApplicationContext(),
-                    draftStore = DraftStore(NoDrafts),
+                    draftStore = DraftStore(NoOpDraftPersistence),
                     accountIdHexResolver = { null },
                     accounts = emptyList(),
                     activeAccountRef = "acct",
@@ -240,9 +232,7 @@ class DraftStoredAdmissionRefusalTest {
             val group = personTestGroup("group", "Team", members = null).group
             val controller = ConversationController(appState = appState, initialGroup = group)
             val retained = RetainedMediaUpload(listOf(storedPick("clip", 3L)), "caption")
-
             val refusal = runCatching { controller.admitRetainedMedia("acct", emptyList(), retained, "token") }
-
             assertTrue(refusal.exceptionOrNull() is MarmotKitException.MediaReferenceStaleEpoch)
             engine.clear()
             assertTrue(retained.ownsDraftCopies)
@@ -251,16 +241,85 @@ class DraftStoredAdmissionRefusalTest {
             retained.releaseSource()
         }
 
-    /** Keeps the text drafts this test never writes out of storage. */
-    private object NoDrafts : DraftPersistence {
-        /** Starts with no saved text drafts. */
-        override fun read(): Map<String, String> = emptyMap()
+    /**
+     * Stale-epoch refusal runs `keepDraftFiles` under the group commit lock, so it must dispatch on `marmotIo` and
+     * complete immediately even while every slot on `marmotTransfer` is saturated.
+     */
+    @Test
+    fun staleEpochRefusalCopiesDraftFilesOnMarmotIoEvenWhenTransferLaneIsSaturated() =
+        runBlocking {
+            val ioExecutor = Executors.newSingleThreadExecutor { Thread(it, "wn-draft-copy-io") }
+            val transferExecutor = Executors.newSingleThreadExecutor { Thread(it, "wn-draft-copy-transfer") }
+            val occupied = CountDownLatch(1)
+            val stall = CountDownLatch(1)
+            val ioDispatches = AtomicInteger(0)
+            val transferDispatchesAfterBlock = AtomicInteger(0)
+            val ioDispatcher = countingDispatcher(ioExecutor) { ioDispatches.incrementAndGet() }
+            val transferDispatcher =
+                countingDispatcher(transferExecutor) {
+                    if (occupied.count == 0L) transferDispatchesAfterBlock.incrementAndGet()
+                }
+            val engine = CopyEngine(mapOf("clip" to byteArrayOf(1, 2, 3)), refuseAdmission = true)
+            val runtime = AppMarmotRuntime("test", engine.marmot)
+            val appState =
+                WhiteNoiseAppState(
+                    context = ApplicationProvider.getApplicationContext(),
+                    draftStore = DraftStore(NoOpDraftPersistence),
+                    accountIdHexResolver = { null },
+                    accounts = emptyList(),
+                    activeAccountRef = "acct",
+                    initialMarmotRuntime = runtime,
+                    marmotRuntimeFactory = { runtime },
+                    marmotIoDispatcher = ioDispatcher,
+                    marmotTransferDispatcher = transferDispatcher,
+                )
+            val blocker =
+                launch(Dispatchers.Default) {
+                    appState.marmotTransfer {
+                        occupied.countDown()
+                        stall.await(5, TimeUnit.SECONDS)
+                    }
+                }
+            val retained = RetainedMediaUpload(listOf(storedPick("clip", 3L)), "caption")
+            try {
+                assertTrue(occupied.await(5, TimeUnit.SECONDS))
+                val group = personTestGroup("group", "Team", members = null).group
+                val controller = ConversationController(appState = appState, initialGroup = group)
+                val refusal =
+                    withTimeout(2_000) {
+                        runCatching { controller.admitRetainedMedia("acct", emptyList(), retained, "token") }
+                    }
+                assertTrue(refusal.exceptionOrNull() is MarmotKitException.MediaReferenceStaleEpoch)
+                engine.clear()
+                assertTrue(retained.ownsDraftCopies)
+                val retry = checkNotNull(retained.ownedUploadAttachments().single().sourceFile)
+                assertArrayEquals(byteArrayOf(1, 2, 3), retry.file.readBytes())
+                assertTrue("admit + keepDraftFiles must run on marmotIo", ioDispatches.get() >= 2)
+                assertEquals("keepDraftFiles must not use marmotTransfer", 0, transferDispatchesAfterBlock.get())
+            } finally {
+                retained.releaseSource()
+                stall.countDown()
+                withTimeout(5_000) { blocker.join() }
+                ioExecutor.shutdownNow()
+                transferExecutor.shutdownNow()
+            }
+        }
 
-        /** Discards a text draft write. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
+    /** Wraps [executor] so tests can observe each coroutine dispatch onto that lane. */
+    private fun countingDispatcher(
+        executor: java.util.concurrent.ExecutorService,
+        onDispatch: () -> Unit,
+    ): CoroutineDispatcher {
+        val delegate = executor.asCoroutineDispatcher()
+        return object : CoroutineDispatcher() {
+            override fun dispatch(
+                context: CoroutineContext,
+                block: Runnable,
+            ) {
+                onDispatch()
+                delegate.dispatch(context, block)
+            }
+        }
     }
 }
 
@@ -321,8 +380,7 @@ private class CopyEngine(
                 )
             }
         val draft =
-            SelectedMessageDraftContentFfi("group", "caption", null, attachments, 1L, 1L)
-                .takeIf { bodies.isNotEmpty() }
+            SelectedMessageDraftContentFfi("group", "caption", null, attachments, 1L, 1L).takeIf { bodies.isNotEmpty() }
         return SelectedMessageDraftFfi(revision, draft)
     }
 

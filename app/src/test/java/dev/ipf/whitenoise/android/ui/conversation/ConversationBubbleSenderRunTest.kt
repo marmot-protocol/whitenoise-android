@@ -1,8 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,38 +36,16 @@ class ConversationBubbleSenderRunTest {
         )
     }
 
-    /** Builds a received timeline message from alice with the given kind and timestamp. */
     private fun timelineMessage(
         id: String,
         kind: ULong,
         recordedAt: ULong,
     ): TimelineMessage =
-        TimelineMessage(
-            id = "msg:$id",
-            record =
-                AppMessageRecordFfi(
-                    invalidated = false,
-                    messageIdHex = id,
-                    direction = "received",
-                    groupIdHex = "group",
-                    sender = "alice",
-                    plaintext = if (kind == 1202uL) "{\"text\":\"operation\"}" else "message",
-                    contentTokens =
-                        MarkdownDocumentFfi(
-                            truncated = false,
-                            blocks = emptyList(),
-                            blankLinesBefore = ByteArray(0),
-                        ),
-                    kind = kind,
-                    tags = emptyList(),
-                    sourceEpoch = null,
-                    retentionSeconds = null,
-                    retentionExpiresAt = null,
-                    recordedAt = recordedAt,
-                    receivedAt = recordedAt,
-                    sticker = null,
-                ),
-            status = MessageStatus.Received,
+        ConversationCoreRecords.receivedRow(
+            id = id,
+            plaintext = if (kind == 1202uL) "{\"text\":\"operation\"}" else "message",
+            kind = kind,
+            recordedAt = recordedAt,
             timelineOrder = recordedAt,
         )
 }

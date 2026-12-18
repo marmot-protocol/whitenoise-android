@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
@@ -12,15 +14,28 @@ import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
+
+/** Updates host-started state for the open conversation and wakes/pauses background sweep and convergence loops. */
+internal fun ConversationController.updateConversationHostStarted(started: Boolean) {
+    val current = conversationHostStarted.value
+    if (controllerCleared || current.started == started) return
+    val nextGeneration = if (started) current.startGeneration + 1L else current.startGeneration
+    conversationHostStarted.value = ConversationHostStartState(started = started, startGeneration = nextGeneration)
+    signalForegroundSweepScheduleChanged()
+}
 
 /** Presents startup outcomes while the timeline session owns admission and finalization. */
 internal suspend fun ConversationController.runStart(account: String) {
@@ -44,7 +59,20 @@ internal suspend fun ConversationController.runStart(account: String) {
             // rescheduled by timeline/group-state publishes; when there is no
             // loaded row near expiry it falls back to the old slow cadence.
             val foregroundSweepJob = launch { runForegroundDisappearingMessageSweep(account) }
-            val convergenceEventsJob = launch { groupRecovery.runGroupConvergenceEventLoop(account) }
+            val seedThumbnailWarmJob =
+                launch(start = CoroutineStart.UNDISPATCHED) { warmInitialSeedDisplayThumbnails(account) }
+            val convergenceEventsJob =
+                launch {
+                    var resumedFromStop = false
+                    conversationHostStarted.collectLatest { hostState ->
+                        if (hostState.started) {
+                            if (resumedFromStop) groupRecovery.requestGroupConvergenceRead()
+                            groupRecovery.runGroupConvergenceEventLoop(account)
+                        } else {
+                            resumedFromStop = true
+                        }
+                    }
+                }
             try {
                 runConversationSubscriptionLoop(account)
             } finally {
@@ -52,6 +80,7 @@ internal suspend fun ConversationController.runStart(account: String) {
                 // the subscription loop. Stop its infinite sibling so
                 // runStart can finish and release its lifecycle state.
                 foregroundSweepJob.cancel()
+                seedThumbnailWarmJob.cancel()
                 convergenceEventsJob.cancel()
             }
         }
@@ -63,11 +92,7 @@ internal suspend fun ConversationController.runStart(account: String) {
     } catch (throwable: Throwable) {
         windowPresentationTiming.fail()
         if (throwable.isUseAfterEviction()) {
-            discardInitialTimelineSeedForFailure(preserveOptimisticMessages = false)
-            markActiveAccountRemovedFromMembers(account)
-            isLoading = false
-            terminalConversationUnavailable = true
-            subscriptionError = null
+            markEvictedConversationUnavailable(account)
             pageError = null
             return
         }
@@ -177,28 +202,43 @@ private suspend fun ConversationController.runConversationSubscriptionLoop(accou
  */
 private suspend fun ConversationController.runConversationSubscriptionIteration(account: String): Pair<Boolean, Boolean> {
     val timelineOpen = appState.beginHostPerformance(HostPerformanceOperationFfi.TIMELINE_OPEN)
-    var groupSubscription: ConversationGroupStateSubscriptionHandle? = null
+    val groupSubscriptionHolder = GroupSubscriptionHolder()
     var timelineStream: ConversationTimelineSubscriptionHandle? = null
     // A notification-routed group hides its transcript until the roster lands (#586).
     val rosterPrefetch = conversationScope?.prefetchGroupRoster(group.groupIdHex, account, groupRosterReader)
     try {
-        timelineStream =
-            timelineSession.openTimeline {
-                liveSubscriptions.openTimeline(account, group.groupIdHex, ConversationTimelinePageLimit)
-            } ?: return true to false
-        publishInitialTimelineSnapshot(account, timelineStream)
-        timelineOpen.success()
-        // Don't blanket-mark the absolute newest as read here — the UI
-        // layer now drives mark-read as the user scrolls so partial-read
-        // sessions retain accurate unread counts on the chat list.
-
         var connected = false
-        val initialMetadataReady = CompletableDeferred<Unit>()
-
+        var terminalReturn: Pair<Boolean, Boolean>? = null
         coroutineScope {
+            // Start opening group state and reading its initial snapshot concurrently with the
+            // timeline stream open so metadata settles immediately after the first page lands.
+            // Errors stay deferred to the group branch so timeline open/publish semantics remain unchanged.
+            val initialGroupDeferred =
+                async {
+                    runCatchingCancellable {
+                        openInitialGroupState(account, groupSubscriptionHolder)
+                    }
+                }
+            val openedTimeline =
+                timelineSession.openTimeline {
+                    liveSubscriptions.openTimeline(account, group.groupIdHex, ConversationTimelinePageLimit)
+                }
+            if (openedTimeline == null) {
+                initialGroupDeferred.cancel()
+                terminalReturn = true to false
+                return@coroutineScope
+            }
+            timelineStream = openedTimeline
+            publishInitialTimelineSnapshot(account, openedTimeline)
+            timelineOpen.success()
+            // Don't blanket-mark the absolute newest as read here — the UI
+            // layer now drives mark-read as the user scrolls so partial-read
+            // sessions retain accurate unread counts on the chat list.
+
+            val initialMetadataReady = CompletableDeferred<Unit>()
             runUntilFirstLiveSubscriptionEnds(
                 first = {
-                    runTimelineSubscriptionPipeline(timelineStream)
+                    runTimelineSubscriptionPipeline(openedTimeline)
                     // Normal EOF must not cancel the initial roster before it can settle
                     // loading/disclosure. Failures still unwind the paired attempt immediately.
                     initialMetadataReady.await()
@@ -209,17 +249,11 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
                     // transcript consent and membership presentation retain their own gates.
                     // Otherwise a slow roster can leave background messages queued until
                     // well after the retained conversation's first foreground frame (#3178).
-                    val groupStream =
-                        timelineSession.openGroup { liveSubscriptions.openGroupState(account, group.groupIdHex) }
+                    val (groupStream, groupSnapshot) =
+                        initialGroupDeferred.await().getOrThrow()
                             ?: return@runUntilFirstLiveSubscriptionEnds
-                    groupSubscription = groupStream
-                    val groupSnapshot =
-                        withContext(Dispatchers.IO) {
-                            groupStream.snapshot()
-                        }
                     groupSnapshot?.let(::applyGroupState)
-                    groupRecovery.refreshGroupRecoveryStatus()
-                    refreshMembersAfterGroupState(prefetchedRoster = rosterPrefetch)
+                    refreshRecoveryAndMembers(rosterPrefetch)
                     isLoading = false
                     groupRecovery.markOpenSettled()
                     subscriptionError = null
@@ -229,21 +263,38 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
                 },
             )
         }
-        return false to connected
+        return terminalReturn ?: (false to connected)
     } catch (cancel: CancellationException) {
         timelineOpen.cancel()
         throw cancel
     } catch (throwable: Throwable) {
         timelineOpen.failure()
         windowPresentationTiming.fail()
-        if (throwable.isUseAfterEviction()) {
-            discardInitialTimelineSeedForFailure(preserveOptimisticMessages = false)
-            markActiveAccountRemovedFromMembers(account)
-            isLoading = false
-            terminalConversationUnavailable = true
-            subscriptionError = null
-            return true to false
-        }
+        return handleSubscriptionIterationFailure(account, throwable)
+    } finally {
+        timelineOpen.unavailable()
+        rosterPrefetch?.cancel() // A no-op once awaited; an early return must not leave it running.
+        timelineSession.closeHandles(groupSubscriptionHolder.closeAndTake(), timelineStream)
+    }
+}
+
+/** Marks the conversation unavailable after [account] was removed from the group. */
+private fun ConversationController.markEvictedConversationUnavailable(account: String) {
+    discardInitialTimelineSeedForFailure(preserveOptimisticMessages = false)
+    markActiveAccountRemovedFromMembers(account)
+    isLoading = false
+    terminalConversationUnavailable = true
+    subscriptionError = null
+}
+
+private fun ConversationController.handleSubscriptionIterationFailure(
+    account: String,
+    throwable: Throwable,
+): Pair<Boolean, Boolean> =
+    if (throwable.isUseAfterEviction()) {
+        markEvictedConversationUnavailable(account)
+        true to false
+    } else {
         val initialOpenTimedOut = isTerminalOpenFailure(throwable)
         discardInitialTimelineSeedForFailure(preserveOptimisticMessages = true)
         isLoading = false
@@ -263,14 +314,43 @@ private suspend fun ConversationController.runConversationSubscriptionIteration(
             // native open while the single-flight owner is unresolved.
             timelineSession.cancelInitialOpen()
             terminalLoadFailure = true
-            return true to false
+            true to false
+        } else {
+            false to false
         }
-    } finally {
-        timelineOpen.unavailable()
-        rosterPrefetch?.cancel() // A no-op once awaited; an early return must not leave it running.
-        timelineSession.closeHandles(groupSubscription, timelineStream)
     }
-    return false to false
+
+private class GroupSubscriptionHolder {
+    private val lock = Any()
+    private var handle: ConversationGroupStateSubscriptionHandle? = null
+    private var closed = false
+
+    /** Adopts [stream] unless closed, and reports whether it was adopted. */
+    fun accept(stream: ConversationGroupStateSubscriptionHandle): Boolean =
+        synchronized(lock) {
+            (!closed).also { if (it) handle = stream }
+        }
+
+    fun closeAndTake(): ConversationGroupStateSubscriptionHandle? =
+        synchronized(lock) {
+            closed = true
+            handle
+        }
+}
+
+private suspend fun ConversationController.openInitialGroupState(
+    account: String,
+    holder: GroupSubscriptionHolder,
+): Pair<ConversationGroupStateSubscriptionHandle, AppGroupRecordFfi?>? {
+    val stream =
+        timelineSession.openGroup { liveSubscriptions.openGroupState(account, group.groupIdHex) }
+            ?: return null
+    return if (!holder.accept(stream)) {
+        withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.close() } }
+        null
+    } else {
+        stream to withContext(Dispatchers.IO) { stream.snapshot() }
+    }
 }
 
 /** Applies a canonical group update while retaining only a still-unresolved stale action fence. */
@@ -304,6 +384,13 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
             confirmed
         }
     if (!inviteAcceptanceResolutionPending) inviteAcceptanceResolutionState = GroupRosterLoadState.READY
+    if (!automaticMediaBlockedByPendingInvite) {
+        appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
+            conversationAccountRef,
+            group.groupIdHex,
+            unconfirmed = false,
+        )
+    }
     if (freshTerminalReinvite) {
         memberRosterRefreshGeneration.advance()
         selfMembership.clearSelfLeft()
@@ -326,11 +413,20 @@ private suspend fun ConversationController.runGroupStateSubscriptionLoop(groupSt
             } ?: break
         val previousGroup = group
         applyGroupState(update)
-        groupRecovery.refreshGroupRecoveryStatus()
         if (groupStateUpdateRemovesSelf(previousGroup, update)) {
             conversationAccountRef?.let(::markActiveAccountRemovedFromMembers)
         }
-        refreshMembersAfterGroupState()
+        refreshRecoveryAndMembers()
+    }
+}
+
+/** Refreshes group recovery status and members in parallel, reusing a prefetched [roster]. */
+private suspend fun ConversationController.refreshRecoveryAndMembers(roster: Deferred<Result<GroupRosterFfi>>? = null) {
+    coroutineScope {
+        val recovery = async { groupRecovery.refreshGroupRecoveryStatus() }
+        val members = async { refreshMembersAfterGroupState(prefetchedRoster = roster) }
+        recovery.await()
+        members.await()
     }
 }
 

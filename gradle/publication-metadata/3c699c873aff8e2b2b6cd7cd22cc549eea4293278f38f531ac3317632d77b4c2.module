@@ -1,0 +1,102 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../clikt-core/5.1.0/clikt-core-5.1.0.module",
+    "group": "com.github.ajalt.clikt",
+    "module": "clikt-core",
+    "version": "5.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.2.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "clikt-jvm.jar",
+          "url": "clikt-core-jvm-5.1.0.jar",
+          "size": 524745,
+          "sha512": "a80940c914e2fef1e142f8167dc7022be92270d8bff0b45bd6fe551a99f09bddf43623306d6f32a28b4dcd1eb69ea5058efab6e01e86ee2b582d490c018e7230",
+          "sha256": "7f78049fa8159bac05ce09ddef4313248d4cad0014a744214c1150d14e3661e7",
+          "sha1": "ecf03e3f2e70f3b22daa4a891113311bf6846fdc",
+          "md5": "b4c4946c8994799df86c5fda3e70faff"
+        }
+      ]
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "clikt-jvm.jar",
+          "url": "clikt-core-jvm-5.1.0.jar",
+          "size": 524745,
+          "sha512": "a80940c914e2fef1e142f8167dc7022be92270d8bff0b45bd6fe551a99f09bddf43623306d6f32a28b4dcd1eb69ea5058efab6e01e86ee2b582d490c018e7230",
+          "sha256": "7f78049fa8159bac05ce09ddef4313248d4cad0014a744214c1150d14e3661e7",
+          "sha1": "ecf03e3f2e70f3b22daa4a891113311bf6846fdc",
+          "md5": "b4c4946c8994799df86c5fda3e70faff"
+        }
+      ]
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "clikt-jvm-sources.jar",
+          "url": "clikt-core-jvm-5.1.0-sources.jar",
+          "size": 97265,
+          "sha512": "6ceb398aeba2c358c556f3943033204e0d38bc65ef83dd2bee79c3b4995b4d29a3dce1ede930af95330e9afd2602420c9de15c8fc407f6a15d788b49da81a11e",
+          "sha256": "1878a411994314b0838aad8a23ba4271535892e0ad5db3a86d68b10bfc94ff7a",
+          "sha1": "b003565b80efef2da7cc79afd4adcf51d6663aeb",
+          "md5": "3883ab346bc0c52a20c846fa2310e056"
+        }
+      ]
+    }
+  ]
+}

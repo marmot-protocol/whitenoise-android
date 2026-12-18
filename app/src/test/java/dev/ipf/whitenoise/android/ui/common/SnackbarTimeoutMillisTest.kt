@@ -16,41 +16,35 @@ import org.junit.Test
  */
 class SnackbarTimeoutMillisTest {
     /** A short snackbar lasts the material four seconds without an accessibility manager. */
-    @Test
-    fun shortLastsFourSeconds() {
+    @Test fun shortLastsFourSeconds() {
         assertEquals(4_000L, snackbarTimeoutMillis(visuals(SnackbarDuration.Short), null))
     }
 
     /** A long snackbar lasts the material ten seconds without an accessibility manager. */
-    @Test
-    fun longLastsTenSeconds() {
+    @Test fun longLastsTenSeconds() {
         assertEquals(10_000L, snackbarTimeoutMillis(visuals(SnackbarDuration.Long), null))
     }
 
     /** An indefinite snackbar never times out, and the accessibility manager is not even consulted. */
-    @Test
-    fun indefiniteNeverTimesOut() {
+    @Test fun indefiniteNeverTimesOut() {
         val manager = RecordingAccessibilityManager(scale = 3)
         assertEquals(Long.MAX_VALUE, snackbarTimeoutMillis(visuals(SnackbarDuration.Indefinite), manager))
         assertNull("no recommendation is asked for a snackbar that never ends", manager.lastControls)
     }
 
     /** The accessibility manager's recommendation stretches the fixed duration. */
-    @Test
-    fun accessibilityScalingStretchesTheDuration() {
+    @Test fun accessibilityScalingStretchesTheDuration() {
         val manager = RecordingAccessibilityManager(scale = 2)
         assertEquals(8_000L, snackbarTimeoutMillis(visuals(SnackbarDuration.Short), manager))
         assertEquals(20_000L, snackbarTimeoutMillis(visuals(SnackbarDuration.Long), manager))
     }
 
     /** A snackbar with an action is reported as containing controls, one without is not, both as text with icons. */
-    @Test
-    fun anActionIsReportedAsControls() {
+    @Test fun anActionIsReportedAsControls() {
         val manager = RecordingAccessibilityManager(scale = 1)
         snackbarTimeoutMillis(visuals(SnackbarDuration.Short, actionLabel = "Undo"), manager)
         assertEquals(true, manager.lastControls)
         assertTrue(manager.lastIcons == true && manager.lastText == true)
-
         snackbarTimeoutMillis(visuals(SnackbarDuration.Short), manager)
         assertFalse(manager.lastControls == true)
     }

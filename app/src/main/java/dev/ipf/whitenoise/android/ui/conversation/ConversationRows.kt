@@ -21,11 +21,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -38,7 +40,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateFormatPreference
+import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.chatHistoryTransfer
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
@@ -260,22 +264,64 @@ internal fun BoxScope.StickyDayRibbon(
     labelState: State<String>,
 ) {
     val label by labelState
-    val alpha by animateFloatAsState(
-        targetValue =
-            if (shouldShowStickyDayRibbon(listState.isScrollInProgress, listState.canScrollBackward || listState.canScrollForward, label)) {
-                1f
-            } else {
-                0f
-            },
-        label = "stickyDayRibbon",
-    )
-    if (alpha > 0.01f) {
+    val scrollable = listState.canScrollBackward || listState.canScrollForward
+    val alpha =
+        animateFloatAsState(
+            targetValue =
+                if (shouldShowStickyDayRibbon(listState.isScrollInProgress, scrollable, label)) {
+                    1f
+                } else {
+                    0f
+                },
+            label = "stickyDayRibbon",
+        )
+    // The fade is read while drawing, so its frames redraw the ribbon instead of recomposing it.
+    val visible by remember { derivedStateOf { alpha.value > 0.01f } }
+    if (visible) {
         PinnedDayRibbonLabel(
             label = label,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = WhiteNoiseSpacing.FormField).alpha(alpha),
+            modifier =
+                Modifier.align(Alignment.TopCenter).padding(top = WhiteNoiseSpacing.FormField).graphicsLayer {
+                    this.alpha = alpha.value
+                    clip = true
+                },
         )
     }
 }
+
+/**
+ * The sticky ribbon's label: the day of the oldest row on screen. Native scroll publishes new layout info every
+ * frame, so the row's timestamp is derived first and the label is formatted only when that row changes.
+ */
+@Composable
+internal fun rememberStickyDayLabelState(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    renderedTimeline: List<TimelineMessage>,
+    transcriptLocale: Locale,
+    trailingRowCount: Int,
+): State<String> =
+    remember(listState, renderedTimeline, transcriptLocale, trailingRowCount) {
+        val oldestVisibleRecordedAt =
+            derivedStateOf {
+                // Reversed list: the oldest row on screen is the highest visible index.
+                val oldestVisibleListIndex =
+                    listState.layoutInfo.visibleItemsInfo
+                        .lastOrNull()
+                        ?.index ?: return@derivedStateOf null
+                val i =
+                    conversationTimelineIndexForListIndex(
+                        listIndex = oldestVisibleListIndex,
+                        timelineSize = renderedTimeline.size,
+                        trailingRowCount = trailingRowCount,
+                    ).coerceIn(0, (renderedTimeline.size - 1).coerceAtLeast(0))
+                renderedTimeline.getOrNull(i)?.record?.recordedAt
+            }
+        derivedStateOf {
+            oldestVisibleRecordedAt.value
+                ?.let { messageDayLabel(it, transcriptLocale, DateTimeFormatState.dateFormat) }
+                .orEmpty()
+        }
+    }
 
 /** The scrolling date overlay keeps its native visibility owner and the prototype's translucent circular pill. */
 @Composable

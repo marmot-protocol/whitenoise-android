@@ -53,17 +53,15 @@ internal fun NotificationPreviewControl(
             NotificationPreviewChoice(context, NotificationPreviewMode.NONE, state, explanation, onChange)
         }
         if (state.failed) {
-            row("retry") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.retry),
-                    subtitle = stringResource(R.string.notification_preview_update_failed),
-                    enabled = !state.busy,
-                    explanation = stringResource(R.string.explanation_privacy_notif_preview_retry),
-                    onClick = onRetry,
-                    leading = { SettingsLeadingIcon(R.drawable.ic_replay) },
-                )
-            }
+            actionRow(
+                "retry",
+                R.string.retry,
+                onRetry,
+                iconRes = R.drawable.ic_replay,
+                explanationRes = R.string.explanation_privacy_notif_preview_retry,
+                subtitleRes = R.string.notification_preview_update_failed,
+                enabled = !state.busy,
+            )
         }
     }
 }

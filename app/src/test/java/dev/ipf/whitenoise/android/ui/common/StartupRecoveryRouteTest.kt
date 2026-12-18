@@ -9,12 +9,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.BootstrapAttemptCoordinator
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
 import dev.ipf.whitenoise.android.ui.navigation.MainShellStateHolder
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -67,7 +67,6 @@ class StartupRecoveryRouteTest {
                 timeout = 10_000L
                 visible.value = false
             }
-            composeRule.waitForIdle()
             composeRule.runOnIdle { visible.value = true }
             composeRule.onNodeWithTag(STARTUP_FAILURE_TEST_TAG).assertExists()
             composeRule.onNodeWithTag(STARTUP_LOADING_TEST_TAG).assertDoesNotExist()
@@ -83,19 +82,7 @@ class StartupRecoveryRouteTest {
         app =
             WhiteNoiseAppState(
                 context = context,
-                draftStore =
-                    DraftStore(
-                        object : DraftPersistence {
-                            /** In-memory draft persistence: returns the stored values. */
-                            override fun read(): Map<String, String> = emptyMap()
-
-                            /** In-memory draft persistence: stores or clears one value. */
-                            override fun write(
-                                key: String,
-                                value: String?,
-                            ) = Unit
-                        },
-                    ),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { null },
                 accounts = emptyList(),
                 activeAccountRef = "",
@@ -109,11 +96,7 @@ class StartupRecoveryRouteTest {
         attempts = app.accountSession.bootstrapAttempts
         runBlocking { attempts.currentOrStart { pendingAttempt } }
         shell = MainShellStateHolder(app, SavedStateHandle())
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (visible.value) WhiteNoiseApp(app, shell, 0, 0)
-            }
-        }
+        composeRule.setUiOtherContent { if (visible.value) WhiteNoiseApp(app, shell, 0, 0) }
     }
 
     /** Waits on actual process state, never replaces the route with a test-only state machine. */

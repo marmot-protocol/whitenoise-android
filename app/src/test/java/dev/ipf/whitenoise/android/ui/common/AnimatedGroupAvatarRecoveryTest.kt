@@ -38,8 +38,7 @@ class AnimatedGroupAvatarRecoveryTest {
     @get:Rule val composeRule = createComposeRule()
 
     /** Returning from a viewer recovers the same group from retained bytes, without a second source read. */
-    @Test
-    fun preemptedGroupWaitsForViewerThenResumes() {
+    @Test fun preemptedGroupWaitsForViewerThenResumes() {
         val owner = TestOwner()
         val first = TestAnimation()
         val second = TestAnimation()
@@ -81,8 +80,7 @@ class AnimatedGroupAvatarRecoveryTest {
     }
 
     /** A classified bind failure recovers this mounted key from retained bytes, without another read. */
-    @Test
-    fun transientStartupRecoversSameMountedSource() {
+    @Test fun transientStartupRecoversSameMountedSource() {
         val owner = TestOwner()
         val recovered = TestAnimation()
         var reads = 0

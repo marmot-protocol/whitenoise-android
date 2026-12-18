@@ -10,9 +10,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationPagingOrigin
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.followLatestForSend
-import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationClearance
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** The previous newest key must still immediately precede the newly appended sends. */
 private fun List<TimelineMessage>.previousTailForPendingAppend(previousNewestId: String): TimelineMessage? {
@@ -44,7 +45,7 @@ internal fun RequestAcceptedSendTailOnFirstMeasure(
         if (previousTail != null && (!routeCanPresentSend || !floatingDictation)) return@SideEffect
         observed.value = newestId
         if (previousTail != null) {
-            coordinator.requestAcceptedSendTailOnNextMeasure(tailIndex, replacesPlacedReadingStart(previousTail))
+            coordinator.requestNewestTailOnNextMeasure(tailIndex, replacesPlacedReadingStart(previousTail))
         }
     }
 }
@@ -67,9 +68,12 @@ internal suspend fun ConversationScrollCoordinator.revealSentAtLiveTail(
         prepareLatest = controller::prepareNewestEdgeForSend,
         resolveTailIndex = {
             val renderedTimelineSize = controller.timeline.count(::conversationTimelineRowVisible)
+            val pendingAttachmentCount = controller.liveCollectionTimeline().pendingRows.size
             conversationTimelineTailListIndex(
                 timelineSize = renderedTimelineSize,
-                trailingRowCount = controller.conversationTrailingRowCount(renderedTimelineSize),
+                trailingRowCount =
+                    controller.conversationTrailingRowCount(renderedTimelineSize, pendingAttachmentCount),
+                hasPendingAttachments = pendingAttachmentCount > 0,
             ) ?: 0
         },
         captureLayout = captureLayout,
@@ -131,14 +135,59 @@ private const val SEND_TAIL_MINIMUM_SETTLE_FRAMES = 8
 internal suspend fun ConversationController.prepareNewestEdgeForSend(): Boolean {
     val following = followLatestForSend()
     return (following && !hasMoreAfterTimeline) ||
-        (
-            loadConversationTimelineToNewest(
-                hasMoreAfter = { hasMoreAfterTimeline },
-                // The reveal follows a send rather than a request for newer pages, so a window the engine cannot
-                // answer recovers quietly instead of reporting a paging failure (#2764).
-                loadNewer = { loadNewerTimelinePage(ConversationPagingOrigin.AUTOMATIC) },
-                returnToLatest = { returnToLatestWindow() },
-            ) &&
-                followLatestForSend()
-        )
+        // The reveal follows a send rather than a request for newer pages, so a window the engine cannot answer
+        // recovers quietly instead of reporting a paging failure (#2764).
+        (loadToNewestEdge(ConversationPagingOrigin.AUTOMATIC) && followLatestForSend())
+}
+
+/** Follows the transcript tail after a send handoff and records its first visible frame. */
+internal fun launchSendReveal(
+    controller: ConversationController,
+    navigationState: ConversationNavigationState,
+    scope: CoroutineScope,
+    scrollCoordinator: ConversationScrollCoordinator,
+    timelineViewport: ConversationTimelineViewport,
+) {
+    navigationState.cancelForSend() // A send ends a search return or jump still paging (#4224).
+    val visibilityAttempts = controller.claimVisibleHostAttempts()
+    val revealJob =
+        scope.launch {
+            var terminalOutcomeRecorded = false
+            try {
+                val revealed =
+                    scrollCoordinator.revealSentAtLiveTail(
+                        controller = controller,
+                        captureLayout = { tailIndex ->
+                            val layoutInfo = timelineViewport.readingLayoutInfo()
+                            val tailInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == tailIndex }
+                            ConversationTailLayout(
+                                lastRowHeightPx = tailInfo?.size,
+                                tailOffsetPx = tailInfo?.offset,
+                                tailSizePx = tailInfo?.size,
+                                viewportStartOffsetPx = layoutInfo.viewportStartOffset,
+                                viewportEndOffsetPx = layoutInfo.viewportEndOffset,
+                                beforeContentPaddingPx = layoutInfo.beforeContentPadding,
+                                viewportSizePx = layoutInfo.viewportSize.height,
+                                measuredTailKey = tailInfo?.key,
+                            )
+                        },
+                    )
+                if (revealed) {
+                    // The reveal can mutate the list during its frame callback; the next full
+                    // frame is the first boundary that proves the optimistic row was drawn.
+                    repeat(2) { withFrameNanos { } }
+                    visibilityAttempts.success()
+                } else {
+                    visibilityAttempts.cancel()
+                }
+                terminalOutcomeRecorded = true
+            } finally {
+                if (!terminalOutcomeRecorded) visibilityAttempts.cancel()
+            }
+        }
+    // A launch into an already-cancelled scope never executes its body, so keep the claimed
+    // attempts from leaking when the conversation leaves composition at the same instant.
+    revealJob.invokeOnCompletion { failure ->
+        if (failure != null) visibilityAttempts.cancel()
+    }
 }

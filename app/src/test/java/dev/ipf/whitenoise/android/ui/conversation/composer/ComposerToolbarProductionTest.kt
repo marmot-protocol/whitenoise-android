@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceRecordingController
+import dev.ipf.whitenoise.android.audio.VoiceRecordingResult
+import dev.ipf.whitenoise.android.audio.VoiceRecordingSession
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarLayout
@@ -66,6 +68,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +81,7 @@ import org.robolectric.shadows.ShadowLooper
 /** Exercises the actual app-state-backed Bar, not the legacy isolated Pill fixture path. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Suppress("LargeClass") // One app-state-backed renderer is shared by every production-bar case.
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ComposerToolbarProductionTest {
     @get:Rule val composeRule = createComposeRule()
@@ -310,7 +314,7 @@ class ComposerToolbarProductionTest {
         val twoRows = with(composeRule.density) { composerToolbarStackHeight(2).toPx() }
         assertTrue("the populated side wraps its actions", toolbars.any { it.height >= twoRows })
         val camera = composeRule.onNodeWithTag("composer.shortcut.camera").fetchSemanticsNode().boundsInRoot
-        assertTrue(camera.width >= 48f && camera.height >= 48f)
+        assertTrue(camera.width >= ComposerShortcutMinPitch.value && camera.height >= ComposerShortcutTarget.value)
     }
 
     @Test
@@ -504,6 +508,33 @@ class ComposerToolbarProductionTest {
         assertEquals(mapOf("location" to 1, "person" to 1, "contact" to 1, "poll" to 1, "sticker" to 1), extraCalls)
     }
 
+    /** Pinning the GIF shortcut places it on the toolbar and removes it from the Plus menu. */
+    @Test
+    fun pinnedGifShortcutInvokesCallbackAndLeavesPlusMenu() {
+        extraInventory = true
+        render(ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Gif)))
+        composeRule.onNodeWithTag("composer.shortcut.gif").performTouchInput { click() }
+        assertEquals(1, extraCalls["gif"])
+        composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
+        val gifInMenu = hasText(context.getString(R.string.giphy_search_title)) and hasAnyAncestor(isPopup())
+        composeRule.onNode(gifInMenu).assertDoesNotExist()
+    }
+
+    /** A saved GIF pin stays hidden in the composer preview when the build omits the GIPHY key. */
+    @Test
+    fun keylessComposerPreviewHidesSavedGifPin() {
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ComposerToolbarPreview(
+                    settings = ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.Gif)),
+                    gifSearchAvailable = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("composer.shortcut.gif").assertDoesNotExist()
+    }
+
     @Test
     fun pollOnlyCapabilityStillExposesTheOrdinaryMoreInventory() {
         attachments = false
@@ -600,6 +631,98 @@ class ComposerToolbarProductionTest {
         }
     }
 
+    /** An unpinned voice note starts a locked take from the real Plus menu. */
+    @Test
+    fun unpinnedVoiceNoteRowStartsALockedTake() {
+        val voice = fakeVoiceController()
+        try {
+            render(
+                ComposerToolbarSettings(listOf(ComposerShortcut.More), voiceEnabled = false),
+                voiceController = voice,
+            )
+            composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
+            composeRule.onNode(voiceMenuRow()).performClick()
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                assertTrue(voice.isRecording)
+                assertTrue(voice.locked)
+            }
+        } finally {
+            voice.release()
+        }
+    }
+
+    /** Text typed while the Plus menu closes keeps the draft, so the delayed Voice note tap starts no take. */
+    @Test
+    fun voiceNoteRowStartsNoTakeOnceTheClosingMenuMeetsADraft() {
+        val voice = fakeVoiceController()
+        try {
+            render(
+                ComposerToolbarSettings(listOf(ComposerShortcut.More), voiceEnabled = false),
+                voiceController = voice,
+            )
+            composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
+            composeRule.waitForIdle()
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNode(voiceMenuRow()).performClick()
+            composeRule.runOnUiThread { text.updateValue(TextFieldValue("typed while the menu closes")) }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                assertFalse(voice.isRecording)
+                assertEquals("typed while the menu closes", text.valueState.value.text)
+            }
+        } finally {
+            voice.release()
+        }
+    }
+
+    /** A pinned voice note lives on the composer, so the Plus menu has no duplicate row. */
+    @Test
+    fun pinnedVoiceNoteHasNoPlusMenuRow() {
+        val voice = fakeVoiceController()
+        try {
+            render(
+                ComposerToolbarSettings(listOf(ComposerShortcut.More, ComposerShortcut.VoiceNote)),
+                voiceController = voice,
+            )
+            composeRule.onNodeWithTag("composer.shortcut.more").performTouchInput { click() }
+            composeRule.onNode(voiceMenuRow()).assertDoesNotExist()
+        } finally {
+            voice.release()
+        }
+    }
+
+    /** Matches the Voice note row inside the Plus menu popup. */
+    private fun voiceMenuRow() =
+        hasText(context.getString(R.string.composer_voice_placement)) and
+            hasAnyAncestor(isPopup())
+
+    /** A recorder controller backed by a fake session so Plus-menu taps can start a take. */
+    private fun fakeVoiceController() =
+        VoiceRecordingController(
+            context = context,
+            outputDirectory = context.cacheDir,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            onPermissionRequest = { true },
+            onRecordingComplete = { _, _ -> },
+            onError = {},
+            recorderFactory = { _, file, _ ->
+                object : VoiceRecordingSession {
+                    override fun start() = file.writeText("captured audio")
+
+                    override fun stop(): VoiceRecordingResult? = VoiceRecordingResult(file, 0L)
+
+                    override fun cancel() {
+                        file.delete()
+                    }
+                }
+            },
+            mainDispatcher = Dispatchers.Unconfined,
+            recorderDispatcher = Dispatchers.Unconfined,
+            elapsedRealtime = { 0L },
+        )
+
     /** Renders the actual app-state-backed composer with the requested shortcut capabilities. */
     @Suppress("LongMethod") // Keeps the app-state-backed renderer and its callback instrumentation together.
     private fun render(
@@ -665,18 +788,22 @@ class ComposerToolbarProductionTest {
                                     onCancelReply = {},
                                     onSend = { _, _ -> },
                                     hasPendingAttachments = attachmentSend != null,
-                                    onSendAttachments = attachmentSend,
+                                    onSendAttachments =
+                                        attachmentSend?.let { send ->
+                                            { prompt, onResult -> send(prompt.text, onResult) }
+                                        },
                                     softwareKeyboardController = keyboard,
                                     onComposerFocusChanged = { focused = it },
                                     overlayBackRegistrar = registrar,
                                     onCaptureFromCamera = if (attachments) ({ cameraCalls++ }) else null,
                                     onPickFromGallery = if (attachments) ({ galleryCalls++ }) else null,
                                     onPickDocument = if (attachments) ({ fileCalls++ }) else null,
-                                    onShareLocation = if (extraInventory) ({ recordExtra("location") }) else null,
-                                    onShareUser = if (extraInventory) ({ recordExtra("person") }) else null,
-                                    onShareContact = if (extraInventory) ({ recordExtra("contact") }) else null,
-                                    onCreatePoll = if (extraInventory || pollOnly) ({ recordExtra("poll") }) else null,
-                                    onOpenStickers = if (extraInventory) ({ recordExtra("sticker") }) else null,
+                                    onShareLocation = extraAction(extraInventory, "location"),
+                                    onShareUser = extraAction(extraInventory, "person"),
+                                    onShareContact = extraAction(extraInventory, "contact"),
+                                    onCreatePoll = extraAction(extraInventory || pollOnly, "poll"),
+                                    onOpenStickers = extraAction(extraInventory, "sticker"),
+                                    onSearchGifs = extraAction(extraInventory, "gif"),
                                     textState = text,
                                     voiceRecordingController = voiceController,
                                     modifier = Modifier.testTag("composer.toolbar.production"),
@@ -690,12 +817,7 @@ class ComposerToolbarProductionTest {
         composeRule.waitForIdle()
     }
 
-    /**
-     * Waits for the host preference save to settle. Its disk commit runs on Dispatchers.IO, and `saving` clears only
-     * once the save resumes on the main looper, which Robolectric runs only when idled — `waitUntil` advances the
-     * Compose clock but never idles the looper. A commit that outlasts the preceding idle, as on a loaded CI fork,
-     * would otherwise never settle, so each poll idles the looper itself.
-     */
+    /** Waits for the host preference save to settle. */
     private fun awaitToolbarSaveSettled() {
         composeRule.waitUntil(5_000) {
             ShadowLooper.idleMainLooper()
@@ -707,6 +829,12 @@ class ComposerToolbarProductionTest {
     private fun recordExtra(id: String) {
         extraCalls[id] = (extraCalls[id] ?: 0) + 1
     }
+
+    /** Returns a recording callback for extra action [id] when [enabled], or null to omit that action. */
+    private fun extraAction(
+        enabled: Boolean,
+        id: String,
+    ): (() -> Unit)? = if (enabled) ({ recordExtra(id) }) else null
 }
 
 /** The agent slot as the conversation binds it, with one agent whose session is still being read. */

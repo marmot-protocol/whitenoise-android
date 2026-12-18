@@ -96,8 +96,8 @@ class ComposerDictationControlTest {
                         revision
                     }
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 elapsedRealtime = { now },
                 scheduleTimeout = { delay, callback ->
                     val restartDelay = delay == SUCCESS_RESULT_RESTART_DELAY_MILLIS
@@ -141,7 +141,6 @@ class ComposerDictationControlTest {
         assertEquals(REPLY_MESSAGE_ID, controller.state.target?.replyToMessageIdHex)
     }
 
-    /** Focusing unfolds the editor without displacing emoji from its action row. */
     @Test
     fun focusingUnfoldsTheEditorWithoutDisplacingEmojiFromItsActionRow() {
         render()
@@ -267,7 +266,6 @@ class ComposerDictationControlTest {
         assertFalse(controller.ownsMicrophone)
     }
 
-    /** Compact large font rtl layout keeps the emoji action reachable without clipping. */
     @Test
     fun compactLargeFontRtlLayoutKeepsTheEmojiActionReachableWithoutClipping() {
         render(fontScale = 2f, rtl = true)
@@ -499,8 +497,8 @@ class ComposerDictationControlTest {
                     expected + 1L
                 }
             },
-            disclosureAccepted = { true },
-            markDisclosureAccepted = {},
+            providerDisclosureAccepted = { true },
+            markProviderDisclosureAccepted = {},
             elapsedRealtime = { fixture.now },
             finishAfterSilenceMillis = { if (mode == "silence") 3_000L else null },
             scheduleTimeout = { delay, callback ->
@@ -542,8 +540,8 @@ class ComposerDictationControlTest {
                         expected + 1L
                     }
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
             )
         assertTrue(controller.requestStart(ACCOUNT, GROUP, drafts.getValue(origin)))
         val activeListener = FakeDictationPlatform.listener
@@ -576,8 +574,8 @@ class ComposerDictationControlTest {
                     writes++
                     1L
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
             )
         assertTrue(controller.requestStart(ACCOUNT, GROUP, kept))
         val retiredListener = FakeDictationPlatform.listener
@@ -713,17 +711,15 @@ class ComposerDictationControlTest {
             platform = FakeDictationPlatform,
             readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, 0L) },
             writeDraft = { _, _, _, _ -> 0L },
-            disclosureAccepted = { true },
-            markDisclosureAccepted = {},
+            providerDisclosureAccepted = { true },
+            markProviderDisclosureAccepted = {},
         )
 
     private data object FakeDictationPlatform : ConversationDictationPlatform {
         lateinit var listener: ConversationDictationRecognitionListener
 
-        /** Has record audio permission. */
         override fun hasRecordAudioPermission() = true
 
-        /** Recognition available. */
         override fun recognitionAvailable() = true
 
         /** Fake recognizer: creates a session. */

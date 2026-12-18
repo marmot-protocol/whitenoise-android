@@ -42,6 +42,9 @@ internal class AndroidConversationDictationPlatformSession(
                             listener.onError(ConversationDictationFailure.ProviderUnavailable)
                         }
                     } else {
+                        // The live service now owns its descriptor. Our extra reader could
+                        // otherwise accept tail writes after the service has stopped reading.
+                        if (callerAudio?.continuousStreaming == true) callerAudio.closeProviderEnd()
                         callerAudio?.allowProviderAudio()
                         listener.onReady()
                     }
@@ -63,7 +66,7 @@ internal class AndroidConversationDictationPlatformSession(
                 /** Defers a terminal platform error until caller-owned audio has closed. */
                 override fun onError(error: Int) {
                     val mapped = error.toConversationDictationFailure()
-                    deliverAfterCallerAudioCloses {
+                    deliverAfterCallerAudioCloses(emptyRecognition = mapped.isEmptyRecognition) {
                         conversationDictationDiagnostic("event=platform_error code=$error failure=${mapped.name}")
                         listener.onError(mapped)
                     }
@@ -71,12 +74,9 @@ internal class AndroidConversationDictationPlatformSession(
 
                 /** Defers the final transcript until caller-owned audio has closed. */
                 override fun onResults(results: Bundle?) {
-                    deliverAfterCallerAudioCloses {
-                        listener.onResult(
-                            results
-                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                                ?.firstOrNull(),
-                        )
+                    val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    deliverAfterCallerAudioCloses(emptyRecognition = transcript.isNullOrBlank()) {
+                        listener.onResult(transcript)
                     }
                 }
 
@@ -124,7 +124,7 @@ internal class AndroidConversationDictationPlatformSession(
         check(!requireCallerAudio || capturing) { "Caller-audio drain requires a provider audio stream" }
         conversationDictationDiagnostic("event=platform_start_listening caller_audio=$capturing")
         val intent = startIntent(capturing)
-        // Both descriptors stay open until capture ends. SpeechRecognizer.startListening only
+        // Keep the read end until the provider is ready. SpeechRecognizer.startListening only
         // queues the request on the main looper, so the intent, and the descriptor inside it, is
         // marshalled after this returns; closing here would hand the provider a dead descriptor
         // and fail the session with ERROR_CLIENT.
@@ -169,7 +169,10 @@ internal class AndroidConversationDictationPlatformSession(
     override fun stop() = stop {}
 
     /** Delivers a terminal callback after caller audio closes, queued behind any PipeFailed already posted. */
-    private fun deliverAfterCallerAudioCloses(delivery: () -> Unit) {
+    private fun deliverAfterCallerAudioCloses(
+        emptyRecognition: Boolean = false,
+        delivery: () -> Unit,
+    ) {
         if (!callerAudioCapturing) {
             reportCaptureFinished()
             callerAudioCompletionBarrier.deliverImmediately(delivery)
@@ -178,7 +181,9 @@ internal class AndroidConversationDictationPlatformSession(
         // Defensive only: callerAudioCapturing can become true only when this immutable stream starts.
         val source = callerAudio ?: return callerAudioCompletionBarrier.deliverImmediately(delivery)
         callerAudioCompletionBarrier.deliver(
-            { continuation -> source.endFeedAfterProviderTerminal { mainHandler.post(continuation) } },
+            { continuation ->
+                source.endFeedAfterProviderTerminal(emptyRecognition) { mainHandler.post(continuation) }
+            },
             source::onCaptureClosed,
             delivery,
         )
@@ -268,3 +273,33 @@ private fun Bundle?.hasRecognitionText(): Boolean =
     this
         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
         ?.any { it.isNotBlank() } == true
+
+/**
+ * Maps unstable Android speech errors without inventing a cause the error code does not carry.
+ *
+ * ERROR_SERVER used to join the two network codes, so a recognizer that never touches a network —
+ * one whose model is missing, unselected or unloadable — was reported as a service that couldn't
+ * connect. SpeechRecognizer has no code for "the provider has no model", and the app cannot tell an
+ * on-device provider from a hosted one, so ERROR_SERVER claims only what it proves: the provider
+ * could not produce a result. That is the provider's own to fix, and its recovery already opens it.
+ * Only ERROR_NETWORK and ERROR_NETWORK_TIMEOUT still assert a network cause.
+ */
+internal fun Int.toConversationDictationFailure(): ConversationDictationFailure =
+    when (this) {
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> ConversationDictationFailure.PermissionDenied
+        SpeechRecognizer.ERROR_NO_MATCH -> ConversationDictationFailure.NoMatch
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> ConversationDictationFailure.NoSpeech
+        SpeechRecognizer.ERROR_NETWORK,
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+        -> ConversationDictationFailure.Network
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> ConversationDictationFailure.ProviderDisconnected
+        SpeechRecognizer.ERROR_AUDIO -> ConversationDictationFailure.MicrophoneInUse
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS,
+        -> ConversationDictationFailure.RecognizerBusy
+        SpeechRecognizer.ERROR_SERVER,
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+        -> ConversationDictationFailure.ProviderUnavailable
+        else -> ConversationDictationFailure.Unknown
+    }

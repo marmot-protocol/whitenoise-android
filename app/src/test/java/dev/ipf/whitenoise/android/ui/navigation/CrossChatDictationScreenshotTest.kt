@@ -19,18 +19,15 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 internal class CrossChatDictationScreenshotTest : DictationNavigationScenarioFixture() {
-    @After
-    fun releaseVoiceFixture() = releasePreviewVoiceController()
+    @After fun releaseVoiceFixture() = releasePreviewVoiceController()
 
     override fun captureGolden(path: String) {
         composeRule.onRoot().captureRoboImage(path)
     }
 
-    @Test
-    fun dictateAvailableInAnotherChatAmoled() = captureQueueEntry(largeRtl = false, suffix = "amoled")
+    @Test fun dictateAvailableInAnotherChatAmoled() = captureQueueEntry(largeRtl = false, suffix = "amoled")
 
-    @Test
-    fun dictateAvailableInAnotherChatLargeRtl() = captureQueueEntry(largeRtl = true, suffix = "large_rtl")
+    @Test fun dictateAvailableInAnotherChatLargeRtl() = captureQueueEntry(largeRtl = true, suffix = "large_rtl")
 
     private fun captureQueueEntry(
         largeRtl: Boolean,
@@ -48,7 +45,6 @@ internal class CrossChatDictationScreenshotTest : DictationNavigationScenarioFix
                     selectedGroupIdHex = "other-group",
                 )
         }
-
         composeRule.onNodeWithContentDescription("Dictate text").assertIsDisplayed().assertIsEnabled()
         captureGolden("src/test/snapshots/dictation_cross_chat_queue_$suffix.png")
     }

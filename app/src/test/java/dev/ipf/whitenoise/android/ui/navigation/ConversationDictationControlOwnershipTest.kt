@@ -12,8 +12,7 @@ import org.junit.Test
 
 class ConversationDictationControlOwnershipTest {
     /** A retained outgoing controller cannot hide root controls after the selected route changes. */
-    @Test
-    fun departureAndReturnUseTheCurrentRouteWithoutRecognitionCallbacks() {
+    @Test fun departureAndReturnUseTheCurrentRouteWithoutRecognitionCallbacks() {
         assertEquals(ConversationDictationControlOwner.Persistent, owner(origin))
         assertEquals(
             ConversationDictationControlOwner.Persistent,
@@ -24,8 +23,7 @@ class ConversationDictationControlOwnershipTest {
     }
 
     /** Matching group IDs cannot transfer ownership across account or rendered-controller boundaries. */
-    @Test
-    fun staleAccountAndOutgoingControllersNeverOwnTheComposer() {
+    @Test fun staleAccountAndOutgoingControllersNeverOwnTheComposer() {
         listOf(
             origin.copy(navigationAccountStable = false),
             origin.copy(renderedAccountRef = "other-account"),
@@ -39,8 +37,7 @@ class ConversationDictationControlOwnershipTest {
     }
 
     /** Hidden composers transfer ownership; the root lock boundary suppresses both surfaces. */
-    @Test
-    fun coveringSurfacesAndLockHaveExplicitOwners() {
+    @Test fun coveringSurfacesAndLockHaveExplicitOwners() {
         assertEquals(ConversationDictationControlOwner.Persistent, owner(origin.copy(composerVisible = false)))
         assertEquals(
             ConversationDictationControlOwner.Hidden,
@@ -53,8 +50,7 @@ class ConversationDictationControlOwnershipTest {
     }
 
     /** Permission and disclosure surfaces must not grow an unrelated persistent control bar. */
-    @Test
-    fun preflightOnlyBelongsToTheVisibleOrigin() {
+    @Test fun preflightOnlyBelongsToTheVisibleOrigin() {
         listOf(
             ConversationDictationState.DisclosureRequired(1L, target),
             ConversationDictationState.PermissionRequired(1L, target),
@@ -75,8 +71,7 @@ class ConversationDictationControlOwnershipTest {
     }
 
     /** A launch trajectory cannot borrow another chat/account or a retained outgoing composer's pixels. */
-    @Test
-    fun launcherOriginRequiresTheExactCurrentRenderedConversation() {
+    @Test fun launcherOriginRequiresTheExactCurrentRenderedConversation() {
         assertTrue(conversationDictationOriginComposerVisible(listening, origin))
         listOf(
             origin.copy(navigationAccountStable = false),

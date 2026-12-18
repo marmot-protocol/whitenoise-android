@@ -14,7 +14,9 @@ private const val GIF_SIGNATURE_BYTES = 6
 
 /** GIF logical-screen width and height follow the signature as little-endian u16 values. */
 private const val GIF_LOGICAL_WIDTH_OFFSET = 6
+
 private const val GIF_LOGICAL_HEIGHT_OFFSET = 8
+
 private const val GIF_LOGICAL_SCREEN_END = 10
 
 /**
@@ -40,7 +42,12 @@ internal object ProfilePictureDraftProcessor {
     ): ImageUploadDraft =
         withContext(Dispatchers.IO) {
             if (!isGifSource(contentResolver, uri)) {
-                return@withContext GroupImageDraftProcessor.fromContentUri(contentResolver, uri)
+                return@withContext GroupImageDraftProcessor.fromContentUri(
+                    contentResolver = contentResolver,
+                    uri = uri,
+                    maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+                    jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+                )
             }
             val bytes =
                 readProvider(contentResolver, uri) {
@@ -90,7 +97,12 @@ internal object ProfilePictureDraftProcessor {
         if (isGif(source)) {
             animatedGifDraft(source, sourceUrl)
         } else {
-            GroupImageDraftProcessor.fromBytes(source, sourceUrl)
+            GroupImageDraftProcessor.fromBytes(
+                source = source,
+                sourceUrl = sourceUrl,
+                maxEdgePx = IdentityAvatarSizing.AVATAR_MAX_EDGE_PX,
+                jpegQuality = IdentityAvatarSizing.AVATAR_JPEG_QUALITY,
+            )
         }
 
     /**

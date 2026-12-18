@@ -18,10 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * The notification permission is asked for only when a reply is expected (#4278), and never once it was attempted or
- * granted. Each fixture is a fresh process-scoped app state over the same persisted preferences.
- */
+/** #4278: the permission is asked for only when a reply is expected, never once attempted or granted. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class NotificationAskMomentTest {
@@ -50,7 +47,6 @@ class NotificationAskMomentTest {
     fun firstReadyWithoutTriggerDoesNotAsk() {
         val state = readyProcess()
         state.notificationAskMoment.noteReady()
-
         assertFalse(state.notificationAskMoment.reached)
         assertFalse(state.shouldRequestDefaultNotificationPermission())
     }
@@ -60,9 +56,7 @@ class NotificationAskMomentTest {
     fun openingAConversationAsks() {
         val state = readyProcess()
         state.notificationAskMoment.noteReady()
-
         state.noteNotificationMoment()
-
         assertTrue(state.shouldRequestDefaultNotificationPermission())
     }
 
@@ -70,9 +64,7 @@ class NotificationAskMomentTest {
     @Test
     fun sharingAnInviteOrProfileAsks() {
         val state = readyProcess()
-
         state.noteNotificationMoment()
-
         assertTrue(state.shouldRequestDefaultNotificationPermission())
     }
 
@@ -80,9 +72,7 @@ class NotificationAskMomentTest {
     @Test
     fun laterProcessStartAsksWithoutTrigger() {
         readyProcess().notificationAskMoment.noteReady()
-
         val later = readyProcess()
-
         assertTrue(later.notificationAskMoment.reached)
         assertTrue(later.shouldRequestDefaultNotificationPermission())
     }
@@ -91,7 +81,6 @@ class NotificationAskMomentTest {
     @Test
     fun unrecordedReadyDoesNotMakeTheNextStartAMoment() {
         readyProcess()
-
         assertFalse(readyProcess().shouldRequestDefaultNotificationPermission())
     }
 
@@ -103,10 +92,8 @@ class NotificationAskMomentTest {
         state.noteNotificationMoment()
         state.markDefaultNotificationPermissionPromptLaunched()
         assertFalse("an explanation in flight is not shown twice", state.shouldRequestDefaultNotificationPermission())
-
         state.markDefaultNotificationsEnableAttempted()
         state.noteNotificationMoment()
-
         assertFalse(state.shouldRequestDefaultNotificationPermission())
         assertFalse(readyProcess().shouldRequestDefaultNotificationPermission())
     }
@@ -118,9 +105,7 @@ class NotificationAskMomentTest {
         val state = readyProcess()
         state.notificationAskMoment.noteReady()
         state.refreshLocalNotificationPermission()
-
         state.noteNotificationMoment()
-
         assertFalse(state.shouldRequestDefaultNotificationPermission())
         assertFalse(readyProcess().shouldRequestDefaultNotificationPermission())
     }

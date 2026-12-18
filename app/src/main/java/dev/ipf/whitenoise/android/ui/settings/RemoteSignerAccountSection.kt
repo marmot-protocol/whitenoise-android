@@ -4,7 +4,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.Nip46PermissionsFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RemoteSignerAccountStatus
@@ -103,7 +103,7 @@ internal fun rememberRemoteSignerAccountActions(
     appState: WhiteNoiseAppState,
     accountIdHex: String?,
 ): RemoteSignerAccountActions? {
-    val statuses by appState.remoteSigners.statuses.collectAsState()
+    val statuses by appState.remoteSigners.statuses.collectAsStateWithLifecycle()
     val status = accountIdHex?.let { statuses[it] }
     val account = accountIdHex.orEmpty()
     val context = LocalContext.current

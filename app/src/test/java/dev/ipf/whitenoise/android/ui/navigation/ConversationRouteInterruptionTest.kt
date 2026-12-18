@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Render, input and composition lifetime checks using the production clock and slot owner. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationRouteInterruptionTest {
     @get:Rule val rule = createComposeRule()
 
@@ -170,6 +170,29 @@ class ConversationRouteInterruptionTest {
         rule.runOnIdle { assertEquals(listOf(a, null), clicks) }
     }
 
+    @Test fun interruptingBackWithDifferentChatDoesNotDoubleExposeOutgoingBody() {
+        mount()
+        navigate(a)
+        settle()
+        navigate(null)
+        rule.mainClock.advanceTimeBy(32)
+        navigate(b)
+        rule.mainClock.advanceTimeBy(160)
+        assertEquals("Superseded chat A must not double-expose while chat B opens", 0, pixels(Color.Blue))
+        settle()
+        rule.runOnIdle { assertEquals(setOf("b"), live) }
+    }
+
+    @Test fun settledBackToListReleasesPointerInput() {
+        mount()
+        navigate(a)
+        settle()
+        navigate(null)
+        settle()
+        clickCenter()
+        rule.runOnIdle { assertEquals(listOf(null), clicks) }
+    }
+
     private fun mount(
         reduced: Boolean = false,
         morph: Boolean = true,
@@ -218,9 +241,7 @@ class ConversationRouteInterruptionTest {
             route.value = destination
             Snapshot.sendApplyNotifications()
         }
-        repeat(4) {
-            if (committed != destination) rule.mainClock.advanceTimeByFrame()
-        }
+        repeat(4) { if (committed != destination) rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle { assertEquals("Target must commit before observations", destination, committed) }
     }
 

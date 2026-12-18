@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.profile
 
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
@@ -13,6 +12,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
 import dev.ipf.whitenoise.android.state.testGroupMutationResult
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import java.lang.reflect.Proxy
@@ -47,7 +47,7 @@ internal class MembershipAuthorityFixture {
             context = ApplicationProvider.getApplicationContext(),
             draftStore = DraftStore.forContext(ApplicationProvider.getApplicationContext()),
             accountIdHexResolver = { self },
-            accounts = listOf(AccountSummaryFfi(account, self, true, false, false, true, false)),
+            accounts = listOf(UiOtherFixtures.account(account, self)),
             activeAccountRef = account,
             profileReader = { null },
             profileDisplayNameReader = { if (it == self) actorName else "River" },
@@ -85,9 +85,7 @@ internal class MembershipAuthorityFixture {
                 "$elapsedMs ms uptime=${SystemClock.uptimeMillis()} id=$id event=$event " +
                     "thread=${Thread.currentThread().name.take(80)} " +
                     "account=${state.activeAccountRef} runtime=${state.runtimeGeneration}"
-            synchronized(authorityEvents) {
-                if (authorityEvents.size < MAX_AUTHORITY_EVENTS) authorityEvents += entry
-            }
+            synchronized(authorityEvents) { if (authorityEvents.size < MAX_AUTHORITY_EVENTS) authorityEvents += entry }
         }
     }
 
@@ -140,9 +138,7 @@ internal class MembershipAuthorityFixture {
             entered[id]?.countDown()
             check(releases[id]?.await(10, TimeUnit.SECONDS) != false) { "Native snapshot gate timed out" }
             check(id !in failures) { "Native authority unavailable" }
-            snapshot(listOf(fast, slow).single { it.id == id }).also {
-                recordAuthorityEvent(id, "native-return")
-            }
+            snapshot(listOf(fast, slow).single { it.id == id }).also { recordAuthorityEvent(id, "native-return") }
         } catch (failure: Throwable) {
             recordAuthorityEvent(id, "native-failure:${failure.javaClass.simpleName}")
             throw failure

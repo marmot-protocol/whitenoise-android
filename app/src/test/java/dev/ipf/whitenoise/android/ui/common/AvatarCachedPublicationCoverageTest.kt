@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.ui.profile.ProfileAvatar
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -23,7 +25,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -39,7 +40,6 @@ import java.util.concurrent.atomic.AtomicInteger
 class AvatarCachedPublicationCoverageTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val online = AtomicBoolean(false)
     private val fetches = AtomicInteger()
 
@@ -65,8 +65,7 @@ class AvatarCachedPublicationCoverageTest {
      * Consumer A (the profile header) fails and stays visible; after the cooldown a newly mounted consumer B
      * (a list avatar) loads the same URL. Both end up showing it, and only B's request fetched successfully.
      */
-    @Test
-    fun visibleFailedConsumerAdoptsAnotherConsumersSuccess() {
+    @Test fun visibleFailedConsumerAdoptsAnotherConsumersSuccess() {
         val secondMounted = mutableStateOf(false)
         composeRule.setContent {
             Column {
@@ -75,11 +74,9 @@ class AvatarCachedPublicationCoverageTest {
             }
         }
         composeRule.waitUntil(5_000) { fetches.get() == 1 }
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("A").assertExists()
         // Joins A's request, so its failure is recorded before the cooldown is expired below.
         assertNull(runBlocking { AvatarImageLoader.load(URL) })
-
         composeRule.runOnIdle {
             AvatarImageLoader.expireFailureCooldownForTests()
             online.set(true)
@@ -87,8 +84,6 @@ class AvatarCachedPublicationCoverageTest {
         }
         composeRule.waitForIdle()
         composeRule.waitUntil(5_000) { AvatarImageLoader.peek(URL) != null }
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText("A").assertDoesNotExist()
         composeRule.onNodeWithText("B").assertDoesNotExist()
         assertEquals(2, fetches.get())
@@ -96,26 +91,19 @@ class AvatarCachedPublicationCoverageTest {
     }
 
     /** Another URL's success neither wakes the placeholder into a fetch nor changes what it shows. */
-    @Test
-    fun unrelatedPublicationLeavesThePlaceholderAlone() {
-        composeRule.setContent {
-            Avatar(title = "Alice", seed = "alice", size = 48.dp, pictureUrl = URL)
-        }
+    @Test fun unrelatedPublicationLeavesThePlaceholderAlone() {
+        composeRule.setContent { Avatar(title = "Alice", seed = "alice", size = 48.dp, pictureUrl = URL) }
         composeRule.waitUntil(5_000) { fetches.get() == 1 }
         composeRule.waitForIdle()
-
         online.set(true)
         runBlocking { checkNotNull(AvatarImageLoader.load("$URL/other")) }
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText("A").assertExists()
         assertEquals(2, fetches.get())
         assertEquals(1, AvatarImageLoader.waitingPublicationKeyCount())
     }
 
     /** Removing the placeholder releases its cache registration, so no observer outlives it. */
-    @Test
-    fun disposedPlaceholderReleasesItsWait() {
+    @Test fun disposedPlaceholderReleasesItsWait() {
         val mounted = mutableStateOf(true)
         composeRule.setContent {
             if (mounted.value) Avatar(title = "Alice", seed = "alice", size = 48.dp, pictureUrl = URL)
@@ -132,8 +120,7 @@ class AvatarCachedPublicationCoverageTest {
      * Every production recoverable avatar that loads a profile-image URL (public or private handle) also
      * waits for that key's publication, so a new call site cannot reintroduce the stuck placeholder.
      */
-    @Test
-    fun everyUrlBackedRecoverableAvatarAdoptsCachedPublications() {
+    @Test fun everyUrlBackedRecoverableAvatarAdoptsCachedPublications() {
         val calls =
             mainSources().flatMap { (path, source) ->
                 CALL.findAll(source).map { match -> path to callWithTrailingLambda(source, match.range.last) }
@@ -161,19 +148,10 @@ class AvatarCachedPublicationCoverageTest {
     }
 
     /** Every production Kotlin source with its path relative to the source root. */
-    private fun mainSources(): List<Pair<String, String>> =
-        sourceRoot()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it.relativeTo(sourceRoot()).path to it.readText() }
-            .toList()
-
-    /** The app package's source root, from either the module or the repository working directory. */
-    private fun sourceRoot(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android"),
-            File("app/src/main/java/dev/ipf/whitenoise/android"),
-        ).first(File::isDirectory)
+    private fun mainSources(): List<Pair<String, String>> {
+        val root = mainSourceFile()
+        return mainKotlinFiles().map { it.relativeTo(root).path to it.readText() }
+    }
 
     private companion object {
         const val URL = "https://profiles.example/adopt-me"

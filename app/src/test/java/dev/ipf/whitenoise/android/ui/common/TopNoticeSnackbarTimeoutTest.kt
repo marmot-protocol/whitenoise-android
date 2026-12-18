@@ -23,36 +23,28 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * A queued snackbar's lifetime belongs to the app, not to whichever slot happens to be composed (#3312). The
- * material host counts down only while composed, so without a root clock a short confirmation queued under app
- * lock, or while a modal took the banners over, would show for its whole duration again once a slot picked it up.
- */
+/** A queued snackbar's lifetime belongs to the app, not to whichever slot happens to be composed (#3312). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class TopNoticeSnackbarTimeoutTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val locked = mutableStateOf(false)
     private val modalOpen = mutableStateOf(false)
     private lateinit var host: TopNoticeHost
     private var result: SnackbarResult? = null
 
     /** A short confirmation queued under app lock times out on schedule, so unlocking does not show it again. */
-    @Test
-    fun aShortSnackbarQueuedUnderLockTimesOutWithoutASlot() {
+    @Test fun aShortSnackbarQueuedUnderLockTimesOutWithoutASlot() {
         locked.value = true
         render(SnackbarDuration.Short)
         composeRule.onNodeWithText(TEXT).assertDoesNotExist()
         assertNotNull("the snackbar is queued while hidden", host.snackbarHostState.currentSnackbarData)
-
         composeRule.mainClock.advanceTimeBy(SNACKBAR_SHORT_MILLIS - STEP_MILLIS)
         assertNotNull("the snackbar is not retired early", host.snackbarHostState.currentSnackbarData)
         composeRule.mainClock.advanceTimeBy(2 * STEP_MILLIS)
         assertNull("the hidden snackbar timed out", host.snackbarHostState.currentSnackbarData)
         assertEquals(SnackbarResult.Dismissed, result)
-
         // A write from outside a frame is delivered to the composition by the looper, which only an idle
         // drains while the clock is paused, so drain it before running the frames that recompose.
         composeRule.runOnUiThread { locked.value = false }
@@ -62,16 +54,13 @@ class TopNoticeSnackbarTimeoutTest {
     }
 
     /** An indefinite error keeps its contract: hidden under lock, never timed out, shown again after unlock. */
-    @Test
-    fun anIndefiniteErrorOutlivesTheLockAndShowsAgainAfterUnlock() {
+    @Test fun anIndefiniteErrorOutlivesTheLockAndShowsAgainAfterUnlock() {
         locked.value = true
         render(SnackbarDuration.Indefinite)
         composeRule.onNodeWithText(TEXT).assertDoesNotExist()
-
         composeRule.mainClock.advanceTimeBy(LONG_WAIT_MILLIS)
         assertNotNull("an error waits for its dismissal", host.snackbarHostState.currentSnackbarData)
         assertNull(result)
-
         composeRule.runOnUiThread { locked.value = false }
         composeRule.waitForIdle()
         // The material host fades a snackbar in, so give it its entrance before asking whether it shows.
@@ -80,17 +69,14 @@ class TopNoticeSnackbarTimeoutTest {
     }
 
     /** A modal taking the banners over midway does not restart the clock: the snackbar still ends on schedule. */
-    @Test
-    fun aSlotChangeMidwayDoesNotRestartTheTimeout() {
+    @Test fun aSlotChangeMidwayDoesNotRestartTheTimeout() {
         render(SnackbarDuration.Short)
         composeRule.onNodeWithText(TEXT).assertIsDisplayed()
-
         composeRule.mainClock.advanceTimeBy(SNACKBAR_SHORT_MILLIS / 2)
         composeRule.runOnUiThread { modalOpen.value = true }
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(SNACKBAR_ENTRANCE_MILLIS)
         composeRule.onNodeWithText(TEXT).assertIsDisplayed()
-
         composeRule.mainClock.advanceTimeBy(SNACKBAR_SHORT_MILLIS / 2 - SNACKBAR_ENTRANCE_MILLIS + STEP_MILLIS)
         assertNull("the clock ran on through the slot change", host.snackbarHostState.currentSnackbarData)
         composeRule.mainClock.advanceTimeByFrame()
@@ -105,9 +91,7 @@ class TopNoticeSnackbarTimeoutTest {
             CompositionLocalProvider(LocalTopNoticeHost provides host) {
                 WhiteNoiseTheme {
                     TopNoticeSnackbarTimeoutEffect(host.snackbarHostState)
-                    LaunchedEffect(Unit) {
-                        result = host.snackbarHostState.showSnackbar(TEXT, duration = duration)
-                    }
+                    LaunchedEffect(Unit) { result = host.snackbarHostState.showSnackbar(TEXT, duration = duration) }
                     Box(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize()) { TopNoticeSlot() }
                         if (modalOpen.value) Column(Modifier.fillMaxSize()) { TopNoticeSlot() }

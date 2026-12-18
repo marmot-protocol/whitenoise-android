@@ -136,8 +136,7 @@ class MediaWorkerGenerationTest {
             assertFalse("No escalation before the grace", context.isUnbound(abandoned))
             org.robolectric.shadows.ShadowSystemClock
                 .advanceBy(java.time.Duration.ofMillis(MediaWorkerPool.RETIRE_ESCALATION_MS + 1))
-            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-            while (!context.isUnbound(abandoned) && System.nanoTime() < until) Thread.sleep(5)
+            context.awaitUnbound(abandoned)
             assertTrue("Android was asked to stop the abandoned worker", context.isUnbound(abandoned))
             assertEquals(1, context.bindings.size)
         } finally {
@@ -202,6 +201,17 @@ class MediaWorkerGenerationTest {
         }
     }
 
+    /** Backdates every generation still starting by far more than its startup grace, under the pool's lock. */
+    @Suppress("UNCHECKED_CAST")
+    private fun ageStartingGenerations(transport: IsolatedMediaTransport) {
+        val pool = privateField(transport, "pool")
+        synchronized(privateField(pool, "lock")) {
+            val starting = (privateField(pool, "generations") as List<MediaWorker>).filter(MediaWorker::starting)
+            assertTrue("The stuck spare is still starting", starting.isNotEmpty())
+            starting.forEach { it.reservedAtNanos -= TimeUnit.MINUTES.toNanos(1) }
+        }
+    }
+
     /** How many keys the current session's source quarantine holds, keyed by operation, edge, option and digest. */
     private fun refusalCount(transport: IsolatedMediaTransport): Int {
         val session = privateField(transport, "session")
@@ -219,9 +229,12 @@ class MediaWorkerGenerationTest {
             val first = context.next()
             val refusedSpare = context.next()
             assertTrue(first.remote.retired.await(2, TimeUnit.SECONDS))
-            firstCall.join() // No death yet: the death barrier withholds the pixels.
+            // No death yet: the death barrier withholds the pixels until the caller gives up.
+            awaitTimedWait(firstCall.thread)
+            firstCall.interruptAndJoin()
+            assertNull(firstCall.result.get())
             // The previous worker is still alive and idle, it must not serve the replacement's input.
-            assertNull(transport.decode(byteArrayOf(2), 1, false, MediaDecodePolicy.DECODE))
+            context.assertDecodeHeld(transport, 2)
             first.remote.die()
             assertNull(transport.decode(byteArrayOf(3), 1, false, MediaDecodePolicy.DECODE))
             assertEquals(1, first.remote.requests)
@@ -240,9 +253,13 @@ class MediaWorkerGenerationTest {
         val transport = singleLane(context, deadlineMs = HELD_DEADLINE_MS)
         var call: DecodeCall? = null
         try {
-            assertNull(transport.decode(byteArrayOf(1), 1, false, MediaDecodePolicy.DECODE))
+            // The caller gives up while the startup it began has not connected.
+            val starting = startDecode(transport, 1)
             val first = context.next()
-            assertNull(transport.decode(byteArrayOf(2), 1, false, MediaDecodePolicy.DECODE))
+            awaitTimedWait(starting.thread)
+            starting.interruptAndJoin()
+            assertNull(starting.result.get())
+            context.assertDecodeHeld(transport, 2)
             assertEquals(1, context.bindings.size)
             assertEquals(0, first.remote.requests)
             first.connection.onServiceConnected(context.component, first.remote)
@@ -309,12 +326,11 @@ class MediaWorkerGenerationTest {
             assertTrue(first.remote.retired.await(2, TimeUnit.SECONDS))
             first.remote.die()
             firstCall.join()
-            val started = System.nanoTime()
+            // The spare has been starting longer than its grace, so it must not hold the input until the deadline.
+            ageStartingGenerations(transport)
             second = startDecode(transport, 2)
             val fresh = context.next()
             assertTrue(fresh.remote.retired.await(2, TimeUnit.SECONDS))
-            val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
-            assertTrue("Waited ${elapsed}ms on the stuck spare", elapsed < STUCK_SPARE_BOUND_MS)
             assertEquals(1, fresh.remote.requests)
             assertEquals(0, stuck.remote.requests)
             fresh.remote.die()
@@ -368,10 +384,16 @@ class MediaWorkerGenerationTest {
             val first = context.next()
             val spare = context.next()
             assertTrue(first.remote.retired.await(2, TimeUnit.SECONDS))
-            firstCall.join()
+            // The caller parks on the producing worker's death, past the retire grace on the virtual clock.
+            awaitTimedWait(firstCall.thread)
+            org.robolectric.shadows.ShadowSystemClock
+                .advanceBy(java.time.Duration.ofMillis(MediaWorkerPool.RETIRE_ESCALATION_MS + 1))
+            context.awaitUnbound(first)
+            assertTrue("No pixels without the producing worker's death", firstCall.thread.isAlive)
+            firstCall.interruptAndJoin()
             assertNull("No pixels without the producing worker's death", firstCall.result.get())
             assertTrue("A worker ignoring RETIRE is stopped through Android", context.isUnbound(first))
-            assertNull(transport.decode(byteArrayOf(2), 1, false, MediaDecodePolicy.DECODE))
+            context.assertDecodeHeld(transport, 2)
             assertEquals(0, spare.remote.requests)
             assertEquals(1, first.remote.requests)
             assertEquals(2, context.bindings.size)
@@ -470,6 +492,5 @@ class MediaWorkerGenerationTest {
     private companion object {
         const val SOURCES = 3
         const val RECOVERY_DEADLINE_MS = 2_000L
-        const val STUCK_SPARE_BOUND_MS = 1_800L
     }
 }

@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
-import android.content.ActivityNotFoundException
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -15,48 +12,40 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupMlsStateFfi
-import dev.ipf.marmotkit.GroupPushDebugInfoFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.LeaveAction
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cancelBlockedLeave
 import dev.ipf.whitenoise.android.state.conversationNotifyMode
 import dev.ipf.whitenoise.android.state.conversationVibrationPattern
-import dev.ipf.whitenoise.android.state.exportConversationTranscriptFile
 import dev.ipf.whitenoise.android.state.inviteProfileToGroups
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.offersLocalAbandonment
-import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
@@ -69,15 +58,14 @@ import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberGroupTitleCopy
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
-import dev.ipf.whitenoise.android.ui.medialibrary.MediaLibraryRoute
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
+import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentDestination
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedAttachmentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileGroupPickerState
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -128,32 +116,6 @@ internal fun GroupDetailsLocalDeleteControl(
     }
 }
 
-/** Save just the stable picker fields needed to restore an in-progress Add Members selection. */
-internal val AddMemberSelectionSaver =
-    listSaver<SnapshotStateList<RecipientSearch.Candidate>, String>(
-        save = { selected ->
-            selected.flatMap { candidate ->
-                listOf(candidate.accountIdHex, candidate.displayName, candidate.npub)
-            }
-        },
-        restore = { saved ->
-            saved
-                .chunked(3)
-                .mapNotNull { fields ->
-                    fields.takeIf { it.size == 3 }?.let {
-                        RecipientSearch.Candidate(
-                            accountIdHex = it[0],
-                            displayName = it[1],
-                            npub = it[2],
-                        )
-                    }
-                }.toMutableStateList()
-        },
-    )
-
-private val InitialAdminSelectionSaver =
-    listSaver<SnapshotStateList<String>, String>(save = { it.toList() }, restore = { it.toMutableStateList() })
-
 /** Chat overview that keeps native membership, moderation and notification owners behind its presentation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -178,6 +140,8 @@ internal fun GroupDetailsScreen(
     activityTitle: String? = null,
     onStartGroupWithPeer: (RecipientSearch.Candidate) -> Unit = {},
     onStartGroupWithPeerMeasured: ((RecipientSearch.Candidate, androidx.compose.ui.geometry.Rect?) -> Unit)? = null,
+    // Hoisted by the conversation so a failed invitation keeps its choices after the picker returns to the chat.
+    addMemberDraft: GroupAddMemberDraft = rememberGroupAddMemberDraft(controller, appState.activeAccountRef),
 ) {
     PreparedGroupAvatarContent(
         appState,
@@ -239,42 +203,19 @@ internal fun GroupDetailsScreen(
         var showDmAddToGroups by showDmAddToGroupsState
         val mediaLibraryCategoryState = remember(controller) { mutableStateOf<SharedContentCategory?>(null) }
         var mediaLibraryCategory by mediaLibraryCategoryState
-        val showBubbleColors = subScreens.current == ChatDetailsDestination.BubbleColors
         val showFolderCreateState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var showFolderCreate by showFolderCreateState
         val addingDmPeerToGroupsState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var addingDmPeerToGroups by addingDmPeerToGroupsState
-        // A requested picker stays closed until the roster is authoritative. This
-        // avoids excluding candidates against a stale or empty member snapshot.
+        // Wait for the roster so a stale or empty snapshot cannot exclude candidates.
         val showAddMemberState =
             rememberSaveable(controller.group.groupIdHex, appState.activeAccountRef) {
                 mutableStateOf(false)
             }
         var showAddMember by showAddMemberState
-        // Saved with the staged selection so an open invite review survives recreation alongside it.
-        val addReviewOpen =
-            rememberSaveable(controller.group.groupIdHex, appState.activeAccountRef) { mutableStateOf(false) }
-        val addSelection =
-            rememberSaveable(
-                controller.group.groupIdHex,
-                appState.activeAccountRef,
-                saver = AddMemberSelectionSaver,
-            ) {
-                mutableStateListOf<RecipientSearch.Candidate>()
-            }
-        val addAdminSelection =
-            rememberSaveable(
-                controller.group.groupIdHex,
-                appState.activeAccountRef,
-                saver = InitialAdminSelectionSaver,
-            ) {
-                mutableStateListOf<String>()
-            }
-        LaunchedEffect(addSelection.map { it.accountIdHex }) {
-            addAdminSelection.removeAll { admin ->
-                addSelection.none { it.accountIdHex.equals(admin, ignoreCase = true) }
-            }
-        }
+        val addReviewOpen = addMemberDraft.reviewOpen
+        val addSelection = addMemberDraft.selection
+        val addAdminSelection = addMemberDraft.adminSelection
         val addMemberAutoOpenedState =
             rememberSaveable(controller.group.groupIdHex) { mutableStateOf(autoOpenAddMember) }
         var addMemberAutoOpened by addMemberAutoOpenedState
@@ -297,14 +238,6 @@ internal fun GroupDetailsScreen(
         var transferThenLeaveName by transferThenLeaveNameState
         // Follow remote admin changes while the details screen stays open.
         GroupManagementSnapshotRefreshEffect(controller)
-        val mlsStateState = remember(controller.group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
-        var mlsState by mlsStateState
-        val mlsLoadingState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var mlsLoading by mlsLoadingState
-        val pushDebugInfoState = remember(controller.group.groupIdHex) { mutableStateOf<GroupPushDebugInfoFfi?>(null) }
-        var pushDebugInfo by pushDebugInfoState
-        val pushDebugLoadingState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
-        var pushDebugLoading by pushDebugLoadingState
         // Scoped to the visible group; the controller mutation continues on appState
         // if the user switches conversations, but this sheet stops tracking it.
         val activeMutationState =
@@ -327,18 +260,10 @@ internal fun GroupDetailsScreen(
         val transcriptSave = rememberConversationTranscriptSave(appState, controller)
         val transcriptExportInFlightState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         var transcriptExportInFlight by transcriptExportInFlightState
-        val pendingTranscriptShareFileState =
-            remember(controller.group.groupIdHex) { mutableStateOf<java.io.File?>(null) }
-        var pendingTranscriptShareFile by pendingTranscriptShareFileState
-        val transcriptShareLauncher =
-            rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-                pendingTranscriptShareFile?.delete()
-                pendingTranscriptShareFile = null
-            }
         val clipboard = rememberClipboardCopier()
         val readOnlyInvite = controller.group.pendingConfirmation
         val isDm = controller.isDm
-        val groupTerminal = controller.group.disbanding || controller.group.disbanded
+        val groupTerminal = controller.group.disbanding || controller.group.isRetired
         val rosterReady = controller.memberRosterState == GroupRosterLoadState.READY
         val canEdit = controller.canEditGroupSettings
         // Presentation-only: a warm member seed plus the admin list on the group
@@ -374,8 +299,9 @@ internal fun GroupDetailsScreen(
         }
         LaunchedEffect(autoOpenAddMember, canAdministerMembers) {
             if (autoOpenAddMember && canAdministerMembers) {
-                addMemberAutoOpened = true
-                showAddMember = true
+                // While an earlier change is still committing the picker can't be used, so land on details instead.
+                addMemberAutoOpened = !controller.mutationInFlight
+                showAddMember = addMemberAutoOpened
                 onAutoOpenAddMemberConsumed()
             }
         }
@@ -387,7 +313,6 @@ internal fun GroupDetailsScreen(
                 addAdminSelection.clear()
             }
         }
-        val noShareTargetText = stringResource(R.string.no_share_target_available)
         val groupTitleCopy = rememberGroupTitleCopy()
         appState.profileRevisionForCompose
         val conversationTitle = controller.title(groupTitleCopy)
@@ -440,15 +365,17 @@ internal fun GroupDetailsScreen(
         val detailsDestination =
             when {
                 showDmAddToGroups && dmPeerAccountIdHex != null -> "add-to-groups"
-                mediaLibraryCategory != null -> "media-$mediaLibraryCategory"
-                showBubbleColors -> "bubble-colors"
+                mediaLibraryCategory != null -> "shared-content"
                 showNotificationSettings -> "notifications"
                 showEditGroup -> "edit"
                 showFolderCreate -> "create-folder"
                 showAddMember && canAdministerMembers -> "add-members"
-                showGroupInfo -> "group-info"
                 membersExpanded && !isDm -> "members"
                 subScreens.current == ChatDetailsDestination.Relays -> "relays"
+                showGroupInfo -> "group-info"
+                subScreens.current == ChatDetailsDestination.ChatSettings -> "chat-settings"
+                subScreens.current == ChatDetailsDestination.DmGroups && isDm -> "dm-groups"
+                subScreens.current == ChatDetailsDestination.GroupManagement && !isDm -> "group-management"
                 else -> "details"
             }
         val detailsOwner = controller to appState.runtimeGeneration
@@ -473,7 +400,17 @@ internal fun GroupDetailsScreen(
                 }
             onDispose { release?.invoke() }
         }
-        val detailsForward = detailsDestination != "details"
+        val detailsDepth =
+            when (detailsDestination) {
+                "details" -> 0
+                "edit", "notifications", "create-folder", "add-to-groups" -> 2
+                "add-members" -> if (membersExpanded) 2 else 1
+                "relays" -> if (isDm) 1 else 2
+                else -> 1
+            }
+        var lastDetailsDepth by remember(detailsOwner) { mutableIntStateOf(detailsDepth) }
+        val detailsForward = detailsDepth >= lastDetailsDepth && detailsDestination != "details"
+        SideEffect { lastDetailsDepth = detailsDepth }
         val (_, detailsMotion) =
             dev.ipf.whitenoise.android.ui.settings.rememberSettingsCardMorphHost(
                 morph = detailsMorph,
@@ -498,6 +435,7 @@ internal fun GroupDetailsScreen(
             GroupDetailsRoute(detailsMorph, detailsViewport.first, detailsMotion, appState, content)
         }
         if (showDmAddToGroups && dmPeerAccountIdHex != null) {
+            BackHandler { if (!addingDmPeerToGroups) showDmAddToGroups = false }
             detailsRoute {
                 ProfileAddToGroupsScreen(
                     appState = appState,
@@ -547,26 +485,6 @@ internal fun GroupDetailsScreen(
             }
         // Shared with the optional header shortcut so both run the same mute/unmute commands.
         val muteControl = rememberConversationMuteControl(appState, controller)
-
-        suspend fun refreshMlsDetails() {
-            if (!appState.developerMode) return
-            mlsLoading = true
-            try {
-                mlsState = controller.groupMlsState()
-            } finally {
-                mlsLoading = false
-            }
-        }
-
-        suspend fun refreshPushDebugInfo() {
-            if (!appState.developerMode) return
-            pushDebugLoading = true
-            try {
-                pushDebugInfo = controller.groupPushDebugInfo()
-            } finally {
-                pushDebugLoading = false
-            }
-        }
 
         /** Runs a group mutation under the shared lock, recording the action and target for the row status. */
         fun runGroupMutation(
@@ -647,115 +565,34 @@ internal fun GroupDetailsScreen(
             )
         }
 
+        /** Prevents another export while the requested transcript is staged and handed to Android. */
         fun exportGroupTranscript() {
             if (transcriptExportInFlight || transcriptSave.busy) return
             transcriptExportInFlight = true
             appState.launchMutation {
-                var shareSheetLaunched = false
                 try {
-                    val file = controller.exportConversationTranscriptFile(context.cacheDir) ?: return@launchMutation
-                    pendingTranscriptShareFile = file
-                    try {
-                        if (!controller.ownsRetainedForegroundPresentation) {
-                            throw CancellationException("transcript owner changed")
-                        }
-                        transcriptShareLauncher.launch(conversationTranscriptShareIntent(context, file))
-                        shareSheetLaunched = true
-                    } catch (_: ActivityNotFoundException) {
-                        pendingTranscriptShareFile = null
-                        file.delete()
-                        appState.present(
-                            R.string.toast_couldnt_export_transcript,
-                            AppText.Plain(noShareTargetText),
-                            copyable = true,
-                        )
-                    }
-                } catch (error: Throwable) {
-                    if (error is CancellationException) {
-                        if (!shareSheetLaunched) {
-                            pendingTranscriptShareFile?.delete()
-                            pendingTranscriptShareFile = null
-                        }
-                        throw error
-                    }
-                    pendingTranscriptShareFile?.delete()
-                    pendingTranscriptShareFile = null
-                    appState.presentFailure(
-                        R.string.toast_couldnt_export_transcript,
-                        "CONVERSATION_TRANSCRIPT_SHARE",
-                        error,
-                    )
+                    controller.shareConversationTranscript(context)
                 } finally {
                     transcriptExportInFlight = false
                 }
             }
         }
 
-        LaunchedEffect(
-            appState.developerMode,
-            controller.group.groupIdHex,
-            controller.group.admins,
-            controller.members.map { it.memberIdHex },
-        ) {
-            refreshMlsDetails()
-            refreshPushDebugInfo()
-        }
-
-        // Observe the native result from the current composition, including after rotation.
-        // Optimistic pending rows do not establish that the invitation succeeded.
-        val inviteSelectionApplied =
-            rosterReady &&
-                addSelection.isNotEmpty() &&
-                addSelection.all { selected ->
-                    controller.members.any { it.memberIdHex.equals(selected.accountIdHex, ignoreCase = true) }
-                } &&
-                addAdminSelection.all { admin ->
-                    controller.group.admins.any { it.equals(admin, ignoreCase = true) }
-                }
-        LaunchedEffect(showAddMember, inviteSelectionApplied, controller.mutationInFlight) {
-            if (showAddMember && inviteSelectionApplied && !controller.mutationInFlight) {
-                addReviewOpen.value = false
-                addSelection.clear()
-                addAdminSelection.clear()
-                if (addMemberAutoOpened) onBack() else showAddMember = false
-            }
-        }
-
         val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
         val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
-        val ttsAutoReadPrefs by appState.ttsAutoReadPreferences.state.collectAsState()
-        val autoReadOverride =
-            remember(ttsAutoReadPrefs, appState.activeAccountRef, controller.group.groupIdHex) {
-                appState.activeAccountRef?.let { accountRef ->
-                    appState.ttsAutoReadPreferences.overrideFor(accountRef, controller.group.groupIdHex)
-                }
-            }
-        val autoReadSettingLabel =
-            stringResource(
-                ttsAutoReadSettingLabelRes(
-                    override = autoReadOverride,
-                    globalDefaultEnabled = ttsAutoReadPrefs.globalDefaultEnabled,
-                ),
-            )
-        val autoReadPopupOwner = remember(controller, appState.activeAccountRef, appState.runtimeGeneration) { Any() }
-        val autoReadPopupSourceState =
-            remember(autoReadPopupOwner) {
-                mutableStateOf<dev.ipf.whitenoise.android.ui.common.PopupSourceActivation?>(null)
-            }
-        val showAutoReadPickerState = remember(autoReadPopupOwner) { mutableStateOf(false) }
-        val showTranslationPickerState = remember(controller) { mutableStateOf(false) }
         val showDisappearingPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
 
         mediaLibraryCategory?.let { category ->
             BackHandler { mediaLibraryCategory = null }
             detailsRoute {
-                MediaLibraryRoute(
+                SharedContentDestination(
                     tiles = sharedMediaTiles,
                     history = sharedAttachmentHistory,
                     controller = controller,
                     appState = appState,
-                    category = category,
+                    selectedCategory = category,
+                    onSelectCategory = { mediaLibraryCategory = it },
                     onBack = { mediaLibraryCategory = null },
                     onJumpToMessage = onJumpToMessage,
                 )
@@ -772,7 +609,6 @@ internal fun GroupDetailsScreen(
                 conversationTitle = conversationTitle,
                 isDm = isDm,
                 conversationVibrationPattern = conversationVibrationPattern,
-                showBubbleColors = showBubbleColors,
                 showNotificationSettings = showNotificationSettings,
                 showGroupInfo = showGroupInfo,
                 showVibrationPatternDialogState = showVibrationPatternDialogState,
@@ -928,13 +764,6 @@ internal fun GroupDetailsScreen(
                 onStartGroupWithPeerMeasured = onStartGroupWithPeerMeasured,
                 pickers =
                     GroupDetailsPickerInputs(
-                        ttsAutoReadPrefs = ttsAutoReadPrefs,
-                        autoReadOverride = autoReadOverride,
-                        autoReadSettingLabel = autoReadSettingLabel,
-                        autoReadPopupOwner = autoReadPopupOwner,
-                        autoReadPopupSourceState = autoReadPopupSourceState,
-                        showAutoReadPickerState = showAutoReadPickerState,
-                        showTranslationPickerState = showTranslationPickerState,
                         showDisappearingPickerState = showDisappearingPickerState,
                         showFolderPickerState = showFolderPickerState,
                     ),
@@ -942,14 +771,9 @@ internal fun GroupDetailsScreen(
                     GroupDetailsDeveloperInputs(
                         transcriptSave = transcriptSave,
                         transcriptExportInFlightState = transcriptExportInFlightState,
-                        pendingTranscriptShareFileState = pendingTranscriptShareFileState,
-                        mlsStateState = mlsStateState,
-                        mlsLoadingState = mlsLoadingState,
-                        pushDebugInfoState = pushDebugInfoState,
-                        pushDebugLoadingState = pushDebugLoadingState,
                     ),
             )
-        detailsRoute { GroupDetailsOverview(overviewInputs, sheetActions) }
+        GroupDetailsContentRoute(overviewInputs, sheetActions, groupFeedback)
     }
 }
 

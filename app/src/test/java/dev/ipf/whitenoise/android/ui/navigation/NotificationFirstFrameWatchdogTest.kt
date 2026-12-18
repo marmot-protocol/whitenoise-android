@@ -11,7 +11,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /**
  * The backstop on the process-owned first-frame priority: a route whose every release path stayed silent
@@ -20,11 +19,9 @@ import org.robolectric.annotation.Config
  * the timer starts at the first frame after a gate is held.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class NotificationFirstFrameWatchdogTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val priority = NotificationFirstFramePriority { 1 }
 
     /** Mounts the watchdog over [priority] with a short bound and freezes the clock until a test advances it. */
@@ -49,47 +46,38 @@ class NotificationFirstFrameWatchdogTest {
     }
 
     /** A held gate that nothing releases ends once the bound passes, and not before. */
-    @Test
-    fun aGateNoRouteEventReleasedEndsAtTheBound() {
+    @Test fun aGateNoRouteEventReleasedEndsAtTheBound() {
         val gate = NotificationRouteFirstFrameGate(requestId = 7L, accountRef = "account-b")
-
         onUi { priority.begin(gate) }
         advance(HOLD_MS - MARGIN_MS)
         assertFalse(gate.isReleased)
-
         advance(2 * MARGIN_MS)
         assertTrue(gate.isReleased)
         assertNull(priority.gate)
     }
 
     /** A route that releases on its first frame leaves nothing for the bound to do afterwards. */
-    @Test
-    fun aGateReleasedEarlyStaysReleasedAndTheBoundIsHarmless() {
+    @Test fun aGateReleasedEarlyStaysReleasedAndTheBoundIsHarmless() {
         val gate = NotificationRouteFirstFrameGate(requestId = 7L, accountRef = "account-b")
-
         onUi { priority.begin(gate) }
         advance(HOLD_MS / 2L)
         onUi { priority.release(requestId = 7L) }
         advance(3L * HOLD_MS)
-
         assertTrue(gate.isReleased)
         assertNull(priority.gate)
         assertNull(priority.heldRequestId)
     }
 
     /** A newer tap restarts the bound, so it never inherits the time its predecessor already used. */
-    @Test
-    fun aNewerRequestRestartsTheBound() {
+    @Test fun aNewerRequestRestartsTheBound() {
         val first = NotificationRouteFirstFrameGate(requestId = 1L, accountRef = "account-b")
         val second = NotificationRouteFirstFrameGate(requestId = 2L, accountRef = "account-b")
-
         onUi { priority.begin(first) }
         advance(HOLD_MS / 2L)
         onUi { priority.begin(second) }
         advance(HOLD_MS - MARGIN_MS)
         assertTrue(first.isReleased)
         assertFalse(second.isReleased)
-
         advance(2 * MARGIN_MS)
         assertTrue(second.isReleased)
     }

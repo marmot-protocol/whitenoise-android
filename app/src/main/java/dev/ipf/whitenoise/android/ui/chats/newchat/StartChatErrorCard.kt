@@ -17,13 +17,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
-/** Resolves plain or resource text for display. */
+/** Resolves plain, resource or plural text for display. */
 @Composable
 private fun AppText.resolveForCompose(): String =
     when (this) {
@@ -34,6 +35,7 @@ private fun AppText.resolveForCompose(): String =
             } else {
                 stringResource(resId, *args.toTypedArray())
             }
+        is AppText.Plural -> pluralStringResource(resId, quantity, quantity)
     }
 
 /** Keeps native failure details and canonical retry identity actionable at large text sizes. */

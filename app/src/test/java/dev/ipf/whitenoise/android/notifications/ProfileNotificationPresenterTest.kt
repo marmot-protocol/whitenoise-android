@@ -41,7 +41,13 @@ class ProfileNotificationPresenterTest {
     /** Starts with an empty notification inventory and explicit preview policy so prior tests cannot mask routing. */
     @Before fun setUp() {
         Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        presenter = LocalNotificationPresenter(context, groupReconciliation = {}, enrichmentLauncher = {})
+        presenter =
+            LocalNotificationPresenter(
+                context,
+                groupReconciliation = {},
+                enrichmentLauncher = {},
+                postPacer = unpacedPostPacer(),
+            )
         presenter.ensureChannels()
     }
 

@@ -31,21 +31,9 @@ class ConversationTimelineReconnectIntegrationTest {
     @Test
     fun recoveryGenerationReachesTheAuthoritativeReplacementRow() =
         runBlocking {
-            val diagnostics =
-                NotificationNetworkRecoveryDiagnostics(
-                    traceFactory = { null },
-                    traceRecorder = { _, _, _, _, _, _, _ -> },
-                )
+            val diagnostics = testRecoveryDiagnostics()
             val fixtures = conversationTimelineReconnectFixtures()
-            val appState = conversationTimelineTestAppState(fixtures.scriptedSubscriptions.subscriptions, diagnostics)
-            val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = conversationTimelineTestGroup(),
-                    initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-                    groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-                    startOnConstruction = true,
-                )
+            val controller = conversationController(fixtures.scriptedSubscriptions.subscriptions, diagnostics)
             try {
                 awaitConversationCondition {
                     ConversationTimelineTestIds.MESSAGE_A in timelineMessageIds(controller)
@@ -53,12 +41,10 @@ class ConversationTimelineReconnectIntegrationTest {
                 awaitConversationCondition { fixtures.firstSubscription.nextWindowCallCount == 1 }
                 fixtures.firstSubscription.endWindows()
                 awaitConversationCondition { fixtures.firstSubscription.closeCallCount == 1 }
-
                 diagnostics.networkRestored(9L)
                 diagnostics.attemptStarted(9L, 1)
-                diagnostics.catchUpSucceeded(9L, 1)
+                diagnostics.catchUpReturned(9L, 1)
                 controller.retryLoadFailure()
-
                 awaitConversationCondition {
                     ConversationTimelineTestIds.MESSAGE_B in timelineMessageIds(controller) &&
                         controller.recoveryProjectionGeneration == 9L
@@ -69,7 +55,7 @@ class ConversationTimelineReconnectIntegrationTest {
                 )
                 val phases = diagnostics.samples().filter { it.generation == 9L }.map { it.phase }
                 assertTrue(
-                    phases.indexOf(PerformancePhase.CURRENT_REPLAY_COMPLETE) <
+                    phases.indexOf(PerformancePhase.ACCOUNT_CATCH_UP_RETURNED) <
                         phases.indexOf(PerformancePhase.TIMELINE_SUBSCRIPTION_RECEIVED),
                 )
                 assertTrue(
@@ -95,14 +81,11 @@ class ConversationTimelineReconnectIntegrationTest {
                 }
                 assertEquals(1, fixtures.scriptedSubscriptions.timelineSubscriptionOpenCount)
                 assertFalse(ConversationTimelineTestIds.MESSAGE_B in timelineMessageIds(controller))
-
                 awaitConversationCondition { fixtures.firstSubscription.nextWindowCallCount == 1 }
                 assertTimelineSubscriptionSnapshotBeforeFirstNextWindow(fixtures.firstSubscription)
-
                 fixtures.firstSubscription.endWindows()
                 awaitConversationCondition { fixtures.firstSubscription.closeCallCount == 1 }
                 controller.retryLoadFailure()
-
                 awaitConversationCondition {
                     fixtures.scriptedSubscriptions.timelineSubscriptionOpenCount == 2 &&
                         ConversationTimelineTestIds.MESSAGE_B in timelineMessageIds(controller)
@@ -123,14 +106,10 @@ class ConversationTimelineReconnectIntegrationTest {
                 ScriptedConversationTimelineSubscription(
                     snapshotPage =
                         timelinePage(
-                            timelineRecord(
-                                messageId = ConversationTimelineTestIds.MESSAGE_A,
-                                timelineAt = 1uL,
-                            ),
+                            timelineRecord(messageId = ConversationTimelineTestIds.MESSAGE_A, timelineAt = 1uL),
                         ),
                 )
-            val replacementSubscription =
-                ScriptedConversationTimelineSubscription(snapshotPage = null)
+            val replacementSubscription = ScriptedConversationTimelineSubscription(snapshotPage = null)
             val scriptedSubscriptions =
                 ScriptedConversationLiveSubscriptions(
                     timelineScripts = listOf(firstSubscription, replacementSubscription),
@@ -142,20 +121,15 @@ class ConversationTimelineReconnectIntegrationTest {
                     ConversationTimelineTestIds.MESSAGE_A in timelineMessageIds(controller)
                 }
                 awaitConversationCondition { firstSubscription.nextWindowCallCount == 1 }
-
                 firstSubscription.endWindows()
                 awaitConversationCondition { firstSubscription.closeCallCount == 1 }
                 controller.retryLoadFailure()
-
                 awaitConversationCondition {
                     scriptedSubscriptions.timelineSubscriptionOpenCount == 2 &&
                         replacementSubscription.nextWindowCallCount >= 1
                 }
                 assertTimelineSubscriptionSnapshotBeforeFirstNextWindow(replacementSubscription)
-                assertEquals(
-                    listOf(ConversationTimelineTestIds.MESSAGE_A),
-                    timelineMessageIds(controller),
-                )
+                assertEquals(listOf(ConversationTimelineTestIds.MESSAGE_A), timelineMessageIds(controller))
             } finally {
                 controller.onCleared()
                 awaitOpenedTimelineSubscriptionsClosed(scriptedSubscriptions)
@@ -187,11 +161,7 @@ class ConversationTimelineReconnectIntegrationTest {
             try {
                 awaitConversationCondition { controller.hasMoreBefore }
                 assertTrue(controller.loadOlderTimelinePage())
-                assertEquals(
-                    listOf(MESSAGE_OLD, ConversationTimelineTestIds.MESSAGE_A),
-                    timelineMessageIds(controller),
-                )
-
+                assertEquals(listOf(MESSAGE_OLD, ConversationTimelineTestIds.MESSAGE_A), timelineMessageIds(controller))
                 awaitConversationCondition { firstSubscription.nextWindowCallCount == 1 }
                 firstSubscription.endWindows()
                 awaitConversationCondition { firstSubscription.closeCallCount == 1 }
@@ -200,19 +170,13 @@ class ConversationTimelineReconnectIntegrationTest {
                     scriptedSubscriptions.timelineSubscriptionOpenCount == 2 &&
                         ConversationTimelineTestIds.MESSAGE_B in timelineMessageIds(controller)
                 }
-
-                replacementSubscription.emitWindow(
-                    timelinePageWithFlags(listOf(messageB), hasMoreBefore = false),
-                )
+                replacementSubscription.emitWindow(timelinePageWithFlags(listOf(messageB), hasMoreBefore = false))
                 awaitConversationCondition { replacementSubscription.nextWindowCallCount >= 2 }
                 awaitConversationCondition {
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
                     !controller.hasMoreBefore
                 }
-                assertEquals(
-                    listOf(ConversationTimelineTestIds.MESSAGE_B),
-                    timelineMessageIds(controller),
-                )
+                assertEquals(listOf(ConversationTimelineTestIds.MESSAGE_B), timelineMessageIds(controller))
                 assertFalse(controller.hasMoreBefore)
             } finally {
                 controller.onCleared()
@@ -299,20 +263,18 @@ class ConversationTimelineReconnectIntegrationTest {
         messages: List<dev.ipf.marmotkit.TimelineMessageRecordFfi>,
         hasMoreBefore: Boolean = false,
         hasMoreAfter: Boolean = false,
-    ) = TimelinePageFfi(
-        messages = messages,
-        hasMoreBefore = hasMoreBefore,
-        hasMoreAfter = hasMoreAfter,
-    )
+    ) = TimelinePageFfi(messages = messages, hasMoreBefore = hasMoreBefore, hasMoreAfter = hasMoreAfter)
 
-    private fun conversationController(subscriptions: ConversationLiveSubscriptions) =
-        ConversationController(
-            appState = conversationTimelineTestAppState(subscriptions),
-            initialGroup = conversationTimelineTestGroup(),
-            initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-            groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-            startOnConstruction = true,
-        )
+    private fun conversationController(
+        subscriptions: ConversationLiveSubscriptions,
+        diagnostics: NotificationNetworkRecoveryDiagnostics = testRecoveryDiagnostics(),
+    ) = ConversationController(
+        appState = conversationTimelineTestAppState(subscriptions, diagnostics),
+        initialGroup = conversationTimelineTestGroup(),
+        initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+        groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+        startOnConstruction = true,
+    )
 
     private companion object {
         val MESSAGE_OLD = "d0".repeat(32)

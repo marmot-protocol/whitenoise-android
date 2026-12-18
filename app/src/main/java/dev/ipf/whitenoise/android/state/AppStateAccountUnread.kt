@@ -143,7 +143,9 @@ private suspend fun WhiteNoiseAppState.refreshEffectiveAccountUnreadCount(
     memberGate: Semaphore = Semaphore(ACCOUNT_UNREAD_MEMBER_FANOUT),
 ): AccountUnreadFoldResult? {
     val ref = summary.label.takeIf { it.isNotBlank() } ?: return null
-    return runCatchingCancellable {
+    // A Ready native total is complete, so the 498-chat list and per-group roster scan below is only the fallback.
+    val mirrored = readyMirrorUnreadValue(summary.accountIdHex)?.let { AccountUnreadFoldResult(ref, it) }
+    return mirrored ?: runCatchingCancellable {
         marmotIo {
             val rows = chatList(ref, includeArchived = true)
             val membersByGroupId =
@@ -219,6 +221,11 @@ internal fun WhiteNoiseAppState.updateAccountUnreadCount(
     unreadCount: ULong,
 ) = accountUnreadStore.updateCount(accountRef, unreadCount)
 
+internal fun WhiteNoiseAppState.hasReadyAccountAttentionTotal(accountRef: String?): Boolean {
+    val accountIdHex = accounts.firstOrNull { it.label == accountRef }?.accountIdHex ?: return false
+    return runtimeMirrors.attention.latest?.hasReadyTotal(accountIdHex) == true
+}
+
 /**
  * Publishes a chat-list row fold only while no complete native total exists for [accountRef]. The fold sees
  * just the bounded loaded rows, so it must not replace a Ready total that also counts chats outside the
@@ -233,17 +240,3 @@ internal fun WhiteNoiseAppState.updateAccountUnreadProjection(
     if (accountIdHex != null && runtimeMirrors.attention.latest?.hasReadyTotal(accountIdHex) == true) return
     accountUnreadStore.updateProjection(accountRef, unreadCount, hasManualUnread)
 }
-
-/**
- * Accounts with at least one manually-marked-unread chat. A boolean
- * sidecar to [accountUnreadCounts]: the numeric map stays a real message
- * count (it feeds literal count badges), while this set only lights dots.
- */
-internal val WhiteNoiseAppState.accountManualUnreadRefs: Set<String>
-    get() = accountUnreadStore.manualUnreadRefs
-
-/** Adds or removes [accountRef] from [accountManualUnreadRefs]. */
-internal fun WhiteNoiseAppState.updateAccountManualUnread(
-    accountRef: String?,
-    hasManualUnread: Boolean,
-) = accountUnreadStore.updateManualUnread(accountRef, hasManualUnread)

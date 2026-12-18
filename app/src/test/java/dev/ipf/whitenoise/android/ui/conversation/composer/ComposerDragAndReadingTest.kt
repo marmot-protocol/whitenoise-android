@@ -28,6 +28,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -433,7 +434,6 @@ class ComposerDragAndReadingTest {
         composeRule.waitForIdle()
     }
 
-    /** Owner changes cancel old reading momentum even when draft text and selection are identical. */
     @Test
     fun changingDraftOwnerStopsMomentumEvenForIdenticalTextAndSelection() {
         lateinit var changeOwner: () -> Unit
@@ -490,7 +490,8 @@ class ComposerDragAndReadingTest {
         render(longDraft, width = 280, rtl = true, fontScale = 2f, editing = true)
         drag(600f)
         composeRule.onNodeWithTag(COMPOSER_DRAFT_TOP_TAG).assertIsDisplayed()
-        composeRule.onNodeWithTag(COMPOSER_EDIT_CANCEL_TAG).assertIsDisplayed().assertShownWhole(24.dp)
+        composeRule.onNodeWithTag(COMPOSER_EDIT_CANCEL_TAG).assertIsDisplayed().assertShownWhole(48.dp)
+        composeRule.onNodeWithContentDescription("Edit message").assertIsDisplayed()
         val pencil = composeRule.onNodeWithTag(COMPOSER_EDIT_PENCIL_TAG, useUnmergedTree = true).getBoundsInRoot()
         assertTrue("the pencil is whole or absent", (pencil.right - pencil.left).value.let { it < 0.5f || it > 15.5f })
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/composer_manual_minimum_edit_large_rtl.png")
@@ -501,10 +502,7 @@ class ComposerDragAndReadingTest {
         assertEquals(0, sends)
     }
 
-    /**
-     * Wrapped reading controls reserve a complete editor line while all accessory actions remain clickable.
-     * At 300 dp the three 48 dp leading slots leave room for the three controls but not for navigation too.
-     */
+    /** Wrapped reading controls reserve a complete editor line while all accessory actions remain clickable. */
     @Test
     fun navigationWrapsWithoutHidingActiveControlsOrTheEditor() {
         var extra = 0.dp

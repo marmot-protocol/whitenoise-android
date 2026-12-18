@@ -1,13 +1,10 @@
 package dev.ipf.whitenoise.android
 
-import dev.ipf.whitenoise.android.audio.kotlinFunctionBody
-import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.ui.common.relativeTimeRefreshDelayMillis
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.time.Instant
 
 class FreshSweepCoverageTest {
@@ -15,29 +12,41 @@ class FreshSweepCoverageTest {
     @Test
     fun conversationSelectionDerivationsAreRememberedByTheirRealInputs() {
         val source = source("ui/conversation/ConversationScreen.kt")
-        val block = source.section("val selectableMessageProjections =", "LaunchedEffect(")
+        val block = source.section("val selectableMessageProjector =", "LaunchedEffect(")
 
-        assertTrue("selectable message projections must be memoized", "val selectableMessageProjections =\n        remember(" in block)
-        val projectionsStart = block.indexOf("val selectableMessageProjections =")
-        val selectableStart = block.indexOf("val selectableMessages =", projectionsStart)
-        val projectionsBlock = block.substring(projectionsStart, selectableStart)
+        val projectorStart = block.indexOf("val selectableMessageProjector =")
+        val selectableStart = block.indexOf("val selectableMessages =", projectorStart)
+        val projectionsBlock = block.substring(projectorStart, selectableStart)
         val selectableBlock = block.substring(selectableStart)
         val rememberStart = projectionsBlock.indexOf("remember(")
         val rememberEnd = projectionsBlock.indexOf(") {", rememberStart)
         assertTrue(
-            "selectable projections remember inputs must be present",
-            rememberStart >= 0 && rememberEnd > rememberStart,
+            "the projector must be remembered by the inputs every row reads",
+            "val selectableMessageProjector =\n        remember(" in projectionsBlock && rememberEnd > rememberStart,
         )
         val rememberInputs = projectionsBlock.substring(rememberStart, rememberEnd)
 
-        assertTrue("timeline changes must invalidate projections", "renderedTimeline" in rememberInputs)
         assertTrue("deletions must invalidate projections", "controller.deletedMessageIds" in rememberInputs)
         assertTrue("edits must invalidate projections", "controller.editsByTarget" in rememberInputs)
         assertTrue("retention expiry must invalidate projections", "eligibilityNowSeconds" in rememberInputs)
+        assertTrue("admin changes must invalidate projections", "controller.isSelfAdmin" in rememberInputs)
+        assertTrue("send capability must invalidate projections", "controller.canSendMessages" in rememberInputs)
+        // The projector carries no identity key because a controller's account never changes.
+        val controllerSource = source("state/ConversationController.kt")
+        assertTrue(
+            "self identity must stay fixed per controller",
+            "internal val conversationAccountIdHex =" in controllerSource &&
+                "get() = conversationAccountIdHex" in controllerSource,
+        )
         // The remembered computation lives in its own file so the screen method stays within its DEX budget.
         assertTrue(
-            "remembered projections must run the shared projection",
-            "projectSelectableMessages(renderedTimeline, controller, eligibilityNowSeconds)" in projectionsBlock,
+            "timeline changes must re-run the projector",
+            "val selectableMessages =\n        remember(renderedTimeline, selectableMessageProjector)" in
+                selectableBlock,
+        )
+        assertTrue(
+            "remembered projections must run the shared projector",
+            "selectableMessageProjector.project(renderedTimeline, controller)" in selectableBlock,
         )
         assertFalse("profile changes must not rebuild text projections", "appState.profileRevisionForCompose" in projectionsBlock)
         // The whole-timeline selectable map must never key on the profile
@@ -70,7 +79,7 @@ class FreshSweepCoverageTest {
     fun selectableMessageProjectionsSnapshotTextFromTheirRealInputs() {
         val source = source("ui/conversation/ConversationSelectableMessages.kt")
         val projection =
-            source.functionBody("projectSelectableMessages") +
+            source.functionBody("project") +
                 source.functionBody("selectableMessageProjection") +
                 source.functionBody("liveSelectableMessage")
 
@@ -184,7 +193,7 @@ class FreshSweepCoverageTest {
                     "fun ChatsController.chatListDepartureAllowed",
                 )
         val conversationLeave =
-            source("state/ConversationControllerGroupManagement.kt").kotlinFunctionBody("leaveGroup")
+            source("state/ConversationControllerGroupManagement.kt").functionBody("leaveGroup")
         val invite =
             source.section(
                 "suspend fun ConversationController.inviteMembers",
@@ -193,7 +202,7 @@ class FreshSweepCoverageTest {
 
         assertTrue(chatListLeave.contains("withContext(NonCancellable)"))
         assertTrue(conversationLeave.contains("leaveWithRoster("))
-        assertTrue(adminLeave.kotlinFunctionBody("demoteThenLeave").contains("withContext(NonCancellable)"))
+        assertTrue(adminLeave.functionBody("demoteThenLeave").contains("withContext(NonCancellable)"))
         val legacyLeave = "leaveAsAdmin(account, group.groupIdHex) { demoteThenLeave(account, onDemoted) }"
         assertTrue(adminLeave.contains(legacyLeave))
         val resolver =
@@ -211,7 +220,7 @@ class FreshSweepCoverageTest {
         assertTrue(
             invite.contains(
                 "resolveCanonicalInviteRefs(memberRefs, diagnostic, resolve) ?: " +
-                    "return@withMutationLockResult false",
+                    "return@runIfIdle false",
             ),
         )
         assertTrue(
@@ -227,8 +236,8 @@ class FreshSweepCoverageTest {
     /** Successful acceptance still settles UI state before best-effort warmup, with account fencing. */
     @Test
     fun acceptInviteAcknowledgesSuccessBeforeLifecycleScopedWarmup() {
-        val body = conversationControllerSource().kotlinFunctionBody("acceptInvite")
-        val resolution = conversationControllerSource().kotlinFunctionBody("resolveInviteAttempt")
+        val body = conversationControllerSource().functionBody("acceptInvite")
+        val resolution = conversationControllerSource().functionBody("resolveInviteAttempt")
         val optimisticProjection = body.indexOf("group = optimisticGroup")
         val optimisticLocalUpdate = body.indexOf("applyLocalGroupUpdate(optimisticGroup")
         val accept = body.indexOf("resolveInviteAttempt(attempt)")
@@ -292,8 +301,8 @@ class FreshSweepCoverageTest {
             Regex(
                 """withContext\(Dispatchers\.Main\.immediate\) \{\s*""" +
                     """application\.appState\.ensureNotificationRuntimeStarted\(\)\s*""" +
-                    """if \(!application\.appState\.appLock\.notificationActionsAllowed\) """ +
-                    """return@withContext null\s*""" +
+                    """if \(!application\.appState\.appLock\.notificationActionsAllowed\) \{\s*""" +
+                    """return@withContext NotificationMarkReadOutcome\.RetryableOrLocked\.Locked\s*\}\s*""" +
                     """application\.appState\.markNotificationMessageReadIfAllowed\(""",
             )
 
@@ -381,12 +390,7 @@ class FreshSweepCoverageTest {
         )
     }
 
-    private fun source(relativePath: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$relativePath"),
-        ).firstOrNull(File::exists)?.motionOwnerSource()
-            ?: error("Missing source file: $relativePath")
+    private fun source(relativePath: String): String = mainMotionSource(relativePath)
 
     /** Reads the attachment-video sources split across the bubble, grid tile, cache and viewer files. */
     private fun mediaVideoSources(): String =
@@ -396,12 +400,7 @@ class FreshSweepCoverageTest {
     private fun String.section(
         start: String,
         end: String,
-    ): String {
-        val startIndex = indexOf(start)
-        val endIndex = indexOf(end, startIndex + start.length)
-        check(startIndex >= 0 && endIndex > startIndex) { "Missing section $start .. $end" }
-        return substring(startIndex, endIndex)
-    }
+    ): String = requiredSection(start, end)
 
     private fun String.helperBody(name: String): String {
         val start = Regex("""(?:private|internal) fun $name\(""").find(this)?.range?.first ?: -1

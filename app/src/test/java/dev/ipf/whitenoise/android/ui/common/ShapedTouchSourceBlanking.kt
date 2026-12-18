@@ -28,6 +28,8 @@ private fun literalSpan(
     index: Int,
 ): LiteralSpan? =
     when {
+        // Every comment and literal opens with one of these, so most characters are passed over at once.
+        source[index].let { it != '/' && it != '"' && it != '\'' } -> null
         source.startsWith("//", index) -> comment(index, source.indexOrEnd("\n", index, past = false))
         source.startsWith("/*", index) -> comment(index, source.blockCommentEnd(index))
         source.startsWith(RAW_QUOTE, index) ->

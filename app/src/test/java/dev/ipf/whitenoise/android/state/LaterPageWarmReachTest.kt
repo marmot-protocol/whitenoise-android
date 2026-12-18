@@ -45,10 +45,7 @@ class LaterPageWarmReachTest {
         navigationScope.cancel()
     }
 
-    /**
-     * A first page whose card read is cut short by its budget, with its unread cards' rows off screen: the next older
-     * page reads those on-screen rows' cards too, so when the reader scrolls to them they first compose Loaded.
-     */
+    /** The next older page reads cards a budget-cut first page left unread, so they compose Loaded. */
     @Test
     fun cardsAFirstPageLeftUnreadAreReadByTheNextPage() {
         val stuck = CountDownLatch(1)
@@ -71,13 +68,11 @@ class LaterPageWarmReachTest {
                 Duration.ofMillis(INITIAL_PRESENTATION_EVENT_CARD_WARM_BUDGET_MILLIS + 1L),
             )
             fixture.awaitIdleCondition { fixture.controller.hasPreparedInitialPresentation }
-
             var advanced: Boolean? = null
             navigationScope.launch { advanced = fixture.controller.loadOlderTimelinePage() }
             fixture.awaitIdleCondition { advanced != null }
             fixture.composesRow = { true }
             fixture.awaitIdleCondition { fixture.composed.size >= MANY_CARDS }
-
             val states = fixture.composed.map(::describe)
             assertFalse("a card the first page left unread composed Loading", LOADING in states)
             assertEquals(MANY_CARDS, states.toSet().size)
@@ -87,10 +82,7 @@ class LaterPageWarmReachTest {
         }
     }
 
-    /**
-     * A far jump into a window dense with cards, whose first batch is read and the rest never: the batch read is the
-     * one nearest the message jumped to, not the window's newest.
-     */
+    /** A far jump reads the batch of cards nearest the target first, not the window's newest. */
     @Test
     fun farJumpReadsTheCardsNearestItsTargetFirst() {
         val stuck = CountDownLatch(1)
@@ -113,7 +105,6 @@ class LaterPageWarmReachTest {
             fixture.awaitIdleCondition { fixture.cacheReads.get() >= 2 }
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LATER_PAGE_EVENT_CARD_WARM_BUDGET_MILLIS + 1L))
             fixture.awaitIdleCondition { landed != null && fixture.composed.size >= MANY_CARDS }
-
             val byDistance =
                 compareBy<TimelineMessageRecordFfi> { (it.timelineAt.toLong() - TARGET_AT.toLong()).absoluteValue }
                     .thenByDescending { it.timelineAt }
@@ -141,7 +132,6 @@ class LaterPageWarmReachTest {
             timelineRecord(index.toString(16).padStart(64, 'c'), index.toULong(), "nostr:$note")
         }
 
-    /** The event id of the [index]th card. */
     private fun eventIdOf(index: Int): String = index.toString(16).padStart(64, '0')
 
     private companion object {

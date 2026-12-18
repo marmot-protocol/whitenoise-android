@@ -13,7 +13,6 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performTouchInput
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -30,8 +29,7 @@ class AvatarViewerGestureTest {
     @get:Rule val rule = createComposeRule()
 
     /** Queues several pan samples in one frame and checks that the owner retains their accumulated translation. */
-    @Test
-    fun batchedPanRetainsEveryDeltaBeforeTheNextFrame() {
+    @Test fun batchedPanRetainsEveryDeltaBeforeTheNextFrame() {
         val source = Bitmap.createBitmap(SOURCE_EDGE, SOURCE_EDGE, Bitmap.Config.ARGB_8888)
         source.eraseColor(Color.BLACK)
         Canvas(source).drawRect(
@@ -42,10 +40,8 @@ class AvatarViewerGestureTest {
             Paint().apply { color = Color.RED },
         )
         val image = source.asImageBitmap()
-        rule.setContent {
-            WhiteNoiseTheme {
-                AvatarFullScreenViewer("Gesture picture", "gesture-picture", picture = image, onDismiss = {})
-            }
+        rule.setUiOtherContent {
+            AvatarFullScreenViewer("Gesture picture", "gesture-picture", picture = image, onDismiss = {})
         }
         val dialog = rule.onNode(isDialog())
         val fittedCenter = stripeCenter()
@@ -75,8 +71,7 @@ class AvatarViewerGestureTest {
     }
 
     /** Repeated and slightly jittered double taps increase avatar zoom until its existing five-times ceiling. */
-    @Test
-    fun doubleTapZoomsFurtherWithoutStationaryPanInterference() {
+    @Test fun doubleTapZoomsFurtherWithoutStationaryPanInterference() {
         val source = Bitmap.createBitmap(SOURCE_EDGE, SOURCE_EDGE, Bitmap.Config.ARGB_8888)
         source.eraseColor(Color.BLACK)
         Canvas(source).drawRect(
@@ -86,15 +81,13 @@ class AvatarViewerGestureTest {
             SOURCE_EDGE.toFloat(),
             Paint().apply { color = Color.RED },
         )
-        rule.setContent {
-            WhiteNoiseTheme {
-                AvatarFullScreenViewer(
-                    "Gesture picture",
-                    "gesture-picture",
-                    picture = source.asImageBitmap(),
-                    onDismiss = {},
-                )
-            }
+        rule.setUiOtherContent {
+            AvatarFullScreenViewer(
+                "Gesture picture",
+                "gesture-picture",
+                picture = source.asImageBitmap(),
+                onDismiss = {},
+            )
         }
         val dialog = rule.onNode(isDialog())
         rule.waitForIdle()

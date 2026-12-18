@@ -26,8 +26,8 @@ import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -45,7 +45,6 @@ import org.robolectric.annotation.Config
 class RelaysContentTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private var opened: String? = null
     private var adds = 0
@@ -54,8 +53,7 @@ class RelaysContentTest {
     private var restores = 0
 
     /** A relay in both lists appears once with both roles; a posting-only relay carries one role. */
-    @Test
-    fun relaysAreUnitedAcrossListsInFirstSeenOrder() {
+    @Test fun relaysAreUnitedAcrossListsInFirstSeenOrder() {
         val relays = accountRelays(relayLists(nip65 = listOf(A, B), inbox = listOf(B, C)))
         assertEquals(listOf(A, B, C), relays.map { it.url })
         assertEquals(setOf(AccountRelayRole.Profile), relays[0].roles)
@@ -64,13 +62,10 @@ class RelaysContentTest {
     }
 
     /** Both lists published: Published statuses, Refresh status only, and Restore enabled away from the defaults. */
-    @Test
-    fun publishedListsOfferRefreshOnly() {
+    @Test fun publishedListsOfferRefreshOnly() {
         render(relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)))
         composeRule.onNodeWithTag("relay.publication.posting").assertExists()
-        composeRule
-            .onAllNodesWithText(app.getString(R.string.relay_list_published))
-            .assertCountEquals(2)
+        composeRule.onAllNodesWithText(app.getString(R.string.relay_list_published)).assertCountEquals(2)
         composeRule.onNodeWithText(app.getString(R.string.relay_list_publish)).assertDoesNotExist()
         composeRule.onNodeWithText(app.getString(R.string.relay_lists_published_help)).assertExists()
         composeRule.onNodeWithTag("relay.publication.refresh").performClick()
@@ -87,9 +82,7 @@ class RelaysContentTest {
         composeRule.runOnIdle { assertEquals(1, restores) }
     }
 
-    /** A missing inbox list reads Missing and offers Publish missing lists. */
-    @Test
-    fun missingListOffersPublish() {
+    @Test fun missingListOffersPublish() {
         render(relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)))
         composeRule.onNodeWithText(app.getString(R.string.relay_list_missing)).assertExists()
         composeRule.onNodeWithText(app.getString(R.string.relay_lists_missing_help)).assertExists()
@@ -98,16 +91,14 @@ class RelaysContentTest {
     }
 
     /** Without a projection both statuses are unavailable and the saved-settings explainer shows. */
-    @Test
-    fun unavailableProjectionShowsUnavailableStatuses() {
+    @Test fun unavailableProjectionShowsUnavailableStatuses() {
         render(lists = null)
         composeRule.onNodeWithText(app.getString(R.string.relay_lists_unavailable_help)).assertExists()
         composeRule.onNodeWithTag("relays.restore").performScrollTo().assertIsNotEnabled()
     }
 
     /** While refreshing the progress row replaces the actions; after a failure Retry names the failed operation. */
-    @Test
-    fun runningAndFailedPublicationShowProgressThenRetry() {
+    @Test fun runningAndFailedPublicationShowProgressThenRetry() {
         render(
             relayLists(nip65 = listOf(POST), inbox = listOf(INBOX)),
             publication = RelayPublicationState(running = RelayPublicationOperation.Refresh),
@@ -117,8 +108,7 @@ class RelaysContentTest {
     }
 
     /** A failed publish keeps the last status and offers Retry with the publish failure note. */
-    @Test
-    fun failedPublishOffersRetry() {
+    @Test fun failedPublishOffersRetry() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
             publication = RelayPublicationState(failed = RelayPublicationOperation.PublishMissing),
@@ -129,8 +119,7 @@ class RelaysContentTest {
     }
 
     /** An imported insecure address stays listed, flagged, with the callout above the lists. */
-    @Test
-    fun importedInsecureRelayIsFlaggedNotDropped() {
+    @Test fun importedInsecureRelayIsFlaggedNotDropped() {
         render(relayLists(nip65 = listOf(POST, LEGACY), inbox = emptyList()))
         composeRule.onNodeWithTag("relays.imported.issue").assertExists()
         composeRule.onNodeWithText("legacy.example.com").performScrollTo().assertExists()
@@ -141,8 +130,7 @@ class RelaysContentTest {
      * A row's title already names its address, so the summary leaves the address out, except where two entries share
      * a title and only the full addresses tell them apart.
      */
-    @Test
-    fun summaryRepeatsTheAddressOnlyForEntriesSharingATitle() {
+    @Test fun summaryRepeatsTheAddressOnlyForEntriesSharingATitle() {
         val secure = "wss://legacy.example.com"
         render(relayLists(nip65 = listOf(POST, LEGACY, secure), inbox = emptyList()))
         composeRule.onNode(hasTestTag("relays.row.$POST") and hasText(POST)).assertDoesNotExist()
@@ -151,8 +139,7 @@ class RelaysContentTest {
     }
 
     /** A valid onion relay gets the Tor explanation, not the insecure-connection callout or note. */
-    @Test
-    fun importedOnionRelayExplainsTorInsteadOfInsecureTransport() {
+    @Test fun importedOnionRelayExplainsTorInsteadOfInsecureTransport() {
         render(relayLists(nip65 = listOf(POST, ONION), inbox = listOf(ONION)))
         composeRule.onNodeWithTag("relays.imported.onion").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.relay_onion_issue_detail)).assertExists()
@@ -165,8 +152,7 @@ class RelaysContentTest {
     }
 
     /** Onion, clearnet ws:// and unusable imports each keep their own callout and summary note. */
-    @Test
-    fun mixedImportsShowDistinctOnionInsecureAndInvalidFeedback() {
+    @Test fun mixedImportsShowDistinctOnionInsecureAndInvalidFeedback() {
         render(relayLists(nip65 = listOf(POST, LEGACY, ONION, DECEPTIVE, UNUSABLE), inbox = emptyList()))
         composeRule.onNodeWithTag("relays.imported.issue").assertExists()
         composeRule.onNodeWithTag("relays.imported.onion").assertExists()
@@ -178,8 +164,7 @@ class RelaysContentTest {
     }
 
     /** Imported onion entries and their roles stay listed rather than being filtered from the projection. */
-    @Test
-    fun importedOnionEntriesKeepTheirRoles() {
+    @Test fun importedOnionEntriesKeepTheirRoles() {
         val relays = accountRelays(relayLists(nip65 = listOf(ONION), inbox = listOf(ONION, POST)))
         assertEquals(listOf(ONION, POST), relays.map { it.url })
         assertEquals(setOf(AccountRelayRole.Profile, AccountRelayRole.Inbox), relays.first().roles)
@@ -187,18 +172,15 @@ class RelaysContentTest {
     }
 
     /** An onion address shows the Tor explanation once, announces a short error and keeps Add disabled. */
-    @Test
-    fun addSheetExplainsOnionAddressesNeedTor() {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                AddRelaySheet(
-                    existing = emptyList(),
-                    busy = false,
-                    rejectedUrl = null,
-                    onDismiss = {},
-                    onAdd = { _, _, _ -> },
-                )
-            }
+    @Test fun addSheetExplainsOnionAddressesNeedTor() {
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = false,
+                rejectedUrl = null,
+                onDismiss = {},
+                onAdd = { _, _, _ -> },
+            )
         }
         composeRule.onNodeWithTag("relay.add.url").performTextInput(ONION)
         composeRule.onNodeWithText(app.getString(R.string.relay_onion_add_error)).assertExists()
@@ -223,8 +205,7 @@ class RelaysContentTest {
      * Restore default relays is disabled once NIP-65 holds White Noise's account relays and Inbox its messaging
      * relays, whatever MarmotKit reports as `defaultRelays`, and offered again when either list differs.
      */
-    @Test
-    fun restoreIsDisabledAtDefaults() {
+    @Test fun restoreIsDisabledAtDefaults() {
         val lists =
             relayLists(nip65 = MarmotClient.accountRelays, inbox = MarmotClient.bootstrapRelays, defaults = listOf(A))
         assertTrue(lists.usesDefaultRelays())
@@ -241,8 +222,7 @@ class RelaysContentTest {
     }
 
     /** An entry the defaults lack still offers Restore, even one that does not normalize, since Restore removes it. */
-    @Test
-    fun restoreIsOfferedWhenADefaultListAlsoHoldsAnUnusableEntry() {
+    @Test fun restoreIsOfferedWhenADefaultListAlsoHoldsAnUnusableEntry() {
         val lists = relayLists(nip65 = MarmotClient.accountRelays + LEGACY, inbox = MarmotClient.bootstrapRelays)
         assertFalse(lists.usesDefaultRelays())
         render(lists)
@@ -250,8 +230,7 @@ class RelaysContentTest {
     }
 
     /** Lists that share one relay MarmotKit reports as the account's default are not White Noise's defaults. */
-    @Test
-    fun restoreIsOfferedWhenBothListsHoldTheAccountsOwnRelay() {
+    @Test fun restoreIsOfferedWhenBothListsHoldTheAccountsOwnRelay() {
         val lists = relayLists(nip65 = listOf(A), inbox = listOf(A), defaults = listOf(A))
         assertFalse(lists.usesDefaultRelays())
         render(lists)
@@ -260,8 +239,7 @@ class RelaysContentTest {
     }
 
     /** Publication disables every path to an edit, including opening a relay's role switches. */
-    @Test
-    fun publicationDisablesAddRestoreAndRelayDetails() {
+    @Test fun publicationDisablesAddRestoreAndRelayDetails() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
             publication = RelayPublicationState(running = RelayPublicationOperation.PublishMissing),
@@ -272,8 +250,7 @@ class RelaysContentTest {
     }
 
     /** An in-flight edit disables both refresh and missing-list recovery so their snapshots cannot race. */
-    @Test
-    fun editDisablesPublicationAndRefresh() {
+    @Test fun editDisablesPublicationAndRefresh() {
         render(
             relayLists(nip65 = listOf(POST), inbox = emptyList(), missing = listOf(MissingRelayListKindFfi.INBOX)),
             busy = true,
@@ -283,28 +260,23 @@ class RelaysContentTest {
     }
 
     /** Submitting the real Add Relay sheet enters its labelled, disabled progress state without throwing. */
-    @Test
-    fun addRelayShowsLabelledProgressWhilePublishing() {
+    @Test fun addRelayShowsLabelledProgressWhilePublishing() {
         val busy = mutableStateOf(false)
         var submittedUrl: String? = null
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                AddRelaySheet(
-                    existing = emptyList(),
-                    busy = busy.value,
-                    rejectedUrl = null,
-                    onDismiss = {},
-                    onAdd = { url, _, _ ->
-                        submittedUrl = url
-                        busy.value = true
-                    },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            AddRelaySheet(
+                existing = emptyList(),
+                busy = busy.value,
+                rejectedUrl = null,
+                onDismiss = {},
+                onAdd = { url, _, _ ->
+                    submittedUrl = url
+                    busy.value = true
+                },
+            )
         }
-
         composeRule.onNodeWithTag("relay.add.url").performTextInput(A)
         composeRule.onNodeWithTag("relay.add.submit").assertIsEnabled().performClick()
-
         composeRule.runOnIdle { assertEquals(A, submittedUrl) }
         composeRule.onNodeWithText(app.getString(R.string.relay_list_publishing)).assertIsDisplayed()
         composeRule
@@ -319,27 +291,16 @@ class RelaysContentTest {
     }
 
     /** After one role was added, retry adds only the remaining selected role instead of rejecting the URL. */
-    @Test
-    fun partialAddCanRetryTheMissingRole() {
+    @Test fun partialAddCanRetryTheMissingRole() {
         val existing = listOf(AccountRelay(A, setOf(AccountRelayRole.Profile)))
-        assertEquals(
-            setOf(AccountRelayRole.Inbox),
-            missingRelayRoles(existing, A, AccountRelayRole.entries.toSet()),
-        )
+        assertEquals(setOf(AccountRelayRole.Inbox), missingRelayRoles(existing, A, AccountRelayRole.entries.toSet()))
         assertTrue(missingRelayRoles(existing, A, setOf(AccountRelayRole.Profile)).isEmpty())
     }
 
     /** Reopening a screen shares its account's gate; switching accounts gets an independent operation state. */
-    @Test
-    fun operationGateSurvivesScreenVisitsAndSeparatesAccounts() {
+    @Test fun operationGateSurvivesScreenVisitsAndSeparatesAccounts() {
         val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "one",
-            )
+            UiOtherFixtures.appState(app, "one", draftStore = DraftStore.forContext(app))
         assertSame(appState.relayOperationState("one"), appState.relayOperationState("one"))
         assertNotSame(appState.relayOperationState("one"), appState.relayOperationState("two"))
     }
@@ -358,18 +319,16 @@ class RelaysContentTest {
         publication: RelayPublicationState = RelayPublicationState(),
         busy: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false) {
-                RelaysContent(
-                    state = RelaysUiState(lists = lists, publication = publication, busy = busy),
-                    onBack = {},
-                    onOpenRelay = { opened = it },
-                    onAdd = { adds++ },
-                    onRefresh = { refreshes++ },
-                    onPublishMissing = { publishes++ },
-                    onRestore = { restores++ },
-                )
-            }
+        composeRule.setUiOtherContent(darkTheme = false) {
+            RelaysContent(
+                state = RelaysUiState(lists = lists, publication = publication, busy = busy),
+                onBack = {},
+                onOpenRelay = { opened = it },
+                onAdd = { adds++ },
+                onRefresh = { refreshes++ },
+                onPublishMissing = { publishes++ },
+                onRestore = { restores++ },
+            )
         }
     }
 

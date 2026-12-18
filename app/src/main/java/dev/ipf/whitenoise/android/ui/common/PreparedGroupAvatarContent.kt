@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.common
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -19,7 +18,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.durableAvatar
@@ -48,7 +46,6 @@ internal fun <T> PreparedVisibleGroupAvatarContent(
     surfaceIdentity: Any? = null,
     retainedPreparation: RetainedGroupAvatarPreparation? = null,
     compatibilityForRow: ((T) -> CompatibilityAvatarSelection)? = null,
-    domainForRow: ((T) -> MediaTrustDomain)? = null,
     content: @Composable () -> Unit,
 ) {
     val indexes = remember(rows, rowKey) { rows.withIndex().associate { (index, row) -> rowKey(row) to index } }
@@ -79,7 +76,6 @@ internal fun <T> PreparedVisibleGroupAvatarContent(
                     indexFor = indexes::get,
                     assetAt = { assetForRow(rows[it]) },
                     compatibilityAt = { compatibilityForRow?.invoke(rows[it]) },
-                    domainAt = { domainForRow?.invoke(rows[it]) },
                 )
             }
         }
@@ -118,14 +114,12 @@ internal fun avatarViewport(
     return AvatarViewport(visible, nearby)
 }
 
-/** Transfers the list's pixel preparation between a shell and its disposable chat-list slot. */
+/** Carries known pixels between the chat list and other destinations owned by the same shell. */
 internal class RetainedGroupAvatarPreparation(
     private val accountRef: String?,
     private val runtimeGeneration: Int,
     private val lifetime: Long,
 ) {
-    var assets by mutableStateOf<List<Pair<AvatarAssetFfi, MediaTrustDomain?>>>(emptyList())
-        private set
     private var retained by mutableStateOf<Map<Pair<String, String?>, MutableState<PreparedAvatarImage?>>>(emptyMap())
     private var recentRows = emptyList<String>()
     private var allowedAssets = emptyList<AvatarAssetFfi>()
@@ -143,14 +137,13 @@ internal class RetainedGroupAvatarPreparation(
             lookup = { retained[it.selectionKey()]?.value },
         )
 
-    /** Protect visible and nearby rows first, then the most recently visible rows still in this list. */
+    /** Retains available pixels for the current window and recently visible rows without starting a decode. */
     fun updateVisible(
         viewport: AvatarViewport,
         keyAt: (Int) -> String,
         indexFor: (String) -> Int?,
         assetAt: (Int) -> AvatarAssetFfi?,
         compatibilityAt: (Int) -> CompatibilityAvatarSelection? = { null },
-        domainAt: (Int) -> MediaTrustDomain? = { null },
     ) {
         val visibleKeys = viewport.visible.map(keyAt).toSet()
         recentRows =
@@ -165,11 +158,18 @@ internal class RetainedGroupAvatarPreparation(
                 key to (retained[key] ?: mutableStateOf(null))
             }
         compatibility.select(allowedRows.filter { assetAt(it) == null }.mapNotNull(compatibilityAt))
-        assets =
-            nearby
-                .mapNotNull { index ->
-                    assetAt(index)?.takeIf { it.isRenderable() }?.let { it.copy() to domainAt(index) }
-                }.distinctBy { (asset, _) -> Triple(asset.target, asset.reference, asset.contentRevision) }
+        // The residency worker owns speculative reads. Keep full pixels that are already available
+        // for returning routes, without placing another cold decode on the shared queue.
+        nearby.mapNotNull(assetAt).forEach(::retainCached)
+    }
+
+    /** Copies the exact cached revision into its retained slot while the row still belongs to the viewport. */
+    private fun retainCached(asset: AvatarAssetFfi) {
+        val key = accountRef?.let(asset::cacheKey) ?: return
+        val slot = retained[asset.selectionKey()] ?: return
+        if (slot.value?.asset?.contentRevision != asset.contentRevision) {
+            AvatarImageLoader.cachedImage(key)?.let { recordLoaded(asset, it) }
+        }
     }
 
     /** Accept exact loaded pixels only for a still-selected revision, with at most one image per selection. */
@@ -193,11 +193,6 @@ internal class RetainedGroupAvatarPreparation(
         }
     }
 
-    fun hasExactRevision(asset: AvatarAssetFfi): Boolean {
-        val revision = retained[asset.selectionKey()]?.value?.asset?.contentRevision
-        return revision == asset.contentRevision
-    }
-
     /** Target and reference identify a drawable picture independently of a content refresh. */
     private fun AvatarAssetFfi.selectionKey(): Pair<String, String?> = target to reference
 
@@ -216,34 +211,8 @@ internal fun rememberRetainedGroupAvatarPreparation(
 ): RetainedGroupAvatarPreparation {
     val lifetime = AvatarImageLoader.currentCacheLifetime()
     val runtimeGeneration = appState.runtimeGeneration
-    val window =
-        remember(appState, accountRef, runtimeGeneration, lifetime, surfaceIdentity) {
-            RetainedGroupAvatarPreparation(accountRef, runtimeGeneration, lifetime)
-        }
-    PrepareRetainedAvatarWindow(appState, accountRef, window)
-    return window
-}
-
-/** Overlapping selections keep preparing even when the viewport moves by a row. */
-@Composable
-@Suppress("FunctionNaming")
-private fun PrepareRetainedAvatarWindow(
-    appState: WhiteNoiseAppState,
-    accountRef: String?,
-    window: RetainedGroupAvatarPreparation,
-) {
-    if (accountRef == null) return
-    for ((asset, domain) in window.assets) {
-        key(asset.target, asset.reference, asset.contentRevision) {
-            LaunchedEffect(window, asset.availability, domain) {
-                if (window.hasExactRevision(asset)) return@LaunchedEffect
-                withTimeoutOrNull(LOCAL_GROUP_AVATAR_PREPARATION_BUDGET_MILLIS) {
-                    appState.durableAvatar(asset, accountRef, acquireMissing = false, domain, abandonable = true)?.let {
-                        window.recordLoaded(asset, it)
-                    }
-                }
-            }
-        }
+    return remember(appState, accountRef, runtimeGeneration, lifetime, surfaceIdentity) {
+        RetainedGroupAvatarPreparation(accountRef, runtimeGeneration, lifetime)
     }
 }
 

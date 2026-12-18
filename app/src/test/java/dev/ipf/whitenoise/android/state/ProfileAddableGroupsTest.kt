@@ -1,10 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,10 +15,8 @@ class ProfileAddableGroupsTest {
         val self = "self"
         val target = "target"
         val eligible = item("eligible", name = "Friends", admins = listOf(self), members = listOf(self, "bob"))
-        val notAdmin =
-            item("not-admin", name = "Nope", admins = emptyList(), members = listOf(self, "bob"))
-        val alreadyMember =
-            item("already", name = "Already", admins = listOf(self), members = listOf(self, target))
+        val notAdmin = item("not-admin", name = "Nope", admins = emptyList(), members = listOf(self, "bob"))
+        val alreadyMember = item("already", name = "Already", admins = listOf(self), members = listOf(self, target))
         val pendingInvite =
             item(
                 "pending",
@@ -31,7 +26,6 @@ class ProfileAddableGroupsTest {
                 pending = true,
             )
         val directMessage = item("dm", name = "", admins = listOf(self), members = listOf(self, "bob"))
-
         assertEquals(
             listOf("eligible"),
             profileAddableGroupItems(
@@ -47,14 +41,7 @@ class ProfileAddableGroupsTest {
         assertTrue(
             profileAddableGroupItems(
                 items =
-                    listOf(
-                        item(
-                            "group",
-                            name = "Friends",
-                            admins = listOf("self"),
-                            members = listOf("self", "bob"),
-                        ),
-                    ),
+                    listOf(item("group", name = "Friends", admins = listOf("self"), members = listOf("self", "bob"))),
                 targetAccountIdHex = "SELF",
                 activeAccountIdHex = "self",
             ).isEmpty(),
@@ -69,7 +56,6 @@ class ProfileAddableGroupsTest {
                 targetAccountIdHex = "target",
                 activeAccountIdHex = "self",
             )
-
         assertTrue(state.groups.isEmpty())
         assertEquals(setOf("pending-roster"), state.pendingGroupIds)
         assertEquals(ProfileGroupPickerLoadState.LOADING, state.loadState)
@@ -88,7 +74,6 @@ class ProfileAddableGroupsTest {
                 activeAccountIdHex = "self",
                 failedGroupIds = setOf("FAILED"),
             )
-
         assertEquals(listOf("ready"), state.groups.map { it.group.groupIdHex })
         assertEquals(setOf("failed"), state.pendingGroupIds)
         assertEquals(ProfileGroupPickerLoadState.FAILED, state.loadState)
@@ -113,7 +98,6 @@ class ProfileAddableGroupsTest {
                 targetAccountIdHex = "target",
                 activeAccountIdHex = "self",
             )
-
         assertEquals(listOf("eligible"), state.groups.map { it.group.groupIdHex })
         assertEquals(ProfileGroupPickerLoadState.READY, state.loadState)
     }
@@ -126,7 +110,6 @@ class ProfileAddableGroupsTest {
                 targetAccountIdHex = "target",
                 activeAccountIdHex = "self",
             )
-
         assertTrue(state.groups.isEmpty())
         assertEquals(setOf("pending-roster"), state.pendingGroupIds)
         assertEquals(ProfileGroupPickerLoadState.LOADING, state.loadState)
@@ -144,7 +127,6 @@ class ProfileAddableGroupsTest {
             messageRes = R.string.toast_invitations_sending_to_groups,
             kind = TransientNoticeKind.Confirmation,
         )
-
         val failure = AppText.Plain("relay unavailable")
         assertInviteToast(
             outcome = ProfileGroupInviteOutcome(attempted = 3, failures = 1, firstFailure = failure),
@@ -306,34 +288,15 @@ class ProfileAddableGroupsTest {
         name: String,
         admins: List<String>,
         pending: Boolean,
-    ) = AppGroupRecordFfi(
-        selfMembership = SelfMembershipFfi.MEMBER,
+    ) = stateBGroupRecord().copy(
         groupIdHex = groupId,
         protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-        profilePresent = false,
         endpoint = "endpoint",
         name = name,
-        description = "",
         admins = admins,
-        relays = listOf("wss://relay.example"),
         nostrGroupIdHex = "nostr-$groupId",
-        avatarUrl = null,
-        avatarDim = null,
-        avatarThumbhash = null,
-        imageHashHex = null,
         encryptedMedia = encryptedMedia(),
-        archived = false,
         pendingConfirmation = pending,
-        unrecoverable = false,
-        welcomerAccountIdHex = null,
-        viaWelcomeMessageIdHex = null,
-        disappearingMessageSecs = 0uL,
-        leaveRequestPending = false,
-        leaveRequestedAtMs = null,
-        leaveBlocked = false,
-        disbanding = false,
-        disbanded = false,
-        disbandRequest = null,
     )
 
     private fun member(memberId: String) =
@@ -344,13 +307,8 @@ class ProfileAddableGroupsTest {
         )
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
+        stateBEncryptedMedia().copy(
             version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
             defaultBlobEndpoints =
                 listOf(
                     AppBlobEndpointFfi(

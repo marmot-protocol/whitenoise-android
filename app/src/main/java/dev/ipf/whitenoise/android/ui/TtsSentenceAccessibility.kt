@@ -139,6 +139,8 @@ private fun sentenceChooserActions(
     choices: List<TtsSentenceChoice>,
     owner: TtsSentenceActions?,
 ): List<CustomAccessibilityAction> {
+    // Most leaves and rows offer no sentence, and new choices reset the chooser state below anyway, so they skip it.
+    if (choices.isEmpty()) return emptyList()
     val currentOwner = rememberUpdatedState(owner)
     val currentChoices = rememberUpdatedState(choices)
     var choosing by remember(owner, choices) { mutableStateOf(false) }
@@ -146,7 +148,7 @@ private fun sentenceChooserActions(
     val pages = remember(choices) { choices.chunked(SENTENCE_CHOICES_PER_PAGE) }
     val readLabel = stringResource(R.string.tts_read_from_sentence)
     val chooseLabel = stringResource(R.string.tts_choose_sentence)
-    if (choosing && choices.isNotEmpty()) {
+    if (choosing) {
         WhiteNoiseAlertDialog(
             modifier = Modifier.testTag("tts_sentence_chooser").exposePerformanceTestTags(),
             onDismissRequest = { choosing = false },
@@ -187,7 +189,6 @@ private fun sentenceChooserActions(
         )
     }
     return when (choices.size) {
-        0 -> emptyList()
         1 -> listOf(CustomAccessibilityAction(readLabel) { owner?.select?.invoke(choices.single()) == true })
         else ->
             listOf(

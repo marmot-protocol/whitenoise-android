@@ -11,11 +11,9 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Exercises the real persisted folder store rather than a second implementation of its membership rules. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatFolderAssignmentTest {
     private lateinit var store: ChatFolderPreferences
     private var current = true
@@ -32,11 +30,9 @@ class ChatFolderAssignmentTest {
         store = ChatFolderPreferences(context)
     }
 
-    /** Session. */
     private fun session(draft: ChatFolderAssignmentDraft = ChatFolderAssignmentDraft("alice", 7, targets)) =
         ChatFolderAssignmentSession("alice", targets, store, draft, 7) { current }
 
-    /** Edits are local and cancel revokes captured save. */
     @Test fun editsAreLocalAndCancelRevokesCapturedSave() {
         val folder = store.createFolder("alice", "Work")!!
         val session = session()
@@ -52,7 +48,6 @@ class ChatFolderAssignmentTest {
         )
     }
 
-    /** Save touches only selected manual membership and preserves rules. */
     @Test fun saveTouchesOnlySelectedManualMembershipAndPreservesRules() {
         val first = store.createFolder("alice", "First")!!
         val second = store.createFolder("alice", "Second")!!
@@ -70,7 +65,6 @@ class ChatFolderAssignmentTest {
         assertFalse(session.save())
     }
 
-    /** Current folder deletion rejects all intents before writing. */
     @Test fun currentFolderDeletionRejectsAllIntentsBeforeWriting() {
         val first = store.createFolder("alice", "First")!!
         val deleted = store.createFolder("alice", "Deleted")!!
@@ -83,7 +77,6 @@ class ChatFolderAssignmentTest {
         assertEquals(2, session.intents.size)
     }
 
-    /** Already applied intent is successful without rewriting other members. */
     @Test fun alreadyAppliedIntentIsSuccessfulWithoutRewritingOtherMembers() {
         val folder = store.createFolder("alice", "Work")!!
         val session = session()
@@ -94,7 +87,6 @@ class ChatFolderAssignmentTest {
         assertEquals(setOf("g1", "g2"), store.membershipFor("alice", folder.id))
     }
 
-    /** Owner replacement and disposal never write. */
     @Test fun ownerReplacementAndDisposalNeverWrite() {
         val folder = store.createFolder("alice", "Work")!!
         val first = session()
@@ -109,7 +101,6 @@ class ChatFolderAssignmentTest {
         assertTrue(store.membershipFor("alice", folder.id).isEmpty())
     }
 
-    /** Restored draft cannot borrow different account runtime or target set. */
     @Test fun restoredDraftCannotBorrowDifferentAccountRuntimeOrTargetSet() {
         for (draft in listOf(
             ChatFolderAssignmentDraft("bob", 7, targets),

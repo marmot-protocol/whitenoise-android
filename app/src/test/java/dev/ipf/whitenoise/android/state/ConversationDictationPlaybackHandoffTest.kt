@@ -28,10 +28,8 @@ class ConversationDictationPlaybackHandoffTest {
                 },
                 resumeTts = { resumes += 1 },
             )
-
         handoff.pauseActivePlayback()
         handoff.resumeInterruptedPlayback()
-
         assertEquals(1, resumes)
     }
 
@@ -52,7 +50,6 @@ class ConversationDictationPlaybackHandoffTest {
                     },
                     resumeTts = { resumes += 1 },
                 )
-
             handoff.pauseActivePlayback()
             if (stateAtResume.sessionId == 7L) {
                 tts = speakingTts(7L)
@@ -60,7 +57,6 @@ class ConversationDictationPlaybackHandoffTest {
             }
             tts = stateAtResume
             handoff.resumeInterruptedPlayback()
-
             assertEquals(0, resumes)
         }
     }
@@ -83,10 +79,8 @@ class ConversationDictationPlaybackHandoffTest {
                     true
                 },
             )
-
         handoff.pauseActivePlayback()
         handoff.resumeInterruptedPlayback()
-
         assertEquals(1, ttsResumes)
         assertEquals(listOf(voice), resumed)
     }
@@ -116,16 +110,13 @@ class ConversationDictationPlaybackHandoffTest {
                     }
                 },
             )
-
         handoff.pauseActivePlayback()
         handoff.resumeInterruptedPlayback()
         events += "drain-complete"
-
         generation += 1
         tts = pausedTts(8L)
         currentVoiceToken = replacementVoice.playerToken
         handoff.resumeInterruptedPlayback()
-
         assertEquals(listOf("tts-resume", "voice-resume", "drain-complete"), events)
     }
 
@@ -145,10 +136,8 @@ class ConversationDictationPlaybackHandoffTest {
                     }
                 },
             )
-
         handoff.pauseActivePlayback()
         handoff.resumeInterruptedPlayback()
-
         assertEquals(0, resumes)
     }
 
@@ -170,10 +159,8 @@ class ConversationDictationPlaybackHandoffTest {
                     ),
                 externalFocus = focusLease(events),
             )
-
         media.beforeRecognition(target(pauseOtherAudio = false))
         media.afterAudioCapture()
-
         assertEquals(listOf("pause", "resume"), events)
     }
 
@@ -195,11 +182,9 @@ class ConversationDictationPlaybackHandoffTest {
                     ),
                 externalFocus = focusLease(events, grant = false),
             )
-
         val failure = runCatching { media.beforeRecognition(target(pauseOtherAudio = true)) }.exceptionOrNull()
         assertTrue(failure is ConversationDictationAudioFocusDenied)
         media.afterAudioCapture()
-
         assertEquals(listOf("pause", "request", "resume"), events)
     }
 
@@ -221,10 +206,8 @@ class ConversationDictationPlaybackHandoffTest {
                     ),
                 externalFocus = focusLease(events, abandonThrows = true),
             )
-
         media.beforeRecognition(target(pauseOtherAudio = true))
         assertTrue(runCatching(media::afterAudioCapture).isFailure)
-
         assertEquals(listOf("pause", "request", "abandon", "resume"), events)
     }
 

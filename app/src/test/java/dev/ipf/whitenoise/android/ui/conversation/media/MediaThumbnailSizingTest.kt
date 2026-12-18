@@ -21,10 +21,10 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.cacheKey
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,45 +50,36 @@ class MediaThumbnailSizingTest {
     private lateinit var controller: ConversationController
     private val transport = RecordingThumbnailTransport()
 
-    /** Keeps the real presentation and encrypted-cache path; substitutes only native state and codec IPC. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
         fixture.disk.put(request(0).cacheKey(), syntheticPng())
         fixture.reopenDisk()
         IsolatedMediaDecoder.installTestTransport(transport)
     }
 
-    /** Restores the shared JVM codec fixture and closes only this test's synthetic resources. */
     @After
     fun tearDown() {
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
         fixture.close()
     }
 
-    /** A real single-image bubble requests only its measured physical bound, including a density change. */
     @Test
     fun bubbleUsesPhysicalPixelsAndUpgradesAfterDensityChanges() {
         var density by mutableStateOf(1f)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalDensity provides Density(density)) {
-                    Box(Modifier.size(96.dp)) {
-                        MediaImageBubble(
-                            item = localTimelineMessage(timelineAppMessage(request(0).messageIdHex)),
-                            reference = reference(0),
-                            attachmentIndex = 0,
-                            controller = controller,
-                            appState = fixture.state,
-                            onOpenConversationMedia = {},
-                            mine = false,
-                        )
-                    }
+        composeRule.setThemed {
+            CompositionLocalProvider(LocalDensity provides Density(density)) {
+                Box(Modifier.size(96.dp)) {
+                    MediaImageBubble(
+                        item = localTimelineMessage(timelineAppMessage(request(0).messageIdHex)),
+                        reference = reference(0),
+                        attachmentIndex = 0,
+                        controller = controller,
+                        appState = fixture.state,
+                        onOpenConversationMedia = {},
+                        mine = false,
+                    )
                 }
             }
         }
@@ -104,22 +95,20 @@ class MediaThumbnailSizingTest {
     fun albumResizeCannotReuseUndersizedPixelsOrThrashOnShrinkAndReentry() {
         var edge by mutableIntStateOf(96)
         var shown by mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                    if (shown) {
-                        MediaImageGridTile(
-                            messageIdHex = request(0).messageIdHex,
-                            attachmentIndex = 0,
-                            reference = reference(0),
-                            controller = controller,
-                            appState = fixture.state,
-                            mine = false,
-                            onTap = {},
-                            overflowCount = 0,
-                            modifier = Modifier.size(edge.dp),
-                        )
-                    }
+        composeRule.setThemed {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                if (shown) {
+                    MediaImageGridTile(
+                        messageIdHex = request(0).messageIdHex,
+                        attachmentIndex = 0,
+                        reference = reference(0),
+                        controller = controller,
+                        appState = fixture.state,
+                        mine = false,
+                        onTap = {},
+                        overflowCount = 0,
+                        modifier = Modifier.size(edge.dp),
+                    )
                 }
             }
         }
@@ -155,21 +144,19 @@ class MediaThumbnailSizingTest {
             Bitmap.createBitmap(512, 128, Bitmap.Config.ARGB_8888),
             512,
         )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                    MediaImageGridTile(
-                        messageIdHex = request(0).messageIdHex,
-                        attachmentIndex = 0,
-                        reference = reference(0),
-                        controller = controller,
-                        appState = fixture.state,
-                        mine = false,
-                        onTap = {},
-                        overflowCount = 0,
-                        modifier = Modifier.size(256.dp),
-                    )
-                }
+        composeRule.setThemed {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                MediaImageGridTile(
+                    messageIdHex = request(0).messageIdHex,
+                    attachmentIndex = 0,
+                    reference = reference(0),
+                    controller = controller,
+                    appState = fixture.state,
+                    mine = false,
+                    onTap = {},
+                    overflowCount = 0,
+                    modifier = Modifier.size(256.dp),
+                )
             }
         }
         awaitCached(1024)
@@ -177,7 +164,6 @@ class MediaThumbnailSizingTest {
         assertEquals(0, fixture.calls.size)
     }
 
-    /** Waits for the real guarded cache publication, not merely a launched coroutine or a loading placeholder. */
     private fun awaitCached(edge: Int) {
         composeRule.waitUntil(10_000) {
             composeRule.runOnIdle {
@@ -208,7 +194,6 @@ class MediaThumbnailSizingTest {
 private class RecordingThumbnailTransport : MediaDecodeTransport by TestMediaDecodeTransport {
     val edges = CopyOnWriteArrayList<Int>()
 
-    /** Captures the production request before forwarding the same bytes and options to the test codec. */
     override fun decode(
         bytes: ByteArray,
         edge: Int,

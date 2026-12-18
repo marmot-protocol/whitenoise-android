@@ -25,6 +25,7 @@
         "anchor": "fun MediaPreviewContent(",
         "test_ids": [
           "MED-001",
+          "MED-003",
           "MED-026"
         ]
       },
@@ -33,7 +34,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaPreview.kt",
         "anchor": "fun MediaPreviewScreen(",
         "test_ids": [
-          "MED-001"
+          "MED-001",
+          "MED-003"
         ]
       },
       {

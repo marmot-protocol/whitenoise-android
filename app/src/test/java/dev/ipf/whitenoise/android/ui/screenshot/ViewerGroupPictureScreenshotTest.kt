@@ -12,7 +12,6 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isPopup
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,48 +20,37 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.ImageUploadPreparationException
+import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.ToastMessage
+import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
-import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
+import dev.ipf.whitenoise.android.ui.group.groupImageFailureDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Viewer group-picture entry, progress and local-failure baselines. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class ViewerGroupPictureScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class ViewerGroupPictureScreenshotTest : ShotsComposeTest() {
+    private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Group admins can discover the explicit crop entry; pending work disables duplicate submission. */
-    @Test
-    fun groupPictureMenuLargeRtl() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    @Test fun groupPictureMenuLargeRtl() {
         var choices = 0
         composeRule.setContent {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl,
-            ) {
-                WhiteNoiseTheme(darkTheme = true, fontScale = 2f) {
-                    MediaViewerFrame(
-                        senderLabel = "Alex",
+            ShotsTheme(darkTheme = true, fontScale = 2f, rtl = true) {
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
                         recordedAtLabel = "Oct 7, 2026",
-                        onDismiss = {},
-                        onSave = {},
-                        onShare = {},
-                        snackbarHostState = remember { SnackbarHostState() },
+                        modifier = Modifier,
                         onSetGroupPicture = { choices++ },
-                    ) {}
-                }
+                    ),
+                )
             }
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
@@ -79,21 +67,17 @@ class ViewerGroupPictureScreenshotTest {
     }
 
     /** A busy mutation remains visible while its menu action cannot be submitted twice. */
-    @Test
-    fun groupPictureProgressLight() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    @Test fun groupPictureProgressLight() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Oct 7, 2026",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    onSetGroupPicture = { error("duplicate submission") },
-                    groupPictureBusy = true,
-                ) {}
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        recordedAtLabel = "Oct 7, 2026",
+                        modifier = Modifier,
+                        onSetGroupPicture = { error("duplicate submission") },
+                        groupPictureBusy = true,
+                    ),
+                )
             }
         }
         composeRule.onNodeWithTag("conversation.media.viewer.group-picture-progress").assertIsDisplayed()
@@ -107,21 +91,12 @@ class ViewerGroupPictureScreenshotTest {
      * viewer's modal owns the app banner slot, so the app toast with its Copy action shows at the top of the
      * viewer window, once (#3312).
      */
-    @Test
-    fun groupPictureFailureInViewerWindow() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val presentation =
-            dev.ipf.whitenoise.android.state.privacySafeErrorPresentation(
-                "VIEWER_GROUP_IMAGE",
-                dev.ipf.whitenoise.android.media.ImageUploadPreparationException.UnsupportedSvg,
-                dev.ipf.whitenoise.android.ui.group.groupImageFailureDetail(
-                    dev.ipf.whitenoise.android.media.ImageUploadPreparationException.UnsupportedSvg,
-                ),
-            )
+    @Test fun groupPictureFailureInViewerWindow() {
+        val failure = ImageUploadPreparationException.UnsupportedSvg
+        val presentation = privacySafeErrorPresentation("VIEWER_GROUP_IMAGE", failure, groupImageFailureDetail(failure))
         val notice =
-            dev.ipf.whitenoise.android.state.ToastMessage(
-                dev.ipf.whitenoise.android.state.AppText
-                    .Resource(R.string.group_photo_error),
+            ToastMessage(
+                AppText.Resource(R.string.group_photo_error),
                 presentation.message,
                 copyable = true,
                 diagnosticReport = presentation.report,
@@ -145,14 +120,9 @@ class ViewerGroupPictureScreenshotTest {
                 CompositionLocalProvider(LocalTopNoticeHost provides noticeHost) {
                     Column(Modifier.fillMaxSize()) {
                         TopNoticeSlot()
-                        MediaViewerFrame(
-                            senderLabel = "Alex",
-                            recordedAtLabel = "Oct 7, 2026",
-                            onDismiss = {},
-                            onSave = {},
-                            onShare = {},
-                            snackbarHostState = remember { SnackbarHostState() },
-                        ) {}
+                        ShotsMediaViewerFrame(
+                            ShotsMediaViewerSpec(recordedAtLabel = "Oct 7, 2026", modifier = Modifier),
+                        )
                     }
                 }
             }

@@ -22,14 +22,11 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaDraftState
 import dev.ipf.whitenoise.android.ui.conversation.PhotoEditorMessages
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
@@ -48,7 +45,6 @@ import java.io.File
 class CameraCaptureAppLockCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
-    @get:Rule val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     /** An empty draft disposed before the camera writes keeps the pending output for the later result. */
@@ -164,14 +160,7 @@ private class CameraCaptureFixture(
     private val captureRejected get() = cancelCapture || fullComposer
     private val registry = Camera()
     private var captures = PendingCameraCaptureFiles()
-    private val app =
-        WhiteNoiseAppState(
-            context,
-            DraftStore(EmptyDrafts),
-            { null },
-            emptyList(),
-            "capture-account",
-        )
+    private val app = conversationAppState("capture-account", context = context)
     private val controller = ConversationController(appState = app, initialGroup = conversationTimelineTestGroup())
     private var draftDisposals = 0
     private val locked = mutableStateOf(false)
@@ -247,7 +236,6 @@ private class CameraCaptureFixture(
         }
     }
 
-    /** Keeps a media draft per account and runtime in sync with [slots], counting its disposals. */
     @Composable
     private fun trackDraft(slots: List<PendingMediaSlot>) {
         val scope = rememberCoroutineScope()
@@ -271,7 +259,6 @@ private class CameraCaptureFixture(
         }
     }
 
-    /** Writes fixture bytes into the camera output URI. */
     private fun writeCapture() {
         context.contentResolver.openOutputStream(captured)!!.use { it.write(byteArrayOf(3, 5, 7)) }
     }
@@ -281,7 +268,6 @@ private class CameraCaptureFixture(
         composeRule.runOnIdle { checkNotNull(launch).invoke() }
         composeRule.waitForIdle()
         captured = checkNotNull(registry.uri)
-
         if (!writeAfterLock) writeCapture()
         abandoned = File(context.cacheDir, "camera/abandoned.jpg").apply { writeText("abandoned") }
         if (resultBeforeLock) {
@@ -303,7 +289,6 @@ private class CameraCaptureFixture(
         }
     }
 
-    /** Delivers the camera result while locked, covering failed authentication and process restoration. */
     private fun deliverWhileSuspended() {
         if (writeAfterLock) writeCapture()
         if (cancelAuthentication) {
@@ -329,7 +314,6 @@ private class CameraCaptureFixture(
         }
     }
 
-    /** Unlocks and asserts which photos the shelf shows and how many rejections were reported. */
     private fun assertVisibleShelf() {
         composeRule.runOnIdle { locked.value = false }
         composeRule.waitForIdle()
@@ -386,17 +370,6 @@ private class CameraCaptureFixture(
     }
 }
 
-private object EmptyDrafts : DraftPersistence {
-    /** Starts every run with no persisted drafts. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Discards draft writes, the test never reads them back. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
 private class Camera :
     ActivityResultRegistry(),
     ActivityResultRegistryOwner {
@@ -405,7 +378,6 @@ private class Camera :
     var uri: Uri? = null
     var videoUri: Uri? = null
 
-    /** Records the launch instead of starting a camera, keeping both outputs for later delivery. */
     override fun <I, O> onLaunch(
         requestCode: Int,
         contract: ActivityResultContract<I, O>,

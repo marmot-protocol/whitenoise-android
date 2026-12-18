@@ -31,11 +31,7 @@ class AttachmentDownloadForegroundOrderTest {
                     )
                 release.complete(Unit)
                 (queued + holder).awaitAll()
-
-                assertEquals(
-                    listOf("holder", "visible-1", "visible-0", "background-0", "background-1"),
-                    started,
-                )
+                assertEquals(listOf("holder", "visible-1", "visible-0", "background-0", "background-1"), started)
             }
         }
 
@@ -58,7 +54,6 @@ class AttachmentDownloadForegroundOrderTest {
                 val tap = start(gate, "tap", started, priority = INTERACTIVE)
                 release.complete(Unit)
                 (queued + tap + holder).awaitAll()
-
                 assertEquals(listOf("holder", "tap", "background-2", "background-0", "background-1"), started)
             }
         }
@@ -80,7 +75,6 @@ class AttachmentDownloadForegroundOrderTest {
                         (0 until 4).map { start(gate, "tap-$it", started, priority = INTERACTIVE) }
                 release.complete(Unit)
                 (queued + holder).awaitAll()
-
                 assertEquals(listOf("holder", "tap-0", "tap-1", "tap-2", "visible-0", "tap-3"), started)
             }
         }
@@ -112,7 +106,6 @@ class AttachmentDownloadForegroundOrderTest {
                 val queued = listOf(start(gate, "background", started), start(gate, "image", started))
                 release.complete(Unit)
                 (queued + holder).awaitAll()
-
                 assertEquals(listOf("holder", "background", "image"), started)
             }
         }
@@ -142,7 +135,6 @@ class AttachmentDownloadForegroundOrderTest {
                 release.complete(Unit)
                 holder.await()
                 (owners + joined).awaitAll()
-
                 assertEquals(listOf("holder", "background-1", "background-0"), started)
             }
         }
@@ -175,7 +167,6 @@ class AttachmentDownloadForegroundOrderTest {
                 release.complete(Unit)
                 holder.await()
                 (owners + joined).awaitAll()
-
                 assertEquals(listOf("holder", "background-1", "background-0"), started)
             }
         }
@@ -199,7 +190,6 @@ class AttachmentDownloadForegroundOrderTest {
                 kotlinx.coroutines.yield()
                 release.complete(Unit)
                 listOf(holder, older, newer).awaitAll()
-
                 assertEquals(listOf("holder", "newer", "older"), started)
             }
         }
@@ -227,7 +217,6 @@ class AttachmentDownloadForegroundOrderTest {
                 kotlinx.coroutines.yield()
                 release.complete(Unit)
                 listOf(holder, older, newer).awaitAll()
-
                 assertEquals(listOf("holder", "newer", "older"), started)
             }
         }
@@ -248,7 +237,6 @@ class AttachmentDownloadForegroundOrderTest {
                 val queued = listOf(start(gate, "background", started), start(gate, "image", started))
                 release.complete(Unit)
                 (queued + holder).awaitAll()
-
                 assertEquals(listOf("holder", "background", "image"), started)
             }
         }

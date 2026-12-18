@@ -26,8 +26,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,13 +75,13 @@ import dev.ipf.whitenoise.android.media.DuckDuckGoImageSearchClient
 import dev.ipf.whitenoise.android.media.ImageSearchClient
 import dev.ipf.whitenoise.android.media.ImageSearchException
 import dev.ipf.whitenoise.android.media.ImageSearchResult
-import dev.ipf.whitenoise.android.media.sanitizeHttpsAvatarUrl
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.settings.subtitleRes
@@ -155,6 +155,7 @@ private fun ImageSourceButton(
     }
 }
 
+/** Renders the circular avatar or wide banner preview header inside [ImageSearchSheet]. */
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 internal fun ImageSearchPreview(
@@ -166,8 +167,9 @@ internal fun ImageSearchPreview(
     presentation: ImagePreviewPresentation,
     // Web search results and typed URLs are no account's published profile: each decodes single-use.
     imageLoader: suspend (String) -> ImageBitmap? = {
-        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
+        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
     },
+    imageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {
     when (presentation) {
         ImagePreviewPresentation.Avatar ->
@@ -180,6 +182,7 @@ internal fun ImageSearchPreview(
                     seed = seed,
                     size = 64.dp,
                     pictureUrl = previewUrl,
+                    publicUrl = true,
                     pictureDomain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -189,16 +192,13 @@ internal fun ImageSearchPreview(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = secondary)
                 }
             }
 
         ImagePreviewPresentation.Banner -> {
-            var image by remember(previewUrl) { mutableStateOf(AvatarImageLoader.peek(previewUrl)) }
+            var image by remember(previewUrl) { mutableStateOf(previewUrl?.let(imageCacheLookup)) }
             LaunchedEffect(previewUrl) {
                 if (image == null && previewUrl != null) image = imageLoader(previewUrl)
             }
@@ -281,7 +281,7 @@ internal fun ImageSearchSheet(
     applyImageLabel: String? = null,
     searchClient: ImageSearchClient = remember { DuckDuckGoImageSearchClient() },
     resultImageLoader: suspend (String) -> ImageBitmap? = {
-        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique)
+        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
     },
     resultImageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {
@@ -305,30 +305,17 @@ internal fun ImageSearchSheet(
     }
     val scope = rememberCoroutineScope()
     // A picker session owns its draft. Parent mutation must not replace the outgoing preview.
-    var urlDraft by remember(terminal) { mutableStateOf(initialUrl) }
+    val draftState = remember(terminal) { ImageSearchUrlDraftState(initialUrl) }
     val presentedHasCurrentImage = remember(terminal) { hasCurrentImage }
-    var queryDraft by remember { mutableStateOf("") }
+    val queryDraft = remember { TextFieldState() }
     var results by remember { mutableStateOf<List<ImageSearchResult>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var searchErrorRes by remember { mutableStateOf<Int?>(null) }
-    // Ticket counter for stale-result guarding. Each `launchSearch()` bumps
-    // it and the in-flight coroutine captures that ticket value; on
-    // completion, the coroutine only writes back to `results` /
-    // `searchErrorRes` / `isSearching` if `requestId` still equals its
-    // captured ticket. Without this, a slow first search can resolve AFTER
-    // a faster second search has already populated the UI, clobbering the
-    // new view with stale thumbnails. `Job.cancel()` alone isn't enough
-    // because cancellation is cooperative — a returning coroutine still
-    // executes its tail past the suspension point.
     var requestId by remember { mutableIntStateOf(0) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
-    val trimmedUrl = urlDraft.trim()
-    val previewUrl =
-        remember(trimmedUrl) {
-            // Same HTTPS-only safety check the picker applies; an
-            // unsanitized URL won't render in the preview avatar either.
-            sanitizeHttpsAvatarUrl(trimmedUrl)
-        }
+    val trimmedUrl = draftState.trimmedUrl
+    val previewUrl = draftState.previewUrl
+    val previewDisplayUrl = draftState.previewDisplayUrl(results)
     val emptyQueryRes = R.string.group_image_search_enter_query
     val missingTokenRes = R.string.group_image_search_unavailable
     val badResponseRes = R.string.group_image_search_bad_response
@@ -347,7 +334,7 @@ internal fun ImageSearchSheet(
     fun launchSearch() {
         if (inputBlocked) return
         searchJob?.cancel()
-        val q = queryDraft.trim()
+        val q = queryDraft.text.toString().trim()
         if (q.isEmpty()) {
             searchErrorRes = emptyQueryRes
             results = emptyList()
@@ -407,9 +394,11 @@ internal fun ImageSearchSheet(
                     title = title,
                     header = header,
                     seed = seed,
-                    previewUrl = previewUrl,
+                    previewUrl = previewDisplayUrl,
                     subtitle = stringResource(subtitleRes),
                     presentation = previewPresentation,
+                    imageLoader = resultImageLoader,
+                    imageCacheLookup = resultImageCacheLookup,
                 )
                 if (onPickEmoji != null && onPickPhoto != null) {
                     Row(
@@ -462,12 +451,12 @@ internal fun ImageSearchSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                OutlinedTextField(
-                    value = urlDraft,
-                    onValueChange = { if (!inputBlocked) urlDraft = it },
+                WhiteNoiseTextField(
+                    state = draftState.urlDraft,
+                    enabled = !inputBlocked,
                     label = { Text(urlLabel) },
                     placeholder = { Text("https://example.com/image.jpg") },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth().testTag("image_search.url"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
@@ -475,23 +464,19 @@ internal fun ImageSearchSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
-                        value = queryDraft,
-                        onValueChange = { if (!inputBlocked) queryDraft = it },
+                    WhiteNoiseTextField(
+                        state = queryDraft,
+                        enabled = !inputBlocked,
                         label = { Text(stringResource(R.string.group_image_search_query_label)) },
                         placeholder = { Text(stringResource(R.string.group_image_search_query_hint)) },
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.weight(1f),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Search,
-                                keyboardType = KeyboardType.Text,
-                            ),
-                        keyboardActions = KeyboardActions(onSearch = { launchSearch() }),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        onKeyboardAction = { launchSearch() },
                     )
                     IconButton(
                         onClick = { launchSearch() },
-                        enabled = !inputBlocked && !isSearching && queryDraft.trim().isNotEmpty(),
+                        enabled = !inputBlocked && !isSearching && queryDraft.text.isNotBlank(),
                     ) {
                         if (isSearching) {
                             CircularProgressIndicator(
@@ -542,7 +527,7 @@ internal fun ImageSearchSheet(
                                 isSelected = hit.imageUrl == trimmedUrl,
                                 imageLoader = resultImageLoader,
                                 imageCacheLookup = resultImageCacheLookup,
-                                onTap = { if (!inputBlocked) urlDraft = hit.imageUrl },
+                                onTap = { if (!inputBlocked) draftState.selectHit(hit) },
                             )
                         }
                     }

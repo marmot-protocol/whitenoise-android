@@ -58,7 +58,7 @@ class LateSignerRuntimeDeviceTest {
             check(InstrumentationRegistry.getArguments().getString("lateSignerE2e") == "true")
             check(Build.MODEL.startsWith("sdk_") || Build.FINGERPRINT.contains("generic"))
             MarmotAndroid.initialize(context)
-            Nip55.saveSignerPackage(context, Nip55.AMBER_PACKAGE)
+            Nip55.saveSignerPackage(context, PUBLIC_KEY, Nip55.AMBER_PACKAGE)
             val signer = HeldSigner(AmberSignerController(context).buildSigner(PUBLIC_KEY))
             val root = File(context.filesDir, "late-signer-${UUID.randomUUID()}").apply { mkdirs() }
             LoopbackNostrRelay().use { relay ->

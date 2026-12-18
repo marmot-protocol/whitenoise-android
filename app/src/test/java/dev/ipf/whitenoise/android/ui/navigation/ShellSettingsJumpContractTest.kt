@@ -20,7 +20,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.SupportContact
-import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.directShareConversationShortcutId
 import dev.ipf.whitenoise.android.share.InboundShareImportState
 import dev.ipf.whitenoise.android.share.SerializedPendingShareRequestStore
 import dev.ipf.whitenoise.android.share.SharePayload
@@ -49,7 +49,7 @@ import org.robolectric.annotation.Config
  * and at two-pane width the list pane beside the conversation shows the chat list, never the Settings screen it left.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellSettingsJumpContractTest(
     private val jump: SettingsJump,
 ) {
@@ -59,7 +59,6 @@ class ShellSettingsJumpContractTest(
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
@@ -70,11 +69,9 @@ class ShellSettingsJumpContractTest(
     }
 
     /** On a phone the jump opens the conversation, and Back from it shows the chat list, not Settings. */
-    @Test
-    fun onAPhoneBackFromTheConversationShowsTheChatList() {
+    @Test fun onAPhoneBackFromTheConversationShowsTheChatList() {
         withSettingsJumpShell(COMPACT_WIDTH) { fixture, holder ->
             jumpFromSettings(fixture, holder)
-
             Espresso.pressBack()
             shell.awaitCondition { holder.selectedChat.value == null }
             shell.settle()
@@ -85,11 +82,9 @@ class ShellSettingsJumpContractTest(
     }
 
     /** At two-pane width the jump leaves the chat list, not the Settings screen, in the list pane. */
-    @Test
-    fun besideTheConversationTheListPaneShowsTheChatList() {
+    @Test fun besideTheConversationTheListPaneShowsTheChatList() {
         withSettingsJumpShell(EXPANDED_WIDTH) { fixture, holder ->
             jumpFromSettings(fixture, holder)
-
             val inListPane = hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))
             assertTrue("the list pane shows the chat list", composed(hasText(FIRST_ROW) and inListPane))
             assertFalse("the list pane must not keep the Settings screen", composed(jump.settingsScreen()))
@@ -108,7 +103,6 @@ class ShellSettingsJumpContractTest(
         composeRule.runOnIdle { holder.restoreSection(MainSection.Settings, jump.detail) }
         shell.awaitCondition { composed(jump.settingsScreen()) }
         assertEquals(null, holder.selectedChat.value)
-
         when (jump) {
             SettingsJump.Share -> composeRule.runOnIdle { holder.acceptInboundShareRequest(shareTo(fixture)) }
             SettingsJump.PlaybackReturn -> {
@@ -192,7 +186,8 @@ class ShellSettingsJumpContractTest(
 
     /** A text share whose import has finished, aimed at the target chat's shortcut. */
     private fun shareTo(fixture: ReturnFixture): ShareRequest {
-        val shortcut = conversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex)
+        val shortcut =
+            directShareConversationShortcutId(ConversationTimelineTestIds.ACCOUNT_REF, fixture.target.groupIdHex)
         return ShareRequest(
             payload = SharePayload(SHARED_TEXT, emptyList(), "text/plain", importReady = true),
             shortcutId = shortcut,

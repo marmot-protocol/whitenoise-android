@@ -1,12 +1,9 @@
 package dev.ipf.whitenoise.android.ui.profile
 
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 
 /** Current native roster fixtures, using the existing production FFI constructor shapes. */
 internal fun personTestGroup(
@@ -29,37 +26,14 @@ private fun group(
     name: String,
     admins: List<String>,
     pending: Boolean,
-) = AppGroupRecordFfi(
-    selfMembership = SelfMembershipFfi.MEMBER,
-    groupIdHex = groupId,
-    protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-    profilePresent = false,
-    endpoint = "endpoint",
+) = UiOtherFixtures.groupRecord(groupId, "nostr-$groupId").copy(
     name = name,
-    description = "",
     admins = admins,
     relays = listOf("wss://relay.example"),
-    nostrGroupIdHex = "nostr-$groupId",
-    avatarUrl = null,
-    avatarDim = null,
-    avatarThumbhash = null,
-    imageHashHex = null,
     encryptedMedia = encryptedMedia(),
-    archived = false,
     pendingConfirmation = pending,
-    unrecoverable = false,
-    welcomerAccountIdHex = null,
-    viaWelcomeMessageIdHex = null,
-    disappearingMessageSecs = 0uL,
-    leaveRequestPending = false,
-    leaveRequestedAtMs = null,
-    leaveBlocked = false,
-    disbanding = false,
-    disbanded = false,
-    disbandRequest = null,
 )
 
-/** Member. */
 private fun member(memberId: String) =
     AppGroupMemberRecordFfi(
         memberIdHex = memberId,
@@ -68,19 +42,4 @@ private fun member(memberId: String) =
     )
 
 /** Builds an encrypted media reference fixture. */
-private fun encryptedMedia() =
-    AppGroupEncryptedMediaComponentFfi(
-        componentId = 0x8008u,
-        component = "marmot.group.encrypted-media.v1",
-        required = true,
-        version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-        mediaFormat = "encrypted-media-v1",
-        allowedLocatorKinds = listOf("blossom-v1"),
-        defaultBlobEndpoints =
-            listOf(
-                AppBlobEndpointFfi(
-                    locatorKind = "blossom-v1",
-                    baseUrl = "https://blossom.primal.net",
-                ),
-            ),
-    )
+private fun encryptedMedia() = UiOtherFixtures.encryptedMedia("https://blossom.primal.net")

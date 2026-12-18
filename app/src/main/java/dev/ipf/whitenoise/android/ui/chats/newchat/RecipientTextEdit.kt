@@ -20,3 +20,12 @@ internal fun TextFieldState.replaceRecipientText(replacement: String) {
         selection = TextRange(replacement.length)
     }
 }
+
+/** Turns the Selected filter on or off through [apply]; turning it on clears the search, which that view ignores. */
+internal fun TextFieldState.switchSelectedFilter(
+    show: Boolean,
+    apply: (Boolean) -> Unit,
+) {
+    if (show) replaceRecipientText("")
+    apply(show)
+}

@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /** An exported launch whose extras cannot be unparcelled is routed as no intent instead of crashing the Activity. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [30, 33])
+@Config(sdk = [30, 36])
 class InboundIntentExtrasTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 

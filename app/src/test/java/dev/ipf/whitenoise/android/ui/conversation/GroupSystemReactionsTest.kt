@@ -79,12 +79,13 @@ class GroupSystemReactionsTest : GroupSystemReactionTestFixtures(Dispatchers.Unc
         motion.choose("👍", Rect(10f, 20f, 38f, 48f))
         actions.react("👍", motion.takeOrigin("👍"))
         assertNull(motion.takeOrigin("👍"))
-        settle()
+        // Nothing is composed here, so Compose idling would wait out its root timeout; drain the main looper instead.
+        settleMainLooper()
         assertTrue(origins.isEmpty())
         assertTrue(recordedCalls().none { it.first == "reactToMessage" })
         blocked = false
         actions.react("👍")
-        settle()
+        settleMainLooper()
         composeRule.waitUntil(5_000) { origins.isNotEmpty() }
         assertEquals(listOf<Rect?>(null), origins)
         assertNull(motion.effect?.origin)
@@ -331,6 +332,12 @@ class GroupSystemReactionsTest : GroupSystemReactionTestFixtures(Dispatchers.Unc
     /** Advances the shared reaction conflator's debounce on Android Main. */
     private fun settle() {
         composeRule.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+    }
+
+    /** Runs main-looper work, including the 200 ms mutation retry window, for tests that compose nothing. */
+    private fun settleMainLooper() {
+        shadowOf(Looper.getMainLooper()).idle()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
     }
 }

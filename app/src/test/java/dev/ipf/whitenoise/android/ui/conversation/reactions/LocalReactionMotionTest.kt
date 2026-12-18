@@ -61,9 +61,7 @@ class LocalReactionMotionTest {
         assertEquals(Rect(10f, 20f, 40f, 50f), motion.effect?.origin)
     }
 
-    /**
-     * A popup origin outside the transcript viewport, or an empty viewport, cannot fly and falls back to chip feedback.
-     */
+    /** A popup origin outside the viewport, or an empty viewport, falls back to chip feedback. */
     @Test fun popupOutsideTranscriptFallsBackToChipFeedback() {
         val motion = LocalReactionMotion()
         motion.viewport = Rect(0f, 80f, 360f, 520f)
@@ -123,7 +121,6 @@ class LocalReactionMotionTest {
         assertEquals(Size(14f, 14f), reactionArtworkFit(Size.Unspecified, Size(14f, 14f)))
     }
 
-    /** An accepted fifth reaction type targets the existing overflow chip, and its removal clears that target. */
     @Test fun acceptedFifthTypeTargetsTheExistingOverflowChip() {
         val motion = LocalReactionMotion()
         val tallies =

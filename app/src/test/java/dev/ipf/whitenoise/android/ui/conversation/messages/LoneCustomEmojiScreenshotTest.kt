@@ -1,97 +1,49 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import android.graphics.Bitmap
-import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.EditVersion
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
 import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.util.TimeZone
 
-/** A message that is one custom emoji shows it at sticker size, while every other shape keeps its bubble. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
-@OptIn(ExperimentalCoroutinesApi::class)
-class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
-    @get:Rule
-    val composeRule = createComposeRule(effectContext = UnconfinedTestDispatcher())
-
+/** Verifies lone custom emoji sizing and emoji nicknames in real message bubbles. */
+@Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
+class LoneCustomEmojiScreenshotTest : MessageBubbleV2ClockedScreenshotTest() {
     private enum class Variant { Light, Dark, LargeRtl }
-
-    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-    private val appState = fileFooterAppState(context)
-    private val controller =
-        ConversationController(
-            appState = appState,
-            initialGroup = group(),
-            initialMemberSnapshot = memberSnapshot(),
-            groupRosterReader = { _, _ -> authoritativeRoster() },
-        )
-    private val defaultTimeZone: TimeZone = TimeZone.getDefault()
-    private var originalTimeFormat: String? = null
-
-    /** Pins the 12-hour UTC clock the footers render. */
-    @Before
-    fun pinClock() {
-        originalTimeFormat = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
-        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    /** Releases the controller and restores the clock preferences. */
-    @After
-    fun tearDown() {
-        try {
-            controller.onCleared()
-        } finally {
-            Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, originalTimeFormat)
-            TimeZone.setDefault(defaultTimeZone)
-        }
-    }
 
     /** Lone emoji and kept bubbles in the light theme. */
     @Test fun light() = capture(Variant.Light)
@@ -102,18 +54,70 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     /** Lone emoji keep sticker size and mirror their alignment with large text in RTL. */
     @Test fun largeFontRtl() = capture(Variant.LargeRtl)
 
-    /** Only the three lone emoji with ready artwork drop their bubble. */
+    /** Shows native, bundled and device-local emoji nicknames in the light theme. */
     @Test
-    fun onlyLoneEmojiWithArtworkLeaveTheBubble() {
+    fun senderNickname() = captureSenderNickname(Variant.Light)
+
+    /** Shows the same group sender nicknames in the dark theme. */
+    @Test
+    fun senderNicknameDark() = captureSenderNickname(Variant.Dark)
+
+    /** Exercises the sender labels with larger text in right-to-left layout. */
+    @Test
+    fun senderNicknameLargeRtl() = captureSenderNickname(Variant.LargeRtl)
+
+    /** Refreshes both existing labels on edit and restores the public name on clear. */
+    @Test
+    fun changingAnEmojiNicknameUpdatesTheExistingSenderAndQuoteLabels() {
+        val incoming = textTimelineMessage(6, "See you there")
+        val reply = textTimelineMessage(7, "Sounds good", mine = true, hasReply = true)
+        val sender = incoming.record.sender
+        appState.profiles.seedPresentationForTest(sender, ProfilePresentation("Dana", avatarUrl = null))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    Bubble(incoming, showSenderName = true)
+                    Bubble(reply)
+                }
+            }
+        }
+        composeRule.runOnIdle { appState.setContactNickname(sender, "Ⓜ️") }
+        composeRule.onAllNodesWithText("Ⓜ️", useUnmergedTree = true).assertCountEquals(2)
+        composeRule.runOnIdle { appState.setContactNickname(sender, "🉐") }
+        composeRule.onAllNodesWithText("Ⓜ️", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("🉐", useUnmergedTree = true).assertCountEquals(2)
+        composeRule.runOnIdle { appState.setContactNickname(sender, "") }
+        composeRule.onAllNodesWithText("🉐", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Dana", useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    /** Renders the nickname through the live sender name lookup in the real message bubble. */
+    private fun captureSenderNickname(variant: Variant) {
+        val nicknames = listOf("Ⓜ️", "👩🏽‍💻", ":marmot:", ":party:")
+        val messages =
+            nicknames.mapIndexed { index, nickname ->
+                val item = textTimelineMessage(index + 1, "See you there")
+                val sender = (index + 10).toString(16).repeat(64)
+                appState.setContactNickname(sender, nickname)
+                item.copy(
+                    record = item.record.copy(sender = sender),
+                    projected = item.projected?.copy(sender = sender),
+                )
+            }
+        renderGallery(messages, variant, showSenderName = true)
+        composeRule.onNodeWithTag(GALLERY).captureRoboImage("src/test/snapshots/emoji_nickname_${variant.snapshot}.png")
+    }
+
+    /** Only the three lone emoji with ready artwork drop their bubble. */
+    @Test fun onlyLoneEmojiWithArtworkLeaveTheBubble() {
         render(Variant.Light)
         composeRule.waitForIdle()
         assertEquals(3, composeRule.onAllLoneEmoji())
     }
 
     /** A failed lone-emoji send keeps its bubble, so Retry and Discard stay reachable. */
-    @Test
-    fun failedSendKeepsRetryAndDiscard() {
-        val failed = message(7, ":marmot:", mine = true).copy(status = MessageStatus.Failed)
+    @Test fun failedSendKeepsRetryAndDiscard() {
+        val failed = textTimelineMessage(7, ":marmot:", mine = true, status = MessageStatus.Failed)
         composeRule.setContent { WhiteNoiseTheme { Bubble(failed) } }
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllLoneEmoji())
@@ -122,9 +126,8 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     }
 
     /** A message edited down to one custom emoji still opens its edit history from the Edited label. */
-    @Test
-    fun editedLoneEmojiKeepsItsHistoryTap() {
-        val original = message(9, "see you there")
+    @Test fun editedLoneEmojiKeepsItsHistoryTap() {
+        val original = textTimelineMessage(9, "see you there")
         val id = original.record.messageIdHex
         controller.editsByTarget =
             mapOf(id to EditState(":marmot_wave:", 1, listOf(EditVersion(id, ":marmot_wave:", 2uL))))
@@ -137,19 +140,16 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     }
 
     /** Entering text selection swaps a lone emoji back to its bubble text, and leaving restores it. */
-    @Test
-    fun textSelectionShowsTheBubbleText() {
+    @Test fun textSelectionShowsTheBubbleText() {
         var selecting by mutableStateOf(false)
-        val lone = message(8, ":marmot_wave:")
+        val lone = textTimelineMessage(8, ":marmot_wave:")
         composeRule.setContent { WhiteNoiseTheme { Bubble(lone, textSelectionMode = selecting) } }
         composeRule.waitForIdle()
         assertEquals(1, composeRule.onAllLoneEmoji())
-
         selecting = true
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllLoneEmoji())
         composeRule.onNodeWithText(":marmot_wave:", substring = true, useUnmergedTree = true).assertExists()
-
         selecting = false
         composeRule.waitForIdle()
         assertEquals(1, composeRule.onAllLoneEmoji())
@@ -164,40 +164,41 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
 
     /** Renders six real bubbles: three lone emoji with artwork and three messages that must keep their bubble. */
     private fun render(variant: Variant) {
-        val rtl = variant == Variant.LargeRtl
         val messages =
             listOf(
-                message(1, ":marmot_wave:"),
-                message(2, ":marmot:", mine = true),
-                message(3, " :party: "),
-                message(4, ":unknown:"),
-                message(5, ":marmot_wave: hi"),
-                message(6, ":marmot:", hasReply = true),
+                textTimelineMessage(1, ":marmot_wave:"),
+                textTimelineMessage(2, ":marmot:", mine = true),
+                textTimelineMessage(3, " :party: "),
+                textTimelineMessage(4, ":unknown:"),
+                textTimelineMessage(5, ":marmot_wave: hi"),
+                textTimelineMessage(6, ":marmot:", hasReply = true),
             )
+        renderGallery(messages, variant)
+    }
+
+    /** Renders [messages] with the given [variant] and the device's custom emoji. */
+    private fun renderGallery(
+        messages: List<TimelineMessage>,
+        variant: Variant,
+        showSenderName: Boolean = false,
+    ) {
+        val rtl = variant == Variant.LargeRtl
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, if (rtl) 1.6f else 1f),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                LocalCustomEmoji provides localParty(),
-            ) {
-                WhiteNoiseTheme(darkTheme = variant == Variant.Dark) {
+            CompositionLocalProvider(LocalCustomEmoji provides localParty()) {
+                ShotsScaledTheme(
+                    darkTheme = variant == Variant.Dark,
+                    fontScale = if (rtl) 1.6f else 1f,
+                    layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                ) {
                     Surface(Modifier.fillMaxWidth().testTag(GALLERY)) {
                         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            messages.forEach { Bubble(it) }
+                            messages.forEach { Bubble(it, showSenderName = showSenderName) }
                         }
                     }
                 }
             }
         }
     }
-
-    /** A text message with no attachments; [text] is its whole body. */
-    private fun message(
-        index: Int,
-        text: String,
-        mine: Boolean = false,
-        hasReply: Boolean = false,
-    ): TimelineMessage = fileTimelineMessage(index, "unused", mine, text, hasReply, fileNames = emptyList())
 
     /** The device's own `:party:` file, a smooth image rather than built-in pixel art. */
     private fun localParty(): CustomEmojiSet {
@@ -207,42 +208,6 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
                 for (x in 8 until 24) for (y in 8 until 24) setPixel(x, y, PARTY_PURPLE)
             }
         return CustomEmojiSet(listOf(CustomEmoji(":party:", File("party.png"), image.asImageBitmap())))
-    }
-
-    /** Composes the real message bubble for [item], optionally in text selection mode. */
-    @Composable
-    @Suppress("FunctionNaming")
-    private fun Bubble(
-        item: TimelineMessage,
-        textSelectionMode: Boolean = false,
-    ) {
-        MessageBubble(
-            item = item,
-            controller = controller,
-            appState = appState,
-            highlighted = false,
-            selectionMode = false,
-            textSelectionMode = textSelectionMode,
-            onTextSelectionModeChange = {},
-            onTextSelectionBoundsChange = {},
-            batchSelectable = true,
-            selected = false,
-            onToggleSelection = {},
-            rangeDragActive = false,
-            onDragSelectionStart = {},
-            onDragSelection = { false },
-            onDragSelectionEnd = {},
-            onDragSelectionCancel = {},
-            quickReactionEmojis = emptyList(),
-            recentEmojis = emptyList(),
-            onEmojiUsed = {},
-            isActionMenuOpen = false,
-            onActionMenuOpenChange = {},
-            onQuickReactionsSave = {},
-            onReplyPreviewClick = {},
-            showSenderAvatar = false,
-            parseMarkdown = ::markdown,
-        )
     }
 
     private val Variant.snapshot: String
@@ -255,11 +220,7 @@ class LoneCustomEmojiScreenshotTest : MessageBubbleFileAttachmentFixtures() {
     }
 }
 
-/** How many lone custom emoji the current content shows. */
-private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllLoneEmoji(): Int =
-    onAllNodes(
-        androidx.compose.ui.test
-            .hasTestTag("lone-custom-emoji"),
-        useUnmergedTree = true,
-    ).fetchSemanticsNodes()
+private fun ComposeContentTestRule.onAllLoneEmoji(): Int =
+    onAllNodes(hasTestTag("lone-custom-emoji"), useUnmergedTree = true)
+        .fetchSemanticsNodes()
         .size

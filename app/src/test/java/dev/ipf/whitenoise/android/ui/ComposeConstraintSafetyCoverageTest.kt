@@ -8,8 +8,7 @@ import java.io.File
 /** Prevents unsafe intrinsic sizing across app production sources and infinity arithmetic in UI callers. */
 class ComposeConstraintSafetyCoverageTest {
     /** Intrinsic sizing clamps its scalar result before constructing packed constraints. */
-    @Test
-    fun productionIntrinsicSizingUsesBoundedModifiers() {
+    @Test fun productionIntrinsicSizingUsesBoundedModifiers() {
         val unsafeIntrinsic =
             Regex("""\.(?:width|height|requiredWidth|requiredHeight)\s*\(\s*IntrinsicSize\s*\.""")
         val root = productionRoot()
@@ -29,7 +28,6 @@ class ComposeConstraintSafetyCoverageTest {
                 "conversation/composer/VoiceReviewComposer.kt" to "boundedIntrinsicWidth",
                 "conversation/replies/ReplyPreviewCard.kt" to "boundedIntrinsicHeight",
                 "MarkdownRenderer.kt" to "boundedIntrinsicHeight",
-                "settings/SmartFolderQuickFilterControls.kt" to "boundedIntrinsicHeight",
             )
         owners.forEach { (path, modifier) ->
             assertTrue(
@@ -40,16 +38,23 @@ class ComposeConstraintSafetyCoverageTest {
     }
 
     /** The quote's first-frame plaintext follows the budget before Markdown parsing completes. */
-    @Test
-    fun firstFrameReplyFallbackIsBounded() {
+    @Test fun firstFrameReplyFallbackIsBounded() {
         val source = uiRoot().resolve("conversation/replies/ReplyPreviewCard.kt").readText()
-        assertTrue(source.contains("mediaLabel ?: replyFallbackPreviewText(body, mentionDisplayName)"))
+        assertTrue(source.contains("replyFallbackPreviewAnnotatedText(body, mediaLabel, mentionDisplayName)"))
+        assertTrue(
+            source.contains("mediaLabel ?: replyFallbackPreviewText(preview.body, appState::mentionDisplayName)"),
+        )
         assertTrue(source.contains(".previewTake(MARKDOWN_PREVIEW_MAX_LENGTH)"))
+        assertTrue(
+            uiRoot()
+                .resolve("MarkdownPreviewAnnotated.kt")
+                .readText()
+                .contains(".previewTake(maxLength)"),
+        )
     }
 
     /** Animated composer insets use the sentinel-aware Compose offset primitive. */
-    @Test
-    fun composerPaddingPreservesUnboundedConstraints() {
+    @Test fun composerPaddingPreservesUnboundedConstraints() {
         val source = uiRoot().resolve("conversation/composer/ComposerDeferredPadding.kt").readText()
         assertTrue(source.contains("constraints.offset(-horizontal, -vertical)"))
         assertFalse(source.contains("constraints.maxWidth -"))

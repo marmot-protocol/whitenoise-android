@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountResidueStores.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Sign Out & Wipe and account reconciliation clear device-link offers, notification profiles, member mutes, hidden messages, and remote-signer records",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountResidueStores.kt",
+        "anchor": "AccountResidueStore { DeviceLinkOffers.shared(appContext).removeAccounts(it::accountId) }",
+        "test_ids": [
+          "SET-066"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

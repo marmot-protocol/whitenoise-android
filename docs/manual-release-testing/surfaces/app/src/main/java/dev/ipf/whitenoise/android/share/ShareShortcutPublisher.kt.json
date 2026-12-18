@@ -46,6 +46,16 @@
           "NTF-042"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Unchanged Direct Share publication is skipped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/share/ShareShortcutPublisher.kt",
+        "anchor": "private fun publishUnlessUnchanged(",
+        "test_ids": [
+          "SYS-011"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

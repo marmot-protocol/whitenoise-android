@@ -2,7 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.functionBody
 import org.junit.Assert.assertEquals
@@ -25,9 +25,7 @@ class PrivateKeyRemindersTest {
     @Test
     fun signUpAccountWithAConversationIsReminded() {
         val reminders = PrivateKeyReminders(preferences)
-
         reminders.recordSignUp(SIGNED_UP)
-
         assertEquals(PrivateKeyReminderStage.Pending, reminders.stage(SIGNED_UP))
         assertTrue(reminders.shows(account(SIGNED_UP), hasConversations = true))
     }
@@ -37,7 +35,6 @@ class PrivateKeyRemindersTest {
     fun accountsNotCreatedBySignUpAreNeverReminded() {
         val reminders = PrivateKeyReminders(preferences)
         reminders.recordSignUp(SIGNED_UP)
-
         assertNull(reminders.stage(IMPORTED))
         assertFalse(reminders.shows(account(IMPORTED), hasConversations = true))
         assertFalse(reminders.shows(account(AMBER, local = false, external = true), hasConversations = true))
@@ -50,7 +47,6 @@ class PrivateKeyRemindersTest {
     fun recordedAccountWithoutItsOwnKeyIsNotReminded() {
         val reminders = PrivateKeyReminders(preferences)
         reminders.recordSignUp(SIGNED_UP)
-
         assertFalse(reminders.shows(account(SIGNED_UP, local = false, external = true), hasConversations = true))
         assertFalse(reminders.shows(account(SIGNED_UP, local = false), hasConversations = true))
         assertFalse(reminders.shows(account(SIGNED_UP, signedOut = true), hasConversations = true))
@@ -61,7 +57,6 @@ class PrivateKeyRemindersTest {
     fun accountWithoutConversationsIsNotRemindedYet() {
         val reminders = PrivateKeyReminders(preferences)
         reminders.recordSignUp(SIGNED_UP)
-
         assertFalse(reminders.shows(account(SIGNED_UP), hasConversations = false))
         assertTrue(reminders.shows(account(SIGNED_UP), hasConversations = true))
     }
@@ -77,7 +72,6 @@ class PrivateKeyRemindersTest {
             // A later save cannot reopen or relabel a dismissed reminder.
             markKeySaved(SIGNED_UP)
         }
-
         val restarted = PrivateKeyReminders(preferences)
         assertEquals(PrivateKeyReminderStage.Dismissed, restarted.stage(SIGNED_UP))
         assertEquals(PrivateKeyReminderStage.Saved, restarted.stage(OTHER))
@@ -89,10 +83,8 @@ class PrivateKeyRemindersTest {
     @Test
     fun retiringAnUnrecordedAccountRecordsNothing() {
         val reminders = PrivateKeyReminders(preferences)
-
         reminders.markKeySaved(IMPORTED)
         reminders.dismiss(AMBER)
-
         assertNull(reminders.stage(IMPORTED))
         assertNull(reminders.stage(AMBER))
         assertTrue(preferences.all.isEmpty())
@@ -104,11 +96,9 @@ class PrivateKeyRemindersTest {
         val reminders = PrivateKeyReminders(preferences)
         reminders.recordSignUp(SIGNED_UP)
         reminders.recordSignUp(OTHER)
-
         reminders.dismiss(SIGNED_UP)
         assertFalse(reminders.shows(account(SIGNED_UP), hasConversations = true))
         assertTrue(reminders.shows(account(OTHER), hasConversations = true))
-
         reminders.recordSignUp(SIGNED_UP)
         reminders.markKeySaved(OTHER)
         assertTrue(reminders.shows(account(SIGNED_UP), hasConversations = true))
@@ -119,9 +109,7 @@ class PrivateKeyRemindersTest {
     @Test
     fun accountIdLetterCaseIsNormalized() {
         val reminders = PrivateKeyReminders(preferences)
-
         reminders.recordSignUp(SIGNED_UP.uppercase())
-
         assertEquals(PrivateKeyReminderStage.Pending, reminders.stage(SIGNED_UP))
         reminders.dismiss(" $SIGNED_UP ")
         assertEquals(PrivateKeyReminderStage.Dismissed, reminders.stage(SIGNED_UP.uppercase()))
@@ -133,26 +121,19 @@ class PrivateKeyRemindersTest {
         val reminders = PrivateKeyReminders(preferences)
         reminders.recordSignUp(SIGNED_UP)
         reminders.recordSignUp(OTHER)
-
         reminders.forget(SIGNED_UP)
-
         assertNull(reminders.stage(SIGNED_UP))
         assertFalse(reminders.shows(account(SIGNED_UP), hasConversations = true))
         assertEquals(PrivateKeyReminderStage.Pending, reminders.stage(OTHER))
     }
 
-    /**
-     * Only Sign up's native creation records an account; no nsec import, Amber or remote-signer sign-in does. Sign-out
-     * and wipe forget it. The copy and export paths are exercised in AccountKeysExportDeliveryTest.
-     */
+    /** Only Sign up records an account; sign-out and wipe forget it. Export is in AccountKeysExportDeliveryTest. */
     @Test
     fun onlySignUpRecordsAndSignOutOrWipeForgets() {
         val recorders =
-            appModuleFile("src/main/java")
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" && it.readText().contains(".recordSignUp(") }
+            appMainKotlinFiles()
+                .filter { it.readText().contains(".recordSignUp(") }
                 .map { it.name }
-                .toList()
         assertEquals(listOf("AppProfileSignUp.kt"), recorders)
         val create = stateSource("AppProfileSignUp.kt").functionBody("createOwnedIdentity")
         assertTrue(create.contains("privateKeyReminders.recordSignUp(it.accountIdHex)"))
@@ -169,14 +150,11 @@ class PrivateKeyRemindersTest {
         local: Boolean = true,
         external: Boolean = false,
         signedOut: Boolean = false,
-    ) = AccountSummaryFfi(
-        label = "ref-$accountIdHex",
-        accountIdHex = accountIdHex,
+    ) = stateBAccount("ref-$accountIdHex", accountIdHex).copy(
         localSigning = local,
         externalSigning = external,
         signedOut = signedOut,
         running = !signedOut,
-        unlinked = false,
     )
 
     private companion object {

@@ -19,8 +19,7 @@ import org.junit.Test
 /** Network and foreground recovery use only the current failed check's native grant. */
 class AccountSetupAutomaticRetryCoverageTest {
     /** Overlapping recovery events make one attempt while a retry is already in flight. */
-    @Test
-    fun overlappingRecoveryEventsRetryFailedCheckOnce() =
+    @Test fun overlappingRecoveryEventsRetryFailedCheckOnce() =
         runTest {
             val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot())
             val restored = MutableSharedFlow<Long>(extraBufferCapacity = 8)
@@ -46,8 +45,7 @@ class AccountSetupAutomaticRetryCoverageTest {
         }
 
     /** A change waiting to publish, or a proposal under review, waits for the user. */
-    @Test
-    fun regainedConnectionLeavesPendingDecisionsToTheUser() =
+    @Test fun regainedConnectionLeavesPendingDecisionsToTheUser() =
         runTest {
             listOf(refusedPublicationSnapshot(), relayPreviewSnapshot()).forEach { snapshot ->
                 val client = FakeSetupClient(snapshot)
@@ -63,8 +61,7 @@ class AccountSetupAutomaticRetryCoverageTest {
         }
 
     /** A Save refused for a changed or invalid record keeps its explanation until the user taps Retry. */
-    @Test
-    fun refusedChangedRecordWaitsForTheUsersRetry() =
+    @Test fun refusedChangedRecordWaitsForTheUsersRetry() =
         runTest {
             mapOf(
                 OnboardingCheckPurposeFfi.SOURCE_FRESHNESS to R.string.setup_problem_save_record_changed,
@@ -75,7 +72,6 @@ class AccountSetupAutomaticRetryCoverageTest {
                 val controller = connectivityController(client, restored)
                 controller.reconnect()
                 runCurrent()
-
                 restored.tryEmit(1L)
                 controller.foregroundRetry.onBackgrounded()
                 controller.foregroundRetry.onForegrounded()
@@ -87,7 +83,6 @@ class AccountSetupAutomaticRetryCoverageTest {
                         .stepGuidance()
                         ?.problem,
                 )
-
                 val retry = SetupRequest(3uL, OnboardingStepFfi.INBOX_RELAYS, OnboardingActionFfi.RETRY)
                 assertEquals(listOf(OnboardingActionFfi.RETRY to true), controller.state.value.decisionButtons())
                 controller.submit(retry)
@@ -98,35 +93,29 @@ class AccountSetupAutomaticRetryCoverageTest {
         }
 
     /** A Save refused because a relay did not answer the freshness check is transient and still retries. */
-    @Test
-    fun refusedSaveForAnUnreachableRelayRetriesOnRecovery() =
+    @Test fun refusedSaveForAnUnreachableRelayRetriesOnRecovery() =
         runTest {
             val client = FakeSetupClient(refusedSaveSnapshot())
             val restored = MutableSharedFlow<Long>(extraBufferCapacity = 1)
             val controller = connectivityController(client, restored)
             controller.reconnect()
             runCurrent()
-
             restored.tryEmit(1L)
             runCurrent()
-
             assertEquals(OnboardingActionFfi.RETRY, client.requests.single().action)
             controller.close()
         }
 
     /** A proposal installed before the authoritative reread is shown without retrying it. */
-    @Test
-    fun newlyPendingRepairPreventsAutomaticRetry() =
+    @Test fun newlyPendingRepairPreventsAutomaticRetry() =
         runTest {
             val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot())
             val controller = connectivityController(client, MutableSharedFlow())
             controller.reconnect()
             runCurrent()
             client.current = refusedPublicationSnapshot().copy(revision = 4uL)
-
             controller.retryFailedCheck()
             runCurrent()
-
             assertTrue(client.requests.isEmpty())
             assertEquals(
                 client.current.proposal,
@@ -137,18 +126,15 @@ class AccountSetupAutomaticRetryCoverageTest {
         }
 
     /** A native retry that throws before advancing leaves manual Retry and later wakes available. */
-    @Test
-    fun transientAutomaticRetryFailureKeepsTheDecision() =
+    @Test fun transientAutomaticRetryFailureKeepsTheDecision() =
         runTest {
             val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot())
             val controller = connectivityController(client, MutableSharedFlow())
             controller.reconnect()
             runCurrent()
             client.fail = true
-
             controller.retryFailedCheck()
             runCurrent()
-
             assertFalse(controller.state.value.error)
             assertEquals(
                 OnboardingActionFfi.RETRY,
@@ -165,8 +151,7 @@ class AccountSetupAutomaticRetryCoverageTest {
         }
 
     /** A held Save owns the controller until it finishes. Neither wake races the signed operation. */
-    @Test
-    fun recoveryLeavesAnAlreadyRunningApprovalAlone() =
+    @Test fun recoveryLeavesAnAlreadyRunningApprovalAlone() =
         runTest {
             val client = FakeSetupClient(relayPreviewSnapshot())
             val restored = MutableSharedFlow<Long>(extraBufferCapacity = 1)
@@ -176,7 +161,6 @@ class AccountSetupAutomaticRetryCoverageTest {
             val release = CompletableDeferred<Unit>()
             client.hold = release
             val approve = SetupRequest(4uL, OnboardingStepFfi.RELAYS, OnboardingActionFfi.APPROVE_REPAIR)
-
             controller.submit(approve)
             runCurrent()
             restored.tryEmit(1L)
@@ -190,8 +174,7 @@ class AccountSetupAutomaticRetryCoverageTest {
         }
 
     /** If Retry advanced before throwing, Resume can restart the interrupted native check. */
-    @Test
-    fun interruptedRetryAfterNativeResetOffersResume() =
+    @Test fun interruptedRetryAfterNativeResetOffersResume() =
         runTest {
             val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot())
             val controller = connectivityController(client, MutableSharedFlow())
@@ -207,10 +190,8 @@ class AccountSetupAutomaticRetryCoverageTest {
                     ).copy(revision = 4uL)
                 error("The retry failed after saving its reset")
             }
-
             controller.retryFailedCheck()
             runCurrent()
-
             assertTrue(controller.state.value.showsSetupFailure)
             assertEquals(
                 4uL,
@@ -221,8 +202,7 @@ class AccountSetupAutomaticRetryCoverageTest {
         }
 
     /** Connectivity recovery cannot start a native check while Android withholds the setup route. */
-    @Test
-    fun networkRecoveryWaitsForAnEligibleWake() =
+    @Test fun networkRecoveryWaitsForAnEligibleWake() =
         runTest {
             val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot())
             val restored = MutableSharedFlow<Long>(extraBufferCapacity = 1)
@@ -230,17 +210,14 @@ class AccountSetupAutomaticRetryCoverageTest {
             val controller = connectivityController(client, restored, automaticRetryAllowed = { allowed })
             controller.reconnect()
             runCurrent()
-
             restored.tryEmit(1L)
             runCurrent()
             assertTrue(client.requests.isEmpty())
-
             allowed = true
             client.beforeSnapshot = { allowed = false }
             restored.tryEmit(2L)
             runCurrent()
             assertTrue(client.requests.isEmpty())
-
             allowed = true
             client.beforeSnapshot = {}
             restored.tryEmit(3L)
@@ -250,24 +227,20 @@ class AccountSetupAutomaticRetryCoverageTest {
         }
 
     /** A retained setup retries one observed background return, independent of the Activity that delivers it. */
-    @Test
-    fun retainedSetupRetriesOnceOnWarmForeground() =
+    @Test fun retainedSetupRetriesOnceOnWarmForeground() =
         runTest {
             val client = FakeSetupClient(inboxDiscoveryIncompleteSnapshot())
             val controller = connectivityController(client, MutableSharedFlow())
             controller.reconnect()
             runCurrent()
-
             controller.foregroundRetry.onForegrounded()
             runCurrent()
             assertTrue(client.requests.isEmpty())
-
             controller.foregroundRetry.onBackgrounded()
             controller.foregroundRetry.onForegrounded()
             runCurrent()
             controller.foregroundRetry.onForegrounded()
             runCurrent()
-
             assertEquals(1, client.requests.size)
             assertEquals(OnboardingActionFfi.RETRY, client.requests.single().action)
             controller.close()

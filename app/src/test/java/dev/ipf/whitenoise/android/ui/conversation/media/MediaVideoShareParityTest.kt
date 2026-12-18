@@ -32,19 +32,14 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
-import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.msgMediaGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -64,9 +59,6 @@ import java.io.File
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
 class MediaVideoShareParityTest {
     @get:Rule
-    val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
-    @get:Rule
     val composeRule = createComposeRule()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -75,11 +67,7 @@ class MediaVideoShareParityTest {
     fun directAndPagerRoutesShareTheSameExactVisibleVideo() {
         val fixture = fixture()
         val targetPage =
-            videoPage(
-                messageIdHex = TARGET_MESSAGE_ID,
-                attachmentIndex = TARGET_ATTACHMENT_INDEX,
-                mine = true,
-            )
+            videoPage(messageIdHex = TARGET_MESSAGE_ID, attachmentIndex = TARGET_ATTACHMENT_INDEX, mine = true)
         val pages =
             listOf(
                 imagePage(messageIdHex = "image-message", attachmentIndex = 1),
@@ -87,15 +75,12 @@ class MediaVideoShareParityTest {
                 videoPage(messageIdHex = "neighbor-message", attachmentIndex = 9, mine = false),
             )
         val showPagerRoute = mutableStateOf(false)
-
         setRouteContent(fixture, targetPage, pages, showPagerRoute)
-
         clickShareAndAwaitLaunch(fixture)
         val directRequest = fixture.requests.single()
         val directChooser = fixture.shareContext.choosers.single()
         assertShareRequest(directRequest, targetPage)
         assertSharesheetPayload(directChooser, fixture.targetBytes, fixture.neighborBytes)
-
         fixture.clearCaptures()
         composeRule.runOnIdle { showPagerRoute.value = true }
         val firstPageDescription = context.getString(R.string.media_viewer_page_position, 1, pages.size)
@@ -107,7 +92,6 @@ class MediaVideoShareParityTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodes(hasStateDescription(targetPageDescription)).fetchSemanticsNodes().size == 1
         }
-
         clickShareAndAwaitLaunch(fixture)
         val pagerRequest = fixture.requests.single()
         assertShareRequest(pagerRequest, targetPage)
@@ -152,52 +136,50 @@ class MediaVideoShareParityTest {
         android.provider.Settings.Global
             .putFloat(resolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         try {
-            composeRule.setContent {
-                WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                    androidx.compose.foundation.layout.Box(
-                        androidx.compose.ui.Modifier
-                            .fillMaxSize(),
-                    ) {
-                        MediaViewerThumbnailHost(registry) {
-                            for ((index, page) in pages.withIndex()) {
-                                androidx.compose.foundation.Canvas(
-                                    androidx.compose.ui.Modifier
-                                        .offset(24.dp, if (index == 0) 150.dp else 600.dp)
-                                        .size(96.dp, 64.dp)
-                                        .mediaViewerThumbnail(page.messageIdHex, page.attachmentIndex, 1uL)
-                                        .testTag("origin.$index")
-                                        .clickable { if (index == 0) open.value = true },
-                                ) {
-                                    drawRect(
-                                        androidx.compose.ui.graphics
-                                            .Color(if (index == 0) red else blue),
-                                    )
-                                }
+            composeRule.setThemed(darkTheme = true, amoled = true) {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier
+                        .fillMaxSize(),
+                ) {
+                    MediaViewerThumbnailHost(registry) {
+                        for ((index, page) in pages.withIndex()) {
+                            androidx.compose.foundation.Canvas(
+                                androidx.compose.ui.Modifier
+                                    .offset(24.dp, if (index == 0) 150.dp else 600.dp)
+                                    .size(96.dp, 64.dp)
+                                    .mediaViewerThumbnail(page.messageIdHex, page.attachmentIndex, 1uL)
+                                    .testTag("origin.$index")
+                                    .clickable { if (index == 0) open.value = true },
+                            ) {
+                                drawRect(
+                                    androidx.compose.ui.graphics
+                                        .Color(if (index == 0) red else blue),
+                                )
                             }
                         }
-                        if (open.value) {
-                            ConversationMediaViewer(
-                                controller = fixture.controller,
-                                appState = fixture.appState,
-                                conversationVisualPages = pages,
-                                messageIdHex = pages.first().messageIdHex,
-                                attachments = listOf(IndexedValue(0, pages.first().reference)),
-                                tappedAttachmentIndex = 0,
-                                sender = pages.first().sender,
-                                recordedAt = pages.first().recordedAt,
-                                mine = false,
-                                onDismiss = {
-                                    dismissals++
-                                    open.value = false
-                                },
-                                onSelectedAttachmentChange = { selected.value = it },
-                                imageBytes = { page ->
-                                    reads += page.messageIdHex
-                                    pixels.getValue(page.messageIdHex)
-                                },
-                                thumbnails = registry,
-                            )
-                        }
+                    }
+                    if (open.value) {
+                        ConversationMediaViewer(
+                            controller = fixture.controller,
+                            appState = fixture.appState,
+                            conversationVisualPages = pages,
+                            messageIdHex = pages.first().messageIdHex,
+                            attachments = listOf(IndexedValue(0, pages.first().reference)),
+                            tappedAttachmentIndex = 0,
+                            sender = pages.first().sender,
+                            recordedAt = pages.first().recordedAt,
+                            mine = false,
+                            onDismiss = {
+                                dismissals++
+                                open.value = false
+                            },
+                            onSelectedAttachmentChange = { selected.value = it },
+                            imageBytes = { page ->
+                                reads += page.messageIdHex
+                                pixels.getValue(page.messageIdHex)
+                            },
+                            thumbnails = registry,
+                        )
                     }
                 }
             }
@@ -272,7 +254,6 @@ class MediaVideoShareParityTest {
             page.messageIdHex to bytes
         }
 
-    /** Asserts a mid-return frame still paints the blue source and that it sits near the second thumbnail's origin. */
     private fun assertSelectedBlueReturn(image: androidx.compose.ui.graphics.ImageBitmap) {
         val frame = image.toPixelMap()
         var top = frame.height
@@ -382,14 +363,7 @@ class MediaVideoShareParityTest {
 
     private fun fixture(): ShareFixture {
         registerShareTarget(TARGET_MEDIA_TYPE)
-        val appState =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(EmptyDraftPersistence),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "",
-            )
+        val appState = conversationAppState()
         val targetBytes = "selected target video".encodeToByteArray()
         val neighborBytes = "neighboring video must stay private".encodeToByteArray()
         return ShareFixture(
@@ -402,7 +376,6 @@ class MediaVideoShareParityTest {
         )
     }
 
-    /** Registers an external app that accepts a shared file of [mediaType]. */
     private fun registerShareTarget(mediaType: String) {
         shadowOf(context.packageManager).addResolveInfoForIntent(
             Intent(Intent.ACTION_SEND).setType(mediaType),
@@ -439,62 +412,19 @@ class MediaVideoShareParityTest {
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
         reference =
-            MediaAttachmentReferenceFfi(
-                locators = emptyList(),
+            attachmentReference(
                 ciphertextSha256 = "aa".repeat(32),
                 plaintextSha256 = "bb".repeat(32),
                 nonceHex = "cc".repeat(12),
                 fileName = fileName,
                 mediaType = mediaType,
-                version = EncryptedMediaVersionFfi.V1,
-                sourceEpoch = 1uL,
-                dim = null,
-                thumbhash = null,
             ),
         mine = mine,
         sender = "sender-$messageIdHex",
         recordedAt = 1_777_777_777uL,
     )
 
-    private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = "04" + "00".repeat(31),
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
-            endpoint = "wss://relay.example",
-            profilePresent = true,
-            name = "Media test",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = emptyList(),
-                    defaultBlobEndpoints = emptyList(),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-        )
+    private fun group() = msgMediaGroup("04" + "00".repeat(31), "Media test", emptyList(), blobEndpoints = false)
 
     private class ShareFixture(
         val appState: WhiteNoiseAppState,
@@ -534,15 +464,6 @@ class MediaVideoShareParityTest {
         override fun startActivity(intent: Intent) {
             choosers += intent
         }
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

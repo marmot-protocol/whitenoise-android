@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
@@ -23,14 +21,12 @@ class ConvergenceRetryMediaMatchTest {
     fun mediaPendingMatchesImetaProjectionByNearTimestampIgnoringBody() {
         val failedOptimistic = mediaPendingOptimistic(recordedAt = 10uL)
         val projected = imetaProjection("engine-id", timelineAt = 11uL)
-
         val match =
             committedButUnpublishedProjectionForOptimistic(
                 mapOf(projected.messageIdHex to projected),
                 failedOptimistic,
                 "alice",
             )
-
         assertEquals(projected, match)
     }
 
@@ -38,7 +34,6 @@ class ConvergenceRetryMediaMatchTest {
     fun mediaPendingTwoSecondSkewIsNotMatched() {
         val failedOptimistic = mediaPendingOptimistic(recordedAt = 10uL)
         val projected = imetaProjection("engine-id", timelineAt = 12uL)
-
         assertNull(
             committedButUnpublishedProjectionForOptimistic(
                 mapOf(projected.messageIdHex to projected),
@@ -52,14 +47,12 @@ class ConvergenceRetryMediaMatchTest {
     fun textSendToleratesExactlyOneSecondOfSkew() {
         val failedOptimistic = textOptimistic(plaintext = "retry me", recordedAt = 10uL)
         val projected = textProjection("engine-id", plaintext = "retry me", timelineAt = 11uL)
-
         val match =
             committedButUnpublishedProjectionForOptimistic(
                 mapOf(projected.messageIdHex to projected),
                 failedOptimistic,
                 "alice",
             )
-
         assertEquals(projected, match)
     }
 
@@ -70,7 +63,6 @@ class ConvergenceRetryMediaMatchTest {
         // unrelated text send must not be captured by a failed media retry.
         val failedOptimistic = mediaPendingOptimistic(recordedAt = 10uL)
         val projected = textProjection("engine-id", plaintext = "unrelated text", timelineAt = 10uL)
-
         assertNull(
             committedButUnpublishedProjectionForOptimistic(
                 mapOf(projected.messageIdHex to projected),
@@ -84,7 +76,6 @@ class ConvergenceRetryMediaMatchTest {
     fun projectionFromAnotherGroupIsNeverMatched() {
         val failedOptimistic = mediaPendingOptimistic(recordedAt = 10uL)
         val projected = imetaProjection("engine-id", timelineAt = 10uL, groupIdHex = "other-group")
-
         assertNull(
             committedButUnpublishedProjectionForOptimistic(
                 mapOf(projected.messageIdHex to projected),
@@ -107,13 +98,7 @@ class ConvergenceRetryMediaMatchTest {
     private fun textOptimistic(
         plaintext: String,
         recordedAt: ULong,
-    ): AppMessageRecordFfi =
-        record(
-            messageIdHex = "uuid-temp",
-            plaintext = plaintext,
-            tags = emptyList(),
-            recordedAt = recordedAt,
-        )
+    ): AppMessageRecordFfi = record("uuid-temp", plaintext, emptyList(), recordedAt)
 
     /** Builds a sent kind-9 record with the given id, text, tags and timestamp. */
     private fun record(
@@ -122,27 +107,14 @@ class ConvergenceRetryMediaMatchTest {
         tags: List<MessageTagFfi>,
         recordedAt: ULong,
     ): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        StateRecords.messageRecord(
             messageIdHex = messageIdHex,
             direction = "sent",
-            groupIdHex = "group",
             sender = "alice",
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
             tags = tags,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
             recordedAt = recordedAt,
             receivedAt = recordedAt,
-            sticker = null,
         )
 
     private fun imetaProjection(
@@ -162,14 +134,7 @@ class ConvergenceRetryMediaMatchTest {
         messageIdHex: String,
         plaintext: String,
         timelineAt: ULong,
-    ): TimelineMessageRecordFfi =
-        projection(
-            messageIdHex = messageIdHex,
-            plaintext = plaintext,
-            tags = emptyList(),
-            timelineAt = timelineAt,
-            groupIdHex = "group",
-        )
+    ): TimelineMessageRecordFfi = projection(messageIdHex, plaintext, emptyList(), timelineAt, "group")
 
     /** Creates a projected media message for exact retry-to-timeline convergence matching. */
     private fun projection(
@@ -179,46 +144,13 @@ class ConvergenceRetryMediaMatchTest {
         timelineAt: ULong,
         groupIdHex: String,
     ): TimelineMessageRecordFfi =
-        TimelineMessageRecordFfi(
-            agentItem = null,
-            agentItemFirstEventMissing = false,
-            clientToken = null,
+        StateRecords.timelineRecord(
             messageIdHex = messageIdHex,
-            sourceMessageIdHex = null,
-            direction = "sent",
             groupIdHex = groupIdHex,
-            sender = "alice",
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
             tags = tags,
             timelineAt = timelineAt,
             receivedAt = timelineAt,
-            replyToMessageIdHex = null,
-            replyPreview = null,
-            mediaJson = null,
-            media = emptyList(),
-            thread = null,
-            poll = null,
-            groupSystem = null,
-            hasReports = false,
-            edit = null,
             reactions = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            deletedByMessageIdHex = null,
-            invalidationStatus = null,
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            sticker = null,
-            importedFrom = null,
-            recipientConfirmed = false,
-            historyImportProvenance = null,
         )
 }

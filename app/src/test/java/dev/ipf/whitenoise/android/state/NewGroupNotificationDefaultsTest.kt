@@ -2,9 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
-import dev.ipf.marmotkit.NotificationTrafficClassFfi
-import dev.ipf.marmotkit.NotificationTriggerFfi
-import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import kotlinx.coroutines.Dispatchers
@@ -172,12 +169,9 @@ class NewGroupNotificationDefaultsTest {
 
     /** Synthetic native update uses the typed mention/classification fields, never preview parsing. */
     private fun update() =
-        NotificationUpdateFfi(
-            isMention = false,
+        stateBNotificationUpdate().copy(
             notificationKey = "message:alice:message",
             conversationKey = "conversation:alice:group",
-            trigger = NotificationTriggerFfi.NEW_MESSAGE,
-            trafficClass = NotificationTrafficClassFfi.STANDARD,
             accountRef = "alice",
             accountIdHex = "alice",
             groupIdHex = "group",
@@ -187,10 +181,6 @@ class NewGroupNotificationDefaultsTest {
             sender = NotificationUserFfi("sender", "Sender", null),
             receiver = NotificationUserFfi("alice", "Alice", null),
             previewText = "Hello",
-            reactionEmoji = null,
-            reactedToPreview = null,
             timestampMs = 1234,
-            isFromSelf = false,
-            sticker = null,
         )
 }

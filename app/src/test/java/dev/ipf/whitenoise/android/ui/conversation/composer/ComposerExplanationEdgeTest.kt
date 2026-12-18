@@ -97,10 +97,7 @@ class ComposerExplanationEdgeTest {
         composeRule.runOnIdle { assertNull(host.shown) }
     }
 
-    /**
-     * On Android 16 the editor's pre-IME Back closes an explanation, and otherwise stays off while only the
-     * sending-identity popup is open, which owns Back through its overlay callback there.
-     */
+    /** On Android 16 the editor's pre-IME Back closes an explanation but not the identity popup. */
     @Test
     fun preImeBackClosesExplanationsOnEveryVersion() {
         val close = {}
@@ -118,10 +115,7 @@ class ComposerExplanationEdgeTest {
         assertTrue(preImeHandlesBack(closeSendingIdentity = {}, closeExplanation = null))
     }
 
-    /**
-     * On Android 13, which ignores MainActivity's activity-level Back opt-in, the activity's Back closes an explanation
-     * opened above the composer while the editor isn't focused, instead of leaving the conversation under it.
-     */
+    /** On Android 13 the activity's Back closes an explanation above an unfocused composer. */
     @Test
     @Config(sdk = [33])
     fun activityBackClosesTheComposersExplanationOnAndroid13() {
@@ -162,10 +156,7 @@ class ComposerExplanationEdgeTest {
         return (sheet.positionOnScreen.y + sheet.size.height).roundToInt()
     }
 
-    /**
-     * The sheet sits centered with its bottom at the edge, or at the visible frame's bottom when the edge is below
-     * it.
-     */
+    /** The sheet is centered with its bottom at the edge, or at the visible frame's bottom if lower. */
     @Test
     fun placementKeepsTheSheetBottomAtTheEdge() {
         val window = IntSize(360, 700)
@@ -184,10 +175,7 @@ class ComposerExplanationEdgeTest {
         direction: LayoutDirection,
     ): IntOffset = AboveWindowYPopupPositionProvider(bottomY).calculatePosition(IntRect.Zero, window, direction, sheet)
 
-    /**
-     * A 120dp composer holding one explained control above a [keyboard]-high gap at the bottom of the window, inside or
-     * outside the edge scope.
-     */
+    /** A 120dp composer with one explained control above a [keyboard]-high gap, in or out of the edge scope. */
     private fun render(aboveComposer: Boolean) {
         composeRule.setContent {
             WhiteNoiseTheme {

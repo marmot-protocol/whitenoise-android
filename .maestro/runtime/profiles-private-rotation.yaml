@@ -47,6 +47,8 @@ name: profiles-private-rotation
     direction: DOWN
 - tapOn:
     id: person_profile.private_cancel
+- assertVisible: "Contact settings"
+- back
 - assertVisible: "User profile"
 - scrollUntilVisible:
     element:

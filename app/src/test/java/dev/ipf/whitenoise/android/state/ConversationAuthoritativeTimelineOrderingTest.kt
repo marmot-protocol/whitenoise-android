@@ -65,10 +65,8 @@ class ConversationAuthoritativeTimelineOrderingTest {
                             updatePagination = true,
                         )
                     }
-
                 dispatcher.runPending()
                 advanceUntilIdle()
-
                 stale.await()
                 newest.await()
                 assertAuthoritativePair(controller)
@@ -86,7 +84,6 @@ class ConversationAuthoritativeTimelineOrderingTest {
             val subscription = ScriptedConversationTimelineSubscription(timelinePage(system, app))
             withController(subscription) { controller, _ ->
                 awaitConversationCondition { controller.timeline.size == 2 }
-
                 assertAuthoritativePair(controller)
             }
         }
@@ -97,14 +94,10 @@ class ConversationAuthoritativeTimelineOrderingTest {
         runBlocking {
             val subscription =
                 ScriptedConversationTimelineSubscription(
-                    timelinePage(
-                        membershipRecord(timelineAt = 100uL),
-                        appRecord(timelineAt = 100uL),
-                    ),
+                    timelinePage(membershipRecord(timelineAt = 100uL), appRecord(timelineAt = 100uL)),
                 )
             withController(subscription) { controller, _ ->
                 awaitConversationCondition { controller.timeline.size == 2 }
-
                 assertAuthoritativePair(controller)
             }
         }
@@ -123,7 +116,6 @@ class ConversationAuthoritativeTimelineOrderingTest {
                 )
             withController(subscription) { controller, _ ->
                 awaitConversationCondition { controller.timeline.size == 3 }
-
                 assertEquals(
                     listOf(UNCONFIRMED_MESSAGE_ID, SYSTEM_MESSAGE_ID, APP_MESSAGE_ID),
                     timelineMessageIds(controller),
@@ -145,7 +137,6 @@ class ConversationAuthoritativeTimelineOrderingTest {
                 )
             withController(subscription) { controller, _ ->
                 awaitConversationCondition { controller.timeline.size == 3 }
-
                 assertEquals(
                     listOf(UNCONFIRMED_MESSAGE_ID, SYSTEM_MESSAGE_ID, APP_MESSAGE_ID),
                     timelineMessageIds(controller),
@@ -159,18 +150,11 @@ class ConversationAuthoritativeTimelineOrderingTest {
         runBlocking {
             val subscription =
                 ScriptedConversationTimelineSubscription(
-                    timelinePage(
-                        appRecord(timelineAt = 100uL),
-                        unconfirmedLocalRecord(timelineAt = 100uL),
-                    ),
+                    timelinePage(appRecord(timelineAt = 100uL), unconfirmedLocalRecord(timelineAt = 100uL)),
                 )
             withController(subscription) { controller, _ ->
                 awaitConversationCondition { controller.timeline.size == 2 }
-
-                assertEquals(
-                    listOf(UNCONFIRMED_MESSAGE_ID, APP_MESSAGE_ID),
-                    timelineMessageIds(controller),
-                )
+                assertEquals(listOf(UNCONFIRMED_MESSAGE_ID, APP_MESSAGE_ID), timelineMessageIds(controller))
             }
         }
 
@@ -180,18 +164,11 @@ class ConversationAuthoritativeTimelineOrderingTest {
         runBlocking {
             val subscription =
                 ScriptedConversationTimelineSubscription(
-                    timelinePage(
-                        appRecord(timelineAt = 300uL),
-                        pendingLocalRecord(timelineAt = 100uL),
-                    ),
+                    timelinePage(appRecord(timelineAt = 300uL), pendingLocalRecord(timelineAt = 100uL)),
                 )
             withController(subscription) { controller, _ ->
                 awaitConversationCondition { controller.timeline.size == 2 }
-
-                assertEquals(
-                    listOf(APP_MESSAGE_ID, PENDING_MESSAGE_ID),
-                    timelineMessageIds(controller),
-                )
+                assertEquals(listOf(APP_MESSAGE_ID, PENDING_MESSAGE_ID), timelineMessageIds(controller))
                 assertEquals(MessageStatus.Pending, controller.timeline.last().status)
             }
         }
@@ -212,11 +189,7 @@ class ConversationAuthoritativeTimelineOrderingTest {
                 awaitConversationCondition { subscription.nextWindowCallCount >= 2 }
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
                 awaitConversationCondition(timeoutMs = 15_000) { controller.timeline.size == 2 }
-
-                assertEquals(
-                    listOf(UNCONFIRMED_MESSAGE_ID, APP_MESSAGE_ID),
-                    timelineMessageIds(controller),
-                )
+                assertEquals(listOf(UNCONFIRMED_MESSAGE_ID, APP_MESSAGE_ID), timelineMessageIds(controller))
             }
         }
 
@@ -232,7 +205,6 @@ class ConversationAuthoritativeTimelineOrderingTest {
                 awaitConversationCondition { subscription.nextWindowCallCount >= 2 }
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
                 awaitConversationCondition(timeoutMs = 15_000) { controller.timeline.size == 2 }
-
                 assertAuthoritativePair(controller)
             }
         }
@@ -249,7 +221,6 @@ class ConversationAuthoritativeTimelineOrderingTest {
                 awaitConversationCondition { subscription.nextWindowCallCount >= 2 }
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
                 awaitConversationCondition(timeoutMs = 15_000) { controller.timeline.size == 2 }
-
                 assertAuthoritativePair(controller)
             }
         }
@@ -266,7 +237,6 @@ class ConversationAuthoritativeTimelineOrderingTest {
                 )
             withController(subscription) { controller, _ ->
                 awaitConversationCondition { controller.hasMoreBefore }
-
                 assertTrue(controller.loadOlderTimelinePage())
                 assertAuthoritativePair(controller)
             }
@@ -284,7 +254,6 @@ class ConversationAuthoritativeTimelineOrderingTest {
                 )
             withController(subscription) { controller, _ ->
                 awaitConversationCondition { controller.hasMoreAfterTimeline }
-
                 assertTrue(controller.loadNewerTimelinePage())
                 assertAuthoritativePair(controller)
             }
@@ -297,16 +266,12 @@ class ConversationAuthoritativeTimelineOrderingTest {
             val first = ScriptedConversationTimelineSubscription(timelinePage(appRecord(timelineAt = 100uL)))
             val replacement =
                 ScriptedConversationTimelineSubscription(
-                    timelinePage(
-                        membershipRecord(timelineAt = 200uL),
-                        appRecord(timelineAt = 100uL),
-                    ),
+                    timelinePage(membershipRecord(timelineAt = 200uL), appRecord(timelineAt = 100uL)),
                 )
             withController(first, replacement) { controller, scripted ->
                 awaitConversationCondition { first.nextWindowCallCount >= 1 }
                 first.endWindows()
                 awaitConversationCondition { first.closeCallCount == 1 }
-
                 controller.retryLoadFailure()
                 awaitConversationCondition {
                     scripted.timelineSubscriptionOpenCount == 2 && controller.timeline.size == 2
@@ -368,29 +333,18 @@ class ConversationAuthoritativeTimelineOrderingTest {
             messageId = PENDING_MESSAGE_ID,
             timelineAt = timelineAt,
             plaintext = "pending send",
-        ).copy(
-            sourceMessageIdHex = null,
-            direction = "sent",
-            sender = ConversationTimelineTestIds.ACCOUNT_ID,
-        )
+        ).copy(sourceMessageIdHex = null, direction = "sent", sender = ConversationTimelineTestIds.ACCOUNT_ID)
 
     /** Builds an authoritative page with explicit pagination flags. */
     private fun page(
         messages: List<TimelineMessageRecordFfi>,
         hasMoreBefore: Boolean = false,
         hasMoreAfter: Boolean = false,
-    ) = TimelinePageFfi(
-        messages = messages,
-        hasMoreBefore = hasMoreBefore,
-        hasMoreAfter = hasMoreAfter,
-    )
+    ) = TimelinePageFfi(messages = messages, hasMoreBefore = hasMoreBefore, hasMoreAfter = hasMoreAfter)
 
     /** Asserts the membership/application ordering central to issue #1578. */
     private fun assertAuthoritativePair(controller: ConversationController) {
-        assertEquals(
-            listOf(SYSTEM_MESSAGE_ID, APP_MESSAGE_ID),
-            timelineMessageIds(controller),
-        )
+        assertEquals(listOf(SYSTEM_MESSAGE_ID, APP_MESSAGE_ID), timelineMessageIds(controller))
     }
 
     /** Owns a controller and closes every scripted subscription after the assertion. */

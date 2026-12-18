@@ -3,7 +3,9 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -26,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,7 +38,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.PageEntryFade
+import dev.ipf.whitenoise.android.ui.common.PageExitFade
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlin.math.roundToInt
 
 /** The custom duration being edited: a value in one of [disappearingCustomUnits], read back as [secs]. */
 @Stable
@@ -57,36 +65,22 @@ internal fun rememberDisappearingCustomState(secs: Long) = remember(secs) { Disa
  * readout, a slider with fine steps and plus/minus buttons, and the unit choices.
  */
 @Composable
-@Suppress("LongMethod")
 internal fun DisappearingCustomControls(state: DisappearingCustomState) {
     val units = disappearingCustomUnits
     val unitIndex = state.unitIndex
     val value = state.value
     val maxValue = units[unitIndex].max
     val columns = disappearingChipColumns()
-    val secs = state.secs
+    val motion = rememberSystemAnimationsEnabled()
+    var scrubbing by remember(state) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-        AnimatedContent(
-            targetState = secs,
-            transitionSpec = {
-                val up = targetState > initialState
-                (slideInVertically { h -> if (up) h / 2 else -h / 2 } + fadeIn())
-                    .togetherWith(slideOutVertically { h -> if (up) -h / 2 else h / 2 } + fadeOut())
-            },
-            modifier = Modifier.fillMaxWidth().animateContentSize(),
-            label = "disappearing-custom-readout",
-        ) { shownSecs ->
-            Text(
-                disappearingMessagesLabel(shownSecs),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related),
-            )
-        }
+        DisappearingCustomReadout(state.secs, animate = motion && !scrubbing)
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = { state.value = (value - 1).coerceIn(1, maxValue) },
+                onClick = {
+                    scrubbing = false
+                    state.value = (value - 1).coerceIn(1, maxValue)
+                },
                 enabled = value > 1,
                 modifier = Modifier.testTag(DISAPPEARING_CUSTOM_DECREASE_TAG),
             ) {
@@ -94,39 +88,109 @@ internal fun DisappearingCustomControls(state: DisappearingCustomState) {
             }
             Slider(
                 value = value.coerceAtMost(maxValue).toFloat(),
-                onValueChange = { state.value = it.toInt().coerceIn(1, maxValue) },
+                onValueChange = {
+                    scrubbing = true
+                    state.value = roundDisappearingSliderValue(it, maxValue)
+                },
+                onValueChangeFinished = { scrubbing = false },
                 valueRange = 1f..maxValue.toFloat(),
                 steps = (maxValue - 2).coerceAtLeast(0),
                 modifier = Modifier.weight(1f).testTag(DISAPPEARING_CUSTOM_SLIDER_TAG),
             )
             IconButton(
-                onClick = { state.value = (value + 1).coerceAtMost(maxValue) },
+                onClick = {
+                    scrubbing = false
+                    state.value = (value + 1).coerceAtMost(maxValue)
+                },
                 enabled = value < maxValue,
                 modifier = Modifier.testTag(DISAPPEARING_CUSTOM_INCREASE_TAG),
             ) {
                 Icon(painterResource(R.drawable.ic_add), stringResource(R.string.disappearing_custom_increase))
             }
         }
-        Column(
-            Modifier.selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-        ) {
-            units.indices.chunked(columns).forEach { row ->
-                ChipRow {
-                    row.forEach { index ->
-                        DisappearingChip(
-                            label = stringResource(units[index].labelRes),
-                            selected = unitIndex == index,
-                            onClick = {
-                                state.unitIndex = index
-                                state.value = clampDisappearingCustomValue(value, index)
-                            },
-                            modifier = Modifier.weight(1f).testTag(disappearingUnitTag(index)),
-                        )
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        DisappearingCustomUnitGrid(
+            columns = columns,
+            unitIndex = unitIndex,
+            onSelectUnit = { index ->
+                scrubbing = false
+                state.unitIndex = index
+                state.value = clampDisappearingCustomValue(value, index)
+            },
+        )
+    }
+}
+
+@Composable
+private fun DisappearingCustomUnitGrid(
+    columns: Int,
+    unitIndex: Int,
+    onSelectUnit: (Int) -> Unit,
+) {
+    val units = disappearingCustomUnits
+    Column(
+        Modifier.selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+    ) {
+        units.indices.chunked(columns).forEach { row ->
+            ChipRow {
+                row.forEach { index ->
+                    DisappearingChip(
+                        label = stringResource(units[index].labelRes),
+                        selected = unitIndex == index,
+                        onClick = { onSelectUnit(index) },
+                        modifier = Modifier.weight(1f).testTag(disappearingUnitTag(index)),
+                    )
                 }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
+}
+
+internal fun roundDisappearingSliderValue(
+    raw: Float,
+    maxValue: Int,
+): Int = raw.roundToInt().coerceIn(1, maxValue)
+
+/** Show only the current value while dragging. A fresh transition after release starts at the final value. */
+@Composable
+private fun DisappearingCustomReadout(
+    secs: Long,
+    animate: Boolean,
+) {
+    if (!animate) {
+        DisappearingReadoutLabel(secs)
+        return
+    }
+    AnimatedContent(
+        targetState = secs,
+        transitionSpec = { disappearingReadoutTransition(up = targetState > initialState) },
+        modifier = Modifier.fillMaxWidth(),
+        label = "disappearing-custom-readout",
+    ) { shownSecs ->
+        DisappearingReadoutLabel(shownSecs)
+    }
+}
+
+/** Share typography, spacing and the localized duration between a step and a drag. */
+@Composable
+private fun DisappearingReadoutLabel(secs: Long) {
+    Text(
+        disappearingMessagesLabel(secs),
+        style = MaterialTheme.typography.headlineMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = WhiteNoiseSpacing.Related),
+    )
+}
+
+/** Roll the old and new labels in the direction of a discrete step or unit change. */
+private fun AnimatedContentTransitionScope<*>.disappearingReadoutTransition(up: Boolean): ContentTransform {
+    val enter =
+        slideInVertically(SurfaceMotion.Open.spec()) { h -> if (up) h / 2 else -h / 2 } +
+            fadeIn(PageEntryFade)
+    val exit =
+        slideOutVertically(SurfaceMotion.Close.spec()) { h -> if (up) -h / 2 else h / 2 } +
+            fadeOut(PageExitFade)
+    return (enter togetherWith exit).using(SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() })
 }

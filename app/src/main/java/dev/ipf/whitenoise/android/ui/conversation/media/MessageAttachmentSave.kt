@@ -44,7 +44,7 @@ internal suspend fun saveMessageMediaAttachments(
                 }
             val saved = result.getOrDefault(false)
             if (saved) savedCount += 1
-            if (!saved && firstFailure == null) firstFailure = result.exceptionOrNull()
+            if (!saved) firstFailure = preferSubstantiveSaveFailure(firstFailure, result.exceptionOrNull())
         }
         MessageAttachmentSaveSummary(
             savedCount = savedCount,
@@ -108,14 +108,14 @@ private suspend fun saveMessageVideoAttachment(
             attachmentIndex = attachmentIndex,
             reference = reference,
             mine = context.mine,
-        ) { file ->
+        ) { video ->
             withContext(Dispatchers.IO) {
                 saveVideoToGallery(
                     context = context.androidContext,
-                    source = file,
-                    fileName = reference.fileName,
-                    mediaType = reference.mediaType,
-                    beforePublish = context.requireOwner,
+                    source = video.file,
+                    fileName = video.fileName,
+                    mediaType = video.mediaType,
+                    beforePublish = video.publishGate(context.requireOwner),
                 )
             }
         }
@@ -175,6 +175,7 @@ private suspend fun saveMessageDocumentAttachment(
             attachmentIndex = attachmentIndex,
             reference = reference,
             retained = retained,
+            requireVerification = false,
         )
     return saveDocumentWithFallback(
         context = context.androidContext,

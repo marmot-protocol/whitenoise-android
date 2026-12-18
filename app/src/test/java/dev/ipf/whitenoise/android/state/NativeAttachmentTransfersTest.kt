@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -17,11 +18,19 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class NativeAttachmentTransfersTest {
+    /** A policy hold needs a user action. A transient pause still has an outstanding download. */
+    @Test
+    fun pausedTransferWithPolicyReasonReturnsToRemote() {
+        val paused = status(AttachmentTransferStateFfi.PAUSED)
+        val held = paused.copy(policyBlockReason = dev.ipf.marmotkit.PolicyBlockReasonFfi.DISABLED)
+        assertEquals(AttachmentTransferState.Downloading, paused.toPresentationState())
+        assertEquals(AttachmentTransferState.Remote, held.toPresentationState())
+    }
+
     /** Only an explicit request with complete native identity can demand transfer. */
     @Test
     fun `native demand is reserved for explicit requests with exact identity`() {
         val target = NativeAttachmentTarget("11".repeat(32), "22".repeat(32), 3)
-
         assertTrue(shouldUseNativeExplicitDemand(AttachmentDownloadPriority.Interactive, target))
         assertFalse(shouldUseNativeExplicitDemand(AttachmentDownloadPriority.Automatic, target))
         assertFalse(shouldUseNativeExplicitDemand(AttachmentDownloadPriority.Interactive, null))
@@ -30,14 +39,8 @@ class NativeAttachmentTransfersTest {
     /** Native terminal and active states map without losing cancellation semantics. */
     @Test
     fun `native transfer states preserve terminal and active meaning`() {
-        assertEquals(
-            AttachmentTransferState.Available,
-            status(AttachmentTransferStateFfi.READY).toPresentationState(),
-        )
-        assertEquals(
-            AttachmentTransferState.Failed,
-            status(AttachmentTransferStateFfi.FAILED).toPresentationState(),
-        )
+        assertEquals(AttachmentTransferState.Available, status(AttachmentTransferStateFfi.READY).toPresentationState())
+        assertEquals(AttachmentTransferState.Failed, status(AttachmentTransferStateFfi.FAILED).toPresentationState())
         assertEquals(
             AttachmentTransferState.Cancelled,
             status(AttachmentTransferStateFfi.CANCELLED).toPresentationState(),
@@ -56,10 +59,7 @@ class NativeAttachmentTransfersTest {
         )
     }
 
-    /**
-     * A body parked for lack of free space ends observation, since MDK readmits it itself, and presents as a storage
-     * problem rather than an ordinary failure; every other failure still presents as Failed.
-     */
+    /** A storage-parked body ends observation (MDK readmits it) and presents as a storage problem, not Failed. */
     @Test
     fun `a storage-parked body ends observation and presents as storage`() {
         assertTrue(AttachmentTransferStateFfi.STORAGE_BLOCKED in NATIVE_TRANSFER_TERMINAL_FAILURES)
@@ -90,17 +90,16 @@ class NativeAttachmentTransfersTest {
     }
 
     /**
-     * Two source checks no behavior test reaches yet: acquisition demands only inside the observation that subscribed
-     * first, and the explicit native cancel survives its caller's cancellation within its own bound. Feed closing,
-     * session teardown and the explicit-cancel hop are owned by `cancelled subscription handoff closes native feed`
-     * and `MediaDownloadHostRegressionTest`.
+     * Source checks: demands stay inside the first observation and its Cancel/Retry lane, and the explicit cancel
+     * survives its caller.
      */
     @Test
     fun `acquisition demands inside its observation and explicit cancel is bounded`() {
         val acquisition = source().readText().functionBody("WhiteNoiseAppState.acquireNativeAttachment")
         val observationIndex = acquisition.indexOf("awaitNativeAttachment(")
-        val demandIndex = acquisition.indexOf("requestNativeInteractiveAttachment(")
-        assertTrue(observationIndex >= 0 && demandIndex > observationIndex)
+        val laneIndex = acquisition.indexOf("attachmentUserActions.admit(")
+        val demandIndex = acquisition.indexOf("requestNativeDemand(")
+        assertTrue(observationIndex >= 0 && laneIndex > observationIndex && demandIndex > laneIndex)
         val bounded = cancellationSource().readText().substringBefore("/** Cancels the current native job")
         assertTrue("withContext(NonCancellable)" in bounded)
         assertTrue("withTimeoutOrNull(NATIVE_ATTACHMENT_CANCEL_TIMEOUT_MILLIS)" in bounded)
@@ -127,9 +126,7 @@ class NativeAttachmentTransfersTest {
                         },
                     ) { null }
                 }
-
             owner.join()
-
             assertTrue(owner.isCancelled)
             assertTrue("cancellation stranded the native transfer subscription", closed.get())
         }
@@ -138,7 +135,6 @@ class NativeAttachmentTransfersTest {
     @Test
     fun `native terminal failures are non retryable`() {
         val failure = NativeAttachmentTerminalException(AttachmentTransferStateFfi.FAILED)
-
         assertFalse(isTransientAttachmentDownloadFailure(failure))
         assertFalse(shouldRetryAttachmentDownloadWork(transientRetrySpent = false, failure = failure))
     }
@@ -194,11 +190,11 @@ class NativeAttachmentTransfersTest {
             )
         }
 
-    /** Builds one transfer status fixture for presentation mapping. */
     private fun status(state: AttachmentTransferStateFfi) =
         AttachmentTransferStatusFfi(
             reference = null,
             state = state,
+            policyBlockReason = null,
             attempt = 0u,
             received = 0u,
             total = null,
@@ -206,16 +202,8 @@ class NativeAttachmentTransfersTest {
         )
 
     /** Locates the production transfer owner in root- and module-scoped test layouts. */
-    private fun source(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing NativeAttachmentTransfers.kt")
+    private fun source(): File = mainSourceFile("state/NativeAttachmentTransfers.kt")
 
     /** Locates the cancellation owner after acquisition and control responsibilities were separated. */
-    private fun cancellationSource(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentCancellation.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentCancellation.kt"),
-        ).firstOrNull(File::exists) ?: error("Missing NativeAttachmentCancellation.kt")
+    private fun cancellationSource(): File = mainSourceFile("state/NativeAttachmentCancellation.kt")
 }

@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 
 private const val PENDING_REVOCATIONS = "pending_share_revocations"
+
 private val shareGrantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
 /** Revokes a staged file's grant, keeping its URI for a retry if Android rejects the revocation. */

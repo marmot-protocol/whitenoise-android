@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import androidx.work.Configuration
 import androidx.work.Operation
+import androidx.work.await
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
@@ -11,38 +12,67 @@ import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
+import dev.ipf.whitenoise.android.media.reconcileSharedFileExpiry
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
+import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
+import dev.ipf.whitenoise.android.notifications.ConversationShortcutKey
+import dev.ipf.whitenoise.android.notifications.NativePushRegistrationSyncScheduler
 import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
-import dev.ipf.whitenoise.android.state.DisappearingMessageSweepWorker
+import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
+import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.readHistoryBackupEnabled
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.state.stopPausedVoicePlayback
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
 import dev.ipf.whitenoise.android.ui.createRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.navigation.MainShellProcessState
+import dev.ipf.whitenoise.android.ui.onboarding.setup.recordAccountSetupBackground
 import dev.ipf.whitenoise.android.updates.AppUpdateWorker
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
+/** Single-flight latch for deferred periodic work scheduling with reservation-owned resets. */
 internal class BackgroundWorkSchedulingGate {
-    private val started = AtomicBoolean(false)
+    private val activeToken = AtomicReference<Any?>(null)
 
-    fun start(block: () -> Unit): Boolean {
-        if (!started.compareAndSet(false, true)) return false
-        block()
+    /** Claims the gate once and invokes [block] if unclaimed; returns true when this caller claimed it. */
+    fun start(block: () -> Unit): Boolean = start { _ -> block() }
+
+    /** Claims the gate once and passes its unique reservation token to [block] when unclaimed. */
+    fun start(block: (Any) -> Unit): Boolean {
+        val token = Any()
+        if (!activeToken.compareAndSet(null, token)) return false
+        var started = false
+        try {
+            block(token)
+            started = true
+        } finally {
+            if (!started) resetAfterFailure(token)
+        }
         return true
     }
 
-    fun resetAfterFailure() {
-        started.set(false)
+    /** Releases only the matching [token] reservation after failure or cancellation so newer claims stay intact. */
+    fun resetAfterFailure(token: Any) {
+        activeToken.compareAndSet(token, null)
     }
 }
 
@@ -53,11 +83,23 @@ open class WhiteNoiseApplication :
         Configuration.Builder().build()
     }
     private val backgroundWorkSchedulingGate = BackgroundWorkSchedulingGate()
+    private val historyBackupSchedulingReleased = MutableStateFlow(false)
+    internal val isHistoryBackupSchedulingReleased: Boolean
+        get() = historyBackupSchedulingReleased.value
+    internal val backgroundAccountWorkerRuntime by lazy {
+        BackgroundAccountWorkerRuntime(
+            existingRuntime = { initializedAppState()?.retentionSweepRuntimeOrNull() },
+            openRuntime = { openMarmotRuntime(this) },
+        )
+    }
 
-    // The scheduler reaches WorkManager only for a durable, non-exhausted wake marker.
+    // The scheduler reaches WorkManager only for a durable, non-exhausted wake or push-sync marker.
     private val pushWakeRecoveryStart =
         PushWakeRecoveryStart {
-            applicationScope.launch(Dispatchers.IO) { PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication) }
+            applicationScope.launch(Dispatchers.IO) {
+                PushWakeRecoveryScheduler.schedule(this@WhiteNoiseApplication)
+                NativePushRegistrationSyncScheduler.schedule(this@WhiteNoiseApplication, passiveRecovery = true)
+            }
         }
 
     /**
@@ -72,9 +114,16 @@ open class WhiteNoiseApplication :
                 dev.ipf.whitenoise.android.widget.ConversationWidgets
                     .observe(this, state)
                 applicationScope.launch(Dispatchers.IO) {
-                    DisappearingMessageSweepWorker.observeAccountInventory(
-                        this@WhiteNoiseApplication,
-                        state.authoritativeAccounts,
+                    state.retentionWakes.observe(state)
+                }
+                applicationScope.launch(Dispatchers.IO) {
+                    HistoryBackupWorker.observeAccountInventory(
+                        context = this@WhiteNoiseApplication,
+                        authoritativeAccounts = state.authoritativeAccounts,
+                        schedulingReleased = historyBackupSchedulingReleased,
+                        revisions = HistoryBackupScheduleSignals.revisions,
+                        setupEligibility = state.accountSetup.backupScheduleEligibility,
+                        readBackupEnabled = state::readHistoryBackupEnabled,
                     )
                 }
             }
@@ -82,6 +131,15 @@ open class WhiteNoiseApplication :
     open val appState: WhiteNoiseAppState by appStateDelegate
 
     private val nativePrewarmStarted = AtomicBoolean(false)
+
+    @Volatile
+    private var startupPlaybackSweepJob: kotlinx.coroutines.Job? = null
+
+    /** Awaits the process startup playback sweep so tests planting untracked fixture files do not race it. */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun awaitStartupPlaybackSweepForTests() {
+        startupPlaybackSweepJob?.join()
+    }
 
     /**
      * Loads the native library off Main, once, on the first [appState] access (the launcher
@@ -95,7 +153,12 @@ open class WhiteNoiseApplication :
     }
 
     /** Inspects an existing runtime without bootstrapping solely to decide push ownership. */
-    internal fun initializedAppState(): WhiteNoiseAppState? = if (appStateDelegate.isInitialized()) appState else null
+    internal open fun initializedAppState(): WhiteNoiseAppState? =
+        if (appStateDelegate.isInitialized()) {
+            appState
+        } else {
+            null
+        }
 
     val recentEmojiRecentsOwner by lazy {
         createRecentEmojiRecentsOwner()
@@ -116,8 +179,45 @@ open class WhiteNoiseApplication :
         }
     internal val mainShellProcessState: MainShellProcessState by mainShellProcessStateDelegate
 
+    private val foregroundActivities =
+        AppForegroundActivities(
+            tracks = { it is MainActivity || it is ConversationCameraActivity },
+            hostsConversation = { it is MainActivity },
+            onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
+            onChanged = { activity, foreground ->
+                if (!activity.isChangingConfigurations) {
+                    setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)
+                }
+                if (!foreground && !activity.isChangingConfigurations) {
+                    val sweepGeneration = fenceEphemeralPlaybackBackgroundPublications(cacheDir)
+                    stopPausedVoicePlayback()
+                    dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
+                        .trim(hidden = true)
+                    if (initializedAppState() == null) {
+                        applicationScope.launch(Dispatchers.IO) {
+                            sweepEphemeralPlaybackPlaintext(
+                                cacheRoot = cacheDir,
+                                retireHeld = true,
+                                maxGeneration = sweepGeneration,
+                                fencePending = false,
+                            )
+                        }
+                    }
+                }
+                initializedAppState()?.takeUnless { foreground && it.appInForeground }?.let { state ->
+                    if (!foreground && !activity.isChangingConfigurations) state.recordAccountSetupBackground()
+                    state.setAppInForeground(foreground, dismissRetainedVisibleConversation = false)
+                }
+            },
+        )
+
+    /** Reports the app's own started interactive activities without constructing AppState. */
+    internal val hasStartedAppActivity: Boolean
+        get() = foregroundActivities.hasStartedActivity
+
     /** Reset task-owned UI state without discarding the process-warm chat list. */
     internal fun onTaskRemoved() {
+        foregroundActivities.clearRemovedTask()
         if (mainShellProcessStateDelegate.isInitialized()) {
             mainShellProcessState.onTaskRemoved()
         }
@@ -148,8 +248,26 @@ open class WhiteNoiseApplication :
     override fun onCreate() {
         super.onCreate()
         if (android.os.Process.isIsolated()) return
+        val startupGeneration = EphemeralPlaybackStore.beginStartupSweepGeneration()
+        startupPlaybackSweepJob =
+            applicationScope.launch(Dispatchers.IO) {
+                runCatchingCancellable {
+                    sweepEphemeralPlaybackPlaintext(
+                        cacheRoot = cacheDir,
+                        maxGeneration = startupGeneration,
+                        fencePending = false,
+                    )
+                }.onFailure {
+                    Log.w("WhiteNoiseApplication", "ephemeral playback sweep will retry on next startup")
+                }
+            }
+        registerActivityLifecycleCallbacks(foregroundActivities)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .install(this)
+        dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
+            .attach(this)
+        dev.ipf.whitenoise.android.core.AvatarPreWarmPolicy
+            .attach(this)
         DictationDiagnostics.attach(this)
         DmCreationDiagnostics.attach(this)
         StartupDiagnostics.bind(this)
@@ -160,9 +278,20 @@ open class WhiteNoiseApplication :
         DateTimeFormatState.refreshSystem(this)
         VoicePlaybackController.attach(this)
         AttachmentTransfers.install(this)
+        ConversationShortcutKey.attach(this)
         applicationScope.launch(Dispatchers.IO) {
+            runCatchingCancellable {
+                ConversationShortcutKey.warmAndPurgeLegacyShortcuts(this@WhiteNoiseApplication)
+            }.onFailure {
+                Log.w("WhiteNoiseApplication", "conversation shortcut key warmup will retry")
+            }
             recoverSharedPlaintextWipes(this@WhiteNoiseApplication) { _, _ ->
                 Log.w("WhiteNoiseApplication", "shared plaintext cleanup will retry")
+            }
+            runCatchingCancellable {
+                reconcileSharedFileExpiry(this@WhiteNoiseApplication)
+            }.onFailure {
+                Log.w("WhiteNoiseApplication", "shared file expiry will retry on next startup")
             }
         }
         pushWakeRecoveryStart.attach(this)
@@ -175,43 +304,67 @@ open class WhiteNoiseApplication :
         val trim =
             dev.ipf.whitenoise.android.media
                 .presentationMemoryTrim(level) ?: return
+        releasePresentationMemory(trim, uiHidden = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+    }
+
+    /**
+     * Android still sends this when the whole device runs low, including to a visible app, and older versions may send
+     * it without a matching trim level. It empties expendable caches like a critical trim, without marking the UI
+     * hidden.
+     */
+    @Suppress("OVERRIDE_DEPRECATION") // Deprecated on API 34 in favour of onTrimMemory, which is handled above.
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (android.os.Process.isIsolated()) return
+        releasePresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.EMPTY, uiHidden = false)
+    }
+
+    /** Releases every process and app-state presentation cache to [trim]'s share; never bootstraps a cold runtime. */
+    private fun releasePresentationMemory(
+        trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim,
+        uiHidden: Boolean,
+    ) {
         dev.ipf.whitenoise.android.core.AvatarImageLoader
             .trimMemory(trim)
         dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
             .trimMemory(trim)
         dev.ipf.whitenoise.android.ui.conversation.media
             .trimRemoteGiphyMemory(trim)
+        dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+            .trimMemory(uiHidden = uiHidden)
         initializedAppState()?.trimPresentationMemory(trim)
     }
 
     /** Starts the work held back for the first frame: the push-wake check, and periodic work with retry on failure. */
-    @Suppress("TooGenericExceptionCaught")
     internal fun ensurePeriodicWorkScheduled(
         scope: CoroutineScope = applicationScope,
         schedule: () -> List<Operation> = {
             buildList {
-                add(HistoryBackupWorker.schedule(this@WhiteNoiseApplication))
                 AppUpdateWorker.schedule(this@WhiteNoiseApplication)?.let(::add)
             }
         },
     ) {
         // The main screen has drawn, so the interrupted-wake check no longer competes with its first frame.
         pushWakeRecoveryStart.recover()
-        backgroundWorkSchedulingGate.start {
-            scope.launch {
-                try {
-                    schedule().forEach { operation -> operation.result.get() }
-                } catch (cancellation: kotlin.coroutines.cancellation.CancellationException) {
-                    backgroundWorkSchedulingGate.resetAfterFailure()
-                    throw cancellation
-                } catch (error: Exception) {
-                    backgroundWorkSchedulingGate.resetAfterFailure()
-                    if (BuildConfig.DEBUG) {
-                        Log.w("WhiteNoiseApplication", "periodic work scheduling failed", error)
-                    } else {
-                        Log.w("WhiteNoiseApplication", "periodic work scheduling failed")
+        historyBackupSchedulingReleased.value = true
+        backgroundWorkSchedulingGate.start { reservation ->
+            val scheduled = AtomicBoolean(false)
+            val job =
+                scope.launch {
+                    runCatchingCancellable {
+                        schedule().forEach { operation -> operation.await() }
+                    }.onSuccess {
+                        scheduled.set(true)
+                    }.onFailure { error ->
+                        if (BuildConfig.DEBUG) {
+                            Log.w("WhiteNoiseApplication", "periodic work scheduling failed", error)
+                        } else {
+                            Log.w("WhiteNoiseApplication", "periodic work scheduling failed")
+                        }
                     }
                 }
+            job.invokeOnCompletion {
+                if (!scheduled.get()) backgroundWorkSchedulingGate.resetAfterFailure(reservation)
             }
         }
     }

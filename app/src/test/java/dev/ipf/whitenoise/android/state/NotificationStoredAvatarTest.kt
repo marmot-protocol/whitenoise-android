@@ -24,10 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * #3635: a notification's conversation picture is the stored avatar the chat list draws for the same row, chosen
- * through the chat list's own adoption rule and read from the pixels it already decoded.
- */
+/** #3635: the card's picture is the stored avatar the chat list draws, from its decoded pixels. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationStoredAvatarTest {
@@ -42,7 +39,6 @@ class NotificationStoredAvatarTest {
     fun groupRowUsesItsOwnStoredPicture() {
         val asset = asset("group-picture")
         val stored = presented(groupRow(), asset, groupPresentation()).storedNotificationAvatar(ACCOUNT)
-
         assertNotNull(stored)
         assertEquals(asset.reference, stored?.asset?.reference)
     }
@@ -52,7 +48,6 @@ class NotificationStoredAvatarTest {
     fun directRowLendsItsContactsStoredPicture() {
         val asset = asset("peer-picture")
         val stored = presented(directRow(), asset, peerPresentation()).storedNotificationAvatar(ACCOUNT)
-
         assertEquals(asset.reference, stored?.asset?.reference)
     }
 
@@ -60,7 +55,6 @@ class NotificationStoredAvatarTest {
     @Test
     fun namedGroupNeverBorrowsAMembersStoredPicture() {
         val stored = presented(groupRow(), asset("peer-picture"), peerPresentation()).storedNotificationAvatar(ACCOUNT)
-
         assertNull(stored)
     }
 
@@ -68,7 +62,6 @@ class NotificationStoredAvatarTest {
     @Test
     fun missingStoredPictureIsNotSelected() {
         val missing = asset("group-picture", AvatarAvailabilityFfi.MISSING)
-
         assertNull(presented(groupRow(), missing, groupPresentation()).storedNotificationAvatar(ACCOUNT))
         assertNull(presented(groupRow(), null, groupPresentation()).storedNotificationAvatar(ACCOUNT))
     }
@@ -80,24 +73,18 @@ class NotificationStoredAvatarTest {
         val item = chatListItemFromProjection(groupRow(), groupPresentation(), asset)
         val image = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         AvatarImageLoader.putCached(checkNotNull(asset.cacheKey(ACCOUNT)), image.asImageBitmap())
-
         assertSame(image, item.readyStoredAvatarBitmap(ACCOUNT))
         assertNull(item.readyStoredAvatarBitmap("another-account"))
     }
 
-    /**
-     * A direct chat's first-post snapshot names the contact whose private picture its chat row shows, so the card
-     * applies their choice at the write, and holds only the stored picture's pixels, never a private picture.
-     */
+    /** A direct snapshot names the contact whose private picture the row shows and holds only stored pixels. */
     @Test
     fun directChatSnapshotNamesItsContactAndHoldsOnlyTheStoredPicture() {
         val asset = asset("peer-picture")
         val item = chatListItemFromProjection(directRow(), peerPresentation(), asset)
         val stored = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         AvatarImageLoader.putCached(checkNotNull(asset.cacheKey(ACCOUNT)), stored.asImageBitmap())
-
         val snapshot = PreWarmedNotificationAvatars(null, null).withChatRow(item, ACCOUNT)
-
         assertEquals(PEER, item.privatePictureContact())
         assertEquals(PEER, snapshot.identityContact)
         assertSame(stored, snapshot.storedConversationBitmap)
@@ -107,15 +94,11 @@ class NotificationStoredAvatarTest {
     @Test
     fun namedGroupSnapshotNamesNoContact() {
         val item = chatListItemFromProjection(groupRow(), peerPresentation(), asset("peer-picture"))
-
         assertNull(item.privatePictureContact())
         assertNull(PreWarmedNotificationAvatars(null, null).withChatRow(item, ACCOUNT).identityContact)
     }
 
-    /**
-     * A cleared private picture falls back to the stored picture the contact's chat row shows, from this account's
-     * decoded pixels, matching the contact in any case. A named group never lends the face MDK selected for it.
-     */
+    /** A cleared private picture falls back to the contact row's stored picture; groups never lend a face. */
     @Test
     fun clearedPictureFallsBackToTheStoredPictureTheContactsRowShows() {
         val asset = asset("peer-picture")
@@ -123,27 +106,21 @@ class NotificationStoredAvatarTest {
         val direct = chatListItemFromProjection(directRow(), peerPresentation(), asset)
         val stored = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         AvatarImageLoader.putCached(checkNotNull(asset.cacheKey(ACCOUNT)), stored.asImageBitmap())
-
         assertSame(stored, listOf(named, direct).readyContactRowPicture(ACCOUNT, PEER.uppercase()))
         assertNull("a named group lends nothing", listOf(named).readyContactRowPicture(ACCOUNT, PEER))
         assertNull("another contact", listOf(direct).readyContactRowPicture(ACCOUNT, "c".repeat(64)))
         assertNull("another account's pixels", listOf(direct).readyContactRowPicture("another-account", PEER))
     }
 
-    /**
-     * A late refresh's record of a contact's row picture reads only this account's decoded pixels, matches the contact
-     * in any case, reads nothing before the pixels are decoded, and keeps only the most recently recorded contacts.
-     */
+    /** A recorded row picture reads only this account's decoded pixels and keeps only the newest contacts. */
     @Test
     fun recordedRowPictureReadsOnlyThisAccountsDecodedPixels() {
         val pictures = NotificationContactRowPictures(capacity = 1)
         val asset = asset("peer-picture")
         val stored = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
-
         pictures.record(ACCOUNT, PEER, asset)
         assertNull("not decoded yet", pictures.ready(ACCOUNT, PEER))
         AvatarImageLoader.putCached(checkNotNull(asset.cacheKey(ACCOUNT)), stored.asImageBitmap())
-
         assertSame(stored, pictures.ready(ACCOUNT, PEER.uppercase()))
         assertNull("another account", pictures.ready("another-account", PEER))
         pictures.record(ACCOUNT, "c".repeat(64), asset("other-picture"))
@@ -154,7 +131,6 @@ class NotificationStoredAvatarTest {
     @Test
     fun missingChatRowAddsNothingToTheSnapshot() {
         val snapshot = PreWarmedNotificationAvatars(null, null).withChatRow(null, ACCOUNT)
-
         assertNull(snapshot.identityContact)
         assertNull(snapshot.storedConversationBitmap)
     }

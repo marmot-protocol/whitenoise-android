@@ -26,10 +26,7 @@ class GroupRosterReadRecoveryTest {
             MarmotKitException.StorageBusy("locked"),
             MarmotKitException.AccountCatchUp("timeout"),
         ).forEach { assertEquals(GroupRosterReadFailureKind.TRANSIENT, classifyGroupRosterReadFailure(it)) }
-        assertEquals(
-            GroupRosterReadFailureKind.SUPERSEDED,
-            classifyGroupRosterReadFailure(SupersededGroupRosterRead()),
-        )
+        assertEquals(GroupRosterReadFailureKind.SUPERSEDED, classifyGroupRosterReadFailure(SupersededGroupRosterRead()))
         listOf(
             MarmotKitException.UnknownGroup(groupId),
             MarmotKitException.UnknownAccount("account"),
@@ -87,10 +84,7 @@ class GroupRosterReadRecoveryTest {
             R.string.error_conversation_membership_inconsistent,
             (wrongError.message as AppText.Resource).resId,
         )
-        assertEquals(
-            R.string.error_conversation_membership_unavailable,
-            (readError.message as AppText.Resource).resId,
-        )
+        assertEquals(R.string.error_conversation_membership_unavailable, (readError.message as AppText.Resource).resId)
     }
 
     /** The release diagnostic carries gate facts only, never an identifier. */

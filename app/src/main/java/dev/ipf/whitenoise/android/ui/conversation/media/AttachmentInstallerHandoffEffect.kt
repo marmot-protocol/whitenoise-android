@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.AttachmentDownloadWorkState
@@ -29,6 +30,7 @@ private data class InstallerArtifact(
     val file: File,
     val mediaType: String,
     val fileName: String,
+    val removalFence: AttachmentRemovalFence,
 )
 
 private sealed interface InstallerArtifactAttempt {
@@ -37,6 +39,8 @@ private sealed interface InstallerArtifactAttempt {
     ) : InstallerArtifactAttempt
 
     data object RetryFromDurableWork : InstallerArtifactAttempt
+
+    data object UnsupportedPackage : InstallerArtifactAttempt
 
     data object TerminalFailure : InstallerArtifactAttempt
 }
@@ -110,6 +114,11 @@ private suspend fun processInstallerHandoff(
 ) {
     val coordinator = appState.attachmentInstallerHandoffs
     coordinator.pending()?.let { request ->
+        val reference = appState.resolveAttachmentReference(request.transfer)
+        if (reference != null && isSplitAndroidPackageFileName(reference.fileName)) {
+            if (coordinator.consume(request)) appState.present(messages.installUnsupported)
+            return
+        }
         coordinator.ensureTransfer(request)
         when (val outcome = awaitInstallerArtifact(context, appState, request)) {
             is InstallerArtifactAttempt.Ready -> {
@@ -126,6 +135,9 @@ private suspend fun processInstallerHandoff(
                 }
             }
             InstallerArtifactAttempt.RetryFromDurableWork -> Unit
+            InstallerArtifactAttempt.UnsupportedPackage -> {
+                if (coordinator.consume(request)) appState.present(messages.installUnsupported)
+            }
             InstallerArtifactAttempt.TerminalFailure -> {
                 if (coordinator.consume(request)) appState.present(messages.couldntLoad)
             }
@@ -142,7 +154,11 @@ private fun reportInstallerDispatch(
     when (outcome) {
         is InstallerDispatchOutcome.Completed -> presentInstallerOutcome(appState, outcome.result, messages)
         is InstallerDispatchOutcome.Failed -> {
-            Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed", outcome.cause)
+            if (BuildConfig.DEBUG) {
+                Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed", outcome.cause)
+            } else {
+                Log.w(INSTALLER_HANDOFF_TAG, "installer_handoff_launch_failed")
+            }
             appState.present(messages.couldntOpen, copyable = true)
         }
         InstallerDispatchOutcome.Deferred,
@@ -182,6 +198,7 @@ private suspend fun dispatchInstallerHandoff(
                                     lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
                                         coordinator.canDispatch(request)
                                 },
+                                removalFence = artifact.removalFence,
                             ),
                         )
                     if (result == OpenAttachmentResult.DestinationNotVisible) {
@@ -217,6 +234,7 @@ private fun presentInstallerOutcome(
         }
         OpenAttachmentResult.InstallUnsupported -> appState.present(messages.installUnsupported)
         OpenAttachmentResult.InvalidPackage -> appState.present(messages.invalidPackage)
+        OpenAttachmentResult.SaveOnly -> appState.present(R.string.verified_attachment_save_only)
         OpenAttachmentResult.NoHandler,
         OpenAttachmentResult.MissingArtifact,
         OpenAttachmentResult.SecurityFailure,
@@ -250,7 +268,9 @@ private suspend fun awaitInstallerArtifact(
                 }
             when (cachedAttempt) {
                 is InstallerArtifactAttempt.Ready -> cachedAttempt
-                InstallerArtifactAttempt.TerminalFailure -> cachedAttempt
+                InstallerArtifactAttempt.UnsupportedPackage,
+                InstallerArtifactAttempt.TerminalFailure,
+                -> cachedAttempt
                 InstallerArtifactAttempt.RetryFromDurableWork,
                 null,
                 ->
@@ -265,6 +285,7 @@ private suspend fun awaitInstallerArtifact(
 }
 
 /** Resolves metadata from MDK and publishes a reusable private FileProvider source. */
+@Suppress("MissingUseCall") // materializeDocumentAttachmentSource closes the resolved source via .use.
 private suspend fun materializeInstallerArtifact(
     context: Context,
     appState: WhiteNoiseAppState,
@@ -278,29 +299,34 @@ private suspend fun materializeInstallerArtifact(
         !isAndroidPackageOpenCandidate(reference.mediaType, reference.fileName) -> {
             InstallerArtifactAttempt.TerminalFailure
         }
+        isSplitAndroidPackageFileName(reference.fileName) -> {
+            InstallerArtifactAttempt.UnsupportedPackage
+        }
         else ->
             runCatchingCancellable {
-                materializeDocumentAttachmentSource(
-                    context = context,
-                    accountRef = request.transfer.accountRef,
-                    messageIdHex = request.transfer.messageIdHex,
-                    attachmentIndex = request.transfer.attachmentIndex,
-                    reference = reference,
-                    resolveSource = {
-                        appState.downloadAttachmentPlaintextSource(
-                            request = request.transfer,
-                            reference = reference,
-                            priority = AttachmentDownloadPriority.Interactive,
-                            persistInteractiveIntent = false,
-                        )
-                    },
-                )
-            }.fold(
-                onSuccess = { file ->
-                    InstallerArtifactAttempt.Ready(
-                        InstallerArtifact(file, reference.mediaType, reference.fileName),
+                val removalFence =
+                    captureAttachmentRemovalFence(request.transfer.messageIdHex, reference.ciphertextSha256)
+                val file =
+                    materializeDocumentAttachmentSource(
+                        context = context,
+                        accountRef = request.transfer.accountRef,
+                        messageIdHex = request.transfer.messageIdHex,
+                        attachmentIndex = request.transfer.attachmentIndex,
+                        reference = reference,
+                        requireVerification = true,
+                        resolveSource = {
+                            appState.downloadAttachmentPlaintextSource(
+                                request = request.transfer,
+                                reference = reference,
+                                priority = AttachmentDownloadPriority.Interactive,
+                                persistInteractiveIntent = false,
+                                requireVerification = true,
+                            )
+                        },
                     )
-                },
+                InstallerArtifact(file, reference.mediaType, reference.fileName, removalFence)
+            }.fold(
+                onSuccess = { artifact -> InstallerArtifactAttempt.Ready(artifact) },
                 onFailure = { failure -> installerArtifactFailure(failure) },
             )
     }

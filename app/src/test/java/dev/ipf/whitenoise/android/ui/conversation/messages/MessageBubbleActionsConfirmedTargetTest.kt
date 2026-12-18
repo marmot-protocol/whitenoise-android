@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageActionOwner
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionMotion
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -82,7 +83,6 @@ class MessageBubbleActionsConfirmedTargetTest {
             assertEquals(PENDING_ID, controller.editingMessageId)
         }
 
-    /** The actions holder a pending bubble remembered, holding the inputs from its own lifetime. */
     private fun pendingHolder(
         state: WhiteNoiseAppState,
         controller: ConversationController,
@@ -133,25 +133,16 @@ class MessageBubbleActionsConfirmedTargetTest {
 
         /** The user's own text with [id]: the client token while it sends, then its event id. */
         fun record(id: String) =
-            AppMessageRecordFfi(
+            appMessageRecord(
                 messageIdHex = id,
-                invalidated = false,
                 direction = "sent",
                 groupIdHex = GROUP_ID,
                 sender = "f6".repeat(32),
                 plaintext = "Original",
                 contentTokens = EMPTY_MARKDOWN,
-                kind = 9uL,
-                tags = emptyList(),
                 sourceEpoch = 1uL,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
             )
 
-        /** A row of the user's own send started under [PENDING_ID], now showing [record] in [status]. */
         fun localSend(
             record: AppMessageRecordFfi,
             status: MessageStatus,

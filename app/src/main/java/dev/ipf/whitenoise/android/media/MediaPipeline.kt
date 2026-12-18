@@ -563,17 +563,12 @@ object MediaPipeline {
     internal const val EXIF_ORIENTATION_TRANSVERSE = 7
     internal const val EXIF_ORIENTATION_ROTATE_270 = 8
 
+    /** Maps a missing or out-of-range EXIF orientation to normal. */
     internal fun normalizeExifOrientation(orientation: Int?): Int =
-        when (orientation) {
-            EXIF_ORIENTATION_FLIP_HORIZONTAL,
-            EXIF_ORIENTATION_ROTATE_180,
-            EXIF_ORIENTATION_FLIP_VERTICAL,
-            EXIF_ORIENTATION_TRANSPOSE,
-            EXIF_ORIENTATION_ROTATE_90,
-            EXIF_ORIENTATION_TRANSVERSE,
-            EXIF_ORIENTATION_ROTATE_270,
-            -> orientation
-            else -> EXIF_ORIENTATION_NORMAL
+        if (orientation != null && orientation in EXIF_ORIENTATION_FLIP_HORIZONTAL..EXIF_ORIENTATION_ROTATE_270) {
+            orientation
+        } else {
+            EXIF_ORIENTATION_NORMAL
         }
 
     internal fun exifOrientationRequiresPixelTransform(orientation: Int?): Boolean {
@@ -581,15 +576,9 @@ object MediaPipeline {
         return normalized != EXIF_ORIENTATION_NORMAL
     }
 
+    /** Whether the EXIF orientation transposes width and height. */
     internal fun exifOrientationSwapsDimensions(orientation: Int?): Boolean =
-        when (normalizeExifOrientation(orientation)) {
-            EXIF_ORIENTATION_TRANSPOSE,
-            EXIF_ORIENTATION_ROTATE_90,
-            EXIF_ORIENTATION_TRANSVERSE,
-            EXIF_ORIENTATION_ROTATE_270,
-            -> true
-            else -> false
-        }
+        normalizeExifOrientation(orientation) in EXIF_ORIENTATION_TRANSPOSE..EXIF_ORIENTATION_ROTATE_270
 
     internal fun orientedSourceDimensions(
         srcWidth: Int,
@@ -798,8 +787,8 @@ object MediaPipeline {
      * Read an image for the "Original" quality level: preserve encoded pixel
      * bytes and strip identifying metadata without decoding/re-encoding. This
      * supports the containers whose metadata envelopes are safe to edit here
-     * (JPEG APP1/APP13/comment, PNG textual/eXIf chunks, WebP EXIF/XMP/ICC
-     * chunks, and GIF comments/application metadata).
+     * (JPEG untrusted APP/COM keeping JFIF/ICC/Adobe APP14, PNG textual/eXIf,
+     * WebP EXIF/XMP/ICC, and GIF comments/application metadata).
      * Unsupported containers return [OriginalImageReadResult.Unsupported] so the
      * caller can fall back to the JPEG privacy path instead of leaking metadata.
      */
@@ -905,10 +894,13 @@ object MediaPipeline {
     }
 
     /**
-     * Decode the image at [uri], downscale so the longer edge ≤ [maxEdgePx],
-     * apply JPEG EXIF orientation to the pixels, and re-encode as JPEG at
-     * [quality]. Returns null when the source can't be decoded (corrupt file,
-     * unsupported format, unreadable Uri). The decoding worker serves only [domain].
+     * Decode the local image at [uri], downscale so the longer edge ≤ [maxEdgePx],
+     * apply JPEG EXIF orientation to the pixels, and re-encode as JPEG at [quality].
+     * When the source is already an upright static JPEG within [maxEdgePx] and `<= 2 MiB`
+     * whose metadata-stripped bytes (`stripJpegMetadata`, verified to contain only
+     * thumbnail-free JFIF/Adobe and core JPEG image markers with no EXIF, XMP, ICC, or
+     * COM segments) are strictly smaller than the re-encode, returns those stripped bytes
+     * to avoid re-encode inflation. Returns null when the source can't be decoded.
      */
     fun readDownscaledJpeg(
         contentResolver: ContentResolver,
@@ -916,16 +908,12 @@ object MediaPipeline {
         maxEdgePx: Int = DEFAULT_MAX_EDGE_PX,
         quality: Int = DEFAULT_JPEG_QUALITY,
         domain: MediaTrustDomain = MediaTrustScope.current(),
-    ): DownscaledJpeg? {
-        val bitmap = decodeSampledFromUri(contentResolver, uri, maxEdgePx, domain) ?: return null
-        return finishDownscaledJpeg(bitmap, quality)
-    }
+    ): DownscaledJpeg? = readLocalDownscaledJpeg(contentResolver, uri, maxEdgePx, quality, domain)
 
     /**
      * Byte-array counterpart to [readDownscaledJpeg] for a remotely selected
-     * group/profile image. Re-encoding has two useful properties here: it
-     * enforces the same bounded pixel envelope as local media picks and strips
-     * metadata from arbitrary web images before MDK encrypts/uploads them.
+     * group/profile image. Always re-encodes pixels so arbitrary web images
+     * are normalized through a fresh encoder before MDK encrypts/uploads them.
      * The decoding worker serves only [domain].
      */
     fun readDownscaledJpeg(
@@ -940,7 +928,7 @@ object MediaPipeline {
      * the thumbhash describes the exact pixels receivers will render.
      * Always recycles [scaled] and any temporary opaque copy.
      */
-    private fun finishDownscaledJpeg(
+    internal fun finishDownscaledJpeg(
         scaled: Bitmap,
         quality: Int,
     ): DownscaledJpeg? =

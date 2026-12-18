@@ -109,14 +109,11 @@ class SystemPasteIconButtonTest {
                 SystemPasteIconButton(onPaste = {
                     if (readable) pastes++
                     readable
-                }, enabled = enabled.value) {
-                    Text("Paste")
-                }
+                }, enabled = enabled.value) { Text("Paste") }
             }
         }
         composeRule.onNodeWithText("Paste").performClick()
         composeRule.runOnIdle { enabled.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             readable = true
             toolbar.selectPaste()
@@ -158,7 +155,6 @@ class SystemPasteIconButtonTest {
             stalePaste = checkNotNull(toolbar.paste)
             visible.value = false
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             stalePaste()
             assertEquals(1, attempts)

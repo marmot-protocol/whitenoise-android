@@ -1,16 +1,17 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.net.Uri
-import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
@@ -30,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchState
 import dev.ipf.whitenoise.android.ui.common.LoadFailurePlacement
 import dev.ipf.whitenoise.android.ui.conversation.agent.ConversationAgentActivity
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ConversationMentionPickerState
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
@@ -129,7 +131,6 @@ internal data class ConversationComposerAttachments(
     private val previewIndexState: MutableState<Int?>,
     val draftState: ConversationMediaDraftState,
     val sender: ConversationMediaSender,
-    val collectionPanels: (@Composable () -> Unit)?,
     val sendClaim: StagedAttachmentSendClaim,
     val imageDropImport: ComposerImageDropImport,
     val imageDropImporting: Boolean,
@@ -138,6 +139,21 @@ internal data class ConversationComposerAttachments(
     var documentUris by documentUrisState
     var stagedDocument by stagedDocumentState
     var previewIndex by previewIndexState
+
+    val hasPending: Boolean get() = mediaSlots.isNotEmpty() || documentUris.isNotEmpty() || imageDropImporting
+
+    /** Checks shelf changes made before recomposition as well as native-backed replacement and edits. */
+    fun captureHeldSendOwner(): () -> Boolean {
+        val media = mediaSlots
+        val documents = documentUris
+        val settlement = draftState.captureSendSettlement()
+        return {
+            val samePicks = mediaSlots === media && documentUris === documents
+            val empty = media.isEmpty() && documents.isEmpty()
+            val settled = samePicks && (empty || settlement())
+            settled && !imageDropImport.isImporting
+        }
+    }
 }
 
 /** The pickers and screen-owned sheets the composer's attachment menu opens. */
@@ -148,7 +164,7 @@ internal data class ConversationComposerRoutes(
     val cameraPermission: OriginGuardedResultLauncher<String>,
     val documentPicker: OriginGuardedResultLauncher<Array<String>>,
     val contactPicker: OriginGuardedResultLauncher<Unit>,
-    val locationPermission: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>,
+    val locationPermission: OriginGuardedResultLauncher<Array<String>>,
     private val originState: MutableState<Rect?>,
     private val states: ConversationAttachmentRouteStates,
 ) {
@@ -169,6 +185,38 @@ internal class ConversationAttachmentRouteStates {
     val stickerSheetOpen = mutableStateOf(false)
     val emojiLibraryPages = mutableStateOf(emptyList<ConversationEmojiLibraryPage>())
     val shareUserSelection = mutableStateListOf<RecipientSearch.Candidate>()
+
+    /** Dismisses all open outbound attachment pickers and clears staged share selections (#5131). */
+    fun dismissOutboundPickers() {
+        pollCreateOpen.value = false
+        stickerSheetOpen.value = false
+        shareUserPickerOpen.value = false
+        locationPickerOpen.value = false
+        shareUserSelection.clear()
+    }
+}
+
+/** Remembers per-chat attachment picker states and dismisses them whenever [composerGate] blocks sends (#5131). */
+@Composable
+internal fun rememberAttachmentRouteStates(
+    key: Any?,
+    composerGate: ComposerGate,
+): ConversationAttachmentRouteStates {
+    val states = remember(key) { ConversationAttachmentRouteStates() }
+    DismissAttachmentPickersWhenComposerBlocked(composerGate, states)
+    return states
+}
+
+/** Closes open outbound attachment pickers whenever the composer gate stops allowing sends (#5131). */
+@Suppress("FunctionNaming")
+@Composable
+internal fun DismissAttachmentPickersWhenComposerBlocked(
+    composerGate: ComposerGate,
+    states: ConversationAttachmentRouteStates,
+) {
+    LaunchedEffect(composerGate, states) {
+        if (composerGate != ComposerGate.COMPOSER) states.dismissOutboundPickers()
+    }
 }
 
 /** The header's identity, search field and shortcuts. */

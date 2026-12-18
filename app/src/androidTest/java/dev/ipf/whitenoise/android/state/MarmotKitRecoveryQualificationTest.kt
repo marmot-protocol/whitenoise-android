@@ -34,7 +34,7 @@ import java.util.UUID
  * comparison, and can land a commit long after it was created. Each case checks recovered messages, never only an
  * API's return value. Every identity is generated and every root is deleted afterwards.
  *
- * The epoch-gap case must wait out MDK's 120 s replay lookback, so the class takes about five minutes and runs
+ * Both gap cases must wait out MDK's five-minute Welcome allowance. This class runs
  * only on request — see "Recovery qualification" in docs/updating-marmotkit.md.
  */
 @ManualDeviceFixture
@@ -164,21 +164,36 @@ class MarmotKitRecoveryQualificationTest {
     @Test
     fun epochGapIsRecoveredFromTheNewestEventsWhenComparisonFails() =
         runBlocking<Unit> {
+            // The original relay publishes no NIP-11 document. Also allow an explicit opt-in to
+            // exercise a relay that advertises NIP-77 but never completes negotiation.
+            relay.advertiseComparison = argument("advertiseComparison") == "true"
             val group = establishedGroup()
             val sender = group.sender
+            // Isolate the commit in its second. The earlier prefix can prove a larger observed count.
+            delay(1_100L)
+            sender.runtime.sendText(sender.account.label, group.id, "before-commit")
+            delay(1_100L)
             relay.withholdNextPublicationOfKind = GROUP_MESSAGE_KIND
             sender.runtime.updateGroupProfile(sender.account.label, group.id, RENAMED, null)
             val commit = checkNotNull(relay.withheldEventId()) { "the rename commit was not withheld" }
+            // Advance beyond both replay and the near-Welcome interval in which deferred envelopes
+            // cannot establish a gap. The withheld commit keeps its original timestamp.
+            val lookback = argument("lookbackMillis")?.toLong() ?: REPLAY_LOOKBACK_MILLIS
+            delay(maxOf(lookback, WELCOME_CLOCK_SKEW_MILLIS + 1_000L))
             val after = (1..POST_COMMIT_MESSAGES).map { "after-commit-$it" }
             after.forEach { sender.runtime.sendText(sender.account.label, group.id, it) }
-            // MDK replays the last two minutes on reconnect. Move the receiver's cursor further than that past the
-            // commit with traffic it cannot decrypt yet, so only the comparison or its fallback can find the commit.
-            delay(argument("lookbackMillis")?.toLong() ?: REPLAY_LOOKBACK_MILLIS)
             val tail = "after-commit-tail"
             sender.runtime.sendText(sender.account.label, group.id, tail)
             delay(UNDECRYPTABLE_SETTLE_MILLIS)
+            awaitEpochGap(group.receiver, group.id)
+            close(sender)
             close(group.receiver)
-            relay.releaseWithheld()
+            // Sparse history may otherwise be proved by count alone, without a single comparison.
+            val partial = !relay.advertiseComparison && argument("partialCommit") != "false"
+            relay.releaseWithheld(
+                partialUntilComparison = partial,
+                afterHistoryRead = partial && argument("partialCommit") != "immediate",
+            )
             val receiver = reopen(group.receiver)
 
             val expected = after.toSet() + tail
@@ -189,7 +204,10 @@ class MarmotKitRecoveryQualificationTest {
             val notices = runCatching { receiver.runtime.historyNotices(receiver.account.label).size }.getOrNull()
             val gapFacts =
                 "recovery_failed=${status?.automaticRecoveryFailed} incomplete=${status?.historyMayBeIncomplete} " +
-                    "notices=$notices live_group_deliveries=${relay.liveDeliveries[GROUP_MESSAGE_KIND]?.get()}"
+                    "compared_commit=${relay.compared(commit)} " +
+                    "commit_reads=${relay.queriesThatReturned(commit).size} " +
+                    "commit_held=${relay.withheldEventId() != null} notices=$notices " +
+                    "live_group_deliveries=${relay.liveDeliveries[GROUP_MESSAGE_KIND]?.get()}"
             assertEquals(
                 "the messages after the late commit must decrypt; $gapFacts; ${diagnose(receiver, group.id)}",
                 expected,
@@ -203,12 +221,25 @@ class MarmotKitRecoveryQualificationTest {
                     delay(POLL_MILLIS)
                 }
             }
-            val failedComparisons = relay.refusedComparisons() + relay.ignoredComparisons()
-            assertTrue("the relay never failed a comparison", failedComparisons > 0)
-            val windows = relay.queriesThatReturned(commit).filter { filters -> filters.any { it.has("limit") } }
-            assertTrue("the late commit did not come from a newest-events window", windows.isNotEmpty())
-            Log.i(TAG, "gap_qualified refused_comparisons=${relay.refusedComparisons()} windows=${windows.size}")
+            assertBoundedCommitRecovery(commit, partial)
         }
+
+    /** Confirm a failed comparison and bounded historical delivery rather than live replay. */
+    private fun assertBoundedCommitRecovery(
+        commit: String,
+        partial: Boolean,
+    ) {
+        val failures = if (relay.refuseComparison) relay.refusedComparisons() else relay.ignoredComparisons()
+        assertTrue("the relay never failed a comparison", failures > 0)
+        if (partial) assertTrue("expected a comparison for the late commit", relay.compared(commit))
+        val windows = relay.queriesThatReturned(commit)
+        assertTrue(
+            "expected only bounded group history to return the late commit",
+            windows.isNotEmpty() &&
+                windows.all { filters -> filters.singleOrNull()?.isBoundedGroupWindow() == true },
+        )
+        Log.i(TAG, "gap_qualified refused_comparisons=${relay.refusedComparisons()} windows=${windows.size}")
+    }
 
     /**
      * Once an admin's device knows its group moved on without it, MDK refuses that admin's group change as catching up,
@@ -233,12 +264,7 @@ class MarmotKitRecoveryQualificationTest {
             val label = receiver.account.label
             // Only this query inspects the native refusal ledger for this group and epoch. Its consent is
             // process-local. Reopen with the commit still withheld to exercise the actual unconsented change.
-            val detected =
-                withTimeoutOrNull(CATCHING_UP_TIMEOUT_MILLIS) {
-                    while (!receiver.runtime.acknowledgeGroupCatchingUp(label, group.id)) delay(POLL_MILLIS)
-                    true
-                }
-            assertTrue("no epoch gap for this receiver: ${diagnose(receiver, group.id)}", detected == true)
+            awaitEpochGap(receiver, group.id)
             close(receiver)
             val resumed = reopen(receiver)
             val rename = suspend { resumed.runtime.updateGroupProfile(label, group.id, BEHIND_NAME, null) }
@@ -405,8 +431,29 @@ class MarmotKitRecoveryQualificationTest {
         return sender.runtime.createGroup(sender.account.label, "Lookup", members, null).requireCreatedGroupId()
     }
 
+    /** Only an active native gap can be acknowledged. Both callers then restart to discard that consent. */
+    private suspend fun awaitEpochGap(
+        receiver: Participant,
+        id: String,
+    ) {
+        val detected =
+            withTimeoutOrNull(CATCHING_UP_TIMEOUT_MILLIS) {
+                while (!receiver.runtime.acknowledgeGroupCatchingUp(receiver.account.label, id)) delay(POLL_MILLIS)
+                true
+            }
+        assertTrue("no epoch gap for this receiver: ${diagnose(receiver, id)}", detected == true)
+    }
+
     /** True for MDK's refusal of a group change while the device may be behind its group. */
     private fun Throwable?.isCatchingUp(): Boolean = this is MarmotKitException.GroupCatchingUp
+
+    /** The same filter must cover the route and time window without an event-id shortcut. */
+    private fun JSONObject.isBoundedGroupWindow(): Boolean =
+        queriesKind(GROUP_MESSAGE_KIND) &&
+            has("#h") &&
+            !has("ids") &&
+            optLong("since", -1L) in 0L..optLong("until", -1L) &&
+            optInt("limit") in 1..RELAY_CLAMP
 
     /** True when this request filter asks for [kind]. */
     private fun JSONObject.queriesKind(kind: Int): Boolean {

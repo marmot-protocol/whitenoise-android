@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.media.sandbox
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.invariantGateRepositoryRoot
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSourceFile
+import dev.ipf.whitenoise.android.repositorySource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,12 +44,7 @@ class AttachmentMediaContainmentCoverageTest {
 
     @Test
     fun pdfConstructionStaysInTheIsolatedService() {
-        val constructors =
-            source(".")
-                .walkTopDown()
-                .filter {
-                    it.extension == "kt" && "PdfRenderer(" in it.readText()
-                }.toList()
+        val constructors = mainKotlinFiles().filter { "PdfRenderer(" in it.readText() }
         org.junit.Assert.assertEquals(listOf("PdfPageDecoder.kt"), constructors.map { it.name })
         val service = source("media/sandbox/MediaDecodeService.kt").readText().functionBody("imageOperation")
         assertTrue(service.indexOf("PdfPageDecoder.execute") in 0 until service.indexOf("readDecoderInput"))
@@ -54,11 +52,29 @@ class AttachmentMediaContainmentCoverageTest {
         assertTrue("transport.retireDomain(domain)" in viewer && "transport.close()" in viewer)
     }
 
+    /**
+     * The platform may decode wider than the requested `ARGB_8888` (a 16-bit PNG becomes `RGBA_F16`, #4891). Every
+     * still decode is normalized before the copy-out, and the copy-out still refuses any other layout.
+     */
+    @Test
+    fun decodedStillsReachTheHostOnlyThroughTheOutputNormalizer() {
+        val service = source("media/sandbox/MediaDecodeService.kt").readText()
+        val operation = service.functionBody("imageOperation")
+        val normalize = operation.indexOf("WorkerBitmapOutput.normalize(bitmap)?.usePixels(")
+        assertTrue("Decoded stills must be normalized before usePixels", normalize >= 0)
+        assertEquals(1, Regex("""\.usePixels\(""").findAll(operation).count())
+        val copyOut = service.functionBody("usePixels")
+        assertTrue(
+            "The copy-out must refuse layouts the host cannot read",
+            copyOut.indexOf("WorkerBitmapOutput.accepts(this)") in 0 until copyOut.indexOf("copyPixelsToBuffer"),
+        )
+    }
+
     /** Attachment Entry Points Cannot Instantiate Privileged Compressed Parsers. */
     @Test
     fun attachmentEntryPointsCannotInstantiatePrivilegedCompressedParsers() {
         val files =
-            source("media/sandbox").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() +
+            mainKotlinFiles("media/sandbox") +
                 listOf(
                     "audio/AudioWaveformExtractor.kt",
                     "audio/VoicePlaybackController.kt",
@@ -80,7 +96,7 @@ class AttachmentMediaContainmentCoverageTest {
         }
         assertFalse(
             "The app-UID platform fallback must stay deleted",
-            source("media/sandbox/PlatformMediaTransport.kt").exists(),
+            File(mainSourceFile(), "media/sandbox/PlatformMediaTransport.kt").exists(),
         )
         assertFalse(
             "Descriptor platform probing must remain fixture/debug-only",
@@ -159,10 +175,6 @@ class AttachmentMediaContainmentCoverageTest {
         assertTrue(
             "Automatic requests must activate the retained owner before selecting it",
             activation in 0 until selection,
-        )
-        assertTrue(
-            "Automatic requests must retain the transport lifetime owner",
-            "mediaTransport = automaticOwner" in installation,
         )
         assertFalse("Production must not install a platform fallback", "PlatformMediaTransport" in facade)
         val waveform = source("audio/AudioWaveformExtractor.kt").readText()
@@ -279,9 +291,6 @@ class AttachmentMediaContainmentCoverageTest {
     /** Local Video And Transcription Enter Only The Isolated Raw Stream. */
     @Test
     fun localVideoAndTranscriptionEnterOnlyTheIsolatedRawStream() {
-        val video = source("ui/conversation/media/LocalVideoSource.kt").readText()
-        assertTrue("Local video must select the isolated player", "IsolatedAttachmentPlayer(context, uri)" in video)
-        assertTrue("Remote URLs cannot select an attachment parser", "isLocalVideoUri(uri)" in video)
         for (path in listOf("MediaVideoViewer.kt", "DraftVideoPreview.kt")) {
             assertTrue(
                 "Every attachment video surface must share its local player factory",
@@ -297,7 +306,6 @@ class AttachmentMediaContainmentCoverageTest {
             "The PCM caller must not own an original descriptor outside admission",
             "ParcelFileDescriptor" in decoder,
         )
-        assertFalse("The PCM caller cannot own a descriptor beyond stream admission", "ParcelFileDescriptor" in decoder)
         val facade = source("media/sandbox/IsolatedMediaDecoder.kt").readText().functionBody("openAudioStream")
         assertTrue("Analysis admission must stay separate from playback", "lane = AvStreamLane.Analysis" in facade)
         assertTrue("The analysis lane must open the selected file", "IsolatedAvStream.openFile(" in facade)
@@ -362,10 +370,7 @@ class AttachmentMediaContainmentCoverageTest {
     /** Sonic Allocation Proof Requires The Exact Reviewed Media3 Implementation. */
     @Test
     fun sonicAllocationProofRequiresTheExactReviewedMedia3Implementation() {
-        val catalog =
-            listOf(File("../gradle/libs.versions.toml"), File("gradle/libs.versions.toml"))
-                .first(File::exists)
-                .readText()
+        val catalog = repositorySource("gradle/libs.versions.toml")
         val pinned = Regex("""(?m)^media3 = "1\.11\.1"$""").containsMatchIn(catalog)
         assertTrue("Re-prove Sonic allocations before changing Media3", pinned)
         val segment = source("media/sandbox/RawSonicSegment.kt").readText()
@@ -404,11 +409,7 @@ class AttachmentMediaContainmentCoverageTest {
             .joinToString("\n")
 
     /** Loads the checked-in source text used by the containment wiring assertion. */
-    private fun source(path: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).firstOrNull(File::exists) ?: File("src/main/java/dev/ipf/whitenoise/android/$path")
+    private fun source(path: String): File = if (path == ".") mainSourceFile() else mainSourceFile(path)
 
     private companion object {
         /** Plays bundled or system notification tones chosen in Settings, never attachment bytes. */

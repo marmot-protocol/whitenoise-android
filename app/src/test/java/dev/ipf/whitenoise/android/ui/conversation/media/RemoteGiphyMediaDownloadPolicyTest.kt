@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import dev.ipf.whitenoise.android.media.RemoteGiphyAutoLoadSession
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,22 +10,14 @@ class RemoteGiphyMediaDownloadPolicyTest {
     @Test
     fun pausedAutomaticDownloadWaitsForUser() {
         assertFalse(
-            shouldLoadRemoteGiphyMedia(
-                automaticDownloadsPaused = true,
-                automaticAllowed = true,
-                manualRequest = false,
-            ),
+            shouldLoadRemoteGiphyMedia(automaticDownloadsPaused = true, automaticAllowed = true, manualRequest = false),
         )
     }
 
     @Test
     fun manualRequestBypassesAutomaticDownloadPause() {
         assertTrue(
-            shouldLoadRemoteGiphyMedia(
-                automaticDownloadsPaused = true,
-                automaticAllowed = false,
-                manualRequest = true,
-            ),
+            shouldLoadRemoteGiphyMedia(automaticDownloadsPaused = true, automaticAllowed = false, manualRequest = true),
         )
     }
 
@@ -79,7 +72,6 @@ class RemoteGiphyMediaDownloadPolicyTest {
         }
     }
 
-    /** Cached bytes and manual consent cannot admit work under a retired account/runtime owner. */
     @Test
     fun retiredOwnerCannotUseCachedOrManuallyRequestedMedia() {
         assertFalse(shouldLoadRemoteGiphyMedia(false, true, true, cachedAvailable = true, ownerEligible = false))
@@ -91,13 +83,30 @@ class RemoteGiphyMediaDownloadPolicyTest {
         val cache = RemoteGiphyByteCache(maxBytes = 5)
         cache.put("first", byteArrayOf(1, 2, 3))
         cache.put("second", byteArrayOf(4, 5))
-
         assertTrue(cache.get("first") != null)
-
         cache.put("third", byteArrayOf(6))
-
         assertTrue(cache.get("first") != null)
         assertTrue(cache.get("second") == null)
         assertTrue(cache.get("third") != null)
+    }
+
+    /** Verifies approvals match only their own account and chat, and that clearAccount and clear remove them. */
+    @Test
+    fun sessionApprovalIsScopedByAccountAndChatAndClearsOnWipeOrSignOut() {
+        RemoteGiphyAutoLoadSession.clear()
+        val url = "https://media.giphy.com/media/approved/giphy.gif"
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-a", "group-1", url))
+        RemoteGiphyAutoLoadSession.approve("acct-a", "group-1", url)
+        assertTrue(RemoteGiphyAutoLoadSession.isApproved("acct-a", "group-1", url))
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-a", "group-2", url))
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-b", "group-1", url))
+
+        RemoteGiphyAutoLoadSession.approve("acct-b", "group-1", url)
+        RemoteGiphyAutoLoadSession.clearAccount("acct-a")
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-a", "group-1", url))
+        assertTrue(RemoteGiphyAutoLoadSession.isApproved("acct-b", "group-1", url))
+
+        clearRemoteGiphyPickerCaches()
+        assertFalse(RemoteGiphyAutoLoadSession.isApproved("acct-b", "group-1", url))
     }
 }

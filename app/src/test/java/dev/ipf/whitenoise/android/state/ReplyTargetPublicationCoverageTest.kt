@@ -43,11 +43,13 @@ class ReplyTargetPublicationCoverageTest {
         assertFalse("the unresolved target is never read after resolution", "replyTarget" in afterResolution)
     }
 
-    /** The only detached text send carries no reply, since no mounted composer is left to resolve one. */
+    /** Detached dictation carries a reply only after verifying it is a publishable event id. */
     @Test
-    fun detachedDictationSendsNoReply() {
+    fun detachedDictationVerifiesReplyTargetBeforeSending() {
         val detached = appModuleSource(DRAFT_SEND).functionBody("sendDetachedDictationText")
-        assertTrue("replyTarget = null," in detached && "sendComposerTextWithToken(" in detached)
+        val check = detached.indexOf("isPublishableReplyTarget(replyTarget)")
+        val send = detached.indexOf("admitDetachedDictationText(")
+        assertTrue("sendDetachedDictationText must verify replyTarget before sending", check in 0 until send)
     }
 
     /** Names each reply-carrying call in [source] with its enclosing function, skipping declarations and comments. */
@@ -78,38 +80,43 @@ class ReplyTargetPublicationCoverageTest {
             listOf(
                 "createTaggedPoll",
                 "prepareQueuedMediaReply",
+                "publishAdmittedComposerText",
                 "publishComposerTextOnce",
                 "publishDurableComposerText",
+                "publishTaggedComposerText",
                 "publishTextWithRetry",
                 "replyToMessage",
                 "replyToMessageWithClientToken",
                 "sendComposerText",
                 "sendComposerTextWithToken",
+                "sendPreparedMediaReplyWithClientToken",
                 "sendTaggedSticker",
                 "sendTextWithCustomEmoji",
                 "stageMediaReply",
+                "submitTaggedMedia",
                 "submitTaggedSticker",
             )
 
-        /**
-         * The App Review demo seeds its own conversation and replies only to messages it has already seen delivered,
-         * so its target is always an event id.
-         */
+        /** The App Review demo replies only to delivered messages, so its target is always an event id. */
         val PINNED_CALLS =
             listOf(
                 "createTaggedPoll <- state/PollConversationActions.kt#createPoll",
-                "prepareQueuedMediaReply <- state/ConversationController.kt#queueAttachments",
-                "publishComposerTextOnce <- state/ConversationControllerSend.kt#publishTextWithRetry",
+                "prepareQueuedMediaReply <- state/MediaReplyDraft.kt#admitMediaSource",
+                "publishAdmittedComposerText <- state/ConversationControllerSend.kt#publishTextWithRetry",
+                "publishComposerTextOnce <- state/ConversationControllerTextSend.kt#publishAdmittedComposerText",
                 "publishDurableComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
+                "publishTaggedComposerText <- state/ConversationControllerSend.kt#publishComposerTextOnce",
                 "publishTextWithRetry <- state/ConversationController.kt#retryFailedSend",
                 "publishTextWithRetry <- state/ConversationController.kt#send",
                 "replyToMessage <- state/DraftSend.kt#sendComposerText",
                 "replyToMessageWithClientToken <- state/DurableLocalSends.kt#sendComposerTextWithToken",
                 "sendComposerTextWithToken <- state/AppReviewDemoNative.kt#submitMessage",
-                "sendComposerTextWithToken <- state/DraftSend.kt#sendDetachedDictationText",
+                "sendComposerTextWithToken <- state/DetachedDictationAdmission.kt#admitDetachedDictationText",
                 "sendComposerTextWithToken <- state/DurableLocalSends.kt#publishDurableComposerText",
-                "sendTextWithCustomEmoji <- state/ConversationControllerSend.kt#publishComposerTextOnce",
+                "sendPreparedMediaReplyWithClientToken <- state/DraftFilesUpload.kt#publishRetainedMedia",
+                "sendTextWithCustomEmoji <- state/TaggedComposerDraftAdmission.kt#publishTaggedComposerText",
                 "stageMediaReply <- state/MediaReplyDraft.kt#prepareQueuedMediaReply",
+                "submitTaggedMedia <- state/CustomEmojiSending.kt#sendTextWithCustomEmoji",
                 "submitTaggedSticker <- state/StickerConversationActions.kt#sendSticker",
             )
         val CALL = Regex("""(?<!\w)(${REPLY_CALLS.joinToString("|")})\s*\(""")

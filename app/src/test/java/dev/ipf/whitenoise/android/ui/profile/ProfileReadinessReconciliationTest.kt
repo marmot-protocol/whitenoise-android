@@ -15,11 +15,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** Exercises the production reader/invalidation boundary used by both Settings and the profile editor. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ProfileReadinessReconciliationTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -40,7 +38,6 @@ class ProfileReadinessReconciliationTest {
         composeRule.runOnIdle { account.value = "bob" }
         composeRule.onNodeWithText("Set up your profile").assertIsDisplayed()
         oldRead.complete(empty.copy(name = "Alice"))
-        composeRule.waitForIdle()
         composeRule.onNodeWithText("Set up your profile").assertIsDisplayed()
     }
 

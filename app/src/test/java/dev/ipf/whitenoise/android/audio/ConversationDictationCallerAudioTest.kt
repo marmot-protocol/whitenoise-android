@@ -15,7 +15,6 @@ import org.robolectric.shadows.ShadowLog
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -37,7 +36,7 @@ class ConversationDictationCallerAudioTest {
             onClosed()
             nativeReturned.countDown()
         }.start()
-        assertTrue(nativeReturned.await(2, TimeUnit.SECONDS))
+        nativeReturned.awaitSignal()
         assertFalse(delivered.get())
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(delivered.get())
@@ -59,7 +58,7 @@ class ConversationDictationCallerAudioTest {
                         waitForSamples: Boolean,
                     ): Int {
                         readStarted.countDown()
-                        check(returnRead.await(5, TimeUnit.SECONDS))
+                        returnRead.awaitSignal()
                         return 0
                     }
 
@@ -68,7 +67,7 @@ class ConversationDictationCallerAudioTest {
                     override fun release() {
                         releases.incrementAndGet()
                         releaseStarted.countDown()
-                        check(returnRelease.await(5, TimeUnit.SECONDS))
+                        returnRelease.awaitSignal()
                     }
                 },
             )
@@ -78,9 +77,9 @@ class ConversationDictationCallerAudioTest {
         try {
             assertTrue(owner.acquire() === capture)
             assertTrue(capture.start())
-            assertTrue(readStarted.await(2, TimeUnit.SECONDS))
+            readStarted.awaitSignal()
             assertTrue(owner.discard { discarded.set(true) })
-            assertTrue(releaseStarted.await(2, TimeUnit.SECONDS))
+            releaseStarted.awaitSignal()
             assertTrue(owner.forceClose { forced.set(true) })
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse(discarded.get())
@@ -132,7 +131,7 @@ class ConversationDictationCallerAudioTest {
         first.onFeedClosed(feedClosed::countDown)
 
         assertTrue(first.start())
-        assertTrue(feedClosed.await(2, TimeUnit.SECONDS))
+        feedClosed.awaitSignal()
 
         assertFalse(first.fullyFed())
         assertTrue(buffer.hasPending)
@@ -159,7 +158,7 @@ class ConversationDictationCallerAudioTest {
                         return 2
                     }
                     blockedRead.countDown()
-                    check(stopRead.await(2, TimeUnit.SECONDS))
+                    stopRead.awaitSignal()
                     target[0] = 3
                     target[1] = 4
                     return 2
@@ -176,9 +175,9 @@ class ConversationDictationCallerAudioTest {
         val closed = CountDownLatch(1)
         try {
             assertTrue(capture.start())
-            assertTrue(blockedRead.await(2, TimeUnit.SECONDS))
+            blockedRead.awaitSignal()
             capture.forceFinish(closed::countDown)
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             assertEquals(1, released.get())
             assertTrue(buffer.hasPending)
             assertEquals(8, buffer.bufferedBytes)
@@ -207,7 +206,7 @@ class ConversationDictationCallerAudioTest {
                 ): Int {
                     if (reads.incrementAndGet() > 1) {
                         blockedRead.countDown()
-                        check(returnRead.await(5, TimeUnit.SECONDS))
+                        returnRead.awaitSignal()
                     }
                     target[0] = 1
                     target[1] = 2
@@ -227,14 +226,14 @@ class ConversationDictationCallerAudioTest {
         val closed = CountDownLatch(1)
         try {
             assertTrue(capture.start())
-            assertTrue(blockedRead.await(2, TimeUnit.SECONDS))
+            blockedRead.awaitSignal()
             capture.forceFinish(closed::countDown)
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             assertEquals(1, releases.get())
             assertEquals(4, buffer.bufferedBytes)
             assertTrue(buffer.hasPending)
             returnRead.countDown()
-            assertTrue(captureFinally.await(2, TimeUnit.SECONDS))
+            captureFinally.awaitSignal()
             assertEquals(4, buffer.bufferedBytes)
             assertEquals(1, releases.get())
         } finally {
@@ -262,16 +261,16 @@ class ConversationDictationCallerAudioTest {
         stream.onFeedClosed(feedClosed::countDown)
         try {
             assertTrue(stream.start())
-            assertTrue(device.readStarted.await(2, TimeUnit.SECONDS))
+            device.readStarted.awaitSignal()
             assertFalse(stream.isFinalChunk())
 
             stream.finishCapture(captureClosed::countDown)
             stream.finishCapture(duplicateFinishClosed::countDown)
             device.completeRead.countDown()
 
-            assertTrue(captureClosed.await(2, TimeUnit.SECONDS))
-            assertTrue(duplicateFinishClosed.await(2, TimeUnit.SECONDS))
-            assertTrue(feedClosed.await(2, TimeUnit.SECONDS))
+            captureClosed.awaitSignal()
+            duplicateFinishClosed.awaitSignal()
+            feedClosed.awaitSignal()
             assertEquals(6, device.readCount.get())
             assertEquals(listOf(true, false, false, false, false, false), device.readModes)
             assertEquals(24, writes.sum())
@@ -329,7 +328,7 @@ class ConversationDictationCallerAudioTest {
             )
         try {
             assertTrue(capture.start())
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             assertEquals(listOf(false, false), readModes)
             assertEquals(4, buffer.bufferedBytes)
             assertTrue(buffer.hasPending)
@@ -354,7 +353,7 @@ class ConversationDictationCallerAudioTest {
                 writer =
                     ConversationDictationAudioPipeWriter { _, _, _, length ->
                         feedStarted.countDown()
-                        check(allowFeed.await(2, TimeUnit.SECONDS))
+                        allowFeed.awaitSignal()
                         length
                     },
             )
@@ -362,18 +361,18 @@ class ConversationDictationCallerAudioTest {
         stream.onFeedClosed(feedClosed::countDown)
         try {
             assertTrue(stream.start())
-            assertTrue(device.readStarted.await(2, TimeUnit.SECONDS))
+            device.readStarted.awaitSignal()
             stream.finishCapture(captureClosed::countDown)
             assertEquals(1L, captureClosed.count)
             device.completeRead.countDown()
 
-            assertTrue(captureClosed.await(2, TimeUnit.SECONDS))
-            assertTrue(feedStarted.await(2, TimeUnit.SECONDS))
+            captureClosed.awaitSignal()
+            feedStarted.awaitSignal()
             assertEquals(listOf(true, false), device.readModes)
             assertEquals(4, buffer.bufferedBytes)
             assertEquals(1L, feedClosed.count)
             allowFeed.countDown()
-            assertTrue(feedClosed.await(2, TimeUnit.SECONDS))
+            feedClosed.awaitSignal()
             assertTrue(stream.fullyFed())
             assertTrue(buffer.hasPending)
         } finally {
@@ -396,14 +395,14 @@ class ConversationDictationCallerAudioTest {
         val discardClosed = CountDownLatch(1)
         try {
             assertTrue(stream.start())
-            assertTrue(device.readStarted.await(2, TimeUnit.SECONDS))
+            device.readStarted.awaitSignal()
 
             stream.finishCapture(finishClosed::countDown)
             capture.discard(discardClosed::countDown)
             device.completeRead.countDown()
 
-            assertTrue(finishClosed.await(2, TimeUnit.SECONDS))
-            assertTrue(discardClosed.await(2, TimeUnit.SECONDS))
+            finishClosed.awaitSignal()
+            discardClosed.awaitSignal()
             assertFalse(buffer.hasPending)
         } finally {
             device.completeRead.countDown()
@@ -423,12 +422,12 @@ class ConversationDictationCallerAudioTest {
         val captureClosed = CountDownLatch(1)
         try {
             assertTrue(stream.start())
-            assertTrue(device.readStarted.await(2, TimeUnit.SECONDS))
+            device.readStarted.awaitSignal()
 
             stream.finishCapture(captureClosed::countDown)
             device.completeRead.countDown()
 
-            assertTrue(captureClosed.await(2, TimeUnit.SECONDS))
+            captureClosed.awaitSignal()
             assertEquals(2, device.readCount.get())
         } finally {
             device.completeRead.countDown()
@@ -447,7 +446,7 @@ class ConversationDictationCallerAudioTest {
         val failures = CopyOnWriteArrayList<ConversationDictationCallerAudioFailure>()
         val writer =
             ConversationDictationAudioPipeWriter { _, _, _, length ->
-                allowWrite.await(2, TimeUnit.SECONDS)
+                allowWrite.awaitSignal()
                 length
             }
         val capture =
@@ -480,7 +479,7 @@ class ConversationDictationCallerAudioTest {
                     target: ShortArray,
                     waitForSamples: Boolean,
                 ): Int {
-                    check(allowRead.await(2, TimeUnit.SECONDS))
+                    allowRead.awaitSignal()
                     target[0] = 5
                     return 1
                 }
@@ -497,7 +496,7 @@ class ConversationDictationCallerAudioTest {
             first.cancel()
             first.closeProviderEnd()
             allowRead.countDown()
-            assertTrue(captureClosed.await(2, TimeUnit.SECONDS))
+            captureClosed.awaitSignal()
             assertTrue(settledFailures.isEmpty())
 
             val next = checkNotNull(capture.openProviderStream(failures::add))
@@ -528,7 +527,7 @@ class ConversationDictationCallerAudioTest {
         stream.onFeedClosed(feedClosed::countDown)
         try {
             assertTrue(stream.start())
-            assertTrue(feedClosed.await(2, TimeUnit.SECONDS))
+            feedClosed.awaitSignal()
 
             assertEquals(true, stream.containsSpeech())
             assertTrue(stream.retry())
@@ -569,13 +568,13 @@ class ConversationDictationCallerAudioTest {
         stream.onFeedClosed(feedClosed::countDown)
         try {
             assertTrue(stream.start())
-            assertTrue(device.waitingForEnd.await(2, TimeUnit.SECONDS))
+            device.waitingForEnd.awaitSignal()
             assertTrue(writes.isEmpty())
 
             stream.finishCapture(captureClosed::countDown)
             device.allowEnd.countDown()
-            assertTrue(captureClosed.await(2, TimeUnit.SECONDS))
-            assertTrue(feedClosed.await(2, TimeUnit.SECONDS))
+            captureClosed.awaitSignal()
+            feedClosed.awaitSignal()
 
             assertEquals(listOf(80_000), writes)
             assertEquals(true, stream.containsSpeech())
@@ -614,7 +613,7 @@ class ConversationDictationCallerAudioTest {
         val stream = checkNotNull(capture.openProviderStream())
         try {
             assertTrue(stream.start())
-            assertTrue(device.waitingForQuiet.await(2, TimeUnit.SECONDS))
+            device.waitingForQuiet.awaitSignal()
 
             assertTrue(writes.isEmpty())
             val speechProgress =
@@ -626,7 +625,7 @@ class ConversationDictationCallerAudioTest {
             assertTrue(speechProgress.last().contains("bytes=320000"))
 
             device.allowQuiet.countDown()
-            assertTrue(device.waitingForEnd.await(2, TimeUnit.SECONDS))
+            device.waitingForEnd.awaitSignal()
             await { writes.isNotEmpty() }
 
             assertEquals(listOf(336_000), writes)
@@ -658,12 +657,12 @@ class ConversationDictationCallerAudioTest {
         val closed = CountDownLatch(1)
         try {
             assertTrue(stream.start())
-            assertTrue(device.waitingForQuiet.await(2, TimeUnit.SECONDS))
+            device.waitingForQuiet.awaitSignal()
             stream.finishCapture(closed::countDown)
             device.allowQuiet.countDown()
-            assertTrue(device.waitingForEnd.await(2, TimeUnit.SECONDS))
+            device.waitingForEnd.awaitSignal()
             device.allowEnd.countDown()
-            assertTrue(closed.await(2, TimeUnit.SECONDS))
+            closed.awaitSignal()
             await { writes.isNotEmpty() }
             assertEquals(listOf(339_200), writes)
         } finally {
@@ -694,11 +693,11 @@ class ConversationDictationCallerAudioTest {
         val stream = checkNotNull(capture.openProviderStream())
         try {
             assertTrue(stream.start())
-            assertTrue(device.waitingForSpeech.await(2, TimeUnit.SECONDS))
+            device.waitingForSpeech.awaitSignal()
             assertNull(capture.silenceMillis())
 
             device.allowSpeech.countDown()
-            assertTrue(device.speechRecorded.await(2, TimeUnit.SECONDS))
+            device.speechRecorded.awaitSignal()
             assertEquals(0L, capture.silenceMillis())
 
             clock.advance(3_000L)
@@ -728,12 +727,7 @@ class ConversationDictationCallerAudioTest {
             elapsedRealtime = elapsedRealtime,
         )
 
-    /** Bounds asynchronous capture assertions so a missing callback fails instead of hanging the suite. */
-    private fun await(predicate: () -> Boolean) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (!predicate() && System.nanoTime() < deadline) Thread.sleep(5)
-        assertTrue(predicate())
-    }
+    private fun await(predicate: () -> Boolean) = awaitCondition(predicate = predicate)
 
     private class FakeCaptureDevice(
         reads: List<ShortArray> = emptyList(),
@@ -759,7 +753,7 @@ class ConversationDictationCallerAudioTest {
                 next.copyInto(target)
                 return next.size
             }
-            if (running) Thread.sleep(5)
+            if (running) Thread.yield()
             return 0
         }
 
@@ -805,13 +799,13 @@ class ConversationDictationCallerAudioTest {
             when (reads++) {
                 0 -> {
                     waitingForSpeech.countDown()
-                    check(allowSpeech.await(2, TimeUnit.SECONDS))
+                    allowSpeech.awaitSignal()
                     target.fill(1_000)
                     target.size
                 }
                 else -> {
                     speechRecorded.countDown()
-                    check(allowEnd.await(2, TimeUnit.SECONDS))
+                    allowEnd.awaitSignal()
                     0
                 }
             }
@@ -849,7 +843,7 @@ class ConversationDictationCallerAudioTest {
             val readIndex = readCount.getAndIncrement()
             if (readIndex == 0) {
                 readStarted.countDown()
-                check(completeRead.await(2, TimeUnit.SECONDS))
+                completeRead.awaitSignal()
             }
             if (readIndex > 0) {
                 check(!waitForSamples) { "Completion must not wait for fresh microphone audio" }
@@ -887,7 +881,7 @@ class ConversationDictationCallerAudioTest {
         ): Int {
             if (readCount.getAndIncrement() == 0) {
                 readStarted.countDown()
-                check(completeRead.await(2, TimeUnit.SECONDS))
+                completeRead.awaitSignal()
             }
             clock.advance(400L)
             target[0] = 1_000
@@ -932,14 +926,14 @@ class ConversationDictationCallerAudioTest {
                 quietReads < 5 -> {
                     if (quietReads == 0) {
                         waitingForQuiet.countDown()
-                        check(allowQuiet.await(2, TimeUnit.SECONDS))
+                        allowQuiet.awaitSignal()
                     }
                     target.fill(0)
                     quietReads += 1
                 }
                 else -> {
                     waitingForEnd.countDown()
-                    check(allowEnd.await(2, TimeUnit.SECONDS))
+                    allowEnd.awaitSignal()
                     if (!finalRead) return 0
                     target.fill(1)
                 }
@@ -986,7 +980,7 @@ class ConversationDictationCallerAudioTest {
                 }
                 else -> {
                     waitingForEnd.countDown()
-                    check(allowEnd.await(2, TimeUnit.SECONDS))
+                    allowEnd.awaitSignal()
                     return 0
                 }
             }

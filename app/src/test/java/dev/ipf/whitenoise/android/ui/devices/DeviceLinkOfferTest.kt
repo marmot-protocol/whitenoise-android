@@ -8,7 +8,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.DeviceLinkOffers
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -25,39 +29,52 @@ class DeviceLinkOfferTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    /** The mounted host updates when sign-in publishes a choice and when the user postpones it. */
+    @Test fun hostObservesOfferWrittenAfterLaunchAndItsDismissal() {
+        val account = AccountSummaryFfi("local", "aa11", true, false, false, true, false)
+        val app =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { account.accountIdHex },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+            )
+        compose.setContent { WhiteNoiseTheme { DeviceLinkOfferHost(app, blocked = false) } }
+        compose.onNodeWithTag(DEVICE_LINK_OFFER_TAG).assertDoesNotExist()
+        val offers = DeviceLinkOffers.shared(context)
+        compose.runOnIdle { offers.recordSignIn(account.accountIdHex, otherInstallationFound = true) }
+        compose.onNodeWithTag(DEVICE_LINK_OFFER_TAG).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
+        compose.onNodeWithTag(DEVICE_LINK_OFFER_TAG).assertDoesNotExist()
+        compose.runOnIdle { offers.clear(account.accountIdHex) }
+    }
+
     /** Link this device on the offer asks to link and does not postpone. */
-    @Test
-    fun theOfferLinks() {
+    @Test fun theOfferLinks() {
         var links = 0
         var postponed = 0
         compose.setContent { WhiteNoiseTheme { DeviceLinkOfferDialog({ links++ }, { postponed++ }) } }
-
         compose.onNodeWithText(context.getString(R.string.link_offer_title)).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_OFFER_LINK_TAG).performClick()
-
         compose.runOnIdle { assertEquals(1 to 0, links to postponed) }
     }
 
     /** Not now and Back both postpone, and neither asks to link. */
-    @Test
-    fun notNowAndBackPostpone() {
+    @Test fun notNowAndBackPostpone() {
         var links = 0
         var postponed = 0
         compose.setContent { WhiteNoiseTheme { DeviceLinkOfferDialog({ links++ }, { postponed++ }) } }
-
         compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
         Espresso.pressBack()
-
         compose.runOnIdle { assertEquals(0 to 2, links to postponed) }
     }
 
     /** The reminder's two actions each send their own answer. */
-    @Test
-    fun theReminderLinksOrDismisses() {
+    @Test fun theReminderLinksOrDismisses() {
         var links = 0
         var dismissed = 0
         compose.setContent { WhiteNoiseTheme { DeviceLinkReminderBanner({ links++ }, { dismissed++ }) } }
-
         compose.onNodeWithText(context.getString(R.string.link_offer_reminder)).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_REMINDER_LINK_TAG).performClick()
         compose.runOnIdle { assertEquals(1 to 0, links to dismissed) }

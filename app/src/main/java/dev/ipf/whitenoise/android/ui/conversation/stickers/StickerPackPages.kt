@@ -141,7 +141,7 @@ internal fun StickerBrowserPage(
     var discoveryReads by remember { mutableIntStateOf(0) }
     val discovery = remember { DiscoveryResults() }
     val whiteNoise = rememberWhiteNoisePacks(library, refreshRequests)
-    val discoverable = discovery.packs.filterNot { pack -> whiteNoise.any { it.coordinate == pack.coordinate } }
+    val discoverable = remember(discovery.packs, whiteNoise) { filterDiscoverablePacks(discovery.packs, whiteNoise) }
     LaunchedEffect(refreshRequests) {
         syncing = true
         syncFailed = attemptSticker { library.sync(force = refreshRequests > 0) } != null

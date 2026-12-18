@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.media.FixtureSession
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaLifecycleAttachmentProbe
 import dev.ipf.whitenoise.android.media.RestartAttachmentRetentionProbe
+import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -76,6 +77,7 @@ class RetainedMediaTilesDeviceTest {
         runBlocking {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             val context = instrumentation.targetContext
+            setEphemeralPlaybackAppBackgrounded(false)
             val arguments = InstrumentationRegistry.getArguments()
             assumeTrue(arguments.getString("allowControlledAttachmentProbe") == "true")
             check(context.packageName == "dev.ipf.whitenoise.android.medialatency")
@@ -89,7 +91,7 @@ class RetainedMediaTilesDeviceTest {
                     arguments.getString("fixtureRestartSession"),
                 )
             val relays = listOf("ws://127.0.0.1:$relayPort")
-            val marmot = TileFixtureSupport.openRuntime(root, relays)
+            val marmot = FixtureSession.openMarmot(root, relays, blobPort)
             val session = FixtureSession(context, root, marmot, relays, blobPort)
             try {
                 marmot.start()

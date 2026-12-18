@@ -29,12 +29,10 @@ class AttachmentFetchDiagnosticsTest {
                     events += RecordedAttachmentEvent(phase, elapsed, duration, result, layer, state)
                 },
             )
-
         now = 25L
         requireNotNull(diagnostics).transferUpdate(AttachmentTransferStateFfi.DOWNLOADING)
         now = 40L
         diagnostics.transferUpdate(AttachmentTransferStateFfi.READY)
-
         assertEquals(
             listOf(
                 PerformancePhase.ATTACHMENT_REQUESTED,
@@ -69,9 +67,7 @@ class AttachmentFetchDiagnosticsTest {
                     },
                 ),
             )
-
         AttachmentTransferStateFfi.entries.forEach(diagnostics::transferUpdate)
-
         assertEquals(AttachmentTransferStateFfi.entries.map { it.name }, states.map { it?.name })
         assertEquals(PerformanceResult.FAILURE, results[states.indexOf(PerformanceAttachmentState.CLEANED_BY_SETTING)])
     }

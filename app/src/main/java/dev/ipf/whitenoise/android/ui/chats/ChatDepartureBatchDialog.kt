@@ -3,25 +3,27 @@ package dev.ipf.whitenoise.android.ui.chats
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+import dev.ipf.whitenoise.android.state.BulkLeaveBlockReason
+import dev.ipf.whitenoise.android.state.BulkLeavePreparation
 import dev.ipf.whitenoise.android.state.ChatDepartureStage
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -35,15 +37,14 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupReviewDestinationIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
+import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerRow
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberChatListGroupAvatar
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentDialog
 import dev.ipf.whitenoise.android.ui.group.GroupAbandonmentTarget
 import dev.ipf.whitenoise.android.ui.group.groupAbandonmentBatchLabel
-import kotlinx.coroutines.CompletableDeferred
+import dev.ipf.whitenoise.android.ui.group.showTransferAdminPicker
 
 /**
  * One reviewed selection for the batch dialog, captured with its account and runtime owner. When [abandon] is set the
@@ -56,7 +57,12 @@ internal class PendingChatDeparture(
     appState: WhiteNoiseAppState,
     titleCopy: GroupTitleCopy,
     val abandon: Boolean = false,
+    val mode: ChatDepartureMode = if (abandon) ChatDepartureMode.ABANDON else ChatDepartureMode.LEAVE_AND_DELETE,
+    val preExcludedTargets: List<ChatDepartureTarget> = emptyList(),
+    val preResolvedOutcomes: Map<String, ChatDepartureOutcome> = emptyMap(),
+    val preResolvedReasons: Map<String, BulkLeaveBlockReason> = emptyMap(),
 ) {
+    val keepHistory: Boolean get() = mode == ChatDepartureMode.LEAVE_KEEP_HISTORY
     val owner = PendingLocalChatDelete.capture(items, controller, appState)
     val actingAccountRef = controller.accountRef
     val reviewItems = items.toList()
@@ -66,9 +72,10 @@ internal class PendingChatDeparture(
                 it.group.groupIdHex,
                 chatListItemDisplayTitle(it, appState, titleCopy),
                 it.isDm(),
-                forgetsDm = it.isDm() && it.offersLocalAbandonment(),
+                forgetsDm = !keepHistory && it.isDm() && it.offersLocalAbandonment(),
             )
         }
+    val allReportedTargets: List<ChatDepartureTarget> = targets + preExcludedTargets
     val abandonmentTargets: List<GroupAbandonmentTarget> =
         controller.accountRef
             ?.takeIf { abandon }
@@ -86,13 +93,37 @@ internal class ChatDepartureUi {
     var selected by mutableStateOf<AppGroupMemberRecordFfi?>(null)
     val stages = mutableStateMapOf<String, ChatDepartureStage>()
     var active = true
-}
+    var roster: DepartureRoster? = null
+        private set
 
-internal class ChatDepartureDecision(
-    val target: ChatDepartureTarget,
-    val members: List<AppGroupMemberRecordFfi>,
-) {
-    val answer = CompletableDeferred<AppGroupMemberRecordFfi?>()
+    private val onEviction: (String, List<AppGroupMemberRecordFfi>) -> Unit = { id, previous ->
+        (decision?.roster ?: roster)?.onEviction(id, previous)
+    }
+
+    /** The batch may stop after preparation without ever opening the picker. */
+    fun releaseRoster() {
+        roster?.chats?.memberSnapshotEvictions?.remove(onEviction)
+        roster = null
+    }
+
+    /** Both batches prepare then choose one group at a time under the existing departure step deadline. */
+    fun <T> prepare(
+        controller: ChatsController,
+        preparation: (T) -> BulkLeavePreparation,
+        read: suspend (String) -> T,
+    ): suspend (String) -> T =
+        { groupId ->
+            releaseRoster()
+            val snapshot = DepartureRoster(controller, groupId) { preparation(read(groupId)) }
+            snapshot.readStable { read(groupId) }.also { result ->
+                // Register before the preparation child returns to the batch. A removal and a
+                // subsequent invalidation can both land before the chooser gets its first frame.
+                if (preparation(result) is BulkLeavePreparation.NeedsSuccessor) {
+                    roster = snapshot
+                    controller.memberSnapshotEvictions.add(onEviction)
+                }
+            }
+        }
 }
 
 internal class ChatDepartureActions(
@@ -123,30 +154,7 @@ internal fun ChatDepartureBatchDialog(
     }
 
     fun start(targets: List<ChatDepartureTarget>) {
-        if (ui.busy || !isCurrent() || !actions.canStart()) return
-        if (!ui.confirmed) actions.onAccepted()
-        ui.confirmed = true
-        ui.busy = true
-        actions.onBusyChange(true)
-        ui.result = null
-        val departingGroups = targets.mapTo(mutableSetOf()) { it.groupId }
-        appState.launchMutation {
-            try {
-                // Only a question about one of these chats pauses the budget, not one from elsewhere.
-                val questionOpen = {
-                    val question = appState.groupChangeConfirmations.pending
-                    question != null && question.target.groupIdHex in departingGroups
-                }
-                val callbacks = departureCallbacks(request, controller, ui, isCurrent, questionOpen)
-                val result = runChatDepartureBatch(targets, isCurrent, callbacks)
-                if (isCurrent()) ui.result = result
-            } finally {
-                ui.busy = false
-                actions.onBusyChange(false)
-                ui.decision?.answer?.complete(null)
-                ui.decision = null
-            }
-        }
+        launchChatDepartureBatch(targets, request, appState, controller, ui, actions, isCurrent)
     }
     if (!ui.confirmed) {
         ChatDepartureReview(
@@ -154,6 +162,7 @@ internal fun ChatDepartureBatchDialog(
             abandonmentTargets = request.abandonmentTargets.takeIf { request.abandon },
             targetCount = request.targets.size,
             forgetsDm = request.targets.any { it.forgetsDm },
+            keepHistory = request.keepHistory,
             actionLabel = actionLabel,
             onConfirm = { start(request.targets) },
             onDismiss = actions.onDismiss,
@@ -162,41 +171,72 @@ internal fun ChatDepartureBatchDialog(
             identity = {
                 GroupActingAccountIdentity(appState, request.actingAccountRef)
                 ChatDepartureReviewTargets(request, appState)
+                BulkLeaveReviewSkippedNote(request)
             },
         )
     } else if (ui.decision != null) {
         ChatDepartureSuccessor(ui, appState, request.actingAccountRef, isCurrent)
     } else {
-        WhiteNoiseAlertDialog(
-            onDismissRequest = actions.onDismiss,
-            modifier = Modifier.testTag("chat.departure.progress"),
-            title = { Text(actionLabel) },
-            text = {
-                val result = ui.result
-                if (result == null) {
-                    Text(ui.progress)
-                } else {
-                    ChatDepartureResultContent(result, request.targets, ui.stages, abandon = request.abandon)
-                }
-            },
-            icon = if (ui.busy) ({ CircularProgressIndicator() }) else null,
-            confirmButton = {
-                ui.result?.takeIf { it.outstanding.isNotEmpty() }?.let { result ->
-                    TextButton(onClick = { start(request.targets.filter { it.groupId in result.outstanding }) }) {
-                        Text(stringResource(R.string.retry))
-                    }
-                }
-            },
-            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) } },
-        )
+        ChatDepartureProgressView(request, ui, actionLabel, actions.onDismiss, ::start)
     }
 }
 
-/** The batch's action label: abandonment, a direct chat's local delete, or a group's leave and delete. */
+/** Runs one reviewed selection and releases its roster even if the account changes mid-batch. */
+private fun launchChatDepartureBatch(
+    targets: List<ChatDepartureTarget>,
+    request: PendingChatDeparture,
+    appState: WhiteNoiseAppState,
+    controller: ChatsController,
+    ui: ChatDepartureUi,
+    actions: ChatDepartureActions,
+    isCurrent: () -> Boolean,
+) {
+    if (ui.busy || !isCurrent() || !actions.canStart()) return
+    if (!ui.confirmed) actions.onAccepted()
+    val previousResult = ui.result
+    ui.confirmed = true
+    ui.busy = true
+    actions.onBusyChange(true)
+    ui.result = null
+    val departingGroups = targets.mapTo(mutableSetOf()) { it.groupId }
+    appState.launchMutation {
+        try {
+            // Only a question about one of these chats pauses the budget, not one from elsewhere.
+            val questionOpen = {
+                val question = appState.groupChangeConfirmations.pending
+                question != null && question.target.groupIdHex in departingGroups
+            }
+            val runResult =
+                if (request.keepHistory) {
+                    val callbacks = bulkLeaveCallbacks(controller, ui, isCurrent, questionOpen)
+                    runBulkLeaveKeepHistoryBatch(
+                        targets = targets,
+                        isCurrent = isCurrent,
+                        callbacks = callbacks,
+                        preResolvedOutcomes = if (previousResult == null) request.preResolvedOutcomes else emptyMap(),
+                        preResolvedReasons = if (previousResult == null) request.preResolvedReasons else emptyMap(),
+                    )
+                } else {
+                    val callbacks = departureCallbacks(request, controller, ui, isCurrent, questionOpen)
+                    runChatDepartureBatch(targets, isCurrent, callbacks)
+                }
+            if (isCurrent()) ui.result = previousResult?.mergedWith(runResult) ?: runResult
+        } finally {
+            ui.releaseRoster()
+            ui.busy = false
+            actions.onBusyChange(false)
+            ui.decision?.answer?.complete(null)
+            ui.decision = null
+        }
+    }
+}
+
+/** The batch's action label: abandonment, keep-history leave, direct-chat local delete, or leave and delete. */
 @StringRes
 private fun PendingChatDeparture.actionLabel(): Int =
     when {
         abandon -> groupAbandonmentBatchLabel(targets.map { it.isDm })
+        keepHistory -> if (targets.size == 1) R.string.leave_group else R.string.chats_leave_groups_action
         targets.all { it.isDm } -> R.string.delete_from_device
         else -> R.string.leave_and_delete
     }
@@ -220,6 +260,7 @@ internal fun ChatDepartureReview(
     confirmEnabled: Boolean = true,
     forgetsDm: Boolean = false,
     ownerKey: Any? = Unit,
+    keepHistory: Boolean = false,
 ) {
     if (abandonmentTargets != null) {
         // Never review an abandonment without its acting account and chats, captured with the request.
@@ -235,12 +276,22 @@ internal fun ChatDepartureReview(
             )
         }
     } else {
+        val confirm =
+            pluralStringResource(
+                if (keepHistory) R.plurals.chat_bulk_leave_confirm else R.plurals.chat_departure_confirm,
+                targetCount,
+                targetCount,
+            )
         ConfirmDialog(
             ownerKey = ownerKey,
             title = actionLabel,
             message =
-                stringResource(R.string.chat_departure_confirm, targetCount) +
-                    if (forgetsDm) " " + stringResource(R.string.chat_departure_forget_dm) else "",
+                if (forgetsDm) {
+                    val forget = stringResource(R.string.chat_departure_forget_dm)
+                    stringResource(R.string.chat_departure_confirm_with_forget_dm, confirm, forget)
+                } else {
+                    confirm
+                },
             confirmLabel = actionLabel,
             identity = identity,
             confirmEnabled = confirmEnabled,
@@ -266,28 +317,12 @@ internal fun departureCallbacks(
     val onProgress = { title: String, completed: Int, total: Int -> ui.progress = "$completed / $total · $title" }
     if (request.abandon) return abandonmentDepartureCallbacks(controller, onProgress)
     return ChatDepartureCallbacks(
-        controller::prepareChatListDeparture,
+        ui.prepare(controller, { it.departurePreparation() }, controller::prepareChatListDeparture),
         choose = { target, members -> chooseDepartureSuccessor(ui, target, members) },
         remove = { target, successor -> removeChatDepartureTarget(target, successor, controller, ui, isCurrent) },
         onProgress = onProgress,
         questionOpen = questionOpen,
     )
-}
-
-internal suspend fun chooseDepartureSuccessor(
-    ui: ChatDepartureUi,
-    target: ChatDepartureTarget,
-    members: List<AppGroupMemberRecordFfi>,
-): AppGroupMemberRecordFfi? {
-    if (!ui.active) return null
-    val decision = ChatDepartureDecision(target, members)
-    ui.selected = members.singleOrNull()
-    ui.decision = decision
-    return try {
-        decision.answer.await()
-    } finally {
-        if (ui.decision === decision) ui.decision = null
-    }
 }
 
 private suspend fun removeChatDepartureTarget(
@@ -323,6 +358,7 @@ private suspend fun removeChatDepartureTarget(
             }
     }
 
+/** Show only current successors and check the same choice again after the confirmation closes. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ChatDepartureSuccessor(
@@ -333,27 +369,26 @@ internal fun ChatDepartureSuccessor(
 ) {
     val decision = ui.decision ?: return
     val selected = ui.selected
-    if (selected == null) {
-        WhiteNoiseEntityPickerSheet(
-            title = stringResource(R.string.transfer_admin),
-            description = decision.target.title,
-            items =
-                decision.members.map {
-                    WhiteNoisePickerItem(it.memberIdHex, appState.displayName(it.memberIdHex))
-                },
-            onSelect = { id -> ui.selected = decision.members.firstOrNull { it.memberIdHex == id } },
-            onDismiss = { decision.answer.complete(null) },
-        )
+
+    /** Rejects input from a completed decision or an earlier account session. */
+    fun canChoose() = isCurrent() && ui.decision === decision && !decision.answer.isCompleted
+    if (!isCurrent()) {
+        LaunchedEffect(decision) { decision.answer.complete(null) }
+    } else if (selected == null) {
+        ChatDeparturePicker(ui, appState, decision, ::canChoose)
     } else {
-        val selectedName = appState.displayName(selected.memberIdHex).ifBlank { stringResource(R.string.member) }
+        var dismissing by remember(decision) { mutableStateOf(false) }
+        val conflict = decision.current(selected) == null
+        LaunchedEffect(decision, selected, conflict, decision.confirmationRequested) {
+            decision.settle(selected) { !dismissing && canChoose() && ui.selected == selected }
+        }
+        val hex = selected.memberIdHex
+        val name = appState.displayName(hex)
+        val selectedName = name.ifBlank { stringResource(R.string.member) }
         ConfirmDialog(
-            ownerKey = decision to selected.memberIdHex,
+            ownerKey = decision to hex,
             title = stringResource(R.string.confirm_transfer_admin_title),
-            message =
-                stringResource(
-                    R.string.confirm_sole_admin_transfer_then_leave_message,
-                    selectedName,
-                ),
+            message = stringResource(R.string.confirm_sole_admin_transfer_then_leave_message, selectedName),
             confirmLabel = stringResource(R.string.group_action_transfer_and_leave),
             destructive = true,
             confirmEnabled = isCurrent(),
@@ -362,21 +397,55 @@ internal fun ChatDepartureSuccessor(
                 GroupMemberReviewPair(
                     appState = appState,
                     group = MemberReviewGroup(decision.target.groupId, decision.target.title),
-                    member =
-                        RecipientSearch.Candidate(
-                            selected.memberIdHex,
-                            appState.displayName(selected.memberIdHex),
-                            appState.npubForDisplay(selected.memberIdHex),
-                        ),
+                    member = RecipientSearch.Candidate(hex, name, appState.npubForDisplay(hex)),
                 )
             },
             onConfirm = {
-                if (isCurrent() && ui.decision === decision && ui.selected == selected) {
-                    decision.answer.complete(selected)
-                }
+                if (canChoose() && ui.selected == selected) decision.confirmationRequested = true
             },
+            onDismissStart = { dismissing = true },
             onDismiss = { decision.answer.complete(null) },
         )
+    }
+}
+
+/** Keep a role refresh tied to the picker that requested it, including its exit animation. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ChatDeparturePicker(
+    ui: ChatDepartureUi,
+    appState: WhiteNoiseAppState,
+    decision: ChatDepartureDecision,
+    canChoose: () -> Boolean,
+) {
+    key(decision) {
+        val conflict = decision.roster?.conflictingRoles(decision.members)
+        // Renames during the same unresolved role change should not restart the native read.
+        val admins = conflict?.admins?.map { it.lowercase() }?.toSet()
+        appState.showTransferAdminPicker(
+            description = decision.target.title,
+            candidates = decision::candidates,
+            onPick = { if (canChoose()) ui.selected = it },
+            onDismiss = { decision.answer.complete(null) },
+            whileOpen = { isOpen ->
+                LaunchedEffect(admins) {
+                    if (conflict != null && canChoose()) {
+                        decision.refreshCandidates { isOpen() && canChoose() && ui.selected == null }
+                    }
+                }
+            },
+        ) { member, index, count, pick ->
+            val hex = member.memberIdHex
+            WhiteNoisePickerRow(
+                item = WhiteNoisePickerItem.person(hex, appState.displayName(hex)),
+                index = index,
+                count = count,
+                checked = false,
+                multiple = false,
+                onSelect = { pick() },
+                modifier = Modifier.testTag("entity.choice.$hex"),
+            )
+        }
     }
 }
 
@@ -435,7 +504,14 @@ private fun ChatDepartureReviewTargets(
                 avatar.image,
                 groupAnimation = avatar.groupAnimation,
             ),
-            actionLabel = stringResource(if (target.isDm) R.string.delete_from_device else R.string.leave_and_delete),
+            actionLabel =
+                stringResource(
+                    when {
+                        request.keepHistory -> R.string.leave_group
+                        target.isDm -> R.string.delete_from_device
+                        else -> R.string.leave_and_delete
+                    },
+                ),
         )
     }
 }

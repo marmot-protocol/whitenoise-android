@@ -68,7 +68,6 @@ class ConversationLinkedDeviceOwnershipTest {
                 val local = rows.getValue("local-send")
                 val sibling = rows.getValue("sibling-live")
                 val imported = rows.getValue("imported-own")
-
                 listOf(local, sibling, imported).forEach { assertTrue(controller.isMessageMine(it.record)) }
                 assertEquals(MessageStatus.Pending, local.status)
                 assertEquals(MessageStatus.Sent, sibling.status)
@@ -89,9 +88,7 @@ class ConversationLinkedDeviceOwnershipTest {
         val records = listOf(localSend, sameText).associateBy { it.messageIdHex }
         val message = TimelineProjector.toAppMessageRecord(localSend)
         val account = ConversationTimelineTestIds.ACCOUNT_ID
-
         val unpublished = unpublishedProjectionIdsMatchingMessage(records, message, account)
-
         assertEquals(listOf("local-send"), unpublished)
     }
 
@@ -102,7 +99,6 @@ class ConversationLinkedDeviceOwnershipTest {
         val local = TimelineProjector.toAppMessageRecord(localSend)
         val sibling = TimelineProjector.toAppMessageRecord(siblingLive)
         val peer = sibling.copy(sender = "someone-else")
-
         assertTrue(MessageProjector.isMine(local, account) && local.isSentFromThisDevice())
         assertTrue(MessageProjector.isMine(sibling, account) && !sibling.isSentFromThisDevice())
         assertFalse(MessageProjector.isMine(peer, account) || peer.isSentFromThisDevice())

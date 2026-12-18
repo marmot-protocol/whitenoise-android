@@ -41,6 +41,7 @@ internal class MessageBubbleFocusedContent(
     val pollTimestampColor: Color,
     /** The layer the bubble's media draws into while the menu is open; null while it is closed. */
     val focusedMessageLayer: GraphicsLayer?,
-    /** True without media; with media, once [focusedMessageLayer] holds a drawing. */
+    /** With media, waits for source capture and a layer drawn at the preview's measurement. */
     val previewReady: Boolean,
+    val liftSource: FocusedMessageSource? = null,
 )

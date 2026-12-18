@@ -47,30 +47,25 @@ import org.robolectric.annotation.Config
 class TopNoticeRegionInsetTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private lateinit var view: View
 
     /** Under a side cutout and a side navigation bar, the banner starts after the cutout and ends before the bar. */
-    @Test
-    fun theRegionKeepsClearOfSideInsets() {
+    @Test fun theRegionKeepsClearOfSideInsets() {
         render { TopNoticeSlot() }
         dispatchSideInsets()
-
         val region = regionBounds()
         assertEquals(CUTOUT_PX.dp.value, region.left.value, TOLERANCE)
         assertEquals((rootBounds().right - NAVIGATION_PX.dp).value, region.right.value, TOLERANCE)
     }
 
     /** When an ancestor has already consumed the side insets, the region adds no padding of its own. */
-    @Test
-    fun theRegionDoesNotPadAgainUnderAConsumingAncestor() {
+    @Test fun theRegionDoesNotPadAgainUnderAConsumingAncestor() {
         render {
             Box(Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 TopNoticeSlot()
             }
         }
         dispatchSideInsets()
-
         val region = regionBounds()
         assertEquals(0f, region.left.value, TOLERANCE)
         assertEquals(rootBounds().right.value, region.right.value, TOLERANCE)

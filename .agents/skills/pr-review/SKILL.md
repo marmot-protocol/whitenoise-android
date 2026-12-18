@@ -45,10 +45,10 @@ CodeRabbit's, still count for their findings.
 - Separate pure moves from logic changes and trace every deleted guard.
 - Settle each uncertainty with the smallest check: read the caller, run one
   focused test, or read the exact-head CI job that exercised the behavior.
-  CI runs compilation, tests, lint and screenshot checks; do not repeat them
-  locally. Screenshot baselines that CI cannot produce are still regenerated
-  locally, as AGENTS.md says. Say whether a trigger was traced in source,
-  reproduced or seen in CI.
+  Use the [local precommit policy](../../../docs/ci-request-policy.md#local-precommit-gate)
+  for scoped tests and GitHub for full validation. Regenerate screenshot
+  baselines locally when CI cannot produce them. Say whether a trigger was
+  traced in source, reproduced or seen in CI.
 - Run untrusted PR code only in an isolated environment without credentials.
 
 ## Findings

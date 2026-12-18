@@ -14,8 +14,7 @@ import org.junit.Test
 /** Distinguishes a user's reviewed repair revision from later progress in the surrounding checkpoint. */
 class AccountSetupApprovalRevisionTest {
     /** An unchanged repair stays approvable through both cached and authoritative snapshot revision advances. */
-    @Test
-    fun unchangedProposalCanBeApprovedAfterTheSnapshotAdvances() =
+    @Test fun unchangedProposalCanBeApprovedAfterTheSnapshotAdvances() =
         runTest {
             val client = FakeSetupClient(repairSnapshot(5uL))
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
@@ -36,21 +35,13 @@ class AccountSetupApprovalRevisionTest {
         }
 
     /** An identical revision in another recovery attempt cannot reuse either publication or device consent. */
-    @Test
-    fun grantsCannotCrossRecoveryEpochs() =
+    @Test fun grantsCannotCrossRecoveryEpochs() =
         runTest {
             for (action in listOf(OnboardingActionFfi.APPROVE_REPAIR, OnboardingActionFfi.CONTINUE_ANYWAY)) {
                 val initial = repairSnapshot(3uL, actions = listOf(action)).copy(recoveryEpoch = "reviewed-epoch")
                 val client = FakeSetupClient(initial)
                 val controller =
-                    AccountSetupController(
-                        SETUP_TEST_ACCOUNT,
-                        client,
-                        backgroundScope,
-                        { true },
-                        { true },
-                        {},
-                    )
+                    AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})
                 controller.reconnect()
                 runCurrent()
                 client.current = initial.copy(recoveryEpoch = "replacement-epoch")
@@ -71,26 +62,22 @@ class AccountSetupApprovalRevisionTest {
     fun replacedProposalCannotUseThePreviousApproval() = rejectFreshRepair(repairSnapshot(6uL, proposalRevision = 4uL))
 
     /** Removing the saved repair invalidates an approval without falling back to the snapshot revision. */
-    @Test
-    fun removedProposalCannotBeApproved() = rejectFreshRepair(repairSnapshot(6uL).copy(proposal = null))
+    @Test fun removedProposalCannotBeApproved() = rejectFreshRepair(repairSnapshot(6uL).copy(proposal = null))
 
     /** An approved or otherwise unavailable decision cannot be submitted a second time after rereading MDK. */
-    @Test
-    fun withdrawnApprovalActionCannotBeSubmitted() =
+    @Test fun withdrawnApprovalActionCannotBeSubmitted() =
         rejectFreshRepair(
             repairSnapshot(6uL, actions = listOf(OnboardingActionFfi.RETRY)),
         )
 
     /** A proposal owned by another step cannot borrow the displayed step's approval action. */
-    @Test
-    fun proposalFromAnotherStepCannotBeApproved() =
+    @Test fun proposalFromAnotherStepCannotBeApproved() =
         rejectFreshRepair(
             repairSnapshot(6uL, proposalStep = OnboardingStepFfi.INBOX_RELAYS),
         )
 
     /** Retry and other non-approval actions still use the current snapshot revision. */
-    @Test
-    fun retryUsesSnapshotRevisionEvenWhenAProposalIsRetained() =
+    @Test fun retryUsesSnapshotRevisionEvenWhenAProposalIsRetained() =
         runTest {
             val client = FakeSetupClient(repairSnapshot(5uL, actions = listOf(OnboardingActionFfi.RETRY)))
             val controller = AccountSetupController(SETUP_TEST_ACCOUNT, client, backgroundScope, { true }, { true }, {})

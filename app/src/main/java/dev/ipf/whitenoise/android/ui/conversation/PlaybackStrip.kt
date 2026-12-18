@@ -24,10 +24,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -40,6 +46,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.Radii
@@ -210,12 +218,26 @@ internal fun PlaybackStripPlayButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    val corner by animateDpAsState(
-        targetValue = if (playing) Radii.md else 20.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "playbackStripPlayShape",
-    )
-    FilledIconButton(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(corner)) {
+    val corner =
+        animateDpAsState(
+            targetValue = if (playing) Radii.md else PLAY_BUTTON_PAUSED_RADIUS,
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            label = "playbackStripPlayShape",
+        )
+    val shape =
+        remember(corner) {
+            object : Shape {
+                override fun createOutline(
+                    size: Size,
+                    layoutDirection: LayoutDirection,
+                    density: Density,
+                ): Outline {
+                    val radiusPx = with(density) { corner.value.toPx() }.coerceIn(0f, size.minDimension / 2f)
+                    return Outline.Rounded(RoundRect(size.toRect(), CornerRadius(radiusPx)))
+                }
+            }
+        }
+    FilledIconButton(onClick = onClick, enabled = enabled, shape = shape) {
         Icon(
             painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
             contentDescription = contentDescription,
@@ -279,3 +301,4 @@ internal fun PlaybackStripCloseButton(
 }
 
 private const val DISABLED_ALPHA = 0.38f
+private val PLAY_BUTTON_PAUSED_RADIUS = 20.dp

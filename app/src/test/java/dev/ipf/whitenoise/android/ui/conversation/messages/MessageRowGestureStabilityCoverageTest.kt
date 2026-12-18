@@ -1,10 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * A message row's pointer modifiers must keep a stable structure while a hold is active.
@@ -12,7 +12,6 @@ import java.io.File
  * pointerInput can pair or detach the live long-press node and cancel the held range (#3407).
  */
 class MessageRowGestureStabilityCoverageTest {
-    /** Each row gesture helper always installs its pointer node and gates availability inside it. */
     @Test
     fun rowGestureHelpersNeverOmitTheirPointerNode() {
         val helpers =
@@ -33,7 +32,6 @@ class MessageRowGestureStabilityCoverageTest {
         }
     }
 
-    /** The bubble passes availability to the hold detector instead of swapping it for a bare Modifier. */
     @Test
     fun messageBubbleKeepsTheHoldDetectorMounted() {
         val bubble = source("ui/conversation/messages/MessageBubble.kt")
@@ -56,10 +54,5 @@ class MessageRowGestureStabilityCoverageTest {
         return source.substring(start, source.indexOf(body, start) + body.length)
     }
 
-    /** Reads a production source from either the app module or the repository root. */
-    private fun source(path: String): String =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/$path"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/$path"),
-        ).first { it.isFile }.readText()
+    private fun source(path: String): String = mainSource(path)
 }

@@ -16,7 +16,12 @@ reject() {
 }
 
 # Guard the security and update-in-place contracts against accidental edits.
-grep -Fq 'workflow_run:' "$workflow"
+# Require the block form and inspect every event entry, even after comments.
+publisher_triggers=$(sed -n '/^on:$/,/^[^[:space:]#]/{ /^  [^[:space:]#]/p; }' "$workflow")
+if [[ "$publisher_triggers" != '  workflow_run:' ]]; then
+  printf 'Expected workflow_run as the only publisher event\n' >&2
+  exit 1
+fi
 grep -Fq "head_repository.full_name == github.repository" "$workflow"
 grep -Fq 'PR_PREVIEW_KEYSTORE_BASE64: ${{ secrets.PR_PREVIEW_KEYSTORE_BASE64 }}' "$workflow"
 reject 'PR_PREVIEW_KEYSTORE' "$build"
@@ -77,7 +82,9 @@ reject 'branches: [master]' "$build"
 grep -Fq 'Update PR description with preview links' "$workflow"
 grep -Fq '.github/scripts/update-pr-preview-links.js' "$workflow"
 grep -Fq 'stable app identity; keeps app data when switching PRs' .github/scripts/update-pr-preview-links.js
-grep -Fq 'github.event.repository.default_branch' "$workflow"
+# Both trusted jobs must use the publisher run's SHA, even if develop moves.
+[[ $(grep -Fxc '          ref: ${{ github.sha }}' "$workflow") -eq 2 ]]
+reject 'ref: ${{ github.event.repository.default_branch' "$workflow"
 reject 'github.event.workflow_run.repository.default_branch' "$workflow"
 # Only the master builder's manual dispatch reaches the preview signing key; a
 # modified builder on another branch runs that branch's copy and must be refused.
@@ -196,9 +203,13 @@ staging=.github/workflows/android-staging-apk.yml
 source_pr_step=$(sed -n '/^          source_pr=""$/,/^          echo "APP_SOURCE_PR=/p' "$staging")
 test -n "$source_pr_step"
 grep -Fq 'pull-requests: read' "$staging"
-export GITHUB_REPOSITORY=example/app GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+# A scheduled run may build an ancestor of its develop head: the step must name the built commit.
+export GITHUB_REPOSITORY=example/app STAGING_SOURCE_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+export GITHUB_SHA=cccccccccccccccccccccccccccccccccccccccc
 export GITHUB_ENV="$fixture/source-pr.env"
+# Stands in for the source PR lookup and fails on any request other than the built commit.
 gh() {
+  [[ $* == "api repos/example/app/commits/$STAGING_SOURCE_SHA/pulls" ]] || { echo "unexpected gh $*" >&2; exit 1; }
   if [[ $LOOKUP_STATUS != 0 ]]; then return "$LOOKUP_STATUS"; fi
   printf '%s' "$LOOKUP_PULLS"
 }
@@ -217,6 +228,8 @@ check_source_pr '' '[{"number":42,"merged_at":"2026-11-12","merge_commit_sha":"b
 check_source_pr '' '[{"number":42,"merged_at":"2026-11-12","merge_commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"number":43,"merged_at":"2026-11-12","merge_commit_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'
 check_source_pr '' '[]' 1
 check_source_pr '' 'invalid JSON'
+check_source_pr '' '[{"number":44,"merged_at":"2026-11-12","merge_commit_sha":"cccccccccccccccccccccccccccccccccccccccc"}]'
+unset STAGING_SOURCE_SHA
 
 # Run the actual resolver with fake PR reads. Refused requests must export no source.
 resolver=$(awk '

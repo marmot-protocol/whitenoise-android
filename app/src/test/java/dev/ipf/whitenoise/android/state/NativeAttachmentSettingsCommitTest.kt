@@ -55,15 +55,16 @@ class NativeAttachmentSettingsCommitTest {
         val granted = CountDownLatch(1)
         val calls = CopyOnWriteArrayList<String>()
         val permissions = CopyOnWriteArrayList<AttachmentAutomaticPermissionFfi>()
+        val fetchPolicy = NativeFetchPolicyFixture()
         val engine =
-            nativeBoundary { method, args ->
+            nativeBoundary(fetchPolicy) { method, args ->
                 when (method) {
-                    "beginAttachmentPermissionUpdate" -> {
+                    "beginNetworkClassUpdate" -> {
                         calls += "revoke"
                         "generation"
                     }
-                    "setAttachmentAutomaticPermission" -> {
-                        permissions += args[2] as AttachmentAutomaticPermissionFfi
+                    "setRuntimeNetworkClass" -> {
+                        permissions += fetchPolicy.applied(args[2])
                         granted.countDown()
                         true
                     }
@@ -112,17 +113,7 @@ class NativeAttachmentSettingsCommitTest {
     ): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = RuntimeEnvironment.getApplication().applicationContext,
-            draftStore =
-                DraftStore(
-                    object : DraftPersistence {
-                        override fun read(): Map<String, String> = emptyMap()
-
-                        override fun write(
-                            key: String,
-                            value: String?,
-                        ) = Unit
-                    },
-                ),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { "account-id" },
             accounts = listOf(AccountSummaryFfi("account", "account-id", true, false, false, true, false)),
             activeAccountRef = "account",

@@ -19,8 +19,8 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ReviewDemoProblem
 import dev.ipf.whitenoise.android.state.ReviewDemoStage
 import dev.ipf.whitenoise.android.state.ReviewDemoStatus
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +37,6 @@ import org.robolectric.annotation.Config
 class DeveloperScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val developerModeWrites = mutableListOf<Boolean>()
     private val streamingDebugWrites = mutableListOf<Boolean>()
@@ -47,20 +46,15 @@ class DeveloperScreenTest {
     private var backCount = 0
 
     /** The developer switch reports its new value once per tap. */
-    @Test
-    fun developerSwitchWritesItsNewValue() {
+    @Test fun developerSwitchWritesItsNewValue() {
         render(developerMode = false)
-
         composeRule.onNodeWithTag("developer.mode.switch").assertIsOff().performClick()
-
         composeRule.runOnIdle { assertEquals(listOf(true), developerModeWrites) }
     }
 
     /** With developer mode off the debugging surfaces are absent, and the warning is still shown. */
-    @Test
-    fun debuggingSurfacesAppearOnlyWithDeveloperModeOn() {
+    @Test fun debuggingSurfacesAppearOnlyWithDeveloperModeOn() {
         render(developerMode = false)
-
         composeRule.onNodeWithTag("developer.warning").assertExists()
         composeRule.onNodeWithText(app.getString(R.string.developer_debugging)).assertDoesNotExist()
         composeRule.onNodeWithTag("developer.streaming_debug").assertDoesNotExist()
@@ -69,23 +63,19 @@ class DeveloperScreenTest {
     }
 
     /** With developer mode on both debugging rows appear and report their own actions. */
-    @Test
-    fun debuggingRowsReportTheirOwnActions() {
+    @Test fun debuggingRowsReportTheirOwnActions() {
         render(developerMode = true, streamingDebug = true)
-
         scrollTo("developer.streaming_debug")
         composeRule.onNodeWithTag("developer.streaming_debug").assertIsOn().performClick()
         scrollTo("developer.diagnostics")
         composeRule.onNodeWithTag("developer.diagnostics").performClick()
-
         composeRule.runOnIdle {
             assertEquals(listOf(false), streamingDebugWrites)
             assertEquals(1, diagnostics)
         }
     }
 
-    @Test
-    fun quarantinedGroupsHasItsOwnDeveloperOnlyNavigationAndCount() {
+    @Test fun quarantinedGroupsHasItsOwnDeveloperOnlyNavigationAndCount() {
         render(developerMode = true)
         scrollTo("developer.quarantined_groups")
         composeRule.onNodeWithText("Quarantined: 2").assertExists()
@@ -98,23 +88,18 @@ class DeveloperScreenTest {
     }
 
     /** Key packages is a recovery destination, so it stays reachable while developer mode is off. */
-    @Test
-    fun keyPackagesStaysReachableWithDeveloperModeOff() {
+    @Test fun keyPackagesStaysReachableWithDeveloperModeOff() {
         render(developerMode = false)
-
         scrollTo("developer.demo.action")
         composeRule.onNodeWithTag("developer.demo.action").assertExists()
         scrollTo("developer.key_packages.row")
         composeRule.onNodeWithTag("developer.key_packages.row").performClick()
-
         composeRule.runOnIdle { assertEquals(1, keyPackages) }
     }
 
     /** The About group states the version, build number and MarmotKit revision of this build. */
-    @Test
-    fun buildFactsAreShownForThisBuild() {
+    @Test fun buildFactsAreShownForThisBuild() {
         render(developerMode = false)
-
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasText("0a5ab20"))
         composeRule.onNodeWithText(app.getString(R.string.about_version)).assertExists()
         composeRule.onNodeWithText("1.4.0").assertExists()
@@ -123,36 +108,30 @@ class DeveloperScreenTest {
     }
 
     /** Back returns to Settings through the caller. */
-    @Test
-    fun backInvokesTheCallerOncePerTap() {
+    @Test fun backInvokesTheCallerOncePerTap() {
         render(developerMode = false)
-
         composeRule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
-
         composeRule.runOnIdle { assertEquals(1, backCount) }
     }
 
     /** Turning developer mode off hides debug controls without resetting the independently stored debug switch. */
-    @Test
-    fun togglingModePreservesStreamingAndKeyPackageRecovery() {
+    @Test fun togglingModePreservesStreamingAndKeyPackageRecovery() {
         val enabled = mutableStateOf(false)
         val streaming = mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                DeveloperContent(
-                    developerMode = enabled.value,
-                    streamingDebug = streaming.value,
-                    build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20"),
-                    onDeveloperModeChange = { enabled.value = it },
-                    onStreamingDebugChange = {
-                        streaming.value = it
-                        streamingDebugWrites += it
-                    },
-                    onBack = {},
-                    onOpenDiagnostics = {},
-                    onOpenKeyPackages = { keyPackages++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            DeveloperContent(
+                developerMode = enabled.value,
+                streamingDebug = streaming.value,
+                build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20"),
+                onDeveloperModeChange = { enabled.value = it },
+                onStreamingDebugChange = {
+                    streaming.value = it
+                    streamingDebugWrites += it
+                },
+                onBack = {},
+                onOpenDiagnostics = {},
+                onOpenKeyPackages = { keyPackages++ },
+            )
         }
         composeRule.onNodeWithTag("developer.mode.switch").performClick()
         scrollTo("developer.streaming_debug")
@@ -173,33 +152,24 @@ class DeveloperScreenTest {
     }
 
     /** The production wrapper writes developer mode while retaining the separately persisted streaming choice. */
-    @Test
-    fun productionWrapperPreservesIndependentStreamingPreference() {
+    @Test fun productionWrapperPreservesIndependentStreamingPreference() {
         app
             .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit()
         val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "alice",
-            )
+            UiOtherFixtures.appState(app, "alice", draftStore = DraftStore.forContext(app))
         appState.updateDeveloperMode(true)
         appState.updateStreamingDebugMode(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                DeveloperScreen(
-                    appState,
-                    onBack = {},
-                    onOpenDiagnostics = {},
-                    onOpenKeyPackages = {},
-                    onOpenQuarantinedGroups = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            DeveloperScreen(
+                appState,
+                onBack = {},
+                onOpenDiagnostics = {},
+                onOpenKeyPackages = {},
+                onOpenQuarantinedGroups = {},
+            )
         }
         composeRule.onNodeWithTag("developer.mode.switch").assertIsOn().performClick()
         composeRule.runOnIdle {
@@ -212,43 +182,38 @@ class DeveloperScreenTest {
     }
 
     /** Staging builds retain their variant badge beside the build facts. */
-    @Test
-    fun stagingBuildRetainsItsBadge() {
+    @Test fun stagingBuildRetainsItsBadge() {
         render(developerMode = false, staging = true)
         scrollTo("developer.staging")
         composeRule.onNodeWithText(app.getString(R.string.settings_staging_badge)).assertExists()
     }
 
     /** Normal builds never advertise staging. */
-    @Test
-    fun normalBuildDoesNotShowAStagingBadge() {
+    @Test fun normalBuildDoesNotShowAStagingBadge() {
         render(developerMode = false)
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasText("0a5ab20"))
         composeRule.onNodeWithTag("developer.staging").assertDoesNotExist()
     }
 
-    @Test
-    fun demoConfirmationAndClearRequireSeparateActions() {
+    @Test fun demoConfirmationAndClearRequireSeparateActions() {
         var starts = 0
         var clears = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                DeveloperContent(
-                    developerMode = false,
-                    streamingDebug = false,
-                    build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20"),
-                    onDeveloperModeChange = {},
-                    onStreamingDebugChange = {},
-                    onBack = {},
-                    onOpenDiagnostics = {},
-                    onOpenKeyPackages = {},
-                    demoStatus = ReviewDemoStatus.Idle,
-                    demoAvailable = true,
-                    demoHasSavedSetup = true,
-                    onStartDemo = { starts++ },
-                    onClearDemo = { clears++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            DeveloperContent(
+                developerMode = false,
+                streamingDebug = false,
+                build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20"),
+                onDeveloperModeChange = {},
+                onStreamingDebugChange = {},
+                onBack = {},
+                onOpenDiagnostics = {},
+                onOpenKeyPackages = {},
+                demoStatus = ReviewDemoStatus.Idle,
+                demoAvailable = true,
+                demoHasSavedSetup = true,
+                onStartDemo = { starts++ },
+                onClearDemo = { clears++ },
+            )
         }
         scrollTo("developer.demo.action")
         composeRule.onNodeWithTag("developer.demo.action").performClick()
@@ -262,50 +227,44 @@ class DeveloperScreenTest {
         composeRule.runOnIdle { assertEquals(1, clears) }
     }
 
-    @Test
-    fun demoExplainsWhyAnUnavailableAccountCannotStart() {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                DeveloperContent(
-                    developerMode = false,
-                    streamingDebug = false,
-                    build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20"),
-                    onDeveloperModeChange = {},
-                    onStreamingDebugChange = {},
-                    onBack = {},
-                    onOpenDiagnostics = {},
-                    onOpenKeyPackages = {},
-                    demoStatus = ReviewDemoStatus.Idle,
-                    demoAvailable = false,
-                )
-            }
+    @Test fun demoExplainsWhyAnUnavailableAccountCannotStart() {
+        composeRule.setUiOtherContent {
+            DeveloperContent(
+                developerMode = false,
+                streamingDebug = false,
+                build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20"),
+                onDeveloperModeChange = {},
+                onStreamingDebugChange = {},
+                onBack = {},
+                onOpenDiagnostics = {},
+                onOpenKeyPackages = {},
+                demoStatus = ReviewDemoStatus.Idle,
+                demoAvailable = false,
+            )
         }
         scrollTo("developer.demo.action")
         composeRule.onNodeWithTag("developer.demo.action").assertIsNotEnabled()
         composeRule.onNodeWithText(app.getString(R.string.review_demo_unavailable)).assertExists()
     }
 
-    @Test
-    fun runningDemoDisablesRepeatedStartAndReadyDemoOpensOnce() {
+    @Test fun runningDemoDisablesRepeatedStartAndReadyDemoOpensOnce() {
         val status = mutableStateOf<ReviewDemoStatus>(ReviewDemoStatus.Running(ReviewDemoStage.VerifyingDelivery))
         var openings = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                DeveloperContent(
-                    developerMode = false,
-                    streamingDebug = false,
-                    build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20"),
-                    onDeveloperModeChange = {},
-                    onStreamingDebugChange = {},
-                    onBack = {},
-                    onOpenDiagnostics = {},
-                    onOpenKeyPackages = {},
-                    demoStatus = status.value,
-                    demoAvailable = true,
-                    demoHasSavedSetup = true,
-                    onOpenDemo = { openings++ },
-                )
-            }
+        composeRule.setUiOtherContent {
+            DeveloperContent(
+                developerMode = false,
+                streamingDebug = false,
+                build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20"),
+                onDeveloperModeChange = {},
+                onStreamingDebugChange = {},
+                onBack = {},
+                onOpenDiagnostics = {},
+                onOpenKeyPackages = {},
+                demoStatus = status.value,
+                demoAvailable = true,
+                demoHasSavedSetup = true,
+                onOpenDemo = { openings++ },
+            )
         }
         scrollTo("developer.demo.action")
         composeRule.onNodeWithTag("developer.demo.action").assertIsNotEnabled()
@@ -313,11 +272,7 @@ class DeveloperScreenTest {
         composeRule.onNodeWithTag("developer.demo.action").performClick()
         composeRule.runOnIdle { assertEquals(1, openings) }
         composeRule.runOnIdle {
-            status.value =
-                ReviewDemoStatus.Failed(
-                    ReviewDemoStage.Preparing,
-                    ReviewDemoProblem.InvalidCheckpoint,
-                )
+            status.value = ReviewDemoStatus.Failed(ReviewDemoStage.Preparing, ReviewDemoProblem.InvalidCheckpoint)
         }
         composeRule.onNodeWithTag("developer.demo.action").assertIsNotEnabled()
         scrollTo("developer.demo.clear")
@@ -335,21 +290,19 @@ class DeveloperScreenTest {
         streamingDebug: Boolean = false,
         staging: Boolean = false,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                DeveloperContent(
-                    developerMode = developerMode,
-                    streamingDebug = streamingDebug,
-                    build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20", staging),
-                    onDeveloperModeChange = { developerModeWrites += it },
-                    onStreamingDebugChange = { streamingDebugWrites += it },
-                    onBack = { backCount++ },
-                    onOpenDiagnostics = { diagnostics++ },
-                    onOpenKeyPackages = { keyPackages++ },
-                    onOpenQuarantinedGroups = { quarantineOpens++ },
-                    quarantineSummary = "Quarantined: 2",
-                )
-            }
+        composeRule.setUiOtherContent {
+            DeveloperContent(
+                developerMode = developerMode,
+                streamingDebug = streamingDebug,
+                build = DeveloperBuildFacts("1.4.0", "140", "0a5ab20", staging),
+                onDeveloperModeChange = { developerModeWrites += it },
+                onStreamingDebugChange = { streamingDebugWrites += it },
+                onBack = { backCount++ },
+                onOpenDiagnostics = { diagnostics++ },
+                onOpenKeyPackages = { keyPackages++ },
+                onOpenQuarantinedGroups = { quarantineOpens++ },
+                quarantineSummary = "Quarantined: 2",
+            )
         }
     }
 }

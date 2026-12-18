@@ -2,30 +2,20 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class OnboardingSavedAccountRecoveryScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class OnboardingSavedAccountRecoveryScreenshotTest : ShotsComposeTest() {
     /** Captures the explicit acknowledgement required before replacing an unreadable checkpoint. */
-    @Test
-    fun unreadableCheckpointRequiresExplicitRecoveryAcknowledgement() {
+    @Test fun unreadableCheckpointRequiresExplicitRecoveryAcknowledgement() {
         composeRule.setContent {
             WhiteNoiseTheme {
                 androidx.compose.material3.Surface(modifier = Modifier.width(360.dp)) {
@@ -49,7 +39,6 @@ class OnboardingSavedAccountRecoveryScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithText("Recover sign-in setup for Marmot User").performClick()
         composeRule.onNodeWithText("Recover sign-in setup?").assertExists()
         composeRule.onRoot().captureRoboImage(

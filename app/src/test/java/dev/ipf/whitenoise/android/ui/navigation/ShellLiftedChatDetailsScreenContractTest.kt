@@ -20,7 +20,9 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.group.CHAT_SETTINGS_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
+import dev.ipf.whitenoise.android.ui.group.GROUP_MANAGEMENT_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.GROUP_RELAYS_SCREEN_TAG
 import dev.ipf.whitenoise.android.ui.group.MUTE_SWITCH_ROW_TAG
 import org.junit.Assert.assertEquals
@@ -40,7 +42,7 @@ import org.robolectric.annotation.Config
  * keeps master's ladder: chat details, then the conversation.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w1280dp-h800dp-mdpi")
+@Config(qualifiers = "en-w1280dp-h800dp-mdpi")
 class ShellLiftedChatDetailsScreenContractTest(
     private val screen: LiftedScreen,
 ) {
@@ -50,20 +52,16 @@ class ShellLiftedChatDetailsScreenContractTest(
     /** Asserts every route audit this test drove found a well-formed stack and a matching saved section. */
     @get:Rule
     val routeAudit = ShellRouteAuditRule()
-
     private val shell = MountedContractShell(composeRule)
     private val app = MountedContractApp(composeRule)
 
     /** Activity recreation keeps the screen open, and Back returns to chat details, then the conversation. */
-    @Test
-    fun theScreenIsKeptByRecreation() {
+    @Test fun theScreenIsKeptByRecreation() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder ->
             openScreen(fixture, holder, shell::awaitCondition)
-
             shell.recreate()
             assertTrue("recreation keeps the ${screen.name} screen", screen.shown(composeRule))
             assertTopIs(holder, screen.destination)
-
             Espresso.pressBack()
             shell.settle()
             assertTrue("Back returns to chat details", shown(DETAILS_TAG))
@@ -76,17 +74,14 @@ class ShellLiftedChatDetailsScreenContractTest(
     }
 
     /** The lock composes nothing of it, and unlocking shows the screen again; Back returns to chat details. */
-    @Test
-    fun theScreenIsKeptByTheLock() {
+    @Test fun theScreenIsKeptByTheLock() {
         app.withMountedApp(messageFixture()) { fixture, holder ->
             openScreen(fixture, holder, app::awaitCondition, viaApp = true)
-
             app.lock(fixture.appState)
             assertFalse("nothing of the screen is composed under the lock", screen.shown(composeRule))
             app.unlock(fixture.appState)
             assertTrue("the lock keeps the ${screen.name} screen", screen.shown(composeRule))
             assertTopIs(holder, screen.destination)
-
             app.systemBack()
             assertTrue("Back returns to chat details", shown(DETAILS_TAG))
             assertFalse(screen.shown(composeRule))
@@ -97,15 +92,12 @@ class ShellLiftedChatDetailsScreenContractTest(
      * Process death does not bring the screen back: a fresh process restores what the saved state holds, the
      * conversation, and nothing above it.
      */
-    @Test
-    fun theScreenIsDroppedByProcessDeath() {
+    @Test fun theScreenIsDroppedByProcessDeath() {
         shell.withRestartableShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder, restart ->
             openScreen(fixture, holder, shell::awaitCondition)
-
             val restored = composeRule.runOnIdle { restart() }
             shell.awaitCondition { restored.selectedChat.value?.id == fixture.target.groupIdHex }
             shell.settle()
-
             val conversation = conversationRoot(restored.shellNavigator.stack)
             assertEquals(listOf(ShellRoute.Chats, conversation), restored.shellNavigator.stack)
             assertFalse("process death drops the ${screen.name} screen", screen.shown(composeRule))
@@ -113,15 +105,12 @@ class ShellLiftedChatDetailsScreenContractTest(
     }
 
     /** An account switch closes the conversation and clears the screen with it. */
-    @Test
-    fun theScreenIsClearedByAnAccountSwitch() {
+    @Test fun theScreenIsClearedByAnAccountSwitch() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder ->
             openScreen(fixture, holder, shell::awaitCondition)
-
             composeRule.runOnIdle { fixture.appState.replaceActiveAccount(OTHER_ACCOUNT_REF) }
             shell.awaitCondition { holder.selectedChat.value == null }
             shell.settle()
-
             assertEquals(CHATS_ROOT, holder.shellNavigator.stack)
             assertFalse("the account switch clears the ${screen.name} screen", screen.shown(composeRule))
         }
@@ -132,11 +121,9 @@ class ShellLiftedChatDetailsScreenContractTest(
      * sign-out in progress) details composes only a Back handler that closes details and leaves the screen on the
      * stack. The screen goes with details, as on master, so reopening details shows the details list, not the screen.
      */
-    @Test
-    fun theScreenIsDroppedWhenDetailsCloseAnotherWay() {
+    @Test fun theScreenIsDroppedWhenDetailsCloseAnotherWay() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder ->
             openScreen(fixture, holder, shell::awaitCondition)
-
             composeRule.runOnIdle { fixture.appState.signOutInProgress = true }
             shell.awaitCondition { !screen.shown(composeRule) }
             Espresso.pressBack()
@@ -144,7 +131,6 @@ class ShellLiftedChatDetailsScreenContractTest(
             composeRule.runOnIdle { fixture.appState.signOutInProgress = false }
             shell.awaitCondition { reads(CONVERSATION_MESSAGE) }
             assertEquals(fixture.target.groupIdHex, holder.selectedChat.value?.id)
-
             composeRule.onNode(conversationHeader()).performClick()
             shell.awaitCondition { shown(DETAILS_TAG) || screen.shown(composeRule) }
             shell.settle()
@@ -165,6 +151,9 @@ class ShellLiftedChatDetailsScreenContractTest(
         await { reads(CONVERSATION_MESSAGE) }
         composeRule.onNode(conversationHeader()).performClick()
         await { shown(DETAILS_TAG) }
+        screen.parentEntryTag?.let { parentTag ->
+            composeRule.onNode(hasTestTag(parentTag)).performScrollTo().performClick()
+        }
         composeRule.onNode(screen.entry()).performScrollTo().performClick()
         await { screen.shown(composeRule) }
         assertFalse("the ${screen.name} screen replaces the details list", shown(DETAILS_TAG))
@@ -208,8 +197,16 @@ class ShellLiftedChatDetailsScreenContractTest(
         private val entryText: Int?,
         private val screenTag: String?,
         private val screenText: Int?,
+        internal val parentEntryTag: String? = null,
     ) {
-        Relays(ChatDetailsDestination.Relays, "chat_info.relays", null, GROUP_RELAYS_SCREEN_TAG, null),
+        Relays(
+            destination = ChatDetailsDestination.Relays,
+            entryTag = "chat_info.relays",
+            entryText = null,
+            screenTag = GROUP_RELAYS_SCREEN_TAG,
+            screenText = null,
+            parentEntryTag = "chat_info.group_management",
+        ),
         GroupInfo(
             destination = ChatDetailsDestination.GroupInfo,
             entryTag = "chat_info.developer_tools",
@@ -217,18 +214,26 @@ class ShellLiftedChatDetailsScreenContractTest(
             screenTag = null,
             screenText = R.string.group_identifiers,
         ),
-        NotificationSettings(
-            ChatDetailsDestination.NotificationSettings,
-            null,
-            R.string.sounds_and_notifications,
-            MUTE_SWITCH_ROW_TAG,
-            null,
+        ChatSettings(
+            destination = ChatDetailsDestination.ChatSettings,
+            entryTag = "chat_info.chat_settings",
+            entryText = null,
+            screenTag = CHAT_SETTINGS_SCREEN_TAG,
+            screenText = null,
         ),
-        BubbleColors(
-            destination = ChatDetailsDestination.BubbleColors,
+        NotificationSettings(
+            destination = ChatDetailsDestination.NotificationSettings,
             entryTag = null,
-            entryText = R.string.chat_bubble_colors,
-            screenTag = "bubble_colors.mine.picker",
+            entryText = R.string.notifications,
+            screenTag = MUTE_SWITCH_ROW_TAG,
+            screenText = null,
+            parentEntryTag = "chat_info.chat_settings",
+        ),
+        GroupManagement(
+            destination = ChatDetailsDestination.GroupManagement,
+            entryTag = "chat_info.group_management",
+            entryText = null,
+            screenTag = GROUP_MANAGEMENT_SCREEN_TAG,
             screenText = null,
         ),
         ;

@@ -5,17 +5,33 @@ import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 
-/** Runs MDK's authoritative sweep while any loaded row owns a deadline. */
+/** Runs MDK's authoritative sweep while the host Activity is started and a loaded row is due (or on resume). */
 internal suspend fun ConversationController.runForegroundDisappearingMessageSweep(account: String) {
+    var forceCheckOnStart = true
+    var observedStartGeneration = conversationHostStarted.value.startGeneration
     while (coroutineContext.isActive) {
+        if (!conversationHostStarted.value.started) {
+            conversationHostStarted.first { it.started }
+            forceCheckOnStart = true
+        }
+        val currentStartGeneration = conversationHostStarted.value.startGeneration
+        if (currentStartGeneration != observedStartGeneration) {
+            observedStartGeneration = currentStartGeneration
+            forceCheckOnStart = true
+        }
         val expiryRows = foregroundSweepExpiryRows()
-        if (expiryRows.any(DisappearingMessageSweep::hasLocalExpiry)) {
-            val nowMillis = clockMillis()
+        val nowMillis = clockMillis()
+        val hasDeadline = expiryRows.any(DisappearingMessageSweep::hasLocalExpiry)
+        val hasExpired = expiryRows.any { DisappearingMessageSweep.isLocallyExpired(nowMillis, it) }
+        val shouldSweepNow = hasDeadline && (forceCheckOnStart || hasExpired)
+        if (hasPublishedAuthoritativeTimeline || expiryRows.isNotEmpty()) forceCheckOnStart = false
+        if (shouldSweepNow) {
             lastForegroundSweepStartedAtMillis = nowMillis
             // Engine-owned gate + prune: the account worker runs the
             // skew/unread deferrals atomically with the prune, serialized
@@ -44,27 +60,39 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             coroutineContext.ensureActive()
             publishTimelineFromIndexes()
         }
-        awaitForegroundDisappearingSweepSchedule()
+        awaitForegroundDisappearingSweepSchedule(forceCheckOnStart, observedStartGeneration)
     }
 }
 
-/** Drains stale wake signals, then waits until the next loaded-row deadline or a schedule change makes a sweep due. */
-private suspend fun ConversationController.awaitForegroundDisappearingSweepSchedule() {
+/** Drains stale wake signals, then waits until the next loaded-row deadline, a schedule change, or host stop. */
+@Suppress("ReturnCount")
+private suspend fun ConversationController.awaitForegroundDisappearingSweepSchedule(
+    forceCheckOnStart: Boolean,
+    observedStartGeneration: Long,
+) {
     while (coroutineContext.isActive) {
+        if (conversationHostStarted.value.interruptsSweepWait(observedStartGeneration)) return
         while (foregroundSweepScheduleSignals.tryReceive().isSuccess) {
             // Drop stale self-signals before sleeping; the next timeout is
             // based on the timeline/group state that is current right now.
         }
-        val delayMillis =
-            DisappearingMessageSweep.nextForegroundSweepDelayMillis(
-                nowMillis = clockMillis(),
-                rows = foregroundSweepExpiryRows(),
-            )
+        if (conversationHostStarted.value.interruptsSweepWait(observedStartGeneration)) return
+        val rows = foregroundSweepExpiryRows()
+        if (forceCheckOnStart && rows.any(DisappearingMessageSweep::hasLocalExpiry)) return
+        val delayMillis = DisappearingMessageSweep.nextForegroundSweepWaitMillis(nowMillis = clockMillis(), rows = rows)
         val wakeSignalReceived =
-            withTimeoutOrNull(delayMillis) {
+            if (delayMillis == null) {
                 foregroundSweepScheduleSignals.receive()
                 true
-            } == true
+            } else {
+                // Bound foreground sleeps so forward wall-clock jumps still trigger a pure in-memory check.
+                withTimeoutOrNull(minOf(delayMillis, DisappearingMessageSweep.FOREGROUND_SWEEP_MAX_DELAY_MS)) {
+                    foregroundSweepScheduleSignals.receive()
+                    true
+                } == true
+            }
+        if (conversationHostStarted.value.interruptsSweepWait(observedStartGeneration)) return
+        if (forceCheckOnStart && foregroundSweepExpiryRows().any(DisappearingMessageSweep::hasLocalExpiry)) return
         if (shouldRunForegroundSweepAfterWake(wakeSignalReceived)) return
     }
 }

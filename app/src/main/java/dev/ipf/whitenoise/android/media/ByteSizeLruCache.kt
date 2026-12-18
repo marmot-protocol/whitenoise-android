@@ -25,6 +25,8 @@ class ByteSizeLruCache<K : Any, V : Any>(
     // Entries whose removal frees no counted heap can opt out of capacity eviction; they still leave
     // through remove, replacement and clear.
     private val isEvictable: (V) -> Boolean = { true },
+    // Hears each key [put] stores, after capacity eviction, so an owner can apply a wider budget.
+    private val onPut: (K) -> Unit = {},
 ) {
     // accessOrder = true → LinkedHashMap iterates in LRU order for eviction.
     private val entries = LinkedHashMap<K, V>(8, 0.75f, true)
@@ -39,13 +41,14 @@ class ByteSizeLruCache<K : Any, V : Any>(
     // that opted out of eviction holds no counted heap and is charged nothing,
     // so it can never make an evictable entry evict itself on insert.
 
-    /** Bytes [value] counts against the cap: at least 1 when evictable, nothing when it opted out. */
-    private fun chargeOf(value: V): Long =
+    /** Bytes a value counts against the cap: at least 1 when evictable, nothing when it opted out. */
+    private val chargeOf: (V) -> Long = { value ->
         if (isEvictable(value)) {
             sizeOf(value).coerceAtLeast(1).toLong()
         } else {
             0L
         }
+    }
 
     /**
      * Inserts or replaces an entry. Updates resident-byte accounting,
@@ -72,7 +75,8 @@ class ByteSizeLruCache<K : Any, V : Any>(
             if (previous !== value) onEntryRemoved(previous)
         }
         residentBytes += valueCharge
-        evictUntilUnderCap()
+        trimToSize(maxBytes)
+        onPut(key)
         return previous
     }
 
@@ -102,6 +106,27 @@ class ByteSizeLruCache<K : Any, V : Any>(
      */
     fun keysSnapshot(): List<K> = entries.keys.toList()
 
+    /** Snapshot of the entries, least recently used first, read without promoting any of them. */
+    fun entriesSnapshot(): List<Pair<K, V>> = entries.entries.map { it.key to it.value }
+
+    /**
+     * Lets [change] alter the value cached under [key] in place and re-counts its bytes around it, so a value
+     * that moved its content out of the heap stops counting. Never promotes or evicts. Returns [change]'s
+     * result, or false without running it when [key] is absent.
+     */
+    fun recount(
+        key: K,
+        change: (V) -> Boolean,
+    ): Boolean {
+        val value = entries.entries.firstOrNull { it.key == key }?.value ?: return false
+        residentBytes -= chargeOf(value)
+        try {
+            return change(value)
+        } finally {
+            residentBytes += chargeOf(value)
+        }
+    }
+
     /** Bytes currently counted against the cap. */
     fun residentBytes(): Long = residentBytes
 
@@ -114,11 +139,6 @@ class ByteSizeLruCache<K : Any, V : Any>(
         require(maxEntryBytes?.let { entryBytes >= it } == true)
         maxBytes = totalBytes
         maxEntryBytes = entryBytes
-    }
-
-    /** Applies normal capacity eviction after insertion. */
-    private fun evictUntilUnderCap() {
-        trimToSize(maxBytes)
     }
 
     /**

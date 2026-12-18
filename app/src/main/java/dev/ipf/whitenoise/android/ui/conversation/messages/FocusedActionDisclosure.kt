@@ -2,204 +2,219 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.BoundsTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.animateBounds
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.util.lerp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.APP_MOTION_CLOSE_MILLIS
 import dev.ipf.whitenoise.android.ui.common.APP_MOTION_OPEN_MILLIS
-import dev.ipf.whitenoise.android.ui.common.AppMotionOpenEasing
 import dev.ipf.whitenoise.android.ui.common.Explanation
-import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 
 internal const val FOCUSED_ACTION_DISCLOSURE_TEST_TAG = "focused-action-disclosure"
 
-// The chevron points down to open the full set and up to return from it.
+// Both ends remain on screen. Ease the panel and disclosure into each resting position.
+internal val DisclosureResizeEasing = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
+
 private const val DISCLOSURE_OPEN_ROTATION = 180f
 
-// Each further row of revealed actions starts this much later.
-private const val REVEALED_ROW_STAGGER_MILLIS = 40
-
-// A revealed cell starts a little small, so it settles into its slot rather than blinking on.
-private const val REVEALED_CELL_INITIAL_SCALE = 0.92f
-
 /**
- * How the actions behind More actions arrive and leave (#4077), on the app's open and close curves.
- *
- * The grid's bounds and the disclosure's place animate between the two states, so the panel grows and
- * shrinks instead of jumping to its new height and the disclosure glides to its new slot. A hidden action
- * fades and settles into its slot as the panel opens, and fades out before it closes. With system
- * animations off every change is immediate.
+ * One progress value owns the panel edge, disclosure and secondary actions. Reversing mid-flight
+ * retraces the same measured slots, even if a row is taller than its neighbours.
  */
-@Immutable
+@Stable
 internal class FocusedActionReveal(
-    private val animated: Boolean,
+    private val progress: State<Float>,
+    private val showingAll: Boolean,
 ) {
-    private fun <T> open(): FiniteAnimationSpec<T> = if (animated) SurfaceMotion.Open.spec() else snap()
+    private val hasSpace by derivedStateOf { progress.value > 0f }
+    private val settled by derivedStateOf { progress.value >= 1f }
 
-    private fun <T> close(): FiniteAnimationSpec<T> = if (animated) SurfaceMotion.Close.spec() else snap()
+    val rotation: Float get() = progress.value * DISCLOSURE_OPEN_ROTATION
 
-    private val boundsTransform = BoundsTransform { _, _ -> open() }
-
-    /** Rows further down start later, so the disclosure gliding past them reaches its slot first. */
-    private fun cellEnter(row: Int): EnterTransition {
-        val delayed: FiniteAnimationSpec<Float> =
-            if (animated) {
-                tween(
-                    durationMillis = APP_MOTION_OPEN_MILLIS,
-                    delayMillis = row * REVEALED_ROW_STAGGER_MILLIS,
-                    easing = AppMotionOpenEasing,
-                )
-            } else {
-                snap()
-            }
-        return fadeIn(delayed) + scaleIn(delayed, initialScale = REVEALED_CELL_INITIAL_SCALE)
+    /** Keep rows for measurement until fully closed. Only fully open actions accept input or TalkBack. */
+    @Composable
+    fun Cell(content: @Composable () -> Unit) {
+        if (showingAll || hasSpace) {
+            Box(Modifier.focusedStackInputGuard(showingAll && settled), propagateMinConstraints = true) { content() }
+        }
     }
 
-    private val cellExit: ExitTransition
-        get() = fadeOut(close()) + scaleOut(close(), targetScale = REVEALED_CELL_INITIAL_SCALE)
-
-    /**
-     * The action grid: each cell in the column its slot falls in, rows as tall as their tallest cell, and
-     * the grid's size animating as cells arrive, leave or move. Unless [lastMayPair], the last cell starts a
-     * row of its own; a last cell at the start of a row may take its own width, up to the grid's.
-     */
+    /** Measure the stable action columns once per layout and put the disclosure on the moving bottom edge. */
     @Composable
     fun Grid(
-        columnWidths: List<Dp>,
-        lastMayPair: Boolean,
-        content: @Composable LookaheadScope.() -> Unit,
-    ) {
-        LookaheadScope {
-            val scope = this
-            Layout(
-                content = { scope.content() },
-                modifier = Modifier.animateContentSize(open(), alignment = Alignment.TopStart),
-            ) { measurables, _ ->
-                val columns = columnWidths.size
-                val gap = messageActionColumnGap.roundToPx()
-                val widths = columnWidths.map { it.roundToPx() }
-                val gridWidth = widths.sum() + gap * (columns - 1)
-                val slots =
-                    measurables.indices.map { index ->
-                        val startsRow = index == measurables.lastIndex && !lastMayPair && index % columns != 0
-                        if (startsRow) index + columns - index % columns else index
-                    }
-                val placeables =
-                    measurables.mapIndexed { index, measurable ->
-                        val column = widths[slots[index] % columns]
-                        val alone = index == measurables.lastIndex && slots[index] % columns == 0
-                        measurable.measure(Constraints(minWidth = column, maxWidth = if (alone) gridWidth else column))
-                    }
-                val rows = (slots.maxOrNull() ?: -1) / columns + 1
-                val rowHeights = IntArray(rows)
-                placeables.forEachIndexed { index, cell ->
-                    val row = slots[index] / columns
-                    rowHeights[row] = maxOf(rowHeights[row], cell.height)
-                }
-                val rowTops = rowHeights.runningFold(0) { top, height -> top + height + gap }
-                // An empty grid has no rows, and so no gap to take back below them.
-                layout(gridWidth.coerceAtLeast(0), (rowTops.last() - gap).coerceAtLeast(0)) {
-                    placeables.forEachIndexed { index, cell ->
-                        val column = slots[index] % columns
-                        cell.placeRelative(widths.take(column).sum() + gap * column, rowTops[slots[index] / columns])
-                    }
-                }
-            }
-        }
-    }
-
-    /** Moves a cell to its new slot along the panel's curve instead of jumping there. */
-    @OptIn(ExperimentalSharedTransitionApi::class)
-    fun glide(scope: LookaheadScope): Modifier = Modifier.animateBounds(scope, boundsTransform = boundsTransform)
-
-    /**
-     * A hidden action, settling into its slot after the first level; [row] counts from the first hidden row.
-     *
-     * Once the full set closes, a cell still fading out takes no touches and leaves the accessibility tree,
-     * so a tap on a fading Delete cannot start a delete from the first level.
-     */
-    @Composable
-    fun Cell(
-        visible: Boolean,
-        row: Int,
+        grid: FocusedActionGridColumns,
+        firstLevelCount: Int,
+        disclosureWidth: Dp?,
         content: @Composable () -> Unit,
     ) {
-        AnimatedVisibility(visible = visible, enter = cellEnter(row), exit = cellExit) {
-            Box(if (visible) Modifier else LeavingCell, propagateMinConstraints = true) { content() }
+        Layout(content = content) { measurables, _ ->
+            val widths = grid.widths.map { it.roundToPx() }
+            val actions = if (disclosureWidth == null) measurables else measurables.dropLast(1)
+            val cells =
+                actions.mapIndexed { index, cell ->
+                    cell.measure(Constraints.fixedWidth(widths[index % widths.size]))
+                }
+            val rows =
+                FocusedActionRows(
+                    widths,
+                    cells.map { it.height },
+                    messageActionColumnGap.roundToPx(),
+                    firstLevelCount,
+                    grid.disclosurePairs,
+                )
+            val edge = rows.disclosure(progress.value, disclosureWidth?.roundToPx() ?: 0)
+            val button = disclosureWidth?.let { measurables.last().measure(Constraints.fixedWidth(edge.width)) }
+            val height = if (button == null) rows.height else edge.top + button.height
+            val start = if (layoutDirection == LayoutDirection.Ltr) 0f else 1f
+            layout(rows.width, height) {
+                cells.forEachIndexed { index, cell ->
+                    val slot = rows.position(index)
+                    val amount = rows.revealed(index, edge)
+                    if (amount >= 1f) {
+                        cell.placeRelative(slot.x, slot.y)
+                    } else if (amount > 0f) {
+                        cell.placeRelativeWithLayer(slot.x, slot.y) {
+                            clip = true
+                            transformOrigin = TransformOrigin(start, 0f)
+                            scaleX = amount
+                            scaleY = amount
+                            alpha = amount
+                        }
+                    }
+                }
+                button?.placeRelative(edge.left, edge.top)
+            }
         }
-    }
-
-    /** The disclosure chevron's turn, in step with the panel. */
-    @Composable
-    fun chevronRotation(showingAll: Boolean): Float {
-        val rotation by animateFloatAsState(
-            targetValue = if (showingAll) DISCLOSURE_OPEN_ROTATION else 0f,
-            animationSpec = if (showingAll) open() else close(),
-            label = "focused-action-disclosure-chevron",
-        )
-        return rotation
     }
 }
 
-/** Swallows every pointer event before the cell's button sees it and hides the cell from accessibility. */
-private val LeavingCell =
-    Modifier
-        .clearAndSetSemantics {}
-        .pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+/** Logical coordinates from the start edge. Compose mirrors placement and the reveal pivot together. */
+internal data class FocusedDisclosureFrame(
+    val left: Int,
+    val top: Int,
+    val width: Int,
+)
+
+/** Measured row bounds shared by the first level, the expanded menu and every intermediate frame. */
+internal class FocusedActionRows(
+    private val widths: List<Int>,
+    private val heights: List<Int>,
+    private val gap: Int,
+    private val firstLevelCount: Int,
+    private val disclosurePairs: Boolean,
+) {
+    private val columns = widths.size
+    private val tops = heights.chunked(columns).runningFold(0) { top, row -> top + row.max() + gap }
+    private val compact = buttonSlot(firstLevelCount)
+    private val expanded = buttonSlot(heights.size)
+    val width = widths.sum() + gap * (columns - 1)
+    val height = (tops.last() - gap).coerceAtLeast(0)
+
+    /** Locate an action or an empty slot immediately after the final row. */
+    fun position(index: Int): IntOffset {
+        val left = if (index % columns == 0) 0 else widths.first() + gap
+        return IntOffset(left, tops[index / columns])
+    }
+
+    /** Skip the second column when neither disclosure label fits there. */
+    private fun buttonSlot(after: Int): IntOffset {
+        val remainder = after % columns
+        return position(if (disclosurePairs || remainder == 0) after else after + columns - remainder)
+    }
+
+    /** A button leaving a shared row must clear the first-level neighbour before travelling sideways. */
+    fun disclosure(
+        progress: Float,
+        labelWidth: Int,
+    ): FocusedDisclosureFrame {
+        val top = lerp(compact.y, expanded.y, progress)
+        val shiftStart = if (compact.x == 0) compact.y else tops[firstLevelCount / columns + 1]
+        val shift = ((top - shiftStart).toFloat() / (expanded.y - shiftStart).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val standalone = maxOf(widths.first(), labelWidth).coerceAtMost(width)
+        val fromWidth = if (compact.x == 0) standalone else widths.last()
+        val toWidth = if (expanded.x == 0) standalone else widths.last()
+        return FocusedDisclosureFrame(lerp(compact.x, expanded.x, shift), top, lerp(fromWidth, toWidth, shift))
+    }
+
+    /**
+     * A partial row scales from its top start corner to stay inside the space above the moving button.
+     * Its final neighbour may instead share the row once enough horizontal space opens beside it.
+     */
+    fun revealed(
+        index: Int,
+        edge: FocusedDisclosureFrame,
+    ): Float {
+        if (index < firstLevelCount) return 1f
+        val top = tops[index / columns]
+        val height = heights[index].coerceAtLeast(1)
+        val fraction =
+            if (top == expanded.y) {
+                val beside = (edge.left - gap).toFloat() / widths.first().coerceAtLeast(1)
+                val inside = (edge.top + height - top).toFloat() / height
+                minOf(beside, inside)
+            } else {
+                // An unpaired disclosure can start below a taller cell in the preceding row.
+                val start = maxOf(compact.y, top + gap)
+                val distance = minOf(height, expanded.y - start).coerceAtLeast(1)
+                (edge.top - start).toFloat() / distance
+            }
+        return fraction.coerceIn(0f, 1f)
+    }
+}
+
+/** Turn off the transition synchronously when the system disables animations, including mid-flight. */
+@Composable
+internal fun rememberFocusedActionReveal(showingAll: Boolean): FocusedActionReveal {
+    val target = if (showingAll) 1f else 0f
+    val progress =
+        if (rememberSystemAnimationsEnabled()) {
+            val duration = if (showingAll) APP_MOTION_OPEN_MILLIS else APP_MOTION_CLOSE_MILLIS
+            val reveal = remember { Animatable(target) }
+            LaunchedEffect(target) {
+                if (reveal.value != target) {
+                    withTransitionClock { reveal.animateTo(target, tween(duration, easing = DisclosureResizeEasing)) }
                 }
             }
+            reveal.asState()
+        } else {
+            rememberUpdatedState(target)
         }
-
-/** The reveal for this composition, honouring the system's animation setting. */
-@Composable
-internal fun rememberFocusedActionReveal(): FocusedActionReveal {
-    val animated = rememberSystemAnimationsEnabled()
-    return remember(animated) { FocusedActionReveal(animated) }
+    return remember(progress, showingAll) { FocusedActionReveal(progress, showingAll) }
 }
 
 /** The row that shows every action, or returns to the first level once they are shown. */
 @Composable
 internal fun focusedActionDisclosure(
+    reveal: FocusedActionReveal,
     showingAll: Boolean,
     onToggle: () -> Unit,
 ): FocusedMessageAction {
@@ -208,7 +223,6 @@ internal fun focusedActionDisclosure(
         stringResource(
             if (showingAll) R.string.explanation_message_action_fewer else R.string.explanation_message_action_more,
         )
-    val reveal = rememberFocusedActionReveal()
     return FocusedMessageAction(
         label = label,
         supportingLabel = null,
@@ -218,7 +232,7 @@ internal fun focusedActionDisclosure(
             Icon(
                 painter = painterResource(R.drawable.ic_expand_more),
                 contentDescription = null,
-                modifier = Modifier.size(FocusedActionIconSize).rotate(reveal.chevronRotation(showingAll)),
+                modifier = Modifier.size(FocusedActionIconSize).graphicsLayer { rotationZ = reveal.rotation },
             )
         },
         onClick = onToggle,

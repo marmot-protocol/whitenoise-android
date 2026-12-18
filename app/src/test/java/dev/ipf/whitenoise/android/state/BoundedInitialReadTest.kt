@@ -15,7 +15,6 @@ class BoundedInitialReadTest {
         runTest {
             var closed = false
             val resource = Any()
-
             assertSame(
                 resource,
                 awaitBoundedInitialResourceRead(
@@ -56,7 +55,6 @@ class BoundedInitialReadTest {
                 fail("expected the timeout branch to throw")
             } catch (_: ConversationInitialLoadTimeoutException) {
             }
-
             releaseRead.complete(Unit)
             closed.await()
             assertTrue(timedOut)
@@ -100,9 +98,7 @@ class BoundedInitialReadTest {
                     budgetMillis = 10L,
                     producerDispatcher = StandardTestDispatcher(testScheduler),
                 )
-
             assertEquals("subscription", subscription)
-
             try {
                 snapshotRead.await {
                     releaseSnapshot.await()
@@ -113,7 +109,6 @@ class BoundedInitialReadTest {
             } catch (_: ConversationInitialLoadTimeoutException) {
                 timedOut = true
             }
-
             releaseSnapshot.complete(Unit)
             snapshotFinished.await()
             snapshotRead.cancel()
@@ -132,7 +127,6 @@ class BoundedInitialReadTest {
                     budgetMillis = 10L,
                     producerDispatcher = StandardTestDispatcher(testScheduler),
                 )
-
             try {
                 repeat(3) { attempt ->
                     try {
@@ -156,11 +150,9 @@ class BoundedInitialReadTest {
                         }
                     }
                 }
-
                 assertEquals(1, startedReads)
                 assertEquals(1, maxActiveReads)
                 assertEquals(1, activeReads)
-
                 releaseSnapshot.complete(Unit)
                 testScheduler.runCurrent()
                 assertEquals(
@@ -187,7 +179,6 @@ class BoundedInitialReadTest {
                     producerDispatcher = StandardTestDispatcher(testScheduler),
                     closeUnclaimed = { closeCount += 1 },
                 )
-
             try {
                 try {
                     resourceRead.await {
@@ -198,20 +189,15 @@ class BoundedInitialReadTest {
                     fail("expected the first resource read to time out")
                 } catch (_: ConversationInitialLoadTimeoutException) {
                 }
-
                 try {
                     resourceRead.await { error("an active producer must remain single-flight") }
                     fail("expected the active resource read to reject a duplicate retry")
                 } catch (_: ConversationInitialLoadStillInFlightException) {
                 }
-
                 assertEquals(1, startedReads)
                 releaseRead.complete(Unit)
                 testScheduler.runCurrent()
-                assertEquals(
-                    "subscription",
-                    resourceRead.await { error("a retry must consume the retained resource") },
-                )
+                assertEquals("subscription", resourceRead.await { error("a retry must consume the retained resource") })
                 assertEquals(1, startedReads)
                 assertEquals(0, closeCount)
             } finally {
@@ -235,7 +221,6 @@ class BoundedInitialReadTest {
                         closed.complete(Unit)
                     },
                 )
-
             try {
                 resourceRead.await {
                     releaseRead.await()
@@ -244,7 +229,6 @@ class BoundedInitialReadTest {
                 fail("expected the resource read to time out")
             } catch (_: ConversationInitialLoadTimeoutException) {
             }
-
             resourceRead.cancel()
             releaseRead.complete(Unit)
             closed.await()
@@ -253,31 +237,11 @@ class BoundedInitialReadTest {
 
     @Test
     fun nativeOpenTimeoutsRequireRestartInsteadOfRetry() {
-        assertTrue(
-            isTerminalOpenFailure(
-                ConversationInitialLoadTimeoutException(),
-            ),
-        )
-        assertTrue(
-            isTerminalOpenFailure(
-                ConversationInitialLoadStillInFlightException(),
-            ),
-        )
-        assertEquals(
-            false,
-            isTerminalOpenFailure(IllegalStateException("stream ended")),
-        )
-        assertEquals(
-            false,
-            shouldOfferConversationLoadRetry(ConversationInitialLoadTimeoutException()),
-        )
-        assertEquals(
-            false,
-            shouldOfferConversationLoadRetry(ConversationInitialLoadStillInFlightException()),
-        )
-        assertEquals(
-            true,
-            shouldOfferConversationLoadRetry(IllegalStateException("stream ended")),
-        )
+        assertTrue(isTerminalOpenFailure(ConversationInitialLoadTimeoutException()))
+        assertTrue(isTerminalOpenFailure(ConversationInitialLoadStillInFlightException()))
+        assertEquals(false, isTerminalOpenFailure(IllegalStateException("stream ended")))
+        assertEquals(false, shouldOfferConversationLoadRetry(ConversationInitialLoadTimeoutException()))
+        assertEquals(false, shouldOfferConversationLoadRetry(ConversationInitialLoadStillInFlightException()))
+        assertEquals(true, shouldOfferConversationLoadRetry(IllegalStateException("stream ended")))
     }
 }

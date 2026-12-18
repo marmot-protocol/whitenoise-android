@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -21,25 +20,22 @@ import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
 import dev.ipf.whitenoise.android.ui.common.WindowFold
 import dev.ipf.whitenoise.android.ui.common.WindowFolds
 import dev.ipf.whitenoise.android.ui.common.WindowLayout
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The chat layout on foldables and flip phones (#3685): an unfolded book-style foldable, the same
  * device held half open, a flip phone in the tabletop posture and a flip phone's cover screen.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class AdaptivePostureScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+class AdaptivePostureScreenshotTest : ShotsComposeV2Test() {
+    /** Pins dates and times to UTC, so baselines match on CI and on any developer's machine. */
+    @get:Rule val clock = ShotsClockRule()
 
     /** Golden: an unfolded book-style foldable in portrait fits the list beside the chat. */
     @Test
@@ -56,7 +52,7 @@ class AdaptivePostureScreenshotTest {
     @Config(sdk = [36], qualifiers = "ar-rEG-ldrtl-w673dp-h841dp-mdpi")
     fun halfOpenBookFoldableRtl() = capture("posture_half_open_book_rtl", darkTheme = true, folds = ::bookFold)
 
-    /** Golden: large text in the 300dp list and its adjacent conversation. */
+    /** Golden: large text in the narrow list and its adjacent conversation. */
     @Test
     @Config(sdk = [36], qualifiers = "en-w673dp-h841dp-mdpi")
     fun unfoldedPortraitFoldableLargeText() = captureLargeText("posture_unfolded_portrait_large_text")
@@ -74,7 +70,6 @@ class AdaptivePostureScreenshotTest {
     @Config(sdk = [36], qualifiers = "en-w340dp-h360dp-mdpi")
     fun flipCoverScreenChat() = capture("posture_flip_cover_chat") { WindowFolds.None }
 
-    /** Golden: the cover screen's chat list. */
     @Test
     @Config(sdk = [36], qualifiers = "en-w340dp-h360dp-mdpi")
     fun flipCoverScreenList() = capture("posture_flip_cover_list", openChat = false) { WindowFolds.None }

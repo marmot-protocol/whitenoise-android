@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalBytesFfi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,7 +24,7 @@ class NativeAttachmentLeaseCleanupTest {
                 val reader =
                     NativeAttachmentLocalAccess(
                         cacheRoot = root,
-                        queryAssets = { listOf(AttachmentLocalAssetFfi("asset", 3u)) },
+                        queryAssets = { listOf(localAssetFixture("asset", 3u)) },
                         readAsset = { _, _, _ ->
                             currentCoroutineContext().cancel()
                             AttachmentLocalBytesFfi(true, byteArrayOf(1, 2, 3))
@@ -58,10 +57,7 @@ class NativeAttachmentLeaseCleanupTest {
                     NativeAttachmentLocalAccess(
                         cacheRoot = root,
                         queryAssets = {
-                            listOf(
-                                AttachmentLocalAssetFfi("first", 3u),
-                                AttachmentLocalAssetFfi("second", 3u),
-                            )
+                            listOf(localAssetFixture("first", 3u), localAssetFixture("second", 3u))
                         },
                         readAsset = { reference, _, _ ->
                             if (reference == "second") throw IOException("second asset unavailable")

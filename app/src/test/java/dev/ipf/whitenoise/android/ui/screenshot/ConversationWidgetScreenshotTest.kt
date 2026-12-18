@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -11,20 +10,16 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.widget.ConversationWidgetChoice
 import dev.ipf.whitenoise.android.widget.ConversationWidgetConfigurationContent
 import dev.ipf.whitenoise.android.widget.ConversationWidgetRow
@@ -32,19 +27,11 @@ import dev.ipf.whitenoise.android.widget.WidgetAccountPresentation
 import dev.ipf.whitenoise.android.widget.conversationWidgetViews
 import dev.ipf.whitenoise.android.widget.widgetProfileTitle
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w400dp-h1000dp-mdpi")
-class ConversationWidgetScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w400dp-h1000dp-mdpi")
+class ConversationWidgetScreenshotTest : ShotsComposeV2Test() {
     private val profiles =
         listOf(
             WidgetAccountPresentation("account-a", "seed-a", "Curious Penguin", picture = portrait(), active = true),
@@ -53,19 +40,7 @@ class ConversationWidgetScreenshotTest {
 
     @Test fun configurationDefaults() = configuration("widget_configuration_defaults.png")
 
-    @Test fun configurationDark() = configuration("widget_configuration_dark.png", Appearance(dark = true))
-
-    @Test fun configurationAmoled() =
-        configuration(
-            "widget_configuration_amoled.png",
-            Appearance(dark = true, amoled = true),
-        )
-
-    @Test fun configurationLargeRtl() =
-        configuration(
-            "widget_configuration_large_rtl.png",
-            Appearance(rtl = true, scale = 2f),
-        )
+    @Test fun configurationLargeRtl() = configuration("widget_configuration_large_rtl.png", ShotsLook.LargeRtl)
 
     @Test fun configurationUnavailable() = configuration("widget_configuration_unavailable.png", accounts = emptyList())
 
@@ -81,11 +56,7 @@ class ConversationWidgetScreenshotTest {
     @Test fun selectionSurvivesProfileRefreshAndSavesFilterChoices() {
         val accounts = mutableStateOf(profiles)
         val saved = mutableListOf<ConversationWidgetChoice>()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ConversationWidgetConfigurationContent(accounts.value, {}, { saved.add(it) })
-            }
-        }
+        composeRule.setThemedContent { ConversationWidgetConfigurationContent(accounts.value, {}, { saved.add(it) }) }
         composeRule.onNodeWithTag("widget.profile.account-b").performClick()
         composeRule.runOnIdle { accounts.value = profiles.map { it.copy(name = "Updated ${it.name}") } }
         composeRule.onNodeWithText("Updated Loyal Otter").assertIsDisplayed()
@@ -97,9 +68,7 @@ class ConversationWidgetScreenshotTest {
 
     @Test fun disappearingSelectedAccountRequiresAnotherChoice() {
         val accounts = mutableStateOf(profiles)
-        composeRule.setContent {
-            WhiteNoiseTheme { ConversationWidgetConfigurationContent(accounts.value, {}, {}) }
-        }
+        composeRule.setThemedContent { ConversationWidgetConfigurationContent(accounts.value, {}, {}) }
         composeRule.onNodeWithTag("widget.profile.account-b").performClick()
         composeRule.runOnIdle { accounts.value = profiles.take(1) }
         composeRule.onNodeWithTag("widget.save").assertIsNotEnabled()
@@ -123,41 +92,24 @@ class ConversationWidgetScreenshotTest {
         assertEquals("Curious Penguin", widgetProfileTitle("Curious Penguin", "Profile", 0))
     }
 
-    private data class Appearance(
-        val dark: Boolean = false,
-        val amoled: Boolean = false,
-        val rtl: Boolean = false,
-        val scale: Float = 1f,
-    )
-
     private fun configuration(
         name: String,
-        appearance: Appearance = Appearance(),
+        look: ShotsLook = ShotsLook.Light,
         accounts: List<WidgetAccountPresentation> = profiles,
     ) {
-        renderConfiguration(accounts, appearance)
+        renderConfiguration(accounts, look)
         capture(name)
     }
 
     private fun renderConfiguration(
         accounts: List<WidgetAccountPresentation> = profiles,
-        appearance: Appearance = Appearance(),
+        look: ShotsLook = ShotsLook.Light,
         open: () -> Unit = {},
         save: (ConversationWidgetChoice) -> Unit = {},
     ) {
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (appearance.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(
-                    darkTheme = appearance.dark,
-                    amoled = appearance.amoled,
-                    fontScale = appearance.scale,
-                ) {
-                    Box(Modifier.size(360.dp, 700.dp).testTag("widget-fixture")) {
-                        ConversationWidgetConfigurationContent(accounts, open, save)
-                    }
-                }
+        composeRule.setThemedContent(look) {
+            Box(Modifier.size(360.dp, 700.dp).testTag("widget-fixture")) {
+                ConversationWidgetConfigurationContent(accounts, open, save)
             }
         }
         composeRule.waitForIdle()

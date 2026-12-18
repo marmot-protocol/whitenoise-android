@@ -15,8 +15,7 @@ import org.junit.Test
 
 /** Leaving the page cancels MDK's refresh once, whenever MDK admits it, and a later page waits for that cancel. */
 internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
-    @Test
-    fun stopCancelsTheRunningRefreshAndDropsLateResults() =
+    @Test fun stopCancelsTheRunningRefreshAndDropsLateResults() =
         runTest {
             val reader = FakeReader(listOf(row(0, UNKNOWN, checkedAt = null)))
             val gate = CompletableDeferred<Unit>()
@@ -27,14 +26,12 @@ internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
                 status(FollowAvailabilityRefreshPhaseFfi.COMPLETE)
             }
             val discovery = discovery(reader)
-
             discovery.start()
             runCurrent()
             assertEquals(1, reader.refreshes)
             discovery.stop()
             runCurrent()
             assertEquals(listOf(7uL), reader.cancelled)
-
             gate.complete(Unit)
             advanceUntilIdle()
             assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)
@@ -42,25 +39,21 @@ internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
             assertEquals(1, reader.refreshes)
         }
 
-    @Test
-    fun stopAfterTheRefreshEndedCancelsNothing() =
+    @Test fun stopAfterTheRefreshEndedCancelsNothing() =
         runTest {
             val reader = FakeReader(listOf(row(0, READY, checkedAt = 1uL)))
             reader.statusValue = status(FollowAvailabilityRefreshPhaseFfi.RUNNING, operationId = 9uL)
             val discovery = discovery(reader)
-
             discovery.start()
             advanceUntilIdle()
             discovery.stop()
             advanceUntilIdle()
-
             assertTrue(reader.cancelled.isEmpty())
             assertEquals(FriendsOnMarmotPhase.Done, discovery.state.value.phase)
             assertEquals(listOf(hex(0)), discovery.state.value.readyIds)
         }
 
-    @Test
-    fun leavingBeforeMdkAdmitsTheRefreshCancelsItOnceRunning() =
+    @Test fun leavingBeforeMdkAdmitsTheRefreshCancelsItOnceRunning() =
         runTest {
             val reader = FakeReader(listOf(row(0, UNKNOWN, checkedAt = null)))
             val gate = CompletableDeferred<Unit>()
@@ -69,22 +62,19 @@ internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
                 status(FollowAvailabilityRefreshPhaseFfi.COMPLETE)
             }
             val discovery = discovery(reader)
-
             discovery.start()
             runCurrent()
             assertEquals(1, reader.refreshes)
             discovery.stop()
             runCurrent()
             assertTrue(reader.cancelled.isEmpty())
-
             reader.statusValue = status(FollowAvailabilityRefreshPhaseFfi.RUNNING, operationId = 8uL)
             advanceTimeBy(500)
             assertEquals(listOf(8uL), reader.cancelled)
             gate.complete(Unit)
         }
 
-    @Test
-    fun cleanupStopsOnceAnotherOperationHasEnded() =
+    @Test fun cleanupStopsOnceAnotherOperationHasEnded() =
         runTest {
             val reader = FakeReader(listOf(row(0, UNKNOWN, checkedAt = null)))
             reader.statusValue = status(FollowAvailabilityRefreshPhaseFfi.COMPLETE, operationId = 4uL)
@@ -94,21 +84,18 @@ internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
                 status(FollowAvailabilityRefreshPhaseFfi.COMPLETE)
             }
             val discovery = discovery(reader)
-
             discovery.start()
             runCurrent()
             discovery.stop()
             reader.statusValue = status(FollowAvailabilityRefreshPhaseFfi.COMPLETE, operationId = 5uL)
             val reads = reader.statusReads
             advanceUntilIdle()
-
             assertTrue(reader.cancelled.isEmpty())
             assertEquals(reads + 1, reader.statusReads)
             gate.complete(Unit)
         }
 
-    @Test
-    fun aNewScreenWaitsForTheEarlierScreensCancel() =
+    @Test fun aNewScreenWaitsForTheEarlierScreensCancel() =
         runTest {
             val pending = mutableMapOf<String, Job>()
             val reader = FakeReader(listOf(row(0, UNKNOWN, checkedAt = null)))
@@ -122,7 +109,6 @@ internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
             reader.onCancel = { cancelGate.await() }
             val first = discovery(reader, pending)
             val second = discovery(reader, pending)
-
             first.start()
             runCurrent()
             first.stop()
@@ -130,7 +116,6 @@ internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
             runCurrent()
             assertEquals(listOf(7uL), reader.cancelled)
             assertEquals(1, reader.refreshes)
-
             reader.statusValue = status(FollowAvailabilityRefreshPhaseFfi.CANCELLED, operationId = 7uL)
             cancelGate.complete(Unit)
             runCurrent()
@@ -139,16 +124,13 @@ internal class FriendsOnMarmotCleanupTest : FriendsOnMarmotDiscoveryFixture() {
             second.stop()
         }
 
-    @Test
-    fun stopBeforeAnyRefreshCancelsNothing() =
+    @Test fun stopBeforeAnyRefreshCancelsNothing() =
         runTest {
             val reader = FakeReader(listOf(row(0, UNKNOWN, checkedAt = null)))
             val discovery = discovery(reader)
-
             discovery.start()
             discovery.stop()
             advanceUntilIdle()
-
             assertEquals(0, reader.refreshes)
             assertEquals(0, reader.statusReads)
             assertEquals(FriendsOnMarmotPhase.Idle, discovery.state.value.phase)

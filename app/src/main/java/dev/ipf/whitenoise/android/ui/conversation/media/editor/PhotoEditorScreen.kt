@@ -594,7 +594,7 @@ private fun PhotoEditorQualityAction(
     onClick: () -> Unit,
 ) {
     val level = photoQualityLevelLabel(quality)
-    val label = stringResource(R.string.photo_editor_quality) + ": " + level
+    val label = stringResource(R.string.photo_editor_quality_level, level)
     TextButton(
         onClick = onClick,
         enabled = enabled,

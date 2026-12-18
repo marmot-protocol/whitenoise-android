@@ -69,6 +69,12 @@ data class TimelineMessage(
      * incoming chat: it is never unread, never an unread jump target, and expires like the account's own sends.
      */
     val fromOtherOwnDevice: Boolean = false,
+    /** True only while this row is a display-only chat-list seed awaiting MDK's authoritative page. */
+    val isInitialSeed: Boolean = false,
+    /** Display-only photo frames seeded from the chat-list preview until the authoritative page arrives. */
+    val seedVisualMedia: List<dev.ipf.marmotkit.MediaAttachmentReferenceFfi> = emptyList(),
+    /** Local token on a confirmed media bridge while awaiting the native projection. */
+    val bridgedClientToken: String? = null,
 ) {
     /** A local send that is still unconfirmed, as opposed to a sent message whose edit is pending. */
     val isPendingSend: Boolean get() = status == MessageStatus.Pending && !statusFromEdit
@@ -89,6 +95,7 @@ data class OptimisticEdit(
     val durableIntent: DurablePendingEditIntent? = null,
     val nativeEditMessageId: String? = null,
     val nativeRevisionRejected: Boolean = false,
+    val attemptId: Long = 0L,
 )
 
 data class ReactionParticipant(

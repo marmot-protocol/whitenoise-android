@@ -5,6 +5,8 @@ import dev.ipf.whitenoise.android.core.NostrEventReferenceOccurrence
 import dev.ipf.whitenoise.android.core.mayNameNostrEventCardReference
 import dev.ipf.whitenoise.android.core.nostrEventReferences
 import dev.ipf.whitenoise.android.state.CONVERSATION_WINDOW_MAX_ROWS
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The presented state of each public event card a conversation has already read from MDK, keyed by the reference's
@@ -66,8 +68,10 @@ internal class NostrEventCardSnapshots(
         readCached: NostrEventCacheRead,
     ): Int {
         val missing =
-            nostrEventCardWarmOccurrences(records, capacity, order)
-                .filter { synchronized(entries) { it.reference.stableId !in entries } }
+            withContext(Dispatchers.Default) {
+                nostrEventCardWarmOccurrences(records, capacity, order)
+                    .filter { synchronized(entries) { it.reference.stableId !in entries } }
+            }
         missing.chunked(NOSTR_EVENT_CACHE_BATCH).forEach { batch ->
             val states = readCached(batch.map(NostrEventReferenceOccurrence::authoredReference))
             synchronized(entries) {

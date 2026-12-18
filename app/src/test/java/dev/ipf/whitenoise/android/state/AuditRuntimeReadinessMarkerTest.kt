@@ -13,11 +13,9 @@ class AuditRuntimeReadinessMarkerTest {
         val emitted = mutableListOf<String>()
         val marker = AuditRuntimeReadinessMarker(emitted::add)
         val uploadConfig = configuredUpload(consent = true, endpoint = ENDPOINT)
-
         assertFalse(marker.emitAfterRuntimeStarted(true, PACKAGE, uploadConfig, DATA_MODE, false))
         assertTrue(marker.emitAfterRuntimeStarted(true, PACKAGE, uploadConfig, DATA_MODE, true))
         assertFalse(marker.emitAfterRuntimeStarted(true, PACKAGE, uploadConfig, DATA_MODE, true))
-
         assertEquals(
             listOf(
                 "WHITENOISE_AUDIT_READY_V1 " +
@@ -38,7 +36,6 @@ class AuditRuntimeReadinessMarkerTest {
         val noConsent = configuredUpload(consent = false, endpoint = ENDPOINT)
         val badEndpoint = configuredUpload(consent = true, endpoint = "https://audit.invalid/upload")
         val missingToken = auditOtlpConfigV5(true, ENDPOINT, "", "staging")
-
         assertFalse(marker.emitAfterRuntimeStarted(false, PACKAGE, configured, DATA_MODE, true))
         assertFalse(marker.emitAfterRuntimeStarted(true, PACKAGE, noConsent, DATA_MODE, true))
         assertFalse(marker.emitAfterRuntimeStarted(true, PACKAGE, badEndpoint, DATA_MODE, true))

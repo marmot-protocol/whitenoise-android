@@ -101,7 +101,10 @@ internal class PopupSurfaceMotion(
 /**
  * Delay a user dismissal until its last frame, even when the caller conditionally owns the window. A dialog's caller
  * removes it in the same callback that acts, so its terminal action waits for the exit; a menu stays composed through
- * its exit and acts at once through [PopupSurfaceMotion.closeNow].
+ * its exit and acts at once through [PopupSurfaceMotion.closeNow]. [onCloseStart] receives the current presence
+ * of the surface once a close has been accepted, including an interrupted entry. [awaitExitFrame] may keep
+ * the window mounted on the last frame while an underlying destination is being drawn. A new [closeKey] cancels
+ * a pending action while keeping the same window and reversing its exit from the current presence.
  */
 @Composable
 @Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod")
@@ -115,9 +118,12 @@ internal fun rememberPopupSurfaceMotion(
     onDismissStart: () -> Unit = {},
     presentationReady: Boolean = true,
     inputDuringEntry: Boolean = false,
+    closeKey: Any? = Unit,
+    onCloseStart: (Float) -> Unit = {},
+    awaitExitFrame: (suspend () -> Unit)? = null,
 ): PopupSurfaceMotion {
     val motion = rememberSystemAnimationsEnabled() && animate
-    var completion by remember(ownerKey, expanded) { mutableStateOf<PopupCloseRequest?>(null) }
+    var completion by remember(ownerKey, expanded, closeKey) { mutableStateOf<PopupCloseRequest?>(null) }
     val visibility = remember(ownerKey) { MutableTransitionState(if (motion) false else expanded) }
     visibility.targetState = expanded && completion == null && (!motion || presentationReady)
     val transition = updateTransition(visibility, label = "popup visibility")
@@ -140,45 +146,62 @@ internal fun rememberPopupSurfaceMotion(
     val entryInput = rememberUpdatedState(inputDuringEntry)
     val grown = remember(presence) { derivedStateOf { presence.value >= POPUP_INPUT_PRESENCE } }
     val inputAllowed =
-        remember(ownerKey, expanded, motion) {
+        remember(ownerKey, expanded, motion, closeKey) {
             {
                 val presented = if (entryInput.value) grown.value else visibility.isIdle && visibility.currentState
                 expanded && completion == null && (!motion || (ready.value && visibility.targetState && presented))
             }
         }
-    // Capture the action accepted by this owner. A replacement owner or external removal cancels it.
-    LaunchedEffect(ownerKey, motion, visibility.isIdle, visibility.currentState, completion) {
-        if (!motion || (visibility.isIdle && !visibility.currentState)) completion?.complete()
-    }
+    val exitFinished = !motion || (visibility.isIdle && !visibility.currentState)
+    val awaitingExit = rememberPopupExitHandoff(ownerKey, completion, exitFinished, awaitExitFrame)
     val close: (() -> Unit) -> Boolean = { action ->
         val accepted = expanded && completion == null
-        if (accepted) completion = PopupCloseRequest(action)
+        if (accepted) {
+            onCloseStart(if (motion) presence.value else 1f)
+            completion = PopupCloseRequest(action)
+        }
         accepted
     }
     return PopupSurfaceMotion(
         visible =
-            if (motion) {
-                (expanded && completion == null) ||
-                    visibility.targetState ||
-                    !visibility.isIdle ||
-                    visibility.currentState
-            } else {
-                expanded &&
-                    completion == null
-            },
+            awaitingExit ||
+                if (motion) {
+                    (expanded && completion == null) ||
+                        visibility.targetState ||
+                        !visibility.isIdle ||
+                        visibility.currentState
+                } else {
+                    expanded &&
+                        completion == null
+                },
         inputAllowed = inputAllowed,
         presence = if (motion) presence else rememberUpdatedState(if (expanded && completion == null) 1f else 0f),
         dismiss = {
-            if (dismissEnabled() && expanded && completion == null) {
-                completion = PopupCloseRequest(onDismiss)
-                onDismissStart()
-            }
+            if (dismissEnabled() && close(onDismiss)) onDismissStart()
         },
         requestClose = close,
         cancelClose = { completion?.consumed = true },
-        restoreAfterSourceInvalidation = {
-            completion?.consumed = true
-            completion = null
-        },
+        // Source geometry loss during an active close must never drop the accepted action or reopen the surface.
+        restoreAfterSourceInvalidation = {},
     )
+}
+
+/** A replacement or external removal cancels the pending visual handoff with its accepted close. */
+@Composable
+private fun rememberPopupExitHandoff(
+    ownerKey: Any?,
+    completion: PopupCloseRequest?,
+    exitFinished: Boolean,
+    awaitExitFrame: (suspend () -> Unit)?,
+): Boolean {
+    var handedOff by remember(ownerKey) { mutableStateOf<PopupCloseRequest?>(null) }
+    val currentAwait by rememberUpdatedState(awaitExitFrame)
+    LaunchedEffect(ownerKey, completion, exitFinished) {
+        if (exitFinished && completion != null) {
+            currentAwait?.invoke()
+            handedOff = completion
+            completion.complete()
+        }
+    }
+    return awaitExitFrame != null && completion != null && handedOff !== completion
 }

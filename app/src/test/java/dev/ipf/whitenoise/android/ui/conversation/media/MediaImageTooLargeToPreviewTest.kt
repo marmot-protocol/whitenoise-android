@@ -24,7 +24,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ATTACHMENT_PRESENTATION_MAX_BYTES
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -33,14 +32,16 @@ import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appString
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -66,50 +67,38 @@ class MediaImageTooLargeToPreviewTest {
     private lateinit var controller: ConversationController
     private var opens = 0
 
-    /** Uses the real controller with only its native download boundary replaced, and no automatic downloads. */
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
+        controller = fixture.groupController()
         opens = 0
     }
 
-    /** Cancels fixture transfers and removes its private temporary cache. */
     @After
     fun tearDown() {
         fixture.close()
     }
 
-    /** The bubble shows Too large to preview with no spinner and no Retry, and its control opens the viewer. */
     @Test
     fun anOversizedImageBubbleOpensTheViewerInsteadOfRetrying() {
-        enableAutomaticImages()
+        fixture.enableAutomaticImages()
         composeRule.setContent { WhiteNoiseTheme { Bubble() } }
         awaitSingleTransfer()
         composeRule.runOnIdle { fixture.calls.single().succeed(oversizedImage()) }
-
         awaitTooLarge()
-        composeRule.onNodeWithContentDescription(text(R.string.media_too_large_to_preview)).performClick()
-
+        composeRule.onNodeWithContentDescription(appString(R.string.media_too_large_to_preview)).performClick()
         composeRule.runOnIdle { assertEquals("the control must open the viewer", 1, opens) }
         assertEquals("a tap on the oversized image started a transfer", 1, fixture.calls.size)
     }
 
-    /** An album tile shows the same control, and a tap anywhere on the tile opens the viewer rather than retrying. */
     @Test
     fun anOversizedAlbumTileOpensOnTapInsteadOfRetrying() {
-        enableAutomaticImages()
+        fixture.enableAutomaticImages()
         composeRule.setContent { WhiteNoiseTheme { GridTile() } }
         awaitSingleTransfer()
         composeRule.runOnIdle { fixture.calls.single().succeed(oversizedImage()) }
-
         awaitTooLarge()
         composeRule.onNodeWithTag(TILE_TAG).performClick()
-
         composeRule.runOnIdle { assertEquals("a tap on the tile must open the viewer", 1, opens) }
         assertEquals("a tap on the oversized tile started a transfer", 1, fixture.calls.size)
     }
@@ -121,56 +110,50 @@ class MediaImageTooLargeToPreviewTest {
      */
     @Test
     fun anOversizedRetainedImageReadsAsTooLargeWithoutATransfer() {
-        enableAutomaticImages()
+        fixture.enableAutomaticImages()
         var shown by mutableStateOf(true)
         composeRule.setContent { WhiteNoiseTheme { if (shown) Bubble() } }
         awaitSingleTransfer()
         composeRule.runOnIdle { fixture.calls.single().succeed(oversizedImage()) }
         awaitTooLarge()
-
         composeRule.runOnIdle { shown = false }
         composeRule.runOnIdle { disableAutomaticImages() }
         composeRule.runOnIdle { shown = true }
-
         awaitTooLarge()
         assertEquals("the cache-only render started a transfer", 1, fixture.calls.size)
     }
 
-    /** The viewer page reads as too large to preview with the Save or share hint and without a Retry action. */
     @Test
     fun anOversizedViewerPageOffersNoRetry() {
         val lifecycle = ViewerPageTestLifecycleOwner()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalLifecycleOwner provides lifecycle) {
-                    Box(Modifier.fillMaxSize()) {
-                        ViewerPage(
-                            controller = controller,
-                            messageIdHex = request(0).messageIdHex,
-                            attachmentIndex = 0,
-                            reference = reference(0),
-                            scale = 1f,
-                            offset = Offset.Zero,
-                            onScaleChange = {},
-                            onOffsetChange = {},
-                            mine = false,
-                            isCurrent = true,
-                            onChromeToggle = {},
-                        )
-                    }
+        composeRule.setThemed {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycle) {
+                Box(Modifier.fillMaxSize()) {
+                    ViewerPage(
+                        controller = controller,
+                        messageIdHex = request(0).messageIdHex,
+                        attachmentIndex = 0,
+                        reference = reference(0),
+                        scale = 1f,
+                        offset = Offset.Zero,
+                        onScaleChange = {},
+                        onOffsetChange = {},
+                        mine = false,
+                        isCurrent = true,
+                        onChromeToggle = {},
+                    )
                 }
             }
         }
         awaitSingleTransfer()
         composeRule.runOnIdle { fixture.calls.single().succeed(oversizedImage()) }
-
-        val tooLarge = text(R.string.media_too_large_to_preview)
+        val tooLarge = appString(R.string.media_too_large_to_preview)
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             composeRule.onAllNodesWithText(tooLarge).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(text(R.string.media_too_large_to_preview_hint)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(text(R.string.media_tap_to_retry)).assertCountEquals(0)
+        composeRule.onNodeWithText(appString(R.string.media_too_large_to_preview_hint)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(appString(R.string.media_tap_to_retry)).assertCountEquals(0)
         assertNoProgressIndicator()
         assertEquals(1, fixture.calls.size)
     }
@@ -183,16 +166,15 @@ class MediaImageTooLargeToPreviewTest {
         }
     }
 
-    /** Waits for the too-large control and then checks neither Retry nor a spinner is offered beside it. */
     private fun awaitTooLarge() {
-        val description = text(R.string.media_too_large_to_preview)
+        val description = appString(R.string.media_too_large_to_preview)
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithContentDescription(description).assertIsDisplayed()
-        composeRule.onAllNodesWithContentDescription(text(R.string.media_tap_to_retry)).assertCountEquals(0)
-        composeRule.onAllNodesWithContentDescription(text(R.string.media_tap_to_download)).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(appString(R.string.media_tap_to_retry)).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(appString(R.string.media_tap_to_download)).assertCountEquals(0)
         assertNoProgressIndicator()
     }
 
@@ -203,7 +185,6 @@ class MediaImageTooLargeToPreviewTest {
             .assertCountEquals(0)
     }
 
-    /** The production single-image bubble for the fixture's first attachment. */
     @Composable
     private fun Bubble() {
         MediaImageBubble(
@@ -217,7 +198,6 @@ class MediaImageTooLargeToPreviewTest {
         )
     }
 
-    /** The production album tile for the fixture's first attachment. */
     @Composable
     private fun GridTile() {
         MediaImageGridTile(
@@ -233,23 +213,9 @@ class MediaImageTooLargeToPreviewTest {
         )
     }
 
-    /** Selects the existing Wi-Fi policy without broadcasting a real connectivity change. */
-    private fun enableAutomaticImages() {
-        fixture.state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
-        fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
-        assertTrue(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
-    }
-
-    /** Turns image automatic downloads off on the active network, so a tile may only read retained bytes. */
     private fun disableAutomaticImages() {
         fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, false)
         assertFalse(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
-    }
-
-    /** Localized text for a string resource. */
-    private fun text(id: Int): String {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        return context.getString(id)
     }
 
     private companion object {
@@ -260,7 +226,6 @@ class MediaImageTooLargeToPreviewTest {
         /** One byte past the presentation budget, shared across tests so the heap holds it once. */
         private val oversized: ByteArray by lazy { ByteArray(ATTACHMENT_PRESENTATION_MAX_BYTES.toInt() + 1) }
 
-        /** The oversized payload, no valid image is needed because the size check runs before any decode. */
         fun oversizedImage(): ByteArray = oversized
     }
 }

@@ -101,8 +101,7 @@ class AccountSetupContentTest {
     }
 
     /** The dice edits only the profile draft; native publication still requires Save and approval. */
-    @Test
-    fun profileEditorDiceStagesSuggestedName() {
+    @Test fun profileEditorDiceStagesSuggestedName() {
         show(
             AccountSetupState(
                 snapshot = setupSnapshot(),
@@ -122,8 +121,7 @@ class AccountSetupContentTest {
     }
 
     /** Missing profile metadata offers working edit and skip choices without expanding the checklist. */
-    @Test
-    fun missingProfileOffersEditAndSkip() {
+    @Test fun missingProfileOffersEditAndSkip() {
         show(AccountSetupState(snapshot = setupSnapshot()))
         composeRule.onNodeWithTag("setup-action-EDIT_PROFILE").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("setup-action-CONTINUE_WITHOUT").assertIsDisplayed().performClick()
@@ -136,8 +134,7 @@ class AccountSetupContentTest {
     }
 
     /** Visible actions preserve their decision revision and recovery epoch and invoke the matching callback. */
-    @Test
-    fun everyOfferedActionHasAWorkingCallbackAndUsesRenderedRevision() {
+    @Test fun everyOfferedActionHasAWorkingCallbackAndUsesRenderedRevision() {
         val snapshot = setupSnapshot(actions = OnboardingActionFfi.entries).copy(recoveryEpoch = "reviewed-epoch")
         snapshot.proposal =
             OnboardingRepairProposalFfi(
@@ -168,8 +165,7 @@ class AccountSetupContentTest {
     }
 
     /** A mutable native record cannot change the epoch paired with an already rendered decision revision. */
-    @Test
-    fun deviceCallbackKeepsTheRenderedEpochWhenTheRecordChanges() {
+    @Test fun deviceCallbackKeepsTheRenderedEpochWhenTheRecordChanges() {
         val snapshot =
             setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY))
                 .copy(recoveryEpoch = "displayed-epoch")
@@ -181,8 +177,7 @@ class AccountSetupContentTest {
     }
 
     /** A saved repair for another step must not hide profile help or imply publication at this step. */
-    @Test
-    fun unrelatedProposalDoesNotChangeTheCurrentDecision() {
+    @Test fun unrelatedProposalDoesNotChangeTheCurrentDecision() {
         val snapshot = setupSnapshot()
         snapshot.proposal =
             OnboardingRepairProposalFfi(
@@ -203,8 +198,7 @@ class AccountSetupContentTest {
     }
 
     /** A malformed cross-step approval cannot publish a repair that this screen has not shown. */
-    @Test
-    fun approvalRequiresAProposalForTheDisplayedStep() {
+    @Test fun approvalRequiresAProposalForTheDisplayedStep() {
         val snapshot = setupSnapshot(actions = listOf(OnboardingActionFfi.APPROVE_REPAIR))
         snapshot.proposal =
             OnboardingRepairProposalFfi(
@@ -223,8 +217,7 @@ class AccountSetupContentTest {
     }
 
     /** Inbox publication is labeled distinctly from NIP-65 read/write capabilities. */
-    @Test
-    fun inboxEditorUsesTheInboxLabel() {
+    @Test fun inboxEditorUsesTheInboxLabel() {
         show(
             AccountSetupState(
                 snapshot = setupSnapshot(OnboardingStepFfi.INBOX_RELAYS),
@@ -242,8 +235,7 @@ class AccountSetupContentTest {
     }
 
     /** Lookup relay overrides retain their own label even while diagnosing an inbox step. */
-    @Test
-    fun inboxDiscoveryEditorKeepsTheDiscoveryLabel() {
+    @Test fun inboxDiscoveryEditorKeepsTheDiscoveryLabel() {
         show(
             AccountSetupState(
                 snapshot = setupSnapshot(OnboardingStepFfi.INBOX_RELAYS),
@@ -255,8 +247,7 @@ class AccountSetupContentTest {
     }
 
     /** Follows have no confirmation screen while the controller advances the optional check. */
-    @Test
-    fun followsAdvanceWithoutAConfirmationOrReplacementEditor() {
+    @Test fun followsAdvanceWithoutAConfirmationOrReplacementEditor() {
         show(
             AccountSetupState(
                 snapshot =
@@ -277,8 +268,7 @@ class AccountSetupContentTest {
     }
 
     /** Prevents duplicate decisions while keeping the non-destructive exit available during work. */
-    @Test
-    fun busyDecisionsCannotBeTappedButLaterRemainsReachable() {
+    @Test fun busyDecisionsCannotBeTappedButLaterRemainsReachable() {
         show(AccountSetupState(snapshot = setupSnapshot(), busy = true))
         composeRule.onNodeWithTag("setup-action-CONTINUE_WITHOUT").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Back").performClick()
@@ -287,8 +277,7 @@ class AccountSetupContentTest {
     }
 
     /** Ensures an inconclusive relay lookup never silently offers replacement defaults. */
-    @Test
-    fun incompleteDiscoveryOffersRetryWithoutDefaultReplacement() {
+    @Test fun incompleteDiscoveryOffersRetryWithoutDefaultReplacement() {
         show(
             AccountSetupState(
                 snapshot =
@@ -304,15 +293,11 @@ class AccountSetupContentTest {
     }
 
     /** Reviews endpoints and approves the proposal revision rather than the surrounding snapshot revision. */
-    @Test
-    fun proposalApprovalUsesRevision() {
+    @Test fun proposalApprovalUsesRevision() {
         val snapshot =
             setupSnapshot(
                 OnboardingStepFfi.RELAYS,
-                listOf(
-                    OnboardingActionFfi.APPROVE_REPAIR,
-                    OnboardingActionFfi.CANCEL_REPAIR,
-                ),
+                listOf(OnboardingActionFfi.APPROVE_REPAIR, OnboardingActionFfi.CANCEL_REPAIR),
                 revision = 5uL,
             )
         snapshot.proposal =
@@ -335,15 +320,10 @@ class AccountSetupContentTest {
     }
 
     /** Exercises signer reconnection independently from the completion route. */
-    @Test
-    fun signerReconnectAndReadyAfterStreamEndBothHaveWorkingRoutes() {
+    @Test fun signerReconnectAndReadyAfterStreamEndBothHaveWorkingRoutes() {
         show(
             AccountSetupState(
-                snapshot =
-                    setupSnapshot(
-                        OnboardingStepFfi.KEY_PACKAGE,
-                        listOf(OnboardingActionFfi.RECONNECT_SIGNER),
-                    ),
+                snapshot = setupSnapshot(OnboardingStepFfi.KEY_PACKAGE, listOf(OnboardingActionFfi.RECONNECT_SIGNER)),
                 disconnected = true,
             ),
         )
@@ -354,8 +334,7 @@ class AccountSetupContentTest {
     }
 
     /** Keeps a certified account actionable after its native update stream ends. */
-    @Test
-    fun readyAfterStreamEndStillEnablesOpenChats() {
+    @Test fun readyAfterStreamEndStillEnablesOpenChats() {
         show(AccountSetupState(snapshot = setupSnapshot(ready = true), disconnected = true))
         composeRule.onNodeWithText("Setup stopped.", substring = true).assertDoesNotExist()
         composeRule
@@ -367,8 +346,7 @@ class AccountSetupContentTest {
     }
 
     /** Explains saved-publication recovery without pretending an approved repair can be discarded. */
-    @Test
-    fun interruptedApprovedRepairExplainsWhyOnlyRetryIsAvailable() {
+    @Test fun interruptedApprovedRepairExplainsWhyOnlyRetryIsAvailable() {
         val snapshot = setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY))
         snapshot.proposal =
             OnboardingRepairProposalFfi(
@@ -389,8 +367,7 @@ class AccountSetupContentTest {
     }
 
     /** Distinguishes an interrupted cancellation from an already approved publication. */
-    @Test
-    fun interruptedCancellationOffersCancellationInsteadOfClaimingARepairWasApproved() {
+    @Test fun interruptedCancellationOffersCancellationInsteadOfClaimingARepairWasApproved() {
         val snapshot =
             setupSnapshot(OnboardingStepFfi.INBOX_RELAYS, listOf(OnboardingActionFfi.CANCEL_ONBOARDING))
         snapshot.cancellationPending = true
@@ -566,7 +543,6 @@ class AccountSetupContentTest {
         )
         composeRule.onNodeWithText(endpoint).assertDoesNotExist()
         composeRule.onNodeWithTag("setup-action-EDIT_RELAYS").assertIsDisplayed()
-
         composeRule.onNodeWithTag("setup-details").performClick()
         composeRule.onNodeWithText(endpoint).performScrollTo().assertIsDisplayed()
         retry.scrollToIfScrollable().performClick()
@@ -583,10 +559,7 @@ class AccountSetupContentTest {
 
     private fun focusedRelayTimeoutSnapshot(endpoint: String): OnboardingSnapshotFfi {
         val snapshot =
-            setupSnapshot(
-                OnboardingStepFfi.RELAYS,
-                listOf(OnboardingActionFfi.RETRY, OnboardingActionFfi.EDIT_RELAYS),
-            )
+            setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY, OnboardingActionFfi.EDIT_RELAYS))
         snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.apply {
             status = OnboardingStatusFfi.RETRYABLE_FAILURE
             findings = listOf(setupFinding(OnboardingIssueFfi.TIMED_OUT, endpoint))
@@ -631,7 +604,6 @@ class AccountSetupContentTest {
                     "2 of 6 stages complete. Stage 3 of 6 · Read and write relays. Needs attention",
                 ),
             )
-
         composeRule.onNodeWithTag("setup-open-chats").assertDoesNotExist()
     }
 

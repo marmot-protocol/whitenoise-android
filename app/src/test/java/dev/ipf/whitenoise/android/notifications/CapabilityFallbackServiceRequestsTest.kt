@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,10 +12,14 @@ class CapabilityFallbackServiceRequestsTest {
     fun requestDuringBootstrapJoinsTheSuccessfulAttempt() {
         val requests = CapabilityFallbackServiceRequests()
 
+        assertFalse(requests.hasPendingRequest)
         assertTrue(requests.register(7L).isEmpty())
+        assertTrue(requests.hasPendingRequest)
         assertTrue(requests.register(8L).isEmpty())
+        assertTrue(requests.hasPendingRequest)
 
         assertEquals(setOf(8L), requests.onRuntimeStarted())
+        assertFalse(requests.hasPendingRequest)
         assertTrue(requests.onRuntimeStarted().isEmpty())
     }
 
@@ -25,6 +30,7 @@ class CapabilityFallbackServiceRequestsTest {
         requests.onRuntimeStarted()
 
         assertEquals(setOf(8L), requests.register(8L))
+        assertFalse(requests.hasPendingRequest)
     }
 
     /** Latest-wins tracking retains no acknowledged history after a replacement and teardown. */
@@ -36,6 +42,7 @@ class CapabilityFallbackServiceRequestsTest {
 
         assertEquals(setOf(10L), requests.register(10L))
         assertEquals(setOf(10L), requests.onRuntimeUnavailable())
+        assertFalse(requests.hasPendingRequest)
         assertTrue(requests.onRuntimeUnavailable().isEmpty())
     }
 
@@ -47,7 +54,27 @@ class CapabilityFallbackServiceRequestsTest {
         requests.register(12L)
 
         assertTrue(requests.reject(11L).isEmpty())
+        assertTrue(requests.hasPendingRequest)
         assertEquals(setOf(12L), requests.onRuntimeStarted())
+        assertFalse(requests.hasPendingRequest)
+    }
+
+    /** Clearing readiness invalidates an acknowledged generation while keeping pending requests intact. */
+    @Test
+    fun clearRuntimeReadyInvalidatesAcknowledgedGenerationAndPreservesPendingFallback() {
+        val requests = CapabilityFallbackServiceRequests()
+        requests.register(13L)
+        assertEquals(setOf(13L), requests.onRuntimeStarted())
+
+        assertEquals(setOf(13L), requests.clearRuntimeReady())
+        assertFalse(requests.hasPendingRequest)
+
+        assertTrue(requests.register(14L).isEmpty())
+        assertTrue(requests.hasPendingRequest)
+        assertTrue(requests.clearRuntimeReady().isEmpty())
+        assertTrue(requests.hasPendingRequest)
+        assertEquals(setOf(14L), requests.onRuntimeStarted())
+        assertFalse(requests.hasPendingRequest)
     }
 
     /** Missing and reserved-zero generations never acquire service ownership. */
@@ -57,6 +84,7 @@ class CapabilityFallbackServiceRequestsTest {
 
         assertTrue(requests.register(null).isEmpty())
         assertTrue(requests.register(0L).isEmpty())
+        assertFalse(requests.hasPendingRequest)
         assertTrue(requests.onRuntimeStarted().isEmpty())
         assertTrue(requests.onRuntimeUnavailable().isEmpty())
     }

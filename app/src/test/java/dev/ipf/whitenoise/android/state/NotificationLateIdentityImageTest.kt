@@ -48,12 +48,7 @@ import java.util.concurrent.TimeUnit
 private const val ACCOUNT_REF = "account-a"
 private const val GROUP_ID = "group-a"
 
-/**
- * #3311 through the production path: a typed update reaches AppState's notification listener, the first card posts
- * with the lettered circle because the sender's picture is cold, and once the post-write prewarm makes the picture
- * available the same card is rewritten once, silently. A dismissed or read card, an account switch, app lock and a
- * redacted hidden-preview card all leave it alone.
- */
+/** #3311: a cold sender picture later rewrites the same live card once, silently, unless dismissed or locked. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], shadows = [FirstPostRecordingNotificationManager::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -81,11 +76,7 @@ class NotificationLateIdentityImageTest {
         runBlocking { NotificationPreviewPreferences.setEnabled(context, true) }
     }
 
-    /**
-     * A direct message whose picture loads after the first post gets that picture on the same live card, in its
-     * identity slot and on its sender, as one write that does not alert again and keeps the text and timestamp. The
-     * conversation shortcut is republished with the picture.
-     */
+    /** A late picture silently rewrites the same live card, keeping text and timestamp; the shortcut is republished. */
     @Test
     fun latePictureSilentlyRewritesTheSameLiveCard() =
         runBlocking {
@@ -93,11 +84,9 @@ class NotificationLateIdentityImageTest {
                 val before = posts.size
                 val first = posts.last()
                 assertNotEquals("the first card shows the lettered circle", Color.MAGENTA, identityPixel(first))
-
                 release()
                 awaitPosts(before + 1)
                 settle()
-
                 assertEquals("one rewrite, no more", before + 1, posts.size)
                 val rewritten = posts.last()
                 assertTrue("no second alert", rewritten.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
@@ -117,10 +106,8 @@ class NotificationLateIdentityImageTest {
             withColdPicture { fixture, release ->
                 val before = posts.size
                 fixture.appState.dismissConversationNotifications(ACCOUNT_REF, GROUP_ID)
-
                 release()
                 awaitPictureThenSettle()
-
                 assertEquals(before, posts.size)
                 assertNull(liveCard())
             }
@@ -142,10 +129,8 @@ class NotificationLateIdentityImageTest {
                     groupIdHex = GROUP_ID,
                     sinceMs = System.currentTimeMillis(),
                 )
-
                 release()
                 awaitPictureThenSettle()
-
                 assertEquals(before, posts.size)
                 assertNull(liveCard())
             }
@@ -156,16 +141,15 @@ class NotificationLateIdentityImageTest {
     fun accountSwitchAtTheWriteStopsTheRewrite() =
         runBlocking {
             withColdPicture { fixture, release ->
-                val reached =
+                val rewriteDone =
                     atTheRewriteLock {
                         onMain { fixture.appState.clearCrossAccountCachesForTest() }
                     }
                 val before = posts.size
-
                 release()
-                awaitLatch(reached)
+                awaitLatch(rewriteDone)
+                // A retry after the stopped rewrite would land here; give it the same window as the other cases.
                 settle()
-
                 assertEquals(before, posts.size)
                 assertNotEquals(Color.MAGENTA, identityPixel(checkNotNull(liveCard())))
             }
@@ -176,13 +160,12 @@ class NotificationLateIdentityImageTest {
     fun appLockAtTheWriteStopsTheRewrite() =
         runBlocking {
             withColdPicture { fixture, release ->
-                val reached = atTheRewriteLock { fixture.appState.setAppLockScreenVisibleForTest(true) }
+                val rewriteDone = atTheRewriteLock { fixture.appState.setAppLockScreenVisibleForTest(true) }
                 val before = posts.size
-
                 release()
-                awaitLatch(reached)
+                awaitLatch(rewriteDone)
+                // A retry after the stopped rewrite would land here; give it the same window as the other cases.
                 settle()
-
                 assertEquals(before, posts.size)
                 assertNotEquals(Color.MAGENTA, identityPixel(checkNotNull(liveCard())))
             }
@@ -195,21 +178,16 @@ class NotificationLateIdentityImageTest {
             withColdPicture { fixture, release ->
                 val before = posts.size
                 fixture.appState.setAppLockScreenVisibleForTest(true)
-
                 release()
                 awaitPictureThenSettle()
                 fixture.appState.setAppLockScreenVisibleForTest(false)
                 settle()
-
                 assertEquals(before, posts.size)
                 assertTrue("no write carried the picture", posts.none(::showsLatePicture))
             }
         }
 
-    /**
-     * A card posted while previews are hidden is a redacted, generic card, and stays one when its picture arrives,
-     * including when previews are turned back on while the picture loads.
-     */
+    /** A card posted with hidden previews stays generic when its picture arrives, even if previews turn back on. */
     @Test
     fun hiddenPreviewCardIsNeverGivenAPicture() =
         runBlocking {
@@ -222,7 +200,6 @@ class NotificationLateIdentityImageTest {
                 assertTrue(NotificationPreviewPreferences.setEnabled(context, true))
                 release.countDown()
                 settle()
-
                 val card = checkNotNull(liveCard())
                 assertTrue(card.extras.getBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN))
                 assertTrue("the hidden card is redacted", card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
@@ -234,10 +211,7 @@ class NotificationLateIdentityImageTest {
             }
         }
 
-    /**
-     * Posts the fixture DM with a cold sender picture whose download waits for [block]'s release, after any late
-     * text correction has been written, so the scenario controls when the picture becomes available.
-     */
+    /** Posts the fixture DM with a cold picture whose download waits for [block]'s release. */
     private suspend fun withColdPicture(
         messageIdHex: String = "message-a",
         block: suspend (NotificationBootstrapTestFixture, () -> Unit) -> Unit,
@@ -276,9 +250,10 @@ class NotificationLateIdentityImageTest {
         )
     }
 
-    /** Runs [action] once, when the late-picture rewrite is about to take the card's write lock. */
+    /** Runs [action] once as the late-picture rewrite takes the write lock; the latch opens when it leaves. */
     private fun atTheRewriteLock(action: () -> Unit): CountDownLatch {
         val reached = CountDownLatch(1)
+        val done = CountDownLatch(1)
         ConversationCardPostSynchronizer.testHook =
             object : ConversationCardTestHook {
                 /** Fires only for the enrichment lock, which only the late-picture rewrite takes here. */
@@ -292,8 +267,17 @@ class NotificationLateIdentityImageTest {
                         reached.countDown()
                     }
                 }
+
+                /** The rewrite that ran [action] has left its lock section. */
+                override fun onLockReleased(
+                    op: ConversationCardOp,
+                    notificationTag: String,
+                    notificationId: Int,
+                ) {
+                    if (op == ConversationCardOp.SHOW_ENRICH && reached.count == 0L) done.countDown()
+                }
             }
-        return reached
+        return done
     }
 
     /** Runs a main-confined production call from a background thread while the test pumps the main looper. */
@@ -337,7 +321,6 @@ class NotificationLateIdentityImageTest {
         while (System.currentTimeMillis() < until) pump()
     }
 
-    /** Waits for [latch] while pumping the main looper. */
     private suspend fun awaitLatch(latch: CountDownLatch) {
         withTimeout(FIXTURE_WAIT_MS) {
             while (latch.count > 0L) pump()
@@ -350,7 +333,6 @@ class NotificationLateIdentityImageTest {
         delay(1L)
     }
 
-    /** The fixture card currently on the platform, if any. */
     private fun liveCard(): Notification? {
         val key = LocalNotificationFormatter.conversationDismissalKey(ACCOUNT_REF, GROUP_ID)
         return context
@@ -366,7 +348,6 @@ class NotificationLateIdentityImageTest {
         context.getSystemService(NotificationManager::class.java).cancel(key.tag, key.id)
     }
 
-    /** The top-left pixel of the card's identity picture. */
     private fun identityPixel(card: Notification): Int =
         checkNotNull(card.getLargeIcon()?.loadDrawable(context)) { "no identity picture" }.toBitmap().getPixel(0, 0)
 
@@ -376,7 +357,6 @@ class NotificationLateIdentityImageTest {
         return checkNotNull(identity.loadDrawable(context)).toBitmap().getPixel(0, 0) == Color.MAGENTA
     }
 
-    /** The top-left pixel of the newest message's sender picture. */
     private fun senderPixel(card: Notification): Int {
         val style = checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(card))
         val icon =
@@ -389,7 +369,6 @@ class NotificationLateIdentityImageTest {
         return checkNotNull(icon.loadDrawable(context)).toBitmap().getPixel(0, 0)
     }
 
-    /** The card's visible message text. */
     private fun text(card: Notification): List<String> =
         checkNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(card))
             .messages

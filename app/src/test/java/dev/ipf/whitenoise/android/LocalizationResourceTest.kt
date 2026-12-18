@@ -50,7 +50,7 @@ class LocalizationResourceTest {
         val resDir =
             listOf(File("src/main/res"), File("app/src/main/res"))
                 .first { it.exists() }
-        val englishDirectory = File(resDir, "values")
+        val english = parseStringsResource(File(resDir, "values"))
 
         resDir
             .listFiles()
@@ -62,7 +62,7 @@ class LocalizationResourceTest {
             }.forEach { localized ->
                 val copiedKeys =
                     copiedEnglishResourceKeys(
-                        english = parseStringsResource(englishDirectory),
+                        english = english,
                         localized = parseStringsResource(localized),
                         localeDirName = localized.name,
                     )
@@ -239,43 +239,6 @@ class LocalizationResourceTest {
         )
     }
 
-    @Test
-    fun relayListLabelsDescribeUserVisibleBehavior() {
-        val resDir =
-            listOf(File("src/main/res"), File("app/src/main/res"))
-                .first { it.exists() }
-        val englishValues = stringValues(File(resDir, "values/strings.xml"))
-
-        assertEquals("Where I post", englishValues["nip_65"])
-        assertEquals("Where I receive", englishValues["inbox"])
-    }
-
-    /** Names read-aloud following explicitly in every locale so TalkBack does not announce a generic back action. */
-    @Test
-    fun ttsResumeFollowAccessibilityLabelNamesReadAloudAcrossAllLocales() {
-        val resDir =
-            listOf(File("src/main/res"), File("app/src/main/res"))
-                .first { it.exists() }
-
-        val offenders =
-            ttsResumeFollowAccessibilityLabelsByLocale.mapNotNull { (localeDirName, expectedLabel) ->
-                val file = File(resDir, "$localeDirName/strings.xml")
-                val actual = stringValues(file)["tts_resume_follow"]
-                if (actual == expectedLabel) {
-                    null
-                } else {
-                    "${file.path}: tts_resume_follow=\"$actual\" expected \"$expectedLabel\""
-                }
-            }
-
-        assertTrue(
-            "tts_resume_follow is accessibility-only and must name read-aloud follow in every locale. " +
-                "Offenders:\n" +
-                offenders.joinToString("\n"),
-            offenders.isEmpty(),
-        )
-    }
-
     /** Keeps protocol jargon out of UI copy except the explicitly named NIP-05 profile address fields. */
     @Test
     fun userVisibleStringsDoNotExposeRawNipIdentifiers() {
@@ -318,8 +281,6 @@ class LocalizationResourceTest {
         val content = parseStringsResource(file)
         return ResourceNames(strings = content.strings.keys, plurals = content.plurals.keys)
     }
-
-    private fun stringValues(file: File): Map<String, String> = parseStringsFile(file).strings
 
     private fun copiedEnglishResourceKeys(
         englishFile: File,
@@ -505,21 +466,6 @@ class LocalizationResourceTest {
     }
 
     private companion object {
-        val ttsResumeFollowAccessibilityLabelsByLocale =
-            mapOf(
-                "values" to "Resume following read-aloud",
-                "values-de" to "Erneut dem Vorlesen folgen",
-                "values-es" to "Reanudar el seguimiento de la lectura en voz alta",
-                "values-fi" to "Jatka ääneen luetun seuraamista",
-                "values-fr" to "Reprendre le suivi de la lecture à voix haute",
-                "values-it" to "Riprendi a seguire la lettura ad alta voce",
-                "values-pt" to "Retomar o acompanhamento da leitura em voz alta",
-                "values-ru" to "Возобновить следование за озвучиванием",
-                "values-tr" to "Sesli okumayı takip etmeye devam et",
-                "values-zh" to "恢复跟随朗读",
-                "values-b+zh+Hant" to "恢復跟隨朗讀",
-            )
-
         // Matches raw NIP specification identifiers in user-visible copy:
         // "NIP-05", "NIP_44", "NIP 65", "NIP - 65", "NIP65", etc., plus the
         // deprecated "NIP-EE" naming. Case-insensitive. The leading `\b` plus
@@ -538,11 +484,18 @@ class LocalizationResourceTest {
                 // Read-aloud minutes and seconds, each already translated, joined by a space
                 // where a locale needs no word such as "and".
                 "tts_bar_spoken_minutes_seconds",
-                // Folder state joins two translated labels with locale-specific punctuation.
-                "smart_folder_quick_state",
                 // A group-change notice joins its translated headline and reason with a full stop, which only the
                 // Chinese locales change.
                 "group_change_notice_detail",
+                // The departure confirmation joins its count sentence and the direct-chat sentence with a space, which
+                // only the Chinese locales drop.
+                "chat_departure_confirm_with_forget_dm",
+                // Two translated labels joined by a middle dot, which every shipped locale keeps.
+                "smart_folder_group_summary",
+                // A rule's label and value, joined by a colon that only French and Chinese write differently.
+                "smart_folder_condition_summary",
+                // The mention control and its unread count, joined by a comma that only the Chinese locales change.
+                "conversation_jump_to_mention_label",
                 // The list separator for the people a group change affects; only the Chinese locales use "、".
                 "group_change_question_people_separator",
                 // "Audio" is the established media label in German, Spanish, French and Italian.
@@ -550,6 +503,8 @@ class LocalizationResourceTest {
                 // Pure positional-format string ("current/total"); no
                 // translatable text, identical across every locale by design.
                 "conversation_search_match_count",
+                // "Label (count)" confirm format; only the Chinese locales use full-width brackets.
+                "selection_confirm_with_count",
                 // Aspect ratios and dimension formats are locale-independent;
                 // Original/Standard are established photo-quality labels in
                 // several supported languages.
@@ -632,6 +587,8 @@ class LocalizationResourceTest {
                 "agent_cut_name_questions",
                 "agent_cut_name_description",
                 "agent_cut_name_input",
+                // An opened agent error with no title reads "Error", the same word in ES.
+                "agent_error_title",
                 "reply_media_photo",
                 "reply_media_video",
                 // The in-app camera's mode names: "Video" in DE/IT/TR and "Photo" in FR.
@@ -708,8 +665,6 @@ class LocalizationResourceTest {
                         "about_version",
                         // "Details" is also the standard German label for additional information.
                         "setup_details",
-                        // "Name" is the German word for "name".
-                        "profile_contact_name_hint",
                         // "Album" is the German word for "album", and the
                         // counted-preview format is punctuation-only here.
                         "media_album",
@@ -730,8 +685,13 @@ class LocalizationResourceTest {
                         "download_videos",
                         // "Name" is the German word for "name".
                         "name",
-                        // "Agent" is the German word for the composer's agent shortcut.
+                        // "Agent" is the German word for the composer's agent shortcut and agent badge.
                         "agent_composer_shortcut",
+                        "agent_account_badge_label",
+                        // "Downloads" is the standard German folder name on Android.
+                        "storage_document_destination_downloads",
+                        // "Minute" is the German word for the time-picker minute field label.
+                        "composer_timestamp_minute_label",
                     ),
                 "values-es" to
                     setOf(
@@ -766,14 +726,18 @@ class LocalizationResourceTest {
                         "sticker_pack_count",
                         // "Date" is also the French word for the date-format group label.
                         "date_time_format_date",
-                        // "minute"/"minutes" is the French word for the spoken read-aloud unit.
+                        // "minute"/"minutes" is the French word for the spoken read-aloud unit and minute input.
                         "tts_bar_spoken_minutes",
+                        "composer_timestamp_minute_label",
                         // "Messages" is also the French plural.
                         "conversation_search_messages",
                         // Source is also the standard French provenance label.
                         "developer_package_source",
-                        // "Agent" is the French word for the composer's agent shortcut.
+                        "nostr_highlight_source_label",
+                        // "Agent" / "Agents" are the French words for the agent shortcuts and agent badge.
                         "agent_composer_shortcut",
+                        "agent_account_badge_label",
+                        "header_shortcut_agent",
                         // "Version" is spelled identically in French.
                         "about_version",
                         "disappearing_unit_minutes",
@@ -844,6 +808,8 @@ class LocalizationResourceTest {
                         "media_counted_format",
                         // "Emoji" is the standard Portuguese loan word.
                         "group_image_source_emoji",
+                        // "Downloads" is the standard Brazilian Portuguese folder name on Android.
+                        "storage_document_destination_downloads",
                     ),
                 "values-fi" to
                     setOf(

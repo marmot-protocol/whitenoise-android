@@ -51,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,6 +76,39 @@ class ComposerToolbarDictationTest {
     private var cameraCalls = 0
     private var leaves = 0
 
+    /** Starts each test without a keyboard height another test in this JVM remembered for the same window. */
+    @Before
+    fun clearRememberedKeyboardHeight() {
+        composerImePaneHeightMemory.clear()
+    }
+
+    /** Edit Cancel needs its own touch target even while dictation replaces Send. */
+    @Test fun narrowRtlEditCancelClearsDictation() = assertEditCancelClear(280, 100, LayoutDirection.Rtl)
+
+    /** Narrow expanded toolbars still need separate edit and dictation outcomes. */
+    @Test fun narrowEditCancelClearsDictation() = assertEditCancelClear(200, 600, LayoutDirection.Ltr)
+
+    /** Check semantic bounds and touch bounds on the real composer with an active recognition session. */
+    private fun assertEditCancelClear(
+        width: Int,
+        height: Int,
+        direction: LayoutDirection,
+    ) {
+        val style = RowStyle(direction = direction, fontScale = 2f, width = width, edit = "An edit ".repeat(20))
+        val controller = renderDictating(listOf(ComposerShortcut.Camera), height, style)
+        try {
+            val cancel = composeRule.onNodeWithTag(COMPOSER_EDIT_CANCEL_TAG).assertIsDisplayed().fetchSemanticsNode()
+            val actions = composeRule.onNodeWithTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG).fetchSemanticsNode()
+            val target = cancel.touchBoundsInRoot
+            val controls = actions.boundsInRoot
+            assertTrue("Cancel keeps a full target: $target", target.width >= 48f && target.height >= 48f)
+            assertTrue("dictation remains reachable: $controls", controls.width >= 48f)
+            assertFalse("Cancel $target overlaps dictation $controls", target.overlaps(controls))
+        } finally {
+            controller.cancel()
+        }
+    }
+
     /** A tall row keeps every mandatory dictation outcome reachable beside the full optional toolbar. */
     @Test fun activeControlsSurviveManyActionsAndARemovedLauncher() = assertActiveControls(360)
 
@@ -84,10 +118,7 @@ class ComposerToolbarDictationTest {
     /** A short narrow row keeps readable input and scrollable outcomes, with no room spent on an Emoji entry. */
     @Test fun shortNarrowActiveRowKeepsInputAndScrollableMandatoryOutcomes() = assertActiveControls(200, 100)
 
-    /**
-     * When dictation controls replace both toolbar groups in a short row, the row keeps an enabled Emoji entry beside
-     * every fully shown mandatory outcome, and it opens the picker while dictation keeps running.
-     */
+    /** A short dictation row keeps an enabled Emoji entry that opens the picker without stopping dictation. */
     @Test
     fun shortActiveRowKeepsAnEmojiEntryWhileDictationRuns() {
         val controller = renderDictating(listOf(ComposerShortcut.Camera, ComposerShortcut.Paste), height = 100)
@@ -118,11 +149,7 @@ class ComposerToolbarDictationTest {
         }
     }
 
-    /**
-     * At 200% system text, nonlinear scaling gives the editor less room than the commands' linear text reserve. In a
-     * row just wide enough for the Emoji entry by the first measure alone, it is left out rather than making the widest
-     * dictation commands scroll.
-     */
+    /** At 200% system text, nonlinear scaling gives the editor less room than the commands' linear text reserve. */
     @Test
     @Config(fontScale = 2f, qualifiers = "+w464dp")
     fun shortRowEmojiNeverNarrowsTheCommandsAtLargeSystemText() {
@@ -150,10 +177,7 @@ class ComposerToolbarDictationTest {
     @Config(qualifiers = "+w640dp")
     fun shortActiveRowEmojiLargeFont() = captureShortRow("large_font", fontScale = 1.5f, width = 640)
 
-    /**
-     * An emoji picked from the toolbar while dictation listens is still in the draft once Paste finalizes the
-     * dictation, next to the finalized transcript, and the composer leaves its dictation transaction.
-     */
+    /** A toolbar emoji picked while listening survives Paste beside the transcript, ending the transaction. */
     @Test
     fun emojiPickedMidDictationSurvivesFinalization() {
         val controller = renderDictating(listOf(ComposerShortcut.Emoji))
@@ -176,10 +200,7 @@ class ComposerToolbarDictationTest {
         }
     }
 
-    /**
-     * A right-side Emoji opens the picker during dictation, and its emoji joins the draft without ending the dictation,
-     * while Camera and the picker's exits to other screens stay unavailable.
-     */
+    /** A right-side Emoji works during dictation while Camera and the picker's screen exits stay unavailable. */
     @Test
     fun rightPinnedEmojiAddsToTheDraftWhileDictationRuns() {
         val controller =
@@ -326,12 +347,10 @@ class ComposerToolbarDictationTest {
         val direction: LayoutDirection = LayoutDirection.Ltr,
         val fontScale: Float = 1f,
         val width: Int = 420,
+        val edit: String? = null,
     )
 
-    /**
-     * Renders the production composer, [height] dp tall in [style], with [shortcuts] pinned while a dictation of this
-     * chat is listening. Like the conversation screen, it stores the draft and re-presents it when dictation completes.
-     */
+    /** Renders the composer [height] dp tall in [style] while dictating, re-presenting the draft on completion. */
     private fun renderDictating(
         shortcuts: List<ComposerShortcut>,
         height: Int = 780,
@@ -363,6 +382,8 @@ class ComposerToolbarDictationTest {
                                 onSend = { _, _ -> },
                                 onCaptureFromCamera = { cameraCalls++ },
                                 initialDraft = initial,
+                                editingMessageId = style.edit?.let { "message" },
+                                editingInitialText = style.edit,
                                 onDraftChange =
                                     conversationDictationDraftWriter(
                                         controller,
@@ -535,8 +556,8 @@ class ComposerToolbarDictationTest {
                         storedRevision
                     }
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
             )
         assertTrue(controller.requestStart(DICTATION_ACCOUNT, DICTATION_CHAT, storedDraft))

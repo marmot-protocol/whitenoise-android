@@ -15,16 +15,14 @@ class ScrollEdgeInventoryTests(unittest.TestCase):
     def test_repository_coverage(self):
         self.assertEqual([], inventory_errors())
 
-    def test_native_menu_binding_accepts_only_its_actual_state_and_known_stable_option(self):
-        for call in ('.scrollEdgeFade(menuScrollState, stableRenderTarget = true)',
-                     '.scrollEdgeFade(\n menuScrollState,\n stableRenderTarget = true\n)',
-                     '.scrollEdgeFade(\n menuScrollState,\n stableRenderTarget = true,\n)'):
+    def test_native_menu_binding_accepts_only_its_actual_state(self):
+        for call in ('.scrollEdgeFade(menuScrollState)',
+                     '.scrollEdgeFade(\n menuScrollState\n)',
+                     '.scrollEdgeFade(\n menuScrollState,\n)'):
             with self.subTest(call=call):
                 self.assertTrue(MODULE.menu_scroll_state_bound('scrollState = menuScrollState; ' + call))
         for source in ('scrollState = otherState; .scrollEdgeFade(menuScrollState)',
-                       'scrollState = menuScrollState; .scrollEdgeFade(menuScrollState)',
-                       'scrollState = menuScrollState; .scrollEdgeFade(menuScrollState, stableRenderTarget = false)',
-                       'scrollState = menuScrollState; .scrollEdgeFade(menuScrollState, stableRenderTarget = true, fadeEnabled = false)',
+                       'scrollState = menuScrollState; .scrollEdgeFade(menuScrollState, reverseScrolling = true)',
                        'scrollState = menuScrollState; .scrollEdgeFade(otherState)',
                        'scrollState = menuScrollState; .scrollEdgeFade(menuScrollState, fadeEnabled = false)',
                        'scrollState = menuScrollState; // .scrollEdgeFade(menuScrollState)',

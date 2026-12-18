@@ -8,7 +8,6 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 private const val FILE_CARD_TAG_PREFIX = "file-attachment-card:"
 private const val FILE_CARD_VISIBLE_TIMEOUT_MILLIS = 10_000L
 
-/** Matches every file attachment card by its production test tag. */
 private val fileCard =
     SemanticsMatcher("is a file attachment card") { node ->
         node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(FILE_CARD_TAG_PREFIX) == true

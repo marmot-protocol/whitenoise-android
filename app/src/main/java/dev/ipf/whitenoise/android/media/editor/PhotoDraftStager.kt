@@ -10,7 +10,7 @@ import dev.ipf.whitenoise.android.media.OutgoingMediaNames
 import dev.ipf.whitenoise.android.state.DraftStoredFile
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.PendingAttachment
-import kotlinx.coroutines.CancellationException
+import dev.ipf.whitenoise.android.state.runCatchingException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -195,15 +195,11 @@ internal class PhotoDraftStager(
         owned: AtomicReference<String?>,
         stage: () -> EditorSourceStageResult,
     ): EditorSourceStageResult.Success? =
-        try {
+        runCatchingException {
             withContext(ioDispatcher) {
                 (stage() as? EditorSourceStageResult.Success)?.also { owned.set(it.lease.id) }
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
+        }.getOrNull()
 
     /** Releases a lease [acquireSource] recorded but never handed to [stageLease], even while cancelled. */
     private suspend fun releaseOwned(owned: AtomicReference<String?>) {
@@ -226,13 +222,9 @@ internal class PhotoDraftStager(
         var committed = false
         try {
             val sourceBytes =
-                try {
+                runCatchingException {
                     withContext(ioDispatcher) { sources.bytes(leaseId) }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                } ?: return PhotoDraftStageResult.SourceUnavailable
+                }.getOrNull() ?: return PhotoDraftStageResult.SourceUnavailable
             val inspected = renderer.inspect(sourceBytes, domain)
             if (inspected is PhotoEditorInspectResult.Failure) {
                 return PhotoDraftStageResult.NotEditable(inspected.reason)
@@ -378,13 +370,9 @@ internal class PhotoDraftStager(
                 .getOrNull()
                 ?: return null
         val sourceBytes =
-            try {
+            runCatchingException {
                 withContext(ioDispatcher) { sources.bytes(session.sourceLeaseId) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            } ?: return null
+            }.getOrNull() ?: return null
         val inspected = renderer.inspect(sourceBytes, domain) as? PhotoEditorInspectResult.Success ?: return null
         return DraftBackedPhoto(
             attachment = attachment,

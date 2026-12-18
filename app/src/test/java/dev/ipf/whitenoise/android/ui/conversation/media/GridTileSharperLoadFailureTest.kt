@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -12,19 +11,17 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadNetwork
-import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
-import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appString
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -52,12 +49,8 @@ class GridTileSharperLoadFailureTest {
     @Before
     fun setUp() {
         fixture = MediaDownloadIntegrationFixture()
-        controller =
-            ConversationController(
-                appState = fixture.state,
-                initialGroup = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
-            )
-        enableAutomaticImages()
+        controller = fixture.groupController()
+        fixture.enableAutomaticImages()
     }
 
     @After
@@ -73,10 +66,8 @@ class GridTileSharperLoadFailureTest {
         awaitTransfers(1)
         composeRule.runOnIdle { fixture.calls.single().fail(IOException("download failed")) }
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithContentDescription(text(R.string.media_tap_to_retry)).assertCountEquals(0)
-
+        composeRule.onAllNodesWithContentDescription(appString(R.string.media_tap_to_retry)).assertCountEquals(0)
         composeRule.onNodeWithTag(TILE_TAG).performClick()
-
         composeRule.runOnIdle { assertEquals("a tap on the visible image did not open the viewer", 1, opens) }
         assertEquals("a tap on the visible image retried the transfer", 0, fixture.retryDemands.get())
         assertEquals("a tap on the visible image started a transfer", 1, fixture.calls.size)
@@ -87,14 +78,12 @@ class GridTileSharperLoadFailureTest {
         composeRule.setContent { WhiteNoiseTheme { GridTile() } }
         awaitTransfers(1)
         composeRule.runOnIdle { fixture.calls.single().fail(IOException("download failed")) }
-        val retry = text(R.string.media_tap_to_retry)
+        val retry = appString(R.string.media_tap_to_retry)
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             composeRule.onAllNodesWithContentDescription(retry).fetchSemanticsNodes().isNotEmpty()
         }
-
         composeRule.onNodeWithTag(TILE_TAG).performClick()
-
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.waitForIdle()
             fixture.retryDemands.get() > 0 || fixture.calls.size > 1
@@ -109,7 +98,6 @@ class GridTileSharperLoadFailureTest {
         }
     }
 
-    /** The production album tile, sized larger than the cached thumbnail so it asks for a sharper decode. */
     @Composable
     private fun GridTile() {
         MediaImageGridTile(
@@ -124,15 +112,6 @@ class GridTileSharperLoadFailureTest {
             modifier = Modifier.size(TILE_SIZE).testTag(TILE_TAG),
         )
     }
-
-    /** Selects Wi-Fi without broadcasting a real connectivity change, so the tile downloads automatically. */
-    private fun enableAutomaticImages() {
-        fixture.state.network.activeNetworkTypesSnapshot = setOf(MediaAutoDownloadNetwork.WiFi)
-        fixture.state.setMediaAutoDownload(MediaAutoDownloadType.Image, MediaAutoDownloadNetwork.WiFi, true)
-        assertTrue(fixture.state.shouldAutoDownloadMedia(MediaAutoDownloadType.Image))
-    }
-
-    private fun text(id: Int): String = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
     private companion object {
         const val TILE_TAG = "sharper-load-tile"

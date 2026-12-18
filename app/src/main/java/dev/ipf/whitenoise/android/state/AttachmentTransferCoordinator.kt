@@ -11,6 +11,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Presentation state for one received attachment transfer.
@@ -56,6 +58,17 @@ internal class AttachmentTransferCancelledByUserException : CancellationExceptio
 private const val CANCELLED_BY_USER = "attachment transfer cancelled by user"
 
 /**
+ * Carried by a load that a deliberate tap may join while it still probes the caches. [joined] reports such a tap and is
+ * read as the load reaches acquisition, so the download is acquired as the tap's own (#4901).
+ */
+internal class AttachmentTapSignal(
+    val joined: () -> Boolean,
+) : AbstractCoroutineContextElement(AttachmentTapSignal) {
+    /** The context key of [AttachmentTapSignal]. */
+    companion object Key : CoroutineContext.Key<AttachmentTapSignal>
+}
+
+/**
  * Owns the UI-facing lifecycle of attachment downloads for one conversation.
  *
  * Callers may request the same attachment from auto-download and tap-to-open
@@ -72,6 +85,10 @@ internal class AttachmentTransferCoordinator(
     private val states = mutableMapOf<String, MutableStateFlow<AttachmentTransferState>>()
     private val availabilitySignals = AttachmentAvailabilitySignals()
     private val active = mutableMapOf<String, Deferred<ByteArray>>()
+
+    // Running transfers a deliberate tap joined, by identity, until each completes (#4901).
+    private val tapped = mutableSetOf<Deferred<ByteArray>>()
+
     private val terminalLifetimes = mutableMapOf<String, StalenessGuard>()
     private val refreshLifetimes = mutableMapOf<String, StalenessGuard>()
     private val observerCounts = mutableMapOf<String, Int>()
@@ -168,6 +185,20 @@ internal class AttachmentTransferCoordinator(
             availabilitySignals.onRefresh(key, available)
         }
     }
+
+    /**
+     * Marks the transfer running for [key], if any, as one a deliberate tap joined, so its load can still register its
+     * download as the user's own when it reaches acquisition. Returns whether a transfer was running.
+     */
+    fun markTapped(key: String): Boolean {
+        val running =
+            synchronized(lock) { active[key]?.takeUnless { it.isCompleted }?.also { tapped += it } } ?: return false
+        running.invokeOnCompletion { synchronized(lock) { tapped -= running } }
+        return true
+    }
+
+    /** Whether a deliberate tap joined the transfer running for [key]. */
+    fun isTapped(key: String): Boolean = synchronized(lock) { active[key]?.let { it in tapped } == true }
 
     /**
      * Returns the existing transfer when present, otherwise starts one owner.
@@ -501,13 +532,35 @@ private fun refreshedState(
 
 /**
  * A transfer MDK parked for lack of free space presents as such, even when a publication step wrapped the native
- * refusal; every other failure is an ordinary failure.
+ * refusal; a policy block or automatic untrusted-sender deferral stays calm ([AttachmentTransferState.Remote]);
+ * every other failure is an ordinary failure.
  */
 internal fun Throwable.failedTransferState(): AttachmentTransferState =
-    if (nativeTerminalState() == AttachmentTransferStateFfi.STORAGE_BLOCKED) {
-        AttachmentTransferState.StorageBlocked
-    } else {
-        AttachmentTransferState.Failed
+    when {
+        isAutomaticPolicyDeferral() -> AttachmentTransferState.Remote
+        nativeTerminalState() == AttachmentTransferStateFfi.STORAGE_BLOCKED -> AttachmentTransferState.StorageBlocked
+        nativeTerminalState() == AttachmentTransferStateFfi.POLICY_BLOCKED -> AttachmentTransferState.Remote
+        else -> AttachmentTransferState.Failed
+    }
+
+/** True when [this] or a wrapped cause is a host automatic-download policy, permission, or pause deferral. */
+internal fun Throwable.isAutomaticPolicyDeferral(): Boolean =
+    generateSequence(this) { it.cause }.any { cause ->
+        cause is AttachmentAutomaticPolicyDeferredException ||
+            cause is AttachmentPermissionPendingException ||
+            cause is NativeAttachmentPausedException
+    }
+
+/** True when [this] or a wrapped cause is a native demand that MDK left unadmitted (`NOT_REQUESTED`). */
+internal fun Throwable.isNativeNotAdmitted(): Boolean =
+    generateSequence(this) { it.cause }.any { cause ->
+        cause is NativeAttachmentNotAdmittedException
+    }
+
+/** True when [this] or a wrapped cause is a durable automatic transfer paused past its observation grace. */
+internal fun Throwable.isNativePaused(): Boolean =
+    generateSequence(this) { it.cause }.any { cause ->
+        cause is NativeAttachmentPausedException
     }
 
 /** The state a terminal native acquisition ended in, found even when another step wrapped the refusal. */

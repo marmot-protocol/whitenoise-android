@@ -22,10 +22,7 @@ import java.time.Duration
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFixture() {
-    /**
-     * Parent cancellation after journal commitment waits for admitted cleanup
-     * before a queued successor can publish.
-     */
+    /** Parent cancellation after journal commit waits for admitted cleanup before a successor publishes. */
     @Test
     fun parentCancellationAfterCommittedIntentFinishesOwnedCleanupBeforeSuccessor() {
         assertCancelledSignOutBookkeeping(queueExplicit = true)
@@ -51,9 +48,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
                     .AtomicBoolean(false)
             val store = blockingDisableStore(backing, committed, release, intercepted)
             additionalAccounts =
-                listOf(
-                    externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
-                )
+                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             val state = appState(pushTokenStore = store, profileReader = { null })
             val logout = async(Dispatchers.Main.immediate) { state.signOutActiveAccount() }
             var successor: kotlinx.coroutines.Deferred<Unit>? = null
@@ -157,9 +152,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     fun partialCleanupWithConfirmedSignedInRetainsOwnerAndUnrelatedMarker() =
         runBlocking {
             signOutOutcome =
-                signOutOutcome.copy(
-                    localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "teardown failed"),
-                )
+                signOutOutcome.copy(localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "teardown failed"))
             val store = PushTokenStore.create(context)
             assertTrue(store.recordPendingDisable(otherAccountRef))
             val state = appState(pushTokenStore = store)
@@ -210,9 +203,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     fun partialCleanupAfterNativeSignedOutStillDeactivatesAndroidWithoutClaimingComplete() =
         runBlocking {
             signOutOutcome =
-                signOutOutcome.copy(
-                    localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"),
-                )
+                signOutOutcome.copy(localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"))
             persistSignedOutBeforePartialFailure = true
             val state = appState()
             assertEquals(SignOutCompletion.SignedOutLocalCleanupIncomplete, state.signOutActiveAccount())
@@ -226,9 +217,7 @@ internal class ExternalSignerPushCleanupAdmissionTest : ExternalSignerSignOutFix
     fun partialCleanupWithUnreadableNativeStateRetainsUnknownOwner() =
         runBlocking {
             signOutOutcome =
-                signOutOutcome.copy(
-                    localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"),
-                )
+                signOutOutcome.copy(localCleanup = dev.ipf.marmotkit.LocalCleanupReportFfi(false, "report cleanup"))
             listAccountsFailure = java.io.IOException("readback unavailable")
             val state = appState()
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, state.signOutActiveAccount())

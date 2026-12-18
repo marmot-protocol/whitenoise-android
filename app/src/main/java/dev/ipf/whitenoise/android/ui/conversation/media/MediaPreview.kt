@@ -46,9 +46,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.decodeAdmittedAttachmentImage
 import dev.ipf.whitenoise.android.media.decodeLocalPreviewStill
+import dev.ipf.whitenoise.android.media.editor.DraftPreparedPhoto
 import dev.ipf.whitenoise.android.media.readLocalPreviewSource
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
-import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
@@ -56,6 +56,7 @@ import dev.ipf.whitenoise.android.ui.conversation.PlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.composer.composerExplanation
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -100,6 +101,7 @@ internal fun rememberPreviewMetadata(items: List<StagedPreviewItem>): Map<androi
 internal data class PreparedPhotoPreview(
     val revision: String,
     val bytes: ByteArray,
+    val mediaType: String? = null,
 )
 
 /** Where one staged preview image stands: still decoding, ready to draw, or refused or unreadable. */
@@ -155,8 +157,8 @@ internal fun rememberMediaPreviewImage(
         var decoded: android.graphics.Bitmap? = null
         try {
             withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
-                decoded =
-                    decodeStagedPreviewBitmap(context, uri, isVideo, maxEdgePx, prepared) { ensureActive() }
+                val job = currentCoroutineContext()[Job]
+                decoded = decodeStagedPreviewBitmap(context, uri, isVideo, maxEdgePx, prepared, job)
             }
             currentCoroutineContext().ensureActive()
             bitmap = decoded
@@ -187,15 +189,16 @@ internal fun rememberMediaPreviewImage(
 /**
  * Decodes one staged preview on the calling IO thread: the prepared send artifact when there is one, a video's
  * first frame, or the picked image. A GIF or WebP reaches a decoder only after content admission, and a
- * refused or unreadable source returns null. [ensureActive] runs between source chunks so cancellation stops it.
+ * refused or unreadable source returns null. Provider reads share the cancellable provider admission gate.
  */
+@Suppress("LongParameterList")
 private fun decodeStagedPreviewBitmap(
     context: android.content.Context,
     uri: android.net.Uri,
     isVideo: Boolean,
     maxEdgePx: Int,
     prepared: PreparedPhotoPreview?,
-    ensureActive: () -> Unit,
+    job: Job?,
 ): android.graphics.Bitmap? =
     if (prepared != null) {
         decodeAdmittedAttachmentImage<android.graphics.Bitmap>(
@@ -209,13 +212,13 @@ private fun decodeStagedPreviewBitmap(
         // forever on a video and leaves the sheet stuck). Scaled to
         // the staging tile size — full-res posters from a 4K clip
         // would be a ~33 MB ARGB bitmap per tile.
-        ensureActive()
+        job?.ensureActive()
         val poster =
             dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
                 .probeUri(context.contentResolver, uri, maxEdgePx)
                 ?.poster
         try {
-            ensureActive()
+            job?.ensureActive()
             poster
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             poster?.recycle()
@@ -232,11 +235,7 @@ private fun decodeStagedPreviewBitmap(
         // could silently OOM/fail, leaving the staging tile stuck
         // on a spinner that never resolved (#387). Mirrors the
         // in-bubble thumbnail path (decodeSampledBitmap).
-        val source =
-            readLocalPreviewSource(
-                open = { context.contentResolver.openInputStream(uri) },
-                ensureActive = { ensureActive() },
-            )
+        val source = readLocalPreviewSource(context, uri, job)
         runCatching {
             decodeLocalPreviewStill(source) {
                 MediaPipeline.decodeSampledFromUri(context.contentResolver, uri, maxEdgePx)
@@ -258,9 +257,8 @@ internal fun MediaPreviewScreen(
     onAddPhotos: () -> Unit,
     onAddDocuments: () -> Unit,
     onEditMediaAt: ((Int, Rect?) -> Unit)? = null,
-    onSelectMediaQuality: ((String, MediaQuality) -> Unit)? = null,
     preparedPhotoPreviews: Map<String, PreparedPhotoPreview> = emptyMap(),
-    preparedPhotoQualities: Map<String, PreparedPhotoQuality> = emptyMap(),
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
     preparingPhotoSlotIds: Set<String> = emptySet(),
     nonEditableMediaSlotIds: Set<String> = emptySet(),
     nonEditableMediaDescriptions: Map<String, String> = emptyMap(),
@@ -290,11 +288,7 @@ internal fun MediaPreviewScreen(
                 }
             }
         },
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         MediaPreviewContent(
             mediaSlots = mediaSlots,
@@ -310,9 +304,8 @@ internal fun MediaPreviewScreen(
             onAddPhotos = onAddPhotos,
             onAddDocuments = onAddDocuments,
             onEditMediaAt = onEditMediaAt,
-            onSelectMediaQuality = onSelectMediaQuality,
             preparedPhotoPreviews = preparedPhotoPreviews,
-            preparedPhotoQualities = preparedPhotoQualities,
+            preparedMedia = preparedMedia,
             preparingPhotoSlotIds = preparingPhotoSlotIds,
             nonEditableMediaSlotIds = nonEditableMediaSlotIds,
             nonEditableMediaDescriptions = nonEditableMediaDescriptions,
@@ -321,12 +314,7 @@ internal fun MediaPreviewScreen(
     }
 }
 
-/**
- * Staged attachments in app-theme colors: a pager of frames, a filmstrip and a Done action that applies
- * the frames the user unchecked. Output quality now belongs to the photo editor, so nothing on this
- * screen re-encodes an attachment; [onSelectMediaQuality] and [preparedPhotoQualities] survive only for
- * the existing staging call site. Preview-only mode delegates Send back to the composer.
- */
+/** Done applies exclusions without re-encoding media. Preview-only mode delegates Send to the composer. */
 @Composable
 @Suppress("LongParameterList", "LongMethod", "UNUSED_PARAMETER", "CyclomaticComplexMethod")
 internal fun MediaPreviewContent(
@@ -340,9 +328,8 @@ internal fun MediaPreviewContent(
     onAddPhotos: () -> Unit,
     onAddDocuments: () -> Unit,
     onEditMediaAt: ((Int, Rect?) -> Unit)? = null,
-    onSelectMediaQuality: ((String, MediaQuality) -> Unit)? = null,
     preparedPhotoPreviews: Map<String, PreparedPhotoPreview> = emptyMap(),
-    preparedPhotoQualities: Map<String, PreparedPhotoQuality> = emptyMap(),
+    preparedMedia: Map<String, DraftPreparedPhoto> = emptyMap(),
     preparingPhotoSlotIds: Set<String> = emptySet(),
     nonEditableMediaSlotIds: Set<String> = emptySet(),
     nonEditableMediaDescriptions: Map<String, String> = emptyMap(),
@@ -394,8 +381,7 @@ internal fun MediaPreviewContent(
                             // not evidence of either, so a still whose probe is still in flight keeps
                             // its action rather than losing it for the life of the screen.
                             ?.takeIf { onEditMediaAt != null && !collection.gridMode }
-                            ?.takeIf { currentMetadata?.isVideo != true }
-                            ?.takeIf { currentMetadata?.isGif != true }
+                            ?.takeIf { currentMetadata?.isVideo != true && currentMetadata?.isGif != true }
                             ?.let { media ->
                                 MediaPreviewEditAction(
                                     enabled =
@@ -449,6 +435,7 @@ internal fun MediaPreviewContent(
                     pagerState = pagerState,
                     metadata = metadata,
                     prepared = preparedPhotoPreviews,
+                    preparedMedia = preparedMedia,
                     excluded = excluded.toSet(),
                     onIncludedChange = { key, included ->
                         excluded = if (included) excluded - key else (excluded + key).distinct()

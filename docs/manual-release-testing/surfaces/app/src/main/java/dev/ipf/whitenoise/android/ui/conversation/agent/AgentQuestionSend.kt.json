@@ -26,6 +26,15 @@
         "test_ids": [
           "CON-058"
         ]
+      },
+      {
+        "surface": "Question option selections reconcile against secrecy and selection-mode changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionSend.kt",
+        "anchor": "fun rememberQuestionSelections(",
+        "test_ids": [
+          "CON-058",
+          "CON-082"
+        ]
       }
     ]
   },

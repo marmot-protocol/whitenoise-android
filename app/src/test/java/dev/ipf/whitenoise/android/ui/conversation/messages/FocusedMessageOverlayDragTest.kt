@@ -22,7 +22,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -43,7 +43,6 @@ import org.robolectric.annotation.Config
 class FocusedMessageOverlayDragTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** A stack shorter than its frame starts centred on the message it lifted. */
     @Test
     fun theStackRestsBesideTheMessageItLifted() {
         assertEquals(534f, focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 640), 0f)
@@ -53,11 +52,7 @@ class FocusedMessageOverlayDragTest {
     @Test
     fun theRestingPlaceStaysInsideTheFrame() {
         assertEquals(0f, focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 20), 0f)
-        assertEquals(
-            (FRAME - STACK).toFloat(),
-            focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 770),
-            0f,
-        )
+        assertEquals((FRAME - STACK).toFloat(), focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 770), 0f)
     }
 
     /**
@@ -69,9 +64,7 @@ class FocusedMessageOverlayDragTest {
     @Test
     fun theRestingPlaceConvertsTheAnchorOutOfWindowCoordinates() {
         val withoutInset = focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 640)
-
         val withInset = focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 640, topInsetPx = 60)
-
         assertEquals("the inset must move the stack up by exactly itself", withoutInset - 60f, withInset, 0f)
     }
 
@@ -85,15 +78,11 @@ class FocusedMessageOverlayDragTest {
         )
     }
 
-    /** The resting place is measured from the preview inside the stack, not the stack's middle. */
     @Test
     fun theRestingPlaceIsMeasuredFromThePreview() {
         // An anchor high enough that neither placement is pushed against the frame's edge.
         val byStackCentre = focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 300)
-
-        val byPreview =
-            focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 300, previewCenterInStackPx = 40)
-
+        val byPreview = focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = 300, previewCenterInStackPx = 40)
         assertEquals(
             "placing by the preview must shift by the difference",
             byStackCentre + (STACK / 2 - 40),
@@ -102,7 +91,6 @@ class FocusedMessageOverlayDragTest {
         )
     }
 
-    /** A lift that draws no preview falls back to the stack's middle. */
     @Test
     fun aLiftWithNoPreviewFallsBackToTheStackMiddle() {
         assertEquals(
@@ -112,7 +100,6 @@ class FocusedMessageOverlayDragTest {
         )
     }
 
-    /** A lift that reported neither a bubble nor a touch point centres on the frame. */
     @Test
     fun aLiftWithNoAnchorCentresOnTheFrame() {
         assertEquals(284f, focusedStackRestingOffset(FRAME, STACK, anchorCenterPx = null), 0f)
@@ -122,71 +109,57 @@ class FocusedMessageOverlayDragTest {
     @Test
     fun aShortStackCanTravelToBothFrameEdges() {
         val range = focusedStackTravelRange(FRAME, STACK)
-
         assertEquals(0f, range.start, 0f)
         assertEquals((FRAME - STACK).toFloat(), range.endInclusive, 0f)
     }
 
-    /** A stack that exactly fills its frame has nowhere to travel and keeps its scrolling. */
     @Test
     fun aStackFillingItsFrameHasNowhereToTravel() {
         val range = focusedStackTravelRange(FRAME, FRAME)
-
         assertEquals(0f, range.start, 0f)
         assertEquals(0f, range.endInclusive, 0f)
     }
 
-    /** A stack taller than its frame travels the other way, by exactly the part that does not fit. */
     @Test
     fun aTallStackTravelsByItsOverflow() {
         val range = focusedStackTravelRange(FRAME, FRAME + 120)
-
         assertEquals(-120f, range.start, 0f)
         assertEquals(0f, range.endInclusive, 0f)
     }
 
-    /** Dragging the lifted message upward carries the whole stack with it. */
     @Test
     fun draggingTheLiftedMessageMovesTheStack() {
         render(anchorTop = 600, anchorBottom = 680)
         val before = stackTop()
-
         composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
-
         assertTrue("the stack must rise, was $before now ${stackTop()}", stackTop() < before)
     }
 
-    /** A fling reaches the frame's top with only the stack's 8dp shadow-safe padding remaining. */
     @Test
     fun aFlingSettlesOnTheFrameTopEdge() {
         render(anchorTop = 600, anchorBottom = 680)
         val before = stackTop()
-
         repeat(3) {
             composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput {
                 swipeUp(startY = bottom, endY = top, durationMillis = 50)
             }
             composeRule.waitForIdle()
         }
-
         assertTrue("the stack must have risen from " + before, stackTop() < before)
         assertEquals("the stack must settle at its shadow-safe inset", 8f, stackTop(), 0.5f)
     }
 
-    /** A lifted message anchored high can be pulled down, and stops inside the frame's bottom edge. */
     @Test
     fun theStackCanBePulledDownToTheFrameBottomEdge() {
         render(anchorTop = 40, anchorBottom = 120)
         val before = stackTop()
-
         repeat(3) {
             composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput {
                 swipeDown(startY = top, endY = bottom, durationMillis = 50)
             }
             composeRule.waitForIdle()
         }
-
         assertTrue("the stack must have descended from " + before, stackTop() > before)
         assertTrue("the stack must stay in the frame, bottom was " + stackBottom(), stackBottom() <= FRAME)
     }
@@ -203,13 +176,11 @@ class FocusedMessageOverlayDragTest {
     fun theStackStillDragsOnASecondGesture() {
         render(anchorTop = 600, anchorBottom = 680)
         val resting = stackTop()
-
         composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
         val afterFirst = stackTop()
         composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput { swipeDown() }
         composeRule.waitForIdle()
-
         assertTrue("the first drag must move the stack, rested at " + resting, afterFirst < resting)
         assertTrue("the second drag must move it back, was " + afterFirst, stackTop() > afterFirst)
     }
@@ -219,10 +190,8 @@ class FocusedMessageOverlayDragTest {
     fun tappingThePreviewDismissesOnceAndRemovesThePopup() {
         var dismissals = 0
         render(anchorTop = 600, anchorBottom = 680, onDismiss = { dismissals += 1 })
-
         composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput { click() }
         composeRule.waitForIdle()
-
         assertEquals("the tap must dismiss exactly once", 1, dismissals)
         composeRule.onNodeWithTag(PREVIEW_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
@@ -236,11 +205,9 @@ class FocusedMessageOverlayDragTest {
         var holdActive by mutableStateOf(true)
         render(anchorTop = 600, anchorBottom = 680, initiatingHoldActive = { holdActive })
         val resting = stackTop()
-
         composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
         assertEquals(resting, stackTop(), 0.5f)
-
         composeRule.runOnIdle { holdActive = false }
         composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
@@ -275,49 +242,30 @@ class FocusedMessageOverlayDragTest {
         composeRule.waitForIdle()
         assertEquals("the original hold must not move the stack", resting, stackTop(), 0.5f)
         assertEquals(0, dismissals)
-
         composeRule.onNodeWithTag(SOURCE_TAG).performTouchInput { up() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(PREVIEW_TAG).assertExists()
         assertEquals("releasing the initiating hold must not dismiss", 0, dismissals)
         assertEquals(resting, stackTop(), 0.5f)
-
         composeRule.onNodeWithTag(PREVIEW_TAG).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
         assertTrue("a fresh preview drag must move the stack", stackTop() < resting)
         assertEquals("dragging must remain nonterminal", 0, dismissals)
     }
 
-    /**
-     * The lifted message opens on the bubble it came from, so nothing appears to jump.
-     *
-     * The stack is a short reaction rail, the lifted message, then a tall menu, so placing it by its
-     * own middle put the message far above its bubble — 538 px with a full menu — and the message
-     * visibly teleported as the overlay took over.
-     */
     @Test
     fun theLiftedMessageOpensOnTheBubbleItCameFrom() {
         render(anchorTop = 250, anchorBottom = 330)
-
         val preview = composeRule.onNodeWithTag(PREVIEW_TAG).fetchSemanticsNode().boundsInRoot
         val previewCentre = (preview.top + preview.bottom) / 2
-
         assertEquals("the lifted message must open on its bubble", 290f, previewCentre, 8f)
     }
 
-    /**
-     * A bubble too low for the rest of the stack to fit beneath it keeps the stack in the frame.
-     *
-     * The lifted message cannot reach that bubble without hanging the menu off the bottom, so the
-     * clamp wins and the message opens above where it came from.
-     */
     @Test
     fun aBubbleTooLowToReachKeepsTheStackInTheFrame() {
         render(anchorTop = 600, anchorBottom = 680)
-
         val preview = composeRule.onNodeWithTag(PREVIEW_TAG).fetchSemanticsNode().boundsInRoot
         val stack = composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).fetchSemanticsNode().boundsInRoot
-
         assertTrue("the lifted message opens above a bubble it cannot reach", (preview.top + preview.bottom) / 2 < 640f)
         assertTrue("and the stack stays inside the frame", stack.bottom <= FRAME)
     }
@@ -332,14 +280,9 @@ class FocusedMessageOverlayDragTest {
     @Test
     fun aFullMenuLeavesTheStackSomewhereToSit() {
         render(anchorTop = 600, anchorBottom = 680, actionCount = FRAME_FILLING_ACTIONS)
-
         val preview = composeRule.onNodeWithTag(PREVIEW_TAG).fetchSemanticsNode().boundsInRoot
-
         assertTrue("a full menu is no longer pinned to the frame top, was " + stackTop(), stackTop() > 0f)
-        assertTrue(
-            "and its lifted message moves down with it",
-            (preview.top + preview.bottom) / 2 > stackTop(),
-        )
+        assertTrue("and its lifted message moves down with it", (preview.top + preview.bottom) / 2 > stackTop())
     }
 
     private fun stackTop(): Float =
@@ -362,56 +305,54 @@ class FocusedMessageOverlayDragTest {
         mountOnLongPress: Boolean = false,
         initiatingHoldActive: () -> Boolean = { false },
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                var overlayVisible by remember { mutableStateOf(!mountOnLongPress) }
-                var holdActive by remember { mutableStateOf(false) }
-                if (mountOnLongPress) {
-                    Box(
-                        Modifier.size(360.dp, 780.dp).testTag(SOURCE_TAG).pointerInput(Unit) {
-                            detectTapGestures(
-                                onPress = {
-                                    holdActive = true
-                                    tryAwaitRelease()
-                                    holdActive = false
-                                },
-                                onLongPress = { overlayVisible = true },
-                            )
-                        },
-                    ) { Text("Source message") }
-                }
-                if (!overlayVisible) return@WhiteNoiseTheme
-                FocusedMessageActions(
-                    initiatingHoldActive = holdActive || initiatingHoldActive(),
-                    sourceBounds = IntRect(0, anchorTop, 360, anchorBottom),
-                    touchY = anchorTop.toFloat(),
-                    mine = true,
-                    actions =
-                        List(actionCount) { index ->
-                            FocusedMessageAction(
-                                label = if (index == 0) "Reply" else "Action " + index,
-                                supportingLabel = null,
-                                enabled = true,
-                                destructive = false,
-                                icon = {},
-                                onClick = {},
-                            )
-                        },
-                    quickReactions = listOf("👍"),
-                    canReact = true,
-                    selectedReactions = emptySet(),
-                    previewDescription = "Lifted message",
-                    previewReady = true,
-                    preview = {
-                        Box(Modifier.size(200.dp, 60.dp).background(MaterialTheme.colorScheme.surface)) {
-                            Text("The lifted message")
-                        }
+        composeRule.setThemed {
+            var overlayVisible by remember { mutableStateOf(!mountOnLongPress) }
+            var holdActive by remember { mutableStateOf(false) }
+            if (mountOnLongPress) {
+                Box(
+                    Modifier.size(360.dp, 780.dp).testTag(SOURCE_TAG).pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                holdActive = true
+                                tryAwaitRelease()
+                                holdActive = false
+                            },
+                            onLongPress = { overlayVisible = true },
+                        )
                     },
-                    onReact = {},
-                    onMoreReactions = {},
-                    onDismiss = onDismiss,
-                )
+                ) { Text("Source message") }
             }
+            if (!overlayVisible) return@setThemed
+            FocusedMessageActions(
+                initiatingHoldActive = holdActive || initiatingHoldActive(),
+                sourceBounds = IntRect(0, anchorTop, 360, anchorBottom),
+                touchY = anchorTop.toFloat(),
+                mine = true,
+                actions =
+                    List(actionCount) { index ->
+                        FocusedMessageAction(
+                            label = if (index == 0) "Reply" else "Action " + index,
+                            supportingLabel = null,
+                            enabled = true,
+                            destructive = false,
+                            icon = {},
+                            onClick = {},
+                        )
+                    },
+                quickReactions = listOf("👍"),
+                canReact = true,
+                selectedReactions = emptySet(),
+                previewDescription = "Lifted message",
+                previewReady = true,
+                preview = {
+                    Box(Modifier.size(200.dp, 60.dp).background(MaterialTheme.colorScheme.surface)) {
+                        Text("The lifted message")
+                    }
+                },
+                onReact = {},
+                onMoreReactions = {},
+                onDismiss = onDismiss,
+            )
         }
         composeRule.waitForIdle()
     }

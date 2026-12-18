@@ -5,6 +5,7 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.whitenoise.android.core.ProfileSanitizer
 
 internal const val MAX_NOTIFICATION_MESSAGE_HISTORY = 25
 internal const val CARRIED_NOTIFICATION_MESSAGE_HISTORY_CAP = MAX_NOTIFICATION_MESSAGE_HISTORY - 1
@@ -19,7 +20,10 @@ internal data class NotificationPostDecision(
     val style: NotificationStyleChoice,
     val actions: List<NotificationActionKind>,
     val historyCap: Int,
-)
+) {
+    /** A channel that cannot make sound must not take the audible alert budget from a later message. */
+    val cannotAlert: Boolean get() = importance == ChannelImportance.LOW
+}
 
 internal sealed class NotificationStyleChoice {
     object Plain : NotificationStyleChoice()
@@ -76,12 +80,11 @@ internal fun <T> capNotificationHistory(
     historyCap: Int,
 ): List<T> = history.takeLast(historyCap.coerceAtLeast(0))
 
-internal fun boundedNotificationMessageText(text: CharSequence): String {
-    val value = text.toString()
-    if (value.codePointCount(0, value.length) <= MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS) return value
-    val endIndex = value.offsetByCodePoints(0, MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS)
-    return value.substring(0, endIndex)
-}
+internal fun boundedNotificationMessageText(text: CharSequence): String =
+    ProfileSanitizer.safeTake(
+        text.toString(),
+        MAX_NOTIFICATION_MESSAGE_BODY_CODE_POINTS,
+    )
 
 /**
  * How many conversation shortcuts must go before [shortcutId] can be published, counting every dynamic shortcut in

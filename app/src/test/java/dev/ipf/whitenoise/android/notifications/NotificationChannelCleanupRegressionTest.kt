@@ -2,13 +2,14 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.app.NotificationManager
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.share.buildShareShortcutIntent
 import dev.ipf.whitenoise.android.state.LocalGroupDeleteCleanupJournal
 import dev.ipf.whitenoise.android.state.PendingLocalGroupDeleteCleanup
@@ -25,7 +26,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -143,7 +143,7 @@ class NotificationChannelCleanupRegressionTest {
         synchronized(UserEventNotificationGroup.mutationLock) {
             convWriter.start()
             profileWriter.start()
-            assertTrue(started.await(2, TimeUnit.SECONDS))
+            started.awaitSignal()
             waitUntilBlocked(convWriter)
             waitUntilBlocked(profileWriter)
             assertTrue(deleteConversationNotificationChannels(context, "account-a", "group-race"))
@@ -232,18 +232,7 @@ class NotificationChannelCleanupRegressionTest {
         val convId = checkNotNull(conversationShortcutId("account-a", "group-relabel"))
         val channel =
             convChannel(NotificationChannelSpec.GROUP_MESSAGES, convId, "Relabel Chat", accountRef = "account-a")
-        val scope = checkNotNull(conversationShortcutAccountScope("account-a"))
-        ShortcutManagerCompat.pushDynamicShortcut(
-            context,
-            ShortcutInfoCompat
-                .Builder(context, convId)
-                .setShortLabel("Relabel Chat")
-                .setIntent(buildShareShortcutIntent(context))
-                .setIcon(IconCompat.createWithResource(context, R.drawable.ic_stat_whitenoise))
-                .setLongLived(true)
-                .setExtras(conversationShortcutAccountScopeExtras(scope))
-                .build(),
-        )
+        pushShortcut(convId, "Relabel Chat", accountRef = "account-a")
 
         FailingDeleteNotificationManager.failingChannelIds = setOf(channel)
         try {
@@ -332,16 +321,7 @@ class NotificationChannelCleanupRegressionTest {
     fun restartSweepsOwnerlessChannelsAfterLastSignerLeavesReadOnlyProfile() {
         val shortcut = checkNotNull(conversationShortcutId("retired-account", "legacy-chat"))
         val channel = convChannel(NotificationChannelSpec.GROUP_MESSAGES, shortcut, "Ownerless private title")
-        ShortcutManagerCompat.pushDynamicShortcut(
-            context,
-            ShortcutInfoCompat
-                .Builder(context, shortcut)
-                .setShortLabel("Ownerless private title")
-                .setIntent(buildShareShortcutIntent(context))
-                .setIcon(IconCompat.createWithResource(context, R.drawable.ic_stat_whitenoise))
-                .setLongLived(true)
-                .build(),
-        )
+        pushShortcut(shortcut, "Ownerless private title")
 
         assertTrue(recordDepartingConversationChannelOwners(context, "account-a", emptySet(), true))
         assertTrue(retainConversationChannelOwners(context, listOf("account-a", "readonly")))
@@ -369,36 +349,23 @@ class NotificationChannelCleanupRegressionTest {
     @Test
     fun failedOwnerCommitDoesNotSatisfyLaterFastPathAndRetriesOnNextCall() {
         val shortcutId = checkNotNull(conversationShortcutId("account-a", "group-uncommitted"))
-        val failingPrefs = MemoryRetainingFailingCommitPrefs(ownerPrefs())
-        val failingContext =
-            object : ContextWrapper(context) {
-                override fun getApplicationContext(): Context = this
-
-                override fun getSharedPreferences(
-                    name: String,
-                    mode: Int,
-                ): SharedPreferences =
-                    if (name == CONVERSATION_CHANNEL_OWNERS_PREFS) {
-                        failingPrefs
-                    } else {
-                        super.getSharedPreferences(name, mode)
-                    }
-            }
+        val failingPrefs = InMemorySharedPreferences(failCommits = true)
+        val failingContext = context.overrideSharedPreferences(CONVERSATION_CHANNEL_OWNERS_PREFS) { _ -> failingPrefs }
 
         assertFalse(recordConversationChannelOwners(failingContext, "account-a", listOf(shortcutId)))
-        assertEquals(1, failingPrefs.commitAttempts)
-        assertTrue(failingPrefs.getStringSet(sha256Hex("account-a"), emptySet()).orEmpty().contains(shortcutId))
+        assertEquals(1, failingPrefs.commitCalls)
+        assertTrue(failingPrefs.getStringSet(sha256Hex("account-a"), mutableSetOf()).orEmpty().contains(shortcutId))
 
         // Memory already has the id, yet the second call must still attempt commit and report false.
         assertFalse(recordConversationChannelOwners(failingContext, "account-a", listOf(shortcutId)))
-        assertEquals(2, failingPrefs.commitAttempts)
+        assertEquals(2, failingPrefs.commitCalls)
 
         // Once disk writes recover, retry commits durably and only then activates the fast path.
         failingPrefs.failCommits = false
         assertTrue(recordConversationChannelOwners(failingContext, "account-a", listOf(shortcutId)))
-        assertEquals(3, failingPrefs.commitAttempts)
+        assertEquals(3, failingPrefs.commitCalls)
         assertTrue(recordConversationChannelOwners(failingContext, "account-a", listOf(shortcutId)))
-        assertEquals(3, failingPrefs.commitAttempts)
+        assertEquals(3, failingPrefs.commitCalls)
     }
 
     /** Unaccounted channel detection covers vibration variants, unscoped shortcuts, other owners, and prefs errors. */
@@ -411,28 +378,11 @@ class NotificationChannelCleanupRegressionTest {
         assertTrue(hasUnaccountedConversationNotificationChannels(context, "account-a", emptySet()))
 
         // An unscoped legacy shortcut carries no account scope and must remain unaccounted.
-        val shortcutBuilder =
-            ShortcutInfoCompat
-                .Builder(context, otherShortcutId)
-                .setShortLabel("Other Vib Chat")
-                .setIcon(IconCompat.createWithResource(context, R.drawable.ic_stat_whitenoise))
-                .setIntent(buildShareShortcutIntent(context))
-                .setLongLived(true)
-        ShortcutManagerCompat.pushDynamicShortcut(context, shortcutBuilder.build())
+        pushShortcut(otherShortcutId, "Other Vib Chat")
         assertTrue(hasUnaccountedConversationNotificationChannels(context, "account-a", emptySet()))
 
         // A scoped shortcut for another account accounts for the channel.
-        val scope = checkNotNull(conversationShortcutAccountScope("account-b"))
-        val scopedShortcut =
-            ShortcutInfoCompat
-                .Builder(context, otherShortcutId)
-                .setShortLabel("Other Vib Chat")
-                .setIcon(IconCompat.createWithResource(context, R.drawable.ic_stat_whitenoise))
-                .setIntent(buildShareShortcutIntent(context))
-                .setLongLived(true)
-                .setExtras(conversationShortcutAccountScopeExtras(scope))
-                .build()
-        ShortcutManagerCompat.pushDynamicShortcut(context, scopedShortcut)
+        pushShortcut(otherShortcutId, "Other Vib Chat", accountRef = "account-b")
         assertFalse(hasUnaccountedConversationNotificationChannels(context, "account-a", emptySet()))
 
         // Without shortcuts, an owner record for another account still accounts for the channel.
@@ -442,18 +392,9 @@ class NotificationChannelCleanupRegressionTest {
 
         // A failing prefs.all read must fail closed without throwing.
         val throwingContext =
-            object : ContextWrapper(context) {
-                override fun getApplicationContext(): Context = this
-
-                override fun getSharedPreferences(
-                    name: String,
-                    mode: Int,
-                ): SharedPreferences {
-                    val delegate = super.getSharedPreferences(name, mode)
-                    if (name != CONVERSATION_CHANNEL_OWNERS_PREFS) return delegate
-                    return object : SharedPreferences by delegate {
-                        override fun getAll(): MutableMap<String, *> = error("injected owner-store read failure")
-                    }
+            context.overrideSharedPreferences(CONVERSATION_CHANNEL_OWNERS_PREFS) { delegate ->
+                object : SharedPreferences by delegate() {
+                    override fun getAll(): MutableMap<String, *> = error("injected owner-store read failure")
                 }
             }
         assertTrue(hasUnaccountedConversationNotificationChannels(throwingContext, "account-a", emptySet()))
@@ -506,14 +447,7 @@ class NotificationChannelCleanupRegressionTest {
         manager.createNotificationChannel(channel)
     }
 
-    /** Waits until [thread] is blocked on a monitor, failing the test after the barrier deadline. */
-    private fun waitUntilBlocked(thread: Thread) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
-        while (thread.state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
-            Thread.sleep(5)
-        }
-        assertEquals(Thread.State.BLOCKED, thread.state)
-    }
+    private fun waitUntilBlocked(thread: Thread) = awaitCondition { thread.state == Thread.State.BLOCKED }
 
     /** Asserts no remaining channel name or description contains any of [forbiddenTexts]. */
     private fun assertNoChannelContainsText(vararg forbiddenTexts: String) {
@@ -528,31 +462,23 @@ class NotificationChannelCleanupRegressionTest {
         }
     }
 
-    /** Simulates Android committing set mutations into memory even when the synchronous disk flush fails. */
-    private class MemoryRetainingFailingCommitPrefs(
-        private val delegate: SharedPreferences,
-    ) : SharedPreferences by delegate {
-        var failCommits: Boolean = true
-        var commitAttempts: Int = 0
-
-        override fun edit(): SharedPreferences.Editor {
-            val editor = delegate.edit()
-            return object : SharedPreferences.Editor by editor {
-                override fun putStringSet(
-                    key: String?,
-                    values: MutableSet<String>?,
-                ): SharedPreferences.Editor = apply { editor.putStringSet(key, values) }
-
-                override fun remove(key: String?): SharedPreferences.Editor = apply { editor.remove(key) }
-
-                override fun clear(): SharedPreferences.Editor = apply { editor.clear() }
-
-                override fun commit(): Boolean {
-                    commitAttempts += 1
-                    val written = editor.commit()
-                    return !failCommits && written
-                }
-            }
+    /** Pushes one dynamic shortcut, attaching account-scope extras when [accountRef] is supplied. */
+    private fun pushShortcut(
+        id: String,
+        label: String,
+        accountRef: String? = null,
+    ) {
+        val builder =
+            ShortcutInfoCompat
+                .Builder(context, id)
+                .setShortLabel(label)
+                .setIntent(buildShareShortcutIntent(context))
+                .setIcon(IconCompat.createWithResource(context, R.drawable.ic_stat_whitenoise))
+                .setLongLived(true)
+        if (accountRef != null) {
+            val scope = checkNotNull(conversationShortcutAccountScope(accountRef))
+            builder.setExtras(conversationShortcutAccountScopeExtras(scope))
         }
+        ShortcutManagerCompat.pushDynamicShortcut(context, builder.build())
     }
 }

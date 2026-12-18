@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.autolinkFixture
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
@@ -175,7 +176,7 @@ class ConversationTranscriptRevealFrameTest {
                         listOf(
                             MarkdownBlockFfi.Paragraph(
                                 listOf(
-                                    MarkdownInlineFfi.Autolink(
+                                    autolinkFixture(
                                         url,
                                         MarkdownAutolinkKindFfi.URI,
                                         MarkdownLinkDestinationKindFfi.WEB,
@@ -255,8 +256,12 @@ class ConversationTranscriptRevealFrameTest {
                 startOnConstruction = true,
             )
         controller = conversation
+        // The roster read lands on its own and swaps the composer, which moves the transcript. Waiting for it keeps
+        // that move out of the frames this test compares.
         awaitConversationCondition {
-            conversation.timeline.size == records.size && conversation.hasPublishedAuthoritativeTimeline
+            conversation.timeline.size == records.size &&
+                conversation.hasPublishedAuthoritativeTimeline &&
+                conversation.membersVerified
         }
         val latest = conversation.timeline.last().record
         val projection =

@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,27 +15,46 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.SecondaryScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.LocalScaffoldBodyInputBlocked
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
+import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
+import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import kotlinx.coroutines.CompletableDeferred
+import kotlin.math.roundToInt
 
 /** Four per-chat destinations, retaining the exact loaded native source rather than claiming a full account index. */
 internal enum class SharedContentCategory(
@@ -83,6 +105,161 @@ internal fun SharedMediaTiles.offersVisualFilters(history: Set<AttachmentCategor
         (videos.isNotEmpty() || AttachmentCategoryFfi.VIDEO in indexed)
 }
 
+/** Optional peer-category tab strip supplied by [SharedContentDestination] when multiple categories exist. */
+private val LocalSharedContentCategoryBar = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
+/** Optional title override so a multi-category view uses "Shared in chat" rather than one tab's title. */
+private val LocalSharedContentTitle = staticCompositionLocalOf<String?> { null }
+
+/** Populated shared-content categories for this chat, in display order. */
+internal fun SharedMediaTiles.sharedCategories(history: Set<AttachmentCategoryFfi>?): List<SharedContentCategory> =
+    SharedContentCategory.entries.filter { hasShared(it, history) }
+
+private const val SHARED_ROW_ENTER_MILLIS = 160
+
+/** First available destination and its one-time entrance on the current overview. */
+internal class SharedContentHub(
+    val category: SharedContentCategory,
+    private val entrance: Animatable<Float, AnimationVector1D>?,
+) {
+    /** Measure the full label and icon before starting the clock, even on a slow first composition. */
+    @Composable
+    fun rowModifier(): Modifier {
+        if (entrance == null) return Modifier
+        val measured = remember(entrance) { CompletableDeferred<Unit>() }
+        LaunchedEffect(entrance) {
+            measured.await()
+            entrance.animateTo(1f, tween(SHARED_ROW_ENTER_MILLIS))
+        }
+        return Modifier
+            .graphicsLayer {
+                clip = true
+                alpha = entrance.value
+            }.layout { measurable, constraints ->
+                val row = measurable.measure(constraints)
+                val height = constraints.constrainHeight((row.height * entrance.value).roundToInt())
+                layout(row.width, height) {
+                    if (height > 0) row.placeRelative(0, 0)
+                }
+            }.onSizeChanged { if (it.height > 0) measured.complete(Unit) }
+    }
+}
+
+/**
+ * The overview must observe the empty state before the optional row exists. A prepopulated
+ * overview, a returning child route and a page still opening all need their full height at once.
+ */
+@Composable
+internal fun rememberSharedContentHub(
+    owner: Any,
+    tiles: SharedMediaTiles,
+    history: Set<AttachmentCategoryFfi>?,
+): SharedContentHub? {
+    val category = tiles.sharedCategories(history).firstOrNull()
+    var presented by remember(owner) { mutableStateOf(category != null) }
+    if (category == null) return null
+
+    val motion = rememberSystemAnimationsEnabled()
+    val bodyBlocked = LocalScaffoldBodyInputBlocked.current
+    val morph = LocalSettingsCardMorph.current
+    val entrance =
+        remember(owner, motion) {
+            val settled = presented || !motion || bodyBlocked?.value == true || morph?.blocksPointerInput == true
+            if (settled) null else Animatable(0f)
+        }
+    // A rebind or change of the leading category must not replay the entrance.
+    SideEffect { presented = true }
+    return SharedContentHub(category, entrance)
+}
+
+/** Single 1-line hub row for chat details linking to the shared-content tabs. */
+internal fun SettingsGroupScope.sharedContentHubRow(
+    hub: SharedContentHub?,
+    onOpen: (SharedContentCategory) -> Unit,
+) {
+    if (hub == null) return
+    row("shared_content") { rowContext ->
+        SettingsLink(
+            context = rowContext,
+            title = stringResource(R.string.shared_content_in_chat),
+            routeKey = "shared-content",
+            onClick = { onOpen(hub.category) },
+            modifier = hub.rowModifier().testTag("chat_info.shared_media"),
+            leading = { SettingsLeadingIcon(R.drawable.ic_imagesmode) },
+        )
+    }
+}
+
+/**
+ * Full-screen shared-content destination that opens directly to [selectedCategory] and renders a tab strip
+ * across all populated categories when more than one exists.
+ */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+internal fun SharedContentDestination(
+    tiles: SharedMediaTiles,
+    history: Set<AttachmentCategoryFfi>?,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    selectedCategory: SharedContentCategory,
+    onSelectCategory: (SharedContentCategory) -> Unit,
+    onBack: () -> Unit,
+    onJumpToMessage: (String) -> Unit,
+) {
+    val categories = tiles.sharedCategories(history)
+    val active = if (selectedCategory in categories) selectedCategory else categories.firstOrNull() ?: selectedCategory
+    val title = if (categories.size > 1) stringResource(R.string.shared_content_in_chat) else null
+    val tabBar: (@Composable () -> Unit)? =
+        if (categories.size > 1) {
+            {
+                SharedContentCategoryTabs(
+                    categories = categories,
+                    selected = active,
+                    onSelect = onSelectCategory,
+                )
+            }
+        } else {
+            null
+        }
+    CompositionLocalProvider(
+        LocalSharedContentTitle provides title,
+        LocalSharedContentCategoryBar provides tabBar,
+    ) {
+        MediaLibraryRoute(
+            tiles = tiles,
+            history = history,
+            controller = controller,
+            appState = appState,
+            category = active,
+            onBack = onBack,
+            onJumpToMessage = onJumpToMessage,
+        )
+    }
+}
+
+@Suppress("FunctionNaming")
+@Composable
+private fun SharedContentCategoryTabs(
+    categories: List<SharedContentCategory>,
+    selected: SharedContentCategory,
+    onSelect: (SharedContentCategory) -> Unit,
+) {
+    val selectedIndex = categories.indexOf(selected).coerceAtLeast(0)
+    SecondaryScrollableTabRow(
+        selectedTabIndex = selectedIndex,
+        edgePadding = 16.dp,
+    ) {
+        categories.forEach { category ->
+            Tab(
+                selected = category == selected,
+                onClick = { onSelect(category) },
+                modifier = Modifier.testTag("shared.category.${category.name}"),
+                text = { Text(stringResource(category.titleRes)) },
+            )
+        }
+    }
+}
+
 /**
  * Lists only categories with something in them, from the loaded window or MDK's whole attachment [history] (null while
  * it is read). With nothing shared the section is omitted.
@@ -95,7 +272,7 @@ internal fun SharedContentCategories(
     onOpen: (SharedContentCategory) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val categories = SharedContentCategory.entries.filter { tiles.hasShared(it, history) }
+    val categories = tiles.sharedCategories(history)
     if (categories.isEmpty()) return
 
     SettingsSection(stringResource(R.string.shared_content_in_chat))
@@ -109,9 +286,8 @@ internal fun SharedContentCategories(
                         SharedContentCategory.Documents -> R.drawable.ic_description
                         SharedContentCategory.Voice -> R.drawable.ic_voice_note
                     }
-                SettingsAction(
+                SettingsLink(
                     context = it,
-                    opensRoute = true,
                     routeKey = "media-$category",
                     title = stringResource(category.titleRes),
                     // Only links have a complete count; attachment history is paged, so those rows stay title-only.
@@ -149,28 +325,33 @@ internal fun SharedContentScaffold(
     showFilters: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    SettingsScaffold(title = stringResource(category.titleRes), onBack = onBack) {
+    val scaffoldTitle = LocalSharedContentTitle.current ?: stringResource(category.titleRes)
+    val categoryBar = LocalSharedContentCategoryBar.current
+    SettingsScaffold(title = scaffoldTitle, onBack = onBack) {
         Column(Modifier.fillMaxSize().testTag("shared.destination.${category.name}")) {
             if (selectionBar != null) {
                 selectionBar()
-            } else if (category == SharedContentCategory.Media) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (showFilters) {
-                            SharedVisualFilter.entries.forEach { value ->
-                                WhiteNoiseFilterChip(
-                                    selected = filter == value,
-                                    onClick = { onFilter(value) },
-                                    label = { Text(stringResource(value.titleRes)) },
-                                    modifier = Modifier.testTag("shared.filter.${value.name}"),
-                                )
+            } else {
+                categoryBar?.invoke()
+                if (category == SharedContentCategory.Media) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (showFilters) {
+                                SharedVisualFilter.entries.forEach { value ->
+                                    WhiteNoiseFilterChip(
+                                        selected = filter == value,
+                                        onClick = { onFilter(value) },
+                                        label = { Text(stringResource(value.titleRes)) },
+                                        modifier = Modifier.testTag("shared.filter.${value.name}"),
+                                    )
+                                }
                             }
                         }
+                        filterRowAction()
                     }
-                    filterRowAction()
                 }
             }
             if (loading) {

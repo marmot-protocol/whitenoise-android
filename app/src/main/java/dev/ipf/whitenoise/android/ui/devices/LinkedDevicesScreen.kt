@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -34,7 +35,6 @@ internal const val LINKED_DEVICES_RETRY_TAG = "linked_devices.retry"
 internal const val LINKED_DEVICES_EMPTY_TAG = "linked_devices.empty"
 internal const val LINKED_DEVICES_LOADING_TAG = "linked_devices.loading"
 internal const val LINKED_DEVICES_LINK_THIS_TAG = "linked_devices.link_this_device"
-internal const val LINKED_DEVICES_EXTERNAL_SIGNER_TAG = "linked_devices.external_signer"
 internal const val LINKED_DEVICES_MOVE_FINISH_LINKING_TAG = "linked_devices.move.finish_linking"
 
 /**
@@ -79,11 +79,12 @@ internal fun LinkedDevicesContent(
             }
             linkedDevicesMoves(linking, actions.onDismissMoveSibling)
             linkedDevicesLinking(state, linking, actions.onLinkThisDevice)
-            val canLink = linking.availability == DeviceLinkAvailability.Available
-            if (canLink || linking.externalSignerCanReview) {
-                signInReview(health.review, actions.review, canStartFresh = canLink)
-            }
+            signInReview(health.review, actions.review)
             linkedDevicesMoveAction(state, linking, actions.onLinkThisDevice)
+            val rosterChecked = state.roster != null || state.readFailed
+            if (!health.needsRepairNotice && rosterChecked) {
+                linkedDevicesRepair(health, actions.onRepair)
+            }
         }
     }
 }
@@ -102,16 +103,14 @@ private fun LazyListScope.linkedDevicesFailure(
     }
     item(key = "retry") {
         SettingsGroup {
-            row("retry") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.retry),
-                    onClick = onRetry,
-                    enabled = !refreshing,
-                    modifier = Modifier.testTag(LINKED_DEVICES_RETRY_TAG),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_refresh) },
-                )
-            }
+            actionRow(
+                "retry",
+                R.string.retry,
+                onRetry,
+                iconRes = R.drawable.ic_refresh,
+                modifier = Modifier.testTag(LINKED_DEVICES_RETRY_TAG),
+                enabled = !refreshing,
+            )
         }
     }
 }
@@ -256,3 +255,32 @@ internal fun linkChatProgressText(progress: LinkChatProgressFfi): String {
     val done = progress.total - progress.remaining.coerceAtMost(progress.total)
     return stringResource(text, done.toLong(), progress.total.toLong())
 }
+
+internal const val LINKED_DEVICES_CHAT_SYNC_INFO_TAG = "linked_devices.chat_sync_info_row"
+
+/** Opens the list of chats MarmotKit says cannot sync to linked devices. */
+internal fun LazyListScope.linkedDevicesChatSyncInfo(
+    closedChats: Int,
+    onShowInfo: () -> Unit,
+) {
+    item(key = "chat-sync-info") {
+        SettingsGroup {
+            row("chat-sync-info") { context ->
+                SettingsAction(
+                    context = context,
+                    title = stringResource(R.string.linked_chat_sync_title_not_syncing),
+                    subtitle = pluralStringResource(R.plurals.linked_chat_sync_closed_count, closedChats, closedChats),
+                    onClick = onShowInfo,
+                    modifier = Modifier.testTag(LINKED_DEVICES_CHAT_SYNC_INFO_TAG),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
+                )
+            }
+        }
+    }
+}
+
+/** Offers the status page only when MarmotKit reported at least one closed chat. */
+internal fun chatSyncInfoEntry(
+    closed: Int?,
+    open: () -> Unit,
+): (() -> Unit)? = open.takeIf { (closed ?: 0) > 0 }

@@ -16,9 +16,7 @@ class AccountHistoryNoticesTest {
     fun refreshKeepsOnlyAccountWideNotices() =
         runTest {
             val owner = owner(reads = mutableListOf(listOf(ACCOUNT_WIDE, GROUP_SCOPED)))
-
             owner.refresh()
-
             assertEquals(listOf(ACCOUNT_WIDE), owner.notices)
         }
 
@@ -38,9 +36,7 @@ class AccountHistoryNoticesTest {
                 )
             owner.refresh()
             fail = true
-
             owner.refresh()
-
             assertEquals(listOf(ACCOUNT_WIDE), owner.notices)
         }
 
@@ -71,9 +67,7 @@ class AccountHistoryNoticesTest {
                         MarmotEventFfi.HistoryNoticesChanged(accountIdHex = "id", accountLabel = ACCOUNT),
                     ),
                 )
-
             owner.observe { events.removeFirstOrNull() }
-
             assertEquals(2, readCount)
             assertEquals(listOf(ACCOUNT_WIDE), owner.notices)
         }
@@ -83,9 +77,7 @@ class AccountHistoryNoticesTest {
     fun observeEndsQuietlyWhenTheEventStreamFails() =
         runTest {
             val owner = owner(reads = mutableListOf(listOf(ACCOUNT_WIDE)))
-
             owner.observe { throw MarmotKitException.TransportClosed() }
-
             assertEquals(listOf(ACCOUNT_WIDE), owner.notices)
         }
 
@@ -107,9 +99,7 @@ class AccountHistoryNoticesTest {
                     },
                 )
             owner.refresh()
-
             owner.dismissAll()
-
             assertEquals(listOf(ACCOUNT to ACCOUNT_WIDE.noticeId, ACCOUNT to second.noticeId), dismissed)
             assertEquals(emptyList<HistoryNoticeFfi>(), owner.notices)
             assertFalse(owner.dismissing)
@@ -133,9 +123,7 @@ class AccountHistoryNoticesTest {
                     reportDismissFailure = { failures += it },
                 )
             owner.refresh()
-
             owner.dismissAll()
-
             assertEquals(listOf(ACCOUNT_WIDE), owner.notices)
             assertFalse(owner.dismissing)
             assertEquals(1, failures.size)

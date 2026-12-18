@@ -18,10 +18,10 @@ import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
+import dev.ipf.whitenoise.android.state.NoOpDraftPersistence
 import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -32,10 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * A DM header shows the viewer's own private nickname for the peer, and only for that account
- * (#2766). Groups keep the title MDK prepared for them.
- */
+/** A DM header shows the viewer's own private nickname for the peer, and only for that account (#2766). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationHeaderNicknameTest {
@@ -77,11 +74,11 @@ class ConversationHeaderNicknameTest {
         render(appState, controller)
 
         composeRule.onNodeWithText(NETWORK_NAME).assertExists()
-        composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "Alex Cousin") }
-        composeRule.onNodeWithText("Alex Cousin").assertExists()
+        composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "Ⓜ️") }
+        composeRule.onNodeWithText("Ⓜ️").assertExists()
         composeRule.runOnIdle { appState.setContactNickname(PEER_ID, "") }
         composeRule.onNodeWithText(NETWORK_NAME).assertExists()
-        composeRule.onNodeWithText("Alex Cousin").assertDoesNotExist()
+        composeRule.onNodeWithText("Ⓜ️").assertDoesNotExist()
     }
 
     /** A group keeps its prepared title even when a member carries a private nickname. */
@@ -102,10 +99,7 @@ class ConversationHeaderNicknameTest {
         composeRule.onNodeWithText("Alex Cousin").assertDoesNotExist()
     }
 
-    /**
-     * Nicknames stay account-scoped: the other signed-in account, reading the same preference
-     * store, sees the prepared network name rather than the first account's private label.
-     */
+    /** Nicknames are account-scoped: another account sees the network name, not the first account's label. */
     @Test
     fun nicknameDoesNotLeakToAnotherAccount() {
         appState().setContactNickname(PEER_ID, "Alex Cousin")
@@ -118,7 +112,6 @@ class ConversationHeaderNicknameTest {
         composeRule.onNodeWithText("Alex Cousin").assertDoesNotExist()
     }
 
-    /** A frozen route and a later live-window replacement both keep the nickname on screen. */
     @Test
     fun frozenRouteAndLiveWindowReplacementKeepTheNickname() {
         val appState = appState()
@@ -182,7 +175,7 @@ class ConversationHeaderNicknameTest {
     private fun appState(activeAccountRef: String = ACCOUNT_REF) =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyDraftPersistence()),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
             accounts =
                 listOf(
@@ -259,19 +252,12 @@ class ConversationHeaderNicknameTest {
             disbanding = false,
             disbandRequest = null,
             disbanded = false,
+            reinitialized = false,
+            successorGroupIdHex = null,
+            successorStatus = null,
             welcomerAccountIdHex = null,
             viaWelcomeMessageIdHex = null,
         )
-
-    /** Drafts are irrelevant here; persistence is a no-op. */
-    private class EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "personal"

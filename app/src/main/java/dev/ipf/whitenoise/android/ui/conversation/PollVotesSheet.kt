@@ -30,6 +30,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -125,23 +128,33 @@ private fun PollProjectionWatch(
 ) {
     val currentOnTouched by rememberUpdatedState(onTouched)
     val currentOnEnded by rememberUpdatedState(onEnded)
-    LaunchedEffect(owner) {
-        while (true) {
-            val subscription = runCatchingCancellable { appState.subscribeEventsOwned() }.getOrNull()
-            try {
-                if (subscription != null) {
-                    observePollProjection(
-                        nextEvent = { withContext(Dispatchers.IO) { subscription.next() } },
-                        touched = { pollProjectionTouched(it, owner.accountRef, owner.groupId, owner.messageId) },
-                        onTouched = { currentOnTouched() },
-                        ended = { pollProjectionEnded(it, owner.accountRef, owner.groupId, owner.messageId) },
-                        onEnded = { currentOnEnded() },
-                    )
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(owner, lifecycle) {
+        var resumedFromStop = false
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var shouldRefreshOnOpen = resumedFromStop
+            resumedFromStop = true
+            while (true) {
+                val subscription = runCatchingCancellable { appState.subscribeEventsOwned() }.getOrNull()
+                try {
+                    if (subscription != null) {
+                        if (shouldRefreshOnOpen) {
+                            shouldRefreshOnOpen = false
+                            currentOnTouched()
+                        }
+                        observePollProjection(
+                            nextEvent = { withContext(Dispatchers.IO) { subscription.next() } },
+                            touched = { pollProjectionTouched(it, owner.accountRef, owner.groupId, owner.messageId) },
+                            onTouched = { currentOnTouched() },
+                            ended = { pollProjectionEnded(it, owner.accountRef, owner.groupId, owner.messageId) },
+                            onEnded = { currentOnEnded() },
+                        )
+                    }
+                } finally {
+                    subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
                 }
-            } finally {
-                subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
+                delay(POLL_PROJECTION_RETRY_MS)
             }
-            delay(POLL_PROJECTION_RETRY_MS)
         }
     }
 }

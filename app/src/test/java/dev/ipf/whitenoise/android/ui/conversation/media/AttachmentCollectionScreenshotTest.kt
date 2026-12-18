@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -32,65 +31,89 @@ import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionPanelActions
 import dev.ipf.whitenoise.android.ui.conversation.AttachmentCollectionProgress
+import dev.ipf.whitenoise.android.ui.conversation.PendingCollectionTimelineRow
+import dev.ipf.whitenoise.android.ui.conversation.collectionTimeline
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Pins the large-collection staging grid and the collection progress panel (#2576) across themes,
  * right-to-left layout and large fonts.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class AttachmentCollectionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class AttachmentCollectionScreenshotTest : ShotsComposeV2Test() {
     /** The grid of a 45-item mixed collection with one item selected, light theme. */
-    @Test
-    fun collectionGridLight() = captureGrid("light")
+    @Test fun collectionGridLight() = captureGrid("light")
 
     /** The same grid in the dark theme. */
-    @Test
-    fun collectionGridDark() = captureGrid("dark", dark = true)
+    @Test fun collectionGridDark() = captureGrid("dark", dark = true)
 
     /** Large type in right-to-left layout keeps the bulk bar and badges readable. */
-    @Test
-    fun collectionGridDarkLargeRtl() = captureGrid("dark_large_rtl", dark = true, rtl = true, fontScale = 1.6f)
+    @Test fun collectionGridDarkLargeRtl() = captureGrid("dark_large_rtl", dark = true, rtl = true, fontScale = 1.6f)
 
-    /** Running, blocked and restored-paused panels, light theme. */
-    @Test
-    fun collectionPanelsLight() = capturePanels("light")
+    @Test fun collectionPanelsLight() = capturePanels("light")
 
     /** The same panels in the dark theme. */
-    @Test
-    fun collectionPanelsDark() = capturePanels("dark", dark = true)
+    @Test fun collectionPanelsDark() = capturePanels("dark", dark = true)
 
     /** Large type in right-to-left layout wraps the panel actions instead of clipping them. */
-    @Test
-    fun collectionPanelsLargeRtl() = capturePanels("large_rtl", rtl = true, fontScale = 1.6f)
+    @Test fun collectionPanelsLargeRtl() = capturePanels("large_rtl", rtl = true, fontScale = 1.6f)
 
-    /** Renders [content] under the requested theme, direction and font scale. */
+    /** Shows all pending messages and controls on a light transcript. */
+    @Test fun pendingCollectionLight() = capturePendingRows("light")
+
+    /** Shows queued, failed and paused states on a dark transcript. */
+    @Test fun pendingCollectionDark() = capturePendingRows("dark", dark = true)
+
+    /** Keeps pending states and controls readable at doubled font scale in RTL. */
+    @Test fun pendingCollectionAmoledLargeRtl() = capturePendingRows("amoled_large_rtl", dark = true, rtl = true)
+
     private fun render(
         dark: Boolean,
         rtl: Boolean,
         fontScale: Float,
+        amoled: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
+            WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale, amoled = amoled) {
                 val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
                 CompositionLocalProvider(LocalLayoutDirection provides direction, content = content)
             }
         }
     }
 
-    /** Records the staging screen's grid with one long-pressed cell. */
+    /** Records the pending-row screenshots for one theme, direction and font scale. */
+    private fun capturePendingRows(
+        name: String,
+        dark: Boolean = false,
+        rtl: Boolean = false,
+    ) {
+        val running = running()
+        val blocked = blocked()
+        val paused = paused()
+        val rows =
+            collectionTimeline(listOf(running, blocked, paused), emptyList()).pendingRows.filter {
+                it.isHead || it.operation == running && it.chunk.itemIds.size == 1
+            }
+        render(dark, rtl, fontScale = if (rtl) 2f else 1f, amoled = rtl) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(12.dp),
+            ) {
+                rows.take(2).plus(rows.filter { it.operation != running }).forEach { row ->
+                    PendingCollectionTimelineRow(row, onDetails = {}, onRetry = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_pending_$name.png")
+    }
+
     private fun captureGrid(
         name: String,
         dark: Boolean = false,
@@ -118,7 +141,6 @@ class AttachmentCollectionScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_grid_$name.png")
     }
 
-    /** Records the three panel states stacked as the composer accessory shows them. */
     private fun capturePanels(
         name: String,
         dark: Boolean = false,
@@ -139,7 +161,6 @@ class AttachmentCollectionScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/attachment_collection_panels_$name.png")
     }
 
-    /** A 40-item operation whose first two chunks are sent and third is uploading. */
     private fun running(): AttachmentCollectionOperation {
         var operation = operation("running")
         operation = operation.accepted(0).accepted(1)
@@ -151,7 +172,6 @@ class AttachmentCollectionScreenshotTest {
         )
     }
 
-    /** A 40-item operation held by its failed second chunk. */
     private fun blocked(): AttachmentCollectionOperation {
         val operation = operation("blocked").accepted(0)
         val second = operation.chunks[1].id
@@ -168,7 +188,6 @@ class AttachmentCollectionScreenshotTest {
     private fun AttachmentCollectionOperation.accepted(index: Int) =
         withChunkState(chunks[index].id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 0L)
 
-    /** A planned 36-photo, 4-document operation. */
     private fun operation(id: String): AttachmentCollectionOperation {
         val planned =
             List(40) { index ->

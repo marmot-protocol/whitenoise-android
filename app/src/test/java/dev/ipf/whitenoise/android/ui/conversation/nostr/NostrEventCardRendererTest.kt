@@ -50,7 +50,8 @@ class NostrEventCardRendererTest {
         assertEquals("https://cdn.example/video.mp4", video.mediaUrl)
         assertEquals("video/mp4", video.mediaMimeType)
         assertEquals(listOf("2026.8.1"), release.metadata)
-        assertEquals(listOf("audio/ogg", "2.0 KB"), file.metadata)
+        assertEquals(listOf("audio/ogg"), file.metadata)
+        assertEquals(2_048L, file.fileSizeBytes)
         assertEquals(NostrEventCardKind.Generic, generic.kind)
         assertEquals("body", generic.summary)
     }
@@ -239,7 +240,6 @@ class NostrEventCardRendererTest {
         assertEquals("b".repeat(419) + emoji, boundedExcerpt)
     }
 
-    /** Video playback accepts only public HTTPS URLs on the default port without credentials. */
     @Test
     fun videoPlaybackUrlAcceptsOnlyPublicDefaultPortHttps() {
         assertEquals("https://cdn.example/video.mp4", safeNostrMediaUrl(" https://cdn.example/video.mp4 "))

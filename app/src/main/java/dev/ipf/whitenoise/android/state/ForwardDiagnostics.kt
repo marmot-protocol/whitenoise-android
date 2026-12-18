@@ -165,11 +165,9 @@ internal suspend fun <T> ForwardDiagnostics?.span(
     val startedAtMs = startSpan()
     return try {
         block().also { finish(startedAtMs, PerformanceResult.SUCCESS) }
-    } catch (cancellation: CancellationException) {
-        finish(startedAtMs, PerformanceResult.DROPPED)
-        throw cancellation
     } catch (throwable: Throwable) {
-        finish(startedAtMs, PerformanceResult.FAILURE)
+        val result = if (throwable is CancellationException) PerformanceResult.DROPPED else PerformanceResult.FAILURE
+        finish(startedAtMs, result)
         throw throwable
     }
 }

@@ -69,6 +69,7 @@ internal interface ConversationNotificationSettingsPlatform {
         conversationTitle: String,
         vibrationPattern: ConversationVibrationPattern,
         accountRef: String?,
+        groupIdHex: String,
         isWriteAllowed: () -> Boolean = { true },
     ): String?
 }
@@ -95,9 +96,9 @@ internal object AndroidConversationNotificationSettingsPlatform : ConversationNo
                 }
             val accepted =
                 if (existing) {
-                    ShortcutManagerCompat.updateShortcuts(context, listOf(payload))
+                    ConversationShortcutWrites.update(context, listOf(payload))
                 } else {
-                    ShortcutManagerCompat.pushDynamicShortcut(context, payload)
+                    ConversationShortcutWrites.push(context, payload)
                 }
             check(accepted) { "Android rejected the conversation shortcut" }
         }
@@ -112,6 +113,7 @@ internal object AndroidConversationNotificationSettingsPlatform : ConversationNo
         conversationTitle: String,
         vibrationPattern: ConversationVibrationPattern,
         accountRef: String?,
+        groupIdHex: String,
         isWriteAllowed: () -> Boolean,
     ): String? =
         ConversationNotificationChannels.ensureConversationChannel(
@@ -121,6 +123,7 @@ internal object AndroidConversationNotificationSettingsPlatform : ConversationNo
             conversationTitle = conversationTitle,
             vibrationPattern = vibrationPattern,
             accountRef = accountRef,
+            groupIdHex = groupIdHex,
             isWriteAllowed = isWriteAllowed,
         )
 }
@@ -167,17 +170,13 @@ internal class ConversationNotificationSettingsTrace(
         Trace.beginSection("WNConversationSettings:$stage")
         return try {
             val result = runCatching { block() }
-            result.onSuccess {
-                recordElapsed(operationId, stage, startedAt, OUTCOME_OK)
-            }
-            result.onFailure { failure ->
-                recordElapsed(
-                    operationId = operationId,
-                    stage = stage,
-                    startedAt = startedAt,
-                    outcome = if (failure is CancellationException) OUTCOME_CANCELLED else OUTCOME_FAILED,
-                )
-            }
+            val outcome =
+                when (val failure = result.exceptionOrNull()) {
+                    null -> OUTCOME_OK
+                    is CancellationException -> OUTCOME_CANCELLED
+                    else -> OUTCOME_FAILED
+                }
+            recordElapsed(operationId, stage, startedAt, outcome)
             result.getOrThrow()
         } finally {
             Trace.endSection()
@@ -189,17 +188,11 @@ internal class ConversationNotificationSettingsTrace(
         operationId: Long,
         startedAtElapsedMs: Long,
         outcome: String,
-    ) {
-        recordElapsed(operationId, STAGE_PREPARE_TOTAL, startedAtElapsedMs, outcome)
-    }
+    ) = recordElapsed(operationId, STAGE_PREPARE_TOTAL, startedAtElapsedMs, outcome)
 
     /** Starts the user-tap interval, reusing preparation identity when available. */
     fun clickReceived(operationId: Long? = null): ConversationNotificationSettingsClickTrace {
-        val trace =
-            ConversationNotificationSettingsClickTrace(
-                operationId = operationId ?: nextOperationId(),
-                clickedAtElapsedMs = elapsedRealtime(),
-            )
+        val trace = ConversationNotificationSettingsClickTrace(operationId ?: nextOperationId(), elapsedRealtime())
         record(trace.operationId, STAGE_CLICK_RECEIVED, durationMs = 0L, outcome = OUTCOME_OK)
         Trace.beginSection("WNConversationSettings:click_to_start_activity")
         return trace
@@ -207,12 +200,7 @@ internal class ConversationNotificationSettingsTrace(
 
     /** Records the app-side interval immediately before calling `startActivity`. */
     fun startActivityCalled(clickTrace: ConversationNotificationSettingsClickTrace) {
-        recordElapsed(
-            operationId = clickTrace.operationId,
-            stage = STAGE_START_ACTIVITY,
-            startedAt = clickTrace.clickedAtElapsedMs,
-            outcome = OUTCOME_OK,
-        )
+        recordElapsed(clickTrace.operationId, STAGE_START_ACTIVITY, clickTrace.clickedAtElapsedMs, OUTCOME_OK)
         Trace.endSection()
     }
 
@@ -221,21 +209,12 @@ internal class ConversationNotificationSettingsTrace(
         clickTrace: ConversationNotificationSettingsClickTrace,
         callStartedAtElapsedMs: Long,
         opened: Boolean,
-    ) {
-        recordElapsed(
-            operationId = clickTrace.operationId,
-            stage = STAGE_START_ACTIVITY_RETURN,
-            startedAt = callStartedAtElapsedMs,
-            outcome = if (opened) OUTCOME_OK else OUTCOME_FAILED,
-        )
-    }
-
-    /** Records the separately measured system transition when Settings first renders. */
-    fun firstSettingsFrame(clickTrace: ConversationNotificationSettingsClickTrace): Long {
-        val duration = (elapsedRealtime() - clickTrace.clickedAtElapsedMs).coerceAtLeast(0L)
-        record(clickTrace.operationId, STAGE_FIRST_SETTINGS_FRAME, duration, OUTCOME_OK)
-        return duration
-    }
+    ) = recordElapsed(
+        clickTrace.operationId,
+        STAGE_START_ACTIVITY_RETURN,
+        callStartedAtElapsedMs,
+        if (opened) OUTCOME_OK else OUTCOME_FAILED,
+    )
 
     /** Current monotonic clock used to bound a full preparation pass. */
     fun now(): Long = elapsedRealtime()
@@ -246,9 +225,7 @@ internal class ConversationNotificationSettingsTrace(
         stage: String,
         startedAt: Long,
         outcome: String,
-    ) {
-        record(operationId, stage, (elapsedRealtime() - startedAt).coerceAtLeast(0L), outcome)
-    }
+    ) = record(operationId, stage, (elapsedRealtime() - startedAt).coerceAtLeast(0L), outcome)
 
     /** Emits the only allowed privacy-safe log fields for one timing event. */
     private fun record(
@@ -256,9 +233,7 @@ internal class ConversationNotificationSettingsTrace(
         stage: String,
         durationMs: Long,
         outcome: String,
-    ) {
-        logger("operation_id=$operationId stage=$stage duration_ms=$durationMs outcome=$outcome")
-    }
+    ) = logger("operation_id=$operationId stage=$stage duration_ms=$durationMs outcome=$outcome")
 
     /** Allocates a process-local nonzero identity and wraps safely after exhaustion. */
     private fun nextOperationId(): Long =
@@ -276,7 +251,6 @@ internal class ConversationNotificationSettingsTrace(
         private const val STAGE_CLICK_RECEIVED = "click_received"
         private const val STAGE_START_ACTIVITY = "start_activity"
         private const val STAGE_START_ACTIVITY_RETURN = "start_activity_return"
-        private const val STAGE_FIRST_SETTINGS_FRAME = "first_settings_frame"
     }
 }
 
@@ -299,30 +273,20 @@ internal class ConversationNotificationSettingsPreparer(
         withContext(dispatcher) {
             val operationId = trace.beginPreparation()
             val preparationStartedAt = trace.now()
+            var outcome = ConversationNotificationSettingsTrace.OUTCOME_FAILED
             try {
                 context.prepareEmojiLabels(listOf(request.conversationTitle))
                 val shortcut = prepareShortcut(context, request, operationId)
                 val targets = prepareChannels(context, request, shortcut, operationId)
-                trace.finishPreparation(
-                    operationId,
-                    preparationStartedAt,
-                    ConversationNotificationSettingsTrace.OUTCOME_OK,
-                )
+                outcome = ConversationNotificationSettingsTrace.OUTCOME_OK
                 ConversationNotificationSettingsPreparation.Ready(operationId, targets)
             } catch (cancelled: CancellationException) {
-                trace.finishPreparation(
-                    operationId,
-                    preparationStartedAt,
-                    ConversationNotificationSettingsTrace.OUTCOME_CANCELLED,
-                )
+                outcome = ConversationNotificationSettingsTrace.OUTCOME_CANCELLED
                 throw cancelled
             } catch (_: Exception) {
-                trace.finishPreparation(
-                    operationId,
-                    preparationStartedAt,
-                    ConversationNotificationSettingsTrace.OUTCOME_FAILED,
-                )
                 ConversationNotificationSettingsPreparation.Failed(operationId)
+            } finally {
+                trace.finishPreparation(operationId, preparationStartedAt, outcome)
             }
         }
 
@@ -396,15 +360,11 @@ internal class ConversationNotificationSettingsPreparer(
                             conversationTitle = shortcut.longLabel.toString(),
                             vibrationPattern = vibrationPattern,
                             accountRef = request.accountRef,
+                            groupIdHex = request.groupIdHex,
                             isWriteAllowed = request.isWriteAllowed,
                         ),
                     ) { "The active Android notification channel is unavailable" }
-                parent.id to
-                    PreparedConversationNotificationSettingsTarget(
-                        channelId = activeChannelId,
-                        conversationShortcutId = shortcut.id,
-                        operationId = operationId,
-                    )
+                parent.id to PreparedConversationNotificationSettingsTarget(activeChannelId, shortcut.id, operationId)
             }
         }
     }

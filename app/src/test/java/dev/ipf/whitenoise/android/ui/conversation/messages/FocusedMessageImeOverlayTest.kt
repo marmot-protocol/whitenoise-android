@@ -37,6 +37,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -52,7 +53,6 @@ import org.robolectric.annotation.Config
 class FocusedMessageImeOverlayTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Checks action scrolling keeps a standard-size left-to-right preview fixed and the final action reachable. */
     @Test
     fun scrollingActionsKeepsTheLiftedMessageVisibleAndLastActionReachable() =
         assertActionsScrollWithoutMovingPreview(fontScale = 1f, layoutDirection = LayoutDirection.Ltr)
@@ -62,7 +62,6 @@ class FocusedMessageImeOverlayTest {
     fun largeTextAndRtlStillKeepTheMessageVisibleAndLastActionReachable() =
         assertActionsScrollWithoutMovingPreview(fontScale = 2f, layoutDirection = LayoutDirection.Rtl)
 
-    /** Checks a tall preview leaves room to scroll to and invoke the final action. */
     @Test
     fun tallMediaPreviewLeavesAnActionViewportAndLastActionReachable() =
         assertActionsScrollWithoutMovingPreview(
@@ -86,7 +85,6 @@ class FocusedMessageImeOverlayTest {
         var deletes = 0
         showLongTextMenu(onDelete = { deletes++ })
         composeRule.waitForIdle()
-
         val preview = composeRule.onNodeWithTag("message-actions-preview").fetchSemanticsNode().boundsInRoot
         assertPreviewWithinFrame(preview, "the bounded text preview must fit the full-height frame")
         val viewport = composeRule.onNodeWithTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG).fetchSemanticsNode().boundsInRoot
@@ -116,12 +114,10 @@ class FocusedMessageImeOverlayTest {
         composeRule.runOnIdle { assertEquals(1, deletes) }
     }
 
-    /** Checks doubled text size leaves media artwork and its footer visible inside the preview frame. */
     @Test
     fun tallMediaPreviewAtLargeFontKeepsArtworkAndFooterInsideFullHeightFrame() {
         showLongTextMenu(onDelete = {}, preview = { tallMediaPreview() })
         composeRule.waitForIdle()
-
         val preview = composeRule.onNodeWithTag("message-actions-preview").fetchSemanticsNode().boundsInRoot
         assertPreviewWithinFrame(preview, "the media preview must fit the full-height frame")
         val artwork = composeRule.onNodeWithTag("focused-test-artwork", useUnmergedTree = true)
@@ -236,7 +232,6 @@ class FocusedMessageImeOverlayTest {
         composeRule.runOnIdle { assertEquals(1, dismissals) }
     }
 
-    /** Checks closing the keyboard cancels pending timeout dismissal and reveals actions. */
     @Test
     fun closingTheImeCancelsTheRefusedHideTimeout() {
         lateinit var popupView: View
@@ -280,47 +275,44 @@ class FocusedMessageImeOverlayTest {
         onDismiss: () -> Unit = {},
         preview: @Composable () -> Unit = { longTextPreview() },
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(fontScale = 2f) {
-                MessageActionMenu(
-                    expanded = true,
-                    anchorBoundsInWindow = IntRect(0, 180, 360, 240),
-                    anchorWindowYPx = 210f,
-                    canReply = true,
-                    canReact = true,
-                    canDelete = true,
-                    canEdit = true,
-                    canForward = true,
-                    canSelect = true,
-                    canCopyText = true,
-                    canSpeak = true,
-                    canSelectText = true,
-                    canSave = true,
-                    quickReactionEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "👏"),
-                    onDismissRequest = onDismiss,
-                    onReact = {},
-                    onOpenEmojiPicker = {},
-                    onReply = {},
-                    onEdit = {},
-                    onForward = {},
-                    onSelect = {},
-                    onSelectText = {},
-                    onCopyText = {},
-                    onSpeak = {},
-                    onSave = {},
-                    onInfo = {},
-                    onDelete = onDelete,
-                    previewDescription = "Long lifted text message",
-                    preview = preview,
-                )
-            }
+        composeRule.setThemed(fontScale = 2f) {
+            MessageActionMenu(
+                expanded = true,
+                anchorBoundsInWindow = IntRect(0, 180, 360, 240),
+                anchorWindowYPx = 210f,
+                canReply = true,
+                canReact = true,
+                canDelete = true,
+                canEdit = true,
+                canForward = true,
+                canSelect = true,
+                canCopyText = true,
+                canSpeak = true,
+                canSelectText = true,
+                canSave = true,
+                quickReactionEmojis = listOf("👍", "❤️", "😂", "😮", "😢", "👏"),
+                onDismissRequest = onDismiss,
+                onReact = {},
+                onOpenEmojiPicker = {},
+                onReply = {},
+                onEdit = {},
+                onForward = {},
+                onSelect = {},
+                onSelectText = {},
+                onCopyText = {},
+                onSpeak = {},
+                onSave = {},
+                onInfo = {},
+                onDelete = onDelete,
+                previewDescription = "Long lifted text message",
+                preview = preview,
+            )
         }
         // Delete, the destructive canary these checks follow, waits behind More actions (#4077).
         composeRule.onNodeWithText("More actions").performScrollTo().performClick()
         composeRule.waitForIdle()
     }
 
-    /** Renders the production text preview with a long excerpt, reply, and timestamp. */
     @Composable
     private fun longTextPreview() {
         FocusedTextMessagePreview(
@@ -335,7 +327,6 @@ class FocusedMessageImeOverlayTest {
         )
     }
 
-    /** Renders a captioned tall media fixture with a reply and timestamp. */
     @Composable
     private fun tallMediaPreview() {
         FocusedTextMessagePreview(
@@ -358,7 +349,6 @@ class FocusedMessageImeOverlayTest {
         )
     }
 
-    /** Checks preview bounds stay fixed while scrolling to and invoking the final action. */
     private fun assertActionsScrollWithoutMovingPreview(
         fontScale: Float,
         layoutDirection: LayoutDirection,
@@ -447,7 +437,6 @@ class FocusedMessageImeOverlayTest {
         assertTrue("the menu must keep $minimumRows whole row(s)", panelBounds.height >= rowHeight * minimumRows)
     }
 
-    /** Checks all preview edges remain inside the overlay frame within rounding tolerance. */
     private fun assertPreviewWithinFrame(
         bounds: Rect,
         message: String,

@@ -26,11 +26,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageActions
 import dev.ipf.whitenoise.android.ui.conversation.reactions.CompleteReactionDetailsSheet
 import dev.ipf.whitenoise.android.ui.conversation.reactions.LocalReactionMotion
+import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsHorizontalAlignment
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionDetailsSummaryClearance
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillFlow
 import dev.ipf.whitenoise.android.ui.conversation.reactions.localReactionOverlay
@@ -97,7 +99,7 @@ internal fun GroupSystemTimelineRow(
             onWave = onWave,
             waveAccountRef = owner.accountRef,
             // Inline subject links do not expose span bounds; never morph from the unrelated row.
-            onOpenProfile = { appState.presentProfile(appState.npub(it), origin = null) },
+            onOpenProfile = { appState.presentAccountProfileAsync(it, origin = null) },
             onOpenActions =
                 if (actions.canReact || actions.canDelete) {
                     { text, bounds ->
@@ -196,10 +198,8 @@ private fun GroupSystemFocusedActions(
             )
         },
         onReactionOrigin = motion::choose,
-        onReact = {
-            onMenuChange(false)
-            actions.react(it, motion.takeOrigin(it))
-        },
+        onReact = { actions.react(it, motion.takeOrigin(it)) },
+        onReactDismiss = { onMenuChange(false) },
         onMoreReactions = {
             onMenuChange(false)
             surface.pickerOpen = true
@@ -262,6 +262,7 @@ private fun GroupSystemReactions(
             onDismissRequest = { surface.detailsOpen = false },
             initialEmoji = surface.detailsEmoji,
             summaryClearance = pillsHeight,
+            horizontalAlignment = ReactionDetailsHorizontalAlignment.Center,
         )
     }
 }

@@ -181,11 +181,7 @@ class ConversationTimelineUnderlayTest {
         }
     }
 
-    /**
-     * The read watermark follows the newest row the reader can actually see. Taken from the raw
-     * layout it would instead follow the row the composer covers, silently clearing an unread
-     * count for a message that never came into view.
-     */
+    /** The read watermark follows the newest row the reader can actually see. */
     @Test
     fun theReadAnchorCandidateSkipsTheRowBehindTheComposer() {
         foreground = 120
@@ -213,11 +209,7 @@ class ConversationTimelineUnderlayTest {
         }
     }
 
-    /**
-     * On open the transcript rests with the next message showing a sliver above the composer. That
-     * sliver is a real touch and TalkBack target, but it is not something anyone has read, so it
-     * must not become the read watermark and must not be deducted from the unread badge.
-     */
+    /** On open the transcript rests with the next message showing a sliver above the composer. */
     @Test
     fun aRowLeftShowingASliverIsNotTreatedAsRead() {
         foreground = 120
@@ -269,11 +261,7 @@ class ConversationTimelineUnderlayTest {
         }
     }
 
-    /**
-     * The transcript emits error, paging and spacer rows alongside messages. A trailing one of
-     * those maps past the end of the timeline, where the caller's clamp would resolve it to the
-     * newest message and mark the whole conversation read, so it must never be the candidate.
-     */
+    /** The transcript emits error, paging and spacer rows alongside messages. */
     @Test
     fun aTrailingStructuralRowIsNeverTheReadCandidate() {
         foreground = 120
@@ -579,10 +567,7 @@ class ConversationTimelineUnderlayTest {
     }
 }
 
-/**
- * Reversed emission lays the newest value at the origin against the composer, so
- * that value is the covered row this harness exercises.
- */
+/** The newest value sits at the reversed origin against the composer: the covered row this harness exercises. */
 private const val COVERED_ROW_VALUE = 19
 
 /** The harness emits keys 0..19, so the timeline the read anchor indexes into is twenty rows long. */
@@ -591,11 +576,7 @@ private const val TIMELINE_SIZE = 20
 /** This harness emits no error, paging or spacer rows, so every list index is a message row. */
 private val TIMELINE_LIST_INDICES = 0 until TIMELINE_SIZE
 
-/**
- * Pixels the newest row is slid under the composer so the overlay covers it whole.
- * Partial rows stay readable by design, so this clears the row's full 80px height
- * plus the resting gap beneath it.
- */
+/** Pixels the newest row is slid under the composer so the overlay covers it whole. */
 private const val COVERED_ROW_OVERLAP_PX = 100
 
 /** Slides the newest 80px row most of the way under, leaving only a sliver in the clear band. */

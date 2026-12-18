@@ -4,12 +4,10 @@ import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
-import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import android.os.Trace
@@ -18,8 +16,12 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.runShellCommand
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,8 +52,7 @@ class NotificationHeadsUpDurationDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val arguments = InstrumentationRegistry.getArguments()
     private val context = instrumentation.targetContext
-    private val listener = ComponentName(context, NotificationTimingListenerService::class.java)
-    private var listenerProvisioned = false
+    private val listenerProvisioner = NotificationTimingListenerProvisioner(instrumentation)
 
     /** Checks every target and permission precondition before moving Home or provisioning listener access. */
     @Before
@@ -69,25 +70,19 @@ class NotificationHeadsUpDurationDeviceTest {
         val keyguardManager = context.getSystemService(KeyguardManager::class.java)
         assertTrue("The selected test device screen must already be on", powerManager.isInteractive)
         assertFalse("The selected test device must already be unlocked", keyguardManager.isKeyguardLocked)
-        shell("input keyevent KEYCODE_HOME")
-        Thread.sleep(HOME_SETTLE_MS)
-
-        val notificationManager = context.getSystemService(NotificationManager::class.java)
-        if (!notificationManager.isNotificationListenerAccessGranted(listener)) {
-            NotificationTimingDeviceEvents.listenerConnected = false
-            listenerProvisioned = true
-            shell("cmd notification allow_listener ${listener.flattenToString()}")
-        }
-        NotificationListenerService.requestRebind(listener)
+        val device = UiDevice.getInstance(instrumentation)
+        device.pressHome()
         assertTrue(
-            "Debug notification listener did not connect; verify notification-listener access on the device",
-            waitUntil(LISTENER_CONNECT_TIMEOUT_MS) { NotificationTimingDeviceEvents.listenerConnected },
+            "The launcher must reach the foreground before the notification is posted",
+            device.wait(Until.hasObject(By.pkg(device.launcherPackageName).depth(0)), HOME_TIMEOUT_MS),
         )
+
+        listenerProvisioner.bindListener(LISTENER_CONNECT_TIMEOUT_MS)
     }
 
     /** Rejects physical production/dev installs and leaves runtime permission ownership to the external driver. */
     private fun requireSupportedTarget() {
-        if (shell("getprop ro.kernel.qemu").trim() == "1") {
+        if (instrumentation.runShellCommand("getprop ro.kernel.qemu").trim() == "1") {
             assumeTrue("The disposable emulator must run API 30", Build.VERSION.SDK_INT == Build.VERSION_CODES.R)
             return
         }
@@ -107,11 +102,7 @@ class NotificationHeadsUpDurationDeviceTest {
     /** Drops synthetic events and revokes only listener access provisioned by this fixture. */
     @After
     fun revokeNotificationAccess() {
-        NotificationTimingDeviceEvents.clear()
-        if (listenerProvisioned) {
-            shell("cmd notification disallow_listener ${listener.flattenToString()}")
-            listenerProvisioned = false
-        }
+        listenerProvisioner.release()
     }
 
     /** Records the same initial hold and observation window in every independently selected arm. */
@@ -340,12 +331,6 @@ class NotificationHeadsUpDurationDeviceTest {
         )
     }
 
-    /** Executes a scoped test shell command and closes its returned descriptor. */
-    private fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
-            it.readBytes().toString(Charsets.UTF_8)
-        }
-
     private companion object {
         const val ARG_ALLOW_HEADS_UP_PROBE = "allowHeadsUpProbe"
         const val ARG_ALLOW_PHYSICAL_HEADS_UP_PROBE = "allowPhysicalHeadsUpProbe"
@@ -371,21 +356,8 @@ class NotificationHeadsUpDurationDeviceTest {
 
         const val LISTENER_EVENT_TIMEOUT_MS = 5_000L
         const val CONTROLLED_ENRICHMENT_DELAY_MS = 1_500L
-        const val HOME_SETTLE_MS = 500L
+        const val HOME_TIMEOUT_MS = 5_000L
     }
-}
-
-/** Polls monotonic time without Activity or Compose synchronization. */
-private fun waitUntil(
-    timeoutMillis: Long,
-    condition: () -> Boolean,
-): Boolean {
-    val deadline = SystemClock.elapsedRealtime() + timeoutMillis
-    while (SystemClock.elapsedRealtime() < deadline) {
-        if (condition()) return true
-        Thread.sleep(50)
-    }
-    return condition()
 }
 
 /** Emits a synthetic identity and monotonic phase boundary for external frame alignment. */

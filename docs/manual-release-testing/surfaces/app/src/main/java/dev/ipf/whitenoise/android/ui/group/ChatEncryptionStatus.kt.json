@@ -1,0 +1,83 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatEncryptionStatusSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "fun ChatEncryptionStatusSection(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "GroupDetailsEncryptionStatusSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "fun GroupDetailsEncryptionStatusSection(",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Green lock for confirmed quantum-safe encryption",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.drawable.ic_quantum_safe_lock",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_quantum_safe_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_quantum_safe_title",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_quantum_safe_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_quantum_safe_subtitle",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_upgrading_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_upgrading_title",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_upgrading_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_upgrading_subtitle",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_unavailable_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_unavailable_title",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
+        "surface": "R.string.chat_encryption_not_received_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.string.chat_encryption_not_received_subtitle",
+        "test_ids": [
+          "GRP-057"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

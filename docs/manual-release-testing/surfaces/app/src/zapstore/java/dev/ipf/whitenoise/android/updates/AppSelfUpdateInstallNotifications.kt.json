@@ -1,0 +1,41 @@
+{
+  "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateInstallNotifications.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Background self-update confirmation notification title",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateInstallNotifications.kt",
+        "anchor": "R.string.app_self_update_ready_title",
+        "test_ids": [
+          "SYS-008"
+        ]
+      },
+      {
+        "surface": "Background self-update confirmation notification action text",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateInstallNotifications.kt",
+        "anchor": "R.string.app_self_update_install",
+        "test_ids": [
+          "SYS-008"
+        ]
+      },
+      {
+        "surface": "Post-confirmation self-update failure notification title",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateInstallNotifications.kt",
+        "anchor": "R.string.app_self_update_error_title",
+        "test_ids": [
+          "SYS-008"
+        ]
+      },
+      {
+        "surface": "Post-confirmation self-update failure notification body",
+        "source": "app/src/zapstore/java/dev/ipf/whitenoise/android/updates/AppSelfUpdateInstallNotifications.kt",
+        "anchor": "R.string.app_self_update_install_failed",
+        "test_ids": [
+          "SYS-008"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

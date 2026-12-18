@@ -19,10 +19,8 @@ class AppPerformanceTraceTest {
     fun staleControllerFrameDoesNotReleaseTheDeferredUnreadFold() {
         val host = RecordingHost(activeAccountRef = "bob")
         val trace = AppPerformanceTrace(StartupPerformanceDiagnostics(nowMs = { 0L }), host)
-
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "alice", rowCount = 3)
         assertEquals(0, host.firstFrameReleases)
-
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "bob", rowCount = 3)
         assertEquals(1, host.firstFrameReleases)
     }
@@ -37,7 +35,6 @@ class AppPerformanceTraceTest {
         val host = RecordingHost(activeAccountRef = "alice-account")
         val trace = AppPerformanceTrace(StartupPerformanceDiagnostics(nowMs = { 0L }), host)
         trace.updatePendingAccountSwitchTrace(label = "bob-account", switchingAccounts = true)
-
         // The outgoing account's controller is still active and draws before the switch publishes.
         trace.recordAccountSwitchLocalRowsReady(accountRef = "alice-account", rowCount = 1)
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "alice-account", rowCount = 1)
@@ -45,13 +42,11 @@ class AppPerformanceTraceTest {
         trace.recordAccountSwitchLocalRowsReady(accountRef = "bob-account", rowCount = 2)
         trace.recordAccountSwitchMemberDerivedLocalReady(accountRef = "bob-account", rowCount = 2)
         assertEquals(emptyList<String>(), switchLogs())
-
         host.activeAccountRef = "bob-account"
         trace.recordAccountSwitchLocalRowsReady(accountRef = "bob-account", rowCount = 3)
         trace.recordAccountSwitchMemberDerivedLocalReady(accountRef = "bob-account", rowCount = 3)
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "bob-account", rowCount = 3)
         trace.recordAccountSwitchLocalSnapshotRendered(accountRef = "bob-account", rowCount = 3)
-
         val logs = switchLogs()
         assertEquals(
             listOf("cached-chat-rows-ready", "member-derived-local-ready", "first-local-frame"),
@@ -62,9 +57,12 @@ class AppPerformanceTraceTest {
         logs.forEach { line -> assertTrue(line, privacySafe.matches(line)) }
     }
 
-    /** Every app-state line this trace logged, in order; none may carry a throwable. */
+    /**
+     * Every account-switch line this trace logged, in order; none may carry a throwable. Other app-state lines are
+     * skipped because an earlier test's background work in the same JVM can log under the same tag.
+     */
     private fun switchLogs(): List<String> {
-        val entries = ShadowLog.getLogsForTag("DMAppState")
+        val entries = ShadowLog.getLogsForTag("DMAppState").filter { it.msg.startsWith("account-switch") }
         entries.forEach { assertEquals(it.msg, null, it.throwable) }
         return entries.map { it.msg }
     }

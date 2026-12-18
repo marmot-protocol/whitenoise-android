@@ -56,7 +56,6 @@ class ChatListConnectionDiagnosticsTest {
         diagnostics.begin(PerformancePhase.CONNECTION_FOREGROUND, state)
         now = 5_000L
         diagnostics.event(PerformancePhase.CONNECTION_CATCH_UP_SUCCEEDED, state)
-
         assertTrue(output.any { "phase=connection_mode_local" in it })
         assertTrue(output.any { "phase=connection_keep_connected_on" in it })
         assertTrue(output.any { "phase=connection_foreground" in it })
@@ -107,11 +106,7 @@ class ChatListConnectionDiagnosticsTest {
                     )
                 emitter.start()
                 val diagnostics =
-                    diagnostics(
-                        emitter,
-                        configuration = { testConfiguration().copy(fcm = fcm, keepConnected = keepConnected) },
-                        nowMs = { 0L },
-                    )
+                    diagnostics(emitter, { testConfiguration().copy(fcm = fcm, keepConnected = keepConnected) }, { 0L })
                 diagnostics.begin(
                     PerformancePhase.CONNECTION_SESSION_ATTEMPT,
                     testState().copy(phase = ChatListConnectionPhase.Attempting),
@@ -188,12 +183,7 @@ class ChatListConnectionDiagnosticsTest {
                 sink = output::add,
             )
         emitter.start()
-        val diagnostics =
-            diagnostics(
-                emitter,
-                configuration = { testConfiguration().copy(connectivity = connectivity) },
-                nowMs = { 0L },
-            )
+        val diagnostics = diagnostics(emitter, { testConfiguration().copy(connectivity = connectivity) }, { 0L })
         val validating = testState().copy(phase = ChatListConnectionPhase.Validating)
         diagnostics.begin(PerformancePhase.CONNECTION_RELAY_SAMPLE, validating)
         val initialCount = output.size

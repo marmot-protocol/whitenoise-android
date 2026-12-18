@@ -8,10 +8,7 @@ import org.junit.Test
 class NostrGitCardParsingTest {
     private val id = "a".repeat(64)
 
-    /**
-     * A clone address that a shell would expand, or that git would read as an option, is never offered for Copy.
-     * An https one stays listed only so the reader can open it behind a confirmation.
-     */
+    /** A clone address that a shell would expand, or that git would read as an option, is never offered for Copy. */
     @Test
     fun cloneAddressesAShellWouldExpandAreNotCopyable() {
         val safe =
@@ -162,7 +159,7 @@ class NostrGitCardParsingTest {
                 kind = 1111,
                 tags = listOf(listOf("K", "1617"), listOf("E", id), listOf("a", "30617:$id:parser")),
             ).toCardModel()
-        assertEquals(listOf("parser"), comment.previewMetadata())
+        assertEquals(listOf("parser"), comment.previewMetadata(comment.metadata))
     }
 
     /** A ref whose target is only control characters is dropped instead of leaving a dangling separator. */

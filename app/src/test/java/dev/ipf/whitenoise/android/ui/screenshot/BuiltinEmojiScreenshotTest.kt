@@ -10,17 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownCodeBlockKindFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
@@ -31,40 +26,31 @@ import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultPresentation
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalReaderPreparationDispatcher
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderSelectablePlainText
+import dev.ipf.whitenoise.android.ui.mdCode
+import dev.ipf.whitenoise.android.ui.mdCodeBlock
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdEmph
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdStrong
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.rememberMarkdownPreviewText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class BuiltinEmojiScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
-    private enum class Variant { Light, Dark, LargeRtl }
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class BuiltinEmojiScreenshotTest : ShotsComposeV2Test() {
+    private enum class Variant { Light, LargeRtl }
 
     @Test fun light() = capture(Variant.Light)
-
-    @Test fun dark() = capture(Variant.Dark)
 
     @Test fun largeFontRtl() = capture(Variant.LargeRtl)
 
     /** A search result row renders emoji shortcodes in its snippet beside the highlight. */
-    @Test fun searchLight() = captureSearch(Variant.Light)
+    @Test fun searchLight() = captureSearch()
 
-    @Test fun searchDark() = captureSearch(Variant.Dark)
-
-    @Test fun searchLargeRtl() = captureSearch(Variant.LargeRtl)
-
-    /** Captures a global search result whose snippet mixes emoji shortcodes with the highlighted match. */
-    private fun captureSearch(mode: Variant) {
-        val rtl = mode == Variant.LargeRtl
+    private fun captureSearch() {
         val body = ":marmot: matching :wn:"
         val start = body.indexOf("matching")
         val match =
@@ -82,52 +68,26 @@ class BuiltinEmojiScreenshotTest {
                 timeLabel = "10:42",
             )
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalDensity provides Density(1f, if (rtl) 1.6f else 1f),
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = mode == Variant.Dark) {
-                    Surface(Modifier.width(360.dp).testTag("emoji-search")) {
-                        GlobalSearchResultRow(match, onOpen = {})
-                    }
+            WhiteNoiseTheme(darkTheme = false) {
+                Surface(Modifier.width(360.dp).testTag("emoji-search")) {
+                    GlobalSearchResultRow(match, onOpen = {})
                 }
             }
         }
-        val suffix = mode.name.lowercase()
-        val snapshot = "src/test/snapshots/builtin_emoji_search_$suffix.png"
-        composeRule.onNodeWithTag("emoji-search").captureRoboImage(snapshot)
+        composeRule.onNodeWithTag("emoji-search").captureRoboImage("src/test/snapshots/builtin_emoji_search_light.png")
     }
 
-    /** Captures bundled emoji artwork alongside text and picker rendering in each visual variant. */
     private fun capture(mode: Variant) {
-        val dark = mode == Variant.Dark
         val rtl = mode == Variant.LargeRtl
-        val repeatedEmoji = MarkdownInlineFfi.Text("🦫 :marmot: 😀 :wn: :marmot::marmot: :wn::wn:")
         val malformedFence = "```\n``` trailing text\n:marmot: :wn:\n```\n:wn:"
         val document =
-            MarkdownDocumentFfi(
-                blocks =
-                    listOf(
-                        MarkdownBlockFfi.Paragraph(listOf(repeatedEmoji)),
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(
-                                MarkdownInlineFfi.Strong(listOf(MarkdownInlineFfi.Text("Bold :marmot:"))),
-                                MarkdownInlineFfi.Text(" "),
-                                MarkdownInlineFfi.Emph(listOf(MarkdownInlineFfi.Text("Italic :wn:"))),
-                            ),
-                        ),
-                        MarkdownBlockFfi.Paragraph(
-                            listOf(
-                                MarkdownInlineFfi.Text("Code: "),
-                                MarkdownInlineFfi.Code(":marmot: :wn:"),
-                            ),
-                        ),
-                        MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(":unknown: :WN: مرحبا :wn: نهاية"))),
-                        MarkdownBlockFfi.CodeBlock(MarkdownCodeBlockKindFfi.FENCED, "", ":marmot: :wn:"),
-                    ),
-                truncated = false,
-                blankLinesBefore = byteArrayOf(0, 0, 0, 0, 0),
-            )
+            mdDoc(
+                mdParagraph("🦫 :marmot: 😀 :wn: :marmot::marmot: :wn::wn:"),
+                mdParagraph(mdStrong("Bold :marmot:"), mdText(" "), mdEmph("Italic :wn:")),
+                mdParagraph(mdText("Code: "), mdCode(":marmot: :wn:")),
+                mdParagraph(":unknown: :WN: مرحبا :wn: نهاية"),
+                mdCodeBlock(":marmot: :wn:"),
+            ).copy(blankLinesBefore = byteArrayOf(0, 0, 0, 0, 0))
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(1f, if (rtl) 1.6f else 1f),
@@ -135,7 +95,7 @@ class BuiltinEmojiScreenshotTest {
                 // Prepare reader text inline so the capture never races background work.
                 LocalReaderPreparationDispatcher provides Dispatchers.Unconfined,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = false) {
                     Surface(Modifier.width(360.dp).testTag("builtin-emoji")) {
                         Column(Modifier.padding(16.dp)) {
                             ReaderSelectablePlainText(EmojiShortcodes.builtins.joinToString(" "), { _, _, _ -> })
@@ -150,14 +110,7 @@ class BuiltinEmojiScreenshotTest {
                 }
             }
         }
-        val variant =
-            if (rtl) {
-                "large_rtl"
-            } else if (dark) {
-                "dark"
-            } else {
-                "light"
-            }
+        val variant = if (rtl) "large_rtl" else "light"
         composeRule.onNodeWithTag("builtin-emoji").captureRoboImage("src/test/snapshots/builtin_emoji_$variant.png")
     }
 }

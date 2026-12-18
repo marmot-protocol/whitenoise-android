@@ -16,8 +16,19 @@ internal data class NostrEventReferenceOccurrence(
     val authoredReference: String,
 )
 
-@Suppress("MaxLineLength")
-internal fun nostrEventReferences(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> = NostrEventReferenceCollector().collect(document)
+/** Collects deduplicated public event references from [document] using [decodeEventReference]. */
+internal fun nostrEventReferences(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> =
+    collectNostrEventReferences(document, NostrEventReferenceDecoder::eventReference)
+
+/** Pure cache-only event reference extraction; never invokes UniFFI or schedules background work. */
+internal fun nostrEventReferencesCached(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> =
+    collectNostrEventReferences(document, NostrEventReferenceDecoder::cachedEventReference)
+
+/** Walks [document] and collects up to [MAX_EVENT_REFERENCES_PER_MESSAGE] decoded event occurrences. */
+internal fun collectNostrEventReferences(
+    document: MarkdownDocumentFfi,
+    decodeEventReference: (String) -> NostrEventReference?,
+): List<NostrEventReferenceOccurrence> = NostrEventReferenceCollector(decodeEventReference).collect(document)
 
 /**
  * Cheap admission to the parser and event-card cache for bare public event tokens, explicit Nostr URIs and
@@ -111,17 +122,21 @@ private fun String.removePrefixIgnoringCase(prefix: String): String =
         this
     }
 
-private class NostrEventReferenceCollector {
+private class NostrEventReferenceCollector(
+    private val decodeEventReference: (String) -> NostrEventReference?,
+) {
     val references = LinkedHashMap<String, NostrEventReferenceOccurrence>()
 
+    /** Walks every block in [document] and returns deduplicated event occurrences in appearance order. */
     fun collect(document: MarkdownDocumentFfi): List<NostrEventReferenceOccurrence> {
         walkBlocks(document.blocks)
         return references.values.toList()
     }
 
+    /** Decodes [raw] and records its first occurrence under its canonical stable ID. */
     private fun add(raw: String) {
         if (references.size >= MAX_EVENT_REFERENCES_PER_MESSAGE) return
-        NostrEventReferenceDecoder.eventReference(raw)?.let { reference ->
+        decodeEventReference(raw)?.let { reference ->
             references.putIfAbsent(
                 reference.stableId,
                 NostrEventReferenceOccurrence(reference, raw.trim()),
@@ -162,15 +177,16 @@ private class NostrEventReferenceCollector {
                 if (inline.entity.hrp.isPublicEventHrp()) add(inline.entity.bech32)
             is MarkdownInlineFfi.NostrUri ->
                 if (inline.entity.hrp.isPublicEventHrp()) add(inline.entity.bech32)
+            // Only destinations MDK labels `Web` may start an event lookup.
             is MarkdownInlineFfi.Link -> {
-                addFromHttpDestination(inline.dest)
+                inline.webDestinationOrNull()?.let(::addFromHttpDestination)
                 walkInlines(inline.children)
             }
             is MarkdownInlineFfi.Image -> {
-                addFromHttpDestination(inline.dest)
+                inline.webDestinationOrNull()?.let(::addFromHttpDestination)
                 walkInlines(inline.alt)
             }
-            is MarkdownInlineFfi.Autolink -> addFromHttpDestination(inline.url)
+            is MarkdownInlineFfi.Autolink -> inline.webDestinationOrNull()?.let(::addFromHttpDestination)
             is MarkdownInlineFfi.Emph -> walkInlines(inline.children)
             is MarkdownInlineFfi.Strong -> walkInlines(inline.children)
             is MarkdownInlineFfi.Strikethrough -> walkInlines(inline.children)

@@ -16,10 +16,8 @@ class HostPerformanceTelemetryTest {
         var now = 100L
         val samples = mutableListOf<Sample>()
         val recorder = recorder(now = { now }, samples = samples)
-
         val attempt = recorder.begin(HostPerformanceOperationFfi.MEDIA_LOAD)
         now = 145L
-
         assertTrue(attempt.success())
         assertFalse(attempt.failure())
         assertEquals(
@@ -36,11 +34,9 @@ class HostPerformanceTelemetryTest {
         val samples = mutableListOf<Sample>()
         val recorder = recorder(generation = { generation }, now = { now }, samples = samples)
         val attempt = recorder.begin(HostPerformanceOperationFfi.ACCOUNT_SWITCH)
-
         generation = 8
         now = 30L
         attempt.success()
-
         assertEquals(
             listOf(Sample(HostPerformanceOperationFfi.ACCOUNT_SWITCH, 20L, HostPerformanceOutcomeFfi.CANCELLED)),
             samples,
@@ -52,16 +48,13 @@ class HostPerformanceTelemetryTest {
     fun coldStartSampleReplaysWhenItsRuntimeIsPublished() {
         val samples = mutableListOf<Sample>()
         val recorder = HostPerformanceRecorder(generation = { 4 }, nowMs = { 10L })
-
         recorder.record(
             HostPerformanceOperationFfi.WINDOW_INIT,
             durationMs = 7L,
             outcome = HostPerformanceOutcomeFfi.SUCCESS,
         )
         assertTrue(samples.isEmpty())
-
         recorder.publishEmitter(owner = Any(), ownerGeneration = 4, emitter = samples.emitter())
-
         assertEquals(
             listOf(Sample(HostPerformanceOperationFfi.WINDOW_INIT, 7L, HostPerformanceOutcomeFfi.SUCCESS)),
             samples,
@@ -77,21 +70,13 @@ class HostPerformanceTelemetryTest {
         val recorder = HostPerformanceRecorder(generation = { 2 }, nowMs = { now })
         val attempt = recorder.begin(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY)
         val firstOwner = Any()
-
         recorder.publishEmitter(firstOwner, ownerGeneration = 2, emitter = firstRuntimeSamples.emitter())
         recorder.clearEmitter(firstOwner)
         recorder.publishEmitter(Any(), ownerGeneration = 2, emitter = replacementSamples.emitter())
         now = 35L
         attempt.success()
-
         assertEquals(
-            listOf(
-                Sample(
-                    HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY,
-                    15L,
-                    HostPerformanceOutcomeFfi.SUCCESS,
-                ),
-            ),
+            listOf(Sample(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY, 15L, HostPerformanceOutcomeFfi.SUCCESS)),
             firstRuntimeSamples,
         )
         assertTrue(replacementSamples.isEmpty())
@@ -103,7 +88,6 @@ class HostPerformanceTelemetryTest {
         var generation = 1
         val replacementSamples = mutableListOf<Sample>()
         val recorder = HostPerformanceRecorder(generation = { generation }, nowMs = { 0L })
-
         recorder.record(
             HostPerformanceOperationFfi.SPLASH_READY,
             durationMs = 5L,
@@ -111,7 +95,6 @@ class HostPerformanceTelemetryTest {
         )
         generation = 2
         recorder.publishEmitter(Any(), ownerGeneration = 2, emitter = replacementSamples.emitter())
-
         assertTrue(replacementSamples.isEmpty())
     }
 
@@ -120,7 +103,6 @@ class HostPerformanceTelemetryTest {
     fun deferredSamplesDiscardTheOldestEntryAtTheBound() {
         val samples = mutableListOf<Sample>()
         val recorder = HostPerformanceRecorder(generation = { 1 }, nowMs = { 0L })
-
         repeat(MAX_DEFERRED_HOST_PERFORMANCE_EMITTERS + 1) { index ->
             recorder.record(
                 HostPerformanceOperationFfi.WINDOW_INIT,
@@ -129,7 +111,6 @@ class HostPerformanceTelemetryTest {
             )
         }
         recorder.publishEmitter(Any(), ownerGeneration = 1, emitter = samples.emitter())
-
         assertEquals(MAX_DEFERRED_HOST_PERFORMANCE_EMITTERS, samples.size)
         assertEquals(1L, samples.first().durationMs)
         assertEquals(MAX_DEFERRED_HOST_PERFORMANCE_EMITTERS.toLong(), samples.last().durationMs)
@@ -141,9 +122,7 @@ class HostPerformanceTelemetryTest {
         runTest {
             val samples = mutableListOf<Sample>()
             val attempt = recorder(samples = samples).begin(HostPerformanceOperationFfi.TIMELINE_APPLY)
-
             measureHostPerformanceCommit(attempt) { "stale" }
-
             assertEquals(HostPerformanceOutcomeFfi.CANCELLED, samples.single().outcome)
         }
 
@@ -153,9 +132,7 @@ class HostPerformanceTelemetryTest {
         runTest {
             val samples = mutableListOf<Sample>()
             val attempt = recorder(samples = samples).begin(HostPerformanceOperationFfi.TIMELINE_APPLY)
-
             measureHostPerformanceCommit(attempt) { committed -> committed() }
-
             assertEquals(HostPerformanceOutcomeFfi.SUCCESS, samples.single().outcome)
         }
 
@@ -165,12 +142,10 @@ class HostPerformanceTelemetryTest {
         runTest {
             val samples = mutableListOf<Sample>()
             val attempt = recorder(samples = samples).begin(HostPerformanceOperationFfi.TIMELINE_APPLY)
-
             val thrown =
                 runCatching {
                     measureHostPerformanceCommit(attempt) { throw IllegalStateException("apply failed") }
                 }.exceptionOrNull()
-
             assertTrue(thrown is IllegalStateException)
             assertEquals(HostPerformanceOutcomeFfi.FAILURE, samples.single().outcome)
         }
@@ -181,12 +156,10 @@ class HostPerformanceTelemetryTest {
         runTest {
             val samples = mutableListOf<Sample>()
             val attempt = recorder(samples = samples).begin(HostPerformanceOperationFfi.TIMELINE_APPLY)
-
             val thrown =
                 runCatching {
                     measureHostPerformanceCommit(attempt) { throw CancellationException("apply cancelled") }
                 }.exceptionOrNull()
-
             assertTrue(thrown is CancellationException)
             assertEquals(HostPerformanceOutcomeFfi.CANCELLED, samples.single().outcome)
         }
@@ -197,14 +170,12 @@ class HostPerformanceTelemetryTest {
         runTest {
             val samples = mutableListOf<Sample>()
             val recorder = recorder(samples = samples)
-
             val thrown =
                 runCatching {
                     recorder.measure(HostPerformanceOperationFfi.TIMELINE_PAGE) {
                         throw CancellationException("test")
                     }
                 }.exceptionOrNull()
-
             assertTrue(thrown is CancellationException)
             assertEquals(HostPerformanceOutcomeFfi.CANCELLED, samples.single().outcome)
         }
@@ -212,9 +183,7 @@ class HostPerformanceTelemetryTest {
     /** Verifies Android's catalog covers every shared non-Linux operation exactly once. */
     @Test
     fun androidCatalogContainsEverySharedStageAndNoLinuxStage() {
-        val expected =
-            HostPerformanceOperationFfi.entries.filterNot { it.name.startsWith("LINUX_") }.toSet()
-
+        val expected = HostPerformanceOperationFfi.entries.filterNot { it.name.startsWith("LINUX_") }.toSet()
         assertEquals(expected, ANDROID_HOST_PERFORMANCE_OPERATIONS)
         assertEquals(34, expected.size)
     }
@@ -231,7 +200,6 @@ class HostPerformanceTelemetryTest {
                 beginHostAttempt = recorder::begin,
                 emit = { _, _ -> },
             )
-
         timing.begin(receivedAtElapsedMs = 100L, ticket = null)
         timing.timelinePublished()
         now = 125L
@@ -241,19 +209,10 @@ class HostPerformanceTelemetryTest {
         timing.composerReady()
         timing.composerReady()
         timing.cancel()
-
         assertEquals(
             listOf(
-                Sample(
-                    HostPerformanceOperationFfi.CONVERSATION_LOCAL_VISIBLE,
-                    25L,
-                    HostPerformanceOutcomeFfi.SUCCESS,
-                ),
-                Sample(
-                    HostPerformanceOperationFfi.CONVERSATION_COMPOSER_READY,
-                    40L,
-                    HostPerformanceOutcomeFfi.SUCCESS,
-                ),
+                Sample(HostPerformanceOperationFfi.CONVERSATION_LOCAL_VISIBLE, 25L, HostPerformanceOutcomeFfi.SUCCESS),
+                Sample(HostPerformanceOperationFfi.CONVERSATION_COMPOSER_READY, 40L, HostPerformanceOutcomeFfi.SUCCESS),
             ),
             samples,
         )
@@ -276,7 +235,6 @@ class HostPerformanceTelemetryTest {
                 emit = { _, _ -> },
             )
         staleTiming.begin(receivedAtElapsedMs = now, ticket = null)
-
         generation = 2
         recorder.clearEmitter(originalOwner)
         recorder.publishEmitter(Any(), ownerGeneration = generation, emitter = replacementSamples.emitter())
@@ -285,7 +243,6 @@ class HostPerformanceTelemetryTest {
         staleTiming.timelinePublished()
         staleTiming.windowVisible()
         staleTiming.composerReady()
-
         assertEquals(
             listOf(
                 Sample(
@@ -314,18 +271,10 @@ class HostPerformanceTelemetryTest {
             recorder(now = { now }, samples = samples)
                 .begin(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY),
         )
-
         now = 14L
         assertTrue(slot.successIf(ready = true))
-
         assertEquals(
-            listOf(
-                Sample(
-                    HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY,
-                    4L,
-                    HostPerformanceOutcomeFfi.SUCCESS,
-                ),
-            ),
+            listOf(Sample(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY, 4L, HostPerformanceOutcomeFfi.SUCCESS)),
             samples,
         )
     }
@@ -340,10 +289,8 @@ class HostPerformanceTelemetryTest {
             recorder(now = { now }, samples = samples)
                 .begin(HostPerformanceOperationFfi.FOREGROUND_LOCAL_READY),
         )
-
         assertFalse(slot.successIf(ready = false))
         assertTrue(samples.isEmpty())
-
         now = 145L
         assertTrue(slot.success())
         assertEquals(45L, samples.single().durationMs)
@@ -359,11 +306,9 @@ class HostPerformanceTelemetryTest {
             "optimistic-1",
             recorder(now = { now }, samples = samples).begin(HostPerformanceOperationFfi.OUTBOUND_MESSAGE_VISIBLE),
         )
-
         val rendered = registry.claimAll()
         assertTrue(samples.isEmpty())
         assertTrue(registry.claimAll().isEmpty)
-
         now = 35L
         rendered.success()
         assertEquals(
@@ -380,12 +325,10 @@ class HostPerformanceTelemetryTest {
         val telemetry = recorder(now = { now }, samples = samples)
         val slot = HostPerformanceAttemptSlot()
         slot.replace(telemetry.begin(HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE))
-
         now = 8L
         slot.replace(telemetry.begin(HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE))
         now = 13L
         slot.success()
-
         assertEquals(
             listOf(
                 Sample(HostPerformanceOperationFfi.INBOUND_MESSAGE_VISIBLE, 8L, HostPerformanceOutcomeFfi.CANCELLED),
@@ -400,9 +343,7 @@ class HostPerformanceTelemetryTest {
     fun settingsSaveUsesTheDurableCommitResult() {
         val samples = mutableListOf<Sample>()
         val telemetry = recorder(samples = samples)
-
         completeHostPreferenceCommit(telemetry.begin(HostPerformanceOperationFfi.SETTINGS_SAVE)) { false }
-
         assertEquals(HostPerformanceOutcomeFfi.FAILURE, samples.single().outcome)
     }
 

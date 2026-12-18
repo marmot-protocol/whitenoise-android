@@ -181,8 +181,6 @@ internal data class PhotoEditHistory(
 
     fun reset(): PhotoEditHistory = commit(original)
 
-    fun applyRecipe(recipe: PhotoEditRecipe): PhotoEditHistory = commit(recipe)
-
     /** [exceededPointBudget] reports the stroke limit for points the caller already reduced before passing them in. */
     fun addStroke(
         stroke: PhotoEditStroke,
@@ -285,7 +283,8 @@ internal fun sanitizeStrokePoints(
     return sampled
 }
 
-private fun squaredDistance(
+/** Squared distance between two normalized points. */
+internal fun squaredDistance(
     first: NormalizedPoint,
     second: NormalizedPoint,
 ): Float {

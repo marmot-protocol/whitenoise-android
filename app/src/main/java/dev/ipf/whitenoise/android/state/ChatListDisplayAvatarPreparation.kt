@@ -60,24 +60,14 @@ private suspend fun WhiteNoiseAppState.prepareDisplayAvatarWindow(
     }
 }
 
-/** Outside the visible prep window, read exact cached pixels and leave native misses to existing row demand. */
-internal suspend fun WhiteNoiseAppState.hydrateChatListDisplayAvatars(
-    accountRef: String,
-    rows: Iterable<ChatListItem>,
-) {
-    val generation = displayAvatars.generation(accountRef)
-    val lifetime = AvatarImageLoader.currentCacheLifetime()
-    for (item in rows) {
-        val key = item.selectedAvatarAsset?.let { item.displayAvatarKey(accountRef, it) } ?: continue
-        if (AvatarImageLoader.cachedImage(key.storedKey()) == null) restoreDisplayAvatar(key, generation, lifetime)
-    }
-}
-
-/** Backfill disk entries after the list settles, with one abandonable local decode at a time. */
+/**
+ * Backfill disk entries after the list settles, with one abandonable local decode at a time. [attempted] records
+ * the generation each key was tried under, so a write dropped by a later generation is tried again.
+ */
 internal suspend fun WhiteNoiseAppState.backfillChatListDisplayAvatars(
     generation: DisplayAvatarGeneration,
     rows: List<ChatListItem>,
-    attempted: MutableSet<DisplayAvatarKey>,
+    attempted: MutableMap<DisplayAvatarKey, DisplayAvatarGeneration>,
     retained: PreparedGroupAvatarPixels?,
     ownsWindow: () -> Boolean,
 ) {
@@ -88,12 +78,12 @@ internal suspend fun WhiteNoiseAppState.backfillChatListDisplayAvatars(
             .mapNotNull { item -> item.selectedAvatarAsset?.let { item.displayAvatarKey(accountRef, it) } }
             .take(IDLE_AVATAR_ROW_LIMIT)
             .toSet()
-    attempted.retainAll(candidates)
-    for (key in candidates - attempted) {
+    attempted.keys.retainAll(candidates)
+    for (key in candidates.filter { attempted[it] != generation }) {
         val present = withContext(Dispatchers.IO) { displayAvatars.hasEntry(key) }
         if (!ownsWindow() || generation != displayAvatars.generation(accountRef)) return
         val attemptedFill = !present && fillMissingDisplayAvatar(key, generation, retained)
-        if (present || attemptedFill) attempted.add(key)
+        if (present || attemptedFill) attempted[key] = generation
         if (attemptedFill) delay(IDLE_AVATAR_YIELD_MS)
     }
 }

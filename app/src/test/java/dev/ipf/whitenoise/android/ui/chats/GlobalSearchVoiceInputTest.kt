@@ -19,27 +19,22 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class GlobalSearchVoiceInputTest {
-    @Test
-    fun usesOnlyTheFirstTranscriptAndTrimsIt() {
+    @Test fun usesOnlyTheFirstTranscriptAndTrimsIt() {
         val success = recognitionResult(Activity.RESULT_OK, listOf("  first query  ", "alternative"))
         val blank = recognitionResult(Activity.RESULT_OK, listOf("  ", "alternative"))
-
         assertEquals("first query", globalSearchVoiceTranscript(success))
         assertNull(globalSearchVoiceTranscript(blank))
     }
 
-    @Test
-    fun ignoresCancellationAndMissingTranscripts() {
+    @Test fun ignoresCancellationAndMissingTranscripts() {
         val canceled = recognitionResult(Activity.RESULT_CANCELED, listOf("old result"))
         val empty = recognitionResult(Activity.RESULT_OK, emptyList())
-
         assertNull(globalSearchVoiceTranscript(canceled))
         assertNull(globalSearchVoiceTranscript(empty))
         assertNull(globalSearchVoiceTranscript(ActivityResult(Activity.RESULT_OK, null)))
     }
 
-    @Test
-    fun launchesFreeFormSystemRecognition() {
+    @Test fun launchesFreeFormSystemRecognition() {
         val launcher =
             TestVoiceLauncher { intent ->
                 assertEquals(RecognizerIntent.ACTION_RECOGNIZE_SPEECH, intent.action)
@@ -49,25 +44,21 @@ class GlobalSearchVoiceInputTest {
                     intent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL),
                 )
             }
-
         launchGlobalSearchVoiceInput(launcher) { error("The recognizer was available") }
         assertEquals(1, launcher.launchCount)
     }
 
-    @Test
-    fun reportsOnlyAnUnavailableRecognizer() {
+    @Test fun reportsOnlyAnUnavailableRecognizer() {
         var unavailable = 0
         val missing = TestVoiceLauncher { throw ActivityNotFoundException() }
         launchGlobalSearchVoiceInput(missing) { unavailable++ }
         assertEquals(1, unavailable)
-
         val failure = IllegalStateException("Launcher failed")
         val other = TestVoiceLauncher { throw failure }
         val thrown =
             assertThrows(IllegalStateException::class.java) {
                 launchGlobalSearchVoiceInput(other) { unavailable++ }
             }
-
         assertSame(failure, thrown)
         assertEquals(1, unavailable)
     }
@@ -86,7 +77,6 @@ class GlobalSearchVoiceInputTest {
     ) : ActivityResultLauncher<Intent>() {
         var launchCount = 0
             private set
-
         override val contract: ActivityResultContract<Intent, *> = ActivityResultContracts.StartActivityForResult()
 
         override fun launch(

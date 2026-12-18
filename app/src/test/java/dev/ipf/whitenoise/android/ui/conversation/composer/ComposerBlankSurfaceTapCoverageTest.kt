@@ -6,11 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Unused composer surface opens the keyboard only for an empty, typeable draft, and every control
- * keeps its full hit target, including while disabled (#3857). Behavior is exercised by
- * ComposerExpansionBehaviorTest and ComposerToolbarEdgeTapTest; this gate pins the wiring.
- */
+/** Blank composer surface opens the keyboard only for an empty, typeable draft; controls keep hit targets (#3857). */
 class ComposerBlankSurfaceTapCoverageTest {
     private val pill = appModuleSource("$COMPOSER/ComposerPills.kt").functionBody("ComposerPill")
     private val tap = appModuleSource("$COMPOSER/ComposerBlankSurfaceTap.kt")

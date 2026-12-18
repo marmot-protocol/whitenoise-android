@@ -39,20 +39,16 @@ internal class DictationLauncherEntranceScreenshotTest : DictationNavigationScen
         composeRule.onRoot().captureRoboImage(path)
     }
 
-    @After
-    fun releaseMotionVoiceFixture() = releasePreviewVoiceController()
+    @After fun releaseMotionVoiceFixture() = releasePreviewVoiceController()
 
     /** The normal origin emerges from its measured mic without replacing that toolbar target. */
-    @Test
-    fun sameChatLauncherLight() = captureEntry(largeRtl = false)
+    @Test fun sameChatLauncherLight() = captureEntry(largeRtl = false)
 
     /** Physical-side and measured-origin behavior survive doubled fonts and RTL. */
-    @Test
-    fun sameChatLauncherLargeRtlDark() = captureEntry(largeRtl = true)
+    @Test fun sameChatLauncherLargeRtlDark() = captureEntry(largeRtl = true)
 
     /** Navigation in the opening phase continues from current pixels and the same entrance opacity. */
-    @Test
-    fun entryContinuesAcrossRapidChatListNavigation() {
+    @Test fun entryContinuesAcrossRapidChatListNavigation() {
         val fixture = startEntry()
         composeRule.mainClock.advanceTimeBy(64)
         val motion = requireNotNull(fixture.dictationMotion)
@@ -80,8 +76,7 @@ internal class DictationLauncherEntranceScreenshotTest : DictationNavigationScen
     }
 
     /** Lock recreates the motion object, but unlocking the same session must not replay entry. */
-    @Test
-    fun lockUnlockDoesNotReplayTheLauncherEntrance() {
+    @Test fun lockUnlockDoesNotReplayTheLauncherEntrance() {
         val fixture = startEntry()
         composeRule.mainClock.advanceTimeBy(64)
         firstNavigationFrame { fixture.locked = true }
@@ -99,8 +94,7 @@ internal class DictationLauncherEntranceScreenshotTest : DictationNavigationScen
     }
 
     /** System-disabled motion uses authoritative final placement on the first committed frame. */
-    @Test
-    fun reducedMotionStartUsesFinalCapsulePlacement() {
+    @Test fun reducedMotionStartUsesFinalCapsulePlacement() {
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
         val old = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         try {

@@ -90,17 +90,28 @@ object PreparedEngineChunker {
         maxChunkLength: Int,
     ): Int {
         val limit = minOf(text.length, start + maxChunkLength)
-        var end = boundaries.last { it <= limit }
+        var end = lastBoundaryAtOrBefore(boundaries, limit)
         if (end < text.length) {
             val whitespace =
                 (end downTo start + 1).firstOrNull {
                     it < text.length &&
                         text[it].isWhitespace() &&
-                        it in boundaries
+                        boundaries.binarySearch(it) >= 0
                 }
             if (whitespace != null) end = whitespace
         }
         return end
+    }
+
+    /** Returns the largest grapheme boundary in [boundaries] at or before [limit]. */
+    private fun lastBoundaryAtOrBefore(
+        boundaries: List<Int>,
+        limit: Int,
+    ): Int {
+        val found = boundaries.binarySearch(limit)
+        if (found >= 0) return boundaries[found]
+        val insertionPoint = -(found + 1)
+        return boundaries[(insertionPoint - 1).coerceAtLeast(0)]
     }
 }
 
@@ -128,18 +139,20 @@ internal fun graphemeBoundaries(text: String): List<Int> {
 }
 
 private const val ZERO_WIDTH_JOINER = 0x200D
+
 private val REGIONAL_INDICATORS = 0x1F1E6..0x1F1FF
 
 // These are Unicode's fixed variation-selector and emoji-modifier ranges.
 @Suppress("MagicNumber")
 private fun extendsGrapheme(code: Int): Boolean {
     val combining =
-        Character.getType(code) in
-            listOf(
-                Character.NON_SPACING_MARK.toInt(),
-                Character.COMBINING_SPACING_MARK.toInt(),
-                Character.ENCLOSING_MARK.toInt(),
-            )
+        when (Character.getType(code)) {
+            Character.NON_SPACING_MARK.toInt(),
+            Character.COMBINING_SPACING_MARK.toInt(),
+            Character.ENCLOSING_MARK.toInt(),
+            -> true
+            else -> false
+        }
     val variation = code in 0xFE00..0xFE0F || code in 0xE0100..0xE01EF
     return combining || variation || code in 0x1F3FB..0x1F3FF
 }

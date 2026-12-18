@@ -6,8 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyPackagesStateTest {
-    @Test
-    fun initialStateContainsStableSectionsButNoEmptyPlaceholder() {
+    @Test fun initialStateContainsStableSectionsButNoEmptyPlaceholder() {
         val state =
             keyPackagesState(
                 hasActiveAccount = false,
@@ -16,49 +15,25 @@ class KeyPackagesStateTest {
                 working = false,
                 packageCount = 0,
             )
-
-        assertEquals(
-            listOf(KeyPackagesSection.Publishing, KeyPackagesSection.Published),
-            state.sections,
-        )
+        assertEquals(listOf(KeyPackagesSection.Publishing, KeyPackagesSection.Published), state.sections)
         assertFalse(state.actionsEnabled)
         assertFalse(state.showLoadingIndicator)
         assertEquals(0, state.packageCount)
     }
 
-    @Test
-    fun loadedEmptyStateAddsTheEmptySection() {
+    @Test fun loadedEmptyStateAddsTheEmptySection() {
         val state =
-            keyPackagesState(
-                hasActiveAccount = true,
-                loaded = true,
-                loading = false,
-                working = false,
-                packageCount = 0,
-            )
-
+            keyPackagesState(hasActiveAccount = true, loaded = true, loading = false, working = false, packageCount = 0)
         assertEquals(
-            listOf(
-                KeyPackagesSection.Publishing,
-                KeyPackagesSection.Published,
-                KeyPackagesSection.Empty,
-            ),
+            listOf(KeyPackagesSection.Publishing, KeyPackagesSection.Published, KeyPackagesSection.Empty),
             state.sections,
         )
         assertTrue(state.actionsEnabled)
     }
 
-    @Test
-    fun packageRowsStayVisibleDuringRefreshWhileActionsAreDisabled() {
+    @Test fun packageRowsStayVisibleDuringRefreshWhileActionsAreDisabled() {
         val state =
-            keyPackagesState(
-                hasActiveAccount = true,
-                loaded = true,
-                loading = true,
-                working = false,
-                packageCount = 3,
-            )
-
+            keyPackagesState(hasActiveAccount = true, loaded = true, loading = true, working = false, packageCount = 3)
         assertTrue(KeyPackagesSection.PackageList in state.sections)
         assertTrue(state.showLoadingIndicator)
         assertFalse(state.actionsEnabled)
@@ -66,17 +41,9 @@ class KeyPackagesStateTest {
         assertEquals(3, state.packageCount)
     }
 
-    @Test
-    fun mutationDisablesToolbarAndPackageActions() {
+    @Test fun mutationDisablesToolbarAndPackageActions() {
         val state =
-            keyPackagesState(
-                hasActiveAccount = true,
-                loaded = true,
-                loading = false,
-                working = true,
-                packageCount = 3,
-            )
-
+            keyPackagesState(hasActiveAccount = true, loaded = true, loading = false, working = true, packageCount = 3)
         assertFalse(state.actionsEnabled)
         assertFalse(state.packageActionsEnabled)
         assertTrue(KeyPackagesSection.PackageList in state.sections)

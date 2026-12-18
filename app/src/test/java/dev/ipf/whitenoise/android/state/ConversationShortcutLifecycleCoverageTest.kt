@@ -4,21 +4,28 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.localNotificationPresenterSource
+import dev.ipf.whitenoise.android.mainSourceFile
+import dev.ipf.whitenoise.android.requiredSection
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /** Pins shortcut and notification-channel privacy cleanup at account and conversation lifecycle boundaries. */
 class ConversationShortcutLifecycleCoverageTest {
+    /** Check both the activation callbacks and the order in which the coordinator invokes them. */
     @Test
     fun accountSwitchHidesDirectShareBeforeChangingActiveAccount() {
-        val body = appStateSection("suspend fun setActiveAccount", "private fun clearInMemoryMediaCaches")
-        val clearIndex = body.indexOf("hideConversationShortcutsFromDirectShare()")
-        val switchIndex = body.indexOf("activeAccountRef = label")
-
+        val app = appStateSource().readText()
+        assertTrue("hideConversationShortcutsFromDirectShare()" in app.functionBody("hidePreviousAccountShortcuts"))
+        assertTrue("activeAccountRef = label" in app.functionBody("publish"))
+        val coordinator =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppAccountSessionCoordinator.kt")
+        val publication = coordinator.functionBody("publishIfCurrent")
+        val hide = publication.indexOf("activation.hidePreviousAccountShortcuts()")
+        val publish = publication.indexOf("activation.publish(")
         assertTrue(
             "account switches must hide prior-account Direct Share targets before changing the active account",
-            clearIndex >= 0 && switchIndex > clearIndex,
+            hide >= 0 && publish > hide,
         )
     }
 
@@ -26,7 +33,6 @@ class ConversationShortcutLifecycleCoverageTest {
     @Test
     fun nonDestructiveSignOutClearsOnlyTheSignedOutAccountsShortcutSurfaces() {
         val body = appStateSection("suspend fun signOutActiveAccount", "suspend fun signOutAndWipeActiveAccount")
-
         assertTrue(
             "sign-out must clear dynamic and long-lived shortcuts for the signed-out account",
             "accountRef = account" in body && "includeUnscopedLegacy = accounts.none" in body,
@@ -37,14 +43,10 @@ class ConversationShortcutLifecycleCoverageTest {
     @Test
     fun destructiveLastAccountWipeClearsOnlyTheWipedAccountsShortcutSurfaces() {
         val body =
-            appStateSection(
-                "suspend fun signOutAndWipeActiveAccount",
-                "private fun persistHostSetting(",
-            )
+            appStateSection("suspend fun signOutAndWipeActiveAccount", "private fun persistHostSetting(")
         val wipeIndex = body.indexOf("wipeAccountAndPurgeVoiceDrafts(wipedRef)")
         val completedCleanupIndex = body.indexOf("if (!outcome.localCleanup.completed)")
         val clearIndex = body.indexOf("accountRef = wipedRef")
-
         assertTrue(
             "destructive wipe must clear only the wiped account's shortcuts after cleanup completes",
             wipeIndex >= 0 && completedCleanupIndex > wipeIndex && clearIndex > completedCleanupIndex,
@@ -78,13 +80,11 @@ class ConversationShortcutLifecycleCoverageTest {
     fun accountCleanupDeletesOwnedProfileAndConversationNotificationChannels() {
         val appStateCleanup = appStateSource().readText().functionBody("clearRevokedConversationShortcutsForAccount")
         val presenterCleanup =
-            localNotificationPresenterSource()
-                .functionBody("clearRevokedConversationShortcutsForAccount")
+            localNotificationPresenterSource().functionBody("clearRevokedConversationShortcutsForAccount")
         val shortcutsHelper =
             appModuleSource(
                 "src/main/java/dev/ipf/whitenoise/android/notifications/NotificationConversationShortcuts.kt",
             ).functionBody("clearRevokedConversationShortcutsForAccount")
-
         assertTrue(
             "NotificationConversationShortcuts must pass cached account shortcut ids to platform cleanup",
             "additionalShortcutIds = snapshotShortcutIds" in shortcutsHelper,
@@ -176,7 +176,6 @@ class ConversationShortcutLifecycleCoverageTest {
         val capture =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/PinnedShortcutLifecycle.kt")
                 .functionBody("readAccountKnownGroupIds")
-
         assertTrue(
             "captureAccountKnownGroupIds must read the departing account's pending local-delete journal groups",
             "localGroupDeleteCleanupJournal.groupIdsForAccount(accountRef)" in capture,
@@ -190,9 +189,7 @@ class ConversationShortcutLifecycleCoverageTest {
     /** Both shortcut publishers in a post honour the cleanup epoch, so a stale post cannot republish a cleared one. */
     @Test
     fun postShortcutPublicationHonoursTheCleanupEpoch() {
-        val show =
-            localNotificationPresenterSource()
-                .functionBody("show")
+        val show = localNotificationPresenterSource().functionBody("show")
         val publish = show.substringAfter("publishShortcutBeforePost(").substringBefore("} ?:")
         assertTrue("the message shortcut must use the channel write check", "channelWriteAllowed()" in publish)
         val reaction =
@@ -231,10 +228,8 @@ class ConversationShortcutLifecycleCoverageTest {
     /** Account retention prunes stale conversation-channel owner keys and sweeps unowned channels only safely. */
     @Test
     fun accountRetentionMaintainsConversationChannelOwnership() {
-        val mutesSource =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationMutes.kt")
+        val mutesSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppStateNotificationMutes.kt")
         val retainBody = mutesSource.functionBody("retainProfileAlertsForAccounts")
-
         assertTrue(
             "retainProfileAlertsForAccounts must prune stale conversation-channel owner records",
             "retainConversationChannelOwners(" in retainBody && "canRetain = canRetain" in retainBody,
@@ -254,7 +249,6 @@ class ConversationShortcutLifecycleCoverageTest {
             )
         val guardAt = screenSource.indexOf("captureConversationChannelWriteGuard(")
         val settingsAt = screenSource.indexOf("routing.settings(descriptor)")
-
         assertTrue(
             "expected captureConversationChannelWriteGuard and routing.settings",
             guardAt >= 0 && settingsAt >= 0,
@@ -268,20 +262,7 @@ class ConversationShortcutLifecycleCoverageTest {
     private fun appStateSection(
         startMarker: String,
         endMarker: String,
-    ): String {
-        val source = appStateSource().readText()
-        val start = source.indexOf(startMarker)
-        val end = source.indexOf(endMarker, startIndex = start + startMarker.length)
-        check(start >= 0 && end > start) { "Missing AppState section $startMarker .. $endMarker" }
-        return source.substring(start, end)
-    }
+    ): String = appStateSource().readText().requiredSection(startMarker, endMarker)
 
-    private fun appStateSource(): File {
-        val candidates =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt"),
-            )
-        return candidates.firstOrNull(File::isFile) ?: error("Missing AppState.kt source file")
-    }
+    private fun appStateSource(): File = mainSourceFile("state/AppState.kt")
 }

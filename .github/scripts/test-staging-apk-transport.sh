@@ -29,7 +29,8 @@ path, abi, compression = sys.argv[1:]
 method = zipfile.ZIP_STORED if compression == "stored" else zipfile.ZIP_DEFLATED
 with zipfile.ZipFile(path, "w") as archive:
     archive.writestr("AndroidManifest.xml", b"manifest", compress_type=zipfile.ZIP_DEFLATED)
-    archive.writestr(f"lib/{abi}/libmarmot.so", b"native-library", compress_type=method)
+    archive.writestr("classes.dex", b"dex-fixture", compress_type=zipfile.ZIP_DEFLATED)
+    archive.writestr(f"lib/{abi}/libmarmot_uniffi.so", b"native-library", compress_type=method)
 PY
 }
 
@@ -60,7 +61,19 @@ ln -s "$apk" "$tmp/staging-link.apk"
 expect_rejection 'symlink APK' env PATH="$tmp/bin:$PATH" "$verifier" "$tmp/staging-link.apk"
 expect_rejection 'missing APK' env PATH="$tmp/bin:$PATH" "$verifier" "$tmp/missing.apk"
 
-truncate -s 104857601 "$apk"
-expect_rejection 'transport-unsafe size' env PATH="$tmp/bin:$PATH" "$verifier" "$apk"
+max_apk_bytes=$(python3 - "$script_dir/../../config/apk-size-budgets.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+print(json.loads(Path(sys.argv[1]).read_text())["budgets"]["staging"]["max_apk_bytes"])
+PY
+)
+truncate -s "$((max_apk_bytes + 1))" "$apk"
+if PATH="$tmp/bin:$PATH" "$verifier" "$apk" >"$tmp/over-budget.log" 2>&1; then
+  printf 'Expected rejection: staging size budget\n' >&2
+  exit 1
+fi
+grep -Fq "budget is $max_apk_bytes bytes; over by 1 bytes" "$tmp/over-budget.log"
 
 printf 'staging APK transport validation fixtures: passed\n'

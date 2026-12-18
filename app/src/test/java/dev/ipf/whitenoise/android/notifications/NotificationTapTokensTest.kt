@@ -1,6 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
-import android.content.SharedPreferences
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import org.junit.Assert.assertEquals
@@ -8,7 +8,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -19,7 +18,7 @@ class NotificationTapTokensTest {
     @Test
     fun tokenStorageOpensOnFirstUse() {
         var opens = 0
-        val prefs = FakeSharedPreferences()
+        val prefs = InMemorySharedPreferences()
         val tokens =
             NotificationTapTokens(
                 openPreferences = { prefs.also { opens++ } },
@@ -34,8 +33,8 @@ class NotificationTapTokensTest {
 
     @Test
     fun existingTokenDoesNotScanPreferencesForPruning() {
-        val prefs = FakeSharedPreferences()
-        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
+        val prefs = InMemorySharedPreferences()
+        val tokens = tokenStore(prefs)
         val token = tokens.tokenFor("invite-key", ACCOUNT)
         prefs.allReadCount.set(0)
 
@@ -46,7 +45,7 @@ class NotificationTapTokensTest {
 
     @Test
     fun concurrentFirstUseReturnsOneStoredToken() {
-        val prefs = FakeSharedPreferences()
+        val prefs = InMemorySharedPreferences()
         val generated = AtomicInteger()
         val tokens =
             List(8) {
@@ -67,7 +66,7 @@ class NotificationTapTokensTest {
                         tokenStore.tokenFor("new-conversation", ACCOUNT)
                     }
                 }
-            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            ready.awaitSignal()
             start.countDown()
             val returned = futures.map { it.get(5, TimeUnit.SECONDS) }.toSet()
 
@@ -82,8 +81,8 @@ class NotificationTapTokensTest {
     @Test
     fun removeDeletesTokenAndTimestamp() {
         var now = 100L
-        val prefs = FakeSharedPreferences()
-        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes, nowMillis = { now++ })
+        val prefs = InMemorySharedPreferences()
+        val tokens = tokenStore(prefs) { now++ }
 
         val token = tokens.tokenFor("invite-key", ACCOUNT)
         assertTrue(tokens.isValid("invite-key", token))
@@ -98,8 +97,8 @@ class NotificationTapTokensTest {
     @Test
     fun tokenStorePrunesOldestEntriesAtCap() {
         var now = 100L
-        val prefs = FakeSharedPreferences()
-        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes, nowMillis = { now++ })
+        val prefs = InMemorySharedPreferences()
+        val tokens = tokenStore(prefs) { now++ }
         val newestKey = "invite-${NotificationTapTokens.MAX_STORED_TOKENS + 1}"
         val newestToken =
             (0..NotificationTapTokens.MAX_STORED_TOKENS + 1)
@@ -116,8 +115,8 @@ class NotificationTapTokensTest {
     @Test
     fun reusingTokenTouchesEntryBeforePruning() {
         var now = 100L
-        val prefs = FakeSharedPreferences()
-        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes, nowMillis = { now++ })
+        val prefs = InMemorySharedPreferences()
+        val tokens = tokenStore(prefs) { now++ }
         val firstToken = tokens.tokenFor("invite-0", ACCOUNT)
         val secondToken = tokens.tokenFor("invite-1", ACCOUNT)
         repeat(NotificationTapTokens.MAX_STORED_TOKENS - 2) { index ->
@@ -143,8 +142,8 @@ class NotificationTapTokensTest {
 
     @Test
     fun tokenValidationRejectsUnexpectedSizeAndAlphabetBeforeComparison() {
-        val prefs = FakeSharedPreferences()
-        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
+        val prefs = InMemorySharedPreferences()
+        val tokens = tokenStore(prefs)
         val token = tokens.tokenFor("invite-key", ACCOUNT)
 
         assertEquals(32, token.length)
@@ -164,8 +163,8 @@ class NotificationTapTokensTest {
 
     @Test
     fun removeAccountsDropsTheDepartedAccountsTokensAndOwnerlessOnesOnWipe() {
-        val prefs = FakeSharedPreferences()
-        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
+        val prefs = InMemorySharedPreferences()
+        val tokens = tokenStore(prefs)
         val leaving = tokens.tokenFor("leaving-card", ACCOUNT)
         val staying = tokens.tokenFor("staying-card", OTHER_ACCOUNT)
         prefs
@@ -183,8 +182,7 @@ class NotificationTapTokensTest {
 
     @Test
     fun legacyValidationRequiresTheAccountTheTokenWasIssuedFor() {
-        val prefs = FakeSharedPreferences()
-        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
+        val tokens = tokenStore()
         val token = tokens.tokenFor("shortcut-key", ACCOUNT)
 
         assertTrue(tokens.isValidForTarget("shortcut-key", token, targetFor(ACCOUNT)))
@@ -195,8 +193,8 @@ class NotificationTapTokensTest {
 
     @Test
     fun legacyValidationRejectsATokenWithoutARecordedOwner() {
-        val prefs = FakeSharedPreferences()
-        val tokens = NotificationTapTokens(prefs, randomBytes = ::fillBytes)
+        val prefs = InMemorySharedPreferences()
+        val tokens = tokenStore(prefs)
         val token = tokens.tokenFor("issued-card", ACCOUNT)
         prefs.edit().putString(NotificationTapTokens.storageKey("ownerless-card"), token).apply()
 
@@ -219,122 +217,15 @@ class NotificationTapTokensTest {
             File("app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationTapTokens.kt"),
         ).firstOrNull(File::exists) ?: error("Missing NotificationTapTokens.kt")
 
-    private fun FakeSharedPreferences.tokenEntryCount(): Int = all.keys.count { it.startsWith("tap_") && !it.startsWith("tap_time_") }
+    private fun tokenStore(
+        prefs: InMemorySharedPreferences = InMemorySharedPreferences(),
+        nowMillis: () -> Long = System::currentTimeMillis,
+    ) = NotificationTapTokens(prefs, randomBytes = ::fillBytes, nowMillis = nowMillis)
 
-    private class FakeSharedPreferences : SharedPreferences {
-        private val values: MutableMap<String, Any?> = Collections.synchronizedMap(HashMap())
-        val allReadCount = AtomicInteger()
-
-        override fun getString(
-            key: String?,
-            defValue: String?,
-        ): String? = (values[key] as? String) ?: defValue
-
-        override fun edit(): SharedPreferences.Editor = FakeEditor()
-
-        override fun getAll(): MutableMap<String, *> {
-            allReadCount.incrementAndGet()
-            return values
+    private fun InMemorySharedPreferences.tokenEntryCount(): Int =
+        all.keys.count { key ->
+            key.startsWith("tap_") && !key.startsWith("tap_time_")
         }
-
-        override fun getLong(
-            key: String?,
-            defValue: Long,
-        ): Long = (values[key] as? Long) ?: defValue
-
-        override fun contains(key: String?): Boolean = values.containsKey(key)
-
-        override fun getInt(
-            key: String?,
-            defValue: Int,
-        ): Int = defValue
-
-        override fun getFloat(
-            key: String?,
-            defValue: Float,
-        ): Float = defValue
-
-        override fun getBoolean(
-            key: String?,
-            defValue: Boolean,
-        ): Boolean = defValue
-
-        override fun getStringSet(
-            key: String?,
-            defValues: MutableSet<String>?,
-        ): MutableSet<String>? = defValues
-
-        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-
-        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-
-        private inner class FakeEditor : SharedPreferences.Editor {
-            private val puts: MutableMap<String, Any?> = HashMap()
-            private val removals: MutableSet<String> = HashSet()
-
-            override fun putString(
-                key: String,
-                value: String?,
-            ): SharedPreferences.Editor {
-                puts[key] = value
-                return this
-            }
-
-            override fun putLong(
-                key: String,
-                value: Long,
-            ): SharedPreferences.Editor {
-                puts[key] = value
-                return this
-            }
-
-            override fun remove(key: String): SharedPreferences.Editor {
-                removals += key
-                return this
-            }
-
-            override fun putStringSet(
-                key: String,
-                values: MutableSet<String>?,
-            ): SharedPreferences.Editor = this
-
-            override fun putInt(
-                key: String,
-                value: Int,
-            ): SharedPreferences.Editor = this
-
-            override fun putFloat(
-                key: String,
-                value: Float,
-            ): SharedPreferences.Editor = this
-
-            override fun putBoolean(
-                key: String,
-                value: Boolean,
-            ): SharedPreferences.Editor = this
-
-            override fun clear(): SharedPreferences.Editor {
-                synchronized(values) { values.clear() }
-                return this
-            }
-
-            override fun commit(): Boolean {
-                flush()
-                return true
-            }
-
-            override fun apply() = flush()
-
-            private fun flush() {
-                synchronized(values) {
-                    removals.forEach(values::remove)
-                    values.putAll(puts)
-                }
-                puts.clear()
-                removals.clear()
-            }
-        }
-    }
 
     private companion object {
         const val ACCOUNT = "account-leaving"

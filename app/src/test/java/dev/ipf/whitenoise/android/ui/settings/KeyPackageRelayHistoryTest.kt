@@ -6,8 +6,7 @@ import org.junit.Test
 
 class KeyPackageRelayHistoryTest {
     /** The current slot winner leads, then superseded events newest first. */
-    @Test
-    fun currentFirstThenNewestSuperseded() {
+    @Test fun currentFirstThenNewestSuperseded() {
         val rows =
             relayHistoryRows(
                 listOf(
@@ -17,6 +16,21 @@ class KeyPackageRelayHistoryTest {
                 ),
             )
         assertEquals(listOf("current", "newer", "old"), rows.map { it.eventIdHex })
+    }
+
+    /** Custom current-key detection promotes active slot events ahead of older superseded history. */
+    @Test fun customCurrentDetectorPromotesActiveSlotEvent() {
+        val rows =
+            relayHistoryRows(
+                events =
+                    listOf(
+                        event("older-superseded", createdAt = 10uL, current = false),
+                        event("active-slot-event", createdAt = 15uL, current = false),
+                        event("newer-superseded", createdAt = 30uL, current = false),
+                    ),
+                isCurrentEvent = { it.isCurrent || it.eventIdHex == "active-slot-event" },
+            )
+        assertEquals(listOf("active-slot-event", "newer-superseded", "older-superseded"), rows.map { it.eventIdHex })
     }
 
     private fun event(

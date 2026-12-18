@@ -32,13 +32,14 @@
           "CON-040",
           "CON-043",
           "CON-047",
-          "DIC-020"
+          "DIC-020",
+          "CON-074"
         ]
       },
       {
         "surface": "Composer IME Send after a text commit",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "val submitMessage: () -> Unit = submit@{",
+        "anchor": "val submit: (HeldAgentModelPrompt?) -> Unit = submit@{ released ->",
         "test_ids": [
           "CON-007",
           "CON-009",
@@ -142,7 +143,7 @@
       {
         "surface": "Emoji picker exits wait while dictation owns the draft",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "unlessDictationOwnsDraft()",
+        "anchor": "unlessDictationOwnsDraft(::dictationMustFinish)",
         "test_ids": [
           "DIC-023"
         ]
@@ -158,7 +159,7 @@
       {
         "surface": "Automatic height estimate is read only when sizing uses it",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
-        "anchor": "if (sizingEstimateNeeded) automaticLayoutEstimate",
+        "anchor": "automaticLayoutEstimate?.takeIf { sizingEstimateNeeded",
         "test_ids": [
           "CON-024",
           "CON-017"
@@ -179,6 +180,22 @@
         "test_ids": [
           "CON-010",
           "CON-013"
+        ]
+      },
+      {
+        "surface": "Agent Commands open gate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "hasScopedAgentCommands(",
+        "test_ids": [
+          "CON-074"
+        ]
+      },
+      {
+        "surface": "Composer height during keyboard handoff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerBar.kt",
+        "anchor": "val bottomInset by rememberComposerBottomInset(",
+        "test_ids": [
+          "MSG-007"
         ]
       }
     ]

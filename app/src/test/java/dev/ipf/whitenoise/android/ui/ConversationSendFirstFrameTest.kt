@@ -21,14 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -38,11 +31,12 @@ import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerShortcutSide
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.defaultComposerShortcuts
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScreen
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_SECRET_BANNER_REMOVE_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_SECRET_BANNER_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_SECRET_DIALOG_CANCEL_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_SECRET_DIALOG_SEND_ANYWAY_TAG
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -66,11 +60,9 @@ import org.robolectric.annotation.GraphicsMode
 class ConversationSendFirstFrameTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    @Test
-    fun firstFrameAfterAcceptedSendContainsTheBubbleWithoutComposerProgress() {
+    @Test fun firstFrameAfterAcceptedSendContainsTheBubbleWithoutComposerProgress() {
         val releaseParse = CompletableDeferred<MarkdownDocumentFfi>()
         val releasePublish = CompletableDeferred<Unit>()
         val appState = appState()
@@ -85,54 +77,47 @@ class ConversationSendFirstFrameTest {
                 markdownParser = { releaseParse.await() },
             )
         controller.markAuthoritativeTimelinePublishedForTest()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ConversationScreen(
-                    appState = appState,
-                    chat =
-                        ChatListItem(
-                            group = group(),
-                            latest = null,
-                            otherMemberAccount = null,
-                            memberCount = 2,
-                            memberSnapshot = null,
-                        ),
-                    controller = controller,
-                    onBack = {},
-                )
-            }
+        composeRule.setUiOtherContent {
+            ConversationScreen(
+                appState = appState,
+                chat =
+                    ChatListItem(
+                        group = group(),
+                        latest = null,
+                        otherMemberAccount = null,
+                        memberCount = 2,
+                        memberSnapshot = null,
+                    ),
+                controller = controller,
+                onBack = {},
+            )
         }
         composeRule.waitForIdle()
         val composer = composeRule.onNode(hasSetTextAction())
         composer.performClick()
         composer.performTextInput(SENT_TEXT)
         composeRule.waitForIdle()
-
         composeRule.mainClock.autoAdvance = false
         try {
             composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
             composeRule.mainClock.advanceTimeByFrame()
-
             // First frame: the bubble is in the transcript, the composer is
             // cleared, and no progress indicator exists anywhere — while both
             // the parse hop and the publish are still suspended.
             composeRule.onNodeWithText(SENT_TEXT).assertIsDisplayed()
             assertEquals("", composerText(composer))
             progressNodes().assertCountEquals(0)
-
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.onNodeWithText(SENT_TEXT).assertIsDisplayed()
             progressNodes().assertCountEquals(0)
         } finally {
             composeRule.mainClock.autoAdvance = true
         }
-
         // Late work settles onto the bubble, never back into the composer.
         releaseParse.complete(
             MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0)),
         )
         releasePublish.complete(Unit)
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(SENT_TEXT).assertIsDisplayed()
         assertEquals("late completion must not resurrect composer state", "", composerText(composer))
         progressNodes().assertCountEquals(0)
@@ -201,12 +186,10 @@ class ConversationSendFirstFrameTest {
             println("Paste IME after-paste=${keyboard.shows to keyboard.hides}")
             assertEquals(idleKeyboard, keyboard.shows to keyboard.hides)
             composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
-            composeRule.waitForIdle()
             composeRule.onNodeWithText("clipboard message").assertIsDisplayed()
             assertEquals("", composerText(composer))
             println("Paste IME after-send=${keyboard.shows to keyboard.hides}")
             assertEquals(idleKeyboard, keyboard.shows to keyboard.hides)
-
             composer.performClick()
             composer.assertIsFocused()
             val before = keyboard.shows to keyboard.hides
@@ -221,6 +204,102 @@ class ConversationSendFirstFrameTest {
             clipboard.clearPrimaryClip()
             controller.onCleared()
         }
+    }
+
+    /** Proves tapping real Send in ConversationScreen guards an nsec draft until Send anyway is confirmed. */
+    @Test
+    fun secretDraftShowsBannerAndBlocksRealComposerSendUntilConfirmed() {
+        val published = mutableListOf<String>()
+        val appState = appState()
+        val controller = testController(appState) { published += it }
+        val secretDraft = "Check this $SAMPLE_NSEC"
+        try {
+            renderConversation(appState, controller)
+            val composer = composeRule.onNode(hasSetTextAction())
+            composer.performClick()
+            composer.performTextInput(secretDraft)
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(COMPOSER_SECRET_BANNER_TAG).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(context.getString(R.string.composer_secret_send_title_nsec)).assertIsDisplayed()
+            assertEquals("Send must not dispatch before confirmation", emptyList<String>(), published)
+
+            composeRule.onNodeWithTag(COMPOSER_SECRET_DIALOG_CANCEL_TAG).performClick()
+            composeRule.waitForIdle()
+            assertEquals("Cancel must leave send blocked", emptyList<String>(), published)
+            assertEquals(secretDraft, composerText(composer))
+
+            composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(COMPOSER_SECRET_DIALOG_SEND_ANYWAY_TAG).performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(secretDraft), published)
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Proves Remove key on the real ConversationScreen banner strips the nsec and hides the warning. */
+    @Test
+    fun secretBannerRemoveKeyStripsSecretInRealConversationScreen() {
+        val appState = appState()
+        val controller = testController(appState)
+        try {
+            renderConversation(appState, controller)
+            val composer = composeRule.onNode(hasSetTextAction())
+            composer.performClick()
+            composer.performTextInput("Keep me $SAMPLE_NSEC")
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(COMPOSER_SECRET_BANNER_REMOVE_TAG).performClick()
+            composeRule.waitForIdle()
+            assertEquals("Keep me", composerText(composer))
+            composeRule.onNodeWithTag(COMPOSER_SECRET_BANNER_TAG).assertDoesNotExist()
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Builds a published ConversationController recording any outgoing text passed to [onPublished]. */
+    private fun testController(
+        appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState,
+        onPublished: (String) -> Unit = {},
+    ): ConversationController =
+        ConversationController(
+            appState = appState,
+            initialGroup = group(),
+            textPublisher = { _, _, _, text ->
+                onPublished(text)
+                sentSummary()
+            },
+            markdownParser = {
+                MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
+            },
+        ).also { it.markAuthoritativeTimelinePublishedForTest() }
+
+    /** Renders the production ConversationScreen for [controller] and settles initial composition. */
+    private fun renderConversation(
+        appState: dev.ipf.whitenoise.android.state.WhiteNoiseAppState,
+        controller: ConversationController,
+    ) {
+        composeRule.setUiOtherContent {
+            ConversationScreen(
+                appState = appState,
+                chat =
+                    ChatListItem(
+                        group = group(),
+                        latest = null,
+                        otherMemberAccount = null,
+                        memberCount = 2,
+                        memberSnapshot = null,
+                    ),
+                controller = controller,
+                onBack = {},
+            )
+        }
+        composeRule.waitForIdle()
     }
 
     private class RecordingPasteKeyboard : SoftwareKeyboardController {
@@ -251,23 +330,11 @@ class ConversationSendFirstFrameTest {
 
     /** Builds an app state with a single running, locally signing active account. */
     private fun appState() =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore(EmptySendDraftPersistence()),
+        UiOtherFixtures.appState(
+            context,
+            ACCOUNT_REF,
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
-            activeAccountRef = ACCOUNT_REF,
         )
 
     private fun sentSummary() =
@@ -279,63 +346,17 @@ class ConversationSendFirstFrameTest {
         )
 
     private fun group() =
-        AppGroupRecordFfi(
-            groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
+        UiOtherFixtures.groupRecord(GROUP_ID, "03".repeat(32)).copy(
             endpoint = "wss://relay.example",
             profilePresent = true,
             name = "Send group",
-            description = "",
             admins = listOf(ACCOUNT_ID),
-            relays = emptyList(),
-            nostrGroupIdHex = "03".repeat(32),
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia =
-                AppGroupEncryptedMediaComponentFfi(
-                    componentId = 0x8008u,
-                    component = "marmot.group.encrypted-media.v1",
-                    required = true,
-                    version = EncryptedMediaVersionFfi.V1,
-                    mediaFormat = "encrypted-media-v1",
-                    allowedLocatorKinds = listOf("blossom-v1"),
-                    defaultBlobEndpoints =
-                        listOf(
-                            AppBlobEndpointFfi(
-                                locatorKind = "blossom-v1",
-                                baseUrl = "https://blossom.example",
-                            ),
-                        ),
-                ),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbandRequest = null,
-            disbanded = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
         )
-
-    private class EmptySendDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"
         const val SENT_TEXT = "first frame message"
+        val SAMPLE_NSEC = "nsec1" + "q".repeat(58)
         val ACCOUNT_ID = "a1".repeat(32)
         val GROUP_ID = "b2".repeat(32)
     }

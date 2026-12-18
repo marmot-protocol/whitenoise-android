@@ -4,14 +4,13 @@ import android.content.Context
 import android.os.Looper
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
@@ -35,17 +34,14 @@ class AppStateDraftOrderingIntegrationTest {
     /** Verifies a save acknowledgement re-sorts by the accepted update time, not draft creation. */
     @Test
     fun writerAcknowledgementResortsFromUpdatedAtRatherThanCreatedAt() {
-        val drafts = DraftStore(OrderingDraftPersistence, nowSeconds = { 100L })
+        val drafts = DraftStore(NoOpDraftPersistence, nowSeconds = { 100L })
         val gateway = DraftOrderingGateway(saveUpdatedAtMs = 250_000L)
         val appState = appState(drafts, repository(gateway))
         val chats = chats(appState)
-
         assertEquals(listOf(OTHER_GROUP, GROUP), chats.items.map { it.id })
-
         appState.setDraft(ACCOUNT_A, GROUP, TextFieldValue("edited"))
         assertEquals(listOf(OTHER_GROUP, GROUP), chats.items.map { it.id })
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
-
         assertEquals(250uL, drafts.draftedAtSecondsFor(ACCOUNT_A, GROUP))
         assertEquals(listOf(GROUP, OTHER_GROUP), chats.items.map { it.id })
         chats.onCleared()
@@ -58,12 +54,11 @@ class AppStateDraftOrderingIntegrationTest {
     @Test
     fun latestAccountFencedSummaryRefreshWinsAcrossDelayedABACompletions() =
         runBlocking {
-            val drafts = DraftStore(OrderingDraftPersistence, nowSeconds = { 100L })
+            val drafts = DraftStore(NoOpDraftPersistence, nowSeconds = { 100L })
             val gateway = DelayedSummaryGateway()
             val dispatcher = Executors.newFixedThreadPool(3).asCoroutineDispatcher()
             try {
                 val appState = appState(drafts, repository(gateway, dispatcher))
-
                 appState.accountSession.publishCreatedIdentity(
                     ACCOUNT_A,
                 ) { appState.switchMediaSessionForTest(ACCOUNT_A) }
@@ -79,7 +74,6 @@ class AppStateDraftOrderingIntegrationTest {
                 ) { appState.switchMediaSessionForTest(ACCOUNT_A) }
                 val latestA = appState.refreshDraftSummaries(ACCOUNT_A)
                 gateway.awaitStarted(2)
-
                 gateway.release(2)
                 awaitCondition { drafts.draftedAtSecondsFor(ACCOUNT_A, GROUP) == 900uL }
                 gateway.release(0)
@@ -91,7 +85,6 @@ class AppStateDraftOrderingIntegrationTest {
                 // Completion alone also covers a cancelled job; every stale read must actually have returned.
                 assertEquals(3, gateway.completed.get())
                 assertTrue("no refresh was cancelled", refreshes.none { it.isCancelled })
-
                 assertEquals(900uL, drafts.draftedAtSecondsFor(ACCOUNT_A, GROUP))
                 assertNull(drafts.draftedAtSecondsFor(ACCOUNT_B, OTHER_GROUP))
             } finally {
@@ -123,11 +116,7 @@ class AppStateDraftOrderingIntegrationTest {
         title = groupIdHex,
         groupName = groupIdHex,
         lastMessage =
-            notifiedMessagePreview().copy(
-                messageIdHex = groupIdHex,
-                plaintext = groupIdHex,
-                timelineAt = timelineAt,
-            ),
+            notifiedMessagePreview().copy(messageIdHex = groupIdHex, plaintext = groupIdHex, timelineAt = timelineAt),
         activitySortAt = timelineAt,
         updatedAt = timelineAt,
     )
@@ -156,16 +145,7 @@ class AppStateDraftOrderingIntegrationTest {
     )
 
     /** Creates a running local account fixture with a stable identity across account labels. */
-    private fun account(label: String) =
-        AccountSummaryFfi(
-            label = label,
-            accountIdHex = ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
-        )
+    private fun account(label: String) = StateRecords.accountSummary(label = label, accountIdHex = ACCOUNT_ID)
 
     /** Wraps [gateway] with the dispatcher that controls summary completion order. */
     private fun repository(
@@ -173,7 +153,7 @@ class AppStateDraftOrderingIntegrationTest {
         dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined,
     ) = MessageDraftRepository(
         gateway = gateway,
-        editorSessions = EditorSessionStore(EmptyEditorStrings),
+        editorSessions = EditorSessionStore(NoOpEditorStringStore),
         ioDispatcher = dispatcher,
     )
 
@@ -264,28 +244,4 @@ private class DelayedSummaryGateway : DraftOrderingGateway() {
 
     /** Unblocks every request during cleanup so a failed assertion cannot strand worker threads. */
     fun releaseAll() = releases.forEach(CountDownLatch::countDown)
-}
-
-/** No-op lifecycle persistence used because MDK owns durable draft state in production. */
-private object OrderingDraftPersistence : DraftPersistence {
-    /** Starts each integration test without legacy lifecycle drafts. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Ignores lifecycle writes while leaving in-memory Compose state observable. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
-}
-
-/** Empty encrypted editor-session store for metadata-only draft tests. */
-private object EmptyEditorStrings : EditorStringStore {
-    /** Returns no retained attachment sessions. */
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    /** Accepts replacement because no attachment session data participates in these tests. */
-    override fun replaceAll(values: Map<String, String>): Boolean = true
-
-    /** Clears the already-empty fixture. */
-    override fun clear() = Unit
 }

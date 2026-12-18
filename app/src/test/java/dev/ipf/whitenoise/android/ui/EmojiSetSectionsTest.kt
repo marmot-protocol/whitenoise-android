@@ -14,16 +14,9 @@ class EmojiSetSectionsTest {
     private val forest = InstalledEmojiSetTab("30030:author:forest", "Forest friends", ":fox:")
 
     /** Set emoji appear only in their own section, which sits between recents and the Unicode categories. */
-    @Test
-    fun browseShowsSetsBeforeCategories() {
-        val sets =
-            listOf(
-                EmojiSection(BuiltinEmojiSet.Marmot, listOf(":marmot:")),
-                EmojiSection(forest, emptyList()),
-            )
-
+    @Test fun browseShowsSetsBeforeCategories() {
+        val sets = listOf(EmojiSection(BuiltinEmojiSet.Marmot, listOf(":marmot:")), EmojiSection(forest, emptyList()))
         val sections = emojiBrowseSections(listOf(grin, marmot, wn), listOf("😀"), listOf(":mine:"), sets)
-
         assertEquals(
             listOf(EmojiCategory.Custom, EmojiCategory.Recent, BuiltinEmojiSet.Marmot, EmojiCategory.SmileysAndPeople),
             sections.map { it.category },
@@ -32,10 +25,8 @@ class EmojiSetSectionsTest {
     }
 
     /** Pre-installed matches lead the results, grouped under their own set. */
-    @Test
-    fun searchPutsBuiltinSetsFirst() {
+    @Test fun searchPutsBuiltinSetsFirst() {
         val sections = emojiSearchSections(listOf(grin, marmot, wn))
-
         assertEquals(
             listOf(BuiltinEmojiSet.WhiteNoise, BuiltinEmojiSet.Marmot, EmojiCategory.SmileysAndPeople),
             sections.map { it.category },
@@ -43,13 +34,10 @@ class EmojiSetSectionsTest {
     }
 
     /** Search keeps the browse order, so installed sets follow the pre-installed ones. */
-    @Test
-    fun searchKeepsBrowseSetOrder() {
+    @Test fun searchKeepsBrowseSetOrder() {
         val mine = EmojiSection(EmojiCategory.Custom, listOf(":mine:"))
         val installed = listOf(EmojiSection(forest, listOf(":fox:")))
-
         val sections = emojiSearchLayout(mine, emojiSearchSections(listOf(grin, marmot, wn)), installed)
-
         assertEquals(
             listOf(
                 EmojiCategory.Custom,
@@ -63,14 +51,12 @@ class EmojiSetSectionsTest {
     }
 
     /** Installed sets keep their own section in search, holding only matching shortcodes. */
-    @Test
-    fun installedSetSearchMatchesShortcodes() {
+    @Test fun installedSetSearchMatchesShortcodes() {
         val sets =
             listOf(
                 EmojiSection(BuiltinEmojiSet.WhiteNoise, listOf(":wn:")),
                 EmojiSection(forest, listOf(":fox:", ":owl:", ":foxglove:")),
             )
-
         assertEquals(
             listOf(EmojiSection(forest, listOf(":fox:", ":foxglove:"))),
             installedSetSearchSections(sets, ":FOX"),
@@ -79,22 +65,16 @@ class EmojiSetSectionsTest {
     }
 
     /** Every bundled shortcode belongs to exactly one pre-installed set. */
-    @Test
-    fun builtinSetsPartitionBundledShortcodes() {
-        assertEquals(
-            EmojiShortcodes.builtins.sorted(),
-            BuiltinEmojiSet.entries.flatMap { it.shortcodes }.sorted(),
-        )
+    @Test fun builtinSetsPartitionBundledShortcodes() {
+        assertEquals(EmojiShortcodes.builtins.sorted(), BuiltinEmojiSet.entries.flatMap { it.shortcodes }.sorted())
         assertEquals(BuiltinEmojiSet.WhiteNoise, BuiltinEmojiSet.forShortcode(":wn:"))
         assertEquals(BuiltinEmojiSet.Marmot, BuiltinEmojiSet.forShortcode(":marmot_wave:"))
         assertNull(BuiltinEmojiSet.forShortcode(":fox:"))
     }
 
     /** Hiding a set only covers its own emoji. */
-    @Test
-    fun hiddenSetsCoverOnlyTheirEmoji() {
+    @Test fun hiddenSetsCoverOnlyTheirEmoji() {
         val hidden = setOf(BuiltinEmojiSet.Marmot)
-
         assertTrue(hidden.hides(":marmot_yes:"))
         assertFalse(hidden.hides(":wn:"))
         assertFalse(hidden.hides("😀"))

@@ -74,6 +74,31 @@ class MediaMemoryCacheEvictionTest {
             }
         }
 
+    /** Hiding the UI drops every attachment byte from the heap but keeps a warm share of decoded thumbnails. */
+    @Test
+    fun hiddenTrimDropsAttachmentBytesAndKeepsWarmThumbnails() =
+        runBlocking {
+            MediaDownloadIntegrationFixture().use { fixture ->
+                val state = fixture.state
+                val bytes = byteArrayOf(1, 2, 3)
+                val bitmap = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+                state.cacheMediaPlaintext("warm-media", bytes)
+                state.cacheMediaThumbnail("warm-media", bitmap)
+                fixture.disk.put("warm-media", bytes)
+                val revision = state.mediaCacheRevision.value
+                state.trimPresentationMemory(dev.ipf.whitenoise.android.media.PresentationMemoryTrim.WARM)
+                org.junit.Assert.assertNull(state.cachedMediaPlaintext("warm-media"))
+                org.junit.Assert.assertSame(bitmap, state.cachedMediaThumbnail("warm-media"))
+                org.junit.Assert.assertArrayEquals(bytes, fixture.disk.get("warm-media"))
+                assertEquals(
+                    "availability observers rerun after the L1 drop",
+                    revision + 1,
+                    state.mediaCacheRevision.value,
+                )
+                assertTrue("trim must not start native acquisition", fixture.calls.isEmpty())
+            }
+        }
+
     /** A mounted L1-only file does not reopen automatic acquisition when trim leaves no retained disk body. */
     @Test
     fun trimmedL1OnlyFileSettlesWithoutAutomaticDownload() =
@@ -118,7 +143,6 @@ class MediaMemoryCacheEvictionTest {
     fun removeMediaMemoryCacheKeys_usesSuppliedDispatcherForBothLrus() {
         val removals = mutableListOf<String>()
         val threads = mutableListOf<String>()
-
         newSingleThreadContext("media-memory-evict-main").use { dispatcher ->
             runBlocking {
                 removeMediaMemoryCacheKeys(
@@ -131,11 +155,7 @@ class MediaMemoryCacheEvictionTest {
                 )
             }
         }
-
-        assertEquals(
-            listOf("one", "two"),
-            removals,
-        )
+        assertEquals(listOf("one", "two"), removals)
         assertTrue(
             "all removals should run on the supplied dispatcher thread, got $threads",
             threads.all { it.startsWith("media-memory-evict-main") },
@@ -148,7 +168,6 @@ class MediaMemoryCacheEvictionTest {
         val removals = mutableListOf<String>()
         val failure = AtomicReference<Throwable>()
         val completed = AtomicBoolean(false)
-
         newSingleThreadContext("media-memory-evict-background").use { background ->
             val job =
                 CoroutineScope(background).launch {
@@ -164,7 +183,6 @@ class MediaMemoryCacheEvictionTest {
                     }.onFailure(failure::set)
                     completed.set(true)
                 }
-
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
             while (!completed.get() && System.nanoTime() < deadline) {
                 shadowOf(Looper.getMainLooper()).idle()
@@ -173,7 +191,6 @@ class MediaMemoryCacheEvictionTest {
             assertTrue("background eviction did not complete", completed.get())
             runBlocking { job.join() }
         }
-
         failure.get()?.let { throw it }
         assertEquals(listOf("one", "two"), removals)
     }

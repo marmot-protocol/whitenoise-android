@@ -67,7 +67,6 @@ class AppStateStartupPreferenceReadsTest {
     @Test
     fun constructionOpensOnlyTheFilesTheFirstScreenDraws() {
         val context = RecordingContext(ApplicationProvider.getApplicationContext())
-
         WhiteNoiseAppState(
             context,
             DraftStore.forContext(context),
@@ -76,7 +75,6 @@ class AppStateStartupPreferenceReadsTest {
             activeAccountRef = null,
         )
         shadowOf(Looper.getMainLooper()).idle()
-
         val unexpected = context.openers.filterKeys { it !in FIRST_SCREEN_FILES + OPENED_UNREAD_FILES }
         assertEquals("opened on the main thread before the first frame", emptyMap<String, String>(), unexpected)
         assertEquals(FIRST_SCREEN_FILES, context.readers.keys.toSet())

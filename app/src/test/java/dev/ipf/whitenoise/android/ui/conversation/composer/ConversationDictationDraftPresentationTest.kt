@@ -489,8 +489,8 @@ class ConversationDictationDraftPresentationTest {
                         revision
                     }
                 },
-                disclosureAccepted = { true },
-                markDisclosureAccepted = {},
+                providerDisclosureAccepted = { true },
+                markProviderDisclosureAccepted = {},
                 elapsedRealtime = { elapsedMillis },
                 scheduleTimeout = { delay, callback ->
                     if (delay == 500L || delay == 50L) restarts += callback

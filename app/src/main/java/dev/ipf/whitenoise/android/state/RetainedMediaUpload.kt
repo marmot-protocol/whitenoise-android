@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
@@ -22,25 +25,59 @@ internal enum class RetainedDraftHandling {
  * The whole album is one unit: all attachments succeed/fail together, retry
  * re-runs the whole upload, discard drops them all. `uploadedReferences`
  * caches the per-attachment Blossom result so a publish-only failure retries
- * the publish without re-uploading every blob.
+ * the publish without re-uploading every blob, and a send that ends without MDK
+ * admitting them gives back their MDK staging (#4900).
  */
+@Suppress("TooManyFunctions") // The send's sole source owner: every swap or release of its files goes through here.
 internal class RetainedMediaUpload(
-    val attachments: List<PendingAttachment>,
+    attachments: List<PendingAttachment>,
     val caption: String?,
     val replyTarget: String? = null,
     val replyRevision: MessageDraftRevisionFfi? = null,
     val replyVersion: Long = 0L,
 ) {
+    /**
+     * The send's items; in-memory ones move to private staged files when the retained-upload budget spills them.
+     * Observable, so a bubble showing the send recomposes on that move and stops holding the in-memory bytes.
+     */
+    var attachments: List<PendingAttachment> by mutableStateOf(attachments)
+        private set
     var uploadedReferences: List<MediaAttachmentReferenceFfi>? = null
+        private set
+
+    // Gives back the MDK staging of [uploadedReferences] until a message admits them. MDK otherwise keeps each one
+    // staged for seven days, and 256 of them block every further upload of the account (#4900).
+    private var uploadedReferenceRelease: ((List<MediaAttachmentReferenceFfi>) -> Unit)? = null
+
+    // Whether [releaseSource] ended this send, so an upload that returns afterwards is never admitted.
+    private var ended = false
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
+
+    /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
+    var checksAgentModelBeforePublish: Boolean = false
+
+    /** The choice that released this prompt. A later model cannot inherit this queued Send. */
+    var releasedModelChoices: AgentModelPromptChoices? = null
 
     /** A composer selection or collection chunk carries its own caption and uses exact native IDs for cleanup. */
     val admitsPreparedMedia: Boolean
         get() = draftHandling != RetainedDraftHandling.LEGACY
 
-    /** Prepared sends and captured replies defer admission until their references are available. */
+    /**
+     * Every media reply (voice notes, contact cards, and captured composer-shelf photo/file replies) admits directly
+     * to [replyTarget] via `sendPreparedMediaReplyWithClientToken` under its client token (#4902). Voice and contact
+     * replies pass `consumingDraft = null`; captured shelf replies pass [replyRevision] so MDK consumes that draft
+     * only while it is still current and replies to [replyTarget], and leaves any newer draft untouched on Retry.
+     */
+    val admitsPreparedReply: Boolean
+        get() = replyTarget != null
+
+    /** Prepared sends and replies admit on their own terms, never by matching the selected draft. */
     val uploadsBeforeAdmission: Boolean
-        get() = admitsPreparedMedia || replyRevision != null
+        get() = admitsPreparedMedia || replyTarget != null
+
+    // No draft described this send's upload as it started, so admission leaves every draft alone (#4900).
+    var admitsWithoutDraft: Boolean = false
 
     // The draft a send of stored draft files may consume on admission: the one it uploaded from, while that draft
     // said exactly what it sends.
@@ -61,12 +98,13 @@ internal class RetainedMediaUpload(
 
     // MDK keeps one maximum across a send's items, so its counter describes a single file. An album or a send
     // held in memory shows none.
-    private val singleFileBytes: Long? =
-        attachments
-            .singleOrNull()
-            ?.takeIf { it.isFileBacked }
-            ?.byteCount
-            ?.takeIf { it > 0L }
+    private val singleFileBytes: Long?
+        get() =
+            attachments
+                .singleOrNull()
+                ?.takeIf { it.isFileBacked }
+                ?.byteCount
+                ?.takeIf { it > 0L }
 
     /** The running single-file transfer's progress, or null while none is known or after it failed. */
     val uploadProgress: StateFlow<FileUploadProgress?> = transferProgress.asStateFlow()
@@ -87,7 +125,7 @@ internal class RetainedMediaUpload(
 
     /**
      * Registers how to stop the file-backed transfer now running for this send; null once it has returned.
-     * A Cancel recorded while the send was still waiting for the commit lock stops the transfer as it registers.
+     * A Cancel recorded before the transfer registered stops it as it registers.
      */
     fun attachTransferCancel(cancel: (() -> Unit)?) {
         transferCancel = cancel
@@ -95,17 +133,50 @@ internal class RetainedMediaUpload(
     }
 
     /**
-     * Records the user's Cancel for this send and stops a running file-backed transfer now, without waiting
-     * for the group commit lock it holds. A transfer that has not started yet is stopped as it registers.
+     * Records the user's Cancel for this send and stops a running file-backed transfer now, so its native work ends
+     * instead of uploading bytes nobody will send. A transfer that has not started yet is stopped as it registers.
      */
     fun requestTransferCancel() {
         transferCancelRequested = true
         transferCancel?.invoke()
     }
 
-    /** Forgets the uploaded references when MDK refused them for a stale epoch (mdk#2891), so a retry uploads again. */
+    /**
+     * Keeps [references], this send's upload, for a publish-only Retry, with [release], which gives back their MDK
+     * staging if the send ends without a message admitting them. A send that already ended, such as one cancelled
+     * while its upload ran, gives them back at once.
+     */
+    fun holdUploadedReferences(
+        references: List<MediaAttachmentReferenceFfi>,
+        release: (List<MediaAttachmentReferenceFfi>) -> Unit,
+    ) {
+        uploadedReferences = references
+        uploadedReferenceRelease = release
+        if (ended) releaseUnadmittedUpload()
+    }
+
+    /** MDK admitted this send, so its message owns the uploaded references' staging from now on. */
+    fun markUploadAdmitted() {
+        uploadedReferenceRelease = null
+    }
+
+    /**
+     * Forgets the uploaded references when MDK refused them for a stale epoch (mdk#2891), so a retry uploads again,
+     * and gives back their staging, which no message can admit now.
+     */
     fun forgetUploadAfter(failure: Throwable) {
-        if (isStaleMediaReferenceEpoch(failure)) uploadedReferences = null
+        if (isStaleMediaReferenceEpoch(failure)) {
+            releaseUnadmittedUpload()
+            uploadedReferences = null
+        }
+    }
+
+    /** Gives back, once, the staging of an upload no message admitted, whether by a separate admission or with it. */
+    private fun releaseUnadmittedUpload() {
+        val release = uploadedReferenceRelease ?: return
+        uploadedReferenceRelease = null
+        val references = uploadedReferences
+        if (references != null && localAcceptance == null && !acceptedPending) release(references)
     }
 
     /** Whether the user's Cancel is waiting to be settled, without consuming it. */
@@ -157,6 +228,24 @@ internal class RetainedMediaUpload(
         copies.forEach(closeStaged)
     }
 
+    /**
+     * Replaces [from], still this send's items, with [spilled]: the same items with their in-memory bytes moved
+     * into private snapshots this send now owns and releases with its other staged files. Refused once those
+     * were released or after the items changed; the caller then closes the snapshots it made.
+     */
+    fun adoptSpilledAttachments(
+        from: List<PendingAttachment>,
+        spilled: List<PendingAttachment>,
+    ): Boolean {
+        val adoptable = !stagedSourcesReleased && attachments === from && spilled.size == from.size
+        if (adoptable) attachments = spilled
+        return adoptable
+    }
+
+    /** Whether Android intake resources wait on this send's settlement, see [retainSource]. */
+    val holdsSource: Boolean
+        get() = sourceRelease != null
+
     /** Android intake resources share the queue's existing removal/discard/eviction lifetime. */
     fun retainSource(release: () -> Unit): Boolean {
         val available = sourceRelease == null
@@ -168,14 +257,16 @@ internal class RetainedMediaUpload(
      * Clears ownership before invoking cleanup, making removal and delayed acceptance releases idempotent.
      * Private staged files of file-backed attachments end here too, through [closeStaged] so callers on
      * the main thread can delete them elsewhere; a native snapshot still reading one keeps it until its
-     * own lease closes.
+     * own lease closes. An upload no message admitted gives back its MDK staging.
      */
     fun releaseSource(closeStaged: (StagedUploadSource) -> Unit = StagedUploadSource::closeQuietly) {
         val release = sourceRelease
         sourceRelease = null
+        ended = true
         try {
             release?.invoke()
         } finally {
+            releaseUnadmittedUpload()
             releaseStagedSources(closeStaged)
         }
     }

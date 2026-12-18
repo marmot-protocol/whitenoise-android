@@ -30,36 +30,28 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h640dp-mdpi")
-class ComposerSendEndpointVisibilityScreenshotTest {
-    @get:Rule val rule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h640dp-mdpi")
+class ComposerSendEndpointVisibilityScreenshotTest : ShotsComposeTest() {
     /** A large outer pill cannot make clipped editor ink eligible for a flight. */
     @Test
     @Suppress("LongMethod") // One native fixture covers the clipped and visible states of the same endpoint.
     fun clippedEditorFallsBackAndAStaleNullCapturePreservesTheNewerFlight() {
         var clipped by mutableStateOf(true)
         lateinit var motion: ComposerSendMotion
-        rule.setContent {
+        composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 val owner = remember { ComposerSendMotion().apply { enabled = true } }
                 motion = owner
@@ -93,8 +85,8 @@ class ComposerSendEndpointVisibilityScreenshotTest {
                 }
             }
         }
-        rule.waitForIdle()
-        rule.runOnIdle {
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
             val layout = checkNotNull(motion.sourceLayout)
             val surface = checkNotNull(motion.sourceSurface).boundsInWindow()
             val editor = checkNotNull(motion.sourceEditor).boundsInWindow()
@@ -102,12 +94,12 @@ class ComposerSendEndpointVisibilityScreenshotTest {
             assertTrue("The actual editor viewport clips several lines", layout.size.height > editor.height)
             assertNull("Hidden composer lines must never become flying text", motion.capture(SIX_LINES))
         }
-        rule.onNodeWithTag("clipped-composer").captureRoboImage(
+        composeRule.onNodeWithTag("clipped-composer").captureRoboImage(
             "src/test/snapshots/composer_send_clipped_editor_fallback.png",
         )
-        rule.runOnIdle { clipped = false }
-        rule.waitForIdle()
-        rule.runOnIdle {
+        composeRule.runOnIdle { clipped = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
             val visibleSource = motion.capture(SIX_LINES)
             assertNotNull("The same layout is eligible once all its ink is visible", visibleSource)
             motion.accept(visibleSource, "newer-accepted-row", 1)
@@ -125,13 +117,12 @@ class ComposerSendEndpointVisibilityScreenshotTest {
      * An endpoint that starts clipped by a draw-layer clip becomes measurable once uncovered, with no new position
      * callback.
      */
-    @Test
-    fun initialClippedTargetRecoversWithoutAnotherPositionCallback() {
+    @Test fun initialClippedTargetRecoversWithoutAnotherPositionCallback() {
         val motion = ComposerSendMotion().apply { enabled = true }
         var clipped by mutableStateOf(true)
         lateinit var target: LayoutCoordinates
         var positions = 0
-        rule.setContent {
+        composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 pendingClipProbe(motion, { clipped }) {
                     target = it
@@ -139,9 +130,8 @@ class ComposerSendEndpointVisibilityScreenshotTest {
                 }
             }
         }
-        rule.waitForIdle()
-        rule.onRoot().captureToImage()
-        rule.runOnIdle {
+        composeRule.onRoot().captureToImage()
+        composeRule.runOnIdle {
             val source = checkNotNull(motion.capture("Pending source"))
             motion.accept(source, "pending-clip", 0)
             motion.composerTarget = ComposerSendComposerTarget(0, 48f)
@@ -161,13 +151,12 @@ class ComposerSendEndpointVisibilityScreenshotTest {
             assertTrue(motion.diagnosticState.contains("landingMeasured=false"))
         }
         val firstPositions = positions
-        rule.mainClock.autoAdvance = false
-        rule.runOnIdle { clipped = false }
-        rule.runOnUiThread { Snapshot.sendApplyNotifications() }
-        rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
-        rule.onRoot().captureToImage()
-        rule.runOnIdle {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle { clipped = false }
+        composeRule.runOnUiThread { Snapshot.sendApplyNotifications() }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onRoot().captureToImage()
+        composeRule.runOnIdle {
             assertEquals("uncovering changed only the draw-layer clip", firstPositions, positions)
             assertEquals(target.boundsInWindow(clipBounds = false), target.boundsInWindow())
             assertTrue(

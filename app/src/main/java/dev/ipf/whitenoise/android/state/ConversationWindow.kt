@@ -24,6 +24,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ReactionTally
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Advanced
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome.Unchanged
+import dev.ipf.whitenoise.android.ui.conversation.returnToLatestUnderGuard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
 
@@ -35,6 +36,8 @@ internal const val CONVERSATION_WINDOW_DEFAULT_DEADLINE: UInt = 0u
 
 /** Pause before receiving again while MDK reports the window not ready, so a repair cannot spin the loop. */
 internal const val CONVERSATION_WINDOW_NOT_READY_RETRY_MS = 250L
+
+private val FOLLOWING_ANCHOR_KINDS = setOf(null, ConversationAnchorKindFfi.LATEST, ConversationAnchorKindFfi.EMPTY)
 
 /**
  * Everything one installed conversation window replacement carries beyond its compatibility
@@ -94,10 +97,7 @@ internal class ConversationWindowState {
      * (#4805). True before any frame, and on seams without a window, so nothing asks them to return.
      */
     val followsLatest: Boolean
-        get() =
-            frame?.anchor?.kind.let { kind ->
-                kind == null || kind == ConversationAnchorKindFfi.LATEST || kind == ConversationAnchorKindFfi.EMPTY
-            }
+        get() = frame?.anchor?.kind in FOLLOWING_ANCHOR_KINDS
 
     /** The revision-safe selected draft that opened with, or last replaced in, this window. */
     val selectedDraft: SelectedMessageDraftFfi? get() = frame?.draft
@@ -105,8 +105,31 @@ internal class ConversationWindowState {
     /** Bounded references for one displayed message, or null when the window does not retain it. */
     fun references(messageIdHex: String): ConversationMessageReferencesFfi? = frame?.references?.get(messageIdHex)
 
-    /** Installs a newer frame. */
-    fun install(frame: ConversationWindowFrame) {
+    private val retainedMentionsViewer = HashMap<String, Boolean>()
+
+    /**
+     * Authoritative viewer-mention classification MDK prepared for [messageIdHex], or null when no
+     * prepared window has classified this row yet. Reads [frame] first so snapshot observers react
+     * to every installed window replacement, then falls back to classifications retained across
+     * contiguous window extensions.
+     */
+    fun mentionsViewer(messageIdHex: String): Boolean? =
+        frame?.references?.get(messageIdHex)?.mentionsViewer
+            ?: retainedMentionsViewer[messageIdHex]
+
+    /** Installs a newer frame and retains mention classifications for rows still held in the timeline. */
+    fun install(
+        frame: ConversationWindowFrame,
+        retainedMessageIds: Set<String>? = null,
+    ) {
+        frame.references.forEach { (messageIdHex, references) ->
+            retainedMentionsViewer[messageIdHex] = references.mentionsViewer
+        }
+        if (retainedMessageIds != null) {
+            retainedMentionsViewer.keys.retainAll { it in retainedMessageIds || it in frame.references }
+        } else {
+            retainedMentionsViewer.keys.retainAll(frame.references.keys)
+        }
         this.frame = frame
     }
 
@@ -128,6 +151,7 @@ internal class ConversationWindowState {
     fun clear() {
         frame = null
         readySubscription = null
+        retainedMentionsViewer.clear()
     }
 }
 
@@ -179,7 +203,7 @@ internal class ConversationWindowCursor(
  * outcomes into "keep what you have".
  */
 private class ConversationWindowInstaller {
-    private val lock = Any()
+    val lock = Any()
     private var cursor: ConversationWindowCursor? = null
     private var latest: InstalledConversationWindow? = null
 
@@ -314,6 +338,9 @@ internal class FfiConversationWindowHandle(
     /** Page and sidecar of the newest installed replacement as one revision. */
     override fun latestInstalledWindow(): InstalledConversationWindow? = installer.installed
 
+    /** Monitor serializing revision validation and live commits against [nextWindow] installation. */
+    override val installedWindowLock: Any get() = installer.lock
+
     /** Reports the visible row; null when nothing newer was installed. */
     override suspend fun setVisibleAnchor(messageIdHex: String): TimelinePageFfi? =
         installer.command { revision ->
@@ -400,28 +427,26 @@ internal fun windowReactionTallies(
     reactions: ConversationReactionsFfi,
     optimisticChanges: Collection<OptimisticReactionChange>,
 ): List<ReactionTally> {
-    val byEmoji = linkedMapOf<String, ReactionTally>()
-    reactions.items.forEach { item ->
-        byEmoji[item.emoji] =
-            ReactionTally(item.emoji, item.count.toInt(), item.viewerReacted, item.reactionMessageIdHex)
-    }
+    val byEmoji =
+        reactions.items.associateTo(linkedMapOf()) {
+            it.emoji to ReactionTally(it.emoji, it.count.toInt(), it.viewerReacted, it.reactionMessageIdHex)
+        }
     optimisticChanges.forEach { change ->
         val current = byEmoji[change.emoji]
-        if (change.add && current?.mine != true) {
-            byEmoji[change.emoji] =
-                ReactionTally(change.emoji, (current?.count ?: 0) + 1, true, current?.reactionMessageIdHex)
-        } else if (!change.add && current?.mine == true) {
-            if (current.count <= 1) {
-                byEmoji.remove(change.emoji)
-            } else {
-                byEmoji[change.emoji] = current.copy(count = current.count - 1, mine = false)
-            }
+        when {
+            change.add && current?.mine != true ->
+                byEmoji[change.emoji] =
+                    ReactionTally(change.emoji, (current?.count ?: 0) + 1, true, current?.reactionMessageIdHex)
+            !change.add && current?.mine == true ->
+                if (current.count <= 1) {
+                    byEmoji.remove(change.emoji)
+                } else {
+                    byEmoji[change.emoji] = current.copy(count = current.count - 1, mine = false)
+                }
         }
     }
     return byEmoji.values.sortedWith(
-        compareByDescending<ReactionTally> { it.count }
-            .thenByDescending { it.mine }
-            .thenBy { it.emoji },
+        compareByDescending<ReactionTally> { it.count }.thenByDescending { it.mine }.thenBy { it.emoji },
     )
 }
 
@@ -457,13 +482,8 @@ internal fun reactionTalliesForWindow(
     val changesByTarget = optimisticChanges.groupBy { it.targetMessageId }
     return targets
         .associateWith { target ->
-            val windowReferences = references?.get(target)
-            if (windowReferences != null) {
-                val changes = changesByTarget[target].orEmpty()
-                windowReactionTallies(windowReferences.reactions, changes)
-            } else {
-                reactionTalliesForSenders(viewerAccountIdHex, sendersByTarget[target].orEmpty(), emptyList())
-            }
+            references?.get(target)?.let { windowReactionTallies(it.reactions, changesByTarget[target].orEmpty()) }
+                ?: reactionTalliesForSenders(viewerAccountIdHex, sendersByTarget[target].orEmpty(), emptyList())
         }.filterValues { it.isNotEmpty() }
 }
 
@@ -475,7 +495,7 @@ internal fun reactionTalliesForWindow(
 internal fun ConversationController.installWindowFrame(frame: ConversationWindowFrame?): Set<String> {
     if (frame == null) return emptySet()
     val reactionChanges = window.reactionReferenceChanges(frame)
-    window.install(frame)
+    window.install(frame, retainedMessageIds = timelineRecords.keys)
     val reactors = frame.references.values.flatMap { it.reactions.items.flatMap { item -> item.reactors } }
     if (reactors.isNotEmpty()) appState.requestProfiles(reactors.distinct())
     return reactionChanges
@@ -504,8 +524,7 @@ internal suspend fun ConversationController.reportVisibleMessage(
     timelineSubscriptionActiveCallMutex.withLock {
         val handle = expectedSubscription ?: return@withLock false
         if (!ownsTimelineHandle(handle) || !retainsTimelineRecord(messageIdHex)) return@withLock false
-        val installed = handle.latestInstalledWindow()
-        if (installed?.keepsNewestInView(messageIdHex, newestWhenSeen) == true) {
+        if (handle.latestInstalledWindow()?.keepsNewestInView(messageIdHex, newestWhenSeen) == true) {
             return@withLock true
         }
         anchorWindowAt(handle, messageIdHex)
@@ -514,10 +533,15 @@ internal suspend fun ConversationController.reportVisibleMessage(
 /**
  * Replaces a bounded history window with its newest page, reporting whether the newest edge is ready. Runs under the
  * active-call guard like every other window move, so a park admitted against the window it saw can never anchor the
- * window this return installs, and a handle torn down while this waited is never called (#4805).
+ * window this return installs, and a handle torn down while this waited is never called (#4805). [stillWanted] is
+ * checked once the guard is held, so a caller whose reader took over while this waited leaves the window alone.
  */
-suspend fun ConversationController.returnToLatestWindow(): Boolean {
+suspend fun ConversationController.returnToLatestWindow(stillWanted: () -> Boolean = { true }): Boolean {
     val subscription = timelineSubscription ?: return false
-    timelineSubscriptionActiveCallMutex.withLock { returnToLatestOn(subscription) }
-    return !hasMoreAfterTimeline
+    return returnToLatestUnderGuard(
+        guard = timelineSubscriptionActiveCallMutex,
+        stillWanted = stillWanted,
+        hasMoreAfter = { hasMoreAfterTimeline },
+        returnOn = { returnToLatestOn(subscription) },
+    )
 }

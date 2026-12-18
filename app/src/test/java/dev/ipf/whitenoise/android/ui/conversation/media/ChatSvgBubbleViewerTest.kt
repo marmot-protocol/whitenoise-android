@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.AnimatedImageDrawable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.twoFrameGif
+import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
@@ -24,8 +29,11 @@ import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 
 /** Real cold encrypted-cache bubble opens its actual fullscreen owner with original SVG bytes. */
 @RunWith(RobolectricTestRunner::class)
@@ -64,32 +73,30 @@ class ChatSvgBubbleViewerTest {
         try {
             fixture.disk.put(request(0).cacheKey(), bytes)
             fixture.reopenDisk()
-            rule.setContent {
-                WhiteNoiseTheme {
-                    MediaImageBubble(
-                        item = localTimelineMessage(timelineAppMessage(request(0).messageIdHex)),
-                        reference = ref,
-                        attachmentIndex = 0,
-                        controller = controller,
-                        appState = fixture.state,
-                        onOpenConversationMedia = { opened = it },
-                        mine = false,
+            rule.setThemed {
+                MediaImageBubble(
+                    item = localTimelineMessage(timelineAppMessage(request(0).messageIdHex)),
+                    reference = ref,
+                    attachmentIndex = 0,
+                    controller = controller,
+                    appState = fixture.state,
+                    onOpenConversationMedia = { opened = it },
+                    mine = false,
+                )
+                opened?.let { request ->
+                    ConversationMediaViewer(
+                        controller,
+                        fixture.state,
+                        emptyList(),
+                        request.messageIdHex,
+                        request.attachments,
+                        request.tappedAttachmentIndex,
+                        request.sender,
+                        request.recordedAt,
+                        request.mine,
+                        onDismiss = { opened = null },
+                        imageBytes = { bytes },
                     )
-                    opened?.let { request ->
-                        ConversationMediaViewer(
-                            controller,
-                            fixture.state,
-                            emptyList(),
-                            request.messageIdHex,
-                            request.attachments,
-                            request.tappedAttachmentIndex,
-                            request.sender,
-                            request.recordedAt,
-                            request.mine,
-                            onDismiss = { opened = null },
-                            imageBytes = { bytes },
-                        )
-                    }
                 }
             }
             openBubbleAndAwaitVector(ref.fileName, vectors)
@@ -119,10 +126,8 @@ class ChatSvgBubbleViewerTest {
         }
     }
 
-    /** Wraps the normal test transport with a counter around successful original-vector region requests. */
     private fun vectorTransport(vectors: java.util.concurrent.atomic.AtomicInteger): MediaDecodeTransport =
         object : MediaDecodeTransport by TestMediaDecodeTransport {
-            /** Counts original-vector region requests before delegating to the ordinary JVM decoder fixture. */
             override fun svgRegion(
                 bytes: ByteArray,
                 region: ViewerSvgRegion,
@@ -156,7 +161,6 @@ class ChatSvgBubbleViewerTest {
         }
     }
 
-    /** Taps the production message bubble and waits for the selected vector source to reach the fullscreen decoder. */
     private fun openBubbleAndAwaitVector(
         fileName: String,
         vectors: java.util.concurrent.atomic.AtomicInteger,
@@ -172,10 +176,138 @@ class ChatSvgBubbleViewerTest {
         rule.onNodeWithTag(MEDIA_VIEWER_PAGE_GESTURE_TAG).assertIsDisplayed()
     }
 
-    /** Binds a production conversation controller to the scripted media fixture group. */
     private fun svgController(fixture: MediaDownloadIntegrationFixture): ConversationController =
         ConversationController(
             fixture.state,
             conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP),
         )
+
+    /**
+     * Supplies valid SVG bytes under misleading media types and checks that positive source inspection selects
+     * vector rendering.
+     */
+    @Test
+    fun positivelyValidatedOriginalSvgRendersWhateverItsAdvertisedMime() =
+        runTest {
+            IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+            val source =
+                (
+                    """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><r""" +
+                        """ect width="24" height="24" fill="red"/></svg>"""
+                ).toByteArray()
+            val result = decodeMessageAttachmentImage(source, "image/png", 128)
+            assertTrue(result is DecodedAttachmentPresentation.Static)
+            val bitmap = (result as DecodedAttachmentPresentation.Static).bitmap
+            try {
+                assertEquals(128, bitmap.width)
+                assertEquals(android.graphics.Color.RED, bitmap.getPixel(64, 64))
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+    /**
+     * Counts alternate decoder calls after animation refusal to ensure rejected bytes are not reinterpreted by
+     * another codec.
+     */
+    @Test
+    fun refusedAnimationNeverFallsThroughToStillOrSvgCodec() =
+        runTest {
+            var stills = 0
+            var vectors = 0
+            val transport =
+                object : MediaDecodeTransport by TestMediaDecodeTransport {
+                    override fun decode(
+                        bytes: ByteArray,
+                        edge: Int,
+                        oriented: Boolean,
+                        operation: Int,
+                    ): Bitmap? {
+                        stills++
+                        return null
+                    }
+
+                    /**
+                     * Counts vector inspection attempts while refusing metadata so codec fallthrough remains
+                     * observable.
+                     */
+                    override fun svgInspect(bytes: ByteArray): ImageInspection? {
+                        vectors++
+                        return null
+                    }
+                }
+            IsolatedMediaDecoder.installTestTransport(transport)
+            try {
+                assertNull(decodeMessageAttachmentImage(twoFrameGif() + byteArrayOf(0), "image/svg+xml", 128))
+                assertNull(decodeChatAttachmentStill(twoFrameGif() + byteArrayOf(0), 128))
+                assertEquals(0, stills)
+                assertEquals(0, vectors)
+            } finally {
+                IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+            }
+        }
+
+    /** Uses SVG MIME with unsafe or malformed bytes to prove the advertised type alone grants no renderer access. */
+    @Test
+    fun svgMimeDoesNotAdmitActiveOrMalformedSource() =
+        runTest {
+            IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+            val unsafe =
+                (
+                    """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><i""" +
+                        """mage href="https://example.invalid/private"/></svg>"""
+                ).toByteArray()
+            assertNull(decodeMessageAttachmentImage(unsafe, "image/svg+xml", 128))
+            assertNull(decodeMessageAttachmentImage("<svg>".toByteArray(), "image/svg+xml", 128))
+        }
+
+    @Test
+    fun admittedGifKeepsFirstFrameUntilTheViewerCanAnimate() =
+        runTest {
+            val bytes = twoFrameGif()
+            val still = decodeMessageAttachmentImage(bytes, "image/png", 128) as DecodedAttachmentPresentation.Static
+            try {
+                assertTrue(still.animationDeferred)
+                val animated =
+                    decodeMessageAttachmentImage(bytes, "image/png", 128, animationAllowed = true)
+                        as DecodedAttachmentPresentation.Animated
+                (animated.drawable as? AnimatedImageDrawable)?.stop()
+            } finally {
+                still.bitmap.recycle()
+            }
+        }
+
+    @Test
+    fun inlineGrantPromotesOnlyAnAdmittedAnimation() =
+        runTest {
+            val animation = decodeInlineAttachmentAnimation(twoFrameGif())
+            try {
+                assertTrue(animation is android.graphics.drawable.Animatable)
+                org.junit.Assert.assertNull(decodeInlineAttachmentAnimation(twoFrameGif() + byteArrayOf(0)))
+            } finally {
+                (animation as? android.graphics.drawable.Animatable)?.stop()
+                (animation as? java.io.Closeable)?.close()
+            }
+        }
+
+    @Test
+    fun staticPhotoNeverRequestsPromotionEvenWithMisleadingMime() =
+        runTest {
+            val source = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+            val bytes =
+                try {
+                    source.eraseColor(Color.RED)
+                    ByteArrayOutputStream().also { source.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+                } finally {
+                    source.recycle()
+                }
+            val photo =
+                decodeMessageAttachmentImage(bytes, "image/gif", 128, animationAllowed = true)
+                    as DecodedAttachmentPresentation.Static
+            try {
+                assertFalse(photo.animationDeferred)
+            } finally {
+                photo.bitmap.recycle()
+            }
+        }
 }

@@ -7,7 +7,6 @@ import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.EXTRA
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
@@ -24,7 +23,7 @@ class NotificationGroupGenerationTest {
 
     @Test
     fun displayedGenerationDismissalPreservesPendingMessagesOnSameAndOtherKeys() =
-        runBlocking {
+        runTest {
             val shown = CompletableDeferred<ConversationCardShowToken>()
             val sameKey = CompletableDeferred<ConversationCardShowToken>()
             val unseen = CompletableDeferred<ConversationCardShowToken>()

@@ -20,6 +20,14 @@
           "MSG-004",
           "MED-009"
         ]
+      },
+      {
+        "surface": "FocusedPreviewSender",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActionMenu.kt",
+        "anchor": "fun FocusedPreviewSender(",
+        "test_ids": [
+          "MSG-004"
+        ]
       }
     ],
     "source_coverage": [

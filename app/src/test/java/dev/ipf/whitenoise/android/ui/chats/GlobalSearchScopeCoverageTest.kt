@@ -34,15 +34,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
-/**
- * Invariant gate for #3720: global search covers every chat of the account, not the bounded Home window. Chat-name
- * matches, and the chat scope of a filtered message search, come from complete membership: an off-window title
- * match shows, Groups, Direct and folder filters include off-window chats, an explicitly chosen chat is never
- * dropped, and a scope that is not ready never runs a window-only search or reports an empty result. Only the
- * window chat is retained; every other chat enters solely through the account-wide snapshot.
- */
+/** Invariant gate for #3720: global search covers every chat of the account, not the bounded Home window. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class GlobalSearchScopeCoverageTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -55,7 +49,6 @@ class GlobalSearchScopeCoverageTest {
     @After fun close() {
         rule.mainClock.autoAdvance = true
         rule.runOnIdle { mounted.value = false }
-        rule.waitForIdle()
         rule.runOnIdle { fixture?.controller?.onCleared() }
         scope.cancel()
     }
@@ -78,7 +71,6 @@ class GlobalSearchScopeCoverageTest {
         assertEquals(setOf(ACTION_TARGET, ACTION_SURVIVOR, GROUP_EXTRA), model.scopedGroups)
     }
 
-    /** Direct scopes the message search to the off-window direct chat. */
     @Test fun directFilterScopesMessageSearchToCompleteDirectChats() {
         val model = prepared()
         openSearch(
@@ -108,7 +100,6 @@ class GlobalSearchScopeCoverageTest {
         assertEquals(setOf(ACTION_TARGET, EVICTED_CHAT), model.scopedGroups)
     }
 
-    /** A chosen chat in no row stays in a folder search when the folder names it, and only then. */
     @Test fun explicitChatOutsideTheRowsStaysInAFolderThatNamesIt() {
         val model = prepared()
         model.chatListQueryIds = { _, _ -> listOf(ACTION_TARGET, EVICTED_CHAT) }
@@ -412,10 +403,7 @@ class GlobalSearchScopeCoverageTest {
             OffWindowActionFixture(scope, memberLoader = memberLoader, nativeFolderReads = true)
                 .also { fixture = it }
         model.snapshotExtras =
-            listOf(
-                chatRow(GROUP_EXTRA),
-                chatRow(DIRECT_EXTRA).copy(conversationKind = ChatConversationKindFfi.DIRECT),
-            )
+            listOf(chatRow(GROUP_EXTRA), chatRow(DIRECT_EXTRA).copy(conversationKind = ChatConversationKindFfi.DIRECT))
         rule.setContent {
             if (mounted.value) {
                 WhiteNoiseTheme {

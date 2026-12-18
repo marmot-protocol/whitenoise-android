@@ -15,8 +15,9 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineReactionEmojiFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
+import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.legacySharedPlaintextPrefix
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +26,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
 import java.time.Instant
 
@@ -136,7 +138,7 @@ class ConversationTranscriptExportTest {
 
     @Test
     fun fetchAllMessagesPaginatesByOldestMessageAndSortsChronologically() =
-        runBlocking {
+        runTest {
             val newestId = "33".repeat(32)
             val middleId = "22".repeat(32)
             val oldestId = "11".repeat(32)
@@ -182,7 +184,7 @@ class ConversationTranscriptExportTest {
 
     @Test
     fun fetchAllMessagesDeduplicatesOverlappingPageBoundary() =
-        runBlocking {
+        runTest {
             val newestId = "33".repeat(32)
             val boundaryId = "22".repeat(32)
             val oldestId = "11".repeat(32)
@@ -230,7 +232,7 @@ class ConversationTranscriptExportTest {
 
     @Test
     fun fetchAllMessagesStopsWithoutDuplicatingWhenCursorStalls() =
-        runBlocking {
+        runTest {
             val newestId = "44".repeat(32)
             val oldestId = "22".repeat(32)
             val page =
@@ -262,7 +264,7 @@ class ConversationTranscriptExportTest {
 
     @Test
     fun fetchAllMessagesKeepsUniqueRowsFromStalledCursorPage() =
-        runBlocking {
+        runTest {
             val newestId = "44".repeat(32)
             val lateUniqueId = "33".repeat(32)
             val stalledOldestId = "22".repeat(32)
@@ -354,11 +356,9 @@ class ConversationTranscriptExportTest {
         }
     }
 
+    /** Rapid exports preserve a recipient's file while still reaping expired private copies. */
     @Test
-    fun writeTemporaryFileReapsAnEarlierTranscriptSoCleartextDoesNotAccumulate() {
-        // A prior export orphaned by a process kill mid-share must not survive
-        // alongside a fresh one: each export leaves at most its own decrypted
-        // transcript in cache (#841).
+    fun writeTemporaryFileKeepsRecentExportAndReapsExpiredOwnedCopies() {
         val root =
             kotlin.io.path
                 .createTempDirectory("wn-transcript-test-")
@@ -375,9 +375,13 @@ class ConversationTranscriptExportTest {
             val directory = checkNotNull(first.parentFile)
             val unscoped = File(directory, "whitenoise-transcript-legacy.json").apply { writeText("{}") }
             val alicePreview = File(directory, alicePrefixes.preview + "transcript.json").apply { writeText("{}") }
+            val expired = File(directory, alicePrefixes.current + "expired.json").apply { writeText("{}") }
             val bobCurrent = File(directory, "account_bob_transcript.json").apply { writeText("{}") }
             val bobPreview =
                 File(directory, legacySharedPlaintextPrefix("bob") + "transcript.json").apply { writeText("{}") }
+            listOf(unscoped, alicePreview, expired, bobCurrent, bobPreview).forEach { file ->
+                assertTrue(file.setLastModified(1L))
+            }
             val second =
                 ConversationTranscriptExport.writeTemporaryFile(
                     cacheDir = root,
@@ -387,7 +391,8 @@ class ConversationTranscriptExportTest {
                     exportedAt = Instant.parse("2023-11-15T22:13:20Z"),
                 )
 
-            assertFalse("earlier transcript should be reaped", first.exists())
+            assertEquals("{\"old\":true}\n", first.readText())
+            assertFalse("expired transcript should be reaped", expired.exists())
             assertTrue(second.exists())
             assertFalse("unscoped plaintext should be reaped", unscoped.exists())
             assertFalse("the old preview transcript should be reaped", alicePreview.exists())
@@ -397,21 +402,53 @@ class ConversationTranscriptExportTest {
                     .orEmpty()
                     .map { it.name }
                     .toSet()
-            assertEquals(setOf(second.name, bobCurrent.name, bobPreview.name), names)
+            assertEquals(setOf(first.name, second.name, bobCurrent.name, bobPreview.name), names)
         } finally {
             root.deleteRecursively()
         }
     }
 
+    /** An export preserves its own bytes when a still-recent transcript already fills the cache budget. */
     @Test
-    fun sweepStaleTranscriptsRemovesEveryFileAndReportsTheCount() {
+    fun writeTemporaryFileTrimsRecentExportsWhenOverBudget() {
+        val root =
+            kotlin.io.path
+                .createTempDirectory("wn-transcript-budget-")
+                .toFile()
+        try {
+            val directory = File(root, ConversationTranscriptExport.CacheDirName).apply { mkdir() }
+            val earlier = File(directory, alicePrefixes.current + "recent.json")
+            RandomAccessFile(earlier, "rw").use { sparse ->
+                sparse.setLength(AttachmentPlaintextCache.SHARED_MAX_DIRECTORY_BYTES)
+            }
+            assertTrue(earlier.setLastModified(System.currentTimeMillis()))
+            val newest =
+                ConversationTranscriptExport.writeTemporaryFile(
+                    cacheDir = root,
+                    prefixes = alicePrefixes,
+                    data = "{}".encodeToByteArray(),
+                    groupIdHex = "ab".repeat(32),
+                )
+
+            assertFalse("the old copy and new export together exceed the budget", earlier.exists())
+            assertEquals("{}", newest.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /** The sweeper tolerates missing directories and reports the expired files it removed. */
+    @Test
+    fun sweepStaleTranscriptsRemovesExpiredFilesAndReportsTheCount() {
         val dir =
             kotlin.io.path
                 .createTempDirectory("wn-transcript-sweep-")
                 .toFile()
         try {
-            File(dir, "whitenoise-transcript-a.json").writeText("{}")
-            File(dir, "whitenoise-transcript-b.json").writeText("{}")
+            listOf("a", "b").forEach { name ->
+                val expired = File(dir, "whitenoise-transcript-$name.json").apply { writeText("{}") }
+                assertTrue(expired.setLastModified(1L))
+            }
 
             assertEquals(2, ConversationTranscriptExport.sweepStaleTranscripts(dir))
             assertEquals(emptyList<String>(), dir.listFiles()?.map { it.name })
@@ -448,7 +485,8 @@ class ConversationTranscriptExportTest {
                 version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
                 mediaFormat = "encrypted-media-v1",
                 allowedLocatorKinds = listOf("blossom-v1"),
-                defaultBlobEndpoints = listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
+                defaultBlobEndpoints =
+                    listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
             ),
         archived = false,
         pendingConfirmation = false,
@@ -461,6 +499,9 @@ class ConversationTranscriptExportTest {
         leaveBlocked = false,
         disbanding = false,
         disbanded = false,
+        reinitialized = false,
+        successorGroupIdHex = null,
+        successorStatus = null,
         disbandRequest = null,
     )
 
@@ -473,7 +514,8 @@ class ConversationTranscriptExportTest {
         kind: ULong = 9uL,
         tags: List<MessageTagFfi> = emptyList(),
         timelineAt: ULong,
-        reactions: TimelineReactionSummaryFfi = TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
+        reactions: TimelineReactionSummaryFfi =
+            TimelineReactionSummaryFfi(byEmoji = emptyList(), userReactions = emptyList()),
         groupSystem: GroupSystemEventFfi? = null,
     ) = TimelineMessageRecordFfi(
         agentItem = null,

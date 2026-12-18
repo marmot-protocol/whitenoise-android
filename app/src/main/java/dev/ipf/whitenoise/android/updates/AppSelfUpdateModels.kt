@@ -27,9 +27,14 @@ sealed interface AppSelfUpdateState {
         val totalBytes: Long?,
     ) : AppSelfUpdateState
 
-    /** The downloaded bytes are undergoing checksum and package identity/signature verification. */
+    /**
+     * The downloaded bytes are undergoing checksum, package identity/signature verification,
+     * or final installer session submission. Once [cancellable] is false, submission owns the
+     * operation and cancellation is unavailable.
+     */
     data class Verifying(
         val asset: ZapstoreApkAsset,
+        val cancellable: Boolean = true,
     ) : AppSelfUpdateState
 
     data class Verified(

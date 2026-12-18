@@ -29,9 +29,7 @@ class AttachmentDownloadJobRunsTest {
                     download = { CompletableDeferred<Unit>().apply { cancel() }.await() },
                     onFinished = { finishes += 1 },
                 )
-
             runCurrent()
-
             assertTrue(run.isCompleted)
             assertFalse(run.isCancelled)
             assertEquals("the active Android job must end so its notification is removed", 1, finishes)
@@ -47,7 +45,6 @@ class AttachmentDownloadJobRunsTest {
             runCurrent()
             advanceTimeBy(10)
             runCurrent()
-
             assertTrue(run.isCompleted)
             assertFalse(run.isCancelled)
             assertEquals(1, finishes)
@@ -68,13 +65,10 @@ class AttachmentDownloadJobRunsTest {
                 )
             runCurrent()
             assertTrue(runs.stop(1))
-            val replacement =
-                runs.start(1, download = { awaitCancellation() }, onFinished = { finishes += 1 })
+            val replacement = runs.start(1, download = { awaitCancellation() }, onFinished = { finishes += 1 })
             runCurrent()
-
             releaseOldRun.complete(Unit)
             runCurrent()
-
             assertTrue(old.isCompleted)
             assertFalse(replacement.isCancelled)
             assertTrue("the restarted download must still be cancellable", runs.stop(1))
@@ -104,14 +98,12 @@ class AttachmentDownloadJobRunsTest {
             runCurrent()
             runs.start(1, download = { releaseReplacement.await() }, onFinished = { finishes += "replacement" })
             runCurrent()
-
             releaseOldRun.complete(Unit)
             runCurrent()
             assertTrue(old.isCancelled)
             assertTrue(finishes.isEmpty())
             releaseReplacement.complete(Unit)
             runCurrent()
-
             assertEquals(listOf("replacement"), finishes)
             assertFalse("a completed run must release its tracking entry", runs.stop(1))
         }
@@ -123,10 +115,8 @@ class AttachmentDownloadJobRunsTest {
             var finishes = 0
             val stopped = runs.start(1, download = {}, onFinished = { finishes += 1 })
             val other = runs.start(2, download = { awaitCancellation() }, onFinished = { finishes += 1 })
-
             assertTrue(runs.stop(1))
             runCurrent()
-
             assertTrue(stopped.isCancelled)
             assertFalse(other.isCancelled)
             assertFalse(runs.stop(1))

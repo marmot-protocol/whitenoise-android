@@ -18,16 +18,15 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.profile.personTestGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
@@ -64,15 +63,16 @@ internal class GroupEditGifFixture {
     val state =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(EmptyGifDraftPersistence()),
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
             accountIdHexResolver = { self },
-            accounts = listOf(AccountSummaryFfi(account, self, true, false, false, true, false)),
+            accounts = listOf(UiOtherFixtures.account(account, self)),
             activeAccountRef = account,
             profileReader = { null },
             profileDisplayNameReader = { "Editor account" },
             profileRefreshRequest = {},
             initialMarmotRuntime = AppMarmotRuntime("gif-editor-test", native()),
             marmotIoDispatcher = Dispatchers.IO,
+            marmotTransferDispatcher = Dispatchers.IO,
         )
     val controller = mutableStateOf(newController(firstGroup))
 
@@ -195,13 +195,4 @@ internal fun GifEditorTestContent(
             if (fixture.mounted.value) GroupEditScreen(fixture.state, fixture.controller.value, onBack = {})
         }
     }
-}
-
-private class EmptyGifDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

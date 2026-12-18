@@ -58,6 +58,8 @@ class NotificationConversationTemplateCoverageTest {
                 context,
                 groupReconciliation = {},
                 quickReactionChoices = { listOf(":marmot:", "👍") },
+                // Chip artwork decodes for real; the shipped 250 ms budget can lapse on a loaded runner.
+                emojiArtworkTimeoutMs = 5_000L,
             ).also(LocalNotificationPresenter::ensureChannels)
 
         listOf(false, true).forEach { direct ->

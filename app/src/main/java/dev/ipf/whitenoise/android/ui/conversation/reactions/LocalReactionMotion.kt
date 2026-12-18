@@ -56,8 +56,10 @@ import dev.ipf.whitenoise.android.ui.LocalCustomEmoji
 import dev.ipf.whitenoise.android.ui.conversation.composer.emojiPickerCellTextMetrics
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.rememberEmojiArtPainter
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.floor
@@ -72,7 +74,10 @@ internal data class LocalReactionEffect(
     val sequence: Long,
     val emoji: String,
     val origin: Rect?,
-)
+) {
+    /** Once the chip takes over, restoring the viewport cannot restart this flight mid-arc. */
+    var flightRetired by mutableStateOf(false)
+}
 
 internal data class ReactionMotionTarget(
     val bounds: Rect,
@@ -155,7 +160,10 @@ internal class LocalReactionMotion {
     fun canFly(
         source: Rect,
         target: Rect,
-    ): Boolean = (readViewport?.invoke() ?: viewport)?.let { it.encloses(source) && it.encloses(target) } ?: true
+    ): Boolean {
+        if (effect?.flightRetired == true) return false
+        return (readViewport?.invoke() ?: viewport)?.let { it.encloses(source) && it.encloses(target) } ?: true
+    }
 
     /** The measured target of the current flight for [emoji], or null when nothing visibly travels to it. */
     fun flightTarget(emoji: String): ReactionMotionTarget? {
@@ -219,10 +227,7 @@ internal class LocalReactionMotion {
     }
 }
 
-/**
- * Reuses the enclosing row's motion when one is provided, otherwise remembers one per [owner] and motion eligibility.
- * Each new effect animates progress from 0 to 1 once and then settles, disabled motion snaps it settled.
- */
+/** Reuses the row's motion or remembers one per [owner] and motion eligibility. Each add animates once. */
 @Composable
 internal fun rememberLocalReactionMotion(
     owner: Any?,
@@ -240,19 +245,22 @@ internal fun rememberLocalReactionMotion(
             state.settle()
             state.progress.snapTo(1f)
         } else {
-            // Optimistic state normally lays out the chip on the next frame. Do not spend the flight
-            // before that real endpoint exists; late geometry must not start a partial flight.
-            if (effect.origin != null) {
-                val target =
-                    withTimeoutOrNull(100) {
-                        snapshotFlow { state.targets[effect.emoji] }.filterNotNull().first()
+            val visibilityWatch =
+                effect.origin?.let {
+                    // Allow time for the first layout. After that any loss of visibility ends only the flight.
+                    val targets = snapshotFlow { state.targets[effect.emoji] }
+                    val target = withTimeoutOrNull(100) { targets.filterNotNull().first() }
+                    if (target == null) {
+                        state.settle(effect)
+                        return@LaunchedEffect
                     }
-                if (target == null) {
-                    state.settle(effect)
-                    return@LaunchedEffect
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        snapshotFlow { state.flightTarget(effect.emoji) == null }.first { it }
+                        effect.flightRetired = true
+                    }
                 }
-            }
             state.progress.animateTo(1f, tween(LOCAL_REACTION_MOTION_MILLIS, easing = LinearEasing))
+            visibilityWatch?.cancel()
             state.settle(effect)
         }
     }
@@ -283,6 +291,21 @@ internal fun Modifier.reactionSourceBounds(
         )
     }
 }
+
+/** Returns recorded pill chrome only while the flight is in progress so landing never double-draws or blanks. */
+private fun activeReactionChrome(
+    state: LocalReactionMotion,
+    current: LocalReactionEffect,
+    source: Rect,
+    target: ReactionMotionTarget,
+    progress: Float,
+): ReactionMotionChrome? =
+    target.chrome?.takeIf {
+        progress < 1f &&
+            it.recorded &&
+            it.sequence == current.sequence &&
+            it.bounds?.let { bounds -> state.canFly(source, bounds) } == true
+    }
 
 /** No hit target or semantics are added. The canonical chip remains the only accessible reaction. */
 @Composable
@@ -331,12 +354,7 @@ internal fun Modifier.localReactionOverlay(state: LocalReactionMotion): Modifier
             val p = state.progress.value
             val travel = reactionFlightProgress(p)
             val alpha = if (target.glyph) 1f - reactionGlyphHandoff(p) else reactionOverflowAlpha(p)
-            val chrome =
-                target.chrome?.takeIf {
-                    it.recorded &&
-                        it.sequence == current.sequence &&
-                        it.bounds?.let { bounds -> state.canFly(source, bounds) } == true
-                }
+            val chrome = activeReactionChrome(state, current, source, target, p)
             chrome?.layer?.alpha = reactionChromeAlpha(p)
             if (painter != null) {
                 val destination =
@@ -442,7 +460,7 @@ internal fun Modifier.localReactionChrome(
         val targetVisible = target?.let { it.glyph && state.canFly(source, it.bounds) } == true
         val chromeVisible = bounds?.let { state.canFly(source, it) } == true
         val geometryVisible = sourceVisible && targetVisible && chromeVisible
-        if (current && geometryVisible) {
+        if (current && geometryVisible && state.progress.value < 1f) {
             // The glyph already has its own flight alpha. Keep measuring/recording the real
             // surface, but do not park a second outline at the destination while it travels.
             layer.record { this@drawWithContent.drawContent() }
@@ -504,7 +522,7 @@ private fun Modifier.measuredReactionTarget(
     val measuring = selected && state.enabled && state.effect?.emoji == emoji
     DisposableEffect(state, emoji, measuring) { onDispose { state.targets.remove(emoji) } }
     if (!measuring) return this
-    var screenBounds by remember(state, emoji) { mutableStateOf<Rect?>(null) }
+    val screenBounds = remember(state, emoji) { arrayOfNulls<Rect>(1) }
     val layout = textLayout?.invoke()
 
     fun publish(
@@ -525,9 +543,9 @@ private fun Modifier.measuredReactionTarget(
     }
     // Layout results may change without moving the Text, and window bounds may
     // change without re-laying out its glyphs. Either callback republishes one target.
-    SideEffect { publish(screenBounds, layout) }
+    SideEffect { publish(screenBounds[0], layout) }
     return reactionSourceBounds(requireFullyVisible = !allowHostClipping) {
-        screenBounds = it
+        screenBounds[0] = it
         publish(it, textLayout?.invoke())
     }
 }

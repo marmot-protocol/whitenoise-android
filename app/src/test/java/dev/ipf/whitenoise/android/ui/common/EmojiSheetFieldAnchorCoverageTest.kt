@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
@@ -8,21 +9,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Invariant gate for #3601: an emoji sheet opened from a text field opens underneath the field and never covers it.
- * Every `EmojiPickerSheet` call passes its field's anchor unless it is a reviewed picker with no text field, and the
- * shared text fields anchor their emoji action.
- */
+/** Invariant gate for #3601: an emoji sheet opened from a text field opens underneath the field and never covers it. */
 class EmojiSheetFieldAnchorCoverageTest {
-    @Test
-    fun everyEmojiSheetFromATextFieldPassesTheFieldAnchor() {
+    @Test fun everyEmojiSheetFromATextFieldPassesTheFieldAnchor() {
         val root = appModuleFile("src/main/java")
         val unanchored =
-            root
-                .walkTopDown()
-                .filter { it.extension == "kt" }
+            appMainKotlinFiles()
+                .asSequence()
                 .flatMap { file ->
                     val source = file.readText()
+                    if ("EmojiPickerSheet(" !in source) return@flatMap emptySequence()
                     SHEET_CALL
                         .findAll(source)
                         .map { call -> source.kotlinBlockFrom(call.range.last, "EmojiPickerSheet call", '(', ')') }
@@ -33,20 +29,14 @@ class EmojiSheetFieldAnchorCoverageTest {
         assertEquals(NO_TEXT_FIELD, unanchored)
     }
 
-    /**
-     * The shared fields with no behavior test of their own anchor their emoji action.
-     * `EmojiSheetBelowFieldScreenshotTest` owns `WhiteNoiseTextField` and `GroupNameEmojiField`.
-     */
-    @Test
-    fun sharedTextFieldsAnchorTheirEmojiAction() {
+    /** The shared fields with no behavior test of their own anchor their emoji action. */
+    @Test fun sharedTextFieldsAnchorTheirEmojiAction() {
         val prose = appModuleSource("$COMMON/ProseTextField.kt").functionBody("ProseTextField")
         assertTrue("containerModifier.emojiSheetFieldAnchor(emojiAnchor)" in prose)
         assertTrue("anchor = emojiAnchor" in prose)
-
         val action = appModuleSource("$COMMON/TextEntryEmojiField.kt").functionBody("TextEntryEmojiFieldAction")
         assertTrue("openBelowField(open)" in action)
         assertTrue("fieldAnchor = anchor" in action)
-
         val newGroup = appModuleSource("$NEW_CHAT/NewGroupSetupContent.kt")
         val setup = newGroup.functionBody("NewGroupSetupContent")
         val nameField = newGroup.functionBody("GroupSetupNameField")
@@ -65,6 +55,7 @@ class EmojiSheetFieldAnchorCoverageTest {
             listOf(
                 "dev/ipf/whitenoise/android/ui/conversation/GroupSystemTimelineRow.kt",
                 "dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleOverlays.kt",
+                "dev/ipf/whitenoise/android/ui/settings/LearnMessageDemo.kt",
             )
     }
 }

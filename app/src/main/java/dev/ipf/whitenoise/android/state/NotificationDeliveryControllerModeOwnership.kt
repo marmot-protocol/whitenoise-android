@@ -145,12 +145,13 @@ private suspend fun NotificationDeliveryController.drainDeferredRegistrationSync
             val pending =
                 nativePushSyncMutex.withLock {
                     withContext(pushWakeStorageDispatcher) {
-                        runCatching { pushTokenStore.nativePushRegistrationSyncPending() }.getOrDefault(false)
+                        pushTokenStore.nativePushRegistrationSyncPending()
                     }
                 }
             if (pending) syncNativePushRegistrationIfEnabled()
         }
     }
+    scheduleDeferredNativePushSyncIfNeeded()
 }
 
 /**

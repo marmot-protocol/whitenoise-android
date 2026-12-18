@@ -24,7 +24,6 @@ class NotificationFirstPostContentWiringTest {
             source
                 .substringAfter("private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate")
                 .substringBefore("private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate")
-
         assertTrue(
             "the first draw must put the complete local projection under one deadline",
             "resolveNotificationFirstPost(" in process &&
@@ -48,11 +47,7 @@ class NotificationFirstPostContentWiringTest {
         )
     }
 
-    /**
-     * Requires content correction to consume the shared permit before avatar work, the avatar prewarm to run inside
-     * that permit after any correction, and the late-picture refresh it feeds to run only after the permit is
-     * released, under the late-correction fences (#3311).
-     */
+    /** #3311: content correction takes the shared permit before avatar work; the late refresh runs after release. */
     @Test
     fun lateContentCorrectionRunsBeforeAvatarWorkAndKeepsOneWrite() {
         val source = notificationContentSource()
@@ -70,7 +65,6 @@ class NotificationFirstPostContentWiringTest {
                 .substringBefore("/**")
         val firstResolve =
             enrichment.indexOf("notificationContentResolution.firstPost.resolve(candidate, localOnly = false)")
-
         assertTrue("late text must resolve before routing correction work", firstResolve >= 0)
         assertTrue(
             "a changed-content correction must post before prewarming future avatars",
@@ -118,7 +112,6 @@ class NotificationFirstPostContentWiringTest {
         val eligibility =
             appModuleSource("$STATE_DIR/AppStateNotificationPostEligibility.kt")
                 .functionBody("isNotificationGenerationPostAllowed")
-
         assertTrue(
             "typed receipt must capture both invalidation lifetimes before local resolution",
             "val postEpoch = notificationPostEpoch.capture()" in process &&
@@ -147,7 +140,6 @@ class NotificationFirstPostContentWiringTest {
             refreshSource
                 .substringAfter("override fun isEnrichmentAllowed(")
                 .substringBefore("override fun isInviteCardActive(")
-
         assertTrue(
             "the invite store must retain the same correction permit and post generations",
             "lateCorrectionPermit = firstPost.lateCorrectionPermit" in initialPost &&

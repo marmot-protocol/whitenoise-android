@@ -1,0 +1,103 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "string_resources": [
+      {
+        "surface": "R.string.translation_automatic",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "R.string.translation_automatic",
+        "test_ids": [
+          "SET-033",
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "R.string.translation_privacy_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "R.string.translation_privacy_warning",
+        "test_ids": [
+          "SET-033",
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "R.string.translation_target_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "R.string.translation_target_language",
+        "test_ids": [
+          "SET-036",
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "R.string.translation_search_languages",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "R.string.translation_search_languages",
+        "test_ids": [
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "R.string.no_matches",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "R.string.no_matches",
+        "test_ids": [
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "R.string.setting_default_value",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "R.string.setting_default_value",
+        "test_ids": [
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "R.string.settings_search_alias_translation_target",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "R.string.settings_search_alias_translation_target",
+        "test_ids": [
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "R.string.translation_choose_language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "R.string.translation_choose_language",
+        "test_ids": [
+          "SET-103"
+        ]
+      }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Editor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "fun Editor(",
+        "test_ids": [
+          "SET-036",
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "Inherited target language choice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "private fun defaultChoice(",
+        "test_ids": [
+          "SET-103"
+        ]
+      },
+      {
+        "surface": "TranslationLanguageChoices.targetLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettingSpecs.kt",
+        "anchor": "private fun TranslationLanguageChoices.targetLabel(",
+        "test_ids": [
+          "SET-103"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

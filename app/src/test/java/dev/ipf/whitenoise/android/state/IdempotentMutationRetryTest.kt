@@ -5,6 +5,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -27,7 +28,6 @@ class IdempotentMutationRetryTest {
                     MarmotKitException.AccountSessionBusy(),
                     MarmotKitException.StorageBusy("database is locked"),
                 )
-
             transientFailures.forEach { transientFailure ->
                 var attempts = 0
                 val result =
@@ -36,7 +36,6 @@ class IdempotentMutationRetryTest {
                         if (attempts == 1) throw transientFailure
                         "accepted"
                     }
-
                 assertEquals("accepted", result)
                 assertEquals(2, attempts)
             }
@@ -52,7 +51,6 @@ class IdempotentMutationRetryTest {
                 MarmotKitException.Publish("relay rejected event"),
                 MarmotKitException.UnknownGroup("group"),
             )
-
         terminalFailures.forEach { failure ->
             assertFalse(isRetryableIdempotentMutationError(failure))
         }
@@ -64,13 +62,10 @@ class IdempotentMutationRetryTest {
         runTest {
             val attemptTimes = mutableListOf<Long>()
             val failure =
-                runCatching {
-                    retryIdempotentRuntimeMutation(timeSource = testScheduler.timeSource) {
-                        attemptTimes += testScheduler.currentTime
-                        throw MarmotKitException.StorageBusy("database is locked")
-                    }
-                }.exceptionOrNull()
-
+                failedRetry {
+                    attemptTimes += testScheduler.currentTime
+                    throw MarmotKitException.StorageBusy("database is locked")
+                }
             assertTrue(failure is MarmotKitException.StorageBusy)
             assertEquals(listOf(0L, 700L, 2_100L, 4_900L, 9_900L, 14_900L, 19_900L, 24_900L, 29_900L), attemptTimes)
         }
@@ -86,7 +81,6 @@ class IdempotentMutationRetryTest {
                     if (testScheduler.currentTime < 10_000L) throw MarmotKitException.AccountWorkerBusy()
                     "accepted"
                 }
-
             assertEquals("accepted", result)
             assertEquals(6, attempts)
             assertEquals(14_900L, testScheduler.currentTime)
@@ -99,14 +93,11 @@ class IdempotentMutationRetryTest {
             var attempts = 0
             val expected = MarmotKitException.StorageBusy("database is locked")
             val failure =
-                runCatching {
-                    retryIdempotentRuntimeMutation(timeSource = testScheduler.timeSource) {
-                        attempts += 1
-                        delay(30_000L)
-                        throw expected
-                    }
-                }.exceptionOrNull()
-
+                failedRetry {
+                    attempts += 1
+                    delay(30_000L)
+                    throw expected
+                }
             assertTrue(failure === expected)
             assertEquals(1, attempts)
         }
@@ -122,7 +113,6 @@ class IdempotentMutationRetryTest {
                     delay(31_000L)
                     "accepted"
                 }
-
             assertEquals("accepted", result)
             assertEquals(1, attempts)
         }
@@ -133,13 +123,10 @@ class IdempotentMutationRetryTest {
         runTest {
             val attemptTimes = mutableListOf<Long>()
             val failure =
-                runCatching {
-                    retryIdempotentRuntimeMutation(timeSource = testScheduler.timeSource) {
-                        attemptTimes += testScheduler.currentTime
-                        throw MarmotKitException.TransportClosed()
-                    }
-                }.exceptionOrNull()
-
+                failedRetry {
+                    attemptTimes += testScheduler.currentTime
+                    throw MarmotKitException.TransportClosed()
+                }
             assertTrue(failure is MarmotKitException.TransportClosed)
             assertEquals(listOf(0L, 700L, 1_400L), attemptTimes)
         }
@@ -151,14 +138,11 @@ class IdempotentMutationRetryTest {
             var attempts = 0
             val expected = MarmotKitException.TransportClosed()
             val failure =
-                runCatching {
-                    retryIdempotentRuntimeMutation(timeSource = testScheduler.timeSource) {
-                        attempts += 1
-                        if (attempts < 3) throw MarmotKitException.AccountWorkerBusy()
-                        throw expected
-                    }
-                }.exceptionOrNull()
-
+                failedRetry {
+                    attempts += 1
+                    if (attempts < 3) throw MarmotKitException.AccountWorkerBusy()
+                    throw expected
+                }
             assertTrue(failure === expected)
             assertEquals(3, attempts)
             assertEquals(2_100L, testScheduler.currentTime)
@@ -171,16 +155,10 @@ class IdempotentMutationRetryTest {
             var attempts = 0
             val expected = MarmotKitException.AccountWorkerBusy()
             val failure =
-                runCatching {
-                    retryIdempotentRuntimeMutation(
-                        onTransientFailure = { delay(31_000L) },
-                        timeSource = testScheduler.timeSource,
-                    ) {
-                        attempts += 1
-                        throw expected
-                    }
-                }.exceptionOrNull()
-
+                failedRetry(onTransientFailure = { delay(31_000L) }) {
+                    attempts += 1
+                    throw expected
+                }
             assertTrue(failure === expected)
             assertEquals(1, attempts)
         }
@@ -192,14 +170,11 @@ class IdempotentMutationRetryTest {
             var attempts = 0
             val expected = MarmotKitException.AccountWorkerResponseTimedOut()
             val failure =
-                runCatching {
-                    retryIdempotentRuntimeMutation(timeSource = testScheduler.timeSource) {
-                        attempts += 1
-                        if (attempts < 5) throw MarmotKitException.AccountWorkerBusy()
-                        throw expected
-                    }
-                }.exceptionOrNull()
-
+                failedRetry {
+                    attempts += 1
+                    if (attempts < 5) throw MarmotKitException.AccountWorkerBusy()
+                    throw expected
+                }
             assertTrue(failure === expected)
             assertEquals(5, attempts)
         }
@@ -217,14 +192,19 @@ class IdempotentMutationRetryTest {
                         throw MarmotKitException.AccountWorkerBusy()
                     }
                 }
-
             advanceTimeBy(10_000L)
             runCurrent()
             assertEquals(5, attempts)
-
             retry.cancelAndJoin()
-
             assertTrue(retry.isCancelled)
             assertEquals(5, attempts)
         }
+
+    private suspend fun TestScope.failedRetry(
+        onTransientFailure: suspend (Int) -> Unit = {},
+        mutation: suspend () -> Unit,
+    ): Throwable? =
+        runCatching {
+            retryIdempotentRuntimeMutation(onTransientFailure, testScheduler.timeSource, mutation)
+        }.exceptionOrNull()
 }

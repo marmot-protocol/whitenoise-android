@@ -2,23 +2,18 @@ package dev.ipf.whitenoise.android.ui.common
 
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
+import dev.ipf.whitenoise.android.mainKotlinFiles
+import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.mainSourceFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
-/**
- * Invariant gate for docked bottom panels (#3646).
- *
- * Panels docked above the navigation bar or keyboard share [BottomPanelSurface], so they keep the composer's rounded
- * corners in every theme. A bare `Surface` with the AMOLED outline and no shape draws a gray square around the screen
- * edge on AMOLED, which is how the in-chat search bar regressed.
- */
+/** Invariant gate for docked bottom panels (#3646). */
 class DockedBottomPanelCoverageTest {
     /** The docked tint is reserved for the shared panel and a few reviewed surfaces that are not bottom panels. */
-    @Test
-    fun dockedElevationStaysOnReviewedSurfaces() {
+    @Test fun dockedElevationStaysOnReviewedSurfaces() {
         val users =
             mainSources()
                 .filter { (_, source) -> "WhiteNoiseElevation.Docked" in source }
@@ -28,8 +23,7 @@ class DockedBottomPanelCoverageTest {
     }
 
     /** Every AMOLED outline on a material Surface follows an explicit, non-rectangular shape. */
-    @Test
-    fun amoledOutlinesNeverDrawARectangle() {
+    @Test fun amoledOutlinesNeverDrawARectangle() {
         mainSources().forEach { (path, source) ->
             val strokeCalls = Regex("""\bamoledSurfaceBorderStroke\(""").findAll(source).count()
             if (strokeCalls == 0) return@forEach
@@ -48,15 +42,14 @@ class DockedBottomPanelCoverageTest {
     }
 
     /** Search and message selection replace the composer and sit on the shared panel. */
-    @Test
-    fun bottomBarsUseTheSharedPanel() {
+    @Test fun bottomBarsUseTheSharedPanel() {
         val owners =
             mapOf(
                 "ui/chats/ChatListTopBar.kt" to "ConversationSearchNavBar",
                 "ui/conversation/MessageSelectionBottomBar.kt" to "MessageSelectionBottomBar",
             )
         owners.forEach { (path, function) ->
-            val body = File(sourceRoot(), path).readText().functionBody(function)
+            val body = mainSource(path).functionBody(function)
             assertTrue("$function must render on BottomPanelSurface", "BottomPanelSurface(" in body)
         }
     }
@@ -75,19 +68,10 @@ class DockedBottomPanelCoverageTest {
             }.toList()
 
     /** Every production Kotlin source with its path relative to the app package. */
-    private fun mainSources(): List<Pair<String, String>> =
-        sourceRoot()
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it.relativeTo(sourceRoot()).invariantSeparatorsPath to it.readText() }
-            .toList()
-
-    /** The app package's source root, from either the module or the repository working directory. */
-    private fun sourceRoot(): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android"),
-            File("app/src/main/java/dev/ipf/whitenoise/android"),
-        ).first(File::isDirectory)
+    private fun mainSources(): List<Pair<String, String>> {
+        val root = mainSourceFile()
+        return mainKotlinFiles().map { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
+    }
 
     private companion object {
         /** Files allowed to use the docked tint, each reviewed against the shared panel. */

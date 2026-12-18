@@ -41,12 +41,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * A device-wide delivery-mode change can still take every account off native push, and turning Firebase
- * auto-init on starts an SDK token sync no later off write cancels (#4081). So while one is open, syncs and
- * per-account enables leave auto-init to the retry that change drains, and every change releases its hold.
- * Unreadable demand and an auto-init write without a stored retry stay unsettled instead of reporting success.
- */
+/** #4081: an open delivery-mode change defers auto-init to its drained retry; unreadable demand stays unsettled. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class FcmAutoInitDeliveryModeHandoffTest {
@@ -69,23 +64,18 @@ class FcmAutoInitDeliveryModeHandoffTest {
         NotificationStreamForegroundService.stop(context)
     }
 
-    /**
-     * A sync for an account on Push that runs while a delivery-mode change is open registers it but leaves
-     * auto-init alone with its retry pending, and ending that change drains the retry and turns auto-init on.
-     */
+    /** A Push sync during an open delivery-mode change defers auto-init to a retry the change's end drains. */
     @Test
     fun syncDuringOpenDeliveryModeChangeLeavesAutoInitToItsEnd() =
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, false)
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform, activeNative = true)
-            try {
+            fixture(platform, activeNative = true).use { fixture ->
                 fixture.bootstrap()
                 val store = PushTokenStore.create(context)
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 val delivery = fixture.appState.notificationDelivery
-
                 fixture.runWithMainLooperPumping {
                     delivery.beginDeliveryModeTransaction()
                     try {
@@ -97,31 +87,23 @@ class FcmAutoInitDeliveryModeHandoffTest {
                         delivery.endDeliveryModeTransaction()
                     }
                 }
-
                 assertEquals("the change's end drains the retry", true, platform.autoInitWrites.lastOrNull())
                 assertFalse(store.nativePushRegistrationSyncPending())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * With two delivery-mode changes open, a deferred retry waits for the last of them to end, so an older
-     * handed-off change still running keeps auto-init off until it ends too.
-     */
+    /** With two open delivery-mode changes, a deferred retry waits for the last one to end. */
     @Test
     fun overlappingDeliveryModeChangesDrainOnlyWhenTheLastEnds() =
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, false)
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform, activeNative = true)
-            try {
+            fixture(platform, activeNative = true).use { fixture ->
                 fixture.bootstrap()
                 val store = PushTokenStore.create(context)
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 val delivery = fixture.appState.notificationDelivery
-
                 fixture.runWithMainLooperPumping {
                     delivery.beginDeliveryModeTransaction()
                     delivery.beginDeliveryModeTransaction()
@@ -131,32 +113,24 @@ class FcmAutoInitDeliveryModeHandoffTest {
                     assertTrue(store.nativePushRegistrationSyncPending())
                     delivery.endDeliveryModeTransaction()
                 }
-
                 assertEquals("the last end drains the retry", true, platform.autoInitWrites.lastOrNull())
                 assertFalse(store.nativePushRegistrationSyncPending())
                 assertEquals(0, delivery.activeDeliveryModeTransactions.get())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A per-account Push enable that confirms while a delivery-mode change is open stores a retry instead of
-     * turning auto-init on, since the change may still take the account off Push, and the change's end turns it on.
-     */
+    /** A per-account Push enable during an open delivery-mode change stores a retry; the change's end turns it on. */
     @Test
     fun perAccountEnableDuringOpenDeliveryModeChangeDefersAutoInit() =
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, false)
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform)
-            try {
+            fixture(platform).use { fixture ->
                 fixture.bootstrap()
                 val store = PushTokenStore.create(context)
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 val delivery = fixture.appState.notificationDelivery
-
                 fixture.runWithMainLooperPumping {
                     delivery.beginDeliveryModeTransaction()
                     try {
@@ -168,18 +142,12 @@ class FcmAutoInitDeliveryModeHandoffTest {
                         delivery.endDeliveryModeTransaction()
                     }
                 }
-
                 assertTrue("the enable must commit", fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 assertEquals("the change's end turns auto-init on", true, platform.autoInitWrites.lastOrNull())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A last end whose drain sync throws still ends the change without throwing, and keeps the durable retry for
-     * the next sync, so a failed drain never replaces the change's own result.
-     */
+    /** A last end whose drain throws still ends the change and keeps the durable retry for the next sync. */
     @Test
     fun failedLastEndDrainKeepsItsRetryWithoutThrowing() =
         runBlocking {
@@ -195,14 +163,12 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 fixture.bootstrap()
                 val store = PushTokenStore.create(context)
                 val delivery = fixture.appState.notificationDelivery
-
                 fixture.runWithMainLooperPumping {
                     delivery.beginDeliveryModeTransaction()
                     store.recordPendingNativePushRegistrationSync()
                     failConfig.set(true)
                     delivery.endDeliveryModeTransaction()
                 }
-
                 assertEquals(0, delivery.activeDeliveryModeTransactions.get())
                 assertTrue("the failed drain keeps its retry", store.nativePushRegistrationSyncPending())
             } finally {
@@ -211,10 +177,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
             }
         }
 
-    /**
-     * A selection whose finish drain sync throws still ends its change, so later syncs do not keep deferring
-     * auto-init to a change that already finished.
-     */
+    /** A selection whose finish drain throws still ends its change. */
     @Test
     fun throwingFinishDrainStillEndsTheChange() =
         runBlocking {
@@ -236,9 +199,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 val store = PushTokenStore.create(context)
                 store.recordPendingNativePushRegistrationSync()
                 failConfig.set(true)
-
                 assertTrue("the service acknowledged the Local selection", selectLocal(fixture, platform))
-
                 assertTrue("the registration drain reached the failing config read", failedReads.get() > 0)
                 assertEquals("the change must end", 0, delivery.activeDeliveryModeTransactions.get())
                 assertTrue("the throwing drain keeps its retry", store.nativePushRegistrationSyncPending())
@@ -253,11 +214,9 @@ class FcmAutoInitDeliveryModeHandoffTest {
     fun deliveryModeChangesReleaseTheirHold() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform, activeNative = true)
-            try {
+            fixture(platform, activeNative = true).use { fixture ->
                 fixture.bootstrap()
                 val delivery = fixture.appState.notificationDelivery
-
                 val pushSelected =
                     fixture.runWithMainLooperPumping {
                         fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm)
@@ -266,7 +225,6 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 assertEquals(0, delivery.activeDeliveryModeTransactions.get())
                 assertTrue(selectLocal(fixture, platform))
                 assertEquals(0, delivery.activeDeliveryModeTransactions.get())
-
                 val previousStarts = platform.starts.size
                 fixture.replaceNotificationSettings(NotificationSettingsFfi(ACCOUNT_A, "$ACCOUNT_A-id", true, true))
                 val reconciled =
@@ -276,7 +234,6 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 assertTrue("activation handed off the Local cutover", reconciled)
                 val acknowledged = acknowledgeLocalStart(fixture, platform, previousStarts)
                 val openTransactions = delivery.activeDeliveryModeTransactions
-
                 fixture.runWithMainLooperPumping {
                     withTimeout(10_000L) {
                         acknowledged.join()
@@ -285,24 +242,17 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 }
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A handed-off reconciliation whose scope is cancelled before its job starts still runs its closing block, so
-     * it clears the busy flag and ends its change rather than leaving auto-init deferred until the next start.
-     */
+    /** A reconciliation cancelled before its job starts still clears the busy flag and ends its change. */
     @Test
     fun reconciliationCancelledBeforeItStartsStillEndsItsChange() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform, activeNative = true)
-            try {
+            fixture(platform, activeNative = true).use { fixture ->
                 fixture.bootstrap()
                 val delivery = fixture.appState.notificationDelivery
-
                 fixture.runWithMainLooperPumping {
                     val generation = delivery.beginDeliveryModeTransaction()
                     val owner = checkNotNull(delivery.captureNotificationDeliveryModeOwner(generation))
@@ -320,19 +270,12 @@ class FcmAutoInitDeliveryModeHandoffTest {
                         }
                     }
                 }
-
                 assertFalse("the cancelled job must clear the busy flag", delivery.notificationDeliveryModeBusy)
                 assertEquals("the cancelled job must end its change", 0, delivery.activeDeliveryModeTransactions.get())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * An enable checks that no delivery-mode change is open, then reads account demand. A Local choice that opens
-     * during that read is seen again with the SDK write, so the enable writes nothing and stores its retry instead
-     * of starting Firebase work the Local cutover's off write cannot cancel.
-     */
+    /** A Local choice opening during an enable's demand read makes the enable store its retry, not write auto-init. */
     @Test
     fun deliveryModeChangeOpenedDuringTheDemandReadFencesTheOnWrite() =
         runBlocking {
@@ -355,7 +298,6 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 val delivery = fixture.appState.notificationDelivery
-
                 fixture.runWithMainLooperPumping {
                     blockReads.set(true)
                     val enable =
@@ -368,7 +310,6 @@ class FcmAutoInitDeliveryModeHandoffTest {
                     release.countDown()
                     assertTrue("the superseded enable stores its retry", enable.await())
                 }
-
                 val writes = platform.autoInitWrites.toList()
                 assertFalse("a superseded enable must not turn auto-init on: $writes", true in writes)
                 assertTrue("the retry stays for the change to drain", store.nativePushRegistrationSyncPending())
@@ -378,11 +319,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
             }
         }
 
-    /**
-     * The last change's deferred retry is cancellable and bounded: through finish and then end, as every change
-     * closes, a Firebase token task that never completes cannot keep the mode or native sync lock from sign-out or
-     * wipe, and the retry keeps its durable marker.
-     */
+    /** A deferred retry stuck on a Firebase token cannot hold the mode or sync lock; its durable marker survives. */
     @Test
     fun stalledDeferredRetryReleasesTheSyncLockAndKeepsItsRetry() =
         runBlocking {
@@ -399,13 +336,11 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 val store = PushTokenStore.create(context)
                 val delivery = fixture.appState.notificationDelivery
                 delivery.deferredRegistrationDrainTimeoutMs = 300L
-
                 fixture.runWithMainLooperPumping {
                     val generation = delivery.beginDeliveryModeTransaction()
                     store.recordPendingNativePushRegistrationSync()
                     stalled.set(true)
-                    // The real lifecycle, as applyMode closes a change: finish, then end. Its own scope, so a retry
-                    // that ignores cancellation fails this check instead of hanging the test.
+                    // Finish then end, as applyMode does, in its own scope so an uncancellable retry fails, not hangs.
                     val ending =
                         CoroutineScope(Dispatchers.Default).launch {
                             try {
@@ -417,7 +352,6 @@ class FcmAutoInitDeliveryModeHandoffTest {
                     val ended = withTimeoutOrNull(5_000L) { ending.join() }
                     assertTrue("the change must end within the retry's bound", ended != null)
                 }
-
                 assertFalse("the stalled retry must release the sync lock", delivery.nativePushSyncMutex.isLocked)
                 assertFalse("finish must release the mode lock", delivery.notificationDeliveryModeMutex.isLocked)
                 assertFalse("finish clears the busy flag", delivery.notificationDeliveryModeBusy)
@@ -429,21 +363,16 @@ class FcmAutoInitDeliveryModeHandoffTest {
             }
         }
 
-    /**
-     * Ending a change never waits for a registration sync another caller holds: with the native sync lock held, as
-     * by a sync stalled on Firebase, a change closes within the retry's bound even with no retry pending.
-     */
+    /** Ending a change never waits for a sync stalled on Firebase that holds the native sync lock. */
     @Test
     fun endingWhileAnotherSyncHoldsTheLockIsBounded() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform, activeNative = true)
-            try {
+            fixture(platform, activeNative = true).use { fixture ->
                 fixture.bootstrap()
                 val delivery = fixture.appState.notificationDelivery
                 delivery.deferredRegistrationDrainTimeoutMs = 300L
                 PushTokenStore.create(context).clearPendingNativePushRegistrationSync()
-
                 val generation = delivery.beginDeliveryModeTransaction()
                 delivery.nativePushSyncMutex.lock()
                 try {
@@ -461,15 +390,10 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 } finally {
                     delivery.nativePushSyncMutex.unlock()
                 }
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * Through setNotificationDeliveryMode, a Push choice whose deferred retry meets a Firebase token read that never
-     * completes still returns within the retry's bound, releases both locks and keeps the retry marker.
-     */
+    /** A Push choice whose retry meets a hung token read returns within the bound, releases locks, keeps the marker. */
     @Test
     fun setNotificationDeliveryModeReturnsWhenItsRetryStalls() =
         runBlocking {
@@ -487,7 +411,6 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 val store = PushTokenStore.create(context)
                 val delivery = fixture.appState.notificationDelivery
                 delivery.deferredRegistrationDrainTimeoutMs = 300L
-
                 fixture.runWithMainLooperPumping {
                     store.recordPendingNativePushRegistrationSync()
                     stallAfter.set(reads.get() + 1)
@@ -498,7 +421,6 @@ class FcmAutoInitDeliveryModeHandoffTest {
                     val returned = withTimeoutOrNull(10_000L) { choosing.join() }
                     assertTrue("the mode change must return within the retry's bound", returned != null)
                 }
-
                 assertTrue("the stalled token read must be reached", reads.get() > stallAfter.get())
                 assertFalse(delivery.nativePushSyncMutex.isLocked)
                 assertFalse(delivery.notificationDeliveryModeMutex.isLocked)
@@ -519,12 +441,10 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 fixture.bootstrap()
                 fixture.replacePushTokenStore(markerRejectingStore())
                 platform.failAutoInitWrites = true
-
                 val settled =
                     fixture.runWithMainLooperPumping {
                         fixture.appState.notificationDelivery.commitFcmAutoInitAfterEnable { true }
                     }
-
                 assertFalse("a commit without its write or retry must not report success", settled)
             } finally {
                 platform.failAutoInitWrites = false
@@ -532,10 +452,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
             }
         }
 
-    /**
-     * A Local selection whose final off write fails and whose retry cannot be stored reports failure, while
-     * Local delivery stays established and every account stays off Push.
-     */
+    /** A Local selection with a failed off write and unstored retry reports failure but stays Local and off Push. */
     @Test
     fun localSelectionWithFailedOffWriteAndUnstoredRetryReportsFailure() =
         runBlocking {
@@ -546,7 +463,6 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 fixture.bootstrap()
                 fixture.replacePushTokenStore(markerRejectingStore())
                 platform.failAutoInitWrites = true
-
                 val selected = selectLocal(fixture, platform)
                 assertFalse("a cutover with auto-init unsettled and no retry must not report success", selected)
                 assertFalse(fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
@@ -569,10 +485,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 fixture.replacePushTokenStore(markerRejectingStore())
                 fixture.upsertedPushRegistrations.clear()
                 platform.failAutoInitWrites = true
-
-                val synced =
-                    fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
-
+                val synced = fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
                 assertFalse("a sync with auto-init unsettled and no retry must not report success", synced)
                 assertTrue("it still registers the account", ACCOUNT_A in fixture.upsertedPushRegistrations)
             } finally {
@@ -581,10 +494,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
             }
         }
 
-    /**
-     * A sync without the native-push capability whose demand cannot be read afterwards leaves the durable
-     * registration sync pending, since its fallback may have cleared the marker for an account still on Push.
-     */
+    /** A capability-less sync with unreadable demand afterwards leaves the durable registration sync pending. */
     @Test
     fun unavailableCapabilitySyncWithUnreadableDemandRecordsPendingSync() =
         runBlocking {
@@ -602,9 +512,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 failReads.set(true)
-
                 fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() }
-
                 assertTrue("unreadable demand must leave its retry pending", store.nativePushRegistrationSyncPending())
                 assertTrue("unreadable demand never writes auto-init", platform.autoInitWrites.isEmpty())
             } finally {
@@ -613,10 +521,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
             }
         }
 
-    /**
-     * A sign-out's native disable whose remaining demand cannot be read leaves the durable registration sync
-     * pending, so the next sync settles auto-init for any account still on Push.
-     */
+    /** A sign-out's native disable with unreadable remaining demand leaves the durable registration sync pending. */
     @Test
     fun signOutNativeDisableWithUnreadableDemandRecordsPendingSync() =
         runBlocking {
@@ -635,11 +540,9 @@ class FcmAutoInitDeliveryModeHandoffTest {
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 failReads.set(true)
-
                 fixture.runWithMainLooperPumping {
                     fixture.appState.notificationDelivery.settleFcmAutoInitAfterSignOutNativeDisable(ACCOUNT_A)
                 }
-
                 assertTrue("unreadable demand must leave its retry pending", store.nativePushRegistrationSyncPending())
                 assertTrue("unreadable demand never writes auto-init", platform.autoInitWrites.isEmpty())
             } finally {

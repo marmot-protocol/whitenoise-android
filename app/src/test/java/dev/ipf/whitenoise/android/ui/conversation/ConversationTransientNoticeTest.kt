@@ -177,10 +177,7 @@ class ConversationTransientNoticeTest {
         assertEquals(contentBefore.bottom, contentAfter.bottom, POSITION_TOLERANCE)
     }
 
-    /**
-     * The open conversation owns the app's banners: a global confirmation and a snackbar both render once, in the
-     * row below its header and playback strip, while the shell's own slot renders nothing (#3312).
-     */
+    /** The open conversation renders global banners once below its header; the shell's slot stays empty (#3312). */
     @Test
     fun theConversationRowIsTheOnlyHostOfGlobalBannersWhileItIsOpen() {
         val fixture = renderHostedConversation()
@@ -229,12 +226,7 @@ class ConversationTransientNoticeTest {
         assertEquals(transcriptBefore, composeRule.onNodeWithTag(TRANSCRIPT_TAG).fetchSemanticsNode().boundsInRoot)
     }
 
-    /**
-     * A modal over the conversation, such as a profile or a full-screen viewer, takes the banners while it is open
-     * and hands them back when it closes. Production modals compose inside the routed conversation's scope, so a
-     * notice scoped to this conversation shows in the modal's own slot too, while one scoped to another chat never
-     * renders anywhere over this conversation.
-     */
+    /** A modal over the conversation takes its banners while open; notices for another chat never render here. */
     @Test
     fun aModalTakesTheBannersAndHandsThemBack() {
         val fixture = renderHostedConversation()

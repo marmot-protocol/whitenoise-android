@@ -12,16 +12,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatRowSelectionClickTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun selectionRowTapTogglesButLongPressIsNoOp() {
+    @Test fun selectionRowTapTogglesButLongPressIsNoOp() {
         var clicks = 0
         composeRule.setContent {
             Box(
@@ -30,10 +27,8 @@ class ChatRowSelectionClickTest {
                     .chatListSelectionRowClickable { clicks++ },
             )
         }
-
         composeRule.onNodeWithTag("selection-row").performClick()
         assertEquals(1, clicks)
-
         composeRule.onNodeWithTag("selection-row").performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 200)

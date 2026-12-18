@@ -31,13 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
 private const val INVITE_AWAIT_TIMEOUT_MS = 30_000L
 private const val NO_EXTRA_WRITE_WINDOW_MS = 250L
 
-/**
- * Orders the invite identity refresh against the live invite card it corrects (#2412).
- *
- * The refresh passes `silentUpdate` without `replaceCurrentMessage`, so it must reach the platform as an
- * update that keeps the first card's group alerting and rank. Otherwise SystemUI withdraws the banner that the
- * first post is still showing, just to replace a fallback name with the resolved one.
- */
+/** #2412: the invite identity refresh updates the live card keeping its alerting and rank. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NotificationInviteRefreshOrderingTest {
@@ -60,34 +54,26 @@ class NotificationInviteRefreshOrderingTest {
         manager.cancelAll()
     }
 
-    /**
-     * A resolved sender name rewrites the live invite once, as an update that keeps its alerting and rank. The card's
-     * text names only the group, so the resolved name never appears in it.
-     */
+    /** A resolved sender rewrites the live invite once, keeping alerting and rank; the text names only the group. */
     @Test
     fun resolvedInviteSenderRefreshesTheLiveCardWithoutEndingItsHeadsUp() =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    emitStartupNotification = false,
-                    notificationUsersHaveDisplayNames = false,
-                    localDisplayName = null,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                emitStartupNotification = false,
+                notificationUsersHaveDisplayNames = false,
+                localDisplayName = null,
+            ).use { fixture ->
                 withWriteCount { writes ->
                     fixture.bootstrap()
-                    // A warm name cache makes the first card and the post-deadline resolution agree, so the late
-                    // text correction finds nothing to change and leaves the shared write permit to the refresh.
+                    // A warm name cache leaves the late correction nothing to change; the permit goes to the refresh.
                     fixture.warmNpubCache()
                     fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(invite) }
-                    val first = awaitInviteCard(fixture) { true }
+                    val first = awaitInviteCard(fixture)
                     fixture.runWithMainLooperPumping { delay(NO_EXTRA_WRITE_WINDOW_MS) }
-
                     assertEquals(0, first.flags and Notification.FLAG_ONLY_ALERT_ONCE)
                     assertEquals(Notification.GROUP_ALERT_CHILDREN, first.groupAlertBehavior)
                     assertEquals(1, writes.get())
-
                     fixture.appState.applyAccountSwitchProfileSeed(
                         AccountSwitchProfileSeed(
                             accountIdHex = invite.sender.accountIdHex,
@@ -98,9 +84,7 @@ class NotificationInviteRefreshOrderingTest {
                     )
                     val refreshed = awaitInviteCard(fixture) { writes.get() >= 2 }
                     delay(NO_EXTRA_WRITE_WINDOW_MS)
-
                     assertFalse(refreshed.bodyText().contains(RESOLVED_NAME))
-
                     assertTrue(refreshed.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
                     assertEquals(first.groupAlertBehavior, refreshed.groupAlertBehavior)
                     assertEquals(first.group, refreshed.group)
@@ -111,22 +95,23 @@ class NotificationInviteRefreshOrderingTest {
                     assertEquals(2, writes.get())
                     assertEquals(1, manager.activeNotifications.count { it.tag == inviteKey })
                 }
-            } finally {
-                fixture.close()
             }
         }
 
-    /** Polls the invite card while pumping Robolectric main, returning the first card that satisfies [accept]. */
+    /**
+     * Polls the invite card while pumping Robolectric main, returning the first card read once [ready] holds.
+     * [ready] is checked before the read, so a write landing between the two cannot return the card it replaced.
+     */
     private suspend fun awaitInviteCard(
         fixture: NotificationBootstrapTestFixture,
-        accept: (Notification) -> Boolean,
+        ready: () -> Boolean = { true },
     ): Notification =
         fixture.runWithMainLooperPumping {
             withTimeout(INVITE_AWAIT_TIMEOUT_MS) {
-                var card = liveInviteCard()
-                while (card?.let(accept) != true) {
-                    delay(10L)
-                    card = liveInviteCard()
+                var card: Notification? = null
+                while (card == null) {
+                    if (ready()) card = liveInviteCard()
+                    if (card == null) delay(10L)
                 }
                 checkNotNull(card)
             }
@@ -138,7 +123,6 @@ class NotificationInviteRefreshOrderingTest {
             .firstOrNull { it.tag == inviteKey && it.id == LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID }
             ?.notification
 
-    /** The visible body of an invite card as plain text. */
     private fun Notification.bodyText(): String = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
 
     /** Counts serialized platform writes for the synthetic invite while [block] runs. */

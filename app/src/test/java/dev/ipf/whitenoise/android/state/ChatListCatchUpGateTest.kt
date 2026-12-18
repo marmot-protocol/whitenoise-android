@@ -9,7 +9,6 @@ class ChatListCatchUpGateTest {
     @Test
     fun onlyTheInitialRequestIsClaimed() {
         val gate = ChatListCatchUpGate()
-
         assertTrue(gate.claimInitial())
         repeat(10) {
             assertFalse(gate.claimInitial())
@@ -21,7 +20,6 @@ class ChatListCatchUpGateTest {
     fun aNewBindReceivesAFreshGate() {
         val previous = ChatListCatchUpGate()
         previous.claimInitial()
-
         assertTrue(ChatListCatchUpGate().claimInitial())
     }
 }

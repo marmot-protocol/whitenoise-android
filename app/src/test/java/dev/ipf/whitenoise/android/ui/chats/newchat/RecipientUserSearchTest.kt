@@ -21,8 +21,7 @@ import org.junit.Test
 
 class RecipientUserSearchTest {
     /** Query, account, and follow revisions each replace the lifecycle-bound search producer. */
-    @Test
-    fun requestKeyChangesAcrossEveryStalenessBoundary() {
+    @Test fun requestKeyChangesAcrossEveryStalenessBoundary() {
         val request =
             RecipientSearchRequestKey(
                 query = "alice",
@@ -30,7 +29,6 @@ class RecipientUserSearchTest {
                 activeAccountIdHex = "aa",
                 relationshipRevision = 7L,
             )
-
         assertEquals(
             7,
             setOf(
@@ -46,8 +44,7 @@ class RecipientUserSearchTest {
     }
 
     /** A non-cancellable native read cannot publish after its query/account owner is cancelled. */
-    @Test
-    fun cancelledOwnerRejectsLateNativeValue() =
+    @Test fun cancelledOwnerRejectsLateNativeValue() =
         runTest {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -63,18 +60,15 @@ class RecipientUserSearchTest {
                             }
                         }
                 }
-
             started.await()
             job.cancel()
             release.complete(Unit)
             job.join()
-
             assertNull(published)
         }
 
     /** A subscription returned after cancellation is closed without consuming stale updates. */
-    @Test
-    fun cancelledOpenClosesLateSubscriptionWithoutConsumption() =
+    @Test fun cancelledOpenClosesLateSubscriptionWithoutConsumption() =
         runTest {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -95,35 +89,24 @@ class RecipientUserSearchTest {
                         },
                     )
                 }
-
             started.await()
             job.cancel()
             release.complete(Unit)
             job.join()
-
             assertTrue(subscription.closed)
             assertFalse(consumed)
         }
 
-    @Test
-    fun subscriptionClosesAfterSuccessAndFailure() =
+    @Test fun subscriptionClosesAfterSuccessAndFailure() =
         runTest {
             val successful = RecordingCloseable()
-            val result =
-                withClosedRecipientSearchSubscription(
-                    open = { successful },
-                    consume = { "done" },
-                )
+            val result = withClosedRecipientSearchSubscription(open = { successful }, consume = { "done" })
             assertEquals("done", result)
             assertTrue(successful.closed)
-
             val failed = RecordingCloseable()
             var failure: Throwable? = null
             try {
-                withClosedRecipientSearchSubscription(
-                    open = { failed },
-                    consume = { error("failed") },
-                )
+                withClosedRecipientSearchSubscription(open = { failed }, consume = { error("failed") })
             } catch (error: Throwable) {
                 failure = error
             }
@@ -131,8 +114,7 @@ class RecipientUserSearchTest {
             assertTrue(failed.closed)
         }
 
-    @Test
-    fun subscriptionClosesAndRethrowsCancellation() =
+    @Test fun subscriptionClosesAndRethrowsCancellation() =
         runTest {
             val subscription = RecordingCloseable()
             var failure: Throwable? = null
@@ -148,22 +130,17 @@ class RecipientUserSearchTest {
             assertTrue(subscription.closed)
         }
 
-    @Test
-    fun closeFailureIsSuppressedWithoutReplacingCancellation() =
+    @Test fun closeFailureIsSuppressedWithoutReplacingCancellation() =
         runTest {
             val closeFailure = IllegalStateException("close failed")
             val subscription = RecordingCloseable(closeFailure)
             val cancellation = CancellationException("left screen")
             var failure: Throwable? = null
             try {
-                withClosedRecipientSearchSubscription(
-                    open = { subscription },
-                    consume = { throw cancellation },
-                )
+                withClosedRecipientSearchSubscription(open = { subscription }, consume = { throw cancellation })
             } catch (error: Throwable) {
                 failure = error
             }
-
             val thrown = requireNotNull(failure)
             assertSame(cancellation, thrown)
             val suppressed = thrown.suppressed.single()
@@ -172,33 +149,24 @@ class RecipientUserSearchTest {
             assertTrue(subscription.closed)
         }
 
-    @Test
-    fun closeFailurePropagatesWhenConsumeSucceeds() =
+    @Test fun closeFailurePropagatesWhenConsumeSucceeds() =
         runTest {
             val closeFailure = IllegalStateException("close failed")
             var failure: Throwable? = null
             try {
-                withClosedRecipientSearchSubscription(
-                    open = { RecordingCloseable(closeFailure) },
-                    consume = { "done" },
-                )
+                withClosedRecipientSearchSubscription(open = { RecordingCloseable(closeFailure) }, consume = { "done" })
             } catch (error: Throwable) {
                 failure = error
             }
-
             val thrown = requireNotNull(failure)
             assertTrue(thrown is IllegalStateException)
             assertEquals(closeFailure.message, thrown.message)
         }
 
-    @Test
-    fun followReadFailureFallsBackButCancellationPropagates() =
+    @Test fun followReadFailureFallsBackButCancellationPropagates() =
         runTest {
             assertTrue(loadRecipientSearchFollowIds { error("cache unavailable") }.isEmpty())
-            assertEquals(
-                setOf("ab", "cd"),
-                loadRecipientSearchFollowIds { listOf(" AB ", "cd") },
-            )
+            assertEquals(setOf("ab", "cd"), loadRecipientSearchFollowIds { listOf(" AB ", "cd") })
             var failure: Throwable? = null
             try {
                 loadRecipientSearchFollowIds { throw CancellationException("cancelled") }
@@ -208,13 +176,11 @@ class RecipientUserSearchTest {
             assertTrue(failure is CancellationException)
         }
 
-    @Test
-    fun progressKeepsPartialResultsAndRecordsTerminalState() {
+    @Test fun progressKeepsPartialResultsAndRecordsTerminalState() {
         val partial =
             RecipientSearchProgress()
                 .withTrigger(SearchUpdateTriggerFfi.RadiusTimeout(2u))
                 .withTrigger(SearchUpdateTriggerFfi.Error("relay unavailable"))
-
         assertTrue(partial.isIncomplete)
         assertTrue(partial.failed)
         assertFalse(partial.completed)
@@ -222,8 +188,7 @@ class RecipientUserSearchTest {
     }
 
     /** Cache hits publish before traversal finishes; later rows fully replace matching identities. */
-    @Test
-    fun cachedRowsAreReplacedAndRerankedWithoutDuplicates() =
+    @Test fun cachedRowsAreReplacedAndRerankedWithoutDuplicates() =
         runTest {
             val alice = searchResult("a".repeat(64), "Cached Alice")
             val bob = searchResult("b".repeat(64), "Bob").copy(radius = 1u)
@@ -277,8 +242,7 @@ class RecipientUserSearchTest {
         }
 
     /** Updated rows can remove old metadata and follow badges, including on a partial terminal batch. */
-    @Test
-    fun replacementsClearOldFieldsAndPreservePartialResults() =
+    @Test fun replacementsClearOldFieldsAndPreservePartialResults() =
         runTest {
             val initial = searchResult("a".repeat(64), "Alice").copy(isFollowedBySearcher = true)
             val replacement = initial.copy(profile = null, isFollowedBySearcher = false, radius = 255u)

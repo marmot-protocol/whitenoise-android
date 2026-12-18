@@ -16,7 +16,10 @@ import dev.ipf.whitenoise.android.state.DeviceLinkChoices
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkNative
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
+import dev.ipf.whitenoise.android.state.DeviceSecuritySignals
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.deviceLinkInvalidation
+import dev.ipf.whitenoise.android.state.nextMatchingEvent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.subscribeEventsOwned
 import kotlinx.coroutines.Dispatchers
@@ -29,13 +32,15 @@ private const val EVENT_STREAM_RETRY_MS = 2_000L
 /**
  * Runs [follow] against MDK's event stream for as long as [lifecycle] is started, and again after each time the
  * stream ends, so a closed stream or a failed subscription never leaves a screen without updates. [follow] receives
- * the stream's next-event read, or null when the stream could not be opened and it should read once instead. A read
+ * the stream's next-event read, which skips events failing [matches] on the IO thread so only wanted events resume the
+ * caller, or null when the stream could not be opened and it should read once instead. A read
  * that throws ends that round like a closed stream, so it is retried too. The subscription is always released, off
  * the main thread, even when the caller is cancelled.
  */
 internal suspend fun WhiteNoiseAppState.followEventsWhileStarted(
     lifecycle: Lifecycle,
     retryMs: Long = EVENT_STREAM_RETRY_MS,
+    matches: (MarmotEventFfi) -> Boolean = { true },
     follow: suspend (nextEvent: (suspend () -> MarmotEventFfi?)?) -> Unit,
 ) {
     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -43,7 +48,7 @@ internal suspend fun WhiteNoiseAppState.followEventsWhileStarted(
             val subscription = runCatchingCancellable { subscribeEventsOwned() }.getOrNull()
             try {
                 runCatchingCancellable {
-                    follow(subscription?.let { stream -> { withContext(Dispatchers.IO) { stream.next() } } })
+                    follow(subscription?.let { stream -> { nextMatchingEvent(matches = matches) { stream.next() } } })
                 }
             } finally {
                 subscription?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { it.destroy() } } }
@@ -73,7 +78,10 @@ internal class RuntimeDeviceLink(
             val account = checkNotNull(appState.activeAccount)
             io {
                 DeviceLinkOffers.shared(appState.appContext).repair(account.accountIdHex).start(
-                    rotate = { rotateKeyPackage(accountRef) },
+                    rotate = {
+                        rotateKeyPackage(accountRef)
+                        DeviceSecuritySignals.notifyChanged()
+                    },
                     pair = { startDeviceLink(accountRef) },
                 )
             }.also { link ->
@@ -134,19 +142,16 @@ internal class RuntimeDeviceLink(
 internal fun rememberDeviceLinkController(appState: WhiteNoiseAppState): DeviceLinkController? {
     val accountRef = appState.activeAccountRef
     val runtimeGeneration = appState.runtimeGeneration
-    val localSigning = appState.activeAccount?.localSigning == true
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val controller =
-        remember(accountRef, runtimeGeneration, localSigning) {
+        remember(accountRef, runtimeGeneration) {
             accountRef?.let { account ->
                 DeviceLinkController(
                     accountRef = account,
                     native = RuntimeDeviceLink(appState),
-                    canLink = localSigning,
                     owns = {
                         appState.activeAccountRef == account &&
-                            appState.runtimeGeneration == runtimeGeneration &&
-                            (appState.activeAccount?.localSigning == true) == localSigning
+                            appState.runtimeGeneration == runtimeGeneration
                     },
                 )
             }
@@ -154,7 +159,11 @@ internal fun rememberDeviceLinkController(appState: WhiteNoiseAppState): DeviceL
     DisposableEffect(controller) { onDispose { controller?.retire() } }
     LaunchedEffect(controller, lifecycle) {
         val owner = controller ?: return@LaunchedEffect
-        appState.followEventsWhileStarted(lifecycle) { nextEvent ->
+        val account = owner.accountRef
+        appState.followEventsWhileStarted(
+            lifecycle,
+            matches = { event -> deviceLinkInvalidation(event, account) != null },
+        ) { nextEvent ->
             if (nextEvent == null) {
                 owner.refreshRoster()
                 owner.refreshLink()

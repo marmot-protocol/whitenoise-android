@@ -21,7 +21,9 @@
           "MED-003",
           "MED-009",
           "MED-026",
-          "MED-056"
+          "MED-056",
+          "CON-104",
+          "CON-105"
         ]
       },
       {
@@ -69,29 +71,9 @@
         ]
       },
       {
-        "surface": "string:media_attachment_remove",
+        "surface": "string:media_attachment_remove_named",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerAttachmentShelf.kt",
-        "anchor": "R.string.media_attachment_remove",
-        "test_ids": [
-          "MED-003",
-          "MED-009",
-          "MED-056"
-        ]
-      },
-      {
-        "surface": "string:reply_media_document",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerAttachmentShelf.kt",
-        "anchor": "R.string.reply_media_document",
-        "test_ids": [
-          "MED-003",
-          "MED-009",
-          "MED-056"
-        ]
-      },
-      {
-        "surface": "string:reply_media_video",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerAttachmentShelf.kt",
-        "anchor": "R.string.reply_media_video",
+        "anchor": "R.string.media_attachment_remove_named",
         "test_ids": [
           "MED-003",
           "MED-009",

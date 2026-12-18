@@ -2,11 +2,11 @@ package dev.ipf.whitenoise.android.ui.account
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -30,10 +30,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ProfileSwitcherQueuedStartTest {
-    /** Close before mutation dispatch never enters native recovery. */
     @Test fun closeBeforeMutationDispatchNeverEntersNativeRecovery() = queuedStart(close = true)
 
-    /** Teardown before mutation dispatch never enters native recovery. */
     @Test fun teardownBeforeMutationDispatchNeverEntersNativeRecovery() = queuedStart(close = false)
 
     /** A cancelled Material exit may accept another row, but cannot revive the old queued activation. */
@@ -73,8 +71,8 @@ class ProfileSwitcherQueuedStartTest {
                     DraftStore.forContext(context),
                     { null },
                     listOf(
-                        AccountSummaryFfi("a", "aa".repeat(32), true, false, false, true, false),
-                        AccountSummaryFfi("retained", "bb".repeat(32), true, false, true, false, false),
+                        UiOtherFixtures.account("a", "aa".repeat(32)),
+                        UiOtherFixtures.account("retained", "bb".repeat(32)).copy(signedOut = true, running = false),
                     ),
                     "a",
                     profileReader = { null },

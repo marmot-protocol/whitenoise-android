@@ -13,10 +13,10 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ConversationPresentationFfi
 import dev.ipf.marmotkit.PresentationResolutionFfi
@@ -29,9 +29,6 @@ import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ContactPictureStore
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.chatListItemFromProjection
 import dev.ipf.whitenoise.android.state.contactPicturePng
@@ -39,7 +36,6 @@ import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.ui.chats.ChatListItemAvatar
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageSenderAvatarSlot
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -80,11 +76,9 @@ class PrivateContactAvatarSurfaceTest {
         val source = PrivateContactAvatarLoader.source(reference, null)
         val bytes = contactPicturePng(Color.BLUE)
         val public = BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Row(Modifier.testTag("sender-slot")) {
-                    MessageSenderAvatarSlot(true, "Maya", "contact", source, true, false, {}, public)
-                }
+        composeRule.setUiOtherContent {
+            Row(Modifier.testTag("sender-slot")) {
+                MessageSenderAvatarSlot(true, "Maya", "contact", source, true, false, {}, public)
             }
         }
 
@@ -118,13 +112,11 @@ class PrivateContactAvatarSurfaceTest {
         val privateImage = runBlocking { AvatarImageLoader.load(source) }
         val publicBytes = contactPicturePng(Color.BLUE)
         val public = BitmapFactory.decodeByteArray(publicBytes, 0, publicBytes.size).asImageBitmap()
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Column {
-                    Box(Modifier.testTag("identity")) { Avatar("Maya", "contact", 64.dp, source, public) }
-                    Row(Modifier.testTag("sender-slot")) {
-                        MessageSenderAvatarSlot(true, "Maya", "contact", source, true, false, {}, public)
-                    }
+        composeRule.setUiOtherContent {
+            Column {
+                Box(Modifier.testTag("identity")) { Avatar("Maya", "contact", 64.dp, source, public) }
+                Row(Modifier.testTag("sender-slot")) {
+                    MessageSenderAvatarSlot(true, "Maya", "contact", source, true, false, {}, public)
                 }
             }
         }
@@ -154,7 +146,6 @@ class PrivateContactAvatarSurfaceTest {
      */
     @Test fun coldDirectRowNeverShowsThePublicPictureItsPrivateOverrideReplaces() {
         val pixel = renderColdDirectRow(privateFileMissing = false)
-
         assertNotEquals("the first frame must not show the replaced public picture", Color.BLUE, pixel())
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(SETTLE_TIMEOUT_MS) { pixel() == Color.RED }
@@ -163,7 +154,6 @@ class PrivateContactAvatarSurfaceTest {
     /** A public picture already decoded elsewhere in the session does not stand in for the pending override. */
     @Test fun coldDirectRowWithItsPublicPictureCachedWaitsForThePrivateOne() {
         val pixel = renderColdDirectRow(privateFileMissing = false, publicCachedByUrl = true)
-
         assertNotEquals("the first frame must not show the replaced public picture", Color.BLUE, pixel())
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(SETTLE_TIMEOUT_MS) { pixel() == Color.RED }
@@ -172,29 +162,24 @@ class PrivateContactAvatarSurfaceTest {
     /** A private selection whose file is gone still falls back to the peer's public picture. */
     @Test fun coldDirectRowWithAMissingPrivateFileShowsThePublicPicture() {
         val pixel = renderColdDirectRow(privateFileMissing = true)
-
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntil(SETTLE_TIMEOUT_MS) { pixel() == Color.BLUE }
     }
 
-    /**
-     * Renders the real chat-row avatar of an unnamed direct chat with frames held. Only the peer's public picture
-     * (blue) is decoded, as the first-frame preparation leaves it; the private picture (red) is on disk only.
-     * Returns a sampler of the rendered avatar's centre pixel.
-     */
+    /** Renders the real chat-row avatar of an unnamed direct chat with frames held. */
     private fun renderColdDirectRow(
         privateFileMissing: Boolean,
         publicCachedByUrl: Boolean = false,
     ): () -> Int {
         val context = RuntimeEnvironment.getApplication()
         val state =
-            WhiteNoiseAppState(
-                context = context,
-                draftStore = DraftStore(NoDrafts),
+            UiOtherFixtures.appState(
+                context,
+                OWNER,
+                accounts = listOf(UiOtherFixtures.account(OWNER, SELF)),
                 accountIdHexResolver = { SELF },
-                accounts = listOf(AccountSummaryFfi(OWNER, SELF, true, false, false, true, false)),
-                activeAccountRef = OWNER,
             )
+        state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = OWNER)
         val store = state.contactPictureStore
         store.save(OWNER, PEER, "", "", ContactPictureChange.Replace(contactPicturePng(Color.RED))) { true }
         val reference = checkNotNull(store.reference(OWNER, PEER))
@@ -231,10 +216,8 @@ class PrivateContactAvatarSurfaceTest {
         val item = directChatItem(asset)
         assertNull("the private picture is still only on disk", AvatarImageLoader.cachedImage(reference.cacheKey))
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                Box(Modifier.testTag("row-avatar")) { ChatListItemAvatar(item, state, OWNER, "Maya", 64.dp) }
-            }
+        composeRule.setUiOtherContent {
+            Box(Modifier.testTag("row-avatar")) { ChatListItemAvatar(item, state, OWNER, "Maya", 64.dp) }
         }
         return {
             val bitmap = composeRule.onNodeWithTag("row-avatar").captureToImage().asAndroidBitmap()
@@ -264,16 +247,6 @@ class PrivateContactAvatarSurfaceTest {
         val item = chatListItemFromProjection(row, presentation, asset, activeAccountIdHex = SELF)
         check(item.avatarAccount == PEER)
         return item
-    }
-
-    /** Drafts are irrelevant to avatars. */
-    private object NoDrafts : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

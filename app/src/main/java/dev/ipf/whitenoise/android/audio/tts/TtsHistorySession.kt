@@ -2,14 +2,13 @@ package dev.ipf.whitenoise.android.audio.tts
 
 import androidx.annotation.VisibleForTesting
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-
-private const val RENDERED_SEEK_TIMEOUT_MS = 5_000L
 
 /** Transport-visible progress of a pending read-aloud history edge request. */
 sealed interface TtsHistoryEdgeState {
@@ -51,6 +50,17 @@ internal interface TtsHistoryPager {
     ): Boolean
 
     suspend fun projectSpeakable(record: AppMessageRecordFfi): TtsSpeakableEntry?
+
+    /** True while [entry] still matches the live conversation row's body, deletion, and invalidation state. */
+    fun isEntryCurrent(entry: TtsSpeakableEntry): Boolean {
+        val id = entry.messageIdHex
+        if (id.isEmpty()) return true
+        val live = timelineRecords().firstOrNull { it.messageIdHex == id }
+        val expected = entry.sourceText
+        return live != null &&
+            !live.invalidated &&
+            (expected == null || resolveTtsSpeakableSource(live, editedText = null)?.text == expected)
+    }
 }
 
 /**
@@ -61,9 +71,10 @@ internal interface TtsHistoryPager {
  * every invalidation (stop, replacement, conversation switch) advances.
  */
 class TtsHistorySession internal constructor(
-    private val controller: TtsController,
+    internal val controller: TtsController,
     private val scope: CoroutineScope,
     private val resolvePager: (accountRef: String?, groupIdHex: String) -> TtsHistoryPager?,
+    private val preparationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val _edgeState = MutableStateFlow<TtsHistoryEdgeState?>(null)
     val edgeState: StateFlow<TtsHistoryEdgeState?> = _edgeState.asStateFlow()
@@ -73,20 +84,18 @@ class TtsHistorySession internal constructor(
 
     private var conversation: TtsConversationSource? = null
     private val pending = TtsHistoryPendingRequest { _edgeState.value = null }
-    private var liveTailAttached = true
+    internal var liveTailAttached = true
+    internal var lastKnownTimelineTailId: String? = null
 
-    /** A transient audible-window reservation, unlike permanent tail detachment. */
+    // The live conversation tail as last verified against the timeline. A
+    // genuine arrival keeps this id in the loaded window, a window trim drops
+    // it — that asymmetry is what tells the two apart at append time.
     internal val liveAppendDeferred: Boolean
         get() = pending.playbackDeferral && !pending.renderedSeek
 
     /** Optional barrier used by concurrency tests at the guarded settlement boundary. */
     @VisibleForTesting
     internal var settlementAwaiterForTests: (() -> Unit)? = null
-
-    // The live conversation tail as last verified against the timeline. A
-    // genuine arrival keeps this id in the loaded window, a window trim drops
-    // it — that asymmetry is what tells the two apart at append time.
-    private var lastKnownTimelineTailId: String? = null
 
     init {
         scope.launch {
@@ -101,6 +110,7 @@ class TtsHistorySession internal constructor(
     fun onConversationSessionStarted(
         accountRef: String?,
         groupIdHex: String,
+        capturedLiveTailId: String? = null,
     ) {
         val sourceAccount = accountRef?.takeIf { it.isNotBlank() }
         val sourceGroup = groupIdHex.takeIf { it.isNotBlank() }
@@ -111,23 +121,16 @@ class TtsHistorySession internal constructor(
         }
         pending.invalidate()
         conversation =
-            TtsConversationSource(
-                accountRef = sourceAccount,
-                groupIdHex = sourceGroup,
-                sessionId = sessionId,
-            ).also { mutableConversationSource.value = it }
-        val timelineTailId =
-            resolvePager(sourceAccount, sourceGroup)
-                ?.timelineRecords()
-                ?.lastOrNull()
-                ?.messageIdHex
-        // A capped backlog start queues only the oldest slice, leaving the
-        // queue tail mid-history. Claiming the live tail there would splice
-        // arrivals next to unrelated old messages and strand the unqueued
-        // remainder — the newer-edge walk pages it instead and reattaches
-        // once the queue tail really is the timeline tail.
-        liveTailAttached = timelineTailId != null && timelineTailId == controller.queuedMessageIds().lastOrNull()
-        lastKnownTimelineTailId = timelineTailId
+            TtsConversationSource(sourceAccount, sourceGroup, sessionId)
+                .also { mutableConversationSource.value = it }
+        val tail =
+            resolveInitialLiveTail(
+                pager = resolvePager(sourceAccount, sourceGroup),
+                queueTailId = controller.queuedMessageIds().lastOrNull(),
+                capturedLiveTailId = capturedLiveTailId,
+            )
+        liveTailAttached = tail.attached
+        lastKnownTimelineTailId = tail.knownTailId
     }
 
     /** Queue stopped or replaced by non-conversation speech: paging detaches. */
@@ -189,38 +192,30 @@ class TtsHistorySession internal constructor(
         } else {
             pending.targetSeek = true
             pending.playbackDeferral = true
-            val direction =
-                if (timelineAt <
-                    (controller.queuedMessagesSnapshot().firstOrNull()?.timelineAt ?: 0uL)
-                ) {
-                    TtsHistoryDirection.Older
-                } else {
-                    TtsHistoryDirection.Newer
-                }
+            val direction = controller.seekDirectionFor(timelineAt)
             _edgeState.value = TtsHistoryEdgeState.Loading(direction)
             pending.job =
                 scope.launch {
-                    val entry =
-                        TtsSentenceSeekLoader(
+                    val (entry, prepared) =
+                        controller.loadAndPrepareSeekTarget(
                             resolvePager = { resolvePager(source.accountRef, source.groupIdHex) },
-                            isCurrent = { pending.requests.isCurrent(generation) },
-                        ).load(messageIdHex, timelineAt)
+                            messageIdHex = messageIdHex,
+                            timelineAt = timelineAt,
+                            dispatcher = preparationDispatcher,
+                        ) { pending.requests.isCurrent(generation) }
                     pending.requests.runIfCurrent(generation) {
                         pending.targetSeek = false
                         pending.playbackDeferral = false
-                        if (conversation != source ||
-                            controller.state.value.sessionId != source.sessionId
-                        ) {
+                        if (conversation != source || controller.state.value.sessionId != source.sessionId) {
                             return@runIfCurrent
                         }
-                        val committed =
-                            entry != null &&
-                                controller.installSeekTarget(entry, sentenceOrdinal, source.sessionId, projectionId)
-                        controller.settleEdgeRequest(
-                            if (committed) TtsEdgeSettlement.Resolved else TtsEdgeSettlement.Retained,
-                        )
+                        val currentPager = resolvePager(source.accountRef, source.groupIdHex)
+                        val commit =
+                            entry?.let {
+                                TtsSeekTargetCommit(it, sentenceOrdinal, source.sessionId, projectionId, prepared)
+                            }
+                        val committed = commitPreparedSentenceSeek(currentPager, commit)
                         _edgeState.value = if (committed) null else TtsHistoryEdgeState.Failed(direction)
-                        if (committed) liveTailAttached = false
                     }
                 }
             true
@@ -253,28 +248,18 @@ class TtsHistorySession internal constructor(
             pending.playbackDeferral = true
             pending.renderedSeek = true
             // Keep speech and live arrivals running, but retain the terminal cursor until settlement.
-            val direction =
-                if (timelineAt < (controller.queuedMessagesSnapshot().firstOrNull()?.timelineAt ?: 0uL)) {
-                    TtsHistoryDirection.Older
-                } else {
-                    TtsHistoryDirection.Newer
-                }
-            _edgeState.value = TtsHistoryEdgeState.Loading(direction)
+            _edgeState.value = TtsHistoryEdgeState.Loading(controller.seekDirectionFor(timelineAt))
             pending.job =
                 scope.launch {
+                    var installedTails: Pair<String?, String?>? = null
                     val committed =
-                        try {
-                            kotlinx.coroutines.withTimeoutOrNull(RENDERED_SEEK_TIMEOUT_MS) {
-                                val request = resolveTarget() ?: return@withTimeoutOrNull false
-                                if (request.entry.messageIdHex != messageIdHex) return@withTimeoutOrNull false
-                                controller.installRenderedSeekTarget(request, source.sessionId) {
-                                    pending.requests.isCurrent(generation)
-                                }
-                            } == true
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            false
+                        controller.installRenderedSeekWithinTimeout(
+                            messageIdHex = messageIdHex,
+                            sessionId = source.sessionId,
+                            isCurrent = { pending.requests.isCurrent(generation) },
+                            resolveTarget = resolveTarget,
+                        ) { before, after ->
+                            installedTails = before to after
                         }
                     pending.requests.runIfCurrent(generation) {
                         pending.targetSeek = false
@@ -286,11 +271,12 @@ class TtsHistorySession internal constructor(
                         controller.settleEdgeRequest(
                             if (committed) TtsEdgeSettlement.Resolved else TtsEdgeSettlement.Retained,
                         )
-                        _edgeState.value = null
                         if (committed) {
-                            liveTailAttached = false
-                            onCommitted()
+                            val pager = resolvePager(source.accountRef, source.groupIdHex)
+                            applySeekTailAttachment(pager, installedTails?.first, installedTails?.second)
                         }
+                        _edgeState.value = null
+                        if (committed) onCommitted()
                     }
                 }
         } else {
@@ -322,15 +308,10 @@ class TtsHistorySession internal constructor(
         TtsHistoryNavigation(
             conversation = { conversation },
             beforeNavigate = {
-                if (_edgeState.value is TtsHistoryEdgeState.Loading) {
-                    if (pending.targetSeek) {
-                        cancelPendingSeek()
-                        true
-                    } else {
-                        false
-                    }
-                } else {
-                    true
+                when {
+                    _edgeState.value !is TtsHistoryEdgeState.Loading -> true
+                    pending.targetSeek -> true.also { cancelPendingSeek() }
+                    else -> false
                 }
             },
             startEdgeLoad = ::startEdgeLoad,
@@ -348,234 +329,79 @@ class TtsHistorySession internal constructor(
         _edgeState.value = TtsHistoryEdgeState.Loading(direction)
         pending.job =
             scope.launch {
+                val isStale = { !pending.requests.isCurrent(startedGeneration) }
                 val (pager, result) =
                     loadHistoryEdge(
                         resolvePager = { resolvePager(convo.accountRef, convo.groupIdHex) },
                         queuedMessages = controller::queuedMessagesSnapshot,
                         direction = direction,
-                        isStale = { !pending.requests.isCurrent(startedGeneration) },
+                        isStale = isStale,
                     )
+                val preparedExtension =
+                    (result as? TtsHistoryEdgeWalk.Result.Found)?.let { found ->
+                        controller.prepareWindowEntriesOffLock(found.entries, preparationDispatcher, isStale)
+                    }
                 pending.requests.runIfCurrent(startedGeneration) {
                     settlementAwaiterForTests?.invoke()
                     if (conversation != convo) return@runIfCurrent
-                    // Every reachable branch settles the queue's edge deferral: a
-                    // final chunk that finished mid-request parked instead of ending
-                    // playback, and only these outcomes can say how it resolves.
-                    when (result) {
-                        is TtsHistoryEdgeWalk.Result.Found ->
-                            try {
-                                // Found is only reachable through a resolved pager.
-                                pager?.let {
-                                    val tail =
-                                        TtsHistoryProjection(controller).apply(
-                                            it,
-                                            direction,
-                                            targetSentence,
-                                            result.entries,
-                                            liveTailAttached,
-                                        )
-                                    if (tail != null) {
-                                        liveTailAttached = tail.attached
-                                        tail.knownTailId?.let { id -> lastKnownTimelineTailId = id }
-                                    }
-                                }
-                            } finally {
-                                // An extension that landed already repositioned the
-                                // parked terminal, one that was refused has nothing
-                                // left to play. A throw must not strand either.
-                                controller.settleEdgeRequest(TtsEdgeSettlement.Resolved)
-                                _edgeState.value = null
+                    if (result is TtsHistoryEdgeWalk.Result.Found) {
+                        var settlement = TtsEdgeSettlement.Resolved
+                        try {
+                            pager?.let { resolvedPager ->
+                                val req =
+                                    TtsHistoryExtensionRequest(
+                                        resolvedPager,
+                                        direction,
+                                        targetSentence,
+                                        result.entries,
+                                        preparedExtension,
+                                        liveTailAttached,
+                                    )
+                                settlement = applyFoundHistoryExtension(req)
                             }
-
-                        TtsHistoryEdgeWalk.Result.EndOfHistory -> {
-                            _edgeState.value = null
-                            // Replaying the navigation call here instead would read
-                            // a cursor the parked terminal has already moved.
-                            controller.settleEdgeRequest(direction.endOfHistorySettlement())
-                        }
-
-                        TtsHistoryEdgeWalk.Result.Failed -> {
-                            // Retry-by-re-tap needs the window and cursor intact.
-                            controller.settleEdgeRequest(TtsEdgeSettlement.Retained)
-                            _edgeState.value = TtsHistoryEdgeState.Failed(direction)
-                        }
-
-                        TtsHistoryEdgeWalk.Result.PageBound -> {
-                            controller.settleEdgeRequest(TtsEdgeSettlement.Resolved)
+                        } finally {
+                            controller.settleEdgeRequest(settlement)
+                            pending.playbackDeferral = false
                             _edgeState.value = null
                         }
-
-                        // Unreachable: a stale walk means the generation already
-                        // advanced, which the guard above rejected. Settling here
-                        // would clobber whichever request re-armed since.
-                        TtsHistoryEdgeWalk.Result.Stale -> Unit
+                    } else {
+                        val nextEdgeState = settleNonFoundEdgeResult(controller, direction, result)
+                        pending.playbackDeferral = false
+                        _edgeState.value = nextEdgeState
                     }
-                    pending.playbackDeferral = false
                 }
             }
     }
 }
 
-/**
- * A genuine end of history keeps the pre-paging semantics of the tap that armed
- * the request: newer completes the session, older restarts the window.
- */
-private fun TtsHistoryDirection.endOfHistorySettlement(): TtsEdgeSettlement =
-    when (this) {
-        TtsHistoryDirection.Older -> TtsEdgeSettlement.RestartedWindow
-        TtsHistoryDirection.Newer -> TtsEdgeSettlement.CompletedSession
-    }
+private fun TtsHistorySession.commitPreparedSentenceSeek(
+    pager: TtsHistoryPager?,
+    commit: TtsSeekTargetCommit?,
+): Boolean {
+    var installedTails: Pair<String?, String?>? = null
+    val committed =
+        commit != null &&
+            pager?.isEntryCurrent(commit.entry) == true &&
+            controller.installSeekTargetAndObserveTail(commit) { before, after ->
+                installedTails = before to after
+            }
+    controller.settleEdgeRequest(if (committed) TtsEdgeSettlement.Resolved else TtsEdgeSettlement.Retained)
+    if (committed) applySeekTailAttachment(pager, installedTails?.first, installedTails?.second)
+    return committed
+}
 
-/**
- * One bounded hunt for the nearest speakable record beyond a window edge:
- * project what the loaded timeline already holds, otherwise page toward the
- * edge until something speakable, a deterministic bound, or an error appears.
- */
-private class TtsHistoryEdgeWalk(
-    private val pager: TtsHistoryPager,
-    private val direction: TtsHistoryDirection,
-    private val isStale: () -> Boolean,
+private fun TtsHistorySession.applySeekTailAttachment(
+    pager: TtsHistoryPager?,
+    tailBefore: String?,
+    tailAfter: String?,
 ) {
-    sealed interface Result {
-        data class Found(
-            val entries: List<TtsSpeakableEntry>,
-        ) : Result
-
-        data object EndOfHistory : Result
-
-        data object PageBound : Result
-
-        data object Failed : Result
-
-        data object Stale : Result
-    }
-
-    suspend fun run(
-        anchorId: String,
-        anchorTimelineAt: ULong,
-    ): Result {
-        var anchorRecoveryAttempted = false
-        var pagesLoaded = 0
-        var result: Result? = null
-        while (result == null) {
-            val records = pager.timelineRecords()
-            val anchorIndex = records.indexOfFirst { it.messageIdHex == anchorId }
-            result =
-                if (anchorIndex < 0) {
-                    // The queue window and the timeline window drifted apart
-                    // (the chat was scrolled elsewhere while listening). One
-                    // recovery walk toward the anchor, then retryable failure.
-                    recoverAnchor(anchorId, anchorTimelineAt, anchorRecoveryAttempted)
-                        .also { anchorRecoveryAttempted = true }
-                } else {
-                    val found = projectBeyond(records, anchorIndex)
-                    when {
-                        found != null -> if (isStale()) Result.Stale else found
-                        !hasMore() -> Result.EndOfHistory
-                        pagesLoaded >= MAX_EDGE_PAGES_PER_REQUEST -> Result.PageBound
-                        else -> {
-                            pagesLoaded += 1
-                            advanceOnePage()
-                        }
-                    }
-                }
-        }
-        return result
-    }
-
-    private suspend fun recoverAnchor(
-        anchorId: String,
-        anchorTimelineAt: ULong,
-        alreadyAttempted: Boolean,
-    ): Result? =
-        when {
-            alreadyAttempted || !pager.ensureLoaded(anchorId, anchorTimelineAt) -> Result.Failed
-            isStale() -> Result.Stale
-            else -> null
-        }
-
-    private suspend fun advanceOnePage(): Result? {
-        val advanced = if (direction == TtsHistoryDirection.Older) pager.loadOlder() else pager.loadNewer()
-        return when {
-            isStale() -> Result.Stale
-            advanced -> null
-            hasMore() -> Result.Failed
-            else -> Result.EndOfHistory
-        }
-    }
-
-    private fun hasMore(): Boolean =
-        when (direction) {
-            TtsHistoryDirection.Older -> pager.hasMoreBefore
-            TtsHistoryDirection.Newer -> pager.hasMoreAfter
-        }
-
-    private suspend fun projectBeyond(
-        records: List<AppMessageRecordFfi>,
-        anchorIndex: Int,
-    ): Result.Found? {
-        val beyond =
-            when (direction) {
-                TtsHistoryDirection.Newer -> records.subList(anchorIndex + 1, records.size)
-                TtsHistoryDirection.Older -> records.subList(0, anchorIndex).asReversed()
-            }
-        val nearestFirst = mutableListOf<TtsSpeakableEntry>()
-        for (record in beyond.take(MAX_PROJECTION_ATTEMPTS_PER_REQUEST)) {
-            pager.projectSpeakable(record)?.let(nearestFirst::add)
-            if (nearestFirst.size >= EDGE_FILL_TARGET_MESSAGES) break
-        }
-        if (nearestFirst.isEmpty()) return null
-        val ordered = if (direction == TtsHistoryDirection.Older) nearestFirst.asReversed() else nearestFirst
-        return Result.Found(entries = ordered.toList())
-    }
-}
-
-// One edge request pages at most this many canonical pages while hunting for
-// the next speakable record, so a long run of filtered records stays bounded.
-private const val MAX_EDGE_PAGES_PER_REQUEST = 6
-
-// How many speakable messages one edge request projects into the window —
-// enough to keep taps cheap without prefetching meaningful history.
-private const val EDGE_FILL_TARGET_MESSAGES = 10
-
-// Projection attempts one scan of the window may spend hunting for those
-// speakable records. Sized to a full live timeline window, so a realistic
-// window is scanned whole while an unbounded run of unspeakable records
-// cannot pile up projection work on the main thread per tap. Exhausting it
-// reads exactly like finding nothing more nearby.
-private const val MAX_PROJECTION_ATTEMPTS_PER_REQUEST = 200
-
-private suspend fun loadHistoryEdge(
-    resolvePager: () -> TtsHistoryPager?,
-    queuedMessages: () -> List<TtsQueuedMessage>,
-    direction: TtsHistoryDirection,
-    isStale: () -> Boolean,
-): Pair<TtsHistoryPager?, TtsHistoryEdgeWalk.Result> {
-    var pager: TtsHistoryPager? = null
-    val result =
-        try {
-            pager = resolvePager()
-            val queued = queuedMessages().filter { it.messageIdHex.isNotEmpty() }
-            val anchor =
-                if (direction == TtsHistoryDirection.Older) {
-                    queued.firstOrNull()
-                } else {
-                    queued.lastOrNull()
-                }
-            val resolvedPager = pager
-            if (resolvedPager == null || anchor == null) {
-                TtsHistoryEdgeWalk.Result.Failed
-            } else {
-                TtsHistoryEdgeWalk(
-                    resolvedPager,
-                    direction,
-                    isStale,
-                ).run(anchor.messageIdHex, anchor.timelineAt)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            TtsHistoryEdgeWalk.Result.Failed
-        }
-    return pager to result
+    val tail =
+        recomputeSeekLiveTailAttachment(
+            pager = pager,
+            tailBefore = tailBefore,
+            tailAfter = tailAfter ?: controller.queuedMessageIds().lastOrNull(),
+            wasAttached = liveTailAttached,
+        )
+    liveTailAttached = tail.attached
+    tail.knownTailId?.let { id -> lastKnownTimelineTailId = id }
 }

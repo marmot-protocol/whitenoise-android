@@ -43,6 +43,14 @@
           "DIC-011",
           "CHL-037"
         ]
+      },
+      {
+        "surface": "ChatRelayFeedbackDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsNewMessageFab.kt",
+        "anchor": "fun ChatRelayFeedbackDialog(",
+        "test_ids": [
+          "NCH-001"
+        ]
       }
     ],
     "settings_controls": [
@@ -76,6 +84,5 @@
         ]
       }
     ]
-  },
-  "discovery_exceptions": []
+  }
 }

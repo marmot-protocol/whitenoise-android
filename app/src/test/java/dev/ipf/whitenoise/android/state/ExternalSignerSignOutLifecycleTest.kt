@@ -15,12 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * Android-side coverage for #2132 after MarmotKit 0.9.15 made external-signer
- * accounts first-class sign-out participants. Android must follow MDK's
- * structured local-cleanup verdict instead of inferring support from signing
- * mode or clearing the active session after an unfinished engine teardown.
- */
+/** #2132: follow MDK's structured local-cleanup verdict for external-signer sign-out, not the signing mode. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
@@ -63,9 +58,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     fun staleSameRuntimeSetupRouteCannotMountAfterNewerPublicActivation() =
         runBlocking {
             additionalAccounts =
-                listOf(
-                    externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
-                )
+                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             val state = appState(profileReader = { null })
             val epoch = state.runtimeGeneration
             val read = HeldNativeCall<dev.ipf.marmotkit.OnboardingSnapshotFfi?>()
@@ -95,9 +88,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     fun nativeCancellationAfterSignedOutCommitsAutomaticSuccessorBeforePropagation() =
         runBlocking {
             additionalAccounts =
-                listOf(
-                    externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
-                )
+                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             signOutFailure = kotlinx.coroutines.CancellationException("native reply cancelled")
             persistSignedOutBeforePartialFailure = true
             val state = appState(profileReader = { null })
@@ -141,9 +132,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
     fun successfulSignOutActivatesRetainedSuccessorInReadyPhase() =
         runBlocking {
             additionalAccounts =
-                listOf(
-                    externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
-                )
+                listOf(externalSignerAccount().copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)))
             val state = appState(profileReader = { null })
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
             assertEquals(otherAccountRef, state.activeAccountRef)
@@ -235,9 +224,7 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             val appState = appState()
             retainContactPictures(appState)
             retainComposerExpansion(appState)
-
             val completion = appState.signOutActiveAccount(deleteKeyPackages = true)
-
             assertEquals(SignOutCompletion.Complete, completion)
             assertEquals(1, signOutCalls.get())
             assertTrue(listAccountsCalls.get() > 0)
@@ -292,28 +279,20 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             signOutOutcome =
                 signOutOutcome.copy(
                     localCleanup =
-                        LocalCleanupReportFfi(
-                            completed = false,
-                            reason = "account worker still active",
-                        ),
+                        LocalCleanupReportFfi(completed = false, reason = "account worker still active"),
                 )
             val appState = appState()
             retainComposerExpansion(appState)
             val phaseBefore = appState.phase
             val selectionBefore = appState.accountSession.handoff.capture()
-
             val completion = appState.signOutActiveAccount(deleteKeyPackages = true)
-
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, completion)
             assertEquals(1, signOutCalls.get())
             // Partial native cleanup is not proof either way, so one readback confirms the account stayed signed in.
             assertEquals(1, listAccountsCalls.get())
             assertEquals(accountRef, appState.activeAccountRef)
             assertEquals(listOf(accountRef), appState.accounts.map { it.label })
-            assertEquals(
-                composerExpansion,
-                appState.composerExpansionStateRetention.preferenceFor(accountRef, groupId),
-            )
+            assertEquals(composerExpansion, appState.composerExpansionStateRetention.preferenceFor(accountRef, groupId))
             assertEquals(phaseBefore, appState.phase)
             // Admission retires older selections before native work, so a selection queued during it can win.
             assertFalse(
@@ -331,7 +310,6 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             markReady(state)
             retainComposerExpansion(state)
             retainContactPictures(state)
-
             assertEquals(SignOutCompletion.AccountCleanupIncomplete, state.signOutActiveAccount())
             assertEquals(1, signOutCalls.get())
             assertEquals(accountRef, state.activeAccountRef)

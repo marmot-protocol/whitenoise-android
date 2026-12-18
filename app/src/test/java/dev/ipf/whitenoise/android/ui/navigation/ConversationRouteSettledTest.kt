@@ -5,8 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationRouteSettledTest {
-    @Test
-    fun settlesOnlyWhenTheTransitionLandedAndTheDestinationIsReady() {
+    @Test fun settlesOnlyWhenTheTransitionLandedAndTheDestinationIsReady() {
         assertTrue(
             conversationRouteSettled(
                 currentStateMatchesTarget = true,
@@ -16,8 +15,7 @@ class ConversationRouteSettledTest {
         )
     }
 
-    @Test
-    fun neverSettlesMidFlightOrOnAnUnreadyDestination() {
+    @Test fun neverSettlesMidFlightOrOnAnUnreadyDestination() {
         assertFalse(
             conversationRouteSettled(
                 currentStateMatchesTarget = false,
@@ -41,30 +39,13 @@ class ConversationRouteSettledTest {
         )
     }
 
-    @Test
-    fun transitionCompletesOnlyAfterCurrentStateLandsAndAnimationStops() {
-        assertTrue(
-            conversationRouteTransitionComplete(
-                currentStateMatchesTarget = true,
-                transitionRunning = false,
-            ),
-        )
-        assertFalse(
-            conversationRouteTransitionComplete(
-                currentStateMatchesTarget = false,
-                transitionRunning = false,
-            ),
-        )
-        assertFalse(
-            conversationRouteTransitionComplete(
-                currentStateMatchesTarget = true,
-                transitionRunning = true,
-            ),
-        )
+    @Test fun transitionCompletesOnlyAfterCurrentStateLandsAndAnimationStops() {
+        assertTrue(conversationRouteTransitionComplete(currentStateMatchesTarget = true, transitionRunning = false))
+        assertFalse(conversationRouteTransitionComplete(currentStateMatchesTarget = false, transitionRunning = false))
+        assertFalse(conversationRouteTransitionComplete(currentStateMatchesTarget = true, transitionRunning = true))
     }
 
-    @Test
-    fun controllerReleaseMarkerWaitsPastTheOutgoingRetentionWindow() {
+    @Test fun controllerReleaseMarkerWaitsPastTheOutgoingRetentionWindow() {
         assertFalse(
             conversationControllerReleased(
                 conversationOpen = false,

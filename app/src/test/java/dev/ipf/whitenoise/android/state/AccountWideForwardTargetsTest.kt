@@ -15,7 +15,7 @@ import dev.ipf.whitenoise.android.ui.share.member
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,7 +34,7 @@ class AccountWideForwardTargetsTest {
     /** Rows the window already retains and invites that cannot be sent into are left out of the account-wide read. */
     @Test
     fun accountWideReadSkipsRetainedRowsAndIneligibleChats() =
-        runBlocking {
+        runTest {
             val reads = mutableListOf<Pair<String, Boolean>>()
             val controller =
                 controllerWithAccountWideRead { account, includeArchived ->
@@ -42,16 +42,14 @@ class AccountWideForwardTargetsTest {
                     listOf(presentedRow(RETAINED), presentedRow(BEYOND), invitation(INVITE))
                 }
             controller.applyChatListRow(chatRow(RETAINED))
-
             val beyond = controller.loadAccountWideForwardTargets()
-
             assertEquals(listOf(ACCOUNT_REF to true), reads)
             assertEquals(listOf(BEYOND), beyond?.items()?.map { it.group.groupIdHex })
         }
 
     @Test
     fun unreadProjectionIncludesBeyondWindowAndInvitesWithoutPickerEligibilityLoss() =
-        runBlocking {
+        runTest {
             val controller =
                 controllerWithAccountWideRead { _, _ ->
                     listOf(presentedRow(RETAINED), presentedRow(BEYOND), invitation(INVITE))
@@ -66,7 +64,7 @@ class AccountWideForwardTargetsTest {
 
     @Test
     fun fullChatListKeepsDraftRecencyAcrossRetainedAndOffWindowRows() =
-        runBlocking {
+        runTest {
             val controller =
                 controllerWithAccountWideRead { _, _ ->
                     listOf(presentedRow(BEYOND).let { it.copy(row = it.row.copy(activitySortAt = 10uL)) })
@@ -83,7 +81,7 @@ class AccountWideForwardTargetsTest {
 
     @Test
     fun localRemovalWithholdsOldExtrasButPreservesRetainedRowsAndRollback() =
-        runBlocking {
+        runTest {
             val controller =
                 controllerWithAccountWideRead { _, _ -> listOf(presentedRow(RETAINED), presentedRow(BEYOND)) }
             try {
@@ -93,7 +91,6 @@ class AccountWideForwardTargetsTest {
                 controller.applyChatListRow(chatRow(RETAINED).copy(manuallyMarkedUnread = true))
                 assertTrue(snapshot.hasCurrentMembership)
                 assertEquals(listOf(BEYOND), snapshot.items().map { it.id })
-
                 controller.applyChatListSubscriptionUpdate(
                     ACCOUNT_REF,
                     ChatListSubscriptionUpdateFfi.RemoveRow(ChatListUpdateTriggerFfi.REMOVED, RETAINED),
@@ -114,7 +111,7 @@ class AccountWideForwardTargetsTest {
 
     @Test
     fun membershipChangeDuringNativeReadCannotPublishItsOldRows() =
-        runBlocking {
+        runTest {
             lateinit var controller: ChatsController
             controller =
                 controllerWithAccountWideRead { _, _ ->
@@ -138,21 +135,20 @@ class AccountWideForwardTargetsTest {
     /** A read that outlives its account binding is rejected instead of being offered under the next account. */
     @Test
     fun readFinishingAfterAccountTeardownIsRejected() =
-        runBlocking {
+        runTest {
             lateinit var controller: ChatsController
             controller =
                 controllerWithAccountWideRead { account, _ ->
                     controller.closeLiveSubscriptionsForAccountTeardown(account)
                     listOf(presentedRow(BEYOND))
                 }
-
             assertNull(controller.loadAccountWideForwardTargets())
         }
 
     /** A failed read leaves the picker with the retained rows rather than an error or an empty list. */
     @Test
     fun failedReadYieldsNoAccountWideTargets() =
-        runBlocking {
+        runTest {
             val controller = controllerWithAccountWideRead { _, _ -> error("storage unavailable") }
             assertNull(controller.loadAccountWideForwardTargets())
         }
@@ -163,9 +159,7 @@ class AccountWideForwardTargetsTest {
         val retained = chatListItemFromProjection(chatRow(RETAINED).copy(activitySortAt = 5uL))
         val staleCopyOfRetained = chatListItemFromProjection(chatRow(RETAINED).copy(activitySortAt = 1uL))
         val beyond = chatListItemFromProjection(chatRow(BEYOND).copy(activitySortAt = 9uL))
-
         val merged = mergeForwardTargets(listOf(retained), listOf(staleCopyOfRetained, beyond))
-
         assertEquals(listOf(BEYOND, RETAINED), merged.map { it.group.groupIdHex })
         assertSame(retained, merged.single { it.group.groupIdHex == RETAINED })
         assertSame(retained, mergeForwardTargets(listOf(retained), null).single())
@@ -175,7 +169,7 @@ class AccountWideForwardTargetsTest {
     /** A live retained invitation supersedes an earlier eligible account-wide row, even when not mergeable. */
     @Test
     fun retainedIneligibleRowCannotBeResurrectedBySnapshot() =
-        runBlocking {
+        runTest {
             val controller = controllerWithAccountWideRead { _, _ -> listOf(presentedRow(BEYOND)) }
             val snapshot = requireNotNull(controller.loadAccountWideForwardTargets())
             assertEquals(listOf(BEYOND), snapshot.items().map { it.group.groupIdHex })
@@ -187,7 +181,7 @@ class AccountWideForwardTargetsTest {
     /** A successfully loaded snapshot expires with its binding and cannot publish late roster data. */
     @Test
     fun teardownDuringHydrationExpiresTheSnapshot() =
-        runBlocking {
+        runTest {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             val controller =
@@ -209,7 +203,7 @@ class AccountWideForwardTargetsTest {
     /** An authoritative local update invalidates an older off-window read and the picker retries it. */
     @Test
     fun invalidatedOffWindowRosterRetriesWithoutExpandingTheWindow() =
-        runBlocking {
+        runTest {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             var reads = 0
@@ -239,7 +233,7 @@ class AccountWideForwardTargetsTest {
     /** Dismissing the picker releases its in-flight claim so another picker can resolve the same target. */
     @Test
     fun cancellationReleasesOffWindowHydrationOwnership() =
-        runBlocking {
+        runTest {
             val started = CompletableDeferred<Unit>()
             var reads = 0
             val controller =
@@ -264,7 +258,7 @@ class AccountWideForwardTargetsTest {
     /** A retained row is not complete until its participant roster has actually published. */
     @Test
     fun fullChatListHydratesRetainedParticipantMatchesAndReportsInFlightRows() =
-        runBlocking {
+        runTest {
             val started = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
             var reads = 0
@@ -305,7 +299,7 @@ class AccountWideForwardTargetsTest {
 
     @Test
     fun failedRetainedRosterRemainsAnUnresolvedFullChatListRow() =
-        runBlocking {
+        runTest {
             val controller = rosterController { _, _ -> error("roster unavailable") }
             controller.applyChatListRow(chatRow(BEYOND))
             val snapshot = requireNotNull(controller.loadAccountWideForwardTargets())
@@ -315,7 +309,7 @@ class AccountWideForwardTargetsTest {
 
     @Test
     fun offWindowUnknownSelfOnlyRosterIsNotCachedAsComplete() =
-        runBlocking {
+        runTest {
             val row =
                 presentedRow(BEYOND).let {
                     it.copy(row = it.row.copy(conversationKind = ChatConversationKindFfi.UNKNOWN, groupName = ""))

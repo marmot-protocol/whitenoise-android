@@ -69,6 +69,8 @@ internal fun parseSingleVCard(bytes: ByteArray): SharedContact? {
             .firstOrNull { it.substringBefore(';').substringBefore(':').equals(name, ignoreCase = true) }
             ?.substringAfter(':', "")
             ?.let(::decodeVCardEscapes)
+            ?.let(ProfileSanitizer::stripUnsafe)
+            ?.replace("\r", "")
             ?.trim()
             ?.let { ProfileSanitizer.safeTake(it, MAX_VCARD_FIELD_LENGTH) }
             ?.takeIf(String::isNotEmpty)
@@ -126,3 +128,16 @@ internal fun launchReceivedContactIntent(
     }
 
 internal enum class ContactLaunchResult { Started, NoHandler, Failed }
+
+/** Sanitizes a single-line contact field from ContactsContract against bidi, invisible, and control characters. */
+internal fun sanitizeSingleLineContactField(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val cleaned =
+        ProfileSanitizer
+            .stripUnsafe(raw)
+            .replace('\r', ' ')
+            .replace('\n', ' ')
+            .replace('\t', ' ')
+            .trim()
+    return cleaned.takeIf(String::isNotEmpty)?.let { ProfileSanitizer.safeTake(it, MAX_VCARD_FIELD_LENGTH) }
+}

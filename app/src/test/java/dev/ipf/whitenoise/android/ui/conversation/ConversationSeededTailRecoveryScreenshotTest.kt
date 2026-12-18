@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -39,6 +38,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.WCAG_AA_NORMAL_TEXT_CONTRAST
 import dev.ipf.whitenoise.android.state.contrastRatio
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -46,29 +46,18 @@ import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Compose and visual coverage for bounded seeded-tail recovery. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h640dp-mdpi")
-class ConversationSeededTailRecoveryScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h640dp-mdpi")
+class ConversationSeededTailRecoveryScreenshotTest : ShotsComposeV2Test() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var renderedRecoverySurface = Color.Unspecified
 
     /** Retries the real exhausted effect and reveals only after a physical-tail write commits. */
-    @Test
-    fun retryReleasesTheMeasuredTranscriptOnlyAfterTailAlignment() {
+    @Test fun retryReleasesTheMeasuredTranscriptOnlyAfterTailAlignment() {
         val fixture = showRecoveringFixture()
-
         composeRule.onNodeWithTag(CONVERSATION_SEEDED_TAIL_RECOVERY_TEST_TAG).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.couldnt_load_conversation)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.error_loaded_content_kept)).assertIsDisplayed()
@@ -78,17 +67,14 @@ class ConversationSeededTailRecoveryScreenshotTest {
         assertFalse(fixture.committed.value)
         assertEquals(0, fixture.writer.tailWriteCount)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_seeded_tail_recovery_light.png")
-
         fixture.commandGate.complete(Unit)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             fixture.coordinator.mode is ConversationScrollMode.FollowingTail
         }
         composeRule.onNodeWithTag(CONVERSATION_SEEDED_TAIL_RECOVERY_TEST_TAG).assertIsDisplayed()
-
         composeRule.onNodeWithText(context.getString(R.string.retry)).performClick()
         advanceSeededAlignmentEpoch()
         composeRule.waitUntil(timeoutMillis = 5_000) { fixture.committed.value }
-
         composeRule.onNodeWithTag(CONVERSATION_SEEDED_TAIL_RECOVERY_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(TRANSCRIPT_ROW_TEST_TAG).assertIsDisplayed()
         // Reversed: the aligned tail is the origin, reached with no residual offset.
@@ -98,10 +84,8 @@ class ConversationSeededTailRecoveryScreenshotTest {
     }
 
     /** Reveals at newer history intent without retrying or writing the seeded tail. */
-    @Test
-    fun newerHistoryIntentDismissesRecoveryWithoutATailWrite() {
+    @Test fun newerHistoryIntentDismissesRecoveryWithoutATailWrite() {
         val fixture = showRecoveringFixture()
-
         composeRule.runOnUiThread {
             fixture.coordinator.settleReadingAt(
                 ConversationScrollAnchor(
@@ -113,7 +97,6 @@ class ConversationSeededTailRecoveryScreenshotTest {
             )
         }
         composeRule.waitUntil(timeoutMillis = 5_000) { fixture.committed.value }
-
         composeRule.onNodeWithTag(CONVERSATION_SEEDED_TAIL_RECOVERY_TEST_TAG).assertDoesNotExist()
         assertTrue(fixture.coordinator.mode is ConversationScrollMode.ReadingHistory)
         // The reader stays off the newest edge, so rows still sit between it and the origin.
@@ -122,23 +105,17 @@ class ConversationSeededTailRecoveryScreenshotTest {
     }
 
     /** Routes awaited authority through the sole bounded owner without restarting on later structure. */
-    @Test
-    fun awaitedAuthorityAndLaterStructureShareOneSeededAlignmentOwner() {
+    @Test fun awaitedAuthorityAndLaterStructureShareOneSeededAlignmentOwner() {
         val fixture = showHeldFixture(awaitingAuthoritative = true)
-
         composeRule.onNodeWithTag(CONVERSATION_SEEDED_TAIL_RECOVERY_TEST_TAG).assertDoesNotExist()
         assertEquals(0, fixture.writer.tailWriteCount)
-
         composeRule.runOnUiThread { fixture.authoritativePublished.value = true }
         advanceSeededAlignmentEpoch()
         composeRule.waitUntil(timeoutMillis = 5_000) { fixture.recoveryVisible.value }
         assertEquals(0, fixture.writer.tailWriteCount)
-
         composeRule.runOnUiThread { fixture.timelineRows.value = 2 }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(CONVERSATION_SEEDED_TAIL_RECOVERY_TEST_TAG).assertIsDisplayed()
         assertEquals(0, fixture.writer.tailWriteCount)
-
         composeRule.runOnUiThread {
             fixture.coordinator.settleReadingAt(
                 ConversationScrollAnchor(
@@ -161,7 +138,6 @@ class ConversationSeededTailRecoveryScreenshotTest {
         return fixture
     }
 
-    /** Advances the initial frame plus the complete bounded alignment budget under virtual time. */
     private fun advanceSeededAlignmentEpoch() {
         repeat(SEEDED_TAIL_ALIGNMENT_MAX_ATTEMPTS + 2) {
             composeRule.mainClock.advanceTimeByFrame()
@@ -192,7 +168,6 @@ class ConversationSeededTailRecoveryScreenshotTest {
         return fixture
     }
 
-    /** Hosts the production effect, recovery component, coordinator, and physical LazyColumn. */
     @Composable
     @Suppress("FunctionNaming")
     private fun SeededRecoveryHarness(fixture: SeededRecoveryFixture) {
@@ -257,7 +232,6 @@ class ConversationSeededTailRecoveryScreenshotTest {
         }
     }
 
-    /** Requires the rendered Copy label to meet normal-text AA against this recovery surface. */
     private fun assertCopyTextContrast() {
         val layouts = mutableListOf<TextLayoutResult>()
         composeRule
@@ -274,13 +248,11 @@ class ConversationSeededTailRecoveryScreenshotTest {
         )
     }
 
-    /** Converts an opaque rendered Compose color to the unsigned ARGB contrast contract. */
     private fun Color.argbLong(): Long {
         check(this != Color.Unspecified) { "Rendered recovery contrast colors must be specified" }
         return toArgb().toUInt().toLong()
     }
 
-    /** Wires the production seeded effect and its retryable recovery presentation. */
     @Composable
     @Suppress("FunctionNaming")
     private fun SeededRecoveryAlignmentOwner(
@@ -318,7 +290,6 @@ class ConversationSeededTailRecoveryScreenshotTest {
         )
     }
 
-    /** Owns observable inputs and the real list writer used by the recovery composition. */
     private class SeededRecoveryFixture(
         val awaitingAuthoritative: Boolean,
     ) {

@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
         "anchor": "fun ConversationTranscriptActions(",
         "test_ids": [
-          "GRP-022"
+          "GRP-022",
+          "GRP-056"
         ]
       }
     ],
@@ -18,7 +19,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
         "anchor": "R.string.export_conversation_transcript",
         "test_ids": [
-          "GRP-022"
+          "GRP-022",
+          "GRP-056"
         ]
       },
       {
@@ -35,6 +37,40 @@
         "anchor": "R.string.conversation_transcript_scope",
         "test_ids": [
           "GRP-022"
+        ]
+      },
+      {
+        "surface": "Hand off the transcript through the native chooser",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+        "anchor": "fun ConversationController.shareConversationTranscript(",
+        "test_ids": [
+          "GRP-056"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:no_share_target_available",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+        "anchor": "R.string.no_share_target_available",
+        "test_ids": [
+          "GRP-056"
+        ]
+      },
+      {
+        "surface": "string:toast_couldnt_export_transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+        "anchor": "R.string.toast_couldnt_export_transcript",
+        "test_ids": [
+          "GRP-056"
+        ]
+      },
+      {
+        "surface": "Native transcript chooser title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationTranscriptActions.kt",
+        "anchor": "R.string.share",
+        "test_ids": [
+          "GRP-056"
         ]
       }
     ]

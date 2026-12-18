@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -31,19 +33,18 @@ class AudioWaveformExtractorTest {
         }
     }
 
+    /** The cache key stats the file, so decode must compute it inside its IO hop, never on the caller's thread. */
     @Test
     fun decodeComputesFileStatCacheKeyOnIoDispatcher() {
-        val source =
-            listOf(
-                File("src/main/java/dev/ipf/whitenoise/android/audio/AudioWaveformExtractor.kt"),
-                File("app/src/main/java/dev/ipf/whitenoise/android/audio/AudioWaveformExtractor.kt"),
-            ).firstOrNull { it.exists() }?.readText()
-                ?: error("Missing AudioWaveformExtractor.kt source file")
-        val decode = source.kotlinFunctionBody("decode")
+        val decode = mainSource("audio/AudioWaveformExtractor.kt").functionBody("decode")
+        val ioHop = decode.indexOf("withContext(Dispatchers.IO)")
+        val cacheKey = decode.indexOf("val cacheKey = waveformCacheKey(file)")
 
+        assertTrue("decode must hop to Dispatchers.IO", ioHop >= 0)
+        assertTrue("decode must compute the cache key", cacheKey >= 0)
         assertTrue(
             "waveformCacheKey(file) calls file.length()/lastModified(), so decode must compute it inside Dispatchers.IO",
-            decode.indexOf("withContext(Dispatchers.IO)") < decode.indexOf("val cacheKey = waveformCacheKey(file)"),
+            ioHop < cacheKey,
         )
     }
 
@@ -193,7 +194,8 @@ class AudioWaveformExtractorTest {
         val floor = 0.05f
         val floorBarCount = result.count { it <= floor + 0.0001f }
         assertTrue(
-            "uniform short clip should not leave most bars at floor (got $floorBarCount/${AudioWaveformExtractor.BARS})",
+            "uniform short clip should not leave most bars at floor " +
+                "(got $floorBarCount/${AudioWaveformExtractor.BARS})",
             floorBarCount < AudioWaveformExtractor.BARS / 4,
         )
         assertTrue(codec.released)
@@ -213,8 +215,10 @@ class AudioWaveformExtractorTest {
             FakeCodec(
                 outputs =
                     listOf(
-                        loud to AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = false),
-                        quiet to AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = true),
+                        loud to
+                            AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = false),
+                        quiet to
+                            AudioDecoderOutputInfo(offset = 0, size = 4, presentationTimeUs = 0, endOfStream = true),
                     ),
             )
         val resources = FakeResources(extractor = extractor, codec = codec)
@@ -317,32 +321,6 @@ private fun shortPcmFrames(
     repeat(frameCount) { buf.putShort(sampleAmplitude.toShort()) }
     buf.flip()
     return buf
-}
-
-internal fun String.kotlinFunctionBody(functionName: String): String {
-    val start =
-        Regex("""\bfun\s+(?:\w+\.)?${Regex.escape(functionName)}\s*\(""")
-            .find(this)
-            ?.range
-            ?.first
-            ?: error("Missing function $functionName")
-    val braceStart = indexOf('{', start)
-    require(braceStart >= 0) { "Missing body for $functionName" }
-    var depth = 0
-    var index = braceStart
-    while (index < length) {
-        when (this[index]) {
-            '{' -> depth += 1
-            '}' -> {
-                depth -= 1
-                index += 1
-                if (depth == 0) return substring(braceStart, index)
-                continue
-            }
-        }
-        index += 1
-    }
-    error("Unterminated function $functionName")
 }
 
 private data class FakeFormat(

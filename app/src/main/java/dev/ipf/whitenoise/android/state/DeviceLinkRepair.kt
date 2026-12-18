@@ -21,7 +21,7 @@ internal class DeviceLinkRepair(
     private val preferences: SharedPreferences,
     accountIdHex: String,
 ) {
-    private val key = DeviceLinkOffers.REPAIR_PREFIX + accountIdHex.lowercase()
+    private val key = DeviceLinkOffers.REPAIR_PREFIX + accountIdHex.trim().lowercase(java.util.Locale.ROOT)
 
     /** Show Repair for an uncertain outcome even when MDK's current group is healthy. */
     val needsConfirmation: Boolean

@@ -13,6 +13,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -193,34 +194,47 @@ internal fun RelayConnectivityPollingEffect(
     }
 }
 
+internal fun onChatListNetworkAvailabilityChanged(
+    controller: dev.ipf.whitenoise.android.state.ChatsController,
+    online: Boolean,
+) {
+    if (online) {
+        controller.refreshConnectionReadiness()
+    } else {
+        controller.invalidateConnectionReadinessOnNetworkLoss()
+    }
+}
+
 /**
  * Re-evaluates chat-list readiness when active-default-network availability changes, independently
- * of OS validation. The first signal after a bind only invalidates rather than assuming a prior
- * attempt failed.
+ * of OS validation. Retains the last foreground sample across STOP so START can reconcile a
+ * change missed while backgrounded. An initial online sample is handled by the bind itself.
  */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ActiveNetworkRefreshEffect(
-    appState: WhiteNoiseAppState,
-    controller: ChatsController,
+    effectOwner: Any,
     activeAccountRef: String?,
     runtimeGeneration: Int,
+    connectivitySignals: Flow<ConnectivitySignals>,
+    onAvailabilityChanged: (Boolean) -> Unit,
 ) {
-    LaunchedEffect(controller, activeAccountRef, runtimeGeneration) {
-        var firstSignal = true
-        appState.connectivitySignals
-            .map { it.hasAppNetwork }
-            .distinctUntilChanged()
-            .collect { hasAppNetwork ->
-                when {
-                    firstSignal -> {
-                        firstSignal = false
-                        if (!hasAppNetwork) controller.invalidateConnectionReadinessOnNetworkLoss()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val notifyAvailability by rememberUpdatedState(onAvailabilityChanged)
+    LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, lifecycle, connectivitySignals) {
+        var lastOnline: Boolean? = null
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            connectivitySignals
+                .map { it.hasAppNetwork }
+                .distinctUntilChanged()
+                .collect { online ->
+                    val previous = lastOnline
+                    lastOnline = online
+                    if (previous != online && (previous != null || !online)) {
+                        notifyAvailability(online)
                     }
-                    hasAppNetwork -> controller.refreshConnectionReadiness()
-                    else -> controller.invalidateConnectionReadinessOnNetworkLoss()
                 }
-            }
+        }
     }
 }
 
@@ -243,7 +257,10 @@ internal fun ConnectivityEdgeRefreshEffects(
     revalidateOnRelaySample: () -> Unit = revalidateConnectionReadiness,
 ) {
     val host = rememberHostForegroundEpoch()
-    LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, foregroundEpoch) {
+    // Keyed on the route too: a foreground that starts offline claims its revalidation when the route
+    // returns while the list is shown. That claim joins the network edge's attempt; left unclaimed, the
+    // next return from Settings or a conversation would start a new attempt and restart catching up.
+    LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, foregroundEpoch, hasValidatedInternet) {
         // Returning from a conversation re-enters composition within the same foreground, which this
         // owner, account and runtime already revalidated.
         if (

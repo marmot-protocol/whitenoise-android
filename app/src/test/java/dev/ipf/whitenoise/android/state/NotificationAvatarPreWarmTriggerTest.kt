@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.graphics.Bitmap
 import dev.ipf.marmotkit.NotificationTriggerFfi
-import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.NotificationUserFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -38,7 +37,6 @@ class NotificationAvatarPreWarmTriggerTest {
         val sender = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         val group = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         val warmed = PreWarmedNotificationAvatars(null, null, sender, group, storedConversationBitmap = stored)
-
         assertSame(stored, warmed.conversationBitmap(isDm = true))
         assertSame(stored, warmed.conversationBitmap(isDm = false))
     }
@@ -48,9 +46,8 @@ class NotificationAvatarPreWarmTriggerTest {
         val target =
             notificationAvatarPreWarmTarget(
                 update = update(isDm = true, pictureUrl = "https://example.com/alice.png"),
-                appLockScreenVisible = false,
+                remoteAvatarFetchLocked = false,
             )
-
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(false, target.resolveGroupAvatar)
@@ -63,9 +60,8 @@ class NotificationAvatarPreWarmTriggerTest {
         val target =
             notificationAvatarPreWarmTarget(
                 update = update(isDm = false, pictureUrl = "https://example.com/alice.png"),
-                appLockScreenVisible = true,
+                remoteAvatarFetchLocked = true,
             )
-
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(true, target.resolveGroupAvatar)
@@ -78,9 +74,8 @@ class NotificationAvatarPreWarmTriggerTest {
         val target =
             notificationAvatarPreWarmTarget(
                 update = update(isDm = false, pictureUrl = "https://example.com/alice.png", reactionEmoji = "👍"),
-                appLockScreenVisible = false,
+                remoteAvatarFetchLocked = false,
             )
-
         assertEquals("alice", target.senderAccountIdHex)
         assertEquals("https://example.com/alice.png", target.senderAvatarUrl)
         assertEquals(false, target.resolveGroupAvatar)
@@ -94,7 +89,7 @@ class NotificationAvatarPreWarmTriggerTest {
             var groupReads = 0
             val coordinator =
                 NotificationAvatarCoordinator(
-                    appLocked = { false },
+                    remoteAvatarFetchLocked = { false },
                     shouldPost = { _, _ -> true },
                     canPost = { true },
                     senderAvatarUrl = {
@@ -115,6 +110,67 @@ class NotificationAvatarPreWarmTriggerTest {
             coordinator.preWarm(reaction, engineMuted = false)
             assertEquals("a reaction resolves its reactor", 2, senderReads)
             assertEquals("and never the group", 1, groupReads)
+        }
+
+    /** Locked coordinator resolves neither sender nor group URLs and returns no remote URLs (#5394). */
+    @Test
+    fun lockedCoordinatorSkipsSenderAndGroupRemoteResolution() =
+        runBlocking {
+            var senderReads = 0
+            var groupReads = 0
+            val coordinator =
+                NotificationAvatarCoordinator(
+                    remoteAvatarFetchLocked = { true },
+                    shouldPost = { _, _ -> true },
+                    canPost = { true },
+                    senderAvatarUrl = {
+                        senderReads += 1
+                        "https://example.com/member.png"
+                    },
+                    groupAvatarUrl = {
+                        groupReads += 1
+                        "https://example.com/group.png"
+                    },
+                )
+            val warmed =
+                coordinator.preWarm(
+                    update(isDm = false, pictureUrl = "https://example.com/payload.png"),
+                    engineMuted = false,
+                )
+            assertEquals(0, senderReads)
+            assertEquals(0, groupReads)
+            assertNull(warmed.senderAvatarUrl)
+            assertNull(warmed.groupAvatarUrl)
+        }
+
+    /** Locking mid-prewarm prevents subsequent group lookup and strips remote URLs from the result (#5394). */
+    @Test
+    fun midFlightLockDropsRemoteUrlsAndSkipsRemainingLookups() =
+        runBlocking {
+            var locked = false
+            var groupReads = 0
+            val coordinator =
+                NotificationAvatarCoordinator(
+                    remoteAvatarFetchLocked = { locked },
+                    shouldPost = { _, _ -> true },
+                    canPost = { true },
+                    senderAvatarUrl = {
+                        locked = true
+                        "https://example.com/member.png"
+                    },
+                    groupAvatarUrl = {
+                        groupReads += 1
+                        "https://example.com/group.png"
+                    },
+                )
+            val warmed =
+                coordinator.preWarm(
+                    update(isDm = false, pictureUrl = null),
+                    engineMuted = false,
+                )
+            assertEquals(0, groupReads)
+            assertNull(warmed.senderAvatarUrl)
+            assertNull(warmed.groupAvatarUrl)
         }
 
     /** #3635: every card's late work keeps its sender picture, and a reaction card has no conversation slot. */
@@ -144,7 +200,6 @@ class NotificationAvatarPreWarmTriggerTest {
     @Test
     fun preWarmEligibilityRequiresAPostableMessagingNotification() {
         val message = update(isDm = true, pictureUrl = null)
-
         assertTrue(shouldPreWarmNotificationAvatars(message, shouldPost = true, canPost = true))
         assertFalse(shouldPreWarmNotificationAvatars(message, shouldPost = false, canPost = true))
         assertFalse(shouldPreWarmNotificationAvatars(message, shouldPost = true, canPost = false))
@@ -179,25 +234,18 @@ class NotificationAvatarPreWarmTriggerTest {
         trigger: NotificationTriggerFfi = NotificationTriggerFfi.NEW_MESSAGE,
         reactionEmoji: String? = null,
         isFromSelf: Boolean = false,
-    ) = NotificationUpdateFfi(
+    ) = stateBNotificationUpdate().copy(
         notificationKey = "message:account-a:message-a",
-        conversationKey = "conversation:account-a:group-a",
         trigger = trigger,
         trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.STANDARD,
-        accountRef = "account-a",
         accountIdHex = "account-id-a",
         groupIdHex = "group-a",
-        groupName = null,
         isDm = isDm,
-        isMention = false,
         messageIdHex = "message-a",
         sender = NotificationUserFfi(accountIdHex = "alice", displayName = "Alice", pictureUrl = pictureUrl),
         receiver = NotificationUserFfi(accountIdHex = "bob", displayName = "Bob", pictureUrl = null),
         previewText = "hello",
         reactionEmoji = reactionEmoji,
-        reactedToPreview = null,
-        timestampMs = 1L,
         isFromSelf = isFromSelf,
-        sticker = null,
     )
 }

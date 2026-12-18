@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.media
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -294,5 +296,85 @@ class ByteSizeLruCacheTest {
         assertEquals(60L, cache.residentBytes())
         cache.remove("file-backed")
         assertEquals(60L, cache.residentBytes())
+    }
+
+    /** An owner hears each stored key after capacity eviction ran, and a refused oversized entry is not reported. */
+    @Test
+    fun onPutHearsStoredKeysAfterCapacityEviction() {
+        val heard = mutableListOf<Pair<String, List<String>>>()
+        lateinit var cache: ByteSizeLruCache<String, ByteArray>
+        cache =
+            ByteSizeLruCache(
+                maxBytes = 50,
+                sizeOf = { it.size },
+                maxEntryBytes = 50,
+                onPut = { key -> heard += key to cache.keysSnapshot() },
+            )
+        cache.put("first", ByteArray(30))
+        cache.put("second", ByteArray(30))
+        cache.put("oversized", ByteArray(60))
+
+        assertEquals(listOf("first" to listOf("first"), "second" to listOf("second")), heard)
+    }
+
+    /** Reading the entries for a budget pass neither promotes nor copies values. */
+    @Test
+    fun entriesSnapshotReadsLeastRecentlyUsedFirstWithoutPromoting() {
+        val cache = ByteSizeLruCache<String, ByteArray>(100, { it.size })
+        val first = ByteArray(10)
+        cache.put("first", first)
+        cache.put("second", ByteArray(10))
+        cache.get("first")
+
+        val snapshot = cache.entriesSnapshot()
+
+        assertEquals(listOf("second", "first"), snapshot.map { it.first })
+        assertSame(first, snapshot.last().second)
+        assertEquals(listOf("second", "first"), cache.keysSnapshot())
+    }
+
+    /**
+     * A value whose content moves out of the heap is re-counted in place: its charge drops to nothing once it opts
+     * out of eviction, without promoting or evicting anything. An absent key runs nothing.
+     */
+    @Test
+    fun recountRechargesAValueChangedInPlaceWithoutPromoting() {
+        val cache =
+            ByteSizeLruCache<String, MutableList<Int>>(
+                maxBytes = 100,
+                sizeOf = { it.sum() },
+                isEvictable = { it.isNotEmpty() },
+            )
+        cache.put("moved", mutableListOf(40))
+        cache.put("kept", mutableListOf(30))
+
+        val moved =
+            cache.recount("moved") { value ->
+                value.clear()
+                true
+            }
+        assertTrue(moved)
+        assertEquals(30L, cache.residentBytes())
+        assertEquals(listOf("moved", "kept"), cache.keysSnapshot())
+
+        val refused =
+            cache.recount("kept") { value ->
+                value.add(5)
+                false
+            }
+        assertFalse(refused)
+        assertEquals("a refused change is still re-counted as it stands", 35L, cache.residentBytes())
+
+        var ran = false
+        val absent =
+            cache.recount("absent") {
+                ran = true
+                true
+            }
+        assertFalse(absent)
+        assertFalse(ran)
+
+        cache.put("large", mutableListOf(70))
+        assertEquals("the moved value is no longer evictable", listOf("moved", "large"), cache.keysSnapshot())
     }
 }

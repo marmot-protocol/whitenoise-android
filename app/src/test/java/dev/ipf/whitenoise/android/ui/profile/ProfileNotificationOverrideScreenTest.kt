@@ -16,6 +16,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationMode
 import dev.ipf.whitenoise.android.notifications.ProfileNotificationOverride
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Pure screen actions and published baselines cover the collapsed profile entry plus its dedicated settings page. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class ProfileNotificationOverrideScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -37,16 +38,14 @@ class ProfileNotificationOverrideScreenTest {
         val state = mutableStateOf(ProfileNotificationOverrideState())
         var systemClicks = 0
         var vibrationClicks = 0
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                ProfileNotificationOverrideScreen(
-                    state.value,
-                    {},
-                    onMode = { state.value = state.value.copy(selection = state.value.selection.copy(mode = it)) },
-                    onSystemSettings = { systemClicks += 1 },
-                    onChooseVibration = { vibrationClicks += 1 },
-                )
-            }
+        composeRule.setUiOtherContent {
+            ProfileNotificationOverrideScreen(
+                state.value,
+                {},
+                onMode = { state.value = state.value.copy(selection = state.value.selection.copy(mode = it)) },
+                onSystemSettings = { systemClicks += 1 },
+                onChooseVibration = { vibrationClicks += 1 },
+            )
         }
         composeRule.onNodeWithTag("profile_notifications.mute").performClick()
         composeRule.onNodeWithText("Muted").assertIsDisplayed()
@@ -58,25 +57,36 @@ class ProfileNotificationOverrideScreenTest {
         assertEquals(1, vibrationClicks)
     }
 
-    /** Only a resolved external author exposes cross-conversation notification preferences. */
+    /** Only a resolved external author exposes Contact settings (Notifications & private notes). */
     @Test fun overviewRowIsSuppressedForLocalAndUnresolvedProfiles() {
         val self = mutableStateOf(false)
         val resolved = mutableStateOf(true)
         composeRule.setContent { profile(self.value, resolved.value) }
-        composeRule.onNodeWithTag("person_profile.notifications").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("person_profile.contact_settings").performScrollTo().assertIsDisplayed()
         composeRule.runOnIdle { self.value = true }
-        composeRule.onNodeWithTag("person_profile.notifications").assertDoesNotExist()
+        composeRule.onNodeWithTag("person_profile.contact_settings").assertDoesNotExist()
         composeRule.runOnIdle {
             self.value = false
             resolved.value = false
         }
-        composeRule.onNodeWithTag("person_profile.notifications").assertDoesNotExist()
+        composeRule.onNodeWithTag("person_profile.contact_settings").assertDoesNotExist()
     }
 
-    /** The actual profile overview places the entry among personal controls and keeps it reachable by scrolling. */
+    /** The Layer 2 Contact settings page exposes the Notifications row cleanly in the light theme. */
     @Test fun profileRowLight() {
-        composeRule.setContent { profile() }
-        composeRule.onNodeWithTag("person_profile.notifications").performScrollTo()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                PersonProfileContactSettingsScreen(
+                    notificationSummary = "Default",
+                    hasPrivateNotes = false,
+                    busy = false,
+                    onNotifications = {},
+                    onPrivateDetails = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("person_profile.notifications").assertIsDisplayed()
         capture("profile_notification_row_light")
     }
 
@@ -171,7 +181,6 @@ class ProfileNotificationOverrideScreenTest {
 
     /** Committed image evidence uses the real themed Compose tree. */
     private fun capture(name: String) {
-        composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 }

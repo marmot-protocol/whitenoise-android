@@ -75,11 +75,88 @@ import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import kotlinx.coroutines.delay
+import java.util.IdentityHashMap
 import kotlin.math.roundToInt
 
 internal const val TIMESTAMP_TAG = "markdown-timestamp"
 private const val TIMESTAMP_CLOCK_PREFIX = "markdown-timestamp-clock:"
 private const val TIMESTAMP_HOVER_OFFSET_PX = 24
+private val EmptyTextLayout: (TextLayoutResult) -> Unit = {}
+
+/**
+ * Reference-counted clock/timezone/locale broadcast registration per application context.
+ * All mounted timestamp leaves share one Binder registration (`0 -> 1` registers, `1 -> 0` unregisters).
+ */
+private object SharedTimestampClock {
+    private class Entry(
+        val receiver: BroadcastReceiver,
+        val listeners: LinkedHashSet<() -> Unit>,
+    )
+
+    private val lock = Any()
+    private val entries = IdentityHashMap<Context, Entry>()
+
+    fun addListener(
+        context: Context,
+        listener: () -> Unit,
+    ) {
+        val appContext = context.applicationContext ?: context
+        synchronized(lock) {
+            val existing = entries[appContext]
+            if (existing != null) {
+                existing.listeners.add(listener)
+                return
+            }
+            val listeners = LinkedHashSet<() -> Unit>().apply { add(listener) }
+            val receiver =
+                object : BroadcastReceiver() {
+                    override fun onReceive(
+                        context: Context?,
+                        intent: Intent?,
+                    ) {
+                        val snapshot = synchronized(lock) { entries[appContext]?.listeners?.toList().orEmpty() }
+                        for (callback in snapshot) {
+                            callback()
+                        }
+                    }
+                }
+            val filter =
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                    addAction(Intent.ACTION_TIME_CHANGED)
+                    addAction(Intent.ACTION_LOCALE_CHANGED)
+                }
+            ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            entries[appContext] = Entry(receiver = receiver, listeners = listeners)
+        }
+    }
+
+    fun removeListener(
+        context: Context,
+        listener: () -> Unit,
+    ) {
+        val appContext = context.applicationContext ?: context
+        val toUnregister =
+            synchronized(lock) {
+                val entry = entries[appContext] ?: return
+                entry.listeners.remove(listener)
+                if (entry.listeners.isEmpty()) {
+                    entries.remove(appContext)
+                    entry.receiver
+                } else {
+                    null
+                }
+            }
+        if (toUnregister != null) {
+            try {
+                appContext.unregisterReceiver(toUnregister)
+            } catch (_: IllegalArgumentException) {
+                // Receiver was already unregistered by the system or test context teardown.
+            }
+        }
+    }
+}
+
 internal val markdownTimestampInlineContentTag =
     buildAnnotatedString { appendInlineContent("clock", "◷") }
         .getStringAnnotations(0, 1)
@@ -128,24 +205,12 @@ private fun TimestampRevisionEffects(
     var revision by revisionState
     var clockChanges by remember { mutableIntStateOf(0) }
     DisposableEffect(context) {
-        val receiver =
-            object : BroadcastReceiver() {
-                override fun onReceive(
-                    context: Context?,
-                    intent: Intent?,
-                ) {
-                    revision++
-                    clockChanges++
-                }
-            }
-        val filter =
-            IntentFilter().apply {
-                addAction(Intent.ACTION_TIMEZONE_CHANGED)
-                addAction(Intent.ACTION_TIME_CHANGED)
-                addAction(Intent.ACTION_LOCALE_CHANGED)
-            }
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose { context.unregisterReceiver(receiver) }
+        val onClockChange: () -> Unit = {
+            revision++
+            clockChanges++
+        }
+        SharedTimestampClock.addListener(context, onClockChange)
+        onDispose { SharedTimestampClock.removeListener(context, onClockChange) }
     }
     // A changed date/time format (#3602) re-renders the absolute labels.
     val display = DateTimeFormatState.display
@@ -252,16 +317,22 @@ internal fun MarkdownTimestampText(
 ) {
     val ranges = remember(text) { text.getStringAnnotations(TIMESTAMP_TAG, 0, text.length) }
     if (ranges.isEmpty()) {
+        val effectiveInlineContent =
+            if (inlineContent.isEmpty() || !hasEmojiInlineContent(text)) {
+                emptyMap()
+            } else {
+                inlineContent
+            }
         Text(
             text = text,
             modifier = modifier,
-            inlineContent = inlineContent,
+            inlineContent = effectiveInlineContent,
             style = style,
             textAlign = textAlign,
             maxLines = maxLines,
             overflow = overflow,
             fontStyle = fontStyle,
-            onTextLayout = { onTextLayout?.invoke(it) },
+            onTextLayout = onTextLayout ?: EmptyTextLayout,
         )
     } else {
         // Hover and disclosure state lives only while timestamps do, so leaving this branch resets it.

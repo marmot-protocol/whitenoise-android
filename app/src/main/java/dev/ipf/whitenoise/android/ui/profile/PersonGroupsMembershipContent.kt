@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.profileMembershipController
 import dev.ipf.whitenoise.android.state.removeMember
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -38,7 +39,7 @@ internal fun ConversationController.canRemoveProfile(person: String): Boolean {
         !isDm &&
         !group.pendingConfirmation &&
         !group.disbanding &&
-        !group.disbanded &&
+        !group.isRetired &&
         GroupMemberMenuAction.RemoveMember in
         profileSheetAdminActions(
             viewerIsMember = isSelfMember,
@@ -126,6 +127,7 @@ internal fun PersonGroupsMembershipContent(
         },
         avatar = avatar,
         groupAnimation = groupAnimation,
+        appState = appState,
         removeLabel = { labelTemplate.format(personName, it.title) },
         onRemove = { id ->
             if (state.owner.canAct() && !state.busy) {

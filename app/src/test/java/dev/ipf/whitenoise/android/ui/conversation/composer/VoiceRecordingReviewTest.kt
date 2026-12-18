@@ -259,10 +259,7 @@ class VoiceRecordingReviewTest {
             assertEquals(1, failures)
         }
 
-    /**
-     * Seeding hands the take to its timeline row in the same turn: the review clears and deletes the file once,
-     * and a late or repeated callback for that send can neither fail nor resend it, nor touch a newer take.
-     */
+    /** Seeding hands the take off once; late or repeated callbacks cannot fail, resend or touch a newer take. */
     @Test
     fun acceptanceAtSeedReleasesTheTakeExactlyOnce() =
         runTest {

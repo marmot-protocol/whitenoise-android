@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.onboarding.remotesigner
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.ui.text.TextRange
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.Nip46ErrorFfi
 import dev.ipf.marmotkit.Nip46StateFfi
 import dev.ipf.marmotkit.Nip46StatusFfi
@@ -31,28 +32,23 @@ class RemoteSignerPairingTest {
     ) = RemoteSignerPairing(host, backgroundScope, expected, sessionDispatcher = StandardTestDispatcher(testScheduler))
 
     /** The first-run handoff can dispose this flow only after clipboard cleanup has run. */
-    @Test
-    fun bunkerLinkReviewsExactGrantsBeforePairingThenSignsIn() =
+    @Test fun bunkerLinkReviewsExactGrantsBeforePairingThenSignsIn() =
         runTest {
             val session = FakeRemoteSignerSession()
             val host = FakeRemoteSignerHost(session)
             val flow = pairing(host)
-
             // A link already entered in the key field goes straight to the review.
             flow.choose(RemoteSignerMethod.BunkerLink, "  $BUNKER  ")
             runCurrent()
-
             assertEquals(BUNKER, JSONObject(host.configs.single()).getString("uri"))
             val review = flow.step as RemoteSignerStep.Review
             assertEquals(mdkRemoteSignerGrants, review.permissions.grants)
             assertEquals(0, session.connects)
             assertNull("nothing is approved before the user confirms", session.approved)
-
             flow.approve()
             runCurrent()
             assertEquals(review.permissions, session.approved)
             assertEquals(RemoteSignerStep.Connecting, flow.step)
-
             host.onFinish = {
                 assertEquals(listOf(BUNKER), host.spentLinks)
                 flow.dispose()
@@ -67,13 +63,11 @@ class RemoteSignerPairingTest {
         }
 
     /** Pairing by code starts only after approval and has no bunker link to clear. */
-    @Test
-    fun connectionCodeAppearsOnlyAfterApprovalAndTheListenerIsReady() =
+    @Test fun connectionCodeAppearsOnlyAfterApprovalAndTheListenerIsReady() =
         runTest {
             val session = FakeRemoteSignerSession()
             val host = FakeRemoteSignerHost(session)
             val flow = pairing(host)
-
             flow.choose(RemoteSignerMethod.ConnectionCode)
             runCurrent()
             val config = JSONObject(host.configs.single())
@@ -81,7 +75,6 @@ class RemoteSignerPairingTest {
             assertEquals(remoteSignerOfferRelays, List(relays.length()) { relays.getString(it) })
             assertTrue(flow.step is RemoteSignerStep.Review)
             assertEquals("MDK accepts no call before approval", 0, session.offers)
-
             flow.approve()
             runCurrent()
             assertEquals("the offer is withheld until MDK listens", RemoteSignerStep.Connecting, flow.step)
@@ -89,7 +82,6 @@ class RemoteSignerPairingTest {
             runCurrent()
             assertEquals("nostrconnect://client?secret=x", (flow.step as RemoteSignerStep.WaitingForSigner).offer)
             assertEquals("the prepared offer is used, not requested again", 1, session.offers)
-
             session.connectReply.complete(ACCOUNT)
             runCurrent()
             assertEquals(RemoteSignerStep.Done, flow.step)
@@ -97,20 +89,17 @@ class RemoteSignerPairingTest {
         }
 
     /** Editing or validating a new link removes an error that belonged to the old text. */
-    @Test
-    fun malformedLinksStayInlineAndNeverCreateASession() =
+    @Test fun malformedLinksStayInlineAndNeverCreateASession() =
         runTest {
             val host = FakeRemoteSignerHost(FakeRemoteSignerSession())
             val flow = pairing(host)
             flow.choose(RemoteSignerMethod.BunkerLink)
-
             flow.link.setTextAndPlaceCursorAtEnd("nsec1notalink")
             flow.submitLink()
             assertEquals(R.string.remote_signer_error_not_bunker_link, flow.linkErrorRes)
             flow.link.edit { selection = TextRange.Zero }
             assertEquals(R.string.remote_signer_error_not_bunker_link, flow.linkErrorRes)
             assertTrue(host.configs.isEmpty())
-
             flow.link.setTextAndPlaceCursorAtEnd("bunker://not-a-link")
             assertNull(flow.linkErrorRes)
             flow.submitLink()
@@ -118,7 +107,6 @@ class RemoteSignerPairingTest {
             assertEquals(R.string.remote_signer_error_invalid_link, flow.linkErrorRes)
             assertEquals(RemoteSignerStep.EnterLink, flow.step)
             assertTrue(host.finished.isEmpty())
-
             flow.link.setTextAndPlaceCursorAtEnd(BUNKER)
             assertNull(flow.linkErrorRes)
             flow.submitLink()
@@ -128,8 +116,7 @@ class RemoteSignerPairingTest {
             assertNull(flow.linkErrorRes)
         }
 
-    @Test
-    fun signerApprovalShowsTheHostAndAcknowledgesOnlyThatRequest() =
+    @Test fun signerApprovalShowsTheHostAndAcknowledgesOnlyThatRequest() =
         runTest {
             val session = FakeRemoteSignerSession()
             val flow = pairing(FakeRemoteSignerHost(session))
@@ -137,20 +124,17 @@ class RemoteSignerPairingTest {
             runCurrent()
             flow.approve()
             runCurrent()
-
             session.status = approvalStatus("https://signer.example/approve?id=1")
             advanceTimeBy(600)
             runCurrent()
             val approval = flow.step as RemoteSignerStep.Approval
             assertEquals("signer.example", approval.host)
-
             flow.approvalFinished()
             assertEquals(listOf("req-1"), session.completedAuth)
             assertEquals(RemoteSignerStep.Connecting, flow.step)
         }
 
-    @Test
-    fun nonHttpsApprovalPagesAreRefused() =
+    @Test fun nonHttpsApprovalPagesAreRefused() =
         runTest {
             val session = FakeRemoteSignerSession()
             val flow = pairing(FakeRemoteSignerHost(session))
@@ -158,7 +142,6 @@ class RemoteSignerPairingTest {
             runCurrent()
             flow.approve()
             runCurrent()
-
             session.status = approvalStatus("intent://evil#Intent;end")
             advanceTimeBy(600)
             runCurrent()
@@ -167,8 +150,7 @@ class RemoteSignerPairingTest {
         }
 
     /** A rejected connection has not spent the link and can try the same session again. */
-    @Test
-    fun declinedPairingCanBeRetriedOnTheSameSession() =
+    @Test fun declinedPairingCanBeRetriedOnTheSameSession() =
         runTest {
             val session = FakeRemoteSignerSession()
             val host = FakeRemoteSignerHost(session)
@@ -177,12 +159,10 @@ class RemoteSignerPairingTest {
             runCurrent()
             flow.approve()
             runCurrent()
-
             session.connectReply.completeExceptionally(Nip46ErrorFfi.Rejected())
             runCurrent()
             assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.Declined), flow.step)
             assertTrue(host.spentLinks.isEmpty())
-
             session.connectReply = kotlinx.coroutines.CompletableDeferred()
             flow.retry()
             runCurrent()
@@ -193,8 +173,7 @@ class RemoteSignerPairingTest {
         }
 
     /** A verified connection spends the link even when it belongs to a different signer account. */
-    @Test
-    fun repairRefusesASignerForAnotherAccount() =
+    @Test fun repairRefusesASignerForAnotherAccount() =
         runTest {
             val session = FakeRemoteSignerSession()
             val host = FakeRemoteSignerHost(session)
@@ -203,7 +182,6 @@ class RemoteSignerPairingTest {
             runCurrent()
             flow.approve()
             runCurrent()
-
             session.connectReply.complete("ffff")
             runCurrent()
             assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.WrongAccount), flow.step)
@@ -216,8 +194,7 @@ class RemoteSignerPairingTest {
         }
 
     /** Leaving a running attempt revokes both its account handoff and its clipboard cleanup. */
-    @Test
-    fun cancellingDuringPairingDiscardsTheSessionAndIgnoresItsLateReply() =
+    @Test fun cancellingDuringPairingDiscardsTheSessionAndIgnoresItsLateReply() =
         runTest {
             val session = FakeRemoteSignerSession()
             val host = FakeRemoteSignerHost(session)
@@ -226,7 +203,6 @@ class RemoteSignerPairingTest {
             runCurrent()
             flow.approve()
             runCurrent()
-
             assertTrue(flow.back())
             assertTrue(session.cancelled)
             assertEquals(RemoteSignerStep.EnterLink, flow.step)
@@ -236,8 +212,7 @@ class RemoteSignerPairingTest {
             assertTrue(host.spentLinks.isEmpty())
         }
 
-    @Test
-    fun changedPermissionsReturnToReview() =
+    @Test fun changedPermissionsReturnToReview() =
         runTest {
             val session = FakeRemoteSignerSession()
             val flow = pairing(FakeRemoteSignerHost(session))
@@ -245,7 +220,6 @@ class RemoteSignerPairingTest {
             runCurrent()
             flow.approve()
             runCurrent()
-
             session.connectReply.completeExceptionally(Nip46ErrorFfi.PermissionApprovalRequired())
             runCurrent()
             assertTrue(flow.step is RemoteSignerStep.Review)
@@ -253,8 +227,7 @@ class RemoteSignerPairingTest {
         }
 
     /** A spent link is cleared even if the later account handoff fails. */
-    @Test
-    fun loginFailureIsRetryableAndKeepsTheSession() =
+    @Test fun loginFailureIsRetryableAndKeepsTheSession() =
         runTest {
             val session = FakeRemoteSignerSession()
             val host = FakeRemoteSignerHost(session).apply { finishError = IllegalStateException("relay down") }
@@ -265,15 +238,37 @@ class RemoteSignerPairingTest {
             runCurrent()
             session.connectReply.complete(ACCOUNT)
             runCurrent()
-
             assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
             assertEquals(listOf(BUNKER), host.spentLinks)
             flow.dispose()
             assertFalse("a session that may belong to the account is never cancelled", session.cancelled)
         }
 
-    @Test
-    fun interruptedHandoffAsksForAFreshLinkInsteadOfStayingBusy() =
+    /** Typed MDK handoff failures keep their specific RemoteSignerFailure and leave the session uncancelled. */
+    @Test fun typedOnboardingHandoffFailuresMapToSpecificRemoteSignerFailures() =
+        runTest {
+            val cases =
+                listOf(
+                    MarmotKitException.AccountUnlinked(ACCOUNT) to RemoteSignerFailure.Unlinked,
+                    MarmotKitException.ExternalSignerMismatch() to RemoteSignerFailure.WrongAccount,
+                    MarmotKitException.Nip46(Nip46ErrorFfi.Storage()) to RemoteSignerFailure.NotSaved,
+                )
+            for ((error, expected) in cases) {
+                val session = FakeRemoteSignerSession()
+                val host = FakeRemoteSignerHost(session).apply { finishError = error }
+                val flow = pairing(host)
+                flow.choose(RemoteSignerMethod.BunkerLink, BUNKER)
+                runCurrent()
+                flow.approve()
+                runCurrent()
+                session.connectReply.complete(ACCOUNT)
+                runCurrent()
+                assertEquals(RemoteSignerStep.Failed(expected), flow.step)
+                assertFalse("a session handed off to MDK is never cancelled on failure", session.cancelled)
+            }
+        }
+
+    @Test fun interruptedHandoffAsksForAFreshLinkInsteadOfStayingBusy() =
         runTest {
             val session = FakeRemoteSignerSession()
             val retried = FakeRemoteSignerSession()
@@ -283,7 +278,6 @@ class RemoteSignerPairingTest {
             connect(flow, session)
             session.connectReply.complete(ACCOUNT)
             runCurrent()
-
             assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
             assertFalse(flow.busy)
             assertFalse(session.cancelled)
@@ -294,22 +288,64 @@ class RemoteSignerPairingTest {
             assertTrue("the spent link is cleared", flow.link.text.isEmpty())
         }
 
-    @Test
-    fun connectionCodeRetryRecreatesASessionThatFailedToStart() =
+    /** Back and Cancel after a failed handoff clear the spent bunker link and paste metadata immediately. */
+    @Test fun backAfterFailedHandoffReturnsToEmptyLinkFieldWithoutReusingSpentLink() =
+        runTest {
+            val session = FakeRemoteSignerSession()
+            val host = FakeRemoteSignerHost(session).apply { finishError = IllegalStateException("relay down") }
+            val flow = pairing(host)
+            flow.choose(RemoteSignerMethod.BunkerLink, BUNKER)
+            runCurrent()
+            flow.approve()
+            runCurrent()
+            session.connectReply.complete(ACCOUNT)
+            runCurrent()
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.SignInFailed), flow.step)
+            assertEquals(listOf(BUNKER), host.spentLinks)
+            assertTrue("spent link is cleared immediately on connect", flow.link.text.isEmpty())
+            assertNull("paste evidence is cleared immediately on connect", flow.clipboardPaste)
+            assertTrue(flow.back())
+            assertEquals(RemoteSignerStep.EnterLink, flow.step)
+            assertTrue("back/cancel leaves the link field empty", flow.link.text.isEmpty())
+            assertNull(flow.clipboardPaste)
+            assertEquals("no session reuses the spent link", 1, host.configs.size)
+        }
+
+    /** Back and Cancel after a wrong-account re-pair clear the spent bunker link and cancel the session. */
+    @Test fun backAfterWrongAccountClearsSpentBunkerLink() =
+        runTest {
+            val session = FakeRemoteSignerSession()
+            val host = FakeRemoteSignerHost(session)
+            val flow = pairing(host, expected = ACCOUNT)
+            flow.choose(RemoteSignerMethod.BunkerLink, BUNKER)
+            runCurrent()
+            flow.approve()
+            runCurrent()
+            session.connectReply.complete("ffff")
+            runCurrent()
+            assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.WrongAccount), flow.step)
+            assertEquals(listOf(BUNKER), host.spentLinks)
+            assertTrue("spent link is cleared immediately on connect", flow.link.text.isEmpty())
+            assertNull(flow.clipboardPaste)
+            assertTrue(flow.back())
+            assertEquals(RemoteSignerStep.EnterLink, flow.step)
+            assertTrue("back/cancel leaves the link field empty", flow.link.text.isEmpty())
+            assertTrue(session.cancelled)
+        }
+
+    @Test fun connectionCodeRetryRecreatesASessionThatFailedToStart() =
         runTest {
             val host = FakeRemoteSignerHost(FakeRemoteSignerSession()).apply { failNextSession = true }
             val flow = pairing(host)
             flow.choose(RemoteSignerMethod.ConnectionCode)
             runCurrent()
             assertEquals(RemoteSignerStep.Failed(RemoteSignerFailure.Unreachable), flow.step)
-
             flow.retry()
             runCurrent()
             assertTrue(flow.step is RemoteSignerStep.Review)
         }
 
-    @Test
-    fun approvalPromptClearsWhenTheSignerLeavesApproval() =
+    @Test fun approvalPromptClearsWhenTheSignerLeavesApproval() =
         runTest {
             val session = FakeRemoteSignerSession()
             val flow = pairing(FakeRemoteSignerHost(session))
@@ -318,7 +354,6 @@ class RemoteSignerPairingTest {
             advanceTimeBy(600)
             runCurrent()
             assertTrue(flow.step is RemoteSignerStep.Approval)
-
             session.status = Nip46StatusFfi(Nip46StateFfi.CONNECTING, null, null, null, 1u)
             advanceTimeBy(600)
             runCurrent()

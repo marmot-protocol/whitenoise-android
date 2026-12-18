@@ -13,9 +13,16 @@ name: navigation-group-developer-info
     id: chat_info.list
 - scrollUntilVisible:
     element:
+      text: Developer tools
+    direction: DOWN
+- tapOn: Developer tools
+- assertVisible: Developer tools
+- scrollUntilVisible:
+    element:
       text: MLS
     direction: DOWN
 - assertVisible:
     text: MLS
+- back
 - back
 - runFlow: ../fixtures/assert-fixture-conversation.yaml

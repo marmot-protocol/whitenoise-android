@@ -355,7 +355,7 @@
     <string name="profile_name_from_profile">Имя (из профиля): %1$s</string>
     <string name="profile_nickname_and_notes">Псевдоним и заметки</string>
     <string name="profile_add_nickname_and_notes">Добавить псевдоним и заметки</string>
-    <string name="profile_contact_name_hint">Имя</string>
+    <string name="profile_contact_name_hint">Псевдоним</string>
     <string name="profile_contact_notes_hint">Заметки</string>
     <string name="profile_contact_editor_private_hint">Псевдонимы сохраняются для этого профиля на этом устройстве. Они могут появляться в уведомлениях Android, в том числе при дублировании уведомлений на сопряжённых устройствах. Заметки остаются на этом устройстве и видны только вам. Очистите псевдоним, чтобы снова показывать имя из профиля. Длина псевдонима — не более 80 символов.</string>
     <string name="dismiss">Закрыть</string>
@@ -482,11 +482,16 @@
     <string name="giphy_preview_loading">Загрузка предпросмотра</string>
     <string name="giphy_preview_unavailable">Предпросмотр недоступен</string>
     <string name="giphy_send_result">Отправить GIF: %1$s</string>
+    <string name="giphy_browse_trending">Популярные GIF</string>
+    <string name="giphy_load_more">Загрузить ещё</string>
+    <string name="giphy_load_more_failed">Не удалось загрузить ещё GIF</string>
+    <string name="giphy_clear_search">Очистить поиск</string>
     <string name="copy_text">Копировать текст</string>
     <string name="select_text">Выбрать текст</string>
     <string name="open_emoji_picker">Открыть выбор эмодзи</string>
     <string name="show_keyboard">Показать клавиатуру</string>
     <string name="emoji_backspace">Удалить эмодзи</string>
+    <string name="double_tap_reaction">Реакция на двойное нажатие</string>
     <string name="configure_reactions">Настроить реакции</string>
     <string name="configure_reactions_guidance">Нажмите на эмодзи, чтобы заменить его.</string>
     <string name="reset">Сбросить</string>
@@ -506,7 +511,7 @@
     <string name="forward_blocked_failed">Повторите загрузку вложения перед пересылкой</string>
     <string name="forward_blocked_malformed">Это вложение нельзя переслать</string>
     <string name="forward_blocked_expired">Срок действия этого вложения истёк</string>
-    <string name="forward_blocked_unavailable">Скачайте это вложение перед пересылкой</string>
+    <string name="forward_blocked_unavailable">Сначала скачайте файл</string>
     <string name="forward_blocked_restricted">Пересылка этого вложения запрещена</string>
     <string name="forward_blocked_unsupported">Это сообщение нельзя переслать</string>
     <string name="forward_blocked_too_long">Это сообщение слишком длинное для пересылки</string>
@@ -568,7 +573,12 @@
     <string name="share_search_chats">Поиск чатов</string>
     <string name="share_no_chats">Нет чатов для отправки.</string>
     <string name="share_no_matches">Нет чатов, соответствующих поиску.</string>
-    <string name="share_preview_text_and_attachments">%1$s\n+%2$d вложений</string>
+    <plurals name="share_preview_text_and_attachments">
+        <item quantity="one">%1$s\n+%2$d вложение</item>
+        <item quantity="few">%1$s\n+%2$d вложения</item>
+        <item quantity="many">%1$s\n+%2$d вложений</item>
+        <item quantity="other">%1$s\n+%2$d вложений</item>
+    </plurals>
     <plurals name="share_to_chats_count">
         <item quantity="one">Поделиться в %1$d чате</item>
         <item quantity="few">Поделиться в %1$d чатах</item>
@@ -581,7 +591,12 @@
         <item quantity="many">%1$d вложений</item>
         <item quantity="other">%1$d вложений</item>
     </plurals>
-    <string name="toast_share_staged_other_chats">Также подготовлено ещё в %1$d чатах</string>
+    <plurals name="toast_share_staged_other_chats">
+        <item quantity="one">Также подготовлено ещё в %1$d чате</item>
+        <item quantity="few">Также подготовлено ещё в %1$d чатах</item>
+        <item quantity="many">Также подготовлено ещё в %1$d чатах</item>
+        <item quantity="other">Также подготовлено ещё в %1$d чатах</item>
+    </plurals>
     <string name="delete">Удалить</string>
     <string name="delete_for_me">Удалить у меня</string>
     <string name="delete_for_everyone">Удалить для всех</string>
@@ -687,7 +702,6 @@
     <string name="notification_categories_loading">Загрузка категорий уведомлений…</string>
     <string name="toast_notification_scope_update_failed">Не удалось обновить эту настройку уведомлений</string>
     <string name="toast_notification_settings_unavailable">Не удалось открыть настройки уведомлений</string>
-    <string name="switching_to_account">Переключение на %1$s</string>
     <string name="read_only">Закрытый ключ хранится во внешнем приложении</string>
     <string name="active">Активный</string>
     <string name="copied">Скопировано</string>
@@ -832,6 +846,7 @@
     <string name="notification_channel_mentions">Упоминания</string>
     <string name="chat_list_mention_badge">Содержит упоминание</string>
     <string name="conversation_jump_to_mention">Перейти к упоминанию</string>
+    <string name="conversation_jump_to_mention_label">%1$s, %2$s</string>
     <string name="notification_channel_reactions">Реакции</string>
     <string name="notification_channel_invites">Приглашения</string>
     <string name="notification_channel_direct_messages_default">Личные сообщения · По умолчанию для всех чатов</string>
@@ -843,6 +858,11 @@
     <string name="notification_channel_mentions_default_description">Стандартные уведомления Android для упоминаний в чатах</string>
     <string name="notification_channel_reactions_default">Реакции · По умолчанию для всех чатов</string>
     <string name="notification_channel_reactions_default_description">Стандартные уведомления Android для реакций в чатах</string>
+    <string name="notification_channel_agent_replies">Ответы агентов</string>
+    <string name="notification_channel_agent_replies_default">Ответы агентов · По умолчанию для всех чатов</string>
+    <string name="notification_channel_agent_replies_default_description">Стандартные уведомления Android для ответов ИИ-агентов в чатах</string>
+    <string name="notification_channel_agent_completions">Завершённые задачи агентов</string>
+    <string name="notification_channel_agent_completions_description">Итоговые ответы агентов на ваши запросы</string>
     <string name="notification_channel_invites_default">Приглашения · По умолчанию для всех чатов</string>
     <string name="notification_channel_invites_default_description">Стандартные уведомления Android для приглашений и приветствий в группах</string>
     <string name="notification_channel_group_membership">Изменения членства в группах</string>
@@ -909,7 +929,12 @@
     <string name="toast_background_connection_disabled">Фоновое соединение отключено</string>
     <string name="toast_couldnt_start_chat">Не удалось начать чат</string>
 <string name="toast_profile_published">Профиль опубликован</string>
-    <string name="toast_profile_published_detail">Ваш профиль теперь доступен на %1$d реле.</string>
+    <plurals name="toast_profile_published_detail">
+        <item quantity="one">Ваш профиль теперь доступен на %1$d реле.</item>
+        <item quantity="few">Ваш профиль теперь доступен на %1$d реле.</item>
+        <item quantity="many">Ваш профиль теперь доступен на %1$d реле.</item>
+        <item quantity="other">Ваш профиль теперь доступен на %1$d реле.</item>
+    </plurals>
     <string name="toast_couldnt_publish_profile">Не удалось опубликовать профиль</string>
     <string name="toast_send_failed">Отправить не удалось</string>
     <string name="toast_message_too_long">Сообщение слишком длинное. Сократите его и отправьте снова.</string>
@@ -973,7 +998,8 @@
     <string name="sole_admin_transfer_hint">Вы единственный админ. Передайте админа, чтобы выйти или сложить полномочия.</string>
     <string name="sole_admin_leave_blocked_title">Сначала передайте админа</string>
     <string name="sole_admin_leave_blocked_message">Вы единственный админ этой группы. Передайте админа другому участнику, прежде чем выйти.</string>
-    <string name="transfer_admin_picker_subtitle">Выберите участника, которого сделать админом. Вы сразу сложите полномочия.</string>
+    <string name="transfer_admin_picker_title">Выберите админа</string>
+    <string name="transfer_admin_picker_subtitle">После подтверждения вы перестанете быть админом.</string>
     <string name="transfer_admin_no_candidates">Нет других участников для передачи админа.</string>
     <string name="toast_couldnt_load_mls_state">Не удалось загрузить состояние MLS</string>
     <string name="toast_couldnt_load_push_debug_info">Не удалось загрузить сведения о доставке push</string>
@@ -990,7 +1016,12 @@
     <string name="group_title_people_count">Группа из %1$d участников</string>
     <string name="just_you">Только вы</string>
     <string name="one_member">1 участник</string>
-    <string name="members_count">%1$d участников</string>
+    <plurals name="members_count">
+        <item quantity="one">%1$d участник</item>
+        <item quantity="few">%1$d участника</item>
+        <item quantity="many">%1$d участников</item>
+        <item quantity="other">%1$d участников</item>
+    </plurals>
     <plurals name="selected_members_count">
         <item quantity="one">Выбрано: %1$d</item>
         <item quantity="few">Выбрано: %1$d</item>
@@ -1088,7 +1119,6 @@
     <string name="language_chinese_traditional">繁體中文</string>
     <string name="selected">Выбрано</string>
     <string name="review_selection">Проверить выбор</string>
-    <string name="review_selected_members">Проверить выбранных участников</string>
     <string name="remove_member_named">Удалить %1$s</string>
     <string name="select">Выбрать</string>
     <plurals name="batch_delete_title">
@@ -1169,6 +1199,7 @@
     <string name="media_tap_to_retry">Нажмите, чтобы повторить</string>
     <string name="media_too_large_to_preview">Слишком большое для предпросмотра</string>
     <string name="media_too_large_to_preview_hint">Сохраните это изображение или поделитесь им, чтобы открыть его в другом приложении</string>
+    <string name="media_animation_preview_limit_hint">Превышает лимит автопредпросмотра. Воспроизведите один раз здесь или сохраните, чтобы открыть в другом приложении.</string>
     <string name="media_tap_to_download">Нажмите, чтобы скачать</string>
     <string name="media_preparing_download">Подготовка к скачиванию</string>
     <string name="media_preparing_attachment">Подготовка вложения</string>
@@ -1177,6 +1208,13 @@
     <string name="media_cancelling_download">Отмена скачивания</string>
     <string name="media_cancel_unconfirmed">Не удалось подтвердить отмену</string>
     <string name="media_download_queued">В очереди на скачивание</string>
+    <string name="media_queued_short">В очереди</string>
+    <string name="media_retrying_short">Повтор</string>
+    <string name="media_paused_short">Пауза</string>
+    <string name="media_removed_short">Удалено</string>
+    <string name="media_unavailable_short">Недоступно</string>
+    <string name="media_cancelling_short">Отмена</string>
+    <string name="media_cancel_failed_short">Не удалось отменить</string>
     <string name="media_download_body_known">%1$s из %2$s</string>
     <string name="media_download_body_unknown">Получено %1$s</string>
     <string name="media_upload_preparing_body">Подготовка: %1$s из %2$s</string>
@@ -1238,6 +1276,10 @@
     <string name="media_apk_permission_unavailable">Не удалось открыть системную настройку для установки приложений</string>
     <string name="media_apk_install_unsupported">Эта версия не может устанавливать вложения APK. Сохраните файл и откройте его в доверенном установщике.</string>
     <string name="media_apk_invalid">Файл называется как APK, но не является допустимым пакетом Android</string>
+    <string name="media_apk_install_confirm_title">Установить приложение из этого чата?</string>
+    <string name="media_apk_install_confirm_message">%1$s отправил(а) это приложение Android. Установленное приложение получает доступ к устройству и данным, а White Noise не может проверить, что оно делает. Устанавливайте приложения только от тех, кому доверяете.</string>
+    <string name="media_apk_install_confirm_message_unknown_sender">Этот файл — приложение Android. Установленное приложение получает доступ к устройству и данным, а White Noise не может проверить, что оно делает. Устанавливайте приложения только от тех, кому доверяете.</string>
+    <string name="media_apk_install_confirm_action">Продолжить</string>
     <string name="media_open">Открыть</string>
     <string name="media_file_too_large">Файл слишком большой для отправки</string>
     <string name="media_file_unreadable">Не удалось прочитать этот файл. Выберите его снова.</string>
@@ -1365,7 +1407,7 @@
     <string name="group_system_you_named">Вы назвали группу «%1$s»</string>
     <string name="group_system_you_avatar_changed">Вы изменили аватар группы</string>
     <string name="media_attachment_add_more">Добавить ещё</string>
-    <string name="media_attachment_remove">Удалить вложение</string>
+    <string name="media_attachment_remove_named">Удалить вложение: %1$s</string>
     <string name="voice_message_record">Удерживайте для записи</string>
     <string name="voice_message_too_short">Удерживайте дольше</string>
     <string name="voice_message_permission_denied">Требуется доступ к микрофону</string>
@@ -1452,7 +1494,6 @@
     <string name="actions_for">Действия для %1$s</string>
     <string name="chat_folder_name">Имя папки</string>
     <string name="folder_manual_hint">Добавленные сюда чаты остаются, даже если не подходят под правила.</string>
-    <string name="folder_rules">Автоматические правила</string>
     <string name="folder_keyword_hint">Совпадает с названиями чатов или описаниями групп, а также с чатами любого выбранного человека.</string>
     <string name="folder_rule_hint">Чат должен подходить под любого человека или ключевое слово, затем под все выбранные категории. Без людей и ключевых слов действуют только категории. Удалённые чаты возвращаются, если по-прежнему подходят.</string>
     <string name="folder_preview">Предпросмотр</string>
@@ -1517,8 +1558,18 @@
         <item quantity="many">Стирание завершено: %1$d проблем</item>
         <item quantity="other">Стирание завершено: %1$d проблемы</item>
     </plurals>
-    <string name="wipe_outcome_groups_left">Покинуто групп: %1$d</string>
-    <string name="wipe_outcome_key_packages_deleted">Удалено ключей приглашений: %1$d</string>
+    <plurals name="wipe_outcome_groups_left">
+        <item quantity="one">Вы покинули %1$d группу</item>
+        <item quantity="few">Вы покинули %1$d группы</item>
+        <item quantity="many">Вы покинули %1$d групп</item>
+        <item quantity="other">Вы покинули %1$d групп</item>
+    </plurals>
+    <plurals name="wipe_outcome_key_packages_deleted">
+        <item quantity="one">Удалён %1$d ключ приглашения</item>
+        <item quantity="few">Удалено %1$d ключа приглашения</item>
+        <item quantity="many">Удалено %1$d ключей приглашения</item>
+        <item quantity="other">Удалено %1$d ключей приглашения</item>
+    </plurals>
     <string name="wipe_outcome_local_wipe_done">Локальные данные стёрты</string>
     <string name="wipe_outcome_local_wipe_incomplete">Локальные данные стёрты не полностью</string>
     <string name="wipe_media_ownership_unknown">Некоторые файлы кеша не привязаны к профилю. На устройстве остались зашифрованные медиафайлы, миниатюры или временные файлы голосовых сообщений, видео, документов, вложений, вставки или отправки.</string>
@@ -1536,9 +1587,9 @@
     <string name="sign_out_and_wipe_sheet_destroyed_relays">Ключи приглашений на реле, позволяющие другим добавлять вас в группы.</string>
     <string name="sign_out_and_wipe_sheet_fresh_start">Вы сможете снова войти с тем же ключом, но прежние группы, сообщения и медиа исчезнут с устройства. Для возвращения в группы нужны новые приглашения.</string>
     <string name="sign_out_and_wipe_sheet_intro">Безвозвратно удаляет этот аккаунт с устройства.</string>
-    <string name="sign_out_sheet_changes_body">Уведомления прекращаются, временные данные очищаются. По желанию удалите с реле опубликованные ключи приглашений.</string>
+    <string name="sign_out_sheet_changes_body">Уведомления прекращаются, временные данные очищаются, а неотправленные голосовые сообщения удаляются. По желанию удалите с реле опубликованные ключи приглашений.</string>
     <string name="sign_out_sheet_changes_heading">Что изменится</string>
-    <string name="sign_out_sheet_stays_body">Группы, история и черновики сохраняются. Личность остаётся в связке ключей устройства, так что можно снова войти через список аккаунтов.</string>
+    <string name="sign_out_sheet_stays_body">Группы, история и текстовые черновики сохраняются. Личность остаётся в связке ключей устройства, так что можно снова войти через список аккаунтов.</string>
     <string name="sign_out_sheet_stays_heading">Остаётся на этом устройстве</string>
     <string name="toast_signed_out_and_wiped">Аккаунт стёрт с этого устройства</string>
     <string name="toast_couldnt_wipe_account">Не удалось стереть аккаунт</string>
@@ -1641,7 +1692,7 @@
     <string name="disappearing_1_hour">1 час</string>
     <string name="disappearing_5_minutes">5 минут</string>
     <string name="disappearing_30_seconds">30 секунд</string>
-    <string name="disappearing_explainer">Таймер непрочитанных входящих сообщений запускается, когда вы их читаете. Остальные новые сообщения навсегда удаляются у всех по истечении выбранного срока.</string>
+    <string name="disappearing_offline_notice">Если человек не в сети с момента отправки сообщения до истечения его таймера, он может его не получить.</string>
     <plurals name="disappearing_seconds_count">
         <item quantity="one">%d сек.</item>
         <item quantity="few">%d сек.</item>
@@ -1669,7 +1720,12 @@
     <string name="quick_action_video">Видео</string>
     <string name="quick_action_add">Добавить</string>
     <string name="quick_action_search">Поиск</string>
-    <string name="group_details_subtitle">Группа · %1$d участников</string>
+    <plurals name="group_details_subtitle">
+        <item quantity="one">Группа · %1$d участник</item>
+        <item quantity="few">Группа · %1$d участника</item>
+        <item quantity="many">Группа · %1$d участников</item>
+        <item quantity="other">Группа · %1$d участников</item>
+    </plurals>
     <string name="add_group_description">Добавить описание группы</string>
     <string name="see_all_members">Показать всех</string>
     <string name="collapse_long_messages">Сворачивать длинные сообщения</string>
@@ -1689,8 +1745,23 @@
     <string name="vibration_pattern_custom_in_android_settings">Изменено в настройках Android</string>
     <string name="vibration_pattern_android_override">%1$s · Настройки Android</string>
     <string name="chat_muted_badge">Без звука</string>
-    <string name="collapse_long_messages_subtitle">Показывать предварительный просмотр длинных сообщений в этом чате.</string>
+    <string name="collapse_long_messages_subtitle">Показывать предварительный просмотр длинных сообщений.</string>
     <string name="search_members">Поиск участников</string>
+    <string name="member_list_sort_and_filter">Сортировка и фильтр</string>
+    <plurals name="member_list_sort_and_filter_active">
+        <item quantity="one">Сортировка и фильтр, активно: %1$d</item>
+        <item quantity="few">Сортировка и фильтр, активно: %1$d</item>
+        <item quantity="many">Сортировка и фильтр, активно: %1$d</item>
+        <item quantity="other">Сортировка и фильтр, активно: %1$d</item>
+    </plurals>
+    <string name="member_list_sort_by">Сортировать по</string>
+    <string name="member_list_show">Показать</string>
+    <string name="member_list_sort_default">Порядок по умолчанию</string>
+    <string name="member_list_sort_name_ascending">Имя А–Я</string>
+    <string name="member_list_sort_name_descending">Имя Я–А</string>
+    <string name="member_list_role_all">Все участники</string>
+    <string name="member_list_role_admins">Админы</string>
+    <string name="member_list_role_members">Обычные участники</string>
     <string name="recent_chats">Недавние чаты</string>
     <string name="onboarding_login">Войти</string>
     <string name="onboarding_login_with_amber">Войти через Amber</string>
@@ -1748,6 +1819,8 @@
     <string name="notification_channel_account_security_global_description">Уведомления Android о неизвестных входах и предупреждениях о безопасности</string>
 
     <string name="chat_bubble_colors">Цвета сообщений</string>
+    <string name="bubble_colors_theme">Цвета темы</string>
+    <string name="bubble_colors_custom">Свои цвета</string>
     <string name="custom_emoji">Свои эмодзи</string>
     <string name="emoji_sets_title">Наборы эмодзи</string>
     <string name="emoji_sets_account_required">Выберите профиль, чтобы просматривать и устанавливать наборы эмодзи.</string>
@@ -1832,12 +1905,9 @@
     <string name="color_hex">Шестнадцатеричный цвет</string>
     <string name="color_hex_error">Введите шесть шестнадцатеричных цифр, например #1D4ED8.</string>
     <string name="action_color_detail">Акцент действий для темы %1$s. Фоны и поверхности остаются нейтральными.</string>
-    <string name="chat_bubble_colors_global_detail">Цвета сообщений по умолчанию для темы %1$s.</string>
-    <string name="chat_bubble_colors_chat_detail">Переопределяет этот чат во всех темах. Сбросьте, чтобы вернуть настройки %1$s по умолчанию.</string>
-    <string name="chat_bubble_colors_global_amoled_detail">Цвета контуров по умолчанию для AMOLED. Внутри сообщения остаются чисто чёрными.</string>
-    <string name="chat_bubble_colors_chat_amoled_detail">Переопределяет этот чат во всех темах: контуры в AMOLED, заливка в светлой и тёмной. Сбросьте, чтобы вернуть настройки AMOLED аккаунта.</string>
+    <string name="chat_bubble_colors_global_detail">Цвета сообщений для темы %1$s.</string>
+    <string name="chat_bubble_colors_global_amoled_detail">Цвета контуров для AMOLED. Внутри сообщения остаются чисто чёрными.</string>
     <string name="more_options">Больше возможностей</string>
-    <string name="reset_to_global_colors">Сброс к глобальным цветам</string>
 
     <string name="tts_warning_title">Внешний движок синтеза речи</string>
     <string name="tts_warning_message">Выбранный движок синтеза речи — отдельное приложение, которое может отправлять расшифрованный текст сообщения на серверы разработчика. Для речи на устройстве установите RHVoice или eSpeak NG из F-Droid или Zapstore и выберите его в настройках.</string>
@@ -1870,6 +1940,7 @@
     <string name="tts_bar_preparing">Подготовка озвучивания…</string>
     <string name="tts_bar_pause">Приостановить чтение</string>
     <string name="tts_bar_play">Продолжить чтение</string>
+    <string name="tts_bar_retry">Повторить чтение</string>
     <string name="tts_bar_skip_previous">Предыдущее предложение</string>
     <string name="tts_bar_skip_next">Следующее предложение</string>
     <string name="tts_bar_previous_message">Предыдущее сообщение</string>
@@ -1908,15 +1979,14 @@
     <string name="tts_returning_to_passage">Возврат к озвучиваемому фрагменту…</string>
     <string name="tts_resume_follow">Возобновить следование за озвучиванием</string>
     <string name="tts_bar_error">Не удалось прочитать вслух</string>
+    <string name="tts_bar_error_retry">Не удалось прочитать вслух. Нажмите, чтобы повторить.</string>
+    <string name="tts_bar_network_error_retry">Сетевой синтез речи недоступен. Нажмите, чтобы повторить.</string>
+    <string name="tts_bar_focus_error_retry">Другое приложение использует звук. Нажмите, чтобы повторить.</string>
     <string name="tts_bar_history_loading">Загрузка других сообщений…</string>
     <string name="tts_bar_history_error">Не удалось загрузить другие сообщения. Нажмите ещё раз, чтобы повторить.</string>
     <string name="tts_auto_read_title">Читать сообщения вслух</string>
     <string name="tts_auto_read_default_global_title">Читать сообщения вслух по умолчанию</string>
-    <string name="tts_auto_read_default_global_subtitle">Читает непрочитанные сообщения при открытии чата, если чат не задаёт иное</string>
-    <string name="tts_auto_read_use_default_off">Использовать по умолчанию (Выкл.)</string>
-    <string name="tts_auto_read_use_default_on">Использовать по умолчанию (Вкл.)</string>
-    <string name="tts_auto_read_override_on">Вкл.</string>
-    <string name="tts_auto_read_override_off">Выкл.</string>
+    <string name="tts_auto_read_default_global_subtitle">Читает непрочитанные сообщения при открытии чата.</string>
     <string name="tts_settings_rate_system">Системная (по настройке устройства)</string>
     <string name="speech_discovering">Проверка речевых двигателей…</string>
     <string name="speech_no_engine">Никакой пригодный для использования речевой движок недоступен.</string>
@@ -1929,6 +1999,7 @@
     <string name="tts_rate_apply">Применить</string>
     <string name="connectivity_offline">Не в сети</string>
     <string name="connectivity_connecting">Подключение…</string>
+    <string name="connectivity_catching_up">Загрузка сообщений…</string>
     <string name="connectivity_connected">Подключено</string>
     <string name="amber_signin_waiting_request">Подтвердите запрос личности в подписывающем приложении (шаг 1 из 2)…</string>
     <string name="amber_signin_waiting_proof">Подпишите подтверждение личности в подписывающем приложении (шаг 2 из 2)…</string>
@@ -2283,7 +2354,7 @@
     <string name="group_recovery_automatic_failed">Не удалось восстановить синхронизацию группы.</string>
     <string name="group_recovery_pending_reinvites">Некоторые приглашения повторяются автоматически.</string>
     <string name="group_recovery_failed_reinvites">Некоторые приглашения не удалось восстановить. Пригласите этих людей снова в разделе сведений о группе.</string>
-    <string name="group_recovery_review_invitation_from">Проверить приглашение от %1$s · эпоха %2$s</string>
+    <string name="group_recovery_review_invitation_from">Предложение восстановления от %1$s</string>
     <string name="group_recovery_check_failed">Не удалось проверить восстановление группы. Повторите попытку.</string>
     <string name="group_convergence_parked">Этот чат перестал синхронизироваться. Отправленные вами сообщения будут ждать, пока он не обновится.</string>
     <string name="group_sync_delayed">Этот чат отстаёт. Новые сообщения могут приходить с задержкой.</string>
@@ -2296,14 +2367,15 @@
     <string name="group_history_before_rejoin">Вы снова присоединились к этому чату. Сообщения до повторного вступления могут отсутствовать.</string>
     <string name="account_history_may_be_incomplete">В этом аккаунте могут отсутствовать некоторые сообщения. White Noise не удалось подтвердить, что все сообщения были получены.</string>
     <string name="history_notice_dismiss_failed">Не удалось закрыть уведомление об истории. Попробуйте ещё раз.</string>
-    <string name="group_rejoin_title">Вернуться в группу?</string>
-    <string name="group_rejoin_invited_by">Приглашение от %1$s\n%2$s</string>
-    <string name="group_rejoin_replaces_state">При возвращении в группу данные шифрования группы на этом устройстве будут заменены. История сообщений сохранится.</string>
-    <string name="group_rejoin_trust_warning">Возвращайтесь, только если доверяете этому приглашению. Более новая версия группы сама по себе не делает его надёжным.</string>
-    <string name="group_rejoin_confirm">Вернуться в группу</string>
-    <string name="group_rejoin_decline">Отклонить приглашение</string>
-    <string name="group_rejoin_success">Вы вернулись в группу.</string>
-    <string name="group_rejoin_failed">Не удалось применить это приглашение</string>
+    <string name="group_rejoin_title">Восстановить эту группу?</string>
+    <string name="group_rejoin_invited_by">От %1$s\n%2$s</string>
+    <string name="group_rejoin_replaces_state">Заменяет данные шифрования группы на этом устройстве. Ваши сообщения сохранятся.</string>
+    <string name="group_rejoin_trust_warning">Восстанавливайте, только если доверяете этому человеку. Более новая версия группы сама по себе ничего не доказывает.</string>
+    <string name="group_rejoin_confirm">Восстановить группу</string>
+    <string name="group_rejoin_decline">Отклонить предложение</string>
+    <string name="group_rejoin_success">Группа восстановлена.</string>
+    <string name="group_rejoin_failed">Не удалось завершить восстановление. Сначала проверьте чат, а если предложения больше нет, попросите пригласившего прислать новое.</string>
+    <string name="group_rejoin_decline_failed">Не удалось отклонить предложение. Попробуйте ещё раз.</string>
     <string name="usage_diagnostics_title">Делиться данными об использовании и телеметрией</string>
     <string name="usage_diagnostics_subtitle">Передаёт данные об использовании функций и производительности всех профилей здесь.</string>
     <string name="usage_diagnostics_prompt_title">Помогите улучшить White Noise</string>
@@ -2358,7 +2430,6 @@
     <string name="app_unlock">Разблокировать</string>
     <string name="app_unlock_checking">Проверка защиты приложения…</string>
     <string name="support_contact_title">Поддержка White Noise</string>
-    <string name="support_contact_subtitle">Вопросы, проблемы и предложения</string>
     <string name="support_contact_explainer">Задайте вопрос, сообщите о проблеме или поделитесь отзывом с разработчиками White Noise.</string>
     <string name="support_relays_attention">Ретрансляторы профиля требуют внимания</string>
     <string name="support_open_relays">Открыть ретрансляторы</string>
@@ -2406,6 +2477,9 @@
     <string name="folder_move_down">Вниз</string>
     <string name="folder_restore_defaults">Восстановить папки по умолчанию</string>
     <string name="folder_included_chats">Включенные чаты</string>
+    <string name="folder_excluded_chats">Исключенные чаты</string>
+    <string name="folder_excluded_unavailable_chat">Недоступный чат</string>
+    <string name="folder_excluded_hint">Чаты, убранные из этой папки. Снимите отметку, чтобы вернуть чат.</string>
     <string name="chats">Чаты</string>
     <string name="manage_folders">Управление папками</string>
     <string name="new_message_name_or_npub">Имя или npub</string>
@@ -2435,10 +2509,8 @@
     <string name="group_photo_emoji">Создать из эмодзи</string>
     <string name="group_create_solo">Создать без других участников</string>
     <string name="group_continue">Продолжить</string>
-    <string name="group_selected_people">Избранные люди</string>
     <string name="group_photo_label">Групповое фото</string>
     <string name="group_photo_reselect">Выберите фото повторно после восстановления черновика или удалите его, чтобы продолжить.</string>
-    <string name="group_review_people">Просмотреть выбранных людей</string>
 
     <string name="person_profile_title">Профиль пользователя</string>
     <string name="person_groups_in_common">Общие группы</string>
@@ -2475,6 +2547,7 @@
         <item quantity="other">%1$d релея чата</item>
     </plurals>
     <string name="profile_actions">Действия с профилем</string>
+    <string name="profile_groups_section">Группы</string>
     <string name="group_actions">Действия с группой</string>
     <string name="remove_from_group">Удалить из группы</string>
     <string name="make_admin_question">Назначить %1$s администратором?</string>
@@ -2631,7 +2704,8 @@
     <string name="profile_notification_precedence">Сначала действуют правила отключения уведомлений чата и уведомлений только об упоминаниях. Затем — отключение уведомлений или свои настройки Android для этого человека. Настройки по умолчанию возвращают настройки чата и общие настройки. Существующие уведомления сохраняют исходный канал.</string>
     <string name="profile_notification_channel_name">%1$s · Уведомления во всех чатах</string>
     <string name="destination_filter_all">Все чаты</string>
-    <string name="destination_filter_selected">Проверить выбранные (%1$d)</string>
+    <string name="selection_confirm_with_count">%1$s (%2$d)</string>
+    <string name="destination_filter_selected">Выбранные (%1$d)</string>
     <string name="destination_filter_label">Фильтр чатов</string>
     <string name="forward_select_by_folder">Выбрать по папке</string>
     <string name="destination_filter_incomplete">Некоторые чаты могут отсутствовать. Повторите попытку или выберите все чаты.</string>
@@ -2674,8 +2748,14 @@
     <string name="account_keys_session_running">Сеанс аккаунта работает</string>
     <string name="account_keys_session_stopped">Сеанс аккаунта остановлен</string>
     <string name="account_keys_session">Сеанс аккаунта</string>
-    <string name="chat_departure_confirm">Удалить чаты с этого устройства: %1$d. Сначала вы выйдете из групп.</string>
+    <plurals name="chat_departure_confirm">
+        <item quantity="one">Удалить %1$d чат с этого устройства. Сначала вы выйдете из групп.</item>
+        <item quantity="few">Удалить %1$d чата с этого устройства. Сначала вы выйдете из групп.</item>
+        <item quantity="many">Удалить %1$d чатов с этого устройства. Сначала вы выйдете из групп.</item>
+        <item quantity="other">Удалить %1$d чатов с этого устройства. Сначала вы выйдете из групп.</item>
+    </plurals>
     <string name="chat_departure_forget_dm">Личные чаты перестанут приходить сюда. Для них ничего не отправляется.</string>
+    <string name="chat_departure_confirm_with_forget_dm">%1$s %2$s</string>
     <string name="chat_departure_result">%1$d завершено · %2$d не завершено · %3$d пропущено. Повторная попытка проверяет участие и продолжает только незавершённые действия.</string>
     <string name="chat_departure_admin_granted">Права администратора переданы. Выход из группы ещё не завершён.</string>
     <string name="notification_push_storage_unavailable">Не удалось прочитать сохранённые настройки push. Они сохранены, регистрация приостановлена. Повторите после разблокировки устройства.</string>
@@ -2789,6 +2869,8 @@
     <string name="chat_batch_order_unconfirmed">Не удалось подтвердить порядок закреплённых чатов. Проверьте список чатов перед повторным перемещением.</string>
     <string name="public_jpeg_preview_image">Предпросмотр JPEG по ссылке</string>
     <string name="public_jpeg_preview_save_failed">Не удалось сохранить эту настройку. Повторите попытку.</string>
+    <string name="remote_giphy_auto_load_title">Автоматически загружать внешние GIF</string>
+    <string name="remote_giphy_auto_load_privacy">По умолчанию выключено. Загрузка GIF передаёт GIPHY ваш IP и запрошенный GIF. Используются правила загрузки фото. Если выключено, нажмите на GIF для загрузки.</string>
     <string name="appearance_accessibility_preview">Предпросмотр читаемости</string>
     <string name="appearance_preview_rtl">Предпросмотр макета справа налево</string>
     <string name="appearance_preview_large_text">Предпросмотр увеличенного текста</string>
@@ -2996,17 +3078,105 @@
     <string name="first_run_account_failed">Не удалось создать аккаунт. Повторите попытку или войдите в уже существующий аккаунт.</string>
     <string name="first_run_search_people">Найти людей по имени или npub</string>
     <string name="first_run_connect_agent">Подключить агента</string>
-    <string name="first_run_greeting">Привет, %1$s!</string>
-    <string name="first_run_ready_detail">Ваш аккаунт готов. Без номера телефона, без почты, без ожидания.</string>
+    <string name="first_run_greeting">Привет, %1$s</string>
+    <string name="first_run_instant_setup">Уже можно общаться. Да, так быстро.</string>
+    <string name="first_run_quick_tour">Краткий обзор</string>
+    <string name="first_run_learn_title">Личные сообщения без лишних хлопот</string>
+    <string name="learn_example_coffee">Займу нам столик.</string>
     <string name="first_run_change_name">Изменить имя</string>
-    <string name="first_run_change_name_detail">Это имя видят другие, когда вы делитесь контактом или пишете им.</string>
     <string name="first_run_find_people">Найти людей</string>
     <string name="first_run_share_contact">Поделиться контактом</string>
-    <string name="first_run_say_hi_team">Поздороваться с командой White Noise</string>
-    <string name="first_run_sign_in_existing">Войти в существующий аккаунт</string>
+    <string name="first_run_say_hi_team">Чат с командой</string>
+    <string name="first_run_sign_in_existing">Войти в свой аккаунт</string>
     <string name="first_run_setting_up">Настраиваем аккаунт…</string>
-    <string name="first_run_find_detail">Попросите у друга его контакт в White Noise. Вставьте его сюда или отсканируйте QR-код.</string>
-    <string name="first_run_contact_field">Ссылка или ключ контакта</string>
-    <string name="first_run_contact_invalid">Это не контакт White Noise. Проверьте, что вы скопировали, и попробуйте снова.</string>
+    <string name="first_run_contact_field">Ссылка на контакт или открытый ключ</string>
+    <string name="first_run_contact_invalid">Это не контакт White Noise. Выберите «Искать по имени».</string>
+    <string name="first_run_contact_blocked">Никому не сообщайте данные для входа. Используйте открытый ключ или ссылку на контакт.</string>
     <string name="first_run_search_by_name">Искать по имени</string>
+    <string name="low_data_mode_title">Режим экономии трафика</string>
+    <string name="low_data_mode_subtitle">Приостановить автозагрузку, отправлять компактные медиа и отключить фоновую предзагрузку</string>
+    <string name="low_data_mode_downloads_paused">Приостановлено при включённой экономии трафика</string>
+    <string name="low_data_mode_quality_capped">Ограничено до «Низкое» при экономии трафика</string>
+    <string name="explanation_privacy_data_low_data_mode">Снижает расход трафика: приостанавливает автоматическую загрузку медиа, ограничивает качество отправляемых фото, голосовых и видео с камеры до низкого, отключает фоновую предзагрузку аватаров и откладывает автоматические проверки обновлений. Сохранённые настройки вернутся после отключения.</string>
+    <!-- Section headings and hub titles for restructured group and chat details -->
+    <string name="chat_settings_section">Настройки чата</string>
+    <string name="group_management_title">Управление группой</string>
+    <string name="group_policy_section">Правила группы</string>
+    <string name="group_policy_admin_only_hint">Изменять правила группы могут только админы.</string>
+    <string name="group_reset_device_only_subtitle">Очищает историю и состояние шифрования только на этом устройстве</string>
+    <string name="chat_abandon_device_only_subtitle">Удаляет этот чат только на этом устройстве; ничего не отправляется</string>
+    <string name="profile_mute_in_group_subtitle">Скрыть уведомления от этого участника в этой группе</string>
+    <string name="profile_muted_in_group_subtitle">Уведомления от этого участника скрыты в этой группе</string>
+    <string name="profile_notes_saved">Заметки сохранены</string>
+    <string name="chat_transcript_section">Стенограмма</string>
+    <string name="group_members_pending_summary">%1$s, в ожидании: %2$d</string>
+    <plurals name="group_member_count">
+        <item quantity="one">%1$d участник</item>
+        <item quantity="few">%1$d участника</item>
+        <item quantity="many">%1$d участников</item>
+        <item quantity="other">%1$d участника</item>
+    </plurals>
+    <plurals name="profile_shared_group_count">
+        <item quantity="one">%1$d группа</item>
+        <item quantity="few">%1$d группы</item>
+        <item quantity="many">%1$d групп</item>
+        <item quantity="other">%1$d группы</item>
+    </plurals>
+    <string name="profile_contact_settings_title">Настройки контакта</string>
+    <string name="profile_contact_settings_subtitle">Уведомления, псевдоним и заметки</string>
+    <string name="document_save_cancelled">Сохранение отменено</string>
+    <string name="document_save_folder_unavailable">Сохранённая папка больше недоступна. Выберите другое место сохранения.</string>
+    <!-- Trusted people for automatic attachment downloads (#3375) -->
+    <string name="media_download_once">Скачать один раз</string>
+    <string name="media_download_untrusted_sender">Отправитель не в списке доверенных. Скачать один раз.</string>
+    <string name="download_sender_audience">Автозагрузка от</string>
+    <string name="download_sender_audience_all">Всех отправителей</string>
+    <string name="download_sender_audience_all_subtitle">Применять правила сети и медиа для всех незаблокированных отправителей</string>
+    <string name="download_sender_audience_trusted">Только доверенные люди</string>
+    <string name="download_sender_audience_trusted_subtitle">Автоматически загружаются вложения только от людей из доверенного списка. Пустой список блокирует всех удалённых отправителей.</string>
+    <string name="download_sender_audience_help">Действует для автозагрузки медиа (фото, видео, аудио, файлов и аватаров из доверенных источников) для %1$s. Доверие разрешает автоматическую обработку медиа по правилам сети — оно не подтверждает личность и не защищает от уязвимостей медиа. Предпросмотр ссылок, удалённые GIF и карточки Nostr настраиваются отдельно.</string>
+    <string name="download_manage_trusted_people">Управление доверенными людьми</string>
+    <string name="download_trusted_people_empty_restricted">Доверенных пока нет — автозагрузка заблокирована для всех</string>
+    <string name="download_trusted_people_subtitle">Личный список для %1$s, хранится только на этом устройстве</string>
+    <string name="download_trusted_people_loading">Загрузка…</string>
+    <string name="download_trusted_people_unavailable">Недоступно — нажмите, чтобы повторить</string>
+    <string name="download_trusted_people_save_failed">Не удалось сохранить настройку доверенных людей</string>
+    <string name="explanation_privacy_data_sender_audience">Выберите, запускается ли автозагрузка вложений для всех незаблокированных отправителей или только для явно доверенных людей этого аккаунта.</string>
+    <string name="explanation_privacy_data_manage_trusted_people">Выберите отправителей, от которых разрешена автозагрузка вложений для этого аккаунта. Хранится локально на устройстве и никогда не публикуется в Nostr.</string>
+    <string name="trusted_people_title">Доверенные люди</string>
+    <string name="trusted_people_account_scope">Действует для %1$s. Хранится локально на устройстве и никогда не публикуется в Nostr. Доверие разрешает автоматическую обработку медиа (фото, видео, аудио, файлов и аватаров из доверенных источников) по правилам сети — не проверку личности и не защиту от эксплойтов. Предпросмотр ссылок, удалённые GIF и карточки Nostr управляются отдельно.</string>
+    <string name="trusted_people_restricted_empty_notice">Включён режим «Только доверенные люди», но список пуст. Автозагрузка вложений сейчас заблокирована для всех удалённых отправителей.</string>
+    <string name="trusted_people_loading">Загрузка доверенных людей…</string>
+    <string name="trusted_people_load_failed">Не удалось загрузить доверенных людей для этого аккаунта.</string>
+    <string name="trusted_people_empty">Доверенных людей пока нет</string>
+    <string name="trusted_people_empty_detail">Добавьте человека по публичному ключу или подтвердите предложение ниже, чтобы разрешить автозагрузку его вложений.</string>
+    <string name="trusted_people_search_placeholder">Поиск по имени или публичному ключу</string>
+    <string name="trusted_people_add_action">Добавить человека</string>
+    <string name="trusted_people_add_title">Добавить доверенного человека</string>
+    <string name="trusted_people_add_key_label">Публичный ключ (npub или hex)</string>
+    <string name="trusted_people_add_invalid_key">Введите корректный npub или 64-символьный hex-ключ</string>
+    <string name="trusted_people_add_self_error">Свои сообщения добавлять не нужно</string>
+    <string name="trusted_people_add_already_trusted">Уже в списке доверенных</string>
+    <string name="trusted_people_confirm_title">Доверять для автозагрузки?</string>
+    <string name="trusted_people_confirm_body">Разрешить автозагрузку вложений и аватаров из доверенных источников от %1$s (%2$s) для %3$s по вашим правилам сети. Это разрешает автоматическую обработку медиа, но не проверяет личность и не защищает от эксплойтов.</string>
+    <string name="trusted_people_confirm_action">Доверять</string>
+    <string name="trusted_people_remove_action">Удалить</string>
+    <string name="trusted_people_remove_cd">Удалить %1$s (%2$s) из доверенных людей</string>
+    <string name="trusted_people_add_cd">Добавить %1$s (%2$s) в доверенные люди</string>
+    <string name="trusted_people_suggestions_section">Предложения из чатов и подписок</string>
+    <string name="trusted_people_suggestions_help">Чаты и подписки никогда не добавляются автоматически. Подтвердите человека, чтобы добавить его.</string>
+    <string name="trusted_people_clear_all">Очистить всех доверенных людей</string>
+    <string name="trusted_people_clear_all_confirm">Удалить всех доверенных людей для %1$s? При выбранном режиме «Только доверенные люди» ожидающие автозагрузки остановятся; уже скачанные файлы останутся на устройстве.</string>
+    <string name="trusted_people_save_failed">Не удалось обновить список доверенных людей</string>
+    <string name="trusted_people_list_section">Доверенные отправители</string>
+    <string name="profile_trusted_auto_download_title">Автозагрузка вложений</string>
+    <string name="profile_trusted_auto_download_subtitle">Разрешить автозагрузку вложений и аватаров из доверенных источников от этого человека в режиме «Только доверенные люди»</string>
+    <string name="profile_trusted_auto_download_unavailable">Не удалось прочитать настройку доверенных людей</string>
+    <plurals name="trusted_people_count">
+        <item quantity="one">%d человек</item>
+        <item quantity="few">%d человека</item>
+        <item quantity="many">%d человек</item>
+        <item quantity="other">%d человека</item>
+    </plurals>
 </resources>
+

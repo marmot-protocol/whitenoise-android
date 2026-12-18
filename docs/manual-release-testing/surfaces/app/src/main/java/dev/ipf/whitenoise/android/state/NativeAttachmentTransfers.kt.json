@@ -13,6 +13,16 @@
           "MED-025"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "A transfer waiting out its retry backoff gives its download slot to others, and a demand MDK did not admit fails at once",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NativeAttachmentTransfers.kt",
+        "anchor": "private val NATIVE_TRANSFER_IDLE_STATES =",
+        "test_ids": [
+          "MED-024"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

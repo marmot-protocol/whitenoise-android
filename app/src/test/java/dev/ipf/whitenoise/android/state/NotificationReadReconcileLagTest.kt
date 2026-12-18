@@ -36,11 +36,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * A read that lands while the platform has not yet listed a just-posted card is still reconciled (#2065). The
- * platform enqueues a post asynchronously, so the first read-change pass can miss the card; the follow-up pass
- * removes it.
- */
+/** #2065: a read landing before the platform lists a just-posted card is removed by the follow-up pass. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], shadows = [LaggingNotificationManager::class])
 class NotificationReadReconcileLagTest {
@@ -81,21 +77,18 @@ class NotificationReadReconcileLagTest {
                         }
                     }
                 }
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    groupIdHex = GROUP_ID,
-                    messageIdHex = MESSAGE_ID,
-                    onChatListRow = { _, _ -> readRow().takeIf { read.get() } },
-                    onTimelineMessages = { _, _ -> TimelinePageFfi(listOf(record()), false, false) },
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                groupIdHex = GROUP_ID,
+                messageIdHex = MESSAGE_ID,
+                onChatListRow = { _, _ -> readRow().takeIf { read.get() } },
+                onTimelineMessages = { _, _ -> TimelinePageFfi(listOf(record()), false, false) },
+            ).use { fixture ->
                 fixture.bootstrap()
                 fixture.awaitRuntimeEventSubscription()
                 awaitLatch(written)
                 read.set(true)
                 fixture.emitRuntimeEvent(readStateChanged())
-
                 withTimeout(AWAIT_TIMEOUT_MS) {
                     // Past the platform's listing lag, the card must have been listed and then removed.
                     while (!LaggingNotificationManager.settled(cardKey.tag) || cardListed()) {
@@ -103,18 +96,13 @@ class NotificationReadReconcileLagTest {
                         delay(10L)
                     }
                 }
-            } finally {
-                fixture.close()
             }
         }
 
-    /** Whether the platform currently lists the fixture card. */
     private fun cardListed() = manager().activeNotifications.any { it.tag == cardKey.tag && it.id == cardKey.id }
 
-    /** The platform notification manager. */
     private fun manager(): NotificationManager = context.getSystemService(NotificationManager::class.java)
 
-    /** Pumps the main looper while waiting for [latch]. */
     private suspend fun awaitLatch(latch: CountDownLatch) {
         withTimeout(AWAIT_TIMEOUT_MS) {
             while (!latch.await(1, TimeUnit.MILLISECONDS)) {
@@ -141,10 +129,8 @@ class NotificationReadReconcileLagTest {
             ),
         )
 
-    /** The fixture message's timeline row. */
     private fun record() = requireNotNull(projectedTimelineMessage(timelineAppMessage(MESSAGE_ID, 12uL)).projected)
 
-    /** A chat-list row whose read marker is the fixture message. */
     private fun readRow() = chatRow(GROUP_ID).copy(lastReadMessageIdHex = MESSAGE_ID, lastReadTimelineAt = 12uL)
 
     private companion object {

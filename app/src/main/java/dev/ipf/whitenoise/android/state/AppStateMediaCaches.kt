@@ -22,6 +22,9 @@ internal fun createOriginalMediaCache(
 ): DiskByteCache =
     DiskByteCache(
         cacheDir = File(context.cacheDir, MediaCacheDirs.ORIGINALS),
+        // Before #2715 this disk cache also held received bytes without a verdict. Reuse only current local
+        // uploads. Old envelopes stay in the same index for expiry by ciphertext tag, LRU and account wipes.
+        entryNamespace = "local-upload-v2:",
         maxBytes = DISK_MEDIA_CACHE_MAX_BYTES,
         maxEntryBytes = DISK_MEDIA_CACHE_MAX_ENTRY_BYTES,
         maxInMemoryEntryBytes = MEDIA_PLAINTEXT_CACHE_MAX_ENTRY_BYTES,
@@ -49,6 +52,7 @@ internal fun createDisplayThumbnailCache(context: Context): PersistentDisplayThu
                     wrappedName = "display_thumbnails_dek_v1.bin",
                     legacyAlias = "whitenoise.display_thumbnails.aes_gcm.v1",
                 ),
+            durableSync = false,
         ),
     )
 

@@ -5,13 +5,13 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ManageStorageUiState
 import dev.ipf.whitenoise.android.state.StoredAttachment
 import dev.ipf.whitenoise.android.state.StoredAttachmentsUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,7 +28,6 @@ import org.robolectric.annotation.GraphicsMode
 class StoredAttachmentsSecureFlagCoverageTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test fun listHoldsSecureFlagWhenScreenshotsAreBlocked() {
@@ -51,17 +50,15 @@ class StoredAttachmentsSecureFlagCoverageTest {
 
     private fun showList(appState: WhiteNoiseAppState) {
         val row = StoredAttachment("g".repeat(64), "m", "m", 0, 1_000, "image/jpeg", 0)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                StoredAttachmentsContent(
-                    appState = appState,
-                    storage = ManageStorageUiState(),
-                    list = StoredAttachmentsUiState(items = listOf(row), complete = true),
-                    groupIdHex = null,
-                    onBack = {},
-                    actions = StoredAttachmentsActions({}, {}, {}, {}, {}),
-                )
-            }
+        composeRule.setUiOtherContent {
+            StoredAttachmentsContent(
+                appState = appState,
+                storage = ManageStorageUiState(),
+                list = StoredAttachmentsUiState(items = listOf(row), complete = true),
+                groupIdHex = null,
+                onBack = {},
+                actions = StoredAttachmentsActions({}, {}, {}, {}, {}),
+            )
         }
     }
 
@@ -77,18 +74,7 @@ class StoredAttachmentsSecureFlagCoverageTest {
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "account-a",
-                        accountIdHex = "ab".repeat(32),
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(UiOtherFixtures.account("account-a", "ab".repeat(32))),
             activeAccountRef = "account-a",
             preferences = preferences,
         )

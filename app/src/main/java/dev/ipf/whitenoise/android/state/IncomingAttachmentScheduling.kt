@@ -29,6 +29,7 @@ internal fun AttachmentCategoryFfi.autoDownloadType(): MediaAutoDownloadType? =
 internal data class IncomingAttachment(
     val request: AttachmentTransferRequest,
     val type: MediaAutoDownloadType,
+    val sender: String = "",
 )
 
 /**
@@ -58,6 +59,7 @@ internal fun incomingAttachments(
                         sourceMessageIdHex = entry.sourceMessageIdHex,
                     ),
                 type = type,
+                sender = entry.sender,
             )
         }
     }

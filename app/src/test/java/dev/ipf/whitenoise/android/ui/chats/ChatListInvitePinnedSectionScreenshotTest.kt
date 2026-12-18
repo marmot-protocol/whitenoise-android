@@ -2,8 +2,6 @@ package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -12,10 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentationTextFfi
@@ -29,23 +25,21 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.noChatRowActions
 import dev.ipf.whitenoise.android.state.presentedRow
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
-import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -55,27 +49,18 @@ import java.util.concurrent.TimeUnit
  * gated by [ChatListInvitePinnedSectionCoverageTest]; these baselines pin how the mixed section reads.
  * The same mounted list also pins the reminder to save the private key above the rows (#4279).
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
-class ChatListInvitePinnedSectionScreenshotTest {
+class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val scope = TestScope()
     private var fixture: InvitePinnedFixture? = null
-    private var originalTimeZone: TimeZone? = null
 
-    /** Pins the row timestamps to UTC so the baselines do not depend on the host zone. */
-    @Before fun stableTimeZone() {
-        originalTimeZone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
+    @get:Rule val clock = ShotsClockRule()
 
-    /** Clears the controller and the test scope, then restores the host time zone. */
     @After fun close() {
         rule.runOnIdle { fixture?.controller?.onCleared() }
         scope.cancel()
-        originalTimeZone?.let(TimeZone::setDefault)
     }
 
     /** Light theme: two pins, the divider, then the invite ahead of the ordinary rows. */
@@ -112,7 +97,6 @@ class ChatListInvitePinnedSectionScreenshotTest {
         rule.onNodeWithTag(PRIVATE_KEY_REMINDER_TAG).assertDoesNotExist()
     }
 
-    /** Mounts the list, delivers one invite as a native row update would, and records the settled frame. */
     private fun capture(
         variant: String,
         dark: Boolean = false,
@@ -155,7 +139,6 @@ class ChatListInvitePinnedSectionScreenshotTest {
         }
     }
 
-    /** Mounts the production chat list over the fixture rows and settles its first projection. */
     private fun mount(
         dark: Boolean,
         amoled: Boolean,
@@ -167,25 +150,20 @@ class ChatListInvitePinnedSectionScreenshotTest {
         val model = InvitePinnedFixture(scope).also { fixture = it }
         if (recordSignUp) model.state.privateKeyReminders.recordSignUp(ACCOUNT_ID)
         rule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                    ChatsScreen(
-                        model.state,
-                        model.controller,
-                        {},
-                        { _, _, _, _ -> },
-                        onSavePrivateKey = onSavePrivateKey,
-                    )
-                }
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale, rtl = rtl) {
+                ChatsScreen(
+                    model.state,
+                    model.controller,
+                    {},
+                    { _, _, _, _ -> },
+                    onSavePrivateKey = onSavePrivateKey,
+                )
             }
         }
         settle()
         return model
     }
 
-    /** Runs pending test-scheduler work and Android Main twice, then waits for Compose to idle. */
     private fun settle() {
         repeat(2) {
             scope.testScheduler.runCurrent()
@@ -194,7 +172,6 @@ class ChatListInvitePinnedSectionScreenshotTest {
         }
     }
 
-    /** Two manual-order pins and three ordinary chats with readable titles. */
     private class InvitePinnedFixture(
         scope: TestScope,
     ) {
@@ -221,7 +198,7 @@ class ChatListInvitePinnedSectionScreenshotTest {
                     context = context,
                     draftStore = DraftStore.forContext(context),
                     accountIdHexResolver = { ACCOUNT_ID },
-                    accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_ID, true, false, false, true, false)),
+                    accounts = listOf(ShotsFixtures.account(ACCOUNT, ACCOUNT_ID)),
                     activeAccountRef = ACCOUNT,
                     initialMarmotRuntime = AppMarmotRuntime("invite-pinned-screenshot", native()),
                     marmotIoDispatcher = StandardTestDispatcher(scope.testScheduler),

@@ -18,25 +18,25 @@ internal class QrFrameDecoder {
         width: Int,
         height: Int,
         rotationDegrees: Int,
+        tryInverted: Boolean = true,
     ): String? {
         require(width > 0 && height > 0 && width.toLong() * height <= MAX_PIXELS)
         require(luminance.size == width * height)
         require(rotationDegrees in setOf(0, QUARTER_TURN, HALF_TURN, THREE_QUARTER_TURN))
-        val frame = rotateLuminance(luminance, width, height, rotationDegrees)
-        val outputWidth = if (rotationDegrees % HALF_TURN == 0) width else height
-        val outputHeight = if (rotationDegrees % HALF_TURN == 0) height else width
+        // QR finder patterns are orientation-invariant in ZXing, so skip per-frame 90/180/270 array rotation.
         val source =
             PlanarYUVLuminanceSource(
-                frame,
-                outputWidth,
-                outputHeight,
+                luminance,
+                width,
+                height,
                 0,
                 0,
-                outputWidth,
-                outputHeight,
+                width,
+                height,
                 false,
             )
-        for (candidate in listOf(source, source.invert())) {
+        val candidates = if (tryInverted) listOf(source, source.invert()) else listOf(source)
+        for (candidate in candidates) {
             try {
                 return reader.decode(BinaryBitmap(HybridBinarizer(candidate)), hints).text
             } catch (_: ReaderException) {
@@ -66,6 +66,7 @@ internal fun copyQrLuminance(
     rowStride: Int,
     pixelStride: Int,
     crop: QrLuminanceCrop,
+    reuse: ByteArray? = null,
 ): ByteArray {
     val cropLeft = crop.left
     val cropTop = crop.top
@@ -80,36 +81,26 @@ internal fun copyQrLuminance(
         start + (cropTop.toLong() + cropHeight - 1) * rowStride +
             (cropLeft.toLong() + cropWidth - 1) * pixelStride
     require(last < view.limit())
-    return ByteArray(cropWidth * cropHeight) { index ->
-        val offset =
-            start + (cropTop.toLong() + index / cropWidth) * rowStride +
-                (cropLeft.toLong() + index % cropWidth) * pixelStride
-        view.get(offset.toInt())
-    }
-}
-
-/** Rotate the bounded crop into the camera's reported display orientation. */
-private fun rotateLuminance(
-    input: ByteArray,
-    width: Int,
-    height: Int,
-    rotation: Int,
-): ByteArray {
-    if (rotation == 0) return input
-    val outputWidth = if (rotation % HALF_TURN == 0) width else height
-    return ByteArray(input.size).also { output ->
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                val destination =
-                    when (rotation) {
-                        QUARTER_TURN -> x * outputWidth + height - 1 - y
-                        HALF_TURN -> (height - 1 - y) * outputWidth + width - 1 - x
-                        else -> (width - 1 - x) * outputWidth + y
-                    }
-                output[destination] = input[y * width + x]
+    val totalPixels = cropWidth * cropHeight
+    val out = if (reuse != null && reuse.size == totalPixels) reuse else ByteArray(totalPixels)
+    if (pixelStride == 1) {
+        var rowOffset = (start + cropTop.toLong() * rowStride + cropLeft).toInt()
+        for (y in 0 until cropHeight) {
+            view.position(rowOffset)
+            view.get(out, y * cropWidth, cropWidth)
+            rowOffset += rowStride
+        }
+    } else {
+        var dst = 0
+        for (y in 0 until cropHeight) {
+            var offset = (start + (cropTop + y).toLong() * rowStride + cropLeft.toLong() * pixelStride).toInt()
+            for (x in 0 until cropWidth) {
+                out[dst++] = view.get(offset)
+                offset += pixelStride
             }
         }
     }
+    return out
 }
 
 private const val QUARTER_TURN = 90

@@ -25,10 +25,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * Behavioral receipt projection tests; the fake controls persistence failure and exporter capability.
- * Robolectric supplies `android.util.Log` for the controller's debug receipt line.
- */
+/** Receipt projection with a fake controlling persistence failure and exporter capability. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class UsageDiagnosticsControllerTest {
@@ -170,11 +167,7 @@ class UsageDiagnosticsControllerTest {
             assertTrue(state.requiresChoice)
         }
 
-    /**
-     * Reopening a screen re-reads the receipt, and a settled row must not present that read as
-     * work: swapping the switch for an indicator and dimming its text is what makes the page look
-     * like it assembles itself in front of the reader.
-     */
+    /** A passive reread does not present a settled row as working. */
     @Test
     fun passiveRereadLeavesASettledRowSettled() =
         runBlocking {
@@ -183,7 +176,6 @@ class UsageDiagnosticsControllerTest {
             state.refresh(native.engine)
             val settled = state.snapshot
             assertNotNull(settled)
-
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
             native.beforeRead = {
@@ -234,7 +226,6 @@ class UsageDiagnosticsControllerTest {
             val state = UsageDiagnosticsController()
             state.refresh(native.engine)
             assertNotNull(state.snapshot)
-
             val entered = CountDownLatch(1)
             val release = CountDownLatch(1)
             native.beforeWrite = {
@@ -252,10 +243,7 @@ class UsageDiagnosticsControllerTest {
             assertFalse(state.busy)
         }
 
-    /**
-     * An ordinary update or process restart keeps a saved choice (#2820): an unchanged granted or declined
-     * receipt opens no startup sheet, and only MDK's own renewal verdict asks again.
-     */
+    /** #2820: an unchanged granted or declined receipt opens no startup sheet; only MDK's renewal asks again. */
     @Test
     fun updateWithUnchangedReceiptOpensNoStartupSheetAndKeepsTheChoice() =
         runBlocking {
@@ -268,7 +256,6 @@ class UsageDiagnosticsControllerTest {
                 assertFalse("a declined user is never opted in by an update", !enabled && updated.selected)
                 assertEquals(StartupDiagnosticsPromptState.CLOSED, startupPrompt(updated))
                 assertEquals(1, native.writes)
-
                 native.decision = UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED
                 val renewed = UsageDiagnosticsController()
                 renewed.refresh(native.engine)

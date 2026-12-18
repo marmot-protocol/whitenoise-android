@@ -110,4 +110,20 @@
     <string name="storage_deselect">Снять выбор</string>
     <string name="storage_select_named">Выбрать %1$s</string>
     <string name="storage_open_failed">Не удалось открыть вложение</string>
+    <string name="storage_saved_documents">Сохранённые документы</string>
+    <string name="storage_document_destination_title">Сохранять документы в</string>
+    <string name="storage_document_destination_downloads">Загрузки</string>
+    <string name="storage_document_destination_chosen_folder">Выбранная папка</string>
+    <string name="storage_document_destination_choose_folder">Выбрать папку…</string>
+    <string name="storage_document_destination_choose_folder_subtitle">Выберите доступную для записи папку на этом устройстве</string>
+    <string name="storage_document_destination_current_folder">Текущая папка: %1$s</string>
+    <string name="storage_document_destination_folder_subtitle">Применяется при сохранении документов из чатов</string>
+    <string name="storage_document_destination_ask">Спрашивать каждый раз</string>
+    <string name="storage_document_destination_ask_subtitle">Выбирать расположение при каждом сохранении документа</string>
+    <string name="storage_document_destination_help">Применяется при сохранении документов из чатов или раздела «Медиа и файлы». Фото и видео по-прежнему сохраняются в галерею.</string>
+    <string name="storage_document_destination_folder_unavailable_value">Папка недоступна</string>
+    <string name="storage_document_destination_folder_unavailable_subtitle">Доступ утрачен или папка удалена. Выберите другое место сохранения.</string>
+    <string name="storage_document_destination_saved">Место сохранения документов обновлено</string>
+    <string name="storage_document_destination_cancelled">Выбор папки отменён</string>
+    <string name="storage_document_destination_folder_failed">Не удалось использовать эту папку. Выберите другую папку с доступом на запись.</string>
 </resources>

@@ -26,12 +26,14 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.NoticeTier
+import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.privacySafeErrorPresentation
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TOP_NOTICE_REGION_TAG
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
+import dev.ipf.whitenoise.android.ui.common.canShowBubble
 import dev.ipf.whitenoise.android.ui.common.snackbarShowsCopyAffordance
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -58,8 +60,7 @@ class SnackbarCopyAffordanceTest {
      * In the owning top region below a header, an actionable error keeps its Copy and Dismiss actions reachable,
      * Copy places only the privacy-safe report on the clipboard, and Dismiss retires exactly that snackbar (#3312).
      */
-    @Test
-    fun anActionableErrorInTheTopRegionKeepsCopyAndDismissBelowTheHeader() {
+    @Test fun anActionableErrorInTheTopRegionKeepsCopyAndDismissBelowTheHeader() {
         val host = TopNoticeHost(SnackbarHostState(), notice = { null })
         val report = "operation=MESSAGE_SEND\nerror=CONNECTIVITY"
         val result = mutableStateOf<SnackbarResult?>(null)
@@ -80,7 +81,6 @@ class SnackbarCopyAffordanceTest {
                 }
             }
         }
-
         val header = composeRule.onNodeWithTag(HEADER_TAG).getUnclippedBoundsInRoot()
         val copy = composeRule.onNodeWithContentDescription("Copy").assertIsDisplayed()
         assertTrue("the banner sits below the header", copy.getUnclippedBoundsInRoot().top >= header.bottom)
@@ -91,9 +91,7 @@ class SnackbarCopyAffordanceTest {
         )
         copy.performClick()
         val clipboard =
-            ApplicationProvider
-                .getApplicationContext<Context>()
-                .getSystemService(ClipboardManager::class.java)
+            ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
         assertEquals(
             report,
             clipboard.primaryClip
@@ -101,15 +99,12 @@ class SnackbarCopyAffordanceTest {
                 ?.text
                 .toString(),
         )
-
         composeRule.onNodeWithContentDescription("Dismiss").performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Copy").assertDoesNotExist()
         assertEquals(SnackbarResult.Dismissed, result.value)
     }
 
-    @Test
-    fun copyableErrorToastShowsCopyAffordance() {
+    @Test fun copyableErrorToastShowsCopyAffordance() {
         assertTrue(
             snackbarShowsCopyAffordance(
                 ToastSnackbarVisuals(
@@ -121,8 +116,7 @@ class SnackbarCopyAffordanceTest {
         )
     }
 
-    @Test
-    fun deletionDiagnosticsAreOnlyAvailableBehindDetails() {
+    @Test fun deletionDiagnosticsAreOnlyAvailableBehindDetails() {
         val visuals =
             ToastSnackbarVisuals(
                 message = "Couldn't delete chat",
@@ -137,8 +131,7 @@ class SnackbarCopyAffordanceTest {
         assertTrue(visuals.withDismissAction)
     }
 
-    @Test
-    fun copyableFlagWithoutSafeReportDoesNotCopyVisibleText() {
+    @Test fun copyableFlagWithoutSafeReportDoesNotCopyVisibleText() {
         assertFalse(
             snackbarShowsCopyAffordance(
                 ToastSnackbarVisuals(message = "Validation failed for alice@example.test", copyable = true),
@@ -146,8 +139,7 @@ class SnackbarCopyAffordanceTest {
         )
     }
 
-    @Test
-    fun nonCopyableToastHidesCopyAffordanceRegardlessOfBody() {
+    @Test fun nonCopyableToastHidesCopyAffordanceRegardlessOfBody() {
         // Not flagged at the emit site: no copy icon, even for a long,
         // diagnostic-looking body — the flag decides, not the message text.
         assertFalse(
@@ -158,21 +150,18 @@ class SnackbarCopyAffordanceTest {
         assertFalse(snackbarShowsCopyAffordance(ToastSnackbarVisuals(message = "Copied")))
     }
 
-    @Test
-    fun plainShowSnackbarMessagesNeverShowCopyAffordance() {
+    @Test fun plainShowSnackbarMessagesNeverShowCopyAffordance() {
         // Direct hostState.showSnackbar("...") calls produce the default
         // Material visuals, which carry no copyable flag.
         assertFalse(snackbarShowsCopyAffordance(fakeVisuals(actionLabel = null)))
     }
 
-    @Test
-    fun actionableSnackbarsNeverShowCopyAffordance() {
+    @Test fun actionableSnackbarsNeverShowCopyAffordance() {
         // The action slot (e.g. the chat-list "Undo") must stay untouched.
         assertFalse(snackbarShowsCopyAffordance(fakeVisuals(actionLabel = "Undo")))
     }
 
-    @Test
-    fun appNoticesUseTierAppropriateLifetimeAndCopyPayload() {
+    @Test fun appNoticesUseTierAppropriateLifetimeAndCopyPayload() {
         val confirmation = ToastSnackbarVisuals(message = "Saved")
         val error =
             ToastSnackbarVisuals(
@@ -181,15 +170,25 @@ class SnackbarCopyAffordanceTest {
                 tier = NoticeTier.ActionableError,
                 copyText = "operation=SAVE\nerror=CONNECTIVITY",
             )
-
+        assertEquals(TransientNoticeKind.Confirmation, confirmation.kind)
         assertEquals(SnackbarDuration.Short, confirmation.duration)
         assertEquals(SnackbarDuration.Indefinite, error.duration)
         assertEquals("operation=SAVE\nerror=CONNECTIVITY", error.copyText)
         assertTrue(error.withDismissAction)
     }
 
-    @Test
-    fun migratedFailureShowsDiagnosticCopy() {
+    /** Screen and media hosts reserve the shared bubble for short, single-line information. */
+    @Test fun informationBubbleKeepsLongInstructionsAndDetailsInTheBanner() {
+        val info = TransientNoticeKind.Information
+        assertTrue(info.canShowBubble(overlayInformation = true, hasDetail = false) { "Download first" })
+        assertTrue(info.canShowBubble(overlayInformation = true, hasDetail = false) { "📷".repeat(24) })
+        assertFalse(info.canShowBubble(overlayInformation = true, hasDetail = false) { "a".repeat(25) })
+        assertFalse(info.canShowBubble(overlayInformation = true, hasDetail = false) { "a\nb" })
+        assertFalse(info.canShowBubble(overlayInformation = true, hasDetail = true) { "a" })
+        assertFalse(info.canShowBubble(overlayInformation = false, hasDetail = false) { "a" })
+    }
+
+    @Test fun migratedFailureShowsDiagnosticCopy() {
         val presentation =
             privacySafeErrorPresentation(
                 operationCode = "MEDIA_LIBRARY_FILE_OPEN",
@@ -205,7 +204,6 @@ class SnackbarCopyAffordanceTest {
                 copyable = true,
                 copyText = presentation.report,
             )
-
         assertTrue(snackbarShowsCopyAffordance(visuals))
         assertTrue(visuals.copyText?.contains("operation=MEDIA_LIBRARY_FILE_OPEN") == true)
         assertFalse(visuals.copyText?.contains("user:pass") == true)

@@ -47,7 +47,6 @@ class KeyPackageDeletionDnsResolverTest {
                         },
                         delete = { deleteCalls++ },
                     )
-
                 assertEquals(KeyPackageDeletionResult.NoUsableRelay, result)
                 assertEquals(0, deleteCalls)
             }
@@ -68,7 +67,6 @@ class KeyPackageDeletionDnsResolverTest {
                         deleteCalls++
                     },
                 )
-
             assertEquals(KeyPackageDeletionResult.Deleted, result)
             assertEquals(1, deleteCalls)
         }
@@ -89,7 +87,6 @@ class KeyPackageDeletionDnsResolverTest {
                     },
                     delete = { deleteCalls++ },
                 )
-
             assertEquals(KeyPackageDeletionResult.HostVerificationUnavailable, result)
             assertEquals(0, deleteCalls)
         }
@@ -107,7 +104,6 @@ class KeyPackageDeletionDnsResolverTest {
                         signals += signal
                         callback.onAnswer(if (type == emptyType) emptyList() else listOf(publicAddress()), 0)
                     }
-
                 assertEquals(setOf(DnsResolver.TYPE_A, DnsResolver.TYPE_AAAA), types.toSet())
                 assertEquals(2, types.size)
                 assertNotSame(signals[0], signals[1])
@@ -152,7 +148,6 @@ class KeyPackageDeletionDnsResolverTest {
                             }
                         }
                     }
-
                 assertNull(result)
                 assertTrue(stalledSignal.isCanceled)
                 stalledCallback.onAnswer(listOf(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))), 0)
@@ -169,7 +164,6 @@ class KeyPackageDeletionDnsResolverTest {
                     signals += signal
                     if (type == DnsResolver.TYPE_AAAA) throw IOException("offline")
                 }
-
             assertNull(result)
             assertEquals(2, signals.size)
             assertTrue(signals.all { it.isCanceled })
@@ -191,7 +185,6 @@ class KeyPackageDeletionDnsResolverTest {
             runCurrent()
             assertEquals(2, callbacks.size)
             callbacks[1].onError(dnsError())
-
             assertNull(caller.await())
             assertTrue(signals[0].isCanceled)
             callbacks[0].onAnswer(listOf(publicAddress()), 0)
@@ -211,7 +204,6 @@ class KeyPackageDeletionDnsResolverTest {
                     callback.onError(dnsError())
                     throw IOException("late failure")
                 }
-
             assertEquals(addresses, result?.toList())
         }
 
@@ -240,9 +232,7 @@ class KeyPackageDeletionDnsResolverTest {
     @Test
     fun synchronousQueryFailureIsUnavailable() =
         runTest {
-            assertNull(
-                resolveKeyPackageDeletionHost("relay.example") { _, _, _, _ -> throw IOException("offline") },
-            )
+            assertNull(resolveKeyPackageDeletionHost("relay.example") { _, _, _, _ -> throw IOException("offline") })
         }
 
     /** The caller's deadline cancels the Android query and makes subsequent callbacks harmless. */
@@ -258,7 +248,6 @@ class KeyPackageDeletionDnsResolverTest {
                         callbacks += queryCallback
                     }
                 }
-
             assertNull(result)
             assertEquals(2, signals.size)
             assertTrue(signals.all { it.isCanceled })
@@ -310,9 +299,7 @@ class KeyPackageDeletionDnsResolverTest {
     @Test
     fun malformedIpv6IsRejectedWithoutDns() =
         runTest {
-            assertNull(
-                resolveKeyPackageDeletionHost("bad::address::") { _, _, _, _ -> error("invalid IPv6 queried") },
-            )
+            assertNull(resolveKeyPackageDeletionHost("bad::address::") { _, _, _, _ -> error("invalid IPv6 queried") })
         }
 
     /** Uses raw bytes so this fixture never depends on real DNS. */

@@ -20,15 +20,17 @@
         "test_ids": [
           "DIC-002",
           "DIC-010",
-          "DIC-024"
+          "DIC-024",
+          "DIC-029"
         ]
       },
       {
-        "surface": "Detached dictation checks stored attachments before transport",
+        "surface": "R.string.toast_message_too_long",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DraftSend.kt",
-        "anchor": "selected.draft?.mediaAttachments.isNullOrEmpty()",
+        "anchor": "R.string.toast_message_too_long",
         "test_ids": [
-          "DIC-008"
+          "CON-100",
+          "DIC-002"
         ]
       }
     ]

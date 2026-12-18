@@ -103,7 +103,7 @@ internal suspend fun ConversationController.cancelOptimisticSendResult(
         optimisticKeyOverride
             ?: optimisticSendKey(message)
             ?: return Result.failure(IllegalStateException("Message is no longer locally cancellable"))
-    // A running file-backed transfer holds the commit lock for its whole upload; stop it first.
+    // Uploads run outside the commit lock, so this never waits for one. A running file transfer is stopped too.
     retainedMediaUploads.get(optimisticKey)?.requestTransferCancel()
     return appState.withGroupCommitLock(account, group.groupIdHex) {
         val current = optimisticMessages[optimisticKey]
@@ -164,10 +164,15 @@ internal fun ConversationController.requireOptimisticSendNotCancelled(optimistic
     }
 }
 
+/**
+ * Records that MDK admitted [optimisticKey]'s send, as pending or settled. Its message owns the send's upload from now
+ * on, so removing the send gives none of the upload's staging back.
+ */
 internal fun ConversationController.recordOptimisticSendAcceptance(
     optimisticKey: String,
     summary: dev.ipf.marmotkit.SendSummaryFfi,
 ) {
+    retainedMediaUploads.get(optimisticKey)?.markUploadAdmitted()
     optimisticSendPhases[optimisticKey] =
         if (summary.acceptDisposition == SendAcceptDispositionFfi.ACCEPTED_PENDING) {
             OptimisticSendPhase.ACCEPTED_PENDING

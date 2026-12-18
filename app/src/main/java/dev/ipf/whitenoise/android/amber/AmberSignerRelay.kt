@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.readableInboundIntent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -22,7 +23,23 @@ object AmberSignerRelay {
     const val EXTRA_HANDLED_SIGNER_PACKAGE = "dev.ipf.whitenoise.android.amber.SIGNER_RELAY_HANDLED_PACKAGE"
     const val EXTRA_CHOOSER_REQUEST_ID = "dev.ipf.whitenoise.android.amber.SIGNER_RELAY_CHOOSER_REQUEST_ID"
 
+    private val ALLOWLISTED_STRING_EXTRAS =
+        listOf(
+            Nip55.EXTRA_RESULT,
+            Nip55.EXTRA_RESULTS,
+            Nip55.EXTRA_EVENT,
+            Nip55.EXTRA_SIGNATURE,
+            Nip55.EXTRA_PACKAGE,
+            Nip55.EXTRA_ID,
+        )
+
+    private val ALLOWLISTED_BOOLEAN_EXTRAS =
+        listOf(
+            Nip55.EXTRA_REJECTED,
+        )
+
     private val handledPackageByRequestId = ConcurrentHashMap<String, HandledSignerRequest>()
+    private val expectedPinByRequestId = ConcurrentHashMap<String, String>()
 
     internal fun buildLaunchIntent(
         requestId: String,
@@ -34,19 +51,55 @@ object AmberSignerRelay {
             putExtra(EXTRA_SIGNER_INTENT, signerIntent)
         }
 
-    /** Preserve signer extras, then overwrite app-owned correlation and handler identity. */
+    /** Copy only allowlisted NIP-55 extras, then stamp app-owned correlation and handler identity. */
     internal fun buildResultIntent(
         requestId: String?,
         signerData: Intent?,
         handledSignerPackage: String? = null,
     ): Intent =
         Intent().apply {
-            signerData?.extras?.let { putExtras(it) }
+            copyAllowlistedSignerExtras(signerData)
             putExtra(EXTRA_REQUEST_ID, requestId)
             putExtra(EXTRA_LAUNCH_FAILED, false)
             putExtra(EXTRA_HANDLED_SIGNER_PACKAGE, handledSignerPackage)
         }
 
+    /** Copy only allowlisted NIP-55 extras from direct grouped results and stamp app-owned identity. */
+    internal fun buildDirectResultIntent(
+        requestId: String,
+        signerData: Intent,
+        signerPackage: String,
+    ): Intent =
+        Intent().apply {
+            copyAllowlistedSignerExtras(signerData)
+            putExtra(Nip55.EXTRA_ID, requestId)
+            putExtra(EXTRA_HANDLED_SIGNER_PACKAGE, signerPackage)
+        }
+
+    private fun Intent.copyAllowlistedSignerExtras(signerData: Intent?) {
+        val safeData = readableInboundIntent(signerData) ?: return
+        ALLOWLISTED_STRING_EXTRAS.forEach { key ->
+            safeData.getStringExtra(key)?.let { putExtra(key, it) }
+        }
+        ALLOWLISTED_BOOLEAN_EXTRAS.forEach { key ->
+            if (safeData.hasExtra(key)) putExtra(key, safeData.getBooleanExtra(key, false))
+        }
+    }
+
+    internal fun registerExpectedCertificatePin(
+        requestId: String,
+        expectedCertificatePin: String?,
+    ) {
+        if (requestId.isNotBlank() && !expectedCertificatePin.isNullOrEmpty()) {
+            expectedPinByRequestId[requestId] = expectedCertificatePin
+        }
+    }
+
+    /**
+     * Resolves the outbound launch intent for [requestId] and tracks which signer package handles it.
+     * Explicit targets are rechecked against [Nip55.canLaunchExplicitSigner]; implicit targets are
+     * pinned when unambiguous or wrapped in a chooser that records the chosen package.
+     */
     internal fun prepareSignerLaunch(
         context: Context,
         requestId: String,
@@ -55,10 +108,13 @@ object AmberSignerRelay {
         registerHandledSignerRequest(requestId)
         val explicitPackage = signerIntent.component?.packageName ?: signerIntent.`package`
         if (!explicitPackage.isNullOrBlank()) {
-            if (!Nip55.isSignerPackageAvailable(context, explicitPackage)) return null
-            // A request can wait for approval; recheck the signer's certificate when it finally launches.
+            // A request can wait for approval; recheck the signer's availability and certificate when it launches.
             val signingIn = signerIntent.getStringExtra(Nip55.EXTRA_TYPE) == SignerOp.GetPublicKey.intentType
-            if (!Nip55.launchMatchesPinnedSigner(context, explicitPackage, signingIn)) return null
+            val accountPubkey = signerIntent.getStringExtra(Nip55.EXTRA_CURRENT_USER)
+            val expectedPin = expectedPinByRequestId[requestId]
+            if (!Nip55.canLaunchExplicitSigner(context, explicitPackage, signingIn, accountPubkey, expectedPin)) {
+                return null
+            }
             recordHandledSignerPackage(requestId, explicitPackage)
             return signerIntent
         }
@@ -114,11 +170,13 @@ object AmberSignerRelay {
         }
     }
 
-    internal fun consumeHandledSignerPackage(requestId: String?): String? =
-        requestId
+    internal fun consumeHandledSignerPackage(requestId: String?): String? {
+        requestId?.let(expectedPinByRequestId::remove)
+        return requestId
             ?.let(handledPackageByRequestId::remove)
             ?.packageName
             ?.get()
+    }
 
     private class HandledSignerRequest {
         val packageName = AtomicReference<String?>(null)

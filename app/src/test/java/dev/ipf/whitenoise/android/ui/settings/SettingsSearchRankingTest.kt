@@ -51,10 +51,7 @@ class SettingsSearchRankingTest {
     @Test fun motionFixtureUsesTheActualCrossFieldCatalogMatches() {
         val documents = documents()
         assertEquals(
-            listOf(
-                "Appearance.font_family",
-                "Appearance.font_size",
-            ),
+            listOf("Appearance.font_family", "Appearance.font_size"),
             searchSettings(documents, "app font").map {
                 it.entry.id
             },
@@ -65,10 +62,7 @@ class SettingsSearchRankingTest {
         assertTrue(appearance.indexOf("Appearance.font_family") > 0)
         assertTrue(appearance.indexOf("Appearance.font_size") > appearance.indexOf("Appearance.font_family"))
         assertEquals(
-            listOf(
-                "Appearance.font_family",
-                "Appearance.font_size",
-            ),
+            listOf("Appearance.font_family", "Appearance.font_size"),
             searchSettings(documents, "appearance font").map {
                 it.entry.id
             },
@@ -104,9 +98,7 @@ class SettingsSearchRankingTest {
 
     @Test fun spanishTitlesAndCuratedAliasesUseActualResources() {
         val configuration =
-            Configuration(
-                context.resources.configuration,
-            ).apply { setLocale(Locale.forLanguageTag("es")) }
+            Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag("es")) }
         val documents = documents(context.createConfigurationContext(configuration))
         val entry = searchSettings(documents, "tamano de texto").first()
         assertEquals("Appearance.font_size", entry.entry.id)

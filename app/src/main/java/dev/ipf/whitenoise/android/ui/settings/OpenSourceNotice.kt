@@ -12,15 +12,30 @@ internal data class OpenSourceNotice(
     val text: String,
 )
 
-internal fun readOpenSourceNotices(resources: Resources): List<OpenSourceNotice> {
-    // Static references keep the generator's files reachable in optimized release APKs.
-    val index = resources.openRawResource(R.raw.third_party_license_metadata).use { stream -> stream.readBytes() }
-    val data = resources.openRawResource(R.raw.third_party_licenses).use { stream -> stream.readBytes() }
-    val generated = parseOpenSourceNotices(index, data)
-    val local = resources.openRawResource(R.raw.material_icons_notice).use { stream -> strictUtf8(stream.readBytes()) }
-    return (generated + OpenSourceNotice("local-material-icons", "AndroidX Material icon definitions", local))
-        .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
-}
+@Volatile
+private var cachedOpenSourceNotices: List<OpenSourceNotice>? = null
+
+private val openSourceNoticesLock = Any()
+
+internal fun cachedOpenSourceNoticesOrNull(): List<OpenSourceNotice>? = cachedOpenSourceNotices
+
+internal fun readOpenSourceNotices(resources: Resources): List<OpenSourceNotice> =
+    cachedOpenSourceNotices ?: synchronized(openSourceNoticesLock) {
+        cachedOpenSourceNotices ?: run {
+            // Static references keep the generator's files reachable in optimized release APKs.
+            val index =
+                resources.openRawResource(R.raw.third_party_license_metadata).use { stream -> stream.readBytes() }
+            val data = resources.openRawResource(R.raw.third_party_licenses).use { stream -> stream.readBytes() }
+            val generated = parseOpenSourceNotices(index, data)
+            val local =
+                resources
+                    .openRawResource(R.raw.material_icons_notice)
+                    .use { stream -> strictUtf8(stream.readBytes()) }
+            (generated + OpenSourceNotice("local-material-icons", "AndroidX Material icon definitions", local))
+                .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }
+                .also { cachedOpenSourceNotices = it }
+        }
+    }
 
 /** Offsets are bytes, not UTF-16 characters; malformed/truncated notices fail visibly instead of disappearing. */
 internal fun parseOpenSourceNotices(

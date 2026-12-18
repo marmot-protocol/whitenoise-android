@@ -31,12 +31,7 @@ class ConversationRecipientConfirmationTest {
                     direction = "sent",
                     sender = ConversationTimelineTestIds.ACCOUNT_ID,
                 )
-            val initialPage =
-                TimelinePageFfi(
-                    messages = listOf(pending),
-                    hasMoreBefore = false,
-                    hasMoreAfter = false,
-                )
+            val initialPage = TimelinePageFfi(messages = listOf(pending), hasMoreBefore = false, hasMoreAfter = false)
             val subscription = ScriptedConversationTimelineSubscription(initialPage)
             val scripted =
                 ScriptedConversationLiveSubscriptions(
@@ -55,7 +50,6 @@ class ConversationRecipientConfirmationTest {
                 awaitConversationCondition { controller.timeline.size == 1 }
                 assertEquals(MessageStatus.Pending, controller.timeline.single().status)
                 assertTrue(controller.awaitingDelivery(controller.timeline.single()))
-
                 val confirmed = confirmedRecord(pending)
                 controller.testApplyLiveTimelineChanges(
                     listOf(
@@ -65,7 +59,6 @@ class ConversationRecipientConfirmationTest {
                         ),
                     ),
                 )
-
                 assertEquals(MessageStatus.Sent, controller.timeline.single().status)
                 assertFalse(controller.awaitingDelivery(controller.timeline.single()))
                 assertEquals("+", controller.reactions[pending.messageIdHex]?.single()?.emoji)
@@ -110,7 +103,6 @@ class ConversationRecipientConfirmationTest {
                 )
             try {
                 assertEquals(MessageStatus.Failed, optimistic["msg:temp-send"]?.status)
-
                 controller.testApplyLiveTimelineChanges(
                     listOf(
                         TimelineMessageChangeFfi.Upsert(
@@ -119,7 +111,6 @@ class ConversationRecipientConfirmationTest {
                         ),
                     ),
                 )
-
                 assertTrue(optimistic.isEmpty())
                 val sent = controller.timeline.single()
                 assertEquals("native-send", sent.record.messageIdHex)
@@ -178,17 +169,11 @@ class ConversationRecipientConfirmationTest {
                     ),
                 ),
             )
-
             controller.applyTimelinePage(
-                TimelinePageFfi(
-                    messages = listOf(historical),
-                    hasMoreBefore = false,
-                    hasMoreAfter = false,
-                ),
+                TimelinePageFfi(messages = listOf(historical), hasMoreBefore = false, hasMoreAfter = false),
                 replaceWindow = true,
                 updatePagination = true,
             )
-
             assertEquals(status, optimistic["msg:new-send"]?.status)
             assertEquals(2, controller.timeline.size)
             assertEquals(setOf(status, MessageStatus.Sent), controller.timeline.map { it.status }.toSet())
@@ -222,10 +207,7 @@ class ConversationRecipientConfirmationTest {
         try {
             controller.testApplyLiveTimelineChanges(
                 listOf(
-                    TimelineMessageChangeFfi.Upsert(
-                        TimelineUpdateTriggerFfi.DELIVERY_OR_SEND_STATE_CHANGED,
-                        failed,
-                    ),
+                    TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.DELIVERY_OR_SEND_STATE_CHANGED, failed),
                 ),
             )
             controller.testApplyLiveTimelineChanges(
@@ -236,7 +218,6 @@ class ConversationRecipientConfirmationTest {
                     ),
                 ),
             )
-
             assertEquals(setOf("failed-native", "old-native"), controller.timelineRecords.keys)
             assertEquals("local_publish_failed", controller.timelineRecords["failed-native"]?.invalidationStatus)
             assertEquals(2, controller.timeline.size)

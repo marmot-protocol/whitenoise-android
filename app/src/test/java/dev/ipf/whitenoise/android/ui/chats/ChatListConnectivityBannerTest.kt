@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import dev.ipf.whitenoise.android.state.ChatListConnectionPhase
 import dev.ipf.whitenoise.android.state.ChatListConnectionState
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
+import dev.ipf.whitenoise.android.state.MessageRecoveryEvidence
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,8 +21,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatListConnectivityBannerTest {
-    @Test
-    fun blockedOsProbeDoesNotOverrideForegroundConnectionEvidence() {
+    @Test fun blockedOsProbeDoesNotOverrideForegroundConnectionEvidence() {
         val signals = ConnectivitySignals(hasValidatedInternet = false, hasActiveNetwork = true)
         assertEquals(
             ConnectivityBannerTarget.Connecting,
@@ -43,40 +44,21 @@ class ChatListConnectivityBannerTest {
         )
     }
 
-    @Test
-    fun reducerKeepsInternetAttemptAndReadinessSeparate() {
+    @Test fun reducerKeepsInternetAttemptAndReadinessSeparate() {
         val idle = connectionState(ChatListConnectionPhase.Idle)
         val validating = connectionState(ChatListConnectionPhase.Validating)
         val attempting = connectionState(ChatListConnectionPhase.Attempting)
         val ready = connectionState(ChatListConnectionPhase.Ready)
-
-        assertEquals(
-            ConnectivityBannerTarget.Offline,
-            target(hasValidatedInternet = false, state = attempting),
-        )
-        assertEquals(
-            ConnectivityBannerTarget.NoAttempt,
-            target(hasValidatedInternet = true, state = idle),
-        )
-        assertEquals(
-            ConnectivityBannerTarget.NoAttempt,
-            target(hasValidatedInternet = true, state = validating),
-        )
-        assertEquals(
-            ConnectivityBannerTarget.Connecting,
-            target(hasValidatedInternet = true, state = attempting),
-        )
-        assertEquals(
-            ConnectivityBannerTarget.Connected,
-            target(hasValidatedInternet = true, state = ready),
-        )
+        assertEquals(ConnectivityBannerTarget.Offline, target(hasValidatedInternet = false, state = attempting))
+        assertEquals(ConnectivityBannerTarget.NoAttempt, target(hasValidatedInternet = true, state = idle))
+        assertEquals(ConnectivityBannerTarget.NoAttempt, target(hasValidatedInternet = true, state = validating))
+        assertEquals(ConnectivityBannerTarget.Connecting, target(hasValidatedInternet = true, state = attempting))
+        assertEquals(ConnectivityBannerTarget.Connected, target(hasValidatedInternet = true, state = ready))
     }
 
-    @Test
-    fun inactiveAccountAndStaleRuntimeCannotSupplyStatus() {
+    @Test fun inactiveAccountAndStaleRuntimeCannotSupplyStatus() {
         val otherAccount = connectionState(ChatListConnectionPhase.Ready).copy(accountRef = "work")
         val oldRuntime = connectionState(ChatListConnectionPhase.Ready).copy(runtimeGeneration = 8)
-
         assertEquals(ConnectivityBannerTarget.NoAttempt, target(true, otherAccount))
         assertEquals(ConnectivityBannerTarget.NoAttempt, target(true, oldRuntime))
         assertEquals(ConnectivityBannerTarget.Offline, target(false, otherAccount))
@@ -92,8 +74,7 @@ class ChatListConnectivityBannerTest {
         )
     }
 
-    @Test
-    fun firstCollectedProblemFrameIsVisibleWithoutADebounce() {
+    @Test fun firstCollectedProblemFrameIsVisibleWithoutADebounce() {
         assertEquals(
             ConnectivityBannerState.Offline,
             initialConnectivityBannerState(ConnectivityBannerTarget.Offline).displayed,
@@ -104,14 +85,10 @@ class ChatListConnectivityBannerTest {
         )
     }
 
-    @Test
-    fun onlyExplicitReadinessEarnsAConnectedFlash() {
+    @Test fun onlyExplicitReadinessEarnsAConnectedFlash() {
         val waitingWithoutAnAttempt =
             connectivityBannerNext(problemPresentation(), ConnectivityBannerTarget.NoAttempt)
-        assertEquals(
-            ConnectivityBannerState.Hidden,
-            waitingWithoutAnAttempt.displayed,
-        )
+        assertEquals(ConnectivityBannerState.Hidden, waitingWithoutAnAttempt.displayed)
         assertEquals(
             ConnectivityBannerState.JustConnected,
             connectivityBannerNext(waitingWithoutAnAttempt, ConnectivityBannerTarget.Connected).displayed,
@@ -141,8 +118,7 @@ class ChatListConnectivityBannerTest {
         assertTrue(CONNECTIVITY_BANNER_FLASH_MILLIS <= 1_000L)
     }
 
-    @Test
-    fun problemStatesSwitchDirectlyOnAuthoritativeEdges() {
+    @Test fun problemStatesSwitchDirectlyOnAuthoritativeEdges() {
         assertEquals(
             ConnectivityBannerState.Offline,
             connectivityBannerNext(problemPresentation(), ConnectivityBannerTarget.Offline).displayed,
@@ -156,18 +132,15 @@ class ChatListConnectivityBannerTest {
         )
     }
 
-    @Test
-    fun genuineDisconnectRetryStillShowsConnectingAndBoundedRecoveryConfirmation() {
+    @Test fun genuineDisconnectRetryStillShowsConnectingAndBoundedRecoveryConfirmation() {
         val steady =
             ConnectivityBannerPresentation(
                 displayed = ConnectivityBannerState.Hidden,
                 recoveryPending = false,
                 target = ConnectivityBannerTarget.Connected,
             )
-
         val retrying = connectivityBannerNext(steady, ConnectivityBannerTarget.Connecting)
         val recovered = connectivityBannerNext(retrying, ConnectivityBannerTarget.Connected)
-
         assertEquals(ConnectivityBannerState.Connecting, retrying.displayed)
         assertTrue(retrying.recoveryPending)
         assertEquals(ConnectivityBannerState.JustConnected, recovered.displayed)
@@ -175,16 +148,102 @@ class ChatListConnectivityBannerTest {
         assertTrue(CONNECTIVITY_BANNER_FLASH_MILLIS <= 1_000L)
     }
 
-    @Test
-    fun steadyStateConnectedNeverPollsOnTheFastCadence() {
+    /** Readiness without fresh recovery evidence shows catching up and keeps the reconnect pending (#5280). */
+    @Test fun readinessWithoutSettledRecoveryKeepsCatchingUp() {
+        for (recovery in listOf(MessageRecoveryEvidence.Unknown, MessageRecoveryEvidence.Outstanding)) {
+            val ready = connectivityBannerNext(problemPresentation(), ConnectivityBannerTarget.Connected, recovery)
+            assertEquals(ConnectivityBannerState.CatchingUp, ready.displayed)
+            assertTrue(ready.recoveryPending)
+            assertTrue(ready.needsRecoveryRead)
+        }
+        val requested =
+            connectivityBannerNext(
+                problemPresentation(),
+                ConnectivityBannerTarget.Connected,
+                MessageRecoveryEvidence.Unknown,
+            ).copy(recoveryReadFloor = 4L)
+        assertFalse(requested.needsRecoveryRead)
+        val stillRecovering =
+            connectivityBannerNext(requested, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Outstanding)
+        assertEquals(ConnectivityBannerState.CatchingUp, stillRecovering.displayed)
+        assertEquals(4L, stillRecovering.recoveryReadFloor)
+        val settled =
+            connectivityBannerNext(stillRecovering, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Settled)
+        assertEquals(ConnectivityBannerState.JustConnected, settled.displayed)
+        assertFalse(settled.recoveryPending)
+        assertFalse(settled.needsRecoveryRead)
+    }
+
+    /** Losing the connection or the attempt drops the earlier read request, so the next reconnect asks again. */
+    @Test fun anotherDisconnectNeedsItsOwnRecoveryRead() {
+        val catchingUp =
+            connectivityBannerNext(
+                problemPresentation(),
+                ConnectivityBannerTarget.Connected,
+                MessageRecoveryEvidence.Outstanding,
+            ).copy(recoveryReadFloor = 4L)
+        val interruptions =
+            listOf(
+                ConnectivityBannerTarget.Offline,
+                ConnectivityBannerTarget.Connecting,
+                ConnectivityBannerTarget.NoAttempt,
+            )
+        for (target in interruptions) {
+            val next = connectivityBannerNext(catchingUp, target, MessageRecoveryEvidence.Outstanding)
+            assertNull(next.recoveryReadFloor)
+            assertTrue(next.recoveryPending)
+            val ready =
+                connectivityBannerNext(next, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Unknown)
+            assertEquals(ConnectivityBannerState.CatchingUp, ready.displayed)
+            assertTrue(ready.needsRecoveryRead)
+        }
+    }
+
+    /** A reconnect still catching up when the list left composition is restored as catching up, needing a new read. */
+    @Test fun restoredPendingReconnectStaysCatchingUp() {
+        val connected = initialConnectivityBannerState(ConnectivityBannerTarget.Connected, recoveryPending = true)
+        assertEquals(ConnectivityBannerState.CatchingUp, connected.displayed)
+        assertEquals(MessageRecoveryEvidence.Unknown, connected.recovery)
+        assertTrue(connected.needsRecoveryRead)
+        val noAttempt = initialConnectivityBannerState(ConnectivityBannerTarget.NoAttempt, recoveryPending = true)
+        assertEquals(ConnectivityBannerState.Hidden, noAttempt.displayed)
+        assertTrue(noAttempt.recoveryPending)
+        assertEquals(
+            ConnectivityBannerState.Hidden,
+            initialConnectivityBannerState(ConnectivityBannerTarget.Connected).displayed,
+        )
+    }
+
+    /** Without a pending reconnect, routine history recovery never shows in the top bar (#4753). */
+    @Test fun steadyConnectedNeverShowsRoutineCatchingUp() {
+        val steady =
+            ConnectivityBannerPresentation(
+                displayed = ConnectivityBannerState.Hidden,
+                recoveryPending = false,
+                target = ConnectivityBannerTarget.Connected,
+            )
+        val next =
+            connectivityBannerNext(steady, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Outstanding)
+        assertEquals(ConnectivityBannerState.Hidden, next.displayed)
+        assertFalse(next.needsRecoveryRead)
+        assertEquals(
+            CONNECTIVITY_RELAY_STEADY_POLL_MILLIS,
+            relayPollDelayMillis(ConnectivityBannerState.CatchingUp, relaysConnected = true),
+        )
+        assertEquals(
+            CONNECTIVITY_RELAY_POLL_MILLIS,
+            relayPollDelayMillis(ConnectivityBannerState.CatchingUp, relaysConnected = false),
+        )
+    }
+
+    @Test fun steadyStateConnectedNeverPollsOnTheFastCadence() {
         assertEquals(
             CONNECTIVITY_RELAY_STEADY_POLL_MILLIS,
             relayPollDelayMillis(ConnectivityBannerState.Hidden, relaysConnected = true),
         )
     }
 
-    @Test
-    fun degradedStateKeepsTheFallbackPollResponsive() {
+    @Test fun degradedStateKeepsTheFallbackPollResponsive() {
         assertEquals(
             CONNECTIVITY_RELAY_POLL_MILLIS,
             relayPollDelayMillis(ConnectivityBannerState.Connecting, relaysConnected = false),
@@ -195,8 +254,7 @@ class ChatListConnectivityBannerTest {
         )
     }
 
-    @Test
-    fun steadyBackoffRunsTheFullWindowWithoutAnEdge() =
+    @Test fun steadyBackoffRunsTheFullWindowWithoutAnEdge() =
         runTest {
             val woke =
                 withTimeoutOrNull(CONNECTIVITY_RELAY_STEADY_POLL_MILLIS) {
@@ -206,12 +264,10 @@ class ChatListConnectivityBannerTest {
                         foregroundResumes = MutableSharedFlow(),
                     ).first()
                 }
-
             assertNull(woke)
         }
 
-    @Test
-    fun relayLossAndForegroundResumeWakeFallbackPolling() =
+    @Test fun relayLossAndForegroundResumeWakeFallbackPolling() =
         runTest {
             val relays = MutableStateFlow(true)
             val resumes = MutableSharedFlow<Unit>()
@@ -236,16 +292,22 @@ class ChatListConnectivityBannerTest {
                     }
                 }
             runCurrent()
-
             relays.value = false
             resumes.emit(Unit)
-
             assertNotNull(relayWake.await())
             assertNotNull(resumeWake.await())
         }
 
-    @Test
-    fun relayHealthIsFallbackEvidenceOnly() {
+    @Test fun noAttemptResetDuringConnectedFlashNeverMarksFlashCompleted() {
+        val connected = connectivityBannerNext(problemPresentation(), ConnectivityBannerTarget.Connected)
+        assertEquals(ConnectivityBannerState.JustConnected, connected.displayed)
+        assertFalse(connected.connectedFlashCompleted)
+        val reset = connectivityBannerNext(connected, ConnectivityBannerTarget.NoAttempt)
+        assertEquals(ConnectivityBannerState.Hidden, reset.displayed)
+        assertFalse(reset.connectedFlashCompleted)
+    }
+
+    @Test fun relayHealthIsFallbackEvidenceOnly() {
         assertEquals(false, relaysConnectedFromHealth(connectedRelays = 0, totalRelays = 4))
         assertEquals(true, relaysConnectedFromHealth(connectedRelays = 1, totalRelays = 4))
         assertEquals(true, relaysConnectedFromHealth(connectedRelays = 0, totalRelays = 0))

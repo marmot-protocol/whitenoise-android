@@ -51,14 +51,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Locale
 
-/**
- * Read-aloud highlights are user-visible paint, and every gate between
- * [dev.ipf.whitenoise.android.audio.tts.TtsController] and the leaf painter can
- * drop that paint while semantics, progress, and every range assertion stay
- * green. This drives a real controller passage through the production timeline
- * row and compares rendered pixels, so a highlight that never reaches the
- * screen fails here.
- */
+/** Compares rendered pixels of a real read-aloud passage, so a highlight that never paints fails here. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
@@ -328,10 +321,7 @@ class TimelineRowTtsHighlightPaintTest {
         assertEquals("Sentence $LONG_BODY_LINES about bright things.", body.substring(range!!.first, range.last + 1))
     }
 
-    /**
-     * Verifies that read-aloud paints a highlight after production reparses a
-     * legacy message that has no stored Markdown tokens.
-     */
+    /** Read-aloud paints a highlight on a legacy message reparsed without stored Markdown tokens. */
     @Test
     fun speakingPassagePaintsHighlightWhenTheRecordHasNoStoredContentTokens() {
         val record = untokenizedRecord()
@@ -374,11 +364,7 @@ class TimelineRowTtsHighlightPaintTest {
         )
     }
 
-    /**
-     * Drives the production lazy-row through every read-aloud transport state
-     * and verifies that progress semantics reuse the body bounds without
-     * changing the row, bubble, or rendered-message geometry.
-     */
+    /** Every transport state keeps progress semantics on the body bounds without moving row or bubble geometry. */
     @Test
     fun productionRowKeepsNaturalBoundsAcrossPreparingSpeakingPausedAndIdle() {
         val record = speakableRecord(MESSAGE_A, BODY)
@@ -483,10 +469,7 @@ class TimelineRowTtsHighlightPaintTest {
                 .boundsInRoot,
     )
 
-    /**
-     * Waits for the asynchronous Markdown projection to expose its highlight
-     * range before the test captures the rendered frame.
-     */
+    /** Waits for the async Markdown projection to expose its highlight range before capture. */
     private fun waitForRenderedHighlight() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
             runCatching {
@@ -499,12 +482,7 @@ class TimelineRowTtsHighlightPaintTest {
         }
     }
 
-    /**
-     * Names the first seam that dropped the highlight. The progress tag proves
-     * the passage cleared the bubble's message and projection identity gate;
-     * the semantics range proves the projection resolver produced a rendered
-     * highlight for a leaf.
-     */
+    /** Names the first seam that dropped the highlight. */
     private fun seamDiagnostics(): String {
         val passageState = appState.ttsController.state.value
         val progressPresent =
@@ -539,56 +517,25 @@ class TimelineRowTtsHighlightPaintTest {
 
     /** Builds the received rich-markdown record used for highlight paint checks. */
     private fun richRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
-            messageIdHex = MESSAGE_B,
-            direction = "received",
-            groupIdHex = GROUP_ID,
+        ConversationCoreRecords.received(
+            MESSAGE_B,
+            RICH_BODY,
             sender = SENDER_ID,
-            plaintext = RICH_BODY,
+            groupIdHex = GROUP_ID,
             contentTokens = richPaintDocument(),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
-    /**
-     * A message the parser gave no blocks for, which is every message stored
-     * before content tokens existed. The speakable source then reports
-     * `useStoredContentTokens = false`, and the bubble has no edited document
-     * to fall back on.
-     */
+    /** A message the parser gave no blocks for, which is every message stored before content tokens existed. */
     private fun untokenizedRecord() =
-        AppMessageRecordFfi(
-            invalidated = false,
-            messageIdHex = MESSAGE_D,
-            direction = "received",
-            groupIdHex = GROUP_ID,
+        ConversationCoreRecords.received(
+            MESSAGE_D,
+            BODY,
             sender = SENDER_ID,
-            plaintext = BODY,
+            groupIdHex = GROUP_ID,
             contentTokens = emptyPaintDocument(),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 
-    /**
-     * A frame with one colour in it is a broken capture, not a rendered row:
-     * the harness draws text on a bubble, so a real frame always holds several.
-     * Native capture can fail transiently under load, and reporting that as
-     * "painted nothing" would accuse the production code of this suite's own
-     * flakiness. Retry once, then say plainly which one happened.
-     */
+    /** A one-colour frame is a failed capture, not an unpainted row: retry once, then say which happened. */
     private fun renderedPixels(): IntArray {
         repeat(2) { attempt ->
             val pixels = capturedPixels()

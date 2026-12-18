@@ -25,10 +25,7 @@ class AppStateSizeRatchetTest {
     @Test
     fun chatsControllerDoesNotGrow() {
         val lines =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
-                .trimEnd()
-                .lines()
-                .size
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt").trimEnd().lines().size
         assertTrue(
             "ChatsController.kt has $lines lines (limit $CHATS_CONTROLLER_MAX_LINES). Move new work into a " +
                 "ChatsController<Topic>.kt extension file instead of growing the class.",

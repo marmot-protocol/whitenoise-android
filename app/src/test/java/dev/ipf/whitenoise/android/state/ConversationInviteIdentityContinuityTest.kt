@@ -8,13 +8,7 @@ import org.junit.Test
 class ConversationInviteIdentityContinuityTest {
     @Test
     fun acceptedInvitePeerSeedsIdentityUntilRosterArrives() {
-        val pendingRoster =
-            conversationIdentityProjection(
-                members = emptyList(),
-                activeAccountIdHex = SELF,
-                acceptedInvitePeerAccount = INVITER,
-            )
-
+        val pendingRoster = conversationIdentityProjection(emptyList(), SELF, INVITER)
         assertEquals(INVITER, pendingRoster.otherMemberAccount)
         assertEquals(2, pendingRoster.memberCount)
         assertEquals(
@@ -33,25 +27,14 @@ class ConversationInviteIdentityContinuityTest {
     @Test
     fun authoritativeRosterReplacesAcceptedInviteSeed() {
         val resolvedRoster =
-            conversationIdentityProjection(
-                members = listOf(member(SELF, local = true), member(PEER)),
-                activeAccountIdHex = SELF,
-                acceptedInvitePeerAccount = INVITER,
-            )
-
+            conversationIdentityProjection(listOf(member(SELF, local = true), member(PEER)), SELF, INVITER)
         assertEquals(PEER, resolvedRoster.otherMemberAccount)
         assertEquals(2, resolvedRoster.memberCount)
     }
 
     @Test
     fun selfOnlyRosterKeepsAcceptedInvitePeerUntilPeerArrives() {
-        val selfOnlyRoster =
-            conversationIdentityProjection(
-                members = listOf(member(SELF, local = true)),
-                activeAccountIdHex = SELF,
-                acceptedInvitePeerAccount = INVITER,
-            )
-
+        val selfOnlyRoster = conversationIdentityProjection(listOf(member(SELF, local = true)), SELF, INVITER)
         assertEquals(INVITER, selfOnlyRoster.otherMemberAccount)
         assertEquals(2, selfOnlyRoster.memberCount)
     }
@@ -59,11 +42,7 @@ class ConversationInviteIdentityContinuityTest {
     private fun member(
         memberIdHex: String,
         local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = memberIdHex,
-        account = null,
-        local = local,
-    )
+    ) = AppGroupMemberRecordFfi(memberIdHex = memberIdHex, account = null, local = local)
 
     private companion object {
         const val SELF = "self"

@@ -34,6 +34,14 @@
         "test_ids": [
           "SYS-005"
         ]
+      },
+      {
+        "surface": "Each retained upload reports to the shared upload budget",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/RetainedConversationStates.kt",
+        "anchor": "onPut = { key -> uploadBudget.enforce(",
+        "test_ids": [
+          "MED-087"
+        ]
       }
     ]
   },

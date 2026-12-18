@@ -11,25 +11,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.random.Random
 
-/**
- * Model-based check of the route owner against an oracle written apart from it. The oracle, [MasterShell], keeps
- * the route in master's shape, as separate fields (the owner, the section and its Settings detail, the selected
- * conversation and the one chat-details screen open over it), and changes those fields by the plan's rules, written
- * out here without calling any production predicate. It restates the plan, not master's code: where the plan
- * documents a deliberate difference from master (a landing early open drops the Settings section, NAV-5), the oracle
- * follows the plan, so an error shared by the plan and the reducer would pass both.
- *
- * The production side is driven the way the shell drives it: owner rebinds
- * go through the same order as the process state and the section state (the owner event first, then the section's
- * bind and its one-time restore), Settings-only events go through the section state's owner gate, an account switch
- * is the rebind followed by the switch event, and process death is a fresh navigator and section state over the
- * saved keys. After every step the navigator's stack must equal the oracle's fields laid out as a stack, and the
- * saved section must agree with it. Seeds are fixed, so a failure names a sequence that reproduces exactly.
- */
+/** Model-based check of the route owner against an oracle written apart from it. */
 class ShellNavigatorModelTest {
     /** Every seeded production-shaped sequence matches the oracle after every step, and reaches the rare cases. */
-    @Test
-    fun productionEventChainsMatchTheMasterFieldOracle() {
+    @Test fun productionEventChainsMatchTheMasterFieldOracle() {
         val coverage = Coverage()
         repeat(SEEDS) { seed ->
             val random = Random(seed)
@@ -52,8 +37,7 @@ class ShellNavigatorModelTest {
     }
 
     /** Back from the root, delivered as the system delivers it, leaves the stack at the root and leaves the app. */
-    @Test
-    fun backFromTheRootLeavesTheApp() {
+    @Test fun backFromTheRootLeavesTheApp() {
         val navigator = ShellNavigator()
         navigator.dispatch(ShellNavEvent.BackFrom(ShellPane.Content))
         assertEquals(CHATS_ROOT, navigator.stack)
@@ -231,11 +215,7 @@ private class ShellUnderTest {
     }
 }
 
-/**
- * The oracle: the route in master's field shape, changed by the plan's rules. [owner] and [runtime] are
- * the process owner, [sectionOwner] and [sectionRuntime] what the section was saved for, and [screen] the one
- * chat-details screen open over [chat]. Nothing here calls a production rule.
- */
+/** The oracle: the route in master's field shape, changed by the plan's rules. */
 private data class MasterShell(
     val owner: String? = null,
     val runtime: Int? = null,
@@ -274,13 +254,7 @@ private data class MasterShell(
             Step.Release -> MasterShell()
         }
 
-    /**
-     * An owner rebind. A lost owner drops everything. Another owner drops the conversation unless it is the exact
-     * notification route master carries across a same-runtime account replacement (pinned to the new account and
-     * carrying a trace), and then only the conversation itself survives. A signed-out moment counts as the previous
-     * account of that runtime, as on master. The section survives only for the account
-     * and runtime it was saved for, which after process death is the restored section.
-     */
+    /** An owner rebind. A lost owner drops everything. */
     private fun rebound(
         accountRef: String?,
         runtimeGeneration: Int,
@@ -378,10 +352,7 @@ private data class MasterShell(
         return copy(chat = next, screen = screen.takeIf { same })
     }
 
-    /**
-     * System Back in [pane]. In the content pane, or with no conversation, it closes the screen, else the conversation,
-     * else steps the section back. In the list pane beside a conversation it steps the section back and keeps the chat.
-     */
+    /** System Back in [pane]. */
     private fun afterBack(pane: ShellPane): MasterShell =
         when {
             pane == ShellPane.List && chat != null -> sectionBack()

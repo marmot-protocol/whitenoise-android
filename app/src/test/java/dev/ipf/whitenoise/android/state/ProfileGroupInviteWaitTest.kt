@@ -2,12 +2,12 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -53,7 +53,6 @@ class ProfileGroupInviteWaitTest {
             } finally {
                 state.groupChangeConfirmations.pending?.answer(proceed = false)
             }
-
             assertFalse("waiting escaped the fan-out as a cancellation", invite.isCancelled)
             assertFalse("a waited group cannot count as complete success", invite.await())
             assertEquals(listOf(GROUP_A, GROUP_B, GROUP_C), invites)
@@ -78,7 +77,6 @@ class ProfileGroupInviteWaitTest {
             } finally {
                 state.groupChangeConfirmations.pending?.answer(proceed = false)
             }
-
             assertTrue(invite.isCancelled)
             assertEquals(listOf(GROUP_A, GROUP_B), invites)
             assertNull(state.groupChangeConfirmations.pending)
@@ -94,7 +92,6 @@ class ProfileGroupInviteWaitTest {
             val state = appState(queued = setOf(GROUP_A))
             val invite = start { state.inviteProfileToGroups(INVITEE, listOf(GROUP_A, GROUP_C)) }
             awaitWithMainLooper { invite.isCompleted }
-
             assertTrue(invite.await())
             assertEquals(listOf(GROUP_A, GROUP_C), invites)
             assertEquals(AppText.Resource(R.string.toast_invitations_started_for_groups), state.transientNotice?.title)
@@ -111,7 +108,6 @@ class ProfileGroupInviteWaitTest {
             state.clearTransientNotice()
             val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
             awaitWithMainLooper { promotion.isCompleted }
-
             val notice = checkNotNull(promotion.await())
             assertEquals(AppText.Resource(R.string.toast_admin_added), notice.title)
             val account = ConversationTimelineTestIds.ACCOUNT_REF
@@ -120,6 +116,78 @@ class ProfileGroupInviteWaitTest {
             assertEquals("promotion publishes exactly one notice", probeId + 1, notice.id)
             assertSame("the confirmation must not escape to the app-global host", notice, state.transientNotice)
             assertEquals(listOf(GROUP_A), promotions)
+            assertNull(state.toast)
+        }
+
+    /** Switching accounts while waiting for the group commit lock prevents stale promotion dispatch and feedback. */
+    @Test
+    fun adminPromotionSkipsDispatchAndFeedbackWhenAccountSwitchesWhileWaitingForCommitLock() =
+        runBlocking {
+            val state = appState()
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            val lockHeld = CompletableDeferred<Unit>()
+            val releaseLock = CompletableDeferred<Unit>()
+            val holder =
+                start {
+                    state.withGroupCommitLock(account, GROUP_A) {
+                        lockHeld.complete(Unit)
+                        releaseLock.await()
+                    }
+                }
+            lockHeld.await()
+            val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
+            try {
+                state.switchMediaSessionForTest("other-account")
+                releaseLock.complete(Unit)
+                awaitWithMainLooper { holder.isCompleted && promotion.isCompleted }
+            } finally {
+                releaseLock.complete(Unit)
+            }
+            assertNull(promotion.await())
+            assertTrue("stale promotion must not call native promoteAdminDetailed", promotions.isEmpty())
+            assertNull(state.transientNotice)
+            assertNull(state.toast)
+        }
+
+    /** Replacing the runtime while waiting for the group commit lock prevents stale promotion dispatch and feedback. */
+    @Test
+    fun adminPromotionSkipsDispatchAndFeedbackWhenRuntimeChangesWhileWaitingForCommitLock() =
+        runBlocking {
+            val state = appState()
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            val lockHeld = CompletableDeferred<Unit>()
+            val releaseLock = CompletableDeferred<Unit>()
+            val holder =
+                start {
+                    state.withGroupCommitLock(account, GROUP_A) {
+                        lockHeld.complete(Unit)
+                        releaseLock.await()
+                    }
+                }
+            lockHeld.await()
+            val promotion = start { state.promoteProfileInGroup(INVITEE, GROUP_A) }
+            try {
+                val nextRuntimeState =
+                    DestructiveAccountWipeRuntimeState(
+                        activeAccountRef = account,
+                        activeConversationAccountRef = null,
+                        activeConversationGroupIdHex = null,
+                        runtimeGeneration = state.runtimeGeneration + 1,
+                    )
+                WhiteNoiseAppState::class.java
+                    .getDeclaredMethod(
+                        "applyDestructiveWipeRuntimeState",
+                        DestructiveAccountWipeRuntimeState::class.java,
+                    ).apply { isAccessible = true }
+                    .invoke(state, nextRuntimeState)
+                releaseLock.complete(Unit)
+                awaitWithMainLooper { holder.isCompleted && promotion.isCompleted }
+            } finally {
+                releaseLock.complete(Unit)
+            }
+            assertNull(promotion.await())
+            assertTrue("stale runtime promotion must not call native promoteAdminDetailed", promotions.isEmpty())
+            assertNull(state.transientNotice)
             assertNull(state.toast)
         }
 
@@ -143,28 +211,15 @@ class ProfileGroupInviteWaitTest {
     private fun appState(queued: Set<String> = emptySet()) =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext(),
-            draftStore = DraftStore(NoDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { ConversationTimelineTestIds.ACCOUNT_ID },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ConversationTimelineTestIds.ACCOUNT_REF,
-                        accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount(ConversationTimelineTestIds.ACCOUNT_REF, ConversationTimelineTestIds.ACCOUNT_ID)),
             activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
             initialMarmotRuntime = AppMarmotRuntime("test", runtime(queued)),
         )
 
-    /**
-     * Records each invitation and promotion by group and refuses B's invite as catching up, reporting the [queued]
-     * groups' commits as queued; anything else is unexpected.
-     */
+    /** Records invites and promotions by group, refuses B as catching up and reports [queued] commits as queued. */
     private fun runtime(queued: Set<String>): MarmotInterface =
         Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
             _,
@@ -198,18 +253,6 @@ class ProfileGroupInviteWaitTest {
                 else -> error("Unexpected native call: $name")
             }
         } as MarmotInterface
-
-    /** Draft storage that keeps nothing. */
-    private object NoDrafts : DraftPersistence {
-        /** No drafts are ever restored. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Writes are discarded. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         val INVITEE = "e3".repeat(32)

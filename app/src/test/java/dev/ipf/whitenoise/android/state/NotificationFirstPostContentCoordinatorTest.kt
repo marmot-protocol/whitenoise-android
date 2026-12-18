@@ -26,10 +26,7 @@ class NotificationFirstPostContentCoordinatorTest {
     /** Keeps every observable coordinator outcome fixed and free of user content. */
     @Test
     fun timingOutcomesAreFixedAndPrivacySafe() {
-        assertEquals(
-            "resolved_before_deadline",
-            NotificationFirstPostContentResult.Resolved("content").timingOutcome(),
-        )
+        assertEquals("resolved_before_deadline", NotificationFirstPostContentResult.Resolved("content").timingOutcome())
         assertEquals("timeout_fallback", NotificationFirstPostContentResult.TimedOut.timingOutcome())
         assertEquals("failed_fallback", NotificationFirstPostContentResult.Failed.timingOutcome())
         assertEquals("busy_fallback", NotificationFirstPostContentResult.Busy.timingOutcome())
@@ -43,11 +40,9 @@ class NotificationFirstPostContentCoordinatorTest {
             assertTrue(permit.acquire())
             val invite = async { permit.acquire() }
             runCurrent()
-
             assertFalse(invite.isCompleted)
             permit.complete(written = false)
             runCurrent()
-
             assertTrue(invite.await())
             permit.complete(written = true)
             assertFalse(permit.acquire())
@@ -61,11 +56,9 @@ class NotificationFirstPostContentCoordinatorTest {
             assertTrue(permit.acquire())
             val content = async { permit.acquire() }
             runCurrent()
-
             assertFalse(content.isCompleted)
             permit.complete(written = false)
             runCurrent()
-
             assertTrue(content.await())
             permit.complete(written = true)
             assertFalse(permit.acquire())
@@ -79,11 +72,9 @@ class NotificationFirstPostContentCoordinatorTest {
             assertTrue(permit.acquire())
             val waiting = async { permit.acquire() }
             runCurrent()
-
             assertFalse(waiting.isCompleted)
             permit.complete(written = true)
             runCurrent()
-
             assertFalse(waiting.await())
             assertFalse(permit.acquire())
         }
@@ -97,10 +88,8 @@ class NotificationFirstPostContentCoordinatorTest {
             val waiter = async { permit.acquire() }
             runCurrent()
             assertFalse(waiter.isCompleted)
-
             waiter.cancelAndJoin()
             permit.complete(written = false)
-
             assertTrue(permit.acquire())
             permit.complete(written = true)
             assertFalse(permit.acquire())
@@ -110,21 +99,14 @@ class NotificationFirstPostContentCoordinatorTest {
     @Test
     fun lateCorrectionRequiresChangedContent() {
         val complete = presentation(body = "final")
-
-        assertEquals(
-            NotificationLateCorrectionPlan.None,
-            notificationLateCorrectionPlan(complete, complete),
-        )
+        assertEquals(NotificationLateCorrectionPlan.None, notificationLateCorrectionPlan(complete, complete))
         assertEquals(
             NotificationLateCorrectionPlan.Content,
             notificationLateCorrectionPlan(presentation(body = "fallback"), complete),
         )
         assertEquals(
             NotificationLateCorrectionPlan.Content,
-            notificationLateCorrectionPlan(
-                complete,
-                presentation(body = "final", recipientAccountSubtext = "Work"),
-            ),
+            notificationLateCorrectionPlan(complete, presentation(body = "final", recipientAccountSubtext = "Work")),
         )
     }
 
@@ -135,7 +117,6 @@ class NotificationFirstPostContentCoordinatorTest {
             val coordinator = coordinator()
             val stages = mutableListOf<String>()
             val stage = coordinator.startStage()
-
             val result =
                 coordinator.resolve(stage) {
                     delay(35L)
@@ -144,11 +125,7 @@ class NotificationFirstPostContentCoordinatorTest {
                     stages += "markdown"
                     "Alice: hello"
                 }
-
-            assertEquals(
-                NotificationFirstPostContentResult.Resolved("Alice: hello"),
-                result,
-            )
+            assertEquals(NotificationFirstPostContentResult.Resolved("Alice: hello"), result)
             assertEquals(listOf("sender", "markdown"), stages)
             assertEquals(70L, testScheduler.currentTime)
         }
@@ -160,7 +137,6 @@ class NotificationFirstPostContentCoordinatorTest {
             val coordinator = coordinator()
             val completedStages = mutableListOf<String>()
             val stage = coordinator.startStage()
-
             val result =
                 coordinator.resolve(stage) {
                     delay(60L)
@@ -169,7 +145,6 @@ class NotificationFirstPostContentCoordinatorTest {
                     completedStages += "markdown"
                     "late"
                 }
-
             assertEquals(NotificationFirstPostContentResult.TimedOut, result)
             assertEquals(listOf("sender"), completedStages)
             assertEquals(100L, testScheduler.currentTime)
@@ -182,13 +157,11 @@ class NotificationFirstPostContentCoordinatorTest {
             val coordinator = coordinator()
             val stage = coordinator.startStage()
             advanceTimeBy(40L)
-
             val result =
                 coordinator.resolve(stage) {
                     delay(60L)
                     "late"
                 }
-
             assertEquals(NotificationFirstPostContentResult.TimedOut, result)
             assertEquals(100L, testScheduler.currentTime)
         }
@@ -200,13 +173,11 @@ class NotificationFirstPostContentCoordinatorTest {
             val coordinator = coordinator()
             val stage = coordinator.startStage()
             advanceTimeBy(40L)
-
             val result =
                 coordinator.resolve(stage) {
                     delay(59L)
                     "on time"
                 }
-
             assertEquals(NotificationFirstPostContentResult.Resolved("on time"), result)
             assertEquals(99L, testScheduler.currentTime)
         }
@@ -218,13 +189,11 @@ class NotificationFirstPostContentCoordinatorTest {
             var now = 0L
             val coordinator = coordinator(elapsedRealtimeMillis = { now })
             val stage = coordinator.startStage()
-
             val result =
                 coordinator.resolve(stage) {
                     now = 100L
                     "late"
                 }
-
             assertEquals(NotificationFirstPostContentResult.TimedOut, result)
         }
 
@@ -236,7 +205,6 @@ class NotificationFirstPostContentCoordinatorTest {
             val coordinator = coordinator()
             val expired = coordinator.startStage()
             advanceTimeBy(100L)
-
             assertEquals(
                 NotificationFirstPostContentResult.TimedOut,
                 coordinator.resolve(expired) {
@@ -273,7 +241,6 @@ class NotificationFirstPostContentCoordinatorTest {
                     },
                 )
             val stage = coordinator.startStage()
-
             assertEquals(
                 NotificationFirstPostContentResult.TimedOut,
                 coordinator.resolve(stage) {
@@ -283,10 +250,7 @@ class NotificationFirstPostContentCoordinatorTest {
             )
             assertEquals(0, calls.get())
             val fresh = coordinator.startStage()
-            assertEquals(
-                NotificationFirstPostContentResult.Resolved("fresh"),
-                coordinator.resolve(fresh) { "fresh" },
-            )
+            assertEquals(NotificationFirstPostContentResult.Resolved("fresh"), coordinator.resolve(fresh) { "fresh" })
         }
 
     /** Rejects a foreign clock token before acquiring a reusable permit or invoking work. */
@@ -303,14 +267,10 @@ class NotificationFirstPostContentCoordinatorTest {
                         "must not run"
                     }
                 }.exceptionOrNull()
-
             assertTrue(failure is IllegalArgumentException)
             assertEquals(0, calls.get())
             val ownStage = destination.startStage()
-            assertEquals(
-                NotificationFirstPostContentResult.Resolved("own"),
-                destination.resolve(ownStage) { "own" },
-            )
+            assertEquals(NotificationFirstPostContentResult.Resolved("own"), destination.resolve(ownStage) { "own" })
         }
 
     /** Leaves caller-return headroom inside the unchanged observed one-hundred-millisecond ceiling. */
@@ -319,7 +279,6 @@ class NotificationFirstPostContentCoordinatorTest {
         runTest {
             val coordinator = defaultCoordinator()
             val stage = coordinator.startStage()
-
             assertEquals(
                 NotificationFirstPostContentResult.TimedOut,
                 coordinator.resolve(stage) {
@@ -340,7 +299,6 @@ class NotificationFirstPostContentCoordinatorTest {
                     delay(74L)
                     "complete"
                 }
-
             assertEquals(NotificationFirstPostContentResult.Resolved("complete"), result)
             assertEquals(74L, testScheduler.currentTime)
         }
@@ -355,7 +313,6 @@ class NotificationFirstPostContentCoordinatorTest {
                     delay(75L)
                     "late"
                 }
-
             assertEquals(NotificationFirstPostContentResult.TimedOut, result)
             assertEquals(75L, testScheduler.currentTime)
         }
@@ -367,13 +324,11 @@ class NotificationFirstPostContentCoordinatorTest {
             val coordinator = defaultCoordinator()
             val stage = coordinator.startStage()
             advanceTimeBy(40L)
-
             val result =
                 coordinator.resolve(stage) {
                     delay(35L)
                     "late"
                 }
-
             assertEquals(NotificationFirstPostContentResult.TimedOut, result)
             assertEquals(75L, testScheduler.currentTime)
         }
@@ -388,7 +343,6 @@ class NotificationFirstPostContentCoordinatorTest {
                 coordinator.resolve<String>(stage) {
                     throw IllegalStateException("local projection unavailable")
                 }
-
             assertEquals(NotificationFirstPostContentResult.Failed, result)
         }
 
@@ -400,10 +354,8 @@ class NotificationFirstPostContentCoordinatorTest {
             val attemptStage = coordinator.startStage()
             val attempt = async { coordinator.resolve<String>(attemptStage) { awaitCancellation() } }
             runCurrent()
-
             attempt.cancelAndJoin()
             runCurrent()
-
             assertTrue(attempt.isCancelled)
             assertEquals(
                 NotificationFirstPostContentResult.Resolved("next"),
@@ -418,7 +370,6 @@ class NotificationFirstPostContentCoordinatorTest {
             val release = CompletableDeferred<Unit>()
             val calls = AtomicInteger(0)
             val coordinator = coordinator()
-
             val first =
                 async {
                     coordinator.resolve(coordinator.startStage()) {
@@ -432,7 +383,6 @@ class NotificationFirstPostContentCoordinatorTest {
                 runCurrent()
                 advanceTimeBy(100L)
                 runCurrent()
-
                 assertEquals(NotificationFirstPostContentResult.TimedOut, first.await())
                 assertEquals(
                     NotificationFirstPostContentResult.Busy,
@@ -444,7 +394,6 @@ class NotificationFirstPostContentCoordinatorTest {
                 runCurrent()
                 first.cancelAndJoin()
             }
-
             assertEquals(
                 NotificationFirstPostContentResult.Resolved("Alice"),
                 coordinator.resolve(coordinator.startStage()) {

@@ -28,9 +28,10 @@ class ConversationDictationProvidersTest {
     }
 
     @Test
-    fun androidThenExactSavedThenSoleProviderOtherwiseChooser() {
+    fun exactSavedThenAndroidThenSoleProviderOtherwiseChooser() {
         val choices = conversationDictationProviders(listOf(first, second)).flatMap { it.choices }
-        assertEquals(choices[0], resolveConversationDictationProvider(first.component, choices[1], choices))
+        assertEquals(choices[1], resolveConversationDictationProvider(first.component, choices[1], choices))
+        assertEquals(choices[0], resolveConversationDictationProvider(first.component, null, choices))
         assertEquals(choices[1], resolveConversationDictationProvider(null, choices[1], choices))
         assertEquals(
             choices[1],
@@ -38,6 +39,26 @@ class ConversationDictationProvidersTest {
         )
         assertNull(resolveConversationDictationProvider(null, null, choices))
         assertEquals(choices[0], resolveConversationDictationProvider(null, null, choices.take(1)))
+    }
+
+    @Test
+    fun verifiedOfflineEngineIsTheDefaultButNeverOverridesAnExplicitChoice() {
+        val offline =
+            second.copy(component = offlineSpeechRecognitionService)
+        val choices =
+            conversationDictationProviders(listOf(first, offline)).flatMap { it.choices }.map {
+                if (it.service == offlineSpeechRecognitionService) {
+                    it.copy(offlineInstallation = SpeechProviderInstallation("signer", 1L, 1L, it.versionCode))
+                } else {
+                    it
+                }
+            }
+        val ostt = choices.single { it.verifiedOffline }
+        assertEquals(ostt, resolveConversationDictationProvider(null, null, choices))
+        assertEquals(ostt, resolveConversationDictationProvider(first.component, null, choices))
+        assertEquals(choices[0], resolveConversationDictationProvider(null, choices[0], choices))
+        val unverified = choices.map { it.copy(offlineInstallation = null) }
+        assertNull(resolveConversationDictationProvider(null, null, unverified))
     }
 
     @Test

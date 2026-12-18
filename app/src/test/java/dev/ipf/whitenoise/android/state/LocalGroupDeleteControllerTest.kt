@@ -54,7 +54,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun capturedNativeEligibilityIsRecheckedBeforeAnyLocalCleanupOrDelete() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val eligible = AtomicBoolean(true)
             val fixture = localGroupDeleteFixture(controllers, localDeleteEligible = eligible::get)
             val request =
@@ -110,7 +110,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun nativeEligibleDeletionUsesTheExistingLocalCommitAndCleanup() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = localGroupDeleteFixture(controllers)
             assertTrue(fixture.controller.deleteGroupLocalFromChatList(GROUP, requireNativeEligibility = true))
             assertEquals(1, fixture.calls.count { it == "presentedChatListRow" })
@@ -119,7 +119,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun healthyDeletionReportsSuccessWithoutRecoveryOrDeferredCleanup() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             val observer =
                 LocalChatDeleteObserver(
@@ -177,7 +177,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun uncertainPresenceReadNeverStagesOrDeletesAndReportsUnknown() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture("chatListRow")
             assertFalse(fixture.controller.deleteGroupLocalFromChatList(GROUP))
             assertEquals(0, fixture.calls.count { it == "deleteGroupLocal" })
@@ -189,7 +189,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun committedDeletionWithFailedClientCleanupKeepsRowAbsentAndRetriesQuietly() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture("selectedMessageDraft")
             var cleanupDeferred = 0
             assertTrue(
@@ -272,7 +272,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun retainedAccountReactivationRejectsGestureBeforeOptimisticRowRemoval() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             val fixture = fixture()
             fixture.state.setLocalDeleteTestReactivation(ACCOUNT)
             assertFalse(
@@ -290,7 +290,7 @@ class LocalGroupDeleteControllerTest {
 
     @Test
     fun runtimeReplacementDuringNativeReadCancelsWithoutAnotherMutationOrNotice() =
-        runTest {
+        runLocalGroupDeleteTest(controllers) {
             lateinit var state: WhiteNoiseAppState
             val fixture = fixture(onRowRead = { state.advanceLocalDeleteTestRuntime() })
             state = fixture.state
@@ -425,11 +425,7 @@ class LocalGroupDeleteControllerTest {
                 assertTrue(fixture.state.localGroupDeleteCleanupJournal.hasPending())
                 fixture.failureMethod.set(null)
                 assertTrue(
-                    fixture.controller.deleteGroupLocalFromChatList(
-                        GROUP,
-                        notify = false,
-                        forgetProtocol = true,
-                    ),
+                    fixture.controller.deleteGroupLocalFromChatList(GROUP, notify = false, forgetProtocol = true),
                 )
                 assertEquals(1, fixture.calls.count { it == "forgetGroupLocal" })
                 assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
@@ -484,10 +480,7 @@ class LocalGroupDeleteControllerTest {
             }
         }
 
-    /**
-     * A live local delete stages its journal before native commit. Failed channel redaction keeps the journal
-     * and a generic shortcut until replay removes the channel.
-     */
+    /** A live local delete stages its journal before native commit; failed redaction keeps it for replay. */
     @Test
     @Config(sdk = [36], shadows = [FailingDeleteNotificationManager::class])
     fun liveLocalDeleteStagesBeforeNativeCommitAndRetriesChannelFailure() =
@@ -526,15 +519,12 @@ class LocalGroupDeleteControllerTest {
                 )
                 val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
                 FailingDeleteNotificationManager.failingCreateChannelIds = setOf(channelId)
-
                 fixture.state.deleteGroupLocalWithClientCleanup(ACCOUNT, GROUP)
-
                 assertFalse(fixture.present.get())
                 assertNotNull(fixture.state.localGroupDeleteCleanupJournal.find(ACCOUNT, GROUP))
                 assertNotNull(manager.getNotificationChannel(channelId))
                 val kept = ShortcutManagerCompat.getDynamicShortcuts(context).single { it.id == shortcutId }
                 assertEquals(context.getString(R.string.app_name), kept.shortLabel.toString())
-
                 FailingDeleteNotificationManager.reset()
                 fixture.state.reconcilePendingLocalGroupDeleteCleanups()
                 assertFalse(fixture.state.localGroupDeleteCleanupJournal.hasPending())
@@ -591,11 +581,7 @@ class LocalGroupDeleteControllerTest {
             }
         }
 
-    /**
-     * If channel cleanup fails during `removePinnedConversationShortcuts`, launcher tokens for the
-     * removed group are still durably revoked and visible shortcuts are relabeled while the call throws
-     * so the delete journal retains its retry.
-     */
+    /** Failed channel cleanup still revokes launcher tokens and relabels shortcuts, keeping the journal retry. */
     @Test
     @Config(sdk = [36], shadows = [FailingDeleteNotificationManager::class])
     fun removePinnedConversationShortcutsRevokesTokensWhenChannelCleanupFails() =
@@ -633,9 +619,7 @@ class LocalGroupDeleteControllerTest {
                 )
                 val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
                 FailingDeleteNotificationManager.failingCreateChannelIds = setOf(channelId)
-
                 val result = runCatching { fixture.state.removePinnedConversationShortcuts(ACCOUNT, GROUP) }
-
                 assertTrue(result.isFailure)
                 assertFalse(
                     "Launcher token must be revoked even when channel cleanup fails",

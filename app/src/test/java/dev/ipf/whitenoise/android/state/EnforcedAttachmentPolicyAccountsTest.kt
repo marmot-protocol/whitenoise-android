@@ -30,10 +30,8 @@ class EnforcedAttachmentPolicyAccountsTest {
     fun confirmedAccountsAreNotReadAgainBySameRuntime() =
         runTest {
             val enforced = EnforcedAttachmentPolicyAccounts()
-
             enforced.enforce(runtime, listOf("a", "b"))
             enforced.enforce(runtime, listOf("a", "b", "c"))
-
             assertEquals(listOf("a", "b", "c"), reads)
             assertTrue(policies.values.all { it.automatic })
         }
@@ -42,12 +40,10 @@ class EnforcedAttachmentPolicyAccountsTest {
     fun accountMissingFromAListIsReadAgainWhenItReturns() =
         runTest {
             val enforced = EnforcedAttachmentPolicyAccounts()
-
             enforced.enforce(runtime, listOf("a", "b"))
             enforced.enforce(runtime, listOf("a"))
             policies.remove("b")
             enforced.enforce(runtime, listOf("a", "b"))
-
             assertEquals(listOf("a", "b", "b"), reads)
             assertEquals(true, policies.getValue("b").automatic)
         }
@@ -56,10 +52,8 @@ class EnforcedAttachmentPolicyAccountsTest {
     fun newRuntimeReadsEveryAccountAgain() =
         runTest {
             val enforced = EnforcedAttachmentPolicyAccounts()
-
             enforced.enforce(runtime, listOf("a"))
             enforced.enforce(Any(), listOf("a"))
-
             assertEquals(listOf("a", "a"), reads)
         }
 
@@ -67,10 +61,8 @@ class EnforcedAttachmentPolicyAccountsTest {
     fun failedWriteIsNotConfirmed() =
         runTest {
             val enforced = EnforcedAttachmentPolicyAccounts()
-
             runCatching { enforced.enforce(runtime, listOf("a")) { _, _ -> error("write failed") } }
             enforced.enforce(runtime, listOf("a"))
-
             assertEquals(listOf("a", "a"), reads)
             assertEquals(true, policies.getValue("a").automatic)
         }

@@ -6,9 +6,9 @@ import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
 import dev.ipf.whitenoise.android.media.editor.CoalescingMessageDraftWriter
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
-import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
 import dev.ipf.whitenoise.android.notifications.NotificationReplyDraft
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
@@ -57,10 +57,7 @@ class NotificationReplyDraftHandoffTest {
                     emptyList(),
                 )
             fixture.gateway.drafts["account-b" to "group-b"] =
-                draft("existing").copy(
-                    replyToMessageIdHex = "quoted-message",
-                    mediaAttachments = listOf(attachment),
-                )
+                draft("existing").copy(replyToMessageIdHex = "quoted-message", mediaAttachments = listOf(attachment))
             fixture.gateway.drafts["account-a" to "group-b"] = draft("other account")
             assertTrue(fixture.handoff.stage(target("notification reply")))
             val saved = fixture.gateway.drafts.getValue("account-b" to "group-b")
@@ -402,11 +399,11 @@ class NotificationReplyDraftHandoffTest {
         val repository =
             MessageDraftRepository(
                 gateway,
-                EditorSessionStore(HandoffEditorStrings),
+                EditorSessionStore(NoOpEditorStringStore),
                 StandardTestDispatcher(testScheduler),
             )
         val writer = CoalescingMessageDraftWriter(this, repository, debounceMillis = debounceMillis)
-        val store = DraftStore(HandoffDraftPersistence)
+        val store = DraftStore(StateBNoDrafts)
         return DraftHandoffFixture(gateway, writer, store).also {
             it.handoff =
                 NotificationReplyDraftHandoff(
@@ -504,21 +501,4 @@ private class HandoffDraftGateway : MessageDraftGateway {
     }
 
     override fun summaries(accountRef: String): List<MessageDraftSummaryFfi> = emptyList()
-}
-
-private object HandoffEditorStrings : EditorStringStore {
-    override fun readAll(): Map<String, String> = emptyMap()
-
-    override fun replaceAll(values: Map<String, String>): Boolean = true
-
-    override fun clear() = Unit
-}
-
-private object HandoffDraftPersistence : DraftPersistence {
-    override fun read(): Map<String, String> = emptyMap()
-
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

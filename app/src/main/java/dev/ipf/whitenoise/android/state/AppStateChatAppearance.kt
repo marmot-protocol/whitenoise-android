@@ -10,59 +10,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal data class AccountBubbleColorSlot(
-    val accountRef: String,
-    val theme: BubbleTheme,
-    val side: BubbleSide,
-)
-
-internal data class AccountActionColorSlot(
-    val accountRef: String,
-    val theme: BubbleTheme,
-)
-
-internal fun WhiteNoiseAppState.globalBubbleColorArgb(
-    theme: BubbleTheme,
-    side: BubbleSide,
-): Long? {
-    val account = activeAccountRef?.trim()?.takeIf(String::isNotEmpty) ?: return null
-    val slot = AccountBubbleColorSlot(account, theme, side)
-    return globalBubbleColors
-        .getOrPut(slot) {
-            mutableStateOf(BubbleColorPreferences.readGlobalColor(preferences, account, theme, side))
-        }.value
-}
-
-internal fun WhiteNoiseAppState.chatBubbleColorArgb(
-    groupIdHex: String,
-    side: BubbleSide,
-): Long? {
-    val key = BubbleColorPreferences.chatKey(activeAccountRef, groupIdHex, side) ?: return null
-    return chatBubbleColors
-        .getOrPut(key) {
-            mutableStateOf(BubbleColorPreferences.readChatColor(preferences, activeAccountRef, groupIdHex, side))
-        }.value
-}
-
-internal fun WhiteNoiseAppState.effectiveBubbleColorArgb(
-    theme: BubbleTheme,
-    side: BubbleSide,
-    groupIdHex: String,
-): Long? = chatBubbleColorArgb(groupIdHex, side) ?: globalBubbleColorArgb(theme, side)
-
-internal fun WhiteNoiseAppState.updateGlobalBubbleColor(
-    theme: BubbleTheme,
-    side: BubbleSide,
-    argb: Long?,
-) {
-    val account = activeAccountRef?.trim()?.takeIf(String::isNotEmpty) ?: return
-    BubbleColorPreferences.writeGlobalColor(preferences, account, theme, side, argb)
-    val color = BubbleColorPreferences.readGlobalColor(preferences, account, theme, side)
-    globalBubbleColors
-        .getOrPut(AccountBubbleColorSlot(account, theme, side)) { mutableStateOf(color) }
-        .value = color
-}
-
 internal fun WhiteNoiseAppState.actionColorArgb(
     theme: BubbleTheme,
     accountRef: String? = activeAccountRef,
@@ -85,32 +32,6 @@ internal fun WhiteNoiseAppState.updateActionColor(
     actionColors
         .getOrPut(AccountActionColorSlot(account, theme)) { mutableStateOf(color) }
         .value = color
-}
-
-internal fun WhiteNoiseAppState.updateChatBubbleColor(
-    groupIdHex: String,
-    side: BubbleSide,
-    argb: Long?,
-) {
-    val key = BubbleColorPreferences.chatKey(activeAccountRef, groupIdHex, side) ?: return
-    BubbleColorPreferences.writeChatColor(preferences, activeAccountRef, groupIdHex, side, argb)
-    val color = BubbleColorPreferences.readChatColor(preferences, activeAccountRef, groupIdHex, side)
-    chatBubbleColors.getOrPut(key) { mutableStateOf(color) }.value = color
-}
-
-/**
- * Local UI preference for the active account's per-group long-message collapse
- * gate (#1180). Default ON preserves the existing Read More behavior for every
- * account/group until the user disables it from that group's details screen.
- */
-@Suppress("MaxLineLength")
-fun WhiteNoiseAppState.collapseLongMessagesInGroup(groupIdHex: String): Boolean = longMessageCollapseState.collapseLongMessages(activeAccountRef, groupIdHex)
-
-fun WhiteNoiseAppState.updateCollapseLongMessagesInGroup(
-    groupIdHex: String,
-    enabled: Boolean,
-) {
-    longMessageCollapseState.updateCollapseLongMessages(activeAccountRef, groupIdHex, enabled)
 }
 
 /** Creates the immutable target channel before making it the persisted active choice. */
@@ -143,6 +64,7 @@ fun WhiteNoiseAppState.setConversationVibrationPattern(
                             conversationTitle = conversationTitle,
                             vibrationPattern = pattern,
                             sourceVibrationPattern = previous,
+                            groupIdHex = groupIdHex,
                             accountRef = accountRef,
                             isWriteAllowed = canWriteChannel,
                         )

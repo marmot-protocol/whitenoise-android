@@ -6,8 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContactPickerAutoSelectTest {
-    @Test
-    fun autoSelectsOnlyWhenOptedInIdleAddableAndUnselected() {
+    @Test fun autoSelectsOnlyWhenOptedInIdleAddableAndUnselected() {
         assertTrue(
             shouldAutoSelectResolvedIdentifier(
                 autoSelectResolvedIdentifier = true,
@@ -18,8 +17,7 @@ class ContactPickerAutoSelectTest {
         )
     }
 
-    @Test
-    fun doesNotAutoSelectWhenPickerDidNotOptIn() {
+    @Test fun doesNotAutoSelectWhenPickerDidNotOptIn() {
         assertFalse(
             shouldAutoSelectResolvedIdentifier(
                 autoSelectResolvedIdentifier = false,
@@ -30,8 +28,7 @@ class ContactPickerAutoSelectTest {
         )
     }
 
-    @Test
-    fun doesNotAutoSelectWhileBusy() {
+    @Test fun doesNotAutoSelectWhileBusy() {
         assertFalse(
             shouldAutoSelectResolvedIdentifier(
                 autoSelectResolvedIdentifier = true,
@@ -42,8 +39,7 @@ class ContactPickerAutoSelectTest {
         )
     }
 
-    @Test
-    fun doesNotAutoSelectAlreadyMember() {
+    @Test fun doesNotAutoSelectAlreadyMember() {
         assertFalse(
             shouldAutoSelectResolvedIdentifier(
                 autoSelectResolvedIdentifier = true,
@@ -54,8 +50,7 @@ class ContactPickerAutoSelectTest {
         )
     }
 
-    @Test
-    fun doesNotRepeatForAlreadySelectedCandidate() {
+    @Test fun doesNotRepeatForAlreadySelectedCandidate() {
         assertFalse(
             shouldAutoSelectResolvedIdentifier(
                 autoSelectResolvedIdentifier = true,

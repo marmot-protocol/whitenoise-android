@@ -10,45 +10,32 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.state.MessageStatus
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pixel evidence for the loaded, manual-load, and retry GIPHY card states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class RemoteGiphyMediaBubbleScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class RemoteGiphyMediaBubbleScreenshotTest : ShotsComposeTest() {
     /** The GIF opens in the in-app viewer; only the GIPHY credit leaves the app for the source. */
-    @Test
-    fun opensViewerFromGifAndSourceFromCredit() {
+    @Test fun opensViewerFromGifAndSourceFromCredit() {
         var viewerOpens = 0
         render(darkTheme = false, onOpenViewer = { viewerOpens++ })
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -66,29 +53,25 @@ class RemoteGiphyMediaBubbleScreenshotTest {
     }
 
     /** Placeholder states have no media to view, so tapping them never opens the viewer. */
-    @Test
-    fun placeholdersDoNotOpenViewer() {
+    @Test fun placeholdersDoNotOpenViewer() {
         var viewerOpens = 0
         render(darkTheme = false, onOpenViewer = { viewerOpens++ })
         composeRule.onNodeWithContentDescription("Tap to retry").performClick()
         composeRule.runOnIdle { assertEquals(0, viewerOpens) }
     }
 
-    @Test
-    fun giphyCardsLight() {
+    @Test fun giphyCardsLight() {
         render(darkTheme = false)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_cards_light.png")
     }
 
-    @Test
-    fun giphyCardsDark() {
+    @Test fun giphyCardsDark() {
         render(darkTheme = true)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_cards_dark.png")
     }
 
     /** AMOLED still has one readable attribution and timestamp row per state. */
-    @Test
-    fun giphyCardsAmoled() {
+    @Test fun giphyCardsAmoled() {
         render(darkTheme = true, amoled = true)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_cards_amoled.png")
     }
@@ -128,49 +111,45 @@ class RemoteGiphyMediaBubbleScreenshotTest {
             )
         val presentation = DecodedAttachmentPresentation.Static(sampleBitmap())
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled, fontScale = scale) {
-                    Surface {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(16.dp),
-                        ) {
-                            RemoteGiphyMediaCard(
-                                media = media,
-                                footer = GiphyMessageFooter("10:41 AM", false, MessageStatus.Sent, null, null),
-                                presentation = presentation,
-                                loading = false,
-                                failed = false,
-                                onLoad = {},
-                                onOpenViewer = onOpenViewer,
-                            )
-                            RemoteGiphyMediaCard(
-                                media = media.copy(attribution = null),
-                                footer = GiphyMessageFooter("10:42 AM", true, MessageStatus.Pending, null, null),
-                                presentation = null,
-                                loading = true,
-                                failed = false,
-                                onLoad = {},
-                            )
-                            RemoteGiphyMediaCard(
-                                media = media,
-                                footer =
-                                    GiphyMessageFooter(
-                                        "10:43 AM",
-                                        true,
-                                        MessageStatus.Failed,
-                                        "Edited a very long time ago",
-                                        {},
-                                    ),
-                                presentation = null,
-                                loading = false,
-                                failed = true,
-                                onLoad = {},
-                                onOpenViewer = onOpenViewer,
-                            )
-                        }
+            ShotsTheme(darkTheme = darkTheme, amoled = amoled, fontScale = scale, rtl = rtl) {
+                Surface {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(16.dp),
+                    ) {
+                        RemoteGiphyMediaCard(
+                            media = media,
+                            footer = GiphyMessageFooter("10:41 AM", false, MessageStatus.Sent, null, null),
+                            presentation = presentation,
+                            loading = false,
+                            failed = false,
+                            onLoad = {},
+                            onOpenViewer = onOpenViewer,
+                        )
+                        RemoteGiphyMediaCard(
+                            media = media.copy(attribution = null),
+                            footer = GiphyMessageFooter("10:42 AM", true, MessageStatus.Pending, null, null),
+                            presentation = null,
+                            loading = true,
+                            failed = false,
+                            onLoad = {},
+                        )
+                        RemoteGiphyMediaCard(
+                            media = media,
+                            footer =
+                                GiphyMessageFooter(
+                                    "10:43 AM",
+                                    true,
+                                    MessageStatus.Failed,
+                                    "Edited a very long time ago",
+                                    {},
+                                ),
+                            presentation = null,
+                            loading = false,
+                            failed = true,
+                            onLoad = {},
+                            onOpenViewer = onOpenViewer,
+                        )
                     }
                 }
             }

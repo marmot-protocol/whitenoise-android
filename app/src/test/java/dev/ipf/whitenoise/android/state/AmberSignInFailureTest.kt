@@ -10,10 +10,7 @@ class AmberSignInFailureTest {
     @Test
     fun duplicateIdentityUsesAccountSwitcherGuidance() {
         val duplicate = MarmotKitException.DuplicateIdentity("private account")
-        assertEquals(
-            AppText.Resource(R.string.amber_identity_already_added),
-            amberSignInFailureDetail(duplicate),
-        )
+        assertEquals(AppText.Resource(R.string.amber_identity_already_added), amberSignInFailureDetail(duplicate))
         assertEquals(
             AppText.Resource(R.string.amber_identity_already_added),
             amberSignInFailureDetail(IllegalStateException("onboarding failed", duplicate)),

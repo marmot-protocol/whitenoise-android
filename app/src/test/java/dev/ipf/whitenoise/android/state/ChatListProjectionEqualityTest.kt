@@ -1,20 +1,12 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowActionsFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.DeletionSourceFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.GroupLifecycleStateFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -41,9 +33,8 @@ class ChatListProjectionEqualityTest {
      */
     @Test
     fun separatelyBuiltEmptyMarkdownDocumentsAreNotEqual() {
-        val first = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
-        val second = MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
-
+        val first = StateRecords.markdown()
+        val second = StateRecords.markdown()
         assertNotEquals(first, second)
     }
 
@@ -51,10 +42,8 @@ class ChatListProjectionEqualityTest {
     fun repeatedProjectionOfAnUnchangedRowIsValueEqual() {
         val row = row(lastMessage = preview())
         val members = members()
-
         val first = project(row, members)
         val second = project(row, members)
-
         assertEquals(first, second)
         assertEquals(first.hashCode(), second.hashCode())
     }
@@ -63,14 +52,12 @@ class ChatListProjectionEqualityTest {
     fun repeatedProjectionWithoutALastMessageIsValueEqual() {
         val row = row(lastMessage = null)
         val members = members()
-
         assertEquals(project(row, members), project(row, members))
     }
 
     @Test
     fun repeatedProjectionOfAnUnchangedRowWithoutARosterIsValueEqual() {
         val row = row(lastMessage = preview())
-
         assertEquals(project(row, null), project(row, null))
     }
 
@@ -90,7 +77,6 @@ class ChatListProjectionEqualityTest {
                 canStartLeave = true,
                 canDeleteLocal = false,
             )
-
         val item =
             chatListItemFromProjection(
                 row = row(lastMessage = preview()),
@@ -99,19 +85,13 @@ class ChatListProjectionEqualityTest {
                 activeAccountIdHex = ACTIVE_ACCOUNT,
                 members = members(),
             )
-
         assertEquals(actions, item.actions)
     }
 
     private fun project(
         row: ChatListRowFfi,
         members: List<AppGroupMemberRecordFfi>?,
-    ) = chatListItemFromProjection(
-        row = row,
-        group = group(),
-        activeAccountIdHex = ACTIVE_ACCOUNT,
-        members = members,
-    )
+    ) = chatListItemFromProjection(row = row, group = group(), activeAccountIdHex = ACTIVE_ACCOUNT, members = members)
 
     private fun members(): List<AppGroupMemberRecordFfi> =
         listOf(
@@ -121,99 +101,36 @@ class ChatListProjectionEqualityTest {
 
     /** Returns an immutable preview that isolates row equality from message-content changes. */
     private fun preview() =
-        ChatListMessagePreviewFfi(
-            retentionSeconds = null,
-            retentionExpiresAt = null,
+        StateRecords.chatListPreview(
             messageIdHex = "b".repeat(64),
             sender = PEER_ACCOUNT,
-            senderDisplayName = null,
-            plaintext = "hello",
             contentTokens = EMPTY_MARKDOWN_DOCUMENT,
-            kind = 9uL,
             timelineAt = 1_700_000_000uL,
-            deleted = false,
-            deletionSource = DeletionSourceFfi.UNKNOWN,
-            attachmentKind = null,
-            attachmentCount = 0u,
-            groupSystem = null,
             deliveryState = ChatListMessageDeliveryStateFfi.DELIVERED,
-            sticker = null,
         )
 
     private fun row(lastMessage: ChatListMessagePreviewFfi?) =
-        ChatListRowFfi(
+        StateRecords.chatListRow(
             groupIdHex = GROUP_ID,
-            pinned = false,
-            pinnedPosition = null,
-            archived = false,
-            pendingConfirmation = false,
-            lifecycleState = GroupLifecycleStateFfi.STABLE,
-            disbanding = false,
-            disbandRequest = null,
-            title = "Conversation",
             groupName = "Conversation",
-            avatarUrl = null,
-            avatar = null,
             lastMessage = lastMessage,
-            unreadCount = 0uL,
-            hasUnread = false,
-            manuallyMarkedUnread = false,
-            unreadMentionCount = 0uL,
-            unreadMention = false,
-            firstUnreadMessageIdHex = null,
-            lastReadMessageIdHex = null,
-            lastReadTimelineAt = null,
             conversationCreatedAt = 1_699_999_000uL,
             activitySortAt = 1_700_000_000uL,
             updatedAt = 1_700_000_000uL,
-            selfMembership = SelfMembershipFfi.MEMBER,
             conversationKind = ChatConversationKindFfi.GROUP,
-            muted = false,
-            mutedUntilMs = null,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
         )
 
     private fun group() =
-        AppGroupRecordFfi(
+        StateRecords.groupRecord(
             groupIdHex = GROUP_ID,
-            protocolProfile = AppProtocolProfileFfi.LEGACY,
             endpoint = "endpoint",
             profilePresent = true,
             name = "Conversation",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
             nostrGroupIdHex = "nostr-$GROUP_ID",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
-            encryptedMedia = encryptedMedia(),
-            disappearingMessageSecs = 0uL,
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            selfMembership = SelfMembershipFfi.MEMBER,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
+        StateRecords.encryptedMedia(
             defaultBlobEndpoints =
                 listOf(AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net")),
         )

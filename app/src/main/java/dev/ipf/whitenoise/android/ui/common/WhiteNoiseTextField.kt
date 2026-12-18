@@ -1,9 +1,9 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -100,11 +101,7 @@ internal fun WhiteNoiseTextField(
     val isError = errorMessage != null
     val interactionSource = remember { MutableInteractionSource() }
     val colors = whiteNoiseTextFieldColors(containerColor)
-    val focused = interactionSource.collectIsFocusedAsState().value
-    val resolvedTextColor =
-        textStyle.color.takeOrElse {
-            colors.textColorFor(enabled = enabled, isError = isError, focused = focused)
-        }
+    val resolvedTextColor = resolveWhiteNoiseFieldTextColor(textStyle, colors, enabled, isError, interactionSource)
     val emojiAnchor = rememberEmojiSheetFieldAnchor()
     val useEmojiArtwork = emojiArtwork && outputTransformation == null
     val artwork = rememberTextFieldEmojiArtwork(state, useEmojiArtwork)
@@ -123,11 +120,7 @@ internal fun WhiteNoiseTextField(
                 modifier
                     .then(if (emojiAction) Modifier.emojiSheetFieldAnchor(emojiAnchor) else Modifier)
                     .then(spokenValue)
-                    .textFieldErrorSemantics(errorMessage)
-                    .defaultMinSize(
-                        minWidth = OutlinedTextFieldDefaults.MinWidth,
-                        minHeight = OutlinedTextFieldDefaults.MinHeight,
-                    ),
+                    .whiteNoiseFieldMinSize(errorMessage),
             enabled = enabled,
             readOnly = readOnly,
             textStyle = textStyle.merge(TextStyle(color = resolvedTextColor)),
@@ -141,56 +134,45 @@ internal fun WhiteNoiseTextField(
             onTextLayout = { result -> textLayout.result = result },
             scrollState = scrollState,
             decorator =
-                OutlinedTextFieldDefaults
-                    .decorator(
-                        state = state,
-                        enabled = enabled,
-                        lineLimits = lineLimits,
-                        outputTransformation = outputTransformation ?: artwork.output,
-                        interactionSource = interactionSource,
-                        labelPosition = TextFieldLabelPosition.Above(),
-                        label = label?.let(::insetLabel),
-                        placeholder = placeholder,
-                        leadingIcon =
-                            if (emojiAction) {
-                                {
-                                    androidx.compose.runtime.key(state) {
-                                        TextEntryEmojiFieldAction(
-                                            androidx.compose.ui.text.input
-                                                .TextFieldValue(state.text.toString(), state.selection),
-                                            enabled && !readOnly,
-                                            anchor = emojiAnchor,
-                                        ) { value -> insertTextEntryEmoji(state, value, inputTransformation) }
-                                    }
+                whiteNoiseFieldDecorator(
+                    state = state,
+                    enabled = enabled,
+                    lineLimits = lineLimits,
+                    outputTransformation = outputTransformation ?: artwork.output,
+                    interactionSource = interactionSource,
+                    label = label,
+                    placeholder = placeholder,
+                    leadingIcon =
+                        if (emojiAction) {
+                            {
+                                androidx.compose.runtime.key(state) {
+                                    TextEntryEmojiFieldAction(
+                                        androidx.compose.ui.text.input
+                                            .TextFieldValue(state.text.toString(), state.selection),
+                                        enabled && !readOnly,
+                                        anchor = emojiAnchor,
+                                    ) { value -> insertTextEntryEmoji(state, value, inputTransformation) }
                                 }
-                            } else {
-                                leadingIcon
-                            },
-                        trailingIcon = trailingIcon,
-                        supportingText = supportingText,
-                        isError = isError,
-                        colors = colors,
-                        contentPadding = whiteNoiseTextFieldContentPadding(),
-                        container = {
-                            WhiteNoiseTextFieldContainer(
-                                enabled = enabled,
-                                isError = isError,
-                                interactionSource = interactionSource,
-                                colors = colors,
-                            )
-                        },
-                    ).let { decorator ->
-                        if (useEmojiArtwork) {
-                            artwork.decorate(
-                                decorator,
-                                { textLayout.result?.invoke() },
-                                scrollState,
-                                horizontal = lineLimits == TextFieldLineLimits.SingleLine,
-                            )
+                            }
                         } else {
-                            decorator
-                        }
-                    },
+                            leadingIcon
+                        },
+                    trailingIcon = trailingIcon,
+                    supportingText = supportingText,
+                    isError = isError,
+                    colors = colors,
+                ).let { decorator ->
+                    if (useEmojiArtwork) {
+                        artwork.decorate(
+                            decorator,
+                            { textLayout.result?.invoke() },
+                            scrollState,
+                            horizontal = lineLimits == TextFieldLineLimits.SingleLine,
+                        )
+                    } else {
+                        decorator
+                    }
+                },
         )
     }
 }
@@ -224,22 +206,12 @@ internal fun WhiteNoiseSecureTextField(
     val isError = errorMessage != null
     val interactionSource = remember { MutableInteractionSource() }
     val colors = whiteNoiseTextFieldColors(containerColor)
-    val focused = interactionSource.collectIsFocusedAsState().value
-    val resolvedTextColor =
-        textStyle.color.takeOrElse {
-            colors.textColorFor(enabled = enabled, isError = isError, focused = focused)
-        }
+    val resolvedTextColor = resolveWhiteNoiseFieldTextColor(textStyle, colors, enabled, isError, interactionSource)
 
     CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
         BasicSecureTextField(
             state = state,
-            modifier =
-                modifier
-                    .textFieldErrorSemantics(errorMessage)
-                    .defaultMinSize(
-                        minWidth = OutlinedTextFieldDefaults.MinWidth,
-                        minHeight = OutlinedTextFieldDefaults.MinHeight,
-                    ),
+            modifier = modifier.whiteNoiseFieldMinSize(errorMessage),
             enabled = enabled,
             textStyle = textStyle.merge(TextStyle(color = resolvedTextColor)),
             cursorBrush = SolidColor(if (isError) colors.errorCursorColor else colors.cursorColor),
@@ -249,33 +221,39 @@ internal fun WhiteNoiseSecureTextField(
             inputTransformation = inputTransformation,
             textObfuscationMode = textObfuscationMode,
             decorator =
-                OutlinedTextFieldDefaults.decorator(
+                whiteNoiseFieldDecorator(
                     state = state,
                     enabled = enabled,
                     lineLimits = TextFieldLineLimits.SingleLine,
                     outputTransformation = null,
                     interactionSource = interactionSource,
-                    labelPosition = TextFieldLabelPosition.Above(),
-                    label = label?.let(::insetLabel),
+                    label = label,
                     placeholder = placeholder,
                     leadingIcon = leadingIcon,
                     trailingIcon = trailingIcon,
                     supportingText = supportingText,
                     isError = isError,
                     colors = colors,
-                    contentPadding = whiteNoiseTextFieldContentPadding(),
-                    container = {
-                        WhiteNoiseTextFieldContainer(
-                            enabled = enabled,
-                            isError = isError,
-                            interactionSource = interactionSource,
-                            colors = colors,
-                            modifier = containerModifier.reportSecureInputCenter(),
-                        )
-                    },
+                    containerModifier = containerModifier.reportSecureInputCenter(),
                 ),
         )
     }
+}
+
+/**
+ * Overwrites and clears the active text buffer of a secret [TextFieldState] and discards its undo history so
+ * backgrounding, disposal, or send completion does not retain typed secret characters in memory.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+internal fun TextFieldState.clearSecretText() {
+    val existingLength = text.length
+    if (existingLength > 0) {
+        edit {
+            replace(0, existingLength, "\u0000".repeat(existingLength))
+            replace(0, length, "")
+        }
+    }
+    undoState.clearHistory()
 }
 
 /** Reports the measured surface center through Material's field decoration to its parent row. */
@@ -304,34 +282,59 @@ private fun whiteNoiseTextFieldColors(containerColor: Color): TextFieldColors {
     )
 }
 
-/** Keep the full-shape focus/error ring and AMOLED resting outline under Material animation. */
-@Suppress("FunctionNaming")
+/** Shared decorator and container chrome for [WhiteNoiseTextField] and [WhiteNoiseSecureTextField]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("LongParameterList")
 @Composable
-private fun WhiteNoiseTextFieldContainer(
+private fun whiteNoiseFieldDecorator(
+    state: TextFieldState,
     enabled: Boolean,
-    isError: Boolean,
+    lineLimits: TextFieldLineLimits,
+    outputTransformation: OutputTransformation?,
     interactionSource: MutableInteractionSource,
+    label: @Composable (TextFieldLabelScope.() -> Unit)?,
+    placeholder: @Composable (() -> Unit)?,
+    leadingIcon: @Composable (() -> Unit)?,
+    trailingIcon: @Composable (() -> Unit)?,
+    supportingText: @Composable (() -> Unit)?,
+    isError: Boolean,
     colors: TextFieldColors,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedTextFieldDefaults.Container(
+    containerModifier: Modifier = Modifier,
+): TextFieldDecorator =
+    OutlinedTextFieldDefaults.decorator(
+        state = state,
         enabled = enabled,
-        isError = isError,
+        lineLimits = lineLimits,
+        outputTransformation = outputTransformation,
         interactionSource = interactionSource,
-        modifier = modifier,
+        labelPosition = TextFieldLabelPosition.Above(),
+        label = label?.let(::insetLabel),
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        isError = isError,
         colors = colors,
-        shape = WhiteNoiseTextFieldDefaults.Shape,
-        focusedBorderThickness = WhiteNoiseTextFieldDefaults.StateRingWidth,
-        unfocusedBorderThickness =
-            if (isAmoledSurfaceTheme() && !isError) 1.dp else WhiteNoiseTextFieldDefaults.StateRingWidth,
-    )
-}
-
-/** Material 1.5.0-alpha20 exposes the no-attached-label padding API as `contentPadding`. */
-private fun whiteNoiseTextFieldContentPadding(): PaddingValues =
-    OutlinedTextFieldDefaults.contentPadding(
-        start = WhiteNoiseTextFieldDefaults.ContentInset,
-        end = WhiteNoiseTextFieldDefaults.ContentInset,
+        // Material 1.5.0-alpha20 exposes the no-attached-label padding API as `contentPadding`.
+        contentPadding =
+            OutlinedTextFieldDefaults.contentPadding(
+                start = WhiteNoiseTextFieldDefaults.ContentInset,
+                end = WhiteNoiseTextFieldDefaults.ContentInset,
+            ),
+        // Keep the full-shape focus/error ring and AMOLED resting outline under Material animation.
+        container = {
+            OutlinedTextFieldDefaults.Container(
+                enabled = enabled,
+                isError = isError,
+                interactionSource = interactionSource,
+                modifier = containerModifier,
+                colors = colors,
+                shape = WhiteNoiseTextFieldDefaults.Shape,
+                focusedBorderThickness = WhiteNoiseTextFieldDefaults.StateRingWidth,
+                unfocusedBorderThickness =
+                    if (isAmoledSurfaceTheme() && !isError) 1.dp else WhiteNoiseTextFieldDefaults.StateRingWidth,
+            )
+        },
     )
 
 /** Align the above label with the input's directional 16 dp inset. */
@@ -344,6 +347,13 @@ private fun insetLabel(label: @Composable TextFieldLabelScope.() -> Unit): @Comp
         }
     }
 
+/** Material's minimum text field size, with the caller's error message attached to the same node for accessibility. */
+private fun Modifier.whiteNoiseFieldMinSize(errorMessage: String?): Modifier =
+    textFieldErrorSemantics(errorMessage).defaultMinSize(
+        minWidth = OutlinedTextFieldDefaults.MinWidth,
+        minHeight = OutlinedTextFieldDefaults.MinHeight,
+    )
+
 /** Keep the spoken error tied to the same caller-owned message that enables error chrome. */
 internal fun Modifier.textFieldErrorSemantics(errorMessage: String?): Modifier {
     if (errorMessage == null) return this
@@ -351,14 +361,21 @@ internal fun Modifier.textFieldErrorSemantics(errorMessage: String?): Modifier {
 }
 
 /** Preserve an explicit text style color while otherwise using Material state colors. */
-private fun TextFieldColors.textColorFor(
+@Composable
+private fun resolveWhiteNoiseFieldTextColor(
+    textStyle: TextStyle,
+    colors: TextFieldColors,
     enabled: Boolean,
     isError: Boolean,
-    focused: Boolean,
-): Color =
-    when {
-        !enabled -> disabledTextColor
-        isError -> errorTextColor
-        focused -> focusedTextColor
-        else -> unfocusedTextColor
+    interactionSource: MutableInteractionSource,
+): Color {
+    val focused = interactionSource.collectIsFocusedAsState().value
+    return textStyle.color.takeOrElse {
+        when {
+            !enabled -> colors.disabledTextColor
+            isError -> colors.errorTextColor
+            focused -> colors.focusedTextColor
+            else -> colors.unfocusedTextColor
+        }
     }
+}

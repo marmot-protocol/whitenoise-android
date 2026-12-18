@@ -27,7 +27,6 @@ class ChatsControllerMemberPageFallbackTest {
             val release = CompletableDeferred<Unit>()
             var active = 0
             var maxActive = 0
-
             val pending =
                 async {
                     loadFirstFrameMemberFallback(
@@ -47,13 +46,11 @@ class ChatsControllerMemberPageFallbackTest {
                         }
                     }
                 }
-
             runCurrent()
             assertEquals(8, active)
             assertEquals(8, maxActive)
             release.complete(Unit)
             advanceUntilIdle()
-
             val batch = pending.await()
             assertEquals(groupIds.toSet(), batch.firstFrameResults.map { it.groupIdHex }.toSet())
             assertEquals(0, batch.remainingCount)
@@ -82,19 +79,16 @@ class ChatsControllerMemberPageFallbackTest {
                     // child and can hide an over-budget first-frame result.
                     awaitCancellation()
                 }
-
             runCurrent()
             advanceTimeBy(499L)
             runCurrent()
             assertFalse(returned.isCompleted)
             advanceTimeBy(1L)
             runCurrent()
-
             val firstFrame = returned.await()
             assertEquals(500L, currentTime)
             assertEquals(setOf("fast-a", "fast-b"), firstFrame.firstFrameResults.map { it.groupIdHex }.toSet())
             assertEquals(1, firstFrame.remainingCount)
-
             advanceTimeBy(300L)
             runCurrent()
             assertEquals("slow", firstFrame.remainingResults.receive().groupIdHex)
@@ -124,12 +118,10 @@ class ChatsControllerMemberPageFallbackTest {
                     )
                     awaitCancellation()
                 }
-
             runCurrent()
             advanceTimeBy(500L)
             runCurrent()
             assertEquals(2, returned.await().remainingCount)
-
             lifecycle.cancelAndJoin()
             assertEquals(2, cancelledReads)
         }
@@ -153,7 +145,6 @@ class ChatsControllerMemberPageFallbackTest {
                     )
                     awaitCancellation()
                 }
-
             advanceTimeBy(500L)
             runCurrent()
             val batch = returned.await()
@@ -167,7 +158,6 @@ class ChatsControllerMemberPageFallbackTest {
     @Test
     fun lateFallbackPublishesOnlyForCurrentAccountAndGeneration() {
         val expectedAccount = "account-a"
-
         assertTrue(
             initialMemberFallbackGenerationIsCurrent(
                 expectedAccount = expectedAccount,

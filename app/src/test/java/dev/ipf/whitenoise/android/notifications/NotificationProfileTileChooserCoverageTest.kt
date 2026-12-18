@@ -6,10 +6,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Looper
+import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.audio.awaitCondition
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.CustomEmojiStore
@@ -39,7 +43,6 @@ import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * The Quick Settings chooser fixes its labels when it opens, so a tap during a cold start waits for the device's
@@ -182,13 +185,35 @@ class NotificationProfileTileChooserCoverageTest {
         assertEquals(listOf("onShowDialog"), systemUiCalls.map { it.first })
     }
 
+    /** When the device is locked, the tile subtitle redacts the user-defined profile name even without App Lock. */
+    @Test
+    fun lockedDeviceRedactsProfileNameFromTileSubtitleWithoutAppLock() {
+        assertTrue(NotificationProfilePreferences.forContext(context).turnOn("work", null))
+        appPreferences().edit().putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false).commit()
+        val shadowService = Shadow.extract<ShadowTileService>(controller.get())
+        val tile = checkNotNull(controller.get().qsTile)
+
+        shadowService.setLocked(true)
+        controller.get().onStartListening()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Tile.STATE_ACTIVE, tile.state)
+        assertEquals(context.getString(R.string.notification_profile_on), tile.subtitle?.toString())
+        assertTrue(tile.subtitle?.toString()?.contains("Work") != true)
+
+        controller.get().onStopListening()
+        shadowService.setLocked(false)
+        controller.get().onStartListening()
+        awaitCatalog()
+        assertEquals(Tile.STATE_ACTIVE, tile.state)
+        assertEquals(READABLE, tile.subtitle?.toString())
+    }
+
     /** Releases the held emoji scan, lets its result reach the main thread, then runs everything it scheduled. */
     private fun awaitCatalog() {
         scanGate.countDown()
-        val deadline = System.currentTimeMillis() + TIMEOUT_MILLIS
-        while (context.emojiPlainText(AUTHORED) != READABLE && System.currentTimeMillis() < deadline) {
+        awaitCondition {
             shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(POLL_MILLIS)
+            context.emojiPlainText(AUTHORED) == READABLE
         }
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(READABLE, context.emojiPlainText(AUTHORED))
@@ -199,7 +224,7 @@ class NotificationProfileTileChooserCoverageTest {
         val app = context as WhiteNoiseApplication
         val held =
             CustomEmojiStore(directory) {
-                check(scanGate.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Emoji scan was never released" }
+                scanGate.awaitSignal("Emoji scan was never released")
                 customEmojiDomain(app)
             }
         WhiteNoiseApplication::class.java.getDeclaredField("customEmojiStore\$delegate").apply {
@@ -250,7 +275,5 @@ class NotificationProfileTileChooserCoverageTest {
     private companion object {
         const val AUTHORED = "Work :office_parrot:"
         const val READABLE = "Work office parrot"
-        const val TIMEOUT_MILLIS = 5_000L
-        const val POLL_MILLIS = 20L
     }
 }

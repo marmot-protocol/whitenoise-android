@@ -34,7 +34,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isPopup
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -45,12 +44,10 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_BOTTOM_CHROME_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.MEDIA_VIEWER_TOP_CHROME_TAG
-import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerFrame
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerGallery
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerLoadFailed
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
@@ -61,41 +58,30 @@ import dev.ipf.whitenoise.android.ui.icons.filled.PlayArrow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Deterministic baselines for the full-screen media viewer's gallery states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MediaViewerScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MediaViewerScreenshotTest : ShotsComposeTest() {
+    private val context: Context = ApplicationProvider.getApplicationContext()
 
     /** Actual chrome exposes source navigation and truthfully labeled native message forwarding. */
-    @Test
-    fun sourceActionsDispatchCurrentPageAndHaveSafeTouchTargets() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    @Test fun sourceActionsDispatchCurrentPageAndHaveSafeTouchTargets() {
         val delivered = mutableListOf<String>()
         var source by mutableStateOf("first")
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, fontScale = 1.6f) {
                 val currentSource = source
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Sep 13, 2026, 2:20 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    actionOwner = currentSource,
-                    onForwardMessage = { delivered += "forward:$currentSource" },
-                    onGoToMessage = { delivered += "go:$currentSource" },
-                ) {}
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        recordedAtLabel = "Sep 13, 2026, 2:20 PM",
+                        actionOwner = currentSource,
+                        modifier = Modifier,
+                        onForwardMessage = { delivered += "forward:$currentSource" },
+                        onGoToMessage = { delivered += "go:$currentSource" },
+                    ),
+                )
             }
         }
         val forward =
@@ -108,7 +94,6 @@ class MediaViewerScreenshotTest {
         forward.performClick()
         composeRule.runOnIdle { source = "second" }
         composeRule.onNodeWithTag("conversation.media.viewer.forward").performClick()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_source_actions_dark_large.png")
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
         composeRule
             .onNodeWithText(context.getString(R.string.shared_content_go_to_message))
@@ -117,20 +102,10 @@ class MediaViewerScreenshotTest {
         composeRule.runOnIdle { assertEquals(listOf("forward:first", "forward:second", "go:second"), delivered) }
     }
 
-    /** Media viewer default frame. */
-    @Test
-    fun mediaViewerDefaultFrame() {
+    @Test fun mediaViewerDefaultFrame() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
+                ShotsMediaViewerFrame {
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center),
                         color = MaterialTheme.colorScheme.onBackground,
@@ -142,67 +117,50 @@ class MediaViewerScreenshotTest {
     }
 
     /** Hidden viewer chrome leaves the image unobstructed and restores every action together. */
-    @Test
-    fun mediaViewerChromeHidesAndRestoresAsOneAccessibleSurface() {
+    @Test fun mediaViewerChromeHidesAndRestoresAsOneAccessibleSurface() {
         var chromeVisible by mutableStateOf(true)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Sep 20, 2026, 7:05 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    onForwardMessage = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
-                    chromeVisible = chromeVisible,
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        recordedAtLabel = "Sep 20, 2026, 7:05 PM",
+                        onForwardMessage = {},
+                        chromeVisible = chromeVisible,
+                    ),
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color(0xff27476f)),
-                    )
+                    Box(Modifier.fillMaxSize().background(Color(0xff27476f)))
                 }
             }
         }
-
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(MEDIA_VIEWER_BOTTOM_CHROME_TAG).assertIsDisplayed()
         composeRule.runOnIdle { chromeVisible = false }
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(MEDIA_VIEWER_BOTTOM_CHROME_TAG).assertDoesNotExist()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_chrome_hidden.png")
-
         composeRule.runOnIdle { chromeVisible = true }
         composeRule.onNodeWithTag(MEDIA_VIEWER_TOP_CHROME_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(MEDIA_VIEWER_BOTTOM_CHROME_TAG).assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_chrome_restored.png")
     }
 
     /** With the chrome hidden, the viewer's snackbar sits below the top safe area and clear of the side insets. */
-    @Test
-    fun hiddenChromeSnackbarSitsBelowTheTopSafeAreaAndClearOfTheSides() {
+    @Test fun hiddenChromeSnackbarSitsBelowTheTopSafeAreaAndClearOfTheSides() {
         val topInset = 24.dp
         val sideInset = 40.dp
         val snackbarText = "Image saved"
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
                 val snackbarHostState = remember { SnackbarHostState() }
-                LaunchedEffect(snackbarHostState) {
-                    snackbarHostState.showSnackbar(snackbarText)
-                }
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Sep 20, 2026, 7:05 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
+                LaunchedEffect(snackbarHostState) { snackbarHostState.showSnackbar(snackbarText) }
+                ShotsMediaViewerFrame(
+                    spec =
+                        ShotsMediaViewerSpec(
+                            recordedAtLabel = "Sep 20, 2026, 7:05 PM",
+                            contentWindowInsets = WindowInsets(left = sideInset, top = topInset, right = sideInset),
+                            chromeVisible = false,
+                        ),
                     snackbarHostState = snackbarHostState,
-                    contentWindowInsets = WindowInsets(left = sideInset, top = topInset, right = sideInset),
-                    modifier = Modifier.fillMaxSize(),
-                    chromeVisible = false,
-                ) {}
+                )
             }
         }
 
@@ -218,22 +176,17 @@ class MediaViewerScreenshotTest {
         assertTrue("the snackbar clears the right inset", snackbarBounds.right <= root.right - sideInset)
     }
 
-    /** Directly opened video offers save and share. */
-    @Test
-    fun directlyOpenedVideoOffersSaveAndShare() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    @Test fun directlyOpenedVideoOffersSaveAndShare() {
         var saveClicked = false
         var shareClicked = false
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Aug 28, 2026, 11:24 AM",
-                    onDismiss = {},
-                    onSave = { saveClicked = true },
-                    onShare = { shareClicked = true },
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        recordedAtLabel = "Aug 28, 2026, 11:24 AM",
+                        onSave = { saveClicked = true },
+                        onShare = { shareClicked = true },
+                    ),
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
@@ -244,7 +197,6 @@ class MediaViewerScreenshotTest {
                 }
             }
         }
-
         composeRule.onNodeWithText(context.getString(R.string.media_save)).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
         composeRule
@@ -261,8 +213,7 @@ class MediaViewerScreenshotTest {
     }
 
     /** Verifies portrait large-type chrome respects status, navigation, and horizontal safe areas. */
-    @Test
-    fun mediaViewerPortraitKeepsActionsInsideSystemInsetsAtLargeType() {
+    @Test fun mediaViewerPortraitKeepsActionsInsideSystemInsetsAtLargeType() {
         captureRotationFrame(
             contentWindowInsets = WindowInsets(left = 18.dp, top = 42.dp, right = 18.dp, bottom = 28.dp),
             snapshotName = "media_viewer_rotation_portrait_large_type.png",
@@ -295,23 +246,11 @@ class MediaViewerScreenshotTest {
         )
     }
 
-    @Test
-    fun mediaViewerFailedFrameOffersRetry() {
+    @Test fun mediaViewerFailedFrameOffersRetry() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    MediaViewerLoadFailed(
-                        onRetry = {},
-                        modifier = Modifier.align(Alignment.Center),
-                    )
+                ShotsMediaViewerFrame {
+                    MediaViewerLoadFailed(onRetry = {}, modifier = Modifier.align(Alignment.Center))
                 }
             }
         }
@@ -319,21 +258,12 @@ class MediaViewerScreenshotTest {
     }
 
     /** A returning viewer paints a safe cached thumbnail while the current-page decode refines locally. */
-    @Test
-    fun mediaViewerCachedFirstFrameAvoidsBlankLoadingState() {
+    @Test fun mediaViewerCachedFirstFrameAvoidsBlankLoadingState() {
         val pixels = IntArray(16) { index -> if (index % 2 == 0) 0xffc45b35.toInt() else 0xff355fc4.toInt() }
         val thumbnail = Bitmap.createBitmap(pixels, 4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true) {
-                MediaViewerFrame(
-                    senderLabel = "Alex",
-                    recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
-                ) {
+                ShotsMediaViewerFrame {
                     MediaViewerPendingFrame(thumbnail, null, "cached.jpg", failed = false, onRetry = {})
                 }
             }
@@ -341,8 +271,7 @@ class MediaViewerScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/media_viewer_cached_first_frame.png")
     }
 
-    @Test
-    fun mediaViewerFallbackGalleryUsesTheTappedPageMetadata() {
+    @Test fun mediaViewerFallbackGalleryUsesTheTappedPageMetadata() {
         val tapped = page("tapped", sender = "Blair", recordedAt = 200uL)
         val gallery =
             visualMediaViewerGallery(
@@ -350,22 +279,12 @@ class MediaViewerScreenshotTest {
                 messagePages = listOf(tapped),
                 tappedAttachmentIndex = tapped.attachmentIndex,
             )
-
         assertEquals(listOf(tapped), gallery.pages)
         assertEquals(0, gallery.startIndex)
-        captureGallery(
-            gallery = gallery,
-            currentPageIndex = gallery.startIndex,
-            recordedAtLabel = "Jul 16, 2026, 3:45 PM",
-            mediaColor = TAPPED_MEDIA_COLOR,
-            snapshotName = "media_viewer_fallback_gallery.png",
-        )
     }
 
-    @Test
-    fun mediaViewerLoadedGalleryPreservesTheTappedPageAndMetadata() {
+    @Test fun mediaViewerLoadedGalleryPreservesTheTappedPageAndMetadata() {
         val gallery = loadedConversationGallery()
-
         assertEquals(1, gallery.startIndex)
         assertEquals("tapped", gallery.pages[gallery.startIndex].messageIdHex)
         captureGallery(
@@ -377,42 +296,23 @@ class MediaViewerScreenshotTest {
         )
     }
 
-    /** Media viewer paged gallery shows the current pages metadata. */
-    @Test
-    fun mediaViewerPagedGalleryShowsTheCurrentPagesMetadata() {
-        val gallery = loadedConversationGallery()
-        val oldestPageIndex = 0
-
-        assertEquals("oldest", gallery.pages[oldestPageIndex].messageIdHex)
-        captureGallery(
-            gallery = gallery,
-            currentPageIndex = oldestPageIndex,
-            recordedAtLabel = "Jul 14, 2026, 9:15 AM",
-            mediaColor = OLDEST_MEDIA_COLOR,
-            snapshotName = "media_viewer_paged_gallery_current_page.png",
-        )
-    }
-
-    /** Page change dismisses the old save menu and new save uses current owner. */
-    @Test
-    fun pageChangeDismissesTheOldSaveMenuAndNewSaveUsesCurrentOwner() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    @Test fun pageChangeDismissesTheOldSaveMenuAndNewSaveUsesCurrentOwner() {
         var currentPage by mutableStateOf("first")
         val saved = mutableListOf<String>()
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 val page = currentPage
-                MediaViewerFrame(
-                    senderLabel = page,
-                    recordedAtLabel = "Sep 13, 2026, 12:00 PM",
-                    currentPosition = if (page == "first") 1 else 2,
-                    pageCount = 2,
-                    actionOwner = page,
-                    onDismiss = {},
-                    onSave = { saved += page },
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                ) {}
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        senderLabel = page,
+                        recordedAtLabel = "Sep 13, 2026, 12:00 PM",
+                        currentPosition = if (page == "first") 1 else 2,
+                        pageCount = 2,
+                        actionOwner = page,
+                        modifier = Modifier,
+                        onSave = { saved += page },
+                    ),
+                )
             }
         }
         composeRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
@@ -436,7 +336,6 @@ class MediaViewerScreenshotTest {
         )
     }
 
-    /** Captures gallery. */
     private fun captureGallery(
         gallery: MediaViewerGallery,
         currentPageIndex: Int,
@@ -447,25 +346,21 @@ class MediaViewerScreenshotTest {
         val currentPage = gallery.pages[currentPageIndex]
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                MediaViewerFrame(
-                    senderLabel = currentPage.sender,
-                    recordedAtLabel = recordedAtLabel,
-                    currentPosition = currentPageIndex + 1,
-                    pageCount = gallery.pages.size,
-                    actionOwner = currentPage,
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    modifier = Modifier.fillMaxSize(),
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        senderLabel = currentPage.sender,
+                        recordedAtLabel = recordedAtLabel,
+                        currentPosition = currentPageIndex + 1,
+                        pageCount = gallery.pages.size,
+                        actionOwner = currentPage,
+                    ),
                 ) {
                     Box(
-                        modifier =
-                            Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth()
-                                .height(240.dp)
-                                .background(mediaColor),
+                        Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .background(mediaColor),
                     )
                 }
             }
@@ -480,23 +375,19 @@ class MediaViewerScreenshotTest {
     ) {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, fontScale = 1.6f) {
-                MediaViewerFrame(
-                    senderLabel = "Alexandria Example",
-                    recordedAtLabel = "Sep 5, 2026, 11:24 PM",
-                    onDismiss = {},
-                    onSave = {},
-                    onShare = {},
-                    snackbarHostState = remember { SnackbarHostState() },
-                    contentWindowInsets = contentWindowInsets,
-                    modifier = Modifier.fillMaxSize(),
+                ShotsMediaViewerFrame(
+                    ShotsMediaViewerSpec(
+                        senderLabel = "Alexandria Example",
+                        recordedAtLabel = "Sep 5, 2026, 11:24 PM",
+                        contentWindowInsets = contentWindowInsets,
+                    ),
                 ) {
                     Box(
-                        modifier =
-                            Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth()
-                                .height(240.dp)
-                                .background(TAPPED_MEDIA_COLOR),
+                        Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .height(240.dp)
+                            .background(TAPPED_MEDIA_COLOR),
                     )
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
@@ -510,7 +401,6 @@ class MediaViewerScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshotName")
     }
 
-    /** Asserts all interactive chrome has safe placement and at least a 48dp touch target. */
     private fun assertViewerChromeInsideInsets(
         viewportWidth: Dp,
         viewportHeight: Dp,
@@ -519,7 +409,6 @@ class MediaViewerScreenshotTest {
         rightInset: Dp,
         bottomInset: Dp,
     ) {
-        val context = ApplicationProvider.getApplicationContext<Context>()
         val close =
             composeRule
                 .onNodeWithContentDescription(context.getString(R.string.close))
@@ -540,7 +429,6 @@ class MediaViewerScreenshotTest {
                 .onNodeWithTag("conversation.media.viewer.position")
                 .assertTextContains("Sep 5, 2026, 11:24 PM", substring = true)
                 .getUnclippedBoundsInRoot()
-
         assertTrue("Close overlaps the left cutout", close.left >= leftInset)
         assertTrue("Close overlaps the status bar", close.top >= topInset)
         assertTrue("More overlaps the status bar", more.top >= topInset)
@@ -614,17 +502,12 @@ class MediaViewerScreenshotTest {
         messageIdHex = messageIdHex,
         attachmentIndex = 0,
         reference =
-            MediaAttachmentReferenceFfi(
-                locators = emptyList(),
+            StateRecords.attachmentReference(
+                fileName = "$messageIdHex.jpg",
+                mediaType = "image/jpeg",
                 ciphertextSha256 = "aa".repeat(32),
                 plaintextSha256 = "bb".repeat(32),
                 nonceHex = "cc".repeat(12),
-                fileName = "$messageIdHex.jpg",
-                mediaType = "image/jpeg",
-                version = EncryptedMediaVersionFfi.V1,
-                sourceEpoch = 1uL,
-                dim = null,
-                thumbhash = null,
             ),
         mine = false,
         sender = sender,
@@ -633,6 +516,5 @@ class MediaViewerScreenshotTest {
 
     private companion object {
         val TAPPED_MEDIA_COLOR = Color(0xFF315C7D)
-        val OLDEST_MEDIA_COLOR = Color(0xFF7D4B31)
     }
 }

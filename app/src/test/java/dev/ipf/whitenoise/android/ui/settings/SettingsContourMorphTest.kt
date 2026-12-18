@@ -256,14 +256,7 @@ class SettingsContourMorphTest {
                 assertEquals(prior.color.copy(alpha = prior.color.alpha * presence).alpha, actual.color.alpha, 0f)
             }
             val reverse =
-                interpolateSettingsContours(
-                    empty,
-                    source,
-                    0.3f,
-                    point,
-                    viewport,
-                    paintFraction = 1f - time,
-                ).single()
+                interpolateSettingsContours(empty, source, 0.3f, point, viewport, paintFraction = 1f - time).single()
             assertBounds(out.bounds, reverse.bounds)
             assertEquals(out.color.alpha, reverse.color.alpha, 0.001f)
             out.seams.zip(reverse.seams).forEach { (a, b) ->

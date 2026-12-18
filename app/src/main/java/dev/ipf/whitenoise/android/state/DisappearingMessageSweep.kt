@@ -83,9 +83,21 @@ object DisappearingMessageSweep {
     fun nextForegroundSweepDelayMillis(
         nowMillis: Long,
         rows: Iterable<LocalExpiryRow>,
-    ): Long {
+    ): Long =
+        nextForegroundSweepWaitMillis(nowMillis = nowMillis, rows = rows)
+            ?.coerceAtMost(FOREGROUND_SWEEP_MAX_DELAY_MS)
+            ?: FOREGROUND_SWEEP_MAX_DELAY_MS
+
+    /**
+     * Exact wait until the next loaded-row expiry boundary, or null when no loaded row owns a local deadline
+     * (so the sweep coroutine suspends until a timeline/schedule signal rather than waking every 60 seconds).
+     */
+    fun nextForegroundSweepWaitMillis(
+        nowMillis: Long,
+        rows: Iterable<LocalExpiryRow>,
+    ): Long? {
         val safeNowMillis = nowMillis.coerceAtLeast(0L)
-        var bestDelay = FOREGROUND_SWEEP_MAX_DELAY_MS
+        var bestDelay: Long? = null
         for (row in rows) {
             val expirySeconds = resolveLocalExpirySeconds(row) ?: continue
             if (expirySeconds > maxSafeExpirySeconds) continue
@@ -93,16 +105,12 @@ object DisappearingMessageSweep {
             val delay = expiryMillis - safeNowMillis
             val candidate =
                 when {
-                    delay > 0L -> delay.coerceAtMost(FOREGROUND_SWEEP_MAX_DELAY_MS)
+                    delay > 0L -> delay
                     safeNowMillis - expiryMillis < FOREGROUND_EXPIRED_RETRY_DELAY_MS ->
                         FOREGROUND_EXPIRED_RETRY_DELAY_MS
-                    else ->
-                        // The local filter has already hidden a long-stale row;
-                        // use the coarse cap unless a later publish proves the
-                        // loaded window still needs an immediate engine prune.
-                        FOREGROUND_SWEEP_MAX_DELAY_MS
+                    else -> FOREGROUND_SWEEP_MAX_DELAY_MS
                 }
-            if (candidate < bestDelay) bestDelay = candidate
+            if (bestDelay == null || candidate < bestDelay) bestDelay = candidate
         }
         return bestDelay
     }

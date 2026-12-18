@@ -9,19 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * Invariant gate for temporary-banner placement and routing (#3312).
- *
- * Temporary in-app notices, the app snackbar and the global confirmation strip, render only in a top slot below
- * the owning screen's bars, never in a bottom host that competes with a composer or a form bar. One host chooses
- * the single owning slot, gated by app lock, and every surface that opts out of its scaffold slot provides its own.
- * Conversation-scoped notices are scoped to their conversation's subtree, and no bottom-specific inset or height
- * compensation for banners remains anywhere in production.
- */
+/** Invariant gate for temporary-banner placement and routing (#3312). */
 class TopNoticePlacementCoverageTest {
     /** No production snackbar host is a scaffold's bottom slot or aligned to the bottom of its surface. */
-    @Test
-    fun noProductionSnackbarHostSitsAtTheBottom() {
+    @Test fun noProductionSnackbarHostSitsAtTheBottom() {
         mainSources().forEach { (path, source) ->
             assertFalse("$path passes a snackbar host to a bottom scaffold slot", "snackbarHost =" in source)
             hostCalls(source).forEach { call ->
@@ -32,8 +23,7 @@ class TopNoticePlacementCoverageTest {
     }
 
     /** Bottom-specific banner compensation is gone and cannot return under another call site. */
-    @Test
-    fun noBottomBannerCompensationRemains() {
+    @Test fun noBottomBannerCompensationRemains() {
         val retired =
             listOf(
                 "LocalSnackbarBottomInset",
@@ -51,8 +41,7 @@ class TopNoticePlacementCoverageTest {
     }
 
     /** The root installs exactly one host, gated by app lock, with its fallback slot composed before every screen. */
-    @Test
-    fun theRootOwnsOneLockGatedHostAndClaimsFirst() {
+    @Test fun theRootOwnsOneLockGatedHostAndClaimsFirst() {
         val root = mainSource("ui/WhiteNoiseApp.kt").functionBody("WhiteNoiseApp")
         assertEquals(1, Regex("""TopNoticeHost\(""").findAll(root).count())
         val lockGate = "presentationAllowed = { !appState.appLock.screenVisible }"
@@ -65,8 +54,7 @@ class TopNoticePlacementCoverageTest {
         assertTrue("the root fallback must claim before any screen composes", fallback in 0 until lockBranch)
     }
 
-    @Test
-    fun deviceLinkWindowsUseTheRootHostForReportFeedback() {
+    @Test fun deviceLinkWindowsUseTheRootHostForReportFeedback() {
         val root = mainSource("ui/WhiteNoiseApp.kt").functionBody("WhiteNoiseApp")
         assertTrue("AppQuestionHosts(appState, topNoticeHost)" in root)
         val questions = mainSource("ui/AppQuestionHosts.kt").functionBody("AppQuestionHosts")
@@ -81,8 +69,7 @@ class TopNoticePlacementCoverageTest {
     }
 
     /** The shell's slot follows its persistent top strips and precedes the destination and durable bottom controls. */
-    @Test
-    fun theShellSlotSitsBetweenItsTopStripsAndTheDestination() {
+    @Test fun theShellSlotSitsBetweenItsTopStripsAndTheDestination() {
         val layout = mainSource("ui/WhiteNoiseApp.kt").functionBody("ShellTransientNoticeLayout")
         val strips = layout.indexOf("persistentTopContent()")
         val region = layout.indexOf("TopNoticeRegion(")
@@ -94,8 +81,7 @@ class TopNoticePlacementCoverageTest {
     }
 
     /** Scaffold slots sit directly below the top bar, and every opt-out names the slot that replaces it. */
-    @Test
-    fun everyScaffoldOptOutHasItsOwnSlot() {
+    @Test fun everyScaffoldOptOutHasItsOwnSlot() {
         val scaffoldSource = mainSource("ui/common/WhiteNoiseScaffold.kt")
         val scaffold = scaffoldSource.functionBody("WhiteNoiseScaffold")
         assertTrue("the scaffold's bar slot hosts the banner slot", "ScaffoldTopBarWithNoticeSlot(" in scaffold)
@@ -108,7 +94,6 @@ class TopNoticePlacementCoverageTest {
             insetGuard in barSlot,
         )
         assertTrue("the slot must track what ancestors consumed", "onConsumedWindowInsetsChanged" in barSlot)
-
         val conversation =
             mainSource("ui/conversation/ConversationScreen.kt") +
                 mainSource("ui/conversation/ConversationTranscriptContent.kt")
@@ -124,22 +109,24 @@ class TopNoticePlacementCoverageTest {
         val regionBody = mainSource("ui/common/TopNotice.kt").functionBody("TopNoticeRegion")
         val sidePadding = "windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))"
         assertTrue("the region keeps clear of side cutouts and side navigation bars", sidePadding in regionBody)
-
         val chats = mainSource("ui/chats/ChatsScreen.kt")
         assertTrue("topNoticeSlot = false" in chats)
         val frame = chats.functionBody("ChatListBodyFrame")
         val playback = frame.indexOf("ttsTransport()")
-        assertTrue("the list slot follows its playback strip", frame.indexOf("TopNoticeSlot()") > playback)
+        assertTrue(
+            "the list slot follows its playback strip and overlays Information notices",
+            frame.indexOf("TopNoticeSlot(overlayInformation = true)") > playback,
+        )
         assertTrue("the padded chat-list column must not pad for side insets twice", sideInsets in chats)
-
         val startup = mainSource("ui/common/StartupScreens.kt")
         assertTrue("a bar-less startup surface relies on the root slot", "topNoticeSlot = false" in startup)
-
         val sharePicker = mainSource("ui/share/ShareChatPickerFullScreen.kt").functionBody("ShareChatPickerScaffold")
         assertTrue("topNoticeSlot = false" in sharePicker)
-        val shareBar = sharePicker.indexOf("WhiteNoiseTopBar(")
-        val shareSlot = sharePicker.indexOf("TopNoticeSlot()")
-        val shareSnackbars = sharePicker.indexOf("WhiteNoiseSnackbarHost(")
+        assertTrue("ShareChatPickerTopBar(" in sharePicker)
+        val shareTopBar = mainSource("ui/share/ShareChatPickerChrome.kt").functionBody("ShareChatPickerTopBar")
+        val shareBar = shareTopBar.indexOf("WhiteNoiseTopBar(")
+        val shareSlot = shareTopBar.indexOf("TopNoticeSlot()")
+        val shareSnackbars = shareTopBar.indexOf("WhiteNoiseSnackbarHost(")
         assertTrue("the share picker's slot sits under its bar, above its snackbars", shareBar in 0 until shareSlot)
         assertTrue("the share picker's snackbars follow its slot", shareSlot < shareSnackbars)
         val optOuts = mainSources().count { (_, source) -> "topNoticeSlot = false" in source }
@@ -150,8 +137,7 @@ class TopNoticePlacementCoverageTest {
      * Every plain material scaffold with a top bar hosts the banner slot under that bar, so a banner never sits
      * above the bar of a surface that bypasses WhiteNoiseScaffold, unless a reasoned opt-out says why it may.
      */
-    @Test
-    fun everyPlainScaffoldTopBarHostsTheSlot() {
+    @Test fun everyPlainScaffoldTopBarHostsTheSlot() {
         val sites =
             mainSources().flatMap { (path, source) ->
                 plainScaffoldCalls(source).filter { "topBar =" in it }.map { path to it }
@@ -177,8 +163,7 @@ class TopNoticePlacementCoverageTest {
     }
 
     /** A modal claims the banners below its playback strip, so nothing is rendered behind it in the window below. */
-    @Test
-    fun modalsClaimTheBannersBelowTheirPlaybackStrip() {
+    @Test fun modalsClaimTheBannersBelowTheirPlaybackStrip() {
         val dialog = mainSource("ui/conversation/PlaybackDialog.kt").functionBody("PlaybackDialog")
         val strip = dialog.indexOf("PlaybackTransportBar(")
         val region = dialog.indexOf("TopNoticeRegion(")
@@ -188,8 +173,7 @@ class TopNoticePlacementCoverageTest {
     }
 
     /** Conversation-scoped banners are scoped to the routed conversation's whole subtree, modals included. */
-    @Test
-    fun theRoutedConversationScopesItsBanners() {
+    @Test fun theRoutedConversationScopesItsBanners() {
         val shell = mainSource("ui/navigation/MainShell.kt")
         val open = shell.indexOf("ConversationScope(\n")
         val screen = shell.indexOf("ConversationScreen(", open)
@@ -199,8 +183,7 @@ class TopNoticePlacementCoverageTest {
     }
 
     /** Banner placement reads one host decision: the owning slot, its scope, and the lock gate. */
-    @Test
-    fun slotsRenderOnlyThroughTheHostDecision() {
+    @Test fun slotsRenderOnlyThroughTheHostDecision() {
         val notice = mainSource("ui/common/TopNotice.kt")
         val region = notice.functionBody("TopNoticeRegion")
         assertTrue("if (!slot.owns) return" in region)
@@ -209,17 +192,51 @@ class TopNoticePlacementCoverageTest {
         assertTrue("presentationAllowed() && claims.lastOrNull() === claim" in owns)
     }
 
-    /** The confirmation's own height and insets never contribute to the destination constraints. */
-    @Test
-    fun successUsesAZeroHeightOverlayIndependentOfActionableFeedback() {
-        val overlay = mainSource("ui/common/ConfirmationBubble.kt").functionBody("AnchoredConfirmationBubble")
-        assertTrue("a shown confirmation must report zero layout height", "layout(width, 0)" in overlay)
-        val region = mainSource("ui/common/TopNotice.kt").functionBody("TopNoticeRegion")
+    /** Confirmation and Chats Information overlays report zero height and preserve inset ownership (#5094). */
+    @Test fun successUsesAZeroHeightOverlayIndependentOfActionableFeedback() {
+        val bubbleSource = mainSource("ui/common/ConfirmationBubble.kt")
+        val overlay = bubbleSource.functionBody("AnchoredConfirmationBubble")
+        assertTrue("a shown overlay must report zero layout height", "layout(width, 0)" in overlay)
+        assertTrue(
+            "ConfirmationBubble must define TransientNotice.rendersAsAnchoredOverlay",
+            "fun TransientNotice.rendersAsAnchoredOverlay(" in bubbleSource,
+        )
+        assertTrue(
+            "screen and media hosts must share the same compact notice rule",
+            "kind.canShowBubble(overlayInformation," in bubbleSource &&
+                "kind.canShowBubble(overlayInformation = true," in mainSource("ui/common/Snackbar.kt"),
+        )
+        val noticeSource = mainSource("ui/common/TopNotice.kt")
+        val region = noticeSource.functionBody("TopNoticeRegion")
         assertTrue(
             "the overlay follows actionable feedback so it never covers its controls",
             region.indexOf("WhiteNoiseSnackbarHost(") in 0 until region.indexOf("AnchoredConfirmationBubble("),
         )
-        assertTrue("the owning slot must present the confirmation overlay", "AnchoredConfirmationBubble(" in region)
+        assertTrue("the owning slot must present the overlay", "AnchoredConfirmationBubble(" in region)
+        assertTrue(
+            "the overlay keeps horizontal safe-drawing padding and conditional status-bar padding",
+            "val bubbleNeedsInset = confirmationNeedsStatusInset && !hasMeasuredNotice" in region &&
+                "if (bubbleNeedsInset) Modifier.statusBarsPadding() else Modifier" in region,
+        )
+        val presents = noticeSource.functionBody("presents")
+        assertTrue(
+            "measured inset ownership excludes notices presented as zero-height overlays",
+            "rendersAsAnchoredOverlay(overlayInformation, context) == false" in presents,
+        )
+    }
+
+    /** The shared confirmation bubble uses the active pane's safe width rather than a fixed max-width cap (#5228). */
+    @Test fun confirmationBubbleUsesAvailablePaneWidthWithoutFixedCap() {
+        val bubble = mainSource("ui/common/ConfirmationBubble.kt").functionBody("ConfirmationBubble")
+        assertFalse(
+            "ConfirmationBubble must size to the active pane's safe width instead of hardcoding widthIn(max = ...)",
+            Regex("""\bwidthIn\s*\(""").containsMatchIn(bubble),
+        )
+        val snackbar = mainSource("ui/common/Snackbar.kt").functionBody("SwipeDismissibleSnackbar")
+        assertTrue(
+            "media-host confirmations must route through the shared ConfirmationBubble",
+            "ConfirmationBubble(" in snackbar,
+        )
     }
 
     /** Material `Scaffold(` calls in one source, as their balanced argument lists, skipping the app's own scaffold. */
@@ -275,10 +292,7 @@ class TopNoticePlacementCoverageTest {
         /** The reviewed opt-out: a reason is required, so a bare marker never passes. */
         val PLAIN_SCAFFOLD_OPT_OUT = Regex("""// top-notice-slot opt-out: \S.*""")
 
-        /**
-         * The plain scaffolds with a top bar known at the time of writing, so a broken search cannot pass. Ordinary
-         * pages moved onto WhiteNoiseScaffold in #4054, so lower this when another one moves.
-         */
+        /** The plain scaffolds with a top bar known at the time of writing, so a broken search cannot pass (#4054). */
         const val MIN_PLAIN_SCAFFOLD_TOP_BARS = 5
     }
 }

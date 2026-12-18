@@ -12,13 +12,7 @@ import org.junit.Test
 class MediaBubbleAspectRatioTest {
     @Test
     fun metadataDimensionsOwnTheInitialGeometry() {
-        assertEquals(
-            1.5f,
-            initialMediaBubbleAspectRatio(
-                dim = "1200x800",
-            ) ?: error("expected metadata ratio"),
-            0f,
-        )
+        assertEquals(1.5f, initialMediaBubbleAspectRatio(dim = "1200x800") ?: error("expected metadata ratio"), 0f)
     }
 
     @Test
@@ -27,17 +21,17 @@ class MediaBubbleAspectRatioTest {
         assertNull(initialMediaBubbleAspectRatio(dim = "invalid"))
     }
 
-    /** Media inside a bubble keeps the prototype's own 10 dp corners whether or not a caption follows. */
     @Test
     fun mediaInsideABubbleKeepsItsOwnRoundedCorners() {
         assertEquals(RoundedCornerShape(10.dp), ConversationMediaTileShape)
     }
 
-    /** A landscape photo fills the 256 dp frame width and derives its height; a portrait keeps the frame height. */
+    /** Landscape fills 256 dp width; portrait keeps 256 dp height and a readable min width. */
     @Test
     fun singleMediaFrameFollowsThePrototypeExtents() {
         assertEquals(256f to 256f, singleMediaSizeDp(ratio = 1.5f))
         assertEquals(192f to 256f, singleMediaSizeDp(ratio = 0.75f))
+        assertEquals(144f to 256f, singleMediaSizeDp(ratio = 9f / 20f))
         assertEquals(256f to 256f, singleMediaSizeDp(ratio = null))
     }
 
@@ -50,7 +44,6 @@ class MediaBubbleAspectRatioTest {
         assertNull(sourceShortSideFromDim("0x180"))
     }
 
-    /** Only captioned portrait media widens; warning-only and wider cards keep their prototype size. */
     @Test
     fun onlyCaptionedPortraitMediaUsesStandardWidth() {
         assertTrue(shouldExpandCaptionedPortrait(hasCaption = true, dim = "600x1200"))

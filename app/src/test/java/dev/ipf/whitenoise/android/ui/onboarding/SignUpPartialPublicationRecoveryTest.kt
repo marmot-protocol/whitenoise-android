@@ -1,10 +1,10 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.state.SignUpIdentityCoordinator
 import dev.ipf.whitenoise.android.state.SignUpIdentityReconciliation
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,7 +56,6 @@ class SignUpPartialPublicationRecoveryTest {
             val f = Fixture(this)
             f.controller.submit(DRAFT.copy(name = "  Alice  ", photo = PHOTO))
             advanceUntilIdle()
-
             val initial = f.initialProfiles.single()
             assertEquals("Alice", initial.name)
             assertEquals("Alice", initial.displayName)
@@ -75,7 +74,6 @@ class SignUpPartialPublicationRecoveryTest {
             f.createFails = false
             f.controller.submit(DRAFT.copy(name = "Corrected"))
             advanceUntilIdle()
-
             assertEquals(listOf("Alice", "Corrected"), f.initialProfiles.map { it.name })
         }
 
@@ -178,7 +176,6 @@ class SignUpPartialPublicationRecoveryTest {
             f.publishError = IllegalStateException("setup readiness timed out")
             f.controller.submit(DRAFT)
             advanceUntilIdle()
-
             assertEquals(SignUpStage.PublishFailed, f.controller.stage)
             assertEquals("created", f.controller.acceptedIdentity?.label)
             f.controller.continueWithoutProfile()
@@ -229,7 +226,6 @@ class SignUpPartialPublicationRecoveryTest {
             f.qualificationFails = true
             f.controller.submit(DRAFT)
             advanceUntilIdle()
-
             assertEquals(SignUpStage.CreateFailed, f.controller.stage)
             assertEquals(1, f.creations)
             assertEquals(1, f.qualifications)
@@ -237,11 +233,9 @@ class SignUpPartialPublicationRecoveryTest {
             assertEquals(null, f.owner.accountRef)
             // The retained receipt keeps Back from abandoning a created identity.
             assertFalse(f.controller.discardUnsubmitted())
-
             f.qualificationFails = false
             f.controller.submit(DRAFT.copy(name = "Edited"))
             advanceUntilIdle()
-
             assertEquals(1, f.creations)
             assertEquals(listOf("Alice"), f.initialProfiles.map { it.name })
             assertEquals("Edited", f.publications.single().name)
@@ -283,7 +277,7 @@ class SignUpPartialPublicationRecoveryTest {
                         initialProfiles += profile
                         if (createFails) error("create failed")
                         beforeCreateReturn()
-                        AccountSummaryFfi("created", "11".repeat(32), true, false, false, true, false)
+                        UiOtherFixtures.account("created", "11".repeat(32))
                     }
                 },
                 hasPendingIdentityReceipt = identityCoordinator::hasPendingReceipt,

@@ -47,6 +47,26 @@ class AgentLabTest {
         assertEquals(AgentLab.OpenAi, agentLabForModel("azure/gpt-4o"))
     }
 
+    /** A Gemini model keeps the Gemini mark on Antigravity; its other models show the Antigravity mark. */
+    @Test
+    fun antigravityShowsGeminiForGeminiModels() {
+        val gemini = listOf(AgentSessionSetting("model", "Model", "gemini-2.5-pro", emptyList()))
+        assertEquals(AgentLab.Google, agentLabFor("antigravity", gemini))
+        val claude = listOf(AgentSessionSetting("model", "Model", "claude-sonnet-4", emptyList()))
+        assertEquals(AgentLab.Antigravity, agentLabFor("antigravity", claude))
+        assertEquals(AgentLab.Antigravity, agentLabFor(" Antigravity ", emptyList()))
+        assertEquals(AgentLab.Google, agentLabFor("codex", gemini))
+        assertEquals(AgentLab.OpenAi, agentLabFor("codex", emptyList()))
+        assertEquals(AgentLab.Anthropic, agentLabFor("claude-code", emptyList()))
+        assertEquals(AgentLab.Anthropic, agentLabFor("claude", emptyList()))
+        assertEquals(
+            AgentLab.Anthropic,
+            agentLabFor("claude-code", listOf(AgentSessionSetting("model", "Model", "default"))),
+        )
+        assertNull(agentLabFor("opencode", emptyList()))
+        assertNull(agentLabFor("", emptyList()))
+    }
+
     /** Other names, and names that only look alike, fall back to the contact avatar. */
     @Test
     fun unknownModels() {
@@ -63,6 +83,51 @@ class AgentLabTest {
         assertEquals(
             AgentLab.Anthropic,
             agentLabForSettings(listOf(effort, AgentSessionSetting("model", "Model", "claude-sonnet-4-5"))),
+        )
+    }
+
+    /** A refresh that names no model keeps the earlier mark rather than the harness fallback. */
+    @Test
+    fun refreshWithoutAModelKeepsTheEarlierMark() {
+        val effort = listOf(AgentSessionSetting("effort", "Effort", "high"))
+        assertEquals(AgentLab.Google, agentLabAfterRefresh("antigravity", effort, AgentLab.Google, hadPrevious = true))
+        assertEquals(
+            AgentLab.Google,
+            agentLabAfterRefresh("antigravity", emptyList(), AgentLab.Google, hadPrevious = true),
+        )
+        assertNull(agentLabAfterRefresh("antigravity", emptyList(), previous = null, hadPrevious = true))
+        listOf(null, "", "  ").forEach { value ->
+            val valueless = listOf(AgentSessionSetting("model", "Model", value))
+            assertEquals(
+                "model value $value",
+                AgentLab.Google,
+                agentLabAfterRefresh("antigravity", valueless, AgentLab.Google, hadPrevious = true),
+            )
+        }
+    }
+
+    /** The first refresh without a model falls back to the harness. */
+    @Test
+    fun firstRefreshWithoutAModelUsesTheHarness() {
+        assertEquals(
+            AgentLab.Antigravity,
+            agentLabAfterRefresh("antigravity", emptyList(), previous = null, hadPrevious = false),
+        )
+    }
+
+    /** A refresh that names a model decides the mark, an unrecognised model or a model change included. */
+    @Test
+    fun refreshNamingAModelDecidesTheMark() {
+        /** Settings that name only [name] as the model. */
+        fun model(name: String) = listOf(AgentSessionSetting("model", "Model", name))
+        assertNull(agentLabAfterRefresh("opencode", model("llama-3.3-70b"), AgentLab.Google, hadPrevious = true))
+        assertEquals(
+            AgentLab.Antigravity,
+            agentLabAfterRefresh("antigravity", model("claude-sonnet-4"), AgentLab.Google, hadPrevious = true),
+        )
+        assertEquals(
+            AgentLab.Google,
+            agentLabAfterRefresh("antigravity", model("gemini-2.5-pro"), AgentLab.Antigravity, hadPrevious = true),
         )
     }
 }

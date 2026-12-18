@@ -7,6 +7,7 @@ internal enum class AgentLab {
     OpenAi,
     Anthropic,
     Google,
+    Antigravity,
 }
 
 /** The session setting that names the agent's model. */
@@ -31,9 +32,56 @@ internal fun agentLabForModel(model: String?): AgentLab? {
     }
 }
 
+/** The harness id an Antigravity agent reports. */
+internal const val ANTIGRAVITY_HARNESS = "antigravity"
+
+/**
+ * The mark for an agent running [harness] with these session [settings]. A Gemini model shows the Gemini mark on any
+ * harness, Antigravity's included, so the mark does not swap between the two as session data arrives. Otherwise
+ * Antigravity, a harness that runs models of several labs, shows its own mark; any other harness takes the lab of its
+ * model, falling back to single-lab harnesses (`claude-code`, `claude`, `codex`) before a session reports its model.
+ */
+internal fun agentLabFor(
+    harness: String,
+    settings: List<AgentSessionSetting>,
+): AgentLab? {
+    val normalized = harness.trim().lowercase()
+    val modelLab = agentLabForSettings(settings)
+    return when {
+        modelLab == AgentLab.Google -> AgentLab.Google
+        normalized == ANTIGRAVITY_HARNESS -> AgentLab.Antigravity
+        else -> modelLab ?: harnessDefaultLabs[normalized]
+    }
+}
+
+/**
+ * The mark after a session refresh, given the mark the same session showed before ([previous], when [hadPrevious]). A
+ * refresh that names a model decides the mark, an unrecognised model included, so a real model change always shows. A
+ * refresh that names no model (no `model` row, or one with no value) keeps the earlier mark instead of the harness
+ * fallback, so the button never swaps marks while session data arrives.
+ */
+internal fun agentLabAfterRefresh(
+    harness: String,
+    settings: List<AgentSessionSetting>,
+    previous: AgentLab?,
+    hadPrevious: Boolean,
+): AgentLab? =
+    if (hadPrevious && settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value.isNullOrBlank()) {
+        previous
+    } else {
+        agentLabFor(harness, settings)
+    }
+
 /** The lab behind the model these session [settings] name. */
 internal fun agentLabForSettings(settings: List<AgentSessionSetting>): AgentLab? =
     agentLabForModel(settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value)
+
+private val harnessDefaultLabs =
+    mapOf(
+        "claude-code" to AgentLab.Anthropic,
+        "claude" to AgentLab.Anthropic,
+        "codex" to AgentLab.OpenAi,
+    )
 
 private val providerLabs =
     mapOf(

@@ -30,7 +30,14 @@ class CancellationCheckerTest(unittest.TestCase):
             ("complete", 10, 0, 30_027_000_000),
         ):
             self.events.append({"seq": len(self.events) + 1, "kind": kind, "request": request,
-                                "value": value, "at_ns": at_ns})
+                                "value": value, "at_ns": at_ns, "fixture": "upload-test"})
+
+        self.events.extend([
+            {"kind": "range_offset", "request": 4, "value": 0},
+            {"kind": "status", "request": 4, "value": 200},
+            {"kind": "range_offset", "request": 10, "value": 0},
+            {"kind": "status", "request": 10, "value": 200},
+        ])
 
     def check(self, metrics=None, events=None):
         """Exercise the same checker called by the Android fixture runner."""
@@ -38,7 +45,46 @@ class CancellationCheckerTest(unittest.TestCase):
                                   self.events if events is None else events, ENVIRONMENT, ENVIRONMENT)
 
     def test_complete_independent_evidence_passes(self):
-        self.assertTrue(self.check()["passed"])
+        result = self.check()
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["retry_transfer"], "restarted")
+
+    def test_valid_range_from_zero_is_a_full_restart(self):
+        """A partial-content response can still transfer the full ciphertext from zero."""
+        self.events[-1]["value"] = 206
+        self.assertEqual(self.check()["retry_transfer"], "restarted")
+
+    def test_retry_can_resume_from_a_retained_ciphertext_prefix(self):
+        """A partial response must deliver exactly the suffix after the proven prefix."""
+        self.events[10]["value"] = 16
+        self.events[-2]["value"] = 1024
+        self.events[-1]["value"] = 206
+        result = self.check()
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["retry_transfer"], "resumed")
+
+    def test_truncated_or_unproven_retry_body_cannot_pass(self):
+        """An exact-byte instrumentation callback cannot replace contradictory wire evidence."""
+        for offset, status, body_length in [(0, 200, 1039), (0, 503, 1040), (1025, 206, 15), (1024, 206, 17)]:
+            with self.subTest(offset=offset, status=status, body_length=body_length):
+                events = copy.deepcopy(self.events)
+                events[10]["value"] = body_length
+                events[-2]["value"] = offset
+                events[-1]["value"] = status
+                result = self.check(events=events)
+                self.assertFalse(result["passed"])
+                self.assertIsNone(result["retry_transfer"])
+
+    def test_held_prefix_and_retry_must_belong_to_the_uploaded_fixture(self):
+        """An unrelated held body or a nonzero first offset cannot prove reuse."""
+        for kind, field, value in (
+            ("held", "request", 10), ("held", "fixture", "unrelated"),
+            ("range_offset", "value", 1), ("upload_complete", "fixture", "unrelated"),
+        ):
+            with self.subTest(kind=kind, field=field):
+                events = copy.deepcopy(self.events)
+                next(event for event in events if event["kind"] == kind)[field] = value
+                self.assertFalse(self.check(events=events)["passed"])
 
     def test_slow_ack_or_socket_close_fails(self):
         for field in ("ack_elapsed_ms", "socket_close_elapsed_ms"):
@@ -77,7 +123,7 @@ class CancellationCheckerTest(unittest.TestCase):
                 self.assertFalse(self.check(metrics=metrics)["passed"])
 
     def test_wrong_completed_request_cannot_pass(self):
-        self.events[-1]["request"] = 4
+        next(event for event in self.events if event["kind"] == "complete")["request"] = 4
         self.assertFalse(self.check()["passed"])
 
     def test_missing_or_invalid_measurement_fails(self):

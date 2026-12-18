@@ -16,11 +16,9 @@ class AttachmentTransferLedgerTest {
     fun distinctTransfersAreCountedAndReleased() {
         val first = ledger.begin(1, AttachmentTransferOwner.UserInitiatedJob)
         val second = ledger.begin(2, AttachmentTransferOwner.WorkManager, attempt = 0)
-
         assertEquals(2, ledger.liveCount())
         assertTrue(ledger.end(first, AttachmentTransferOutcome.Completed))
         assertTrue(ledger.end(second, AttachmentTransferOutcome.Failed))
-
         assertEquals(0, ledger.liveCount())
         assertEquals(listOf(1, 2, 1, 0), counts)
     }
@@ -30,7 +28,6 @@ class AttachmentTransferLedgerTest {
     fun handoffReplacesTheEntryWithoutDoubleCounting() {
         ledger.begin(7, AttachmentTransferOwner.WorkManager, attempt = 3)
         val replacement = ledger.begin(7, AttachmentTransferOwner.UserInitiatedJob)
-
         assertEquals(1, ledger.liveCount())
         assertEquals(listOf(1), counts)
         assertTrue(lines.last().contains("replaced_seq=1 replaced_owner=work_manager"))
@@ -43,9 +40,7 @@ class AttachmentTransferLedgerTest {
     fun aStaleRunCannotEndItsReplacement() {
         val stale = ledger.begin(7, AttachmentTransferOwner.WorkManager, attempt = 1)
         val replacement = ledger.begin(7, AttachmentTransferOwner.UserInitiatedJob)
-
         assertFalse(ledger.end(stale, AttachmentTransferOutcome.Stopped))
-
         assertEquals(1, ledger.liveCount())
         assertTrue(lines.last().startsWith("attachment_transfer end_ignored seq=1 "))
         assertTrue(ledger.end(replacement, AttachmentTransferOutcome.Completed))
@@ -55,10 +50,8 @@ class AttachmentTransferLedgerTest {
     @Test
     fun endingTwiceIsIgnored() {
         val token = ledger.begin(3, AttachmentTransferOwner.UserInitiatedJob)
-
         assertTrue(ledger.end(token, AttachmentTransferOutcome.Completed))
         assertFalse(ledger.end(token, AttachmentTransferOutcome.Completed))
-
         assertEquals(listOf(1, 0), counts)
     }
 
@@ -69,7 +62,6 @@ class AttachmentTransferLedgerTest {
             val token = ledger.begin(index, AttachmentTransferOwner.WorkManager, attempt = index)
             ledger.end(token, outcome)
         }
-
         val endings = lines.filter { it.startsWith("attachment_transfer end ") }
         assertEquals(
             listOf("completed", "failed", "retrying", "stopped"),
@@ -82,7 +74,6 @@ class AttachmentTransferLedgerTest {
     fun diagnosticsNameNoAttachmentConversationOrAccount() {
         val token = ledger.begin(987_654_321, AttachmentTransferOwner.WorkManager, attempt = 4)
         ledger.end(token, AttachmentTransferOutcome.Retrying)
-
         val allowed = Regex("^attachment_transfer (begin|end|end_ignored)( [a-z_]+=[a-z0-9_/]+)+$")
         lines.forEach { line ->
             assertTrue("unexpected diagnostic shape: $line", allowed.matches(line))

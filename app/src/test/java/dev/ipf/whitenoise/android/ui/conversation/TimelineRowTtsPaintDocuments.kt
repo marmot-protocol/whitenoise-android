@@ -1,18 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownListItemFfi
 import dev.ipf.marmotkit.MarkdownListKindFfi
+import dev.ipf.whitenoise.android.ui.linkFixture
 
-/**
- * Mirrors the shapes a tester actually reads aloud: a heading, emphasis,
- * inline code, a link, a list, and a quote. Each rendered leaf must still
- * align with the projected speech text for the highlight to survive.
- */
+/** Mirrors the shapes a tester actually reads aloud: a heading, emphasis, inline code, a link, a list, and a quote. */
 internal fun richPaintDocument() =
     MarkdownDocumentFfi(
         truncated = false,
@@ -31,7 +27,7 @@ internal fun richPaintDocument() =
                             MarkdownInlineFfi.Text(" details with "),
                             MarkdownInlineFfi.Code("code"),
                             MarkdownInlineFfi.Text(" and "),
-                            MarkdownInlineFfi.Link(
+                            linkFixture(
                                 dest = "https://example.com/docs",
                                 title = null,
                                 children = listOf(MarkdownInlineFfi.Text("a link")),
@@ -95,20 +91,10 @@ internal fun speakablePaintRecord(
     plaintext: String,
     groupIdHex: String,
     sender: String,
-) = AppMessageRecordFfi(
-    invalidated = false,
-    messageIdHex = messageIdHex,
-    direction = "received",
-    groupIdHex = groupIdHex,
+) = ConversationCoreRecords.received(
+    messageIdHex,
+    plaintext,
     sender = sender,
-    plaintext = plaintext,
+    groupIdHex = groupIdHex,
     contentTokens = plainPaintDocument(plaintext),
-    kind = 9uL,
-    tags = emptyList(),
-    sourceEpoch = null,
-    retentionSeconds = null,
-    retentionExpiresAt = null,
-    recordedAt = 1uL,
-    receivedAt = 1uL,
-    sticker = null,
 )

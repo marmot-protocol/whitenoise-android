@@ -5,12 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -28,29 +25,22 @@ import dev.ipf.whitenoise.android.state.RemoteSignerAccountStatus
 import dev.ipf.whitenoise.android.state.RemoteSignerHealth
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.onboarding.SignInContent
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.settings.RemoteSignerAccountActions
 import dev.ipf.whitenoise.android.ui.settings.RemoteSignerAccountDialogs
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.remoteSignerAccountItems
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Remote-signer entry, pairing steps and Account keys status on the default AMOLED theme and stress layouts. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class RemoteSignerScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class RemoteSignerScreenshotTest : ShotsComposeTest() {
     /** Sign in gains only the full-width outlined remote-signer button under the key field. */
     @Test fun signInEntryAmoled() {
         capture("remote_signer_sign_in_entry_amoled") {
@@ -68,10 +58,8 @@ class RemoteSignerScreenshotTest {
         composeRule.onNodeWithTag("onboarding.sign_in.remote_signer").assertIsDisplayed()
     }
 
-    /** The two pairing directions. */
     @Test fun chooseAmoled() = captureFlow("remote_signer_choose_amoled") { }
 
-    /** Bunker link entry with its privacy note. */
     @Test fun linkLight() =
         captureFlow("remote_signer_link_light", dark = false) {
             choose(RemoteSignerMethod.BunkerLink)
@@ -97,21 +85,18 @@ class RemoteSignerScreenshotTest {
     /** Connecting after approval. */
     @Test fun connectingAmoled() = captureFlow("remote_signer_connecting_amoled") { connecting() }
 
-    /** A declined request offers Try again. */
     @Test fun declinedAmoled() =
         captureFlow("remote_signer_declined_amoled") {
             connecting().connectReply.completeExceptionally(Nip46ErrorFfi.Rejected())
         }
 
-    /** Method choice wraps at 200% text in RTL. */
     @Test fun chooseRtlLargeText() = captureFlow("remote_signer_choose_rtl_200", rtl = true, scale = 2f) { }
 
     /** Account keys for an offline signer: status and the recovery that fits it. */
-    @Test fun accountOfflineAmoled() {
+    @Test fun accountOfflineAmoled() =
         capture("remote_signer_account_offline_amoled") {
             SettingsList { remoteSignerAccountItems(actions(RemoteSignerHealth.Unreachable)) }
         }
-    }
 
     /** A browser check names its host before Open approval page is offered. */
     @Test fun accountApprovalAmoled() {
@@ -123,11 +108,10 @@ class RemoteSignerScreenshotTest {
     }
 
     /** A healthy signer shows only its status and Disconnect. */
-    @Test fun accountConnectedLight() {
+    @Test fun accountConnectedLight() =
         capture("remote_signer_account_connected_light", dark = false) {
             SettingsList { remoteSignerAccountItems(actions(RemoteSignerHealth.Paired)) }
         }
-    }
 
     /** At 200% text, every expanded permission can scroll into view and the approval stays reachable. */
     @Test fun accountPermissionReviewRtlLargeText() {
@@ -221,7 +205,6 @@ class RemoteSignerScreenshotTest {
         capture(name, dark, rtl, scale) { RemoteSignerScreen(pairing, onClose = {}, onOpenApproval = { true }) }
     }
 
-    /** Captures the single root of a full-screen pairing step. */
     private fun capture(
         name: String,
         dark: Boolean = true,
@@ -242,11 +225,9 @@ class RemoteSignerScreenshotTest {
     ) {
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = scale) {
-                    // Screens draw their own scaffold; bare list sections need the theme background behind them.
-                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
-                }
+            ShotsTheme(darkTheme = dark, amoled = dark, fontScale = scale, rtl = direction == LayoutDirection.Rtl) {
+                // Screens draw their own scaffold; bare list sections need the theme background behind them.
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
             }
         }
     }

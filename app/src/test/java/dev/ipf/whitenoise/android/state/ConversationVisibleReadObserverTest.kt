@@ -11,7 +11,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptPhase
@@ -32,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /** Drives the exact production Compose read observer without manual mark-read calls. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,12 +53,10 @@ class ConversationVisibleReadObserverTest {
             departing.storeResult("recording", complete)
             departing.setShown("message", true)
             other.storeResult("recording", complete)
-
             val pending = row.copy(selfMembership = SelfMembershipFfi.LEFT, leaveRequestPending = true)
             state.publishConversationChatListRow(account, pending)
             assertEquals(complete, departing.result("recording"))
             assertTrue(departing.shown("message"))
-
             val removed = row.copy(selfMembership = SelfMembershipFfi.REMOVED)
             state.publishConversationChatListRow(account, removed)
             departing.storeResult("recording", complete)
@@ -66,11 +64,9 @@ class ConversationVisibleReadObserverTest {
             assertNull(newScope.result("recording"))
             assertFalse(newScope.shown("message"))
             assertEquals(complete, other.result("recording"))
-
             val afterDeparture = cache.groupEpoch(account, row.groupIdHex)
             state.publishConversationChatListRow(account, removed)
             assertEquals(afterDeparture, cache.groupEpoch(account, row.groupIdHex))
-
             state.publishConversationChatListRow(account, row.copy(selfMembership = SelfMembershipFfi.MEMBER))
             state.publishConversationChatListRow(account, removed)
             assertEquals(afterDeparture + 1, cache.groupEpoch(account, row.groupIdHex))
@@ -135,28 +131,19 @@ class ConversationVisibleReadObserverTest {
         awaitTimeline(controller, subscription)
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.clearActiveConversation()
             }
             installObserver(state, controller, ReadLifecycleOwner()) { observing }
             activate(state, row.groupIdHex)
-            composeRule.waitUntil(5_000) {
-                advanceAndroidWork()
-                commandStarted.isCompleted
-            }
+            awaitObserverCondition { commandStarted.isCompleted }
             composeRule.runOnIdle { state.setAppInForeground(false) }
             releaseCommand.complete(Unit)
-            composeRule.waitUntil(5_000) {
-                advanceAndroidWork()
-                !controller.timelineSubscriptionActiveCallMutex.isLocked
-            }
+            awaitObserverCondition { !controller.timelineSubscriptionActiveCallMutex.isLocked }
             composeRule.waitForIdle()
             composeRule.runOnIdle { state.setAppInForeground(true, dismissRetainedVisibleConversation = false) }
-            composeRule.waitUntil(5_000) {
-                advanceAndroidWork()
-                subscription.anchorReports.size == 2
-            }
+            awaitObserverCondition { subscription.anchorReports.size == 2 }
             assertEquals(List(2) { ConversationTimelineTestIds.MESSAGE_B }, subscription.anchorReports)
         } finally {
             releaseCommand.complete(Unit)
@@ -181,7 +168,7 @@ class ConversationVisibleReadObserverTest {
         runBlocking { awaitConversationCondition { controller.timelineSubscription === subscription } }
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.clearActiveConversation()
             }
@@ -208,18 +195,15 @@ class ConversationVisibleReadObserverTest {
         val fixture = fixture(row)
         runBlocking { fixture.bootstrap() }
         val state = fixture.appState
-        val first =
-            observerSubscription()
-        val second =
-            observerSubscription()
-        val scripted =
-            ScriptedConversationLiveSubscriptions(listOf(first, second), conversationTimelineTestGroup())
+        val first = observerSubscription()
+        val second = observerSubscription()
+        val scripted = ScriptedConversationLiveSubscriptions(listOf(first, second), conversationTimelineTestGroup())
         state.liveSubscriptionOverrides.conversation = scripted.subscriptions
         val controller = controller(state, row)
         awaitTimeline(controller, first)
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.clearActiveConversation()
             }
@@ -229,10 +213,7 @@ class ConversationVisibleReadObserverTest {
             awaitReads(fixture, controller, 1)
             awaitAnchor(controller, first)
             first.endWindows()
-            composeRule.waitUntil(timeoutMillis = 5_000) {
-                advanceAndroidWork()
-                first.closeCallCount == 1
-            }
+            awaitObserverCondition { first.closeCallCount == 1 }
             // Use the same public retry signal as the existing reconnect fixtures,
             // rather than relying on an unadvanced paused-looper backoff timer.
             runBlocking { controller.retryLoadFailure() }
@@ -264,7 +245,7 @@ class ConversationVisibleReadObserverTest {
         awaitTimeline(controller, subscription)
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.clearActiveConversation()
             }
@@ -280,7 +261,6 @@ class ConversationVisibleReadObserverTest {
             awaitReads(fixture, controller, 1)
             awaitAnchor(controller, subscription)
             assertEquals(listOf(ConversationTimelineTestIds.MESSAGE_B), subscription.anchorReports)
-
             composeRule.runOnIdle { state.clearActiveConversation() }
             composeRule.waitForIdle()
             composeRule.runOnIdle {
@@ -291,7 +271,6 @@ class ConversationVisibleReadObserverTest {
             assertEquals(1, fixture.markReadCalls.get())
             activate(state, row.groupIdHex)
             awaitReads(fixture, controller, 2)
-
             composeRule.runOnIdle {
                 state.setAppInForeground(false)
                 controller.applyAuthoritativeChatListRow(ConversationTimelineTestIds.ACCOUNT_REF, row)
@@ -299,11 +278,62 @@ class ConversationVisibleReadObserverTest {
             }
             composeRule.waitForIdle()
             assertEquals(2, fixture.markReadCalls.get())
-            composeRule.runOnIdle { state.setAppInForeground(true, dismissRetainedVisibleConversation = false) }
+            composeRule.runOnIdle {
+                state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+                Snapshot.sendApplyNotifications()
+            }
             awaitReads(fixture, controller, 3)
             assertEquals(listOf(ConversationTimelineTestIds.MESSAGE_B), subscription.anchorReports)
             assertEquals(Lifecycle.State.RESUMED, lifecycleOwner.lifecycle.currentState)
         } finally {
+            composeRule.runOnIdle { observing = false }
+            composeRule.waitForIdle()
+            controller.onCleared()
+            fixture.close()
+        }
+    }
+
+    /** A visibility bounce and new manual reminder during in-flight read IO must still trigger the retry. */
+    @Test
+    fun foregroundBounceWhileInFlightReadIsSuspendedRetriesManualReminder() {
+        val row = reminderRow()
+        val fixture = fixture(row)
+        runBlocking { fixture.bootstrap() }
+        val state = fixture.appState
+        val subscription = installTimeline(state)
+        val anchorStarted = CompletableDeferred<Unit>()
+        val releaseAnchor = CompletableDeferred<Unit>()
+        subscription.beforeAnchorReply = {
+            anchorStarted.complete(Unit)
+            releaseAnchor.await()
+        }
+        val controller = controller(state, row)
+        awaitTimeline(controller, subscription)
+        var observing by mutableStateOf(true)
+        try {
+            runBeforeContent {
+                state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+                state.clearActiveConversation()
+            }
+            installObserver(state, controller, ReadLifecycleOwner()) { observing }
+            activate(state, row.groupIdHex)
+            awaitObserverCondition { anchorStarted.isCompleted }
+            assertEquals(1, fixture.markReadCalls.get())
+            composeRule.runOnIdle {
+                state.setAppInForeground(false)
+                controller.applyAuthoritativeChatListRow(ConversationTimelineTestIds.ACCOUNT_REF, row)
+                Snapshot.sendApplyNotifications()
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
+                state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
+                Snapshot.sendApplyNotifications()
+            }
+            composeRule.waitForIdle()
+            releaseAnchor.complete(Unit)
+            awaitReads(fixture, controller, 2)
+        } finally {
+            releaseAnchor.complete(Unit)
             composeRule.runOnIdle { observing = false }
             composeRule.waitForIdle()
             controller.onCleared()
@@ -323,7 +353,7 @@ class ConversationVisibleReadObserverTest {
         awaitTimeline(controller, subscription)
         var observing by mutableStateOf(true)
         try {
-            composeRule.runOnIdle {
+            runBeforeContent {
                 state.setAppInForeground(true, dismissRetainedVisibleConversation = false)
                 state.holdConversationReads(true)
                 state.setActiveConversationFromUi(ConversationTimelineTestIds.ACCOUNT_REF, row.groupIdHex)
@@ -332,7 +362,6 @@ class ConversationVisibleReadObserverTest {
             composeRule.waitForIdle()
             advanceAndroidWork()
             assertEquals(0, fixture.markReadCalls.get())
-
             composeRule.runOnIdle { state.holdConversationReads(false) }
             awaitReads(fixture, controller, 1)
         } finally {
@@ -341,6 +370,15 @@ class ConversationVisibleReadObserverTest {
             controller.onCleared()
             fixture.close()
         }
+    }
+
+    /**
+     * Runs [block] on the idle main thread before any content is set. The rule's own idle wait first waits seconds
+     * for a Compose root that does not exist yet, so this idles Android directly.
+     */
+    private fun runBeforeContent(block: () -> Unit) {
+        shadowOf(Looper.getMainLooper()).idle()
+        block()
     }
 
     /** Mounts the production composable with a stable anchor and controllable presence in composition. */
@@ -362,8 +400,7 @@ class ConversationVisibleReadObserverTest {
 
     /** Supplies a real controller subscription path with one retained native timeline record. */
     private fun installTimeline(state: WhiteNoiseAppState): ScriptedConversationTimelineSubscription {
-        val subscription =
-            observerSubscription()
+        val subscription = observerSubscription()
         val scripted =
             ScriptedConversationLiveSubscriptions(
                 timelineScripts = listOf(subscription),
@@ -396,8 +433,7 @@ class ConversationVisibleReadObserverTest {
         controller: ConversationController,
         subscription: ScriptedConversationTimelineSubscription,
     ) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            advanceAndroidWork()
+        awaitObserverCondition {
             subscription.anchorReports.isNotEmpty() && !controller.timelineSubscriptionActiveCallMutex.isLocked
         }
         Snapshot.sendApplyNotifications()
@@ -456,32 +492,49 @@ class ConversationVisibleReadObserverTest {
         controller: ConversationController,
         count: Int,
     ) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            advanceAndroidWork()
+        awaitObserverCondition {
             fixture.markReadCalls.get() >= count && controller.latestChatListRow?.manuallyMarkedUnread == false
         }
         composeRule.waitForIdle()
         assertEquals(count, fixture.markReadCalls.get())
     }
 
+    /**
+     * Advances a Compose frame, idles composition, and pumps Android looper/snapshot work on each pass so
+     * [observeConversationVisibleReads] effects never stall on an unadvanced frame clock (#5079).
+     */
+    private fun awaitObserverCondition(
+        timeoutMillis: Long = 5_000L,
+        condition: () -> Boolean,
+    ) {
+        val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+        while (System.nanoTime() < deadlineNanos) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            advanceAndroidWork()
+            if (condition()) return
+            Thread.sleep(10L)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        advanceAndroidWork()
+        assertTrue("Condition was not satisfied within $timeoutMillis ms", condition())
+    }
+
     /** Advances host timeline batching and delivers pending snapshot notifications. */
     private fun advanceAndroidWork() {
         // Compose's test clock does not advance the paused Android handler's
         // six-millisecond window batching timeout or publish background snapshots.
+        Snapshot.sendApplyNotifications()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
         Snapshot.sendApplyNotifications()
     }
 
     /** Builds the running local account used by both the native fixture and controller ownership checks. */
     private fun account() =
-        AccountSummaryFfi(
+        StateRecords.accountSummary(
             label = ConversationTimelineTestIds.ACCOUNT_REF,
             accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-            localSigning = true,
-            externalSigning = false,
-            signedOut = false,
-            running = true,
-            unlinked = false,
         )
 
     private class ReadLifecycleOwner : LifecycleOwner {

@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.setThemed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -60,19 +60,16 @@ class FileTransferCancelControlTest {
             openPending = true,
             onCancelTransfer = { cancels += 1 },
         )
-
         val control = composeRule.onNodeWithContentDescription(resources.getString(R.string.media_opening))
         control.assertHasClickAction()
         control.assert(hasCancelClickLabel())
         control.performClick()
-
         assertEquals(1, cancels)
     }
 
     @Test
     fun aLaunchingViewerIsNotCancellable() {
         setControl(AttachmentTransferState.Available, openPending = true, onCancelTransfer = {})
-
         composeRule
             .onNodeWithContentDescription(resources.getString(R.string.media_opening))
             .assertHasNoClickAction()
@@ -81,7 +78,6 @@ class FileTransferCancelControlTest {
     @Test
     fun aCancelledTransferReadsAsDownloadAgainWithoutItsOwnClickTarget() {
         setControl(AttachmentTransferState.Cancelled, onCancelTransfer = {})
-
         composeRule
             .onNodeWithContentDescription(resources.getString(R.string.media_download_cancelled))
             .assertHasNoClickAction()
@@ -90,16 +86,13 @@ class FileTransferCancelControlTest {
     @Test
     fun settledStatesKeepInertChrome() {
         val state = mutableStateOf(AttachmentTransferState.Remote)
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                FileTransferControl(
-                    presentation = resolveAttachmentPresentation("application/pdf", "notes.pdf"),
-                    transferState = state.value,
-                    onCancelTransfer = {},
-                )
-            }
+        composeRule.setThemed(darkTheme = false, amoled = false) {
+            FileTransferControl(
+                presentation = resolveAttachmentPresentation("application/pdf", "notes.pdf"),
+                transferState = state.value,
+                onCancelTransfer = {},
+            )
         }
-
         listOf(
             AttachmentTransferState.Remote to R.string.media_tap_to_download,
             AttachmentTransferState.NotRetained to R.string.media_tap_to_download,
@@ -108,7 +101,6 @@ class FileTransferCancelControlTest {
         ).forEach { (settled, description) ->
             composeRule.runOnUiThread { state.value = settled }
             composeRule.waitForIdle()
-
             composeRule
                 .onNodeWithContentDescription(resources.getString(description))
                 .assertHasNoClickAction()
@@ -122,7 +114,6 @@ class FileTransferCancelControlTest {
             direction = FileTransferDirection.Upload,
             onCancelTransfer = {},
         )
-
         composeRule
             .onNodeWithContentDescription(resources.getString(R.string.media_downloading))
             .assertHasNoClickAction()
@@ -131,7 +122,6 @@ class FileTransferCancelControlTest {
     @Test
     fun aReuseSiteWithoutACancelHandlerStaysInert() {
         setControl(AttachmentTransferState.Downloading, onCancelTransfer = null)
-
         composeRule
             .onNodeWithContentDescription(resources.getString(R.string.media_downloading))
             .assertHasNoClickAction()
@@ -162,16 +152,14 @@ class FileTransferCancelControlTest {
         openPending: Boolean = false,
         onCancelTransfer: (() -> Unit)?,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = false, amoled = false) {
-                FileTransferControl(
-                    presentation = resolveAttachmentPresentation("application/pdf", "notes.pdf"),
-                    transferState = state,
-                    direction = direction,
-                    openPending = openPending,
-                    onCancelTransfer = onCancelTransfer,
-                )
-            }
+        composeRule.setThemed(darkTheme = false, amoled = false) {
+            FileTransferControl(
+                presentation = resolveAttachmentPresentation("application/pdf", "notes.pdf"),
+                transferState = state,
+                direction = direction,
+                openPending = openPending,
+                onCancelTransfer = onCancelTransfer,
+            )
         }
     }
 

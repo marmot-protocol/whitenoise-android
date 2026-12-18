@@ -35,34 +35,22 @@ class AnchoredDragSelectionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun anchoredRangeGrowsShrinksAndTransfersAcrossAnchor() {
+    @Test fun anchoredRangeGrowsShrinksAndTransfersAcrossAnchor() {
         val ids = listOf("a", "b", "c", "d", "e")
         val eligible = ids.toSet()
-
         assertEquals(setOf("c", "d", "e"), anchoredDragSelection(ids, eligible, "c", "e"))
         assertEquals(setOf("c", "d"), anchoredDragSelection(ids, eligible, "c", "d"))
         assertEquals(setOf("a", "b", "c"), anchoredDragSelection(ids, eligible, "c", "a"))
     }
 
-    @Test
-    fun anchoredRangeSkipsIneligibleRowsWithoutBreakingTheInterval() {
+    @Test fun anchoredRangeSkipsIneligibleRowsWithoutBreakingTheInterval() {
         val ids = listOf("a", "system", "b", "deleted", "c")
-
-        assertEquals(
-            setOf("a", "b", "c"),
-            anchoredDragSelection(ids, setOf("a", "b", "c"), "a", "c"),
-        )
+        assertEquals(setOf("a", "b", "c"), anchoredDragSelection(ids, setOf("a", "b", "c"), "a", "c"))
         assertTrue(anchoredDragSelection(ids, setOf("a", "b", "c"), "system", "c").isEmpty())
     }
 
-    @Test
-    fun endpointAndAutoScrollStayBoundedAtViewportEdges() {
-        val visible =
-            listOf(
-                DragSelectionVisibleItem("a", 0f, 40f),
-                DragSelectionVisibleItem("b", 40f, 90f),
-            )
+    @Test fun endpointAndAutoScrollStayBoundedAtViewportEdges() {
+        val visible = listOf(DragSelectionVisibleItem("a", 0f, 40f), DragSelectionVisibleItem("b", 40f, 90f))
         assertEquals("a", dragSelectionEndpoint(visible, -20f))
         assertEquals("b", dragSelectionEndpoint(visible, 55f))
         assertEquals("b", dragSelectionEndpoint(visible, 120f))
@@ -72,8 +60,7 @@ class AnchoredDragSelectionTest {
     }
 
     /** Native reversed offsets resolve rows at both padded viewport edges after a resize. */
-    @Test
-    fun reverseLazyListEndpointFollowsPaddedPhysicalRowsAfterViewportShrinks() {
+    @Test fun reverseLazyListEndpointFollowsPaddedPhysicalRowsAfterViewportShrinks() {
         val ids = listOf("newest", "middle", "oldest")
         val listState = LazyListState()
         val height = mutableStateOf(300.dp)
@@ -131,22 +118,19 @@ class AnchoredDragSelectionTest {
                 assertTrue(sampledRows >= 2)
             }
         }
-
         assertPhysicalEndpoints()
         composeRule.runOnIdle { height.value = 250.dp }
         composeRule.waitForIdle()
         assertPhysicalEndpoints()
     }
 
-    @Test
-    fun autoScrollBandsDoNotOverlapInShortViewports() {
+    @Test fun autoScrollBandsDoNotOverlapInShortViewports() {
         assertEquals(-4f, dragSelectionAutoScrollDelta(10f, 0f, 30f, 20f, 12f))
         assertEquals(0f, dragSelectionAutoScrollDelta(15f, 0f, 30f, 20f, 12f))
         assertEquals(4f, dragSelectionAutoScrollDelta(20f, 0f, 30f, 20f, 12f))
     }
 
-    @Test
-    fun completedHoldOpensActionButVerticalDragSuppressesIt() {
+    @Test fun completedHoldOpensActionButVerticalDragSuppressesIt() {
         var longPresses = 0
         var dragStarts = 0
         var dragMoves = 0
@@ -168,7 +152,6 @@ class AnchoredDragSelectionTest {
                     ),
             )
         }
-
         composeRule.onNodeWithTag("gesture-target").performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
@@ -176,7 +159,6 @@ class AnchoredDragSelectionTest {
         }
         composeRule.waitForIdle()
         assertEquals(1, longPresses)
-
         composeRule.onNodeWithTag("gesture-target").performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
@@ -184,20 +166,17 @@ class AnchoredDragSelectionTest {
             up()
         }
         composeRule.waitForIdle()
-
         assertEquals(1, longPresses)
         assertEquals(1, dragStarts)
         assertTrue(dragMoves >= 1)
         assertEquals(1, dragEnds)
     }
 
-    @Test
-    fun movingRowUnderStationaryHoldDoesNotStartRangeSelection() {
+    @Test fun movingRowUnderStationaryHoldDoesNotStartRangeSelection() {
         verifyHoldAcrossRowMovement(moveFinger = false)
     }
 
-    @Test
-    fun fingerMovementAfterRowMovesStillStartsRangeSelection() {
+    @Test fun fingerMovementAfterRowMovesStillStartsRangeSelection() {
         verifyHoldAcrossRowMovement(moveFinger = true)
     }
 
@@ -227,10 +206,7 @@ class AnchoredDragSelectionTest {
             moveBy(Offset.Zero)
         }
         composeRule.runOnIdle { rowOffset.value = 40.dp }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("stationary-window").performTouchInput {
-            moveBy(Offset.Zero)
-        }
+        composeRule.onNodeWithTag("stationary-window").performTouchInput { moveBy(Offset.Zero) }
         composeRule.runOnIdle { assertEquals(0, dragStarts) }
         composeRule.onNodeWithTag("stationary-window").performTouchInput {
             if (moveFinger) moveBy(Offset(0f, viewConfiguration.touchSlop + 24f))
@@ -242,8 +218,7 @@ class AnchoredDragSelectionTest {
         }
     }
 
-    @Test
-    fun verticalDriftWithinTheAnchorStillResolvesAsAStationaryAction() {
+    @Test fun verticalDriftWithinTheAnchorStillResolvesAsAStationaryAction() {
         var longPresses = 0
         var cancels = 0
         composeRule.setContent {
@@ -260,7 +235,6 @@ class AnchoredDragSelectionTest {
                     ),
             )
         }
-
         composeRule.onNodeWithTag("anchor-only-target").performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
@@ -268,13 +242,11 @@ class AnchoredDragSelectionTest {
             up()
         }
         composeRule.waitForIdle()
-
         assertEquals(1, longPresses)
         assertEquals(1, cancels)
     }
 
-    @Test
-    fun rangeGestureSurvivesAutoScrollPastItsOriginUntilRelease() {
+    @Test fun rangeGestureSurvivesAutoScrollPastItsOriginUntilRelease() {
         var dragEnds = 0
         var cancels = 0
         val ids = (0 until 30).toList()
@@ -307,27 +279,23 @@ class AnchoredDragSelectionTest {
                 }
             }
         }
-
         composeRule.onNodeWithTag("range-row-0").performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
             moveTo(Offset(center.x, center.y + viewConfiguration.touchSlop + 24f))
         }
         composeRule.waitForIdle()
-
         // The viewport moved, but the lazy item remains composed because the
         // active pointer pinned it. Its coroutine can therefore observe release.
         composeRule.onNodeWithTag("range-row-0").assertExists()
         composeRule.onNodeWithTag("range-list").performTouchInput { up() }
         composeRule.waitForIdle()
-
         assertEquals(1, dragEnds)
         assertEquals(0, cancels)
         composeRule.onNodeWithTag("range-row-0").assertDoesNotExist()
     }
 
-    @Test
-    fun navigationDisposalTerminatesAnActiveRangeWithoutPhantomState() {
+    @Test fun navigationDisposalTerminatesAnActiveRangeWithoutPhantomState() {
         val showList = mutableStateOf(true)
         var dragActive = false
         var dragEnds = 0
@@ -361,7 +329,6 @@ class AnchoredDragSelectionTest {
                 }
             }
         }
-
         composeRule.onNodeWithTag("cancel-row-0").performTouchInput {
             down(center)
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
@@ -374,7 +341,6 @@ class AnchoredDragSelectionTest {
             showList.value = false
         }
         composeRule.waitForIdle()
-
         assertEquals(1, dragEnds + cancels)
         assertEquals(false, dragActive)
         // Finish the test input stream after the detached row has retired its

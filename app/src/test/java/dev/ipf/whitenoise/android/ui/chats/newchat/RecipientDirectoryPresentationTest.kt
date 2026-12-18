@@ -29,8 +29,7 @@ class RecipientDirectoryPresentationTest {
         )
 
     /** Lookup failure is address-specific and independent of the directory traversal outcome. */
-    @Test
-    fun addressFailureIsIndependentOfDirectoryMatchesAndDoesNotLeakToOtherQueryTypes() {
+    @Test fun addressFailureIsIndependentOfDirectoryMatchesAndDoesNotLeakToOtherQueryTypes() {
         assertTrue(recipientAddressLookupFailed("bob@example.com", RecipientPreviewState.Invalid))
         assertFalse(recipientAddressLookupFailed("Bob", RecipientPreviewState.Invalid))
         assertFalse(recipientAddressLookupFailed("npub1synthetic", RecipientPreviewState.Invalid))
@@ -41,9 +40,18 @@ class RecipientDirectoryPresentationTest {
         }
     }
 
+    /** Discovery remains visible during a root lookup and after a missing underscore record. */
+    @Test fun unresolvedBareDomainKeepsLocalMatches() {
+        assertFalse(isPlainNameQuery("example.com") { null })
+        assertTrue(usesRecipientDirectorySearch("example.com"))
+        assertEquals(listOf(discovered), matches("example.com"))
+        val local = RecipientSearch.Candidate(bob, "example.com", "npub1bob")
+        assertEquals(listOf(local), recipientDirectoryMatches("example.com", null, listOf(local), emptyList(), alice))
+        assertTrue(recipientAddressLookupFailed("example.com", RecipientPreviewState.Invalid))
+    }
+
     /** Finishing the domain must not turn a directory match into an empty result. */
-    @Test
-    fun completingAddressKeepsDirectoryDiscovery() {
+    @Test fun completingAddressKeepsDirectoryDiscovery() {
         for (query in listOf("bob@example", "bob@example.co", "bob@example.com", " bob@example.com ")) {
             assertTrue(usesRecipientDirectorySearch(query))
             assertEquals(listOf(discovered), matches(query))
@@ -51,8 +59,7 @@ class RecipientDirectoryPresentationTest {
     }
 
     /** Both pending and failed HTTPS resolution have no key; the row stays ordinary discovery. */
-    @Test
-    fun unresolvedAddressDoesNotPromoteMetadataToResolvedIdentity() {
+    @Test fun unresolvedAddressDoesNotPromoteMetadataToResolvedIdentity() {
         assertFalse(isPlainNameQuery("bob@example.com") { null })
         val row = matches("bob@example.com").single()
         assertEquals(discovered, row)
@@ -61,16 +68,14 @@ class RecipientDirectoryPresentationTest {
     }
 
     /** A successful lookup wins over duplicate or conflicting public-profile claims. */
-    @Test
-    fun resolvedAddressSuppressesDirectoryFallbackIncludingSelfAndExcludedMember() {
+    @Test fun resolvedAddressSuppressesDirectoryFallbackIncludingSelfAndExcludedMember() {
         for (resolved in listOf(bob, carol, alice)) {
             assertTrue(matches("bob@example.com", resolvedHex = resolved).isEmpty())
         }
     }
 
     /** Discovery retains known DM provenance, exclusions, follow state and identity deduplication. */
-    @Test
-    fun fallbackKeepsExistingChatAndExcludesSelfAndMembers() {
+    @Test fun fallbackKeepsExistingChatAndExcludesSelfAndMembers() {
         val known = discovered.copy(source = RecipientSearch.Source.InDm, existingDmGroupIdHex = "existing-dm")
         val rows =
             recipientDirectoryMatches(
@@ -87,8 +92,7 @@ class RecipientDirectoryPresentationTest {
     }
 
     /** Public keys keep their direct-resolution path; no extra native directory traversal is started. */
-    @Test
-    fun decodedReferencesAndEmptyInputDoNotStartDirectorySearch() {
+    @Test fun decodedReferencesAndEmptyInputDoNotStartDirectorySearch() {
         for (query in listOf("", "   ", bob, "npub1synthetic")) {
             assertFalse(usesRecipientDirectorySearch(query) { if (it.isNotBlank()) bob else null })
         }

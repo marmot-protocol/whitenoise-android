@@ -70,10 +70,8 @@ class InviteNameRefreshPathTest {
         withPostedInvite { fixture ->
             resolveSender(fixture, "Alice Resolved")
             awaitWrites(fixture, 2)
-
             resolveSender(fixture, "Alice Renamed")
             awaitProfileWork(fixture)
-
             assertEquals(2, writes.get())
         }
 
@@ -82,10 +80,8 @@ class InviteNameRefreshPathTest {
     fun aDismissedInviteIsNotRewritten() =
         withPostedInvite { fixture ->
             manager.cancel(invite.notificationKey, LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID)
-
             resolveSender(fixture, "Alice Resolved")
             awaitProfileWork(fixture)
-
             assertEquals(1, writes.get())
             assertEquals(0, manager.activeNotifications.count { it.tag == invite.notificationKey })
         }
@@ -93,25 +89,20 @@ class InviteNameRefreshPathTest {
     /** Posts the invite with an unresolved sender through the production path, then runs [block]. */
     private fun withPostedInvite(block: suspend (NotificationBootstrapTestFixture) -> Unit) =
         runBlocking {
-            val fixture =
-                NotificationBootstrapTestFixture(
-                    context = context,
-                    emitStartupNotification = false,
-                    notificationUsersHaveDisplayNames = false,
-                    localDisplayName = null,
-                )
-            try {
+            NotificationBootstrapTestFixture(
+                context = context,
+                emitStartupNotification = false,
+                notificationUsersHaveDisplayNames = false,
+                localDisplayName = null,
+            ).use { fixture ->
                 fixture.bootstrap()
-                // A warm name cache leaves the first post's late text correction nothing to change, so the shared
-                // write permit stays with the name refresh.
+                // A warm name cache leaves the late correction nothing to do, so the permit stays with the refresh.
                 fixture.warmNpubCache()
                 fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(invite) }
                 awaitWrites(fixture, 1)
                 fixture.runWithMainLooperPumping { delay(NO_EXTRA_WRITE_WINDOW_MS) }
                 assertEquals(1, writes.get())
                 block(fixture)
-            } finally {
-                fixture.close()
             }
         }
 

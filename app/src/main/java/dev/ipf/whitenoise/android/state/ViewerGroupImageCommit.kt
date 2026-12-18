@@ -17,7 +17,7 @@ internal fun canCommitViewerGroupImage(
         !group.unrecoverable &&
         !group.leaveRequestPending &&
         !group.disbanding &&
-        !group.disbanded
+        !group.isRetired
 
 /** Checks original prepared pixels against the native encrypted image; transport hashes are not plaintext hashes. */
 internal suspend fun viewerGroupImageAlreadyCommitted(
@@ -64,7 +64,7 @@ internal suspend fun admitViewerGroupImageMutation(
                 change.reconcilePrimary &&
                     draft != null &&
                     viewerGroupImageAlreadyCommitted(draft, group.imageHashHex != null) {
-                        appState.marmotIo { downloadGroupBlossomImage(account, groupId) }
+                        appState.marmotTransfer { downloadGroupBlossomImage(account, groupId) }
                     }
             ViewerGroupImageAdmission(change.isActive(), committed, !group.avatarUrl.isNullOrBlank())
         }

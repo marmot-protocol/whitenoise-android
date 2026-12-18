@@ -4,14 +4,13 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppPhase
-import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -45,14 +44,13 @@ class FollowedPeopleReadRevisionTest {
     fun releaseReads() = native.stop()
 
     /** A read that a follow change overtakes answers only for the revision it started under. */
-    @Test
-    fun aReadOvertakenByAFollowChangeKeepsItsStartingRevision() {
+    @Test fun aReadOvertakenByAFollowChangeKeepsItsStartingRevision() {
         val state =
             WhiteNoiseAppState(
                 context = context,
-                draftStore = DraftStore(EmptyDraftPersistence),
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
                 accountIdHexResolver = { null },
-                accounts = listOf(AccountSummaryFfi(ACCOUNT_REF, SELF_HEX, true, false, false, true, false)),
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, SELF_HEX)),
                 activeAccountRef = ACCOUNT_REF,
                 initialMarmotRuntime = AppMarmotRuntime("followed-people-revision-test", native.marmot),
                 marmotIoDispatcher = native.dispatcher,
@@ -64,7 +62,6 @@ class FollowedPeopleReadRevisionTest {
             .invoke(state, AppPhase.Ready)
         var latest = FollowedPeople.None
         composeRule.setContent { latest = rememberFollowedPeople(state) }
-
         // The first read starts before Add contact succeeds and returns the list as it was: not followed.
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(FIRST_READ) }
         runBlocking { state.setProfileFollowing(TARGET_HEX, following = true) }
@@ -75,26 +72,19 @@ class FollowedPeopleReadRevisionTest {
             assertEquals(false, latest.followingOrNull(ACCOUNT_REF, STARTING_REVISION, TARGET_HEX))
             assertNull(latest.followingOrNull(ACCOUNT_REF, state.relationshipRevision, TARGET_HEX))
         }
-
         native.release(SECOND_READ)
         composeRule.waitUntil(TIMEOUT_MILLIS) {
             latest.followingOrNull(ACCOUNT_REF, CHANGED_REVISION, TARGET_HEX) == true
         }
     }
 
-    /**
-     * A runtime whose numbered follow reads each wait for [release]. The first read returns an empty list and every
-     * later one returns [TARGET_HEX]. Follow writes succeed at once; any other native call fails as if the runtime had
-     * not started.
-     */
+    /** A runtime whose numbered follow reads each wait for [release]. */
     private class HeldFollowReads {
         private val pool = Executors.newCachedThreadPool()
         private val calls = AtomicInteger()
         private val entered = List(READ_SLOTS) { CountDownLatch(1) }
         private val released = List(READ_SLOTS) { CountDownLatch(1) }
-
         val dispatcher = pool.asCoroutineDispatcher()
-
         val marmot: MarmotInterface =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,
@@ -127,15 +117,6 @@ class FollowedPeopleReadRevisionTest {
             released.forEach(CountDownLatch::countDown)
             dispatcher.close()
         }
-    }
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        override fun read(): Map<String, String> = emptyMap()
-
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
     }
 
     private companion object {

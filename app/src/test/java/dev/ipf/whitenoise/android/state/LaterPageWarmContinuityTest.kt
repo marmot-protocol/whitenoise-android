@@ -50,29 +50,22 @@ class LaterPageWarmContinuityTest {
         navigationScope.cancel()
     }
 
-    /**
-     * A far jump into a window with a card row, once the conversation is ready: the previous transcript stays while the
-     * card is read, then the new window replaces it in one frame. No frame is blank, the card first composes Loaded,
-     * and the landing returns with its target on screen.
-     */
+    /** A far jump keeps the transcript while the card is read, then swaps in the full window in one frame. */
     @Test
     fun farJumpShowsTheJumpedToWindowCompleteWithNoBlankFrame() {
         val read = CountDownLatch(1)
         val fixture = farJumpConversation(read)
         try {
             fixture.compose()
-            // A later page reads its cards only once the first presentation is ready, and before that the first
-            // page's hold reads them, so the jump waits for readiness to take the path this test is about.
+            // Wait for readiness so the jump reads cards on the later-page path, not under the first page's hold.
             fixture.awaitIdleCondition {
                 fixture.controller.hasPreparedInitialPresentation && fixture.controller.timeline.size == SHOWN.size
             }
             val landing = fixture.launchLanding()
             fixture.awaitIdleCondition { fixture.cacheReads.get() >= 1 }
             assertEquals("the transcript stays during the read", SHOWN, timelineMessageIds(fixture.controller))
-
             read.countDown()
             fixture.awaitIdleCondition { landing.availability != null }
-
             fixture.assertLandedCompleteOnTheFarWindow(landing)
         } finally {
             read.countDown()
@@ -100,7 +93,6 @@ class LaterPageWarmContinuityTest {
             fixture.awaitIdleCondition { landing.availability != null }
             assertEquals(MessageAvailability.RETRYABLE, landing.availability)
             assertTrue(TARGET_ID !in timelineMessageIds(fixture.controller))
-
             read.countDown()
             fixture.awaitIdleCondition {
                 fixture.controller.hasPreparedInitialPresentation && TARGET_ID in timelineMessageIds(fixture.controller)
@@ -117,12 +109,7 @@ class LaterPageWarmContinuityTest {
         }
     }
 
-    /**
-     * A far jump that commits before the conversation's first presentation is ready, here held by its profile read:
-     * the jumped-to window is held unpublished for its card like a first page (#2238). The landing waits until that
-     * window is shown, so it never reports a target the reader cannot see, and the window still first composes with
-     * its card Loaded and replaces the transcript in one frame.
-     */
+    /** A far jump before readiness holds its window like a first page and lands only once it is shown (#2238). */
     @Test
     fun farJumpBeforeTheConversationIsReadyReturnsOnceItsHeldWindowIsShown() {
         val read = CountDownLatch(1)
@@ -138,11 +125,9 @@ class LaterPageWarmContinuityTest {
             }
             assertEquals("the transcript stays while the window is held", SHOWN, timelineMessageIds(fixture.controller))
             assertNull("the landing returned while its window was held", landing.availability)
-
             read.countDown()
             profile.countDown()
             fixture.awaitIdleCondition { landing.availability != null }
-
             fixture.assertLandedCompleteOnTheFarWindow(landing)
         } finally {
             read.countDown()
@@ -151,11 +136,7 @@ class LaterPageWarmContinuityTest {
         }
     }
 
-    /**
-     * Once the conversation is ready, the echo of a send without a client token arrives in a live window whose card row
-     * is being read. Nothing is hidden meanwhile: the send is on screen in every frame, as its bubble until the window
-     * applies, then as the settled row.
-     */
+    /** A send whose echo arrives in a warming window stays on screen in every frame. */
     @Test
     fun ownSendStaysVisibleWhileAWindowCarryingItsEchoIsWarming() {
         val read = CountDownLatch(1)
@@ -178,8 +159,7 @@ class LaterPageWarmContinuityTest {
             )
         try {
             fixture.compose()
-            // Ready first, so the live window reads its card before it applies instead of falling under the first
-            // page's hold, or applying unread when readiness lands between that check and its commit.
+            // Ready first, so the live window reads its card before it applies.
             fixture.awaitIdleCondition {
                 val shown = timelineMessageIds(fixture.controller)
                 fixture.controller.hasPreparedInitialPresentation && PENDING_ID in shown
@@ -198,10 +178,8 @@ class LaterPageWarmContinuityTest {
                 1,
                 rowsDuringRead.count { it == PENDING_ID || it == ECHO_ID },
             )
-
             read.countDown()
             fixture.awaitIdleCondition { FAR_CARD_ID in timelineMessageIds(fixture.controller) }
-
             val framesFromTheSend = fixture.composedOrders.dropWhile { PENDING_ID !in it }
             assertTrue("the send was composed", framesFromTheSend.isNotEmpty())
             framesFromTheSend.forEach { order ->
@@ -214,12 +192,7 @@ class LaterPageWarmContinuityTest {
         }
     }
 
-    /**
-     * A newer window is installed while an older page's cards are read, carrying a second previously resolved card the
-     * older page did not have, and newer metadata for the older card's unchanged message. The newer window is what gets
-     * committed, so its card is read too within the same budget, both cards first compose Loaded, and the older
-     * message keeps the newer window's metadata: only its parsed Markdown is carried over.
-     */
+    /** A newer window installed during the read has its new card read too and keeps its newer metadata. */
     @Test
     fun newerWindowInstalledDuringTheReadHasItsCardsReadToo() {
         val read = CountDownLatch(1)
@@ -242,17 +215,11 @@ class LaterPageWarmContinuityTest {
             fixture.timelineScript.installedWindow =
                 InstalledConversationWindow(
                     page =
-                        timelinePage(
-                            olderCard.copy(hasReports = true, sourceEpoch = NEWER_EPOCH),
-                            newerCard,
-                            newest,
-                        ),
+                        timelinePage(olderCard.copy(hasReports = true, sourceEpoch = NEWER_EPOCH), newerCard, newest),
                     frame = MarmotWindowTestFakes.conversationFrame("Timeline group"),
                 )
-
             read.countDown()
             fixture.awaitIdleCondition { advanced != null && fixture.composed.size >= 2 }
-
             assertEquals(listOf(FAR_CARD_ID, TARGET_ID, NEW_A_ID), timelineMessageIds(fixture.controller))
             assertEquals(
                 "no card composes Loading first",
@@ -269,10 +236,7 @@ class LaterPageWarmContinuityTest {
         }
     }
 
-    /**
-     * The conversation [farJumpShowsTheJumpedToWindowCompleteWithNoBlankFrame] and its pre-readiness twin open: two
-     * plain newest rows, and a jump answered with a far window whose middle row names a cached card, read after [read].
-     */
+    /** The far-jump conversation: two plain newest rows and a far window whose middle row names a cached card. */
     private fun farJumpConversation(
         read: CountDownLatch,
         profileRead: () -> Unit = {},
@@ -311,10 +275,7 @@ class LaterPageWarmContinuityTest {
         return landing
     }
 
-    /**
-     * Asserts the landing returned available with its target on screen, the far window replaced the transcript in one
-     * frame, and its card only ever composed Loaded.
-     */
+    /** Asserts the landing shows its target, the far window replaced the transcript in one frame, card Loaded. */
     private fun EventCardConversationFixture.assertLandedCompleteOnTheFarWindow(landing: Landing) {
         val far = listOf(FAR_PLAIN_ID, FAR_CARD_ID, TARGET_ID)
         assertEquals(MessageAvailability.AVAILABLE, landing.availability)
@@ -351,10 +312,7 @@ class LaterPageWarmContinuityTest {
             timelineOrder = 1_000uL,
         )
 
-    /**
-     * Moves the main looper's clock just past the live pipeline's batch drain, so a delivered window is taken up, and
-     * returns true so it can lead a wait's condition. The step is far below the card budget.
-     */
+    /** Moves the clock just past the live batch drain and returns true to lead a wait condition. */
     private fun EventCardConversationFixture.drainLiveWindows(): Boolean {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LIVE_DRAIN_STEP_MILLIS))
         return controller.timeline.isNotEmpty()

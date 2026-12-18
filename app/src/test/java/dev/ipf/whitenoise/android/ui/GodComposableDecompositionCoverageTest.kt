@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui
 
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSourceFile
 import dev.ipf.whitenoise.android.motionOwnerSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,13 +9,11 @@ import org.junit.Test
 import java.io.File
 
 class GodComposableDecompositionCoverageTest {
-    @Test
-    fun conversationMediaWorkLivesOutsideConversationScreenComposition() {
+    @Test fun conversationMediaWorkLivesOutsideConversationScreenComposition() {
         val screenSource = source("conversation/ConversationScreen.kt").motionOwnerSource()
         val sender =
             source("conversation/ConversationMediaSender.kt").motionOwnerSource() +
                 source("conversation/ConversationAttachmentReader.kt").motionOwnerSource()
-
         assertTrue(
             "ConversationScreen must remember one media sender holder",
             "rememberConversationMediaSender(" in screenSource,
@@ -36,11 +35,9 @@ class GodComposableDecompositionCoverageTest {
         )
     }
 
-    @Test
-    fun conversationUiTreeLivesInNamedRestartScopes() {
+    @Test fun conversationUiTreeLivesInNamedRestartScopes() {
         val screenSource = source("conversation/ConversationScreen.kt").motionOwnerSource()
         val screenBody = screenSource.functionBody("ConversationScreen")
-
         // The scaffold's bars render through slot composables, each of which delegates to its component.
         val barSlots =
             mapOf(
@@ -53,6 +50,7 @@ class GodComposableDecompositionCoverageTest {
                 "ConversationTranscriptContent",
                 "ConversationTranscriptBody",
                 "ConversationMessageList",
+                "ConversationTimelineListRow",
                 "ConversationTimelineItem",
                 "TimelineRow",
             )
@@ -87,14 +85,10 @@ class GodComposableDecompositionCoverageTest {
         assertFalse("ConversationScreen must not own message bubble rendering", "MessageBubble(" in screenSource)
     }
 
-    @Test
-    fun messageBubbleMediaPartitioningLivesInRememberedHolder() {
+    @Test fun messageBubbleMediaPartitioningLivesInRememberedHolder() {
         val bubbleBody =
-            source("conversation/messages/MessageBubble.kt")
-                .motionOwnerSource()
-                .functionBody("MessageBubble")
+            source("conversation/messages/MessageBubble.kt").motionOwnerSource().functionBody("MessageBubble")
         val mediaHolder = source("conversation/messages/BubbleMedia.kt").motionOwnerSource()
-
         assertTrue("MessageBubble must use the extracted media holder", "rememberBubbleMedia(" in bubbleBody)
         assertTrue("The extracted holder must be immutable", "@Immutable" in mediaHolder)
         val partitioningResultNames =
@@ -105,19 +99,14 @@ class GodComposableDecompositionCoverageTest {
         )
     }
 
-    /**
-     * A queued Select text keeps the holder it was built with. When a pending send confirms, the record id replaces
-     * the text layouts and so the holder; the old holder must keep its own inputs, never the confirmed message's.
-     */
-    @Test
-    fun messageBubbleTextSelectionKeepsInputsPerHolder() {
+    /** A queued Select text keeps the holder it was built with. */
+    @Test fun messageBubbleTextSelectionKeepsInputsPerHolder() {
         val bubbleBody =
             source("conversation/messages/MessageBubble.kt").readText().functionBody("MessageBubble")
         val remembered =
             source("conversation/messages/MessageBubbleTextSelection.kt")
                 .readText()
                 .functionBody("rememberMessageBubbleTextSelection")
-
         assertTrue(
             "MessageBubble must use the text selection holder",
             "rememberMessageBubbleTextSelection(" in bubbleBody,
@@ -131,12 +120,10 @@ class GodComposableDecompositionCoverageTest {
         )
     }
 
-    @Test
-    fun messageBubbleUiBlocksLiveInNamedRestartScopes() {
+    @Test fun messageBubbleUiBlocksLiveInNamedRestartScopes() {
         val bubbleSource = source("conversation/messages/MessageBubble.kt").motionOwnerSource()
         val bubbleBody = bubbleSource.functionBody("MessageBubble")
         val componentsSource = source("conversation/messages/BubbleContentBlocks.kt").motionOwnerSource()
-
         listOf("BubbleMediaBlocks", "BubbleBodyFooterAndRetry").forEach { component ->
             assertTrue("MessageBubble must delegate to $component", "$component(" in bubbleBody)
             assertTrue(
@@ -152,13 +139,8 @@ class GodComposableDecompositionCoverageTest {
         )
     }
 
-    /**
-     * A menu action queued behind the exit animation keeps the holder it was built with. When a pending send
-     * confirms, the record id replaces the poll owner and so the holder; the old holder must keep its own inputs,
-     * never the confirmed message's.
-     */
-    @Test
-    fun messageBubbleActionsKeepInputsPerHolder() {
+    /** A menu action queued behind the exit animation keeps the holder it was built with. */
+    @Test fun messageBubbleActionsKeepInputsPerHolder() {
         val bubbleBody =
             source("conversation/messages/MessageBubble.kt").readText().functionBody("MessageBubble")
         val remembered =
@@ -166,7 +148,6 @@ class GodComposableDecompositionCoverageTest {
                 .readText()
                 .functionBody("rememberMessageBubbleActions")
         val keys = "remember(appState, controller, surfaces, pollOwner)"
-
         assertTrue("MessageBubble must use the actions holder", "rememberMessageBubbleActions(" in bubbleBody)
         assertTrue(
             "inputs must be remembered on the holder's keys, never shared across holders",
@@ -177,10 +158,5 @@ class GodComposableDecompositionCoverageTest {
         )
     }
 
-    private fun source(relativePath: String): File =
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/$relativePath"),
-        ).firstOrNull { it.exists() }
-            ?: error("Missing source file: $relativePath")
+    private fun source(relativePath: String): File = mainSourceFile("ui/$relativePath")
 }

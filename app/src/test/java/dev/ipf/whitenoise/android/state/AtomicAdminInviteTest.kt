@@ -19,6 +19,9 @@ import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,11 +36,19 @@ import org.robolectric.shadows.ShadowLog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AtomicAdminInviteTest {
+    /** Runs [block] against this fixture and clears its controller afterwards. */
+    private inline fun Fixture.exercise(block: (Fixture) -> Unit) {
+        try {
+            block(this)
+        } finally {
+            controller.onCleared()
+        }
+    }
+
     @Test
     fun mixedRolesAreCapturedInOneNativeInvitationWithoutFollowupPromotion() =
         runTest {
-            val fixture = Fixture()
-            try {
+            Fixture().exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 val resolved = mutableListOf<String>()
                 fixture.onRecipientResolution = { resolved += it }
@@ -48,8 +59,6 @@ class AtomicAdminInviteTest {
                 assertFalse(OTHER in fixture.controller.group.admins)
                 assertEquals(3, fixture.controller.members.size)
                 assertDiagnosticTerminal("success")
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
@@ -57,15 +66,12 @@ class AtomicAdminInviteTest {
     @Test
     fun partialInviteAppliesOnlyTheMembersMdkSelected() =
         runTest {
-            val fixture = Fixture(unavailable = setOf(OTHER))
-            try {
+            Fixture(unavailable = setOf(OTHER)).exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 assertTrue(fixture.controller.inviteMembers(listOf(PEER, OTHER), initialAdminRefs = listOf(OTHER)))
                 assertEquals(1, fixture.invocations.size)
                 assertEquals(listOf(SELF, PEER), fixture.controller.members.map { it.memberIdHex })
                 assertEquals(listOf(SELF), fixture.controller.group.admins)
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
@@ -73,8 +79,7 @@ class AtomicAdminInviteTest {
     @Test
     fun allSkippedReportDoesNotSettleOrReconcileAnInvite() =
         runTest {
-            val fixture = Fixture(unavailable = setOf(PEER, OTHER))
-            try {
+            Fixture(unavailable = setOf(PEER, OTHER)).exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 fixture.beforeReply = { fixture.publishNewerRoster() }
                 assertFalse(fixture.controller.inviteMembers(listOf(PEER, OTHER)))
@@ -82,45 +87,36 @@ class AtomicAdminInviteTest {
                 assertEquals(1, fixture.snapshotReads)
                 assertEquals(listOf(SELF), fixture.controller.members.map { it.memberIdHex })
                 assertReconciliationOutcomes(emptyList())
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
     @Test
     fun ordinaryInvitationsKeepEveryRecipientANormalMember() =
         runTest {
-            val fixture = Fixture()
-            try {
+            Fixture().exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 assertTrue(fixture.controller.inviteMembers(listOf(PEER, OTHER)))
                 assertEquals(listOf(listOf(PEER, OTHER) to emptyList<String>()), fixture.invocations)
                 assertEquals(listOf(SELF), fixture.controller.group.admins)
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
     @Test
     fun unselectedAdminTargetFailsBeforeAnyNativeMutation() =
         runTest {
-            val fixture = Fixture()
-            try {
+            Fixture().exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 assertFalse(fixture.controller.inviteMembers(listOf(PEER), initialAdminRefs = listOf(OTHER)))
                 assertTrue(fixture.invocations.isEmpty())
                 assertEquals(1, fixture.controller.members.size)
                 assertReconciliationOutcomes(emptyList())
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
     @Test
     fun lostReplyAfterNativeCommitReconcilesTheActualRolesWithoutAnotherInvitation() =
         runTest {
-            val fixture = Fixture(loseReply = true)
-            try {
+            Fixture(loseReply = true).exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 assertTrue(fixture.controller.inviteMembers(listOf(PEER, OTHER), initialAdminRefs = listOf(PEER)))
                 assertEquals(1, fixture.invocations.size)
@@ -128,8 +124,6 @@ class AtomicAdminInviteTest {
                 assertEquals(listOf(SELF, PEER), fixture.controller.group.admins)
                 assertNull(fixture.controller.lastMutationError)
                 assertReconciliationOutcomes(listOf("start", "success"))
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
@@ -137,8 +131,7 @@ class AtomicAdminInviteTest {
     @Test
     fun lostReplyAfterPartialCommitKeepsTheObservedMembersAndRoles() =
         runTest {
-            val fixture = Fixture(loseReply = true, unavailable = setOf(OTHER))
-            try {
+            Fixture(loseReply = true, unavailable = setOf(OTHER)).exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 val recipients = listOf(PEER, OTHER)
                 assertTrue(fixture.controller.inviteMembers(recipients, initialAdminRefs = recipients))
@@ -163,8 +156,6 @@ class AtomicAdminInviteTest {
                 )
                 assertNull(fixture.controller.lastMutationError)
                 assertReconciliationOutcomes(listOf("start", "success"))
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
@@ -172,13 +163,10 @@ class AtomicAdminInviteTest {
     @Test
     fun lostReplyAfterCompleteCommitIsReportedAsUnconfirmed() =
         runTest {
-            val fixture = Fixture(loseReply = true)
-            try {
+            Fixture(loseReply = true).exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
                 assertInviteNotice(fixture, R.string.toast_invitation_unconfirmed, TransientNoticeKind.Information)
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
@@ -196,13 +184,10 @@ class AtomicAdminInviteTest {
                         (R.string.toast_invitation_unconfirmed to TransientNoticeKind.Information),
                 )
             for ((disposition, notice) in expected) {
-                val fixture = Fixture(disposition = disposition)
-                try {
+                Fixture(disposition = disposition).exercise { fixture ->
                     fixture.controller.refreshManagementState()
                     assertTrue(fixture.controller.inviteMembers(listOf(PEER)))
                     assertInviteNotice(fixture, notice.first, notice.second)
-                } finally {
-                    fixture.controller.onCleared()
                 }
             }
         }
@@ -211,9 +196,10 @@ class AtomicAdminInviteTest {
     @Test
     fun partialQueuedInviteKeepsSkippedPeopleAndQueuedState() =
         runTest {
-            val fixture =
-                Fixture(unavailable = setOf(OTHER), disposition = SendAcceptDispositionFfi.ACCEPTED_PENDING)
-            try {
+            Fixture(
+                unavailable = setOf(OTHER),
+                disposition = SendAcceptDispositionFfi.ACCEPTED_PENDING,
+            ).exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 assertTrue(fixture.controller.inviteMembers(listOf(PEER, OTHER)))
                 val notice = fixture.state.currentPartialNotice()
@@ -221,8 +207,6 @@ class AtomicAdminInviteTest {
                 val detail = notice?.detail as? AppText.Resource
                 assertEquals(R.string.invite_result_detail_lines, detail?.resId)
                 assertEquals(AppText.Resource(R.string.toast_invitation_queued), detail?.args?.last())
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
@@ -240,8 +224,7 @@ class AtomicAdminInviteTest {
     @Test
     fun newerAuthoritativeRosterWinsOverTheInvitationReply() =
         runTest {
-            val fixture = Fixture()
-            try {
+            Fixture().exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 fixture.beforeReply = {
                     fixture.publishNewerRoster()
@@ -253,16 +236,13 @@ class AtomicAdminInviteTest {
                 assertEquals(listOf(SELF, PEER), fixture.controller.group.admins)
                 assertNull(fixture.controller.pendingMembershipActivity)
                 assertDiagnosticTerminal("success")
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
     @Test
     fun failedNativeCommitReportsFailureWithoutChangingTheAuthoritativeRoster() =
         runTest {
-            val fixture = Fixture(failBeforeCommit = true)
-            try {
+            Fixture(failBeforeCommit = true).exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 assertFalse(fixture.controller.inviteMembers(listOf(PEER), initialAdminRefs = listOf(PEER)))
                 assertEquals(1, fixture.invocations.size)
@@ -270,6 +250,40 @@ class AtomicAdminInviteTest {
                 assertTrue(fixture.controller.lastMutationError != null)
                 assertDiagnosticTerminal("failure")
                 assertReconciliationOutcomes(listOf("start", "failure"))
+            }
+        }
+
+    /**
+     * The picker leaves only once recipients have resolved and the invitation holds the commit lock, so a send
+     * started after that commits after the invitation and the new members can read it.
+     */
+    @Test
+    fun commitReservationFollowsRecipientResolutionAndPrecedesALaterSend() =
+        runTest {
+            val fixture = Fixture()
+            try {
+                fixture.controller.refreshManagementState()
+                val events = mutableListOf<String>()
+                fixture.onRecipientResolution = { events += "resolve $it" }
+                fixture.beforeReply = { events += "native" }
+                val send = CompletableDeferred<Job>()
+                val invited =
+                    fixture.controller.inviteMembers(
+                        listOf(PEER),
+                        onCommitReserved = {
+                            events += "reserved"
+                            send.complete(
+                                launch {
+                                    fixture.state.withGroupCommitLock(ACCOUNT, ConversationTimelineTestIds.GROUP_ID) {
+                                        events += "send"
+                                    }
+                                },
+                            )
+                        },
+                    )
+                assertTrue(invited)
+                send.await().join()
+                assertEquals(listOf("resolve $PEER", "reserved", "native", "send"), events)
             } finally {
                 fixture.controller.onCleared()
             }
@@ -278,15 +292,12 @@ class AtomicAdminInviteTest {
     @Test
     fun revokedAuthorityDuringRecipientResolutionCannotReachTheNativeCommit() =
         runTest {
-            val fixture = Fixture()
-            try {
+            Fixture().exercise { fixture ->
                 fixture.controller.refreshManagementState()
                 fixture.revokeOnRecipientResolution = true
                 assertFalse(fixture.controller.inviteMembers(listOf(PEER), initialAdminRefs = listOf(PEER)))
                 assertTrue(fixture.invocations.isEmpty())
                 assertFalse(fixture.controller.isSelfAdmin)
-            } finally {
-                fixture.controller.onCleared()
             }
         }
 
@@ -310,8 +321,7 @@ class AtomicAdminInviteTest {
         runTest {
             val failures = listOf(MarmotKitException.InvalidIdentity("synthetic"), CancellationException("synthetic"))
             for (failure in failures) {
-                val fixture = Fixture()
-                try {
+                Fixture().exercise { fixture ->
                     fixture.controller.refreshManagementState()
                     var resolutions = 0
                     fixture.onRecipientResolution = { ref ->
@@ -339,8 +349,6 @@ class AtomicAdminInviteTest {
                             .map { it.msg.substringAfter("outcome=").substringBefore(" ") }
                     assertEquals(listOf("start", if (cancelled) "cancelled" else "failure"), outcomes)
                     if (cancelled) assertNull(fixture.controller.lastMutationError)
-                } finally {
-                    fixture.controller.onCleared()
                 }
             }
         }

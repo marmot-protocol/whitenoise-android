@@ -12,7 +12,10 @@
     <string name="dictation_ostt_recommendation_open_failed">Zapstore’da Offline Speech to Text açılamadı.</string>
     <string name="dictation_finish_title">Dikteyi bitir</string>
     <string name="dictation_finish_manual">Yapıştır veya Gönder’i seçtiğimde</string>
-    <string name="dictation_finish_after_silence">%1$d saniye sessizlikten sonra</string>
+    <plurals name="dictation_finish_after_silence">
+        <item quantity="one">%1$d saniye sessizlikten sonra</item>
+        <item quantity="other">%1$d saniye sessizlikten sonra</item>
+    </plurals>
     <string name="dictation_result_title">Bittiğinde</string>
     <string name="dictation_result_paste">Taslağa yapıştır</string>
     <string name="dictation_result_paste_description">Göndermeden önce metni gözden geçirin veya düzenleyin</string>
@@ -26,16 +29,10 @@
     <string name="dictation_recovery_open">Uygulamayı aç</string>
     <string name="dictation_recovery_expired_title">Dikte uygulamada kurtarılabilir</string>
     <string name="dictation_recovery_expired_text">Arka plan koruması sona erdi. Saklanan dikteyi kurtarmak için White Noise uygulamasını açın.</string>
-    <string name="dictation_incomplete_title">Eksik dikte</string>
-    <string name="dictation_incomplete_text">Metne dönüştürme tamamlanmadan durdu. Göndermeden önce taslaktaki tanınan metni gözden geçirin.</string>
-    <string name="dictation_send_recognized_text">Tanınan metni gönder</string>
-    <string name="dictation_remaining_audio">Kalan dikte sesi</string>
     <string name="dictation_stopped_remaining">Kayıt durdu. Sesin bir kısmı yazıya çevrilmedi.</string>
-    <string name="dictation_remaining_explanation">Yeniden deneme, kayıt yapmadan veya göndermeden saklanan sesi yazıya çevirir. Ses geçicidir ve Android uygulamayı durdurursa kaybolabilir.</string>
-    <string name="dictation_retry_remaining">Kalan sesi yeniden dene</string>
-    <string name="dictation_keep_later">Daha sonrası için sakla</string>
-    <string name="dictation_discard_remaining">Yazıya çevrilmeyen ses silinsin mi? Yazma alanındaki metin kalır.</string>
     <string name="dictation_finishing_microphone">Mikrofon kapatılıyor…</string>
     <string name="dictation_audio_state_unavailable">Saklanan ses kontrol edilemedi. Saklayıp yeniden deneyin.</string>
     <string name="dictation_original_conversation">Dikteyi ilk konuşmada tamamlayın.</string>
+    <string name="dictation_provider_missing">Bu cihazda dikte etmek için Offline Speech to Text’i yükleyin.</string>
+    <string name="dictation_provider_setup_needed">Kurulumu tamamlamak için Offline Speech to Text’i bir kez açın, sonra tekrar deneyin.</string>
 </resources>

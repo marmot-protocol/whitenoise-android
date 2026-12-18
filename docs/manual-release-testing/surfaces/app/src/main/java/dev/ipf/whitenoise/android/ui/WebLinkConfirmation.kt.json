@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "MarkdownPendingLinkConfirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "fun MarkdownPendingLinkConfirmation(",
+        "test_ids": [
+          "MSG-002"
+        ]
+      },
+      {
         "surface": "R.string.cancel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
         "anchor": "R.string.cancel",
@@ -33,6 +41,62 @@
         "anchor": "R.string.link_confirm_title",
         "test_ids": [
           "MED-056"
+        ]
+      },
+      {
+        "surface": "R.string.link_reason_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "R.string.link_reason_label",
+        "test_ids": [
+          "MSG-002"
+        ]
+      },
+      {
+        "surface": "R.string.link_reason_controls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "R.string.link_reason_controls",
+        "test_ids": [
+          "MSG-002"
+        ]
+      },
+      {
+        "surface": "R.string.link_reason_international",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "R.string.link_reason_international",
+        "test_ids": [
+          "MSG-002"
+        ]
+      },
+      {
+        "surface": "R.string.link_reason_address",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "R.string.link_reason_address",
+        "test_ids": [
+          "MSG-002"
+        ]
+      },
+      {
+        "surface": "R.string.link_reason_private",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "R.string.link_reason_private",
+        "test_ids": [
+          "MSG-002"
+        ]
+      },
+      {
+        "surface": "R.string.link_reason_credentials",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "R.string.link_reason_credentials",
+        "test_ids": [
+          "MSG-002"
+        ]
+      },
+      {
+        "surface": "R.string.link_reason_port",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WebLinkConfirmation.kt",
+        "anchor": "R.string.link_reason_port",
+        "test_ids": [
+          "MSG-002"
         ]
       }
     ]

@@ -216,6 +216,7 @@ internal fun deviceLinkEndReason(reason: DeviceLinkEndReasonFfi): Int =
         DeviceLinkEndReasonFfi.TIMED_OUT -> R.string.link_device_ended_timed_out
         DeviceLinkEndReasonFfi.ANSWERED_ELSEWHERE -> R.string.link_device_ended_answered_elsewhere
         DeviceLinkEndReasonFfi.CANNOT_LINK -> R.string.link_device_ended_cannot_link
+        DeviceLinkEndReasonFfi.UPDATE_OTHER_DEVICE -> R.string.link_device_ended_update_other
         DeviceLinkEndReasonFfi.REJECTED -> R.string.link_device_ended_rejected
         DeviceLinkEndReasonFfi.LINK_FAILED -> R.string.link_device_ended_link_failed
     }

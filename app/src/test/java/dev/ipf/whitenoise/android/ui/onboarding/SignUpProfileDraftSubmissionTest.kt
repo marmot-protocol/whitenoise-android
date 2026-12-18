@@ -23,13 +23,13 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -184,7 +184,7 @@ class SignUpProfileDraftSubmissionTest {
                         { true },
                         create = { _, _ ->
                             creations++
-                            AccountSummaryFfi("new", "11".repeat(32), true, false, false, true, false)
+                            UiOtherFixtures.account("new", "11".repeat(32))
                         },
                         hasPendingIdentityReceipt = { false },
                         qualify = {},
@@ -236,7 +236,7 @@ class SignUpProfileDraftSubmissionTest {
                         scope,
                         { owner },
                         { true },
-                        create = { _, _ -> AccountSummaryFfi("new", "11".repeat(32), true, false, false, true, false) },
+                        create = { _, _ -> UiOtherFixtures.account("new", "11".repeat(32)) },
                         hasPendingIdentityReceipt = { false },
                         qualify = {},
                         accept = { account, old ->
@@ -279,12 +279,10 @@ class SignUpProfileDraftSubmissionTest {
                 .fetchSemanticsNode()
                 .size.height
         assertEquals(nameHeight.toDouble(), emptyHeight.toDouble(), 2.0)
-
         val longText = "I like long walks, libraries, and fixing old cameras. ".repeat(3).trimEnd()
         about.performTextInput(longText)
         about.assertTextContains(longText)
         assertTrue(about.fetchSemanticsNode().size.height > emptyHeight)
-
         val fiveLines = "One\nTwo\nThree\nFour\nFive"
         about.performTextReplacement(fiveLines)
         val fiveLineHeight = about.fetchSemanticsNode().size.height
@@ -292,11 +290,9 @@ class SignUpProfileDraftSubmissionTest {
         about.performTextReplacement(sixLines)
         val sixLineHeight = about.fetchSemanticsNode().size.height
         assertTrue(sixLineHeight > fiveLineHeight)
-
         about.performTextReplacement("$sixLines\nSeven")
         about.assertTextContains("$sixLines\nSeven")
         assertEquals(sixLineHeight, about.fetchSemanticsNode().size.height)
-
         about.performTextReplacement("")
         assertEquals(emptyHeight, about.fetchSemanticsNode().size.height)
     }
@@ -348,9 +344,7 @@ class SignUpProfileDraftSubmissionTest {
         composeRule.setContent {
             val scope = rememberCoroutineScope()
             controller =
-                remember {
-                    idleSignUpController(scope).apply { stageDraft(SignUpProfileDraft(kept, "About")) }
-                }
+                remember { idleSignUpController(scope).apply { stageDraft(SignUpProfileDraft(kept, "About")) } }
             WhiteNoiseTheme { SignUpScreen(controller, { true }, { "Quiet Otter".also { generated++ } }, {}) }
         }
         composeRule.runOnIdle {
@@ -418,13 +412,7 @@ internal fun unvalidatedSignUpAvailability(
     isVpn: Boolean = true,
 ): WhiteNoiseAppState {
     val app =
-        WhiteNoiseAppState(
-            context = context,
-            draftStore = DraftStore.forContext(context),
-            accountIdHexResolver = { null },
-            accounts = emptyList(),
-            activeAccountRef = "",
-        )
+        UiOtherFixtures.appState(context, "", draftStore = DraftStore.forContext(context))
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
     shadowOf(connectivity).setActiveNetworkInfo(
         if (hasDefaultRoute) {

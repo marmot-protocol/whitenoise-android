@@ -35,6 +35,9 @@
     "Data": [
       "settings-data"
     ],
+    "TrustedPeople": [
+      "settings-data"
+    ],
     "ManageStorage": [
       "settings-manage-storage"
     ],
@@ -213,6 +216,9 @@
     ],
     "AgentKeyReview": [
       "settings-connectors"
+    ],
+    "ChatDefaults": [
+      "settings-chat-defaults"
     ]
   },
   "main_routes": {

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.isRetired
 
 /** Whether this person may change the group's settings, including the disappearing-messages timer. */
 internal val ConversationController.canEditGroupSettings: Boolean
@@ -15,7 +16,7 @@ internal val ConversationController.canEditGroupSettings: Boolean
             isSelfMember &&
             isSelfAdmin &&
             !group.disbanding &&
-            !group.disbanded
+            !group.isRetired
 
 /** The timer opens its picker only for an editor whose mutations are not blocked; otherwise it is read-only. */
 internal fun disappearingTimerEditable(

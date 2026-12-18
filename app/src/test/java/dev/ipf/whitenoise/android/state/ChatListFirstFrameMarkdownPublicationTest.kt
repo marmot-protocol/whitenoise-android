@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
@@ -11,6 +10,7 @@ import dev.ipf.marmotkit.MarkdownNostrEntityFfi
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.ui.linkFixture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -37,15 +37,10 @@ class ChatListFirstFrameMarkdownPublicationTest {
                 controller.applyChatListRow(
                     notificationChatListRow().copy(
                         lastMessage =
-                            notifiedMessagePreview().copy(
-                                plaintext = "**Rendered first**",
-                                contentTokens = tokens,
-                            ),
+                            notifiedMessagePreview().copy(plaintext = "**Rendered first**", contentTokens = tokens),
                     ),
                 )
-
                 controller.setChatListVisible(true)
-
                 assertSame(tokens, controller.items.single().previewTokens)
             } finally {
                 controller.onCleared()
@@ -68,7 +63,6 @@ class ChatListFirstFrameMarkdownPublicationTest {
                 )
                 controller.setChatListVisible(true)
                 assertSame(first, controller.items.single().previewTokens)
-
                 controller.setChatListVisible(false)
                 controller.applyChatListRow(
                     notificationChatListRow().copy(
@@ -84,7 +78,6 @@ class ChatListFirstFrameMarkdownPublicationTest {
                     ),
                 )
                 controller.setChatListVisible(true)
-
                 assertSame(latest, controller.items.single().previewTokens)
             } finally {
                 controller.onCleared()
@@ -116,7 +109,6 @@ class ChatListFirstFrameMarkdownPublicationTest {
                         CompletableDeferred<TimelinePageFfi>().also { mediaRequests.add(it) }.await()
                     },
                 )
-
             enrichment.schedule(rows, ACCOUNT_REF, epoch)
             runCurrent()
             assertEquals(1, parseRequests.size)
@@ -127,7 +119,6 @@ class ChatListFirstFrameMarkdownPublicationTest {
             runCurrent()
             assertEquals(2, parseRequests.size)
             assertEquals(2, mediaRequests.size)
-
             val media =
                 timelineRecord(mediaPreview.messageIdHex, mediaPreview.timelineAt, plaintext = "").copy(
                     groupIdHex = mediaRow.groupIdHex,
@@ -144,7 +135,6 @@ class ChatListFirstFrameMarkdownPublicationTest {
             runCurrent()
             assertEquals(2, parseRequests.size)
             assertEquals(2, mediaRequests.size)
-
             val current = markdown("Current")
             parseRequests.last().complete(current)
             mediaRequests.last().complete(currentPage)
@@ -167,35 +157,21 @@ class ChatListFirstFrameMarkdownPublicationTest {
     private fun appState() =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
-            draftStore = DraftStore(EmptyDraftPersistence),
+            draftStore = DraftStore(NoOpDraftPersistence),
             accountIdHexResolver = { ACCOUNT_ID },
-            accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = ACCOUNT_REF,
-                        accountIdHex = ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
             activeAccountRef = ACCOUNT_REF,
         )
 
     /** Wraps [text] in a non-empty projected paragraph document. */
     private fun markdown(text: String) =
-        MarkdownDocumentFfi(
-            truncated = false,
+        StateRecords.markdown(
             blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text)))),
-            blankLinesBefore = ByteArray(0),
         )
 
     /** Builds a mixed-format document that exercises structured first-frame ownership. */
     private fun richMarkdown() =
-        MarkdownDocumentFfi(
-            truncated = false,
+        StateRecords.markdown(
             blocks =
                 listOf(
                     MarkdownBlockFfi.Heading(2u, listOf(MarkdownInlineFfi.Text("Release 🚀"))),
@@ -207,7 +183,7 @@ class ChatListFirstFrameMarkdownPublicationTest {
                             MarkdownInlineFfi.Text(" "),
                             MarkdownInlineFfi.Code("v1"),
                             MarkdownInlineFfi.Text(" "),
-                            MarkdownInlineFfi.Link(
+                            linkFixture(
                                 dest = "https://example.com/release",
                                 title = null,
                                 children = listOf(MarkdownInlineFfi.Text("details")),
@@ -215,27 +191,12 @@ class ChatListFirstFrameMarkdownPublicationTest {
                             ),
                             MarkdownInlineFfi.Text(" "),
                             MarkdownInlineFfi.NostrMention(
-                                MarkdownNostrEntityFfi(
-                                    MarkdownNostrHrpFfi.NPUB,
-                                    "npub1" + "q".repeat(58),
-                                ),
+                                MarkdownNostrEntityFfi(MarkdownNostrHrpFfi.NPUB, "npub1" + "q".repeat(58)),
                             ),
                         ),
                     ),
                 ),
-            blankLinesBefore = ByteArray(0),
         )
-
-    private object EmptyDraftPersistence : DraftPersistence {
-        /** Starts each projection test without lifecycle draft state. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Ignores unrelated lifecycle writes during chat-list projection tests. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         const val ACCOUNT_REF = "alice"

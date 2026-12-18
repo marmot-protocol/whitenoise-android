@@ -34,7 +34,7 @@ class PlaybackPlaintextPurgeTest {
     fun namesRoundTripThroughTheSharedWriterFormat() {
         val name = playbackPlaintextFileName("ab12", 3, 7uL, "m4a")
 
-        assertEquals("ab12-3-7.m4a", name)
+        assertEquals("ab12-3-7.v2.m4a", name)
         assertEquals(PlaybackPlaintextName("ab12", 3, 7uL), parsePlaybackPlaintextName(name))
         assertEquals(PlaybackPlaintextName("ab12", 3, 7uL), parsePlaybackPlaintextName("$name.cache-4--1234.tmp"))
         assertEquals(PlaybackPlaintextName("ab12", 3, 7uL), parsePlaybackPlaintextName("$name.cache-4-1234.tmp"))
@@ -46,6 +46,16 @@ class PlaybackPlaintextPurgeTest {
         assertEquals("a malformed hash is left out of the name", name, malformed)
         assertNull(parsePlaybackPlaintextName("vidmeta-123.tmp"))
         assertNull(parsePlaybackPlaintextName("ab12-x-7.m4a"))
+    }
+
+    /** Upgrading the player must not strand unverified plaintext or partial publications after deletion. */
+    @Test
+    fun purgeStillRecognizesUnversionedCopiesAndTheirTemporaryFiles() {
+        val oldVoice = file(voice, "abc-0-1.m4a")
+        val oldVideo = file(video, "def-3-2-$HASH_A.mp4.cache-4--9.tmp")
+        purgeMessagePlaybackPlaintext(root, setOf("abc"), setOf(HASH_A))
+        assertFalse(oldVoice.exists())
+        assertFalse(oldVideo.exists())
     }
 
     /** A purge deletes exactly the named messages' copies in both directories. */
@@ -230,6 +240,37 @@ class PlaybackPlaintextPurgeTest {
 
         assertEquals(emptySet<PlaybackPlaintextName>(), purgeMessagePlaybackPlaintext(root, emptySet(), emptySet()))
         assertTrue(copy.exists())
+    }
+
+    /** Ephemeral copies with randomized metadata-free filenames are purged by message id and ciphertext hash. */
+    @Test
+    fun purgeDeletesTrackedEphemeralCopiesByMessageIdAndCiphertextHash() {
+        val voiceSlot = EphemeralPlaybackSlot(root, MediaCacheDirs.VOICE, "msg-a", 0, 1uL, HASH_A)
+        val videoSlot = EphemeralPlaybackSlot(root, MediaCacheDirs.VIDEO, "msg-b", 1, 2uL, HASH_B)
+        val keptSlot = EphemeralPlaybackSlot(root, MediaCacheDirs.VOICE, "msg-c", 0, 1uL)
+        val voiceEntry = EphemeralPlaybackStore.beginPublication(voiceSlot).also { it.file.writeBytes(byteArrayOf(1)) }
+        val videoEntry = EphemeralPlaybackStore.beginPublication(videoSlot).also { it.file.writeBytes(byteArrayOf(2)) }
+        val keptEntry = EphemeralPlaybackStore.beginPublication(keptSlot).also { it.file.writeBytes(byteArrayOf(3)) }
+        assertTrue(EphemeralPlaybackStore.commitPublication(voiceEntry))
+        assertTrue(EphemeralPlaybackStore.commitPublication(videoEntry))
+        assertTrue(EphemeralPlaybackStore.commitPublication(keptEntry))
+        assertTrue(isEphemeralPlaybackFileName(voiceEntry.file.name))
+        assertFalse("msg-a" in voiceEntry.file.name)
+        assertFalse(HASH_A in voiceEntry.file.name)
+
+        val purged = purgeMessagePlaybackPlaintext(root, setOf("MSG-A"), setOf(HASH_B.uppercase()))
+
+        assertFalse(voiceEntry.file.exists())
+        assertFalse(videoEntry.file.exists())
+        assertTrue(keptEntry.file.exists())
+        assertEquals(
+            setOf(
+                PlaybackPlaintextName("msg-a", 0, 1uL, HASH_A),
+                PlaybackPlaintextName("msg-b", 1, 2uL, HASH_B),
+            ),
+            purged,
+        )
+        EphemeralPlaybackStore.forgetUnder(root)
     }
 
     private companion object {

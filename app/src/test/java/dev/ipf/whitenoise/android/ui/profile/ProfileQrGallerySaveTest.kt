@@ -16,7 +16,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -27,7 +26,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.IOException
@@ -35,7 +33,6 @@ import java.io.IOException
 /** The gallery saver renders, guards ownership and publishes the profile card without owning any screen state. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36])
 class ProfileQrGallerySaveTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val spec =
@@ -50,9 +47,8 @@ class ProfileQrGallerySaveTest {
     fun resetResolver() = ShadowContentResolver.reset()
 
     /** Decode the actual MediaStore output, including an avatar, instead of checking a callback payload. */
-    @Test
-    fun publishedGalleryPngContainsTheProfileQrAndAvatar() =
-        runBlocking {
+    @Test fun publishedGalleryPngContainsTheProfileQrAndAvatar() =
+        runTest {
             val provider = ProfileQrGalleryProvider(context)
             ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
             val avatar = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
@@ -86,8 +82,7 @@ class ProfileQrGallerySaveTest {
         }
 
     /** Only the first tap owns the suspended render; losing the origin prevents gallery insertion. */
-    @Test
-    fun duplicateTapsAndReplacedOriginDoNotSave() =
+    @Test fun duplicateTapsAndReplacedOriginDoNotSave() =
         runTest {
             val pending = CompletableDeferred<ByteArray>()
             val action = ProfileQrGallerySave()
@@ -111,8 +106,7 @@ class ProfileQrGallerySaveTest {
         }
 
     /** Revocation while the storage dispatcher is queued must still prevent the irreversible insert. */
-    @Test
-    fun queuedStorageRechecksOwnershipBeforeInsertion() =
+    @Test fun queuedStorageRechecksOwnershipBeforeInsertion() =
         runTest {
             val provider = ProfileQrGalleryProvider(context)
             ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
@@ -130,8 +124,7 @@ class ProfileQrGallerySaveTest {
         }
 
     /** A skipped write stays silent even if ownership returns before its result is delivered. */
-    @Test
-    fun brieflyReplacedOriginDoesNotReportAWriteFailure() =
+    @Test fun brieflyReplacedOriginDoesNotReportAWriteFailure() =
         runTest {
             val provider = ProfileQrGalleryProvider(context)
             ShadowContentResolver.registerProviderInternal(MediaStore.AUTHORITY, provider)
@@ -145,8 +138,7 @@ class ProfileQrGallerySaveTest {
         }
 
     /** Cancelled rendering releases the busy guard and does not turn cancellation into save feedback. */
-    @Test
-    fun cancellationAndFailedWritesReleaseTheAction() =
+    @Test fun cancellationAndFailedWritesReleaseTheAction() =
         runTest {
             val pending = CompletableDeferred<ByteArray>()
             val action = ProfileQrGallerySave()
@@ -159,17 +151,14 @@ class ProfileQrGallerySaveTest {
             assertEquals(false, action.save(context, spec, { true }, { byteArrayOf(1) }, { false }))
             assertFalse(action.inProgress)
             val failed =
-                runCatching {
-                    action.save(context, spec, { true }, { byteArrayOf(1) }, { throw IOException("full") })
-                }
+                runCatching { action.save(context, spec, { true }, { byteArrayOf(1) }, { throw IOException("full") }) }
             assertTrue(failed.exceptionOrNull() is IOException)
             assertFalse(action.inProgress)
             assertEquals(true, action.save(context, spec, { true }, { byteArrayOf(1) }, { true }))
         }
 
     /** A completed write can survive dismissal, but its old sheet must not report completion in a new account. */
-    @Test
-    fun dismissedDuringStorageSuppressesStaleFeedback() =
+    @Test fun dismissedDuringStorageSuppressesStaleFeedback() =
         runTest {
             val action = ProfileQrGallerySave()
             var current = true

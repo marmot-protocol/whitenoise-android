@@ -48,11 +48,7 @@ class ConversationTabletopTest {
         assertEquals(ConversationTabletop(450.dp, 10.dp), conversationTabletop(gapped, 900.dp))
     }
 
-    /**
-     * Half open, the bottom bar fills the lower half with the composer at its top, so the messages
-     * end at the hinge; opening flat returns the composer to the bottom edge. The composer keeps its
-     * composition either way, and with it the draft.
-     */
+    /** Half open, the composer sits at the hinge; flat it returns to the bottom, keeping its draft either way. */
     @Test
     fun composerMovesToTheHingeAndKeepsItsState() {
         val tabletop = mutableStateOf(true)

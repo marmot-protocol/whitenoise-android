@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,43 +32,33 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleColumnTestTag
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** Exercises Read more on the real route in history and at the newest edge. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class ConversationInlineReadMoreScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class ConversationInlineReadMoreScreenshotTest : ShotsComposeV2Test() {
     private var controller: ConversationController? = null
     private var publishCount = 0
-    private val originalTimeZone = TimeZone.getDefault()
 
-    /** Releases the conversation and restores the process-wide time zone after each test. */
-    @After
-    fun releaseFixture() {
+    @get:Rule val clock = ShotsClockRule()
+
+    @After fun releaseFixture() {
         controller?.onCleared()
-        TimeZone.setDefault(originalTimeZone)
     }
 
     /**
      * Expanding a long history message keeps the existing composer mounted. Sending from it still reveals the
      * accepted outgoing message above that composer.
      */
-    @Test
-    fun acceptedSendAfterInlineReadMoreRevealsThePendingTail() {
+    @Test fun acceptedSendAfterInlineReadMoreRevealsThePendingTail() {
         val conversation = createConversation(longMessageAtTail = false)
         val evidence = SendRouteEvidence()
         composeRule.mountSendRouteConversation(conversation, evidence)
@@ -85,7 +74,6 @@ class ConversationInlineReadMoreScreenshotTest {
         assertFirstNewLineIsVisible(evidence)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_read_more_inline.png")
         evidence.writes.clear()
-
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         awaitConversationCondition { publishCount == 1 }
@@ -110,8 +98,7 @@ class ConversationInlineReadMoreScreenshotTest {
     }
 
     /** Expanding the newest bubble keeps following the chat if its new end remains at the natural tail. */
-    @Test
-    fun smallExpansionAtNaturalTailKeepsFollowingNewest() {
+    @Test fun smallExpansionAtNaturalTailKeepsFollowingNewest() {
         val conversation = createConversation(longMessageAtTail = true)
         val evidence = SendRouteEvidence()
         // Keep the caret visible: its blink phase is unrelated to Read more geometry.
@@ -135,7 +122,6 @@ class ConversationInlineReadMoreScreenshotTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/conversation_read_more_at_tail.png")
     }
 
-    /** Finds the interactive Read more footer, excluding the zero-size measurement copy. */
     private fun visibleReadMoreButton(context: Context) =
         composeRule.onNode(
             hasText(context.getString(R.string.message_read_more)) and
@@ -164,9 +150,7 @@ class ConversationInlineReadMoreScreenshotTest {
         )
     }
 
-    /** Seeds one long body at the history anchor or a smaller expandable body at the newest edge. */
     private fun createConversation(longMessageAtTail: Boolean): ConversationController {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         val records =
             List(60) { index ->
                 val text =

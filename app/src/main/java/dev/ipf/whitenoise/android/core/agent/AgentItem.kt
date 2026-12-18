@@ -148,12 +148,34 @@ sealed interface AgentItemBody {
         val rights: AgentSessionRights? = null,
         /** The owner's optional name for this install, such as "laptop", to tell two installs of one harness apart. */
         val label: String? = null,
+        val filesIn: AgentFilesIn? = null,
+        /** A prompt joins the current turn when the agent reports mid_turn: fold. */
+        val foldsPromptsIntoActiveTurn: Boolean = false,
     ) : AgentItemBody
 
     /** A type this app does not know yet. The row falls back to the plain rendering. */
     data class Unknown(
         val type: String,
     ) : AgentItemBody
+}
+
+/** What the current session says the agent can read. A missing or unknown value stays unknown. */
+enum class AgentFilesIn {
+    None,
+    Images,
+    Any,
+    ;
+
+    companion object {
+        /** Maps the wire `files_in` value to its entry, or null when missing or unknown. */
+        internal fun parse(value: String?): AgentFilesIn? =
+            when (value) {
+                "none" -> None
+                "images" -> Images
+                "any" -> Any
+                else -> null
+            }
+    }
 }
 
 enum class AgentToolKind {
@@ -188,6 +210,7 @@ data class AgentApprovalChoice(
     val id: String,
     val label: String,
     val allows: Boolean,
+    val labelTruncated: Boolean = false,
 )
 
 @Immutable
@@ -213,7 +236,12 @@ data class AgentQuestionAnswer(
     val questionId: String,
     val optionIds: List<String>,
     val text: String?,
-)
+) {
+    override fun toString(): String {
+        val safeText = if (text == null) "null" else "<redacted>"
+        return "AgentQuestionAnswer(questionId=$questionId, optionIds=$optionIds, text=$safeText)"
+    }
+}
 
 enum class AgentPlanEntryState { Pending, Running, Done }
 
@@ -261,6 +289,13 @@ data class AgentSessionSetting(
     val options: List<String> = emptyList(),
     /** True when changing it needs the right to approve rather than the right to prompt. */
     val approve: Boolean = false,
+    /** True when [options] are the app's suggestions because the agent published no list of its own. */
+    val suggested: Boolean = false,
+    /**
+     * The owner's key for an owner-only control the session names an owner for; null otherwise, including an
+     * owner-only control in a session that does not name its owner, which keeps its [approve] gate.
+     */
+    val requiredOwner: String? = null,
 )
 
 /**

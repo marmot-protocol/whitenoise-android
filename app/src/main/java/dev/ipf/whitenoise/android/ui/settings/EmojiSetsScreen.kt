@@ -3,10 +3,13 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -36,7 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.EmojiSetFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.emojiSetAddress
+import dev.ipf.whitenoise.android.core.EmojiSetSearchCoordinator
 import dev.ipf.whitenoise.android.state.EmojiSetNotice
 import dev.ipf.whitenoise.android.state.EmojiSetsBackend
 import dev.ipf.whitenoise.android.state.EmojiSetsController
@@ -45,7 +48,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.emojiSetsBackend
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
 import dev.ipf.whitenoise.android.ui.EmojiLabel
-import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -90,6 +92,7 @@ internal fun EmojiSetsScreen(
         val controller = remember { EmojiSetsController(backend, appState.emojiSetLibrary::invalidate) }
         val images = rememberEmojiSetImages(controller.state.preview, backend)
         val scope = rememberCoroutineScope()
+        val search = remember(scope) { EmojiSetSearchCoordinator(scope) }
         // The browser's last search, kept for the Back that returns from a set's page.
         var lastSearch by rememberSaveable { mutableStateOf<String?>(null) }
         val back = {
@@ -124,23 +127,19 @@ internal fun EmojiSetsScreen(
             state = controller.state,
             onBack = back,
             onSearch = { query ->
-                val address = query.takeIf { it.startsWith("30030:") } ?: emojiSetAddress(query)
-                when {
-                    address == null -> {
+                search.submit(
+                    query = query,
+                    onDiscover = {
                         lastSearch = query.trim().ifBlank { null }
-                        scope.launch { controller.discover(query) }
-                    }
-                    // A pasted address opens the set's own page; on that page it refreshes the set in place.
-                    onOpenPreview != null && previewCoordinate == null -> onOpenPreview(address)
-                    else -> scope.launch { controller.open(address) }
-                }
+                        controller.discover(query)
+                    },
+                    onPreview = onOpenPreview.takeIf { previewCoordinate == null },
+                    onOpen = controller::open,
+                )
             },
             onShow = { set -> if (onOpenPreview != null) onOpenPreview(set.coordinate) else controller.show(set) },
             previewPage = previewCoordinate != null,
-            onRetryPreview =
-                previewCoordinate?.let { coordinate ->
-                    { scope.launch { controller.preview(coordinate) } }
-                },
+            onRetryPreview = previewCoordinate?.let { c -> { scope.launch { controller.preview(c) } } },
             images = images,
             onInstall = { appState.launchMutation { controller.install() } },
             onCancel = controller::cancelInstall,
@@ -313,12 +312,7 @@ private fun EmojiSetQuery(
         Button(
             onClick = { onSearch(field.text.toString().trim()) },
             modifier =
-                Modifier.explainOnLongPress(
-                    Explanation(
-                        findLabel,
-                        stringResource(R.string.explanation_organize_emoji_find),
-                    ),
-                ),
+                Modifier.explainOnLongPress(findLabel, R.string.explanation_organize_emoji_find),
             enabled = !busy,
         ) {
             Text(findLabel)
@@ -379,3 +373,41 @@ private val HexLike = Regex("""[0-9a-fA-F-]{12,}""")
 private val Timestamp = Regex("""\d{8,}""")
 private const val WORD_SEPARATORS = " -_."
 private const val RANDOM_TOKEN_LENGTH = 16
+
+/** One heading of the Emoji sets list; the installed section also lists the pre-installed sets. */
+internal fun LazyListScope.emojiSetSection(
+    @StringRes heading: Int,
+    sets: List<EmojiSetFfi>,
+    busy: Boolean,
+    onShow: (EmojiSetFfi) -> Unit,
+    builtins: BuiltinEmojiSetChoices? = null,
+) {
+    if (sets.isEmpty() && builtins == null) return
+    item(key = "heading.$heading") { SettingsSection(stringResource(heading)) }
+    // The shipped White Noise and Marmot sets sit with the installed sets and can be hidden like them.
+    if (builtins != null) builtinEmojiSetRows(builtins, enabled = !busy)
+    items(sets, key = { it.coordinate }) { set ->
+        SettingsGroup {
+            row("set") { context ->
+                SettingsAction(
+                    context = context,
+                    title = set.displayTitle(),
+                    subtitle =
+                        when {
+                            set.installed?.updateAvailable == true ->
+                                stringResource(R.string.emoji_sets_update_available)
+                            set.installed != null -> stringResource(R.string.emoji_sets_installed)
+                            else -> {
+                                val count = set.emoji.size
+                                pluralStringResource(R.plurals.emoji_sets_item_count, count, count)
+                            }
+                        },
+                    explanation = stringResource(R.string.explanation_organize_emoji_set),
+                    enabled = !busy,
+                    onClick = { onShow(set) },
+                    leading = { SettingsLeadingIcon(R.drawable.ic_category) },
+                )
+            }
+        }
+    }
+}

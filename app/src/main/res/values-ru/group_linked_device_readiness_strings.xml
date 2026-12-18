@@ -4,4 +4,11 @@
     <string name="group_linked_devices_block_update">На одном из устройств нужно обновить приложение.</string>
     <string name="group_linked_devices_block_rejoin">Одному из устройств нужно снова присоединиться к этому чату.</string>
     <string name="group_linked_devices_block_limit">У этого аккаунта слишком много связанных устройств в этом чате.</string>
+    <string name="group_account_devices_waiting_for">Ожидание: %1$s.</string>
+    <plurals name="group_account_devices_waiting_others">
+        <item quantity="one">ещё %d участник</item>
+        <item quantity="few">ещё %d участника</item>
+        <item quantity="many">ещё %d участников</item>
+        <item quantity="other">ещё %d участника</item>
+    </plurals>
 </resources>

@@ -69,12 +69,7 @@ class ConversationPendingMembershipIntegrationTest {
                 rule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
                 assertPendingAboveComposer(pendingLabel(app, peer.memberIdHex))
                 val changes =
-                    listOf(
-                        TimelineMessageChangeFfi.Upsert(
-                            TimelineUpdateTriggerFfi.NEW_MESSAGE,
-                            remoteEvent(),
-                        ),
-                    )
+                    listOf(TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.NEW_MESSAGE, remoteEvent()))
                 rule.runOnIdle {
                     controller.testApplyLiveTimelineChanges(changes)
                     controller.testApplyLiveTimelineChanges(changes)
@@ -161,9 +156,7 @@ class ConversationPendingMembershipIntegrationTest {
                     listOf(
                         TimelineMessageChangeFfi.Upsert(
                             TimelineUpdateTriggerFfi.GROUP_SYSTEM,
-                            remoteEvent().copy(
-                                messageIdHex = "new-live-event",
-                            ),
+                            remoteEvent().copy(messageIdHex = "new-live-event"),
                         ),
                     ),
                 )
@@ -172,9 +165,7 @@ class ConversationPendingMembershipIntegrationTest {
                     listOf(
                         TimelineMessageChangeFfi.Upsert(
                             TimelineUpdateTriggerFfi.GROUP_SYSTEM,
-                            remoteEvent().copy(
-                                messageIdHex = "new-live-event",
-                            ),
+                            remoteEvent().copy(messageIdHex = "new-live-event"),
                         ),
                     ),
                 )

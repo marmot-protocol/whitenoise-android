@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio.tts
 
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,7 +40,7 @@ class AndroidTtsPlaybackCheckTest {
             engine.recordRefusals()
             engine.speak("First.", "u0")
             engine.speak("Second.", "u1")
-            assertTrue(tts.allSpoken.await(5, TimeUnit.SECONDS))
+            tts.allSpoken.awaitSignal()
 
             awaitParkedIn(handOffThread, "awaitSilent")
             assertEquals("no read while the first sentence is audible", 1, tts.voiceReads)
@@ -62,7 +63,7 @@ class AndroidTtsPlaybackCheckTest {
             val engine = offlineEngine(tts, thread)
             engine.recordRefusals()
             engine.speak("Private.", "u1")
-            assertTrue(tts.lookupStarted.await(5, TimeUnit.SECONDS))
+            tts.lookupStarted.awaitSignal()
             engine.speak("Queued first.", "u2")
             engine.speak("Queued second.", "u3")
             assertEquals(2, thread.queue.size)
@@ -94,10 +95,10 @@ class AndroidTtsPlaybackCheckTest {
             val engine = offlineEngine(tts, thread)
             engine.recordRefusals()
             engine.speak("Private.", "u1")
-            assertTrue(tts.lookupStarted.await(5, TimeUnit.SECONDS))
+            tts.lookupStarted.awaitSignal()
             try {
                 val change = others.submit<Int> { engine.setLanguage(Locale.UK) }
-                assertTrue(tts.languageStarted.await(5, TimeUnit.SECONDS))
+                tts.languageStarted.awaitSignal()
 
                 others.submit(engine::stop).get(1, TimeUnit.SECONDS)
                 lookup.countDown()
@@ -145,7 +146,7 @@ class AndroidTtsPlaybackCheckTest {
         try {
             val waiting = CountDownLatch(1)
             val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, waiting.marking { true }) }
-            assertTrue(waiting.await(5, TimeUnit.SECONDS))
+            waiting.awaitSignal()
             assertEquals("no playback call while a sentence is audible", 1L, tts.languageStarted.count)
 
             others.submit(engine::stop).get(1, TimeUnit.SECONDS)
@@ -183,7 +184,7 @@ class AndroidTtsPlaybackCheckTest {
         try {
             val waiting = CountDownLatch(1)
             val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, waiting.marking { true }) }
-            assertTrue(waiting.await(5, TimeUnit.SECONDS))
+            waiting.awaitSignal()
             assertEquals("no playback call while a sentence is audible", 1L, tts.languageStarted.count)
 
             requireNotNull(tts.listener).onDone("u0")
@@ -211,9 +212,9 @@ class AndroidTtsPlaybackCheckTest {
             val waiting = CountDownLatch(1)
             val change = others.submit<Int> { engine.setLanguageWhenSilent(Locale.UK, waiting.marking { true }) }
             // The change reaches its wait for silence before the stop begins.
-            assertTrue(waiting.await(5, TimeUnit.SECONDS))
+            waiting.awaitSignal()
             val stop = others.submit(engine::stop)
-            assertTrue(tts.stopStarted.await(5, TimeUnit.SECONDS))
+            tts.stopStarted.awaitSignal()
             assertFalse(
                 "the language change ran while the stop was silencing playback",
                 tts.languageStarted.await(SETTLE_MS, TimeUnit.MILLISECONDS),

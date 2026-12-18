@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotKitException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -49,9 +48,7 @@ class ChatListStartupTest {
         val controller = controller()
         assertTrue(controller.isLoading)
         assertFalse(controller.startupTakingLonger)
-
         runBlocking { controller.watchSlowChatListStartup(controller.bindEpoch, delayMillis = 0L) }
-
         assertTrue(controller.startupTakingLonger)
     }
 
@@ -59,9 +56,7 @@ class ChatListStartupTest {
     @Test
     fun staleBindEpochDoesNotReportSlowStart() {
         val controller = controller()
-
         runBlocking { controller.watchSlowChatListStartup(controller.bindEpoch - 1L, delayMillis = 0L) }
-
         assertFalse(controller.startupTakingLonger)
     }
 
@@ -85,18 +80,7 @@ class ChatListStartupTest {
                 context = ApplicationProvider.getApplicationContext(),
                 draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                 accountIdHexResolver = { null },
-                accounts =
-                    listOf(
-                        AccountSummaryFfi(
-                            label = ACCOUNT_REF,
-                            accountIdHex = ACCOUNT_ID,
-                            localSigning = true,
-                            externalSigning = false,
-                            signedOut = false,
-                            running = true,
-                            unlinked = false,
-                        ),
-                    ),
+                accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
                 activeAccountRef = ACCOUNT_REF,
             )
         return ChatsController(appState, ACCOUNT_REF, { Long.MAX_VALUE }) { _, _ -> emptyList() }.also(controllers::add)

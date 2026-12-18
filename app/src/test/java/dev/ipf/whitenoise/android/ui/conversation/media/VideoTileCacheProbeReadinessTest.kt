@@ -16,6 +16,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
@@ -32,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -53,6 +57,26 @@ class VideoTileCacheProbeReadinessTest {
 
     @Test
     fun bubbleKnownMissOffersDownloadOnlyAfterItsProbeCompletes() = exercise(bubble = true, retained = false)
+
+    @Test
+    fun bubbleSentDiskMissNeverOffersDownloadWhileIntentSettles() {
+        exerciseRetainedWithoutDiskCopy(bubble = true, mine = true, holdMdkProbe = false)
+    }
+
+    @Test
+    fun gridSentDiskMissNeverOffersDownloadWhileIntentSettles() {
+        exerciseRetainedWithoutDiskCopy(bubble = false, mine = true, holdMdkProbe = false)
+    }
+
+    @Test
+    fun bubbleReceivedMdkRetainedNeverOffersDownloadWhileMdkProbeOrIntentIsPending() {
+        exerciseRetainedWithoutDiskCopy(bubble = true, mine = false, holdMdkProbe = true)
+    }
+
+    @Test
+    fun gridReceivedMdkRetainedNeverOffersDownloadWhileMdkProbeOrIntentIsPending() {
+        exerciseRetainedWithoutDiskCopy(bubble = false, mine = false, holdMdkProbe = true)
+    }
 
     private fun exercise(
         bubble: Boolean,
@@ -82,6 +106,76 @@ class VideoTileCacheProbeReadinessTest {
         }
     }
 
+    /**
+     * Steps frame-by-frame across host disk miss, MDK retention probe, and intent settlement to verify
+     * Download is never offered on any intermediate frame before materialization shows Play.
+     */
+    private fun exerciseRetainedWithoutDiskCopy(
+        bubble: Boolean,
+        mine: Boolean,
+        holdMdkProbe: Boolean,
+    ) {
+        val fixture =
+            ProbeFixture(
+                bubble = bubble,
+                retained = false,
+                mine = mine,
+                mdkRetained = true,
+                holdMdkProbe = holdMdkProbe,
+            )
+        var mounted by mutableStateOf(true)
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent { if (mounted) WhiteNoiseTheme { MountedTile(fixture) } }
+            awaitSignalWhileSteppingFrames(fixture.entered, "Disk probe did not start")
+            fixture.release.countDown()
+            assertTrue("Disk probe did not finish", fixture.diskProbeReturned.await(10, TimeUnit.SECONDS))
+            if (holdMdkProbe) {
+                awaitSignalWhileSteppingFrames(fixture.mdkEntered, "MDK probe did not start")
+                repeat(5) {
+                    composeRule.mainClock.advanceTimeByFrame()
+                    nodes(R.string.media_tap_to_download).assertCountEquals(0)
+                    nodes(R.string.media_opening).assertCountEquals(1)
+                }
+                fixture.mdkRelease.countDown()
+            }
+            var ready = false
+            val deadline = System.currentTimeMillis() + 10_000L
+            while (System.currentTimeMillis() < deadline) {
+                composeRule.mainClock.advanceTimeByFrame()
+                nodes(R.string.media_tap_to_download).assertCountEquals(0)
+                if (nodes(R.string.reply_media_video).fetchSemanticsNodes().isNotEmpty()) {
+                    ready = true
+                    break
+                }
+                Thread.sleep(10)
+            }
+            assertTrue("Retained video tile never reached Play affordance", ready)
+            fixture.assertNoTransfer()
+        } finally {
+            fixture.release.countDown()
+            fixture.mdkRelease.countDown()
+            composeRule.mainClock.autoAdvance = true
+            composeRule.runOnIdle { mounted = false }
+            composeRule.waitForIdle()
+            fixture.close()
+        }
+    }
+
+    /** Pumps Compose frames while waiting for an off-main signal so IO->Main hops never stall with autoAdvance off. */
+    private fun awaitSignalWhileSteppingFrames(
+        signal: CountDownLatch,
+        message: String,
+    ) {
+        val deadline = System.currentTimeMillis() + 10_000L
+        while (signal.count > 0L && System.currentTimeMillis() < deadline) {
+            composeRule.mainClock.advanceTimeByFrame()
+            nodes(R.string.media_tap_to_download).assertCountEquals(0)
+            Thread.sleep(10)
+        }
+        assertTrue(message, signal.count == 0L)
+    }
+
     private fun nodes(resource: Int) =
         composeRule.onAllNodesWithContentDescription(
             ApplicationProvider.getApplicationContext<Context>().getString(resource),
@@ -97,7 +191,8 @@ class VideoTileCacheProbeReadinessTest {
                 controller = fixture.controller,
                 appState = fixture.host.state,
                 onOpenConversationMedia = {},
-                mine = false,
+                mine = fixture.mine,
+                videoFileResolver = fixture.videoFileResolver,
                 cacheFileProbe = fixture.probe,
             )
         } else {
@@ -107,10 +202,11 @@ class VideoTileCacheProbeReadinessTest {
                 reference = fixture.reference,
                 controller = fixture.controller,
                 appState = fixture.host.state,
-                mine = false,
+                mine = fixture.mine,
                 onTap = {},
                 overflowCount = 0,
                 modifier = Modifier.size(160.dp),
+                videoFileResolver = fixture.videoFileResolver,
                 cacheFileProbe = fixture.probe,
             )
         }
@@ -121,6 +217,9 @@ class VideoTileCacheProbeReadinessTest {
 private class ProbeFixture(
     val bubble: Boolean,
     retained: Boolean,
+    val mine: Boolean = false,
+    mdkRetained: Boolean = false,
+    holdMdkProbe: Boolean = false,
 ) : AutoCloseable {
     val host = MediaDownloadIntegrationFixture()
     val controller =
@@ -132,20 +231,54 @@ private class ProbeFixture(
     private val index = if (bubble) 22 else 23
     val messageId = request(index).messageIdHex
     val reference = reference(index).copy(fileName = "video.mp4", mediaType = "video/mp4")
-    private val cacheFile = videoAttachmentCacheFileForTests(context, messageId, 0, reference)
+    private val slot =
+        EphemeralPlaybackSlot(
+            context.cacheDir,
+            MediaCacheDirs.VIDEO,
+            messageId,
+            0,
+            reference.sourceEpoch,
+            reference.ciphertextSha256,
+        )
+    private var cacheFile: File = EphemeralPlaybackStore.allocateFile(context.cacheDir, MediaCacheDirs.VIDEO)
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
+    val diskProbeReturned = CountDownLatch(1)
+    val mdkEntered = CountDownLatch(1)
+    val mdkRelease = CountDownLatch(1)
     val probe: VideoAttachmentCacheProbe = { probeContext, id, attachment, descriptor ->
         assertNotEquals("Disk probing must stay off Main", Looper.getMainLooper(), Looper.myLooper())
         entered.countDown()
         check(release.await(20, TimeUnit.SECONDS)) { "Synthetic video cache probe was not released" }
-        cachedVideoAttachmentFile(probeContext, id, attachment, descriptor)
+        cachedVideoAttachmentFile(probeContext, id, attachment, descriptor).also {
+            diskProbeReturned.countDown()
+        }
+    }
+    val videoFileResolver: VideoViewerFileResolver = { _, _, _, _, _, _, _ ->
+        val entry = EphemeralPlaybackStore.beginPublication(slot)
+        entry.file.parentFile!!.mkdirs()
+        entry.file.writeBytes(byteArrayOf(1, 2, 3, 4))
+        EphemeralPlaybackStore.commitPublication(entry)
+        cacheFile = entry.file
+        cacheFile
     }
 
     init {
-        cacheFile.parentFile!!.mkdirs()
-        cacheFile.delete()
-        if (retained) cacheFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+        EphemeralPlaybackStore.detachForInvalidation(slot)?.delete()
+        if (retained) {
+            val entry = EphemeralPlaybackStore.beginPublication(slot)
+            entry.file.parentFile!!.mkdirs()
+            entry.file.writeBytes(byteArrayOf(1, 2, 3, 4))
+            EphemeralPlaybackStore.commitPublication(entry)
+            cacheFile = entry.file
+        }
+        if (mdkRetained) host.retainNatively(index, byteArrayOf(1, 2, 3, 4))
+        if (holdMdkProbe) {
+            host.onLocalAssetProbe = {
+                mdkEntered.countDown()
+                check(mdkRelease.await(20, TimeUnit.SECONDS)) { "Synthetic MDK probe was not released" }
+            }
+        }
     }
 
     fun assertNoTransfer() {
@@ -156,6 +289,7 @@ private class ProbeFixture(
 
     override fun close() {
         release.countDown()
+        mdkRelease.countDown()
         host.close()
         cacheFile.delete()
     }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_reason_label">The link text differs from the address.</string>
+    <string name="link_reason_controls">The link text contains hidden characters.</string>
+    <string name="link_reason_international">A domain uses international characters.</string>
+    <string name="link_reason_address">The link points to an IP address.</string>
+    <string name="link_reason_private">The destination may be on a private network.</string>
+    <string name="link_reason_credentials">The URL includes a username or password.</string>
+    <string name="link_reason_port">The link uses a nonstandard port.</string>
+    <string name="verified_attachment_save_only">This file may be unsafe to open. You can save it instead.</string>
+    <string name="media_external_open_confirm_title">Open in another app?</string>
+    <string name="media_external_open_confirm_message">White Noise can’t check what another app does with this file. Only open files you trust.</string>
+    <string name="media_external_open_confirm_type">File type: %1$s</string>
+    <string name="media_external_open_confirm_type_with_mime">File type: %1$s (%2$s)</string>
+    <string name="media_external_open_confirm_action">Open</string>
+</resources>

@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 
+internal const val MAX_AVATAR_BYTES = 2 * 1024 * 1024
+private const val MAX_BANNER_BYTES = 4 * 1024 * 1024
+
 /** The two decode policies the shared profile-image loader serves (#2762). */
 internal enum class ProfileImageVariant {
     AVATAR,
@@ -24,8 +27,31 @@ internal data class ProfileImageRequest(
     val maxBytes: Int,
     /** The worker domain a decode for this request uses; never part of the cache key. */
     val domain: MediaTrustDomain = MediaTrustDomain.Unique,
+    val owner: String? = null,
+    val publicUrl: Boolean = false,
 ) {
     val cacheKey: String get() = profileImageCacheKey(url, variant, maxDimension)
+
+    /** A profile never takes the public URL route, even if its caller mistakenly requested it. */
+    val usePublicUrl: Boolean get() = publicUrl && domain == MediaTrustDomain.Unique
+
+    /** Public probes share one fetch with the group thumbnail. Profile requests retain both account keys. */
+    val flight: ProfileFetchKey
+        get() {
+            val viewer = (domain as? MediaTrustDomain.PublicProfiles)?.account
+            return ProfileFetchKey(cacheKey, viewer, owner.takeUnless { usePublicUrl }, usePublicUrl)
+        }
+}
+
+/** An account-specific hold must not prevent a different viewer from starting an eligible download. */
+internal data class ProfileFetchKey(
+    val cacheKey: String,
+    val viewer: String?,
+    val owner: String?,
+    val publicUrl: Boolean,
+) {
+    /** Keep identifiers and URLs out of diagnostics. */
+    override fun toString(): String = "ProfileFetchKey"
 }
 
 /** Marks a banner cache key, so the partition an entry belongs to can be read back off its key. */
@@ -112,6 +138,7 @@ internal class PartitionedProfileImageCache(
         try {
             avatars.trimToSize(trim.targetBytes(avatars.maxSize().toLong()).toInt())
             banners.trimToSize(trim.targetBytes(banners.maxSize().toLong()).toInt())
+            ChatRowAvatarPixels.trimMemory(trim)
         } finally {
             trimmingMemory = false
         }
@@ -122,6 +149,7 @@ internal class PartitionedProfileImageCache(
         // LruCache.evictAll() marks each callback as evicted, just like capacity trimming.
         avatars.snapshot().keys.forEach(avatars::remove)
         banners.evictAll()
+        ChatRowAvatarPixels.evictStoredAvatars { true }
     }
 
     /**
@@ -134,6 +162,7 @@ internal class PartitionedProfileImageCache(
             .keys
             .filter(retired)
             .forEach(avatars::remove)
+        ChatRowAvatarPixels.evictStoredAvatars(retired)
     }
 
     /** Bytes currently charged to [variant]'s budget, so each ceiling can be asserted directly. */
@@ -179,3 +208,32 @@ internal class PartitionedProfileImageCache(
         }
     }
 }
+
+/** The avatar-variant request for [url], whose cache key stays the bare URL. */
+internal fun avatarRequest(
+    url: String,
+    domain: MediaTrustDomain,
+    owner: String? = null,
+) = ProfileImageRequest(
+    url = url,
+    variant = ProfileImageVariant.AVATAR,
+    maxDimension = PROFILE_AVATAR_MAX_DIMENSION,
+    maxBytes = MAX_AVATAR_BYTES,
+    domain = domain,
+    owner = owner,
+)
+
+/** The banner-variant request for [url] at the bucket [targetWidthPx] rounds up into. */
+internal fun bannerRequest(
+    url: String,
+    targetWidthPx: Int,
+    domain: MediaTrustDomain,
+    owner: String? = null,
+) = ProfileImageRequest(
+    url = url,
+    variant = ProfileImageVariant.BANNER,
+    maxDimension = profileBannerDecodeDimension(targetWidthPx),
+    maxBytes = MAX_BANNER_BYTES,
+    domain = domain,
+    owner = owner,
+)

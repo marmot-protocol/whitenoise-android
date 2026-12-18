@@ -4,6 +4,14 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "Selected people stay at the top of the group picker",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
+        "anchor": "val browseRows =",
+        "test_ids": [
+          "NCH-002"
+        ]
+      },
+      {
         "surface": "NewGroupRecipientContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
         "anchor": "fun NewGroupRecipientContent(",
@@ -35,24 +43,6 @@
         "surface": "setting:group_create_solo",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
         "anchor": "R.string.group_create_solo",
-        "test_ids": [
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:group_review_people",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
-        "anchor": "R.string.group_review_people",
-        "test_ids": [
-          "NCH-002",
-          "ACC-017"
-        ]
-      },
-      {
-        "surface": "setting:group_selected_people",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/NewGroupRecipientContent.kt",
-        "anchor": "R.string.group_selected_people",
         "test_ids": [
           "NCH-002",
           "ACC-017"

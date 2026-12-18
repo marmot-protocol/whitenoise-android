@@ -58,8 +58,7 @@ class MediaPreviewThemeTest {
     private val edited = mutableListOf<Int>()
 
     /** Light preview-only staging keeps Cancel/Edit photo/Done and delegates caption and Send to its composer. */
-    @Test
-    fun lightPreviewOnlyHasThemedPrototypeActions() {
+    @Test fun lightPreviewOnlyHasThemedPrototypeActions() {
         render(previewOnly = true)
         rule.onNodeWithContentDescription(text(R.string.photo_editor_edit_action)).assertIsDisplayed()
         rule.onNodeWithContentDescription(text(R.string.cancel_media_changes)).assertIsDisplayed()
@@ -76,8 +75,7 @@ class MediaPreviewThemeTest {
     }
 
     /** Caption and failure retry still belong to the native preview when that optional capability is requested. */
-    @Test
-    fun amoledRejectedSendRetainsCaptionAndReenablesNativeActions() {
+    @Test fun amoledRejectedSendRetainsCaptionAndReenablesNativeActions() {
         val captions = mutableListOf<String>()
         var completion: ((Boolean) -> Unit)? = null
         render(dark = true, previewOnly = false, onSend = { value, result ->
@@ -99,8 +97,7 @@ class MediaPreviewThemeTest {
      * A native non-editable source keeps its reason and remaining actions at real 200% scale in a short RTL
      * viewport.
      */
-    @Test
-    fun shortRtlLargeNonEditablePreviewKeepsNativeRecoveryControlsReadable() {
+    @Test fun shortRtlLargeNonEditablePreviewKeepsNativeRecoveryControlsReadable() {
         render(previewOnly = true, fontScale = 2f, rtl = true, nonEditable = true, height = 420)
         // The prototype's Edit action moved into the top bar and still lands on screen here, so what
         // this configuration proves is the labelling: a refused action has to announce why it is

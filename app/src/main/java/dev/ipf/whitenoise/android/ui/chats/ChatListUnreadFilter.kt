@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -233,7 +235,8 @@ private fun rememberUnreadFilterRows(
     unread: ChatListUnreadSnapshot,
     folderStoreState: Map<String, ChatFolderAccountState>,
 ): ChatListUnreadFilter {
-    val unreadRevision = controller.forwardTargetsRevision
+    // Only the filtered rows depend on row revisions; reading it while off would recompose ChatsScreen on every fold.
+    val unreadRevision = if (unreadOnly) controller.forwardTargetsRevision else 0L
     // Retained rows override the snapshot, so row revisions, new chats and local deletions keep it complete.
     // Only a removal of unknown cause withholds its off-window rows until the next read completes it again,
     // and a participant folder's unresolved rosters keep the result pending until a read resolves them.
@@ -277,3 +280,27 @@ private fun rememberUnreadFilterRows(
         snapshot = unread,
     )
 }
+
+/** Explicit filter dismissal restores the head; normal live pin changes retain their existing policy. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ChatListUnreadTopResetEffect(
+    listState: LazyListState,
+    datasetKey: ChatListDatasetKey,
+    unreadOnly: Boolean,
+    searchOpen: Boolean,
+    onScrollRequested: () -> Unit = {},
+) {
+    val previous = remember(listState, datasetKey, searchOpen) { UnreadViewportState(unreadOnly) }
+    SideEffect {
+        if (previous.unreadOnly && !unreadOnly && !searchOpen) {
+            onScrollRequested()
+            listState.requestScrollToItem(0)
+        }
+        previous.unreadOnly = unreadOnly
+    }
+}
+
+private class UnreadViewportState(
+    var unreadOnly: Boolean,
+)

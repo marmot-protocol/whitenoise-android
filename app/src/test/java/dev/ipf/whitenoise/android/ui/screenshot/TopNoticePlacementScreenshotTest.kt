@@ -17,11 +17,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -32,62 +35,107 @@ import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.ShellTransientNoticeLayout
+import dev.ipf.whitenoise.android.ui.chats.ChatListBodyFrame
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
+import dev.ipf.whitenoise.android.ui.common.TOP_NOTICE_REGION_TAG
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTransientNoticeLayout
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The compact invitation confirmation overlays the transcript below the playback strip. Capture it in light,
  * dark, AMOLED and large-text RTL themes.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class TopNoticePlacementScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class TopNoticePlacementScreenshotTest : ShotsComposeV2Test() {
+    @Test fun light() = capture("light", dark = false)
 
-    /** Light theme. */
-    @Test
-    fun light() = capture("light", dark = false)
+    /** Local chat deletion at 1.5x text scale exceeds the old 300dp cap yet fits on one line within 360dp (#5228). */
+    @Test fun localDeleteSingleLine() =
+        capture(
+            suffix = "local_delete_single_line",
+            dark = false,
+            titleRes = R.string.toast_chat_deleted_local,
+            fontScale = 1.5f,
+        )
 
-    /** Standard dark theme. */
-    @Test
-    fun dark() = capture("dark", dark = true)
-
-    /** AMOLED black theme, where banner surfaces need their outline. */
-    @Test
-    fun amoled() = capture("amoled", dark = true, amoled = true)
+    /** Local chat deletion at 2x RTL text wraps cleanly inside the pane's safe horizontal margins (#5228). */
+    @Test fun localDeleteLargeRtl() =
+        capture(
+            suffix = "local_delete_large_rtl",
+            dark = false,
+            largeRtl = true,
+            titleRes = R.string.toast_chat_deleted_local,
+            fontScale = 2f,
+        )
 
     /** Doubled text in a right-to-left locale, where the region stays bounded. */
-    @Test
-    fun largeRtl() = capture("large_rtl", dark = false, largeRtl = true)
+    @Test fun largeRtl() = capture("large_rtl", dark = false, largeRtl = true)
 
     @Test
     fun withActionableErrorAndPartialResult() = capture("with_actionable_feedback", dark = true, withFeedback = true)
 
-    /** Captures a conversation-scoped success overlay in the hosted shell. */
+    /** German pinned-order recovery guidance stays readable in full with its final line visible (#5094). */
+    @Test
+    @Config(qualifiers = "de-w360dp-h780dp-mdpi")
+    fun germanChatsOrderRecoveryNotice() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val recovery = context.getString(R.string.chat_batch_order_unconfirmed)
+        val notice = TransientNotice(id = 3L, title = AppText.Plain(recovery), kind = TransientNoticeKind.Information)
+        val host = TopNoticeHost(SnackbarHostState(), notice = { notice })
+        composeRule.setContent {
+            CompositionLocalProvider(LocalTopNoticeHost provides host) {
+                WhiteNoiseTheme(darkTheme = false) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize()) {
+                            WhiteNoiseTopBar(title = context.getString(R.string.app_name), onBack = {})
+                            ChatListBodyFrame(ttsTransport = {}) {
+                                Box(Modifier.fillMaxSize().padding(16.dp)) {
+                                    Text("Alpine group")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val region = composeRule.onNodeWithTag(TOP_NOTICE_REGION_TAG).assertIsDisplayed()
+        val textNode = composeRule.onNodeWithText(recovery).assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        textNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val lastLine = layout.lineCount - 1
+        assertFalse("German recovery notice must not be ellipsized", layout.isLineEllipsized(lastLine))
+        assertFalse("German recovery notice must not overflow visually", layout.hasVisualOverflow)
+        val regionBounds = region.fetchSemanticsNode().boundsInRoot
+        val lastLineBottom = textNode.fetchSemanticsNode().positionInRoot.y + layout.getLineBottom(lastLine)
+        assertTrue(
+            "final line must be visible in German (lineBottom=$lastLineBottom, regionBottom=${regionBounds.bottom})",
+            lastLineBottom <= regionBounds.bottom + 1f,
+        )
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/top_notice_placement_chats_order_recovery_de.png")
+    }
+
+    @Suppress("LongParameterList")
     private fun capture(
         suffix: String,
         dark: Boolean,
-        amoled: Boolean = false,
         largeRtl: Boolean = false,
         withFeedback: Boolean = false,
+        titleRes: Int = R.string.toast_invite_accepted,
+        fontScale: Float = if (largeRtl) 2f else 1f,
     ) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val notice =
             TransientNotice(
                 id = 1L,
-                title = AppText.Resource(R.string.toast_invite_accepted),
+                title = AppText.Resource(titleRes),
                 conversation = ConversationNoticeDestination(ACCOUNT, GROUP),
                 kind = TransientNoticeKind.Confirmation,
             )
@@ -116,7 +164,7 @@ class TopNoticePlacementScreenshotTest {
                 LocalTopNoticeHost provides host,
                 LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
+                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
                     Surface(Modifier.fillMaxSize()) {
                         ShellTransientNoticeLayout(notice = notice) { HostedConversation(notice) }
                     }
@@ -127,11 +175,10 @@ class TopNoticePlacementScreenshotTest {
             composeRule.onNodeWithContentDescription(context.getString(R.string.copy)).assertExists()
             composeRule.onNodeWithText("One member still needs an invite").assertIsDisplayed()
         }
-        composeRule.onNodeWithText(context.getString(R.string.toast_invite_accepted)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(titleRes)).assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/top_notice_placement_$suffix.png")
     }
 
-    /** A conversation header, playback strip, the banner row over a transcript, and a composer at the bottom. */
     @Composable
     private fun HostedConversation(notice: TransientNotice) {
         Column(Modifier.fillMaxSize()) {

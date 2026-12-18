@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "ConversationSharedUserCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/UserShare.kt",
+        "anchor": "fun ConversationSharedUserCard(",
+        "test_ids": [
+          "CON-001",
+          "MED-036"
+        ]
+      },
+      {
         "surface": "UserMessageBubble",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/UserShare.kt",
         "anchor": "fun UserMessageBubble(",

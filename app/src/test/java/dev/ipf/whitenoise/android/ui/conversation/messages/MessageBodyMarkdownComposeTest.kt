@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import dev.ipf.marmotkit.MarkdownBlockFfi
@@ -10,6 +13,8 @@ import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +40,6 @@ class MessageBodyMarkdownComposeTest {
                     ),
                 ),
             )
-
         composeRule.setContent {
             val resolved =
                 rememberMessageMarkdownDocumentForDisplayedBody(
@@ -53,7 +57,6 @@ class MessageBodyMarkdownComposeTest {
                 if (resolved == null) Text(raw) else MarkdownMessageBody(document = resolved)
             }
         }
-
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Release notes").fetchSemanticsNodes().isNotEmpty()
         }
@@ -85,7 +88,6 @@ class MessageBodyMarkdownComposeTest {
                 if (resolved == null) Text(raw) else MarkdownMessageBody(document = resolved)
             }
         }
-
         composeRule.onNodeWithText(raw).assertIsDisplayed()
         composeRule.onNodeWithText("Prefix").assertDoesNotExist()
     }
@@ -94,7 +96,6 @@ class MessageBodyMarkdownComposeTest {
     fun nonMarkdownMessageKindsKeepTheSafePlainTextFallback() {
         val raw = "**literal system text**"
         var parseCalls = 0
-
         composeRule.setContent {
             val resolved =
                 rememberMessageMarkdownDocumentForDisplayedBody(
@@ -115,7 +116,6 @@ class MessageBodyMarkdownComposeTest {
                 if (resolved == null) Text(raw) else MarkdownMessageBody(document = resolved)
             }
         }
-
         composeRule.onNodeWithText(raw).assertIsDisplayed()
         composeRule.runOnIdle { org.junit.Assert.assertEquals(0, parseCalls) }
     }
@@ -128,4 +128,42 @@ class MessageBodyMarkdownComposeTest {
         )
 
     private fun emptyDocument() = document()
+
+    @Test
+    fun revealedRowSurvivesEvictionAndRestorationButRejectsAChangedSourceOrSession() {
+        val restoration = StateRestorationTester(composeRule)
+        val mounted = mutableStateOf(true)
+        val active = mutableStateOf(false)
+        val source = mutableStateOf("First sentence. Later sentence.")
+        val session = mutableStateOf<Long?>(0L)
+        var expanded = false
+        restoration.setContent {
+            val holder = rememberSaveableStateHolder()
+            if (mounted.value) {
+                holder.SaveableStateProvider("message") {
+                    expanded = rememberTtsMessageBodyExpanded("message", source.value, session.value, active.value)
+                }
+            }
+        }
+        composeRule.runOnIdle { assertFalse(expanded) }
+        composeRule.runOnIdle { active.value = true }
+        composeRule.runOnIdle { assertTrue(expanded) }
+        composeRule.runOnIdle { active.value = false }
+        composeRule.runOnIdle { mounted.value = false }
+        composeRule.runOnIdle { mounted.value = true }
+        composeRule.runOnIdle { assertTrue(expanded) }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { assertTrue(expanded) }
+        composeRule.runOnIdle { session.value = null }
+        composeRule.runOnIdle { assertTrue(expanded) }
+        composeRule.runOnIdle { session.value = 1L }
+        composeRule.runOnIdle { assertFalse(expanded) }
+        composeRule.runOnIdle { active.value = true }
+        composeRule.runOnIdle { assertTrue(expanded) }
+        composeRule.runOnIdle {
+            active.value = false
+            source.value = "Edited source."
+        }
+        composeRule.runOnIdle { assertFalse(expanded) }
+    }
 }

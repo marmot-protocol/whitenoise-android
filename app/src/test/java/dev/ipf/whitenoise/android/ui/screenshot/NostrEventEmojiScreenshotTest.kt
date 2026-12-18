@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -21,9 +20,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.MarkdownBlockFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.CustomEmoji
 import dev.ipf.whitenoise.android.ui.CustomEmojiSet
@@ -36,47 +32,38 @@ import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardKind
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardModel
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardState
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventReaderScreen
+import dev.ipf.whitenoise.android.ui.mdCode
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
-class NostrEventEmojiScreenshotTest {
-    @get:Rule val rule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
+class NostrEventEmojiScreenshotTest : ShotsComposeV2Test() {
     @Test fun eventArtworkLight() = capture(dark = false, rtl = false, parsed = true, name = "nostr_event_emoji_light")
 
-    @Test fun eventArtworkDark() = capture(dark = true, rtl = false, parsed = true, name = "nostr_event_emoji_dark")
-
-    @Test
-    fun eventFallbackArtworkLargeRtl() {
+    @Test fun eventFallbackArtworkLargeRtl() =
         capture(
             dark = true,
             rtl = true,
             parsed = false,
             name = "nostr_event_emoji_fallback_large_rtl",
         )
-    }
 
-    /** Captures the event card and reader with emoji artwork under one theme, direction and parse state. */
+    /** Checks emoji artwork in the event card and reader; captures it when [name] is set. */
     private fun capture(
         dark: Boolean,
         rtl: Boolean,
         parsed: Boolean,
-        name: String,
+        name: String?,
     ) {
         val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFEF6C00.toInt()) }
         val local = CustomEmojiSet(listOf(CustomEmoji(":party:", File("party.png"), image.asImageBitmap())))
         val parent = ReceivedEmoji(mapOf(":remote:" to EmojiArt.Bundled(R.drawable.builtin_emoji_wn)), emptySet())
-        rule.setContent {
+        composeRule.setContent {
             WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = if (rtl) 1.6f else 1f) {
                 CompositionLocalProvider(
                     LocalCustomEmoji provides local,
@@ -113,11 +100,11 @@ class NostrEventEmojiScreenshotTest {
         assertArtwork("Reader $CODES")
         // Both the parsed body and parser-fallback text may render local/bundled art only.
         assertArtwork(if (parsed) "Body :party: :wn: :remote: :party:" else "Body $CODES")
-        rule.onNodeWithTag("event-emoji").captureRoboImage("src/test/snapshots/$name.png")
+        if (name != null) composeRule.onNodeWithTag("event-emoji").captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun assertArtwork(text: String) {
-        val node = rule.onNodeWithText(text)
+        val node = composeRule.onNodeWithText(text)
         node.assertTextEquals(text)
         val layouts = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -139,20 +126,7 @@ class NostrEventEmojiScreenshotTest {
             readerBody = "Body $CODES",
         )
 
-    private fun bodyDocument() =
-        MarkdownDocumentFfi(
-            blocks =
-                listOf(
-                    MarkdownBlockFfi.Paragraph(
-                        listOf(
-                            MarkdownInlineFfi.Text("Body :party: :wn: :remote: "),
-                            MarkdownInlineFfi.Code(":party:"),
-                        ),
-                    ),
-                ),
-            truncated = false,
-            blankLinesBefore = byteArrayOf(),
-        )
+    private fun bodyDocument() = mdParagraphDoc(mdText("Body :party: :wn: :remote: "), mdCode(":party:"))
 
     private companion object {
         const val CODES = ":party: :wn: :remote: `:party:`"

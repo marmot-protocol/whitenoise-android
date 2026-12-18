@@ -110,7 +110,8 @@ internal fun Modifier.conversationScrollIndicator(
     return onGloballyPositioned { origin = it.positionInWindow() }.drawWithContent {
         drawContent()
         if (enabled && (state.canScrollBackward || state.canScrollForward)) {
-            val bounds = viewport.readingBoundsInWindow
+            // This draw already reads the list layout every scroll frame, so the band is computed, not re-checked.
+            val bounds = viewport.currentReadingBoundsInWindow
             val y = origin?.y
             if (bounds != null && y != null) {
                 conversationScrollPosition(

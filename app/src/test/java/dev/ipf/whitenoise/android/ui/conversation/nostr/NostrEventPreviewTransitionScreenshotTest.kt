@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -48,6 +47,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageInlineFooter
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleFooterColor
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -55,49 +56,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /**
  * A previously resolved card is complete on its first frame and a background refresh never moves it or the rows
  * after it (#2238). Cards that were never resolved keep their fit-to-content geometry from #3219 instead.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w400dp-h2400dp-mdpi")
-class NostrEventPreviewTransitionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "w400dp-h2400dp-mdpi")
+class NostrEventPreviewTransitionScreenshotTest : ShotsComposeTest() {
     private var session by mutableStateOf<TransitionSession?>(null)
 
-    private val originalZone = TimeZone.getDefault()
-
-    @Before
-    fun setTimeZone() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    @After
-    fun restoreTimeZone() {
-        TimeZone.setDefault(originalZone)
-    }
+    @get:Rule val clock = ShotsClockRule()
 
     /**
      * For Note, Article, Video, Release, File and Generic cards in light, dark, AMOLED, large-font, narrow and RTL
      * configurations: the first frame from a seeded resolver is complete with no progress node, and a refresh that
      * keeps or updates author metadata leaves every card, message and following row at identical bounds.
      */
-    @Test
-    fun nostrEventPreviewStateTransitionsKeepMessageBoundsStable() {
+    @Test fun nostrEventPreviewStateTransitionsKeepMessageBoundsStable() {
         composeRule.setContent { session?.let { current -> key(current) { TransitionContent(current) } } }
         TransitionConfiguration.entries.forEach { configuration ->
             val current = TransitionSession(configuration)
@@ -144,7 +123,6 @@ class NostrEventPreviewTransitionScreenshotTest {
 
     /** Bounds of each card, each message and the row after them, in composition order. */
     private fun bounds(): List<Rect> {
-        composeRule.waitForIdle()
         val cardNodes = composeRule.onAllNodesWithTag(NOSTR_EVENT_CARD_BOUNDS_TAG).fetchSemanticsNodes()
         val cards = cardNodes.map { it.boundsInRoot }
         val rows =
@@ -249,7 +227,6 @@ class NostrEventPreviewTransitionScreenshotTest {
             )
     }
 
-    /** One configuration's resolver, seeded snapshots and gated refreshes. */
     private class TransitionSession(
         val configuration: TransitionConfiguration,
     ) {
@@ -291,7 +268,6 @@ class NostrEventPreviewTransitionScreenshotTest {
             return document(text)
         }
 
-        /** Stops the session's refreshes. */
         fun close() {
             resolver.close()
             scope.cancel()
@@ -342,7 +318,6 @@ private enum class TransitionConfiguration(
     Rtl(direction = LayoutDirection.Rtl),
 }
 
-/** A distinct event id per card kind. */
 private fun eventId(kind: NostrEventCardKind): String = (kind.ordinal + 1).toString(16).padStart(64, '0')
 
 /** A representative card of [kind] with a title, summary, metadata and reader body. */
@@ -360,6 +335,7 @@ private fun card(kind: NostrEventCardKind): NostrEventCardModel =
                 NostrEventCardKind.Release -> 30_063
                 NostrEventCardKind.File -> 1_063
                 NostrEventCardKind.Git -> 1618
+                NostrEventCardKind.Highlight -> KIND_HIGHLIGHT
                 NostrEventCardKind.Generic -> 9_001
             },
         title =
@@ -377,14 +353,16 @@ private fun card(kind: NostrEventCardKind): NostrEventCardModel =
         metadata = fixtureMetadata(kind),
         readerBody = "The complete ${kind.name.lowercase()} body.",
         mediaUrl = "https://cdn.example/video.mp4".takeIf { kind == NostrEventCardKind.Video },
+        fileSizeBytes = 2_400_000L.takeIf { kind == NostrEventCardKind.File },
     )
 
+/** The mapped details of a [kind] card, which for a file leaves its size to the byte count the card formats. */
 private fun fixtureMetadata(kind: NostrEventCardKind): List<String> =
     when (kind) {
         NostrEventCardKind.Git -> listOf("30617:${"b".repeat(64)}:parser", "fix-event-parsing")
         NostrEventCardKind.Video -> listOf("3:42", "1920x1080")
         NostrEventCardKind.Release -> listOf("v0.17.0")
-        NostrEventCardKind.File -> listOf("application/pdf", "2.4 MB")
+        NostrEventCardKind.File -> listOf("application/pdf")
         else -> emptyList()
     }
 

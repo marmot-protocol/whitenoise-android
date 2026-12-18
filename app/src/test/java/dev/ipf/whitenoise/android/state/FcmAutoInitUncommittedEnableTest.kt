@@ -33,12 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * Turning Firebase auto-init on starts the SDK's background token sync, and no later off write cancels it
- * (#4081). So a native-push enable that can still roll back never turns it on: a Push selection waits for its
- * whole cutover to commit, a per-account enable waits for its confirmation, and a sync that runs meanwhile
- * leaves it alone.
- */
+/** #4081: a native-push enable that can still roll back never turns auto-init on. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class FcmAutoInitUncommittedEnableTest {
@@ -67,39 +62,29 @@ class FcmAutoInitUncommittedEnableTest {
         runBlocking {
             val persistResults = ArrayDeque<Boolean>()
             val platform = RecordingNativePushFallbackPlatform(context, persistResults = persistResults)
-            val fixture = fixture(platform) { TOKEN }
-            try {
+            fixture(platform) { TOKEN }.use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
                 persistResults.addLast(false)
-
                 assertFalse(fixture.selectPush())
-
                 assertEquals(setOf(ACCOUNT_A, ACCOUNT_B), fixture.upsertedPushRegistrations.toSet())
                 assertTrue("the cutover must have reached the preference write", persistResults.isEmpty())
                 val writes = platform.autoInitWrites.toList()
                 assertFalse("a cutover that fails must never turn auto-init on: $writes", true in writes)
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A Push cutover whose Local service cannot be stopped after registration restarts that service, rolls the
-     * accounts back off native push once the restart is acknowledged, and never turns auto-init on.
-     */
+    /** A cutover whose Local service will not stop restarts it, rolls back native push, never enables auto-init. */
     @Test
     fun cutoverServiceStopFailureAfterRegistrationNeverEnablesAutoInit() =
         runBlocking {
             val stopResults = ArrayDeque<Boolean>()
             val platform = RecordingNativePushFallbackPlatform(context, stopResults = stopResults)
-            val fixture = fixture(platform) { TOKEN }
-            try {
+            fixture(platform) { TOKEN }.use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
                 stopResults.addLast(false)
                 val startsBefore = platform.starts.size
-
                 val result = async { fixture.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Fcm) }
                 fixture.runWithMainLooperPumping {
                     withTimeout(10_000L) { while (platform.starts.size == startsBefore) yield() }
@@ -108,21 +93,15 @@ class FcmAutoInitUncommittedEnableTest {
                     fixture.beginNativePushFallbackRuntimeAcknowledgement(platform.starts.last())
                         ?: error("the Local service restart was not accepted")
                 assertFalse(fixture.runWithMainLooperPumping { result.await().also { acknowledgement.join() } })
-
                 assertEquals(setOf(ACCOUNT_A, ACCOUNT_B), fixture.upsertedPushRegistrations.toSet())
                 assertTrue("the cutover must have reached the service stop", stopResults.isEmpty())
                 assertFalse("the rollback takes Push off", fixture.notificationSettings(ACCOUNT_A).nativePushEnabled)
                 val writes = platform.autoInitWrites.toList()
                 assertFalse("a cutover that fails must never turn auto-init on: $writes", true in writes)
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A sync that runs after the selection's registrations but before its cutover commits sees the accounts on
-     * native push, yet leaves auto-init alone, so the cutover's later failure leaves it off.
-     */
+    /** A sync between registration and cutover commit leaves auto-init alone, so a failed cutover leaves it off. */
     @Test
     fun syncDuringUncommittedCutoverLeavesAutoInitAlone() =
         runBlocking {
@@ -154,9 +133,7 @@ class FcmAutoInitUncommittedEnableTest {
                 tokenReads.set(0)
                 persistResults.addLast(false)
                 armed.set(true)
-
                 assertFalse(fixture.selectPush())
-
                 assertTrue("a sync must run inside the cutover", syncRan.get())
                 assertEquals("the sync must reach its token read", 2, tokenReads.get())
                 val writes = platform.autoInitWrites.toList()
@@ -174,67 +151,51 @@ class FcmAutoInitUncommittedEnableTest {
             BackgroundConnectionPreferences.setEnabledDurably(context, false)
             val platform = RecordingNativePushFallbackPlatform(context)
             val writesAtUpsert = CopyOnWriteArrayList<List<Boolean>>()
-            val fixture = fixture(platform, onUpsert = { writesAtUpsert += platform.autoInitWrites.toList() }) { TOKEN }
-            try {
+            fixture(
+                platform,
+                onUpsert = { writesAtUpsert += platform.autoInitWrites.toList() },
+            ) { TOKEN }.use { fixture ->
                 fixture.bootstrap()
                 platform.autoInitWrites.clear()
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.setNativePushEnabled(true) })
-
                 assertTrue("the enable must register", writesAtUpsert.isNotEmpty())
                 writesAtUpsert.forEach { writes -> assertFalse("on before confirmation: $writes", true in writes) }
                 assertEquals(true, platform.autoInitWrites.lastOrNull())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A committed enable that a newer change has superseded before its auto-init write leaves the durable
-     * registration sync pending instead of writing nothing, so the next sync settles auto-init.
-     */
+    /** A committed enable superseded before its auto-init write leaves the registration sync pending. */
     @Test
     fun supersededCommitRecordsPendingSync() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform) { TOKEN }
-            try {
+            fixture(platform) { TOKEN }.use { fixture ->
                 fixture.bootstrap()
                 val store = PushTokenStore.create(context)
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
-
                 val settled =
                     fixture.runWithMainLooperPumping {
                         fixture.appState.notificationDelivery.commitFcmAutoInitAfterEnable { false }
                     }
-
                 assertTrue("a stored retry settles the commit", settled)
                 assertTrue("the next sync must settle auto-init", store.nativePushRegistrationSyncPending())
                 assertTrue("a superseded commit writes nothing", platform.autoInitWrites.isEmpty())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A sync for an account already on Push that runs while another enable is still uncommitted leaves auto-init
-     * alone and records the durable registration sync, so a later sync turns auto-init on even if that enable
-     * fails without touching it.
-     */
+    /** A Push sync during an uncommitted enable records the registration sync so a later sync enables auto-init. */
     @Test
     fun syncDuringOpenEnableKeepsPendingSync() =
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, false)
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform, activeNative = true) { TOKEN }
-            try {
+            fixture(platform, activeNative = true) { TOKEN }.use { fixture ->
                 fixture.bootstrap()
                 val store = PushTokenStore.create(context)
                 store.clearPendingNativePushRegistrationSync()
                 platform.autoInitWrites.clear()
                 val delivery = fixture.appState.notificationDelivery
-
                 delivery.uncommittedNativePushEnables.incrementAndGet()
                 try {
                     val appState = fixture.appState
@@ -243,37 +204,27 @@ class FcmAutoInitUncommittedEnableTest {
                 } finally {
                     delivery.uncommittedNativePushEnables.decrementAndGet()
                 }
-
                 assertTrue("an open enable defers auto-init", platform.autoInitWrites.isEmpty())
                 assertTrue("the deferred sync must leave its retry pending", store.nativePushRegistrationSyncPending())
-
                 assertTrue(fixture.runWithMainLooperPumping { fixture.appState.syncNativePushRegistrationIfEnabled() })
-
                 assertEquals(true, platform.autoInitWrites.lastOrNull())
                 assertFalse(store.nativePushRegistrationSyncPending())
-            } finally {
-                fixture.close()
             }
         }
 
-    /**
-     * A deferred sync that cannot store its pending-sync marker still registers a committed Push account for a
-     * rotated token, but reports failure, so the open enable cannot confirm on it.
-     */
+    /** A deferred sync that cannot store its marker still registers the rotated token but reports failure. */
     @Test
     fun deferredSyncWithUnstoredMarkerReportsFailure() =
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, false)
             val platform = RecordingNativePushFallbackPlatform(context)
             val token = AtomicReference(TOKEN)
-            val fixture = fixture(platform, activeNative = true) { token.get() }
-            try {
+            fixture(platform, activeNative = true) { token.get() }.use { fixture ->
                 fixture.bootstrap()
                 fixture.replacePushTokenStore(markerRejectingStore())
                 token.set(ROTATED_TOKEN)
                 platform.autoInitWrites.clear()
                 val delivery = fixture.appState.notificationDelivery
-
                 delivery.uncommittedNativePushEnables.incrementAndGet()
                 try {
                     val appState = fixture.appState
@@ -282,11 +233,8 @@ class FcmAutoInitUncommittedEnableTest {
                 } finally {
                     delivery.uncommittedNativePushEnables.decrementAndGet()
                 }
-
                 assertTrue("a committed account registers the new token", ROTATED_TOKEN in fixture.upsertedPushTokens)
                 assertTrue("an open enable defers auto-init", platform.autoInitWrites.isEmpty())
-            } finally {
-                fixture.close()
             }
         }
 
@@ -295,21 +243,16 @@ class FcmAutoInitUncommittedEnableTest {
     fun supersededCommitWithUnstoredRetryReportsUnsettled() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform) { TOKEN }
-            try {
+            fixture(platform) { TOKEN }.use { fixture ->
                 fixture.bootstrap()
                 fixture.replacePushTokenStore(markerRejectingStore())
                 platform.autoInitWrites.clear()
-
                 val settled =
                     fixture.runWithMainLooperPumping {
                         fixture.appState.notificationDelivery.commitFcmAutoInitAfterEnable { false }
                     }
-
                 assertFalse("a commit without its retry must not report success", settled)
                 assertTrue("a superseded commit writes nothing", platform.autoInitWrites.isEmpty())
-            } finally {
-                fixture.close()
             }
         }
 

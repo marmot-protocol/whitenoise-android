@@ -8,11 +8,15 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.notifications.ConversationShortcutWrites
+import dev.ipf.whitenoise.android.notifications.NoPinnedConversations
+import dev.ipf.whitenoise.android.notifications.PinRefreshFingerprint
 import dev.ipf.whitenoise.android.notifications.PinnedConversationCapability
 import dev.ipf.whitenoise.android.notifications.PinnedConversationPicture
 import dev.ipf.whitenoise.android.notifications.PinnedConversationPresentation
 import dev.ipf.whitenoise.android.notifications.PinnedConversationShortcuts
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
+import dev.ipf.whitenoise.android.notifications.ShortcutPublicationReceipt
 import dev.ipf.whitenoise.android.notifications.prepareEmojiLabels
 import dev.ipf.whitenoise.android.notifications.resolvePinnedConversationPicture
 import dev.ipf.whitenoise.android.share.MAX_SHARE_SHORTCUTS
@@ -74,6 +78,13 @@ internal class AppLauncherShortcuts(
     internal var shareShortcutPublishJob: Job? = null
     internal var pinnedShortcutRefreshJob: Job? = null
     internal val pinnedShortcutPresentationRevision = AtomicLong()
+
+    /** What the broad pin refresh last wrote, apart from Direct Share, since pins can sit outside its top eight. */
+    private val pinnedShortcutReceipt =
+        ShortcutPublicationReceipt<PinRefreshFingerprint>(ConversationShortcutWrites::pins)
+
+    /** The account the launcher last reported no pins for, so avatar ticks with none pinned skip its query. */
+    private val noPinsReceipt = NoPinnedConversations()
 
     /** Publishes Direct Share, then refreshes pinned labels, replacing any earlier publication still in flight. */
     fun publishShareShortcuts(chats: List<ChatListItem>) {
@@ -235,7 +246,10 @@ internal class AppLauncherShortcuts(
             !host.appLockEvaluationPending &&
             host.accounts.any { it.label == account && it.isSignedInSigningAccount() }
 
-    /** Rebuilds approved pins' labels and cached pixels for one captured account/runtime; no pins means no work. */
+    /**
+     * Rebuilds approved pins' labels and cached pixels for one captured account/runtime; no pins means no work, and
+     * pins unchanged since this refresher last wrote them are left alone.
+     */
     private suspend fun refreshPinnedConversationPresentation(
         accountRef: String,
         runtime: Int,
@@ -245,7 +259,7 @@ internal class AppLauncherShortcuts(
         titleCopy: GroupTitleCopy,
     ) {
         val shortcuts = withContext(Dispatchers.IO) { PinnedConversationShortcuts(appContext) }
-        val hasPins = withContext(Dispatchers.IO) { shortcuts.hasPinnedConversations(accountRef) }
+        val hasPins = withContext(Dispatchers.IO) { shortcuts.hasPinnedConversations(accountRef, noPinsReceipt) }
         val ownsRuntime =
             currentCoroutineContext().isActive &&
                 host.activeAccountRef == accountRef &&
@@ -261,7 +275,7 @@ internal class AppLauncherShortcuts(
             }
         appContext.prepareEmojiLabels(presentations.values.map { it.title })
         withContext(Dispatchers.IO) {
-            shortcuts.refresh(accountRef, presentations) {
+            shortcuts.refresh(accountRef, presentations, pinnedShortcutReceipt) {
                 isActive &&
                     host.activeAccountRef == accountRef &&
                     host.runtimeGeneration == runtime &&

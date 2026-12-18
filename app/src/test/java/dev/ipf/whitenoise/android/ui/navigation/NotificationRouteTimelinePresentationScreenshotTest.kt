@@ -2,13 +2,11 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -19,11 +17,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
@@ -55,6 +50,7 @@ import dev.ipf.whitenoise.android.state.GroupRosterLoadState
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.assertTimelineSubscriptionSnapshotBeforeFirstNextWindow
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
@@ -69,8 +65,11 @@ import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_INITIAL_LOADING_TEST_TAG
+import dev.ipf.whitenoise.android.ui.featureRecoveryStatus
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsClockRule
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +84,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
-import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -107,9 +105,10 @@ private const val POLL_INTERVAL_MILLIS = 10L
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTimelinePresentationFixture() {
+    @get:Rule val clock = ShotsClockRule()
+
     /** A terminal notification route restores the established removed-member surface instead of loading forever. */
-    @Test
-    fun notificationRoute_terminalEvictionShowsTheNonEditableRemovedState() {
+    @Test fun notificationRoute_terminalEvictionShowsTheNonEditableRemovedState() {
         val directHarness = DirectNotificationConversationHarness(composeRule)
         val fixture =
             directHarness.create(
@@ -124,7 +123,6 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
             assertNull(fixture.controller.error)
             directHarness.mount(fixture, mounted, notificationOpenRequestId = { 41L })
             composeRule.waitForIdle()
-
             composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertDoesNotExist()
             val context = ApplicationProvider.getApplicationContext<Context>()
             composeRule.onNodeWithText(context.getString(R.string.you_are_no_longer_a_member)).assertIsDisplayed()
@@ -139,8 +137,7 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
     }
 
     /** A reconnect must publish the notified row through the existing mounted route controller. */
-    @Test
-    fun notificationRoutedReconnectShowsNotifiedMessageWithoutRecreatingController() {
+    @Test fun notificationRoutedReconnectShowsNotifiedMessageWithoutRecreatingController() {
         val fixtures = conversationTimelineReconnectFixtures()
         val routeGate = NotificationRouteGate(exactPreloadBeforeBroadBind = true)
         val appState =
@@ -152,24 +149,17 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
         val handled = AtomicBoolean(false)
         val inboundRequestId = mutableStateOf(routed.notificationRequestId)
         val shellMounted = mutableStateOf(true)
-
         var mountedController: ConversationController? = null
         try {
             mountNotificationRoute(appState, routed, handled, inboundRequestId, shellMounted)
             mountedController = awaitMountedNotificationConversation(routeGate, handled, appState)
-
             reconnectWhileBackground(
                 appState = appState,
                 firstSubscription = fixtures.firstSubscription,
                 mountedController = mountedController,
                 scriptedSubscriptions = fixtures.scriptedSubscriptions,
             )
-            resumeAfterForeground(
-                appState = appState,
-                inboundRequestId = inboundRequestId,
-                mountedController = mountedController,
-            )
-
+            resumeAfterForeground(appState, inboundRequestId, mountedController)
             assertNotificationReconnectPresentation(
                 mountedController = mountedController,
                 appState = appState,
@@ -177,33 +167,23 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
                 replacementSubscription = fixtures.replacementSubscription,
             )
         } finally {
-            routeGate.releasePreload.countDown()
-            routeGate.releaseBroadBind.countDown()
-            try {
-                disposeNotificationRoute(shellMounted, appState, mountedController)
-            } finally {
-                awaitOpenedTimelineSubscriptionsClosed(fixtures.scriptedSubscriptions)
-            }
+            releaseAndDisposeRoute(routeGate, shellMounted, appState, mountedController, fixtures.scriptedSubscriptions)
         }
     }
 
     /** The exact projection may open before broad binding without exposing a guessed target roster. */
-    @Test
-    fun twoMemberNotificationRoute_exactPreloadBeforeBroadBind_neverRevealsUnknownGroupChrome() {
+    @Test fun twoMemberNotificationRoute_exactPreloadBeforeBroadBind_neverRevealsUnknownGroupChrome() =
         verifyTwoMemberNotificationFirstFrame(
             exactPreloadBeforeBroadBind = true,
             captureScreenshot = true,
         )
-    }
 
     /** Target-account activation before the exact preload must not borrow the prior account's sender chrome. */
-    @Test
-    fun twoMemberNotificationRoute_targetAccountBeforeExactPreload_neverRevealsUnknownGroupChrome() {
+    @Test fun twoMemberNotificationRoute_targetAccountBeforeExactPreload_neverRevealsUnknownGroupChrome() =
         verifyTwoMemberNotificationFirstFrame(
             exactPreloadBeforeBroadBind = false,
             captureScreenshot = false,
         )
-    }
 
     /** The real notification route preserves the compact leading edge in narrow RTL at enlarged type. */
     @Test
@@ -217,14 +197,12 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
     }
 
     /** Failed cold membership releases deferred activation and offers recovery without revealing guessed rows. */
-    @Test
-    fun notificationRoute_unknownRosterFailureOffersRetryWithoutRevealingTranscript() {
+    @Test fun notificationRoute_unknownRosterFailureOffersRetryWithoutRevealingTranscript() {
         verifyUnknownRosterRecovery(emptyTimeline = false)
     }
 
     /** An empty authoritative page must retain the same finite roster-retry path instead of showing an empty state. */
-    @Test
-    fun notificationRoute_emptyTimelineRosterFailureRetriesOnTheSameController() {
+    @Test fun notificationRoute_emptyTimelineRosterFailureRetriesOnTheSameController() {
         verifyUnknownRosterRecovery(emptyTimeline = true)
     }
 
@@ -288,11 +266,9 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
                 "a routed screen with held roster evidence must not suppress a fresh target message",
                 appState.shouldPostIncomingTargetNotification(),
             )
-
             routeGate.releaseRoster.countDown()
             awaitCondition { mountedController.memberRosterState == GroupRosterLoadState.FAILED }
             awaitCondition { routeGate.targetBroadBindStarted.count == 0L }
-
             assertEquals(TARGET_ACCOUNT, mountedController.boundAccountRef)
             assertFalse(mountedController.membersVerified)
             assertFalse(mountedController.usesDirectTranscriptChrome)
@@ -320,7 +296,6 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
                     "src/test/snapshots/notification_route_unknown_roster_recovery_light.png",
                 )
             }
-
             routeGate.rosterFails.set(false)
             composeRule.onNodeWithText(context.getString(R.string.retry)).performClick()
             awaitCondition { mountedController.membersVerified && mountedController.usesDirectTranscriptChrome }
@@ -341,14 +316,7 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
             composeRule.onNodeWithText(SENDER_NAME, useUnmergedTree = true).assertDoesNotExist()
             assertSame(mountedController, appState.attachedConversationControllers().single())
         } finally {
-            routeGate.releasePreload.countDown()
-            routeGate.releaseBroadBind.countDown()
-            routeGate.releaseRoster.countDown()
-            try {
-                disposeNotificationRoute(shellMounted, appState, mountedController)
-            } finally {
-                awaitOpenedTimelineSubscriptionsClosed(scriptedSubscriptions)
-            }
+            releaseAndDisposeRoute(routeGate, shellMounted, appState, mountedController, scriptedSubscriptions)
         }
     }
 
@@ -399,17 +367,8 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
         val inboundRequestId = mutableStateOf(routed.notificationRequestId)
         val shellMounted = mutableStateOf(true)
         var mountedController: ConversationController? = null
-        val originalTimeZone = TimeZone.getDefault()
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         try {
-            mountNotificationRoute(
-                appState = appState,
-                routed = routed,
-                handled = handled,
-                inboundRequestId = inboundRequestId,
-                shellMounted = shellMounted,
-                amoledLargeRtl = amoledLargeRtl,
-            )
+            mountNotificationRoute(appState, routed, handled, inboundRequestId, shellMounted, amoledLargeRtl)
             mountedController =
                 awaitMountedNotificationConversation(
                     routeGate = routeGate,
@@ -422,13 +381,8 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
             ) {
                 routeGate.rosterStarted.count == 0L
             }
-            composeRule.waitUntil(timeoutMillis = ROUTE_TIMEOUT_MILLIS) {
-                composeRule
-                    .onAllNodesWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-            }
-
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(CONVERSATION_INITIAL_LOADING_TEST_TAG).assertDoesNotExist()
             assertEquals(TARGET_ACCOUNT, mountedController.boundAccountRef)
             assertFalse("compact presentation must retain semantic-group ownership", mountedController.isDm)
             assertEquals(0, mountedController.memberCount)
@@ -441,18 +395,9 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
                     .isEmpty(),
             )
             assertEquals(1L, routeGate.targetBroadBindStarted.count)
-
             routeGate.releaseRoster.countDown()
-            awaitCondition {
-                mountedController.membersVerified && mountedController.usesDirectTranscriptChrome
-            }
-            composeRule.waitUntil(timeoutMillis = ROUTE_TIMEOUT_MILLIS) {
-                composeRule
-                    .onAllNodesWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-            }
-
+            awaitCondition { mountedController.membersVerified && mountedController.usesDirectTranscriptChrome }
+            awaitTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
             composeRule.onNodeWithText(NOTIFIED_BODY).assertIsDisplayed()
             composeRule.onNodeWithText(SENDER_NAME, useUnmergedTree = true).assertDoesNotExist()
             composeRule
@@ -472,15 +417,30 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
             awaitCondition { routeGate.targetBroadBindStarted.count == 0L }
             verifyMountedRosterTransitions(mountedController, routeGate, amoledLargeRtl)
         } finally {
-            TimeZone.setDefault(originalTimeZone)
-            routeGate.releasePreload.countDown()
-            routeGate.releaseBroadBind.countDown()
-            routeGate.releaseRoster.countDown()
-            try {
-                disposeNotificationRoute(shellMounted, appState, mountedController)
-            } finally {
-                awaitOpenedTimelineSubscriptionsClosed(scriptedSubscriptions)
-            }
+            releaseAndDisposeRoute(routeGate, shellMounted, appState, mountedController, scriptedSubscriptions)
+        }
+    }
+
+    private fun awaitTag(tag: String) {
+        composeRule.waitUntil(timeoutMillis = ROUTE_TIMEOUT_MILLIS) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun releaseAndDisposeRoute(
+        routeGate: NotificationRouteGate,
+        shellMounted: MutableState<Boolean>,
+        appState: WhiteNoiseAppState,
+        mountedController: ConversationController?,
+        scriptedSubscriptions: ScriptedConversationLiveSubscriptions,
+    ) {
+        routeGate.releasePreload.countDown()
+        routeGate.releaseBroadBind.countDown()
+        routeGate.releaseRoster.countDown()
+        try {
+            disposeNotificationRoute(shellMounted, appState, mountedController)
+        } finally {
+            awaitOpenedTimelineSubscriptionsClosed(scriptedSubscriptions)
         }
     }
 
@@ -508,7 +468,6 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
             "three-member transcript must reserve a logical-leading avatar gutter",
             if (rtl) groupBounds.right < directBounds.right else groupBounds.left > directBounds.left,
         )
-
         routeGate.includeThirdMember.set(false)
         runBlocking { mountedController.retryMembers() }
         awaitCondition {
@@ -525,7 +484,6 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
         assertEquals(directBounds.left.value, restoredBounds.left.value, 0.5f)
         assertEquals(directBounds.right.value, restoredBounds.right.value, 0.5f)
         assertFalse(mountedController.isDm)
-
         routeGate.rosterFails.set(true)
         runBlocking { mountedController.retryMembers() }
         assertEquals(GroupRosterLoadState.READY, mountedController.memberRosterState)
@@ -542,8 +500,7 @@ class NotificationRouteTimelinePresentationScreenshotTest : NotificationRouteTim
 /** Shared production-route lifecycle fixture kept separate from the six behavioral scenarios. */
 @Suppress("TooManyFunctions") // Route setup, teardown, and bounded polling form one lifecycle harness.
 abstract class NotificationRouteTimelinePresentationFixture {
-    @get:Rule
-    val composeRule = createComposeRule()
+    @get:Rule val composeRule = createComposeRule()
 
     /** Drives MainShell's production inbound-intent state machine under deterministic appearance settings. */
     protected fun mountNotificationRoute(
@@ -555,28 +512,23 @@ abstract class NotificationRouteTimelinePresentationFixture {
         amoledLargeRtl: Boolean = false,
     ) {
         appState.setAppInForeground(true)
-        composeRule.setContent {
+        composeRule.setFeatureShotContent(
+            darkTheme = amoledLargeRtl,
+            amoled = amoledLargeRtl,
+            fontScale = if (amoledLargeRtl) 1.6f else 1f,
+            rtl = amoledLargeRtl,
+        ) {
             if (shellMounted.value) {
                 var inboundTarget by remember { mutableStateOf(routed.notificationTarget) }
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides if (amoledLargeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-                ) {
-                    WhiteNoiseTheme(
-                        darkTheme = amoledLargeRtl,
-                        amoled = amoledLargeRtl,
-                        fontScale = if (amoledLargeRtl) 1.6f else 1f,
-                    ) {
-                        MainShell(
-                            appState = appState,
-                            inboundNotificationTarget = inboundTarget,
-                            inboundNotificationRequestId = inboundRequestId.value,
-                            onNotificationTargetHandled = { _, _ ->
-                                handled.set(true)
-                                inboundTarget = null
-                            },
-                        )
-                    }
-                }
+                MainShell(
+                    appState = appState,
+                    inboundNotificationTarget = inboundTarget,
+                    inboundNotificationRequestId = inboundRequestId.value,
+                    onNotificationTargetHandled = { _, _ ->
+                        handled.set(true)
+                        inboundTarget = null
+                    },
+                )
             }
         }
     }
@@ -795,24 +747,11 @@ abstract class NotificationRouteTimelinePresentationFixture {
             },
             accounts =
                 listOf(
-                    AccountSummaryFfi(
-                        label = ConversationTimelineTestIds.ACCOUNT_REF,
-                        accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
+                    ShotsFixtures.account(
+                        ConversationTimelineTestIds.ACCOUNT_REF,
+                        ConversationTimelineTestIds.ACCOUNT_ID,
                     ),
-                    AccountSummaryFfi(
-                        label = TARGET_ACCOUNT,
-                        accountIdHex = TARGET_ACCOUNT_ID,
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
+                    ShotsFixtures.account(TARGET_ACCOUNT, TARGET_ACCOUNT_ID),
                 ),
             activeAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
             profileDisplayNameReader = { id -> SENDER_NAME.takeIf { id == ConversationTimelineTestIds.SENDER_ID } },
@@ -841,6 +780,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 // Preserve ordinary notification activation through the setup eligibility check.
+                "peerPqKeyAlerts" -> emptyList<dev.ipf.marmotkit.PeerPqKeyAlertFfi>()
                 "onboardingRecoveryRequired" -> false
                 "onboardingSnapshot" -> null
                 "groupDetails" -> {
@@ -896,13 +836,7 @@ abstract class NotificationRouteTimelinePresentationFixture {
         val groupIdHex = arguments?.getOrNull(1) as? String
         check(accountRef == TARGET_ACCOUNT) { "recovery read used an unknown account" }
         check(groupIdHex == ConversationTimelineTestIds.GROUP_ID) { "recovery read used the wrong group" }
-        return GroupRecoveryStatusFfi(
-            groupIdHex = groupIdHex,
-            automaticRecoveryFailed = false,
-            pendingReinvites = 0u,
-            failedReinvites = 0u,
-            rejoinInvitations = emptyList(),
-        )
+        return featureRecoveryStatus(groupIdHex)
     }
 
     private fun preGapChatListRow() =
@@ -989,7 +923,6 @@ abstract class NotificationRouteTimelinePresentationFixture {
             lifecycleState = GroupLifecycleStateFfi.STABLE,
         )
 
-    /** Models explicit self and peer membership as supplied by the native roster projection. */
     private fun rosterMember(
         id: String,
         accountRef: String? = null,
@@ -1008,25 +941,14 @@ abstract class NotificationRouteTimelinePresentationFixture {
     /** Deliberately disagrees with the target roster to detect cross-account presentation reuse. */
     protected fun sourceAccountThreeMemberSnapshot() =
         listOf(
-            cachedMember(
-                id = ConversationTimelineTestIds.ACCOUNT_ID,
-                accountRef = ConversationTimelineTestIds.ACCOUNT_REF,
+            StateRecords.groupMember(
+                ConversationTimelineTestIds.ACCOUNT_ID,
+                ConversationTimelineTestIds.ACCOUNT_REF,
                 local = true,
             ),
-            cachedMember(id = ConversationTimelineTestIds.SENDER_ID),
-            cachedMember(id = "ff".repeat(32)),
+            StateRecords.groupMember(ConversationTimelineTestIds.SENDER_ID),
+            StateRecords.groupMember("ff".repeat(32)),
         )
-
-    /** Creates only a source-account opening-snapshot row, never a target membership guess. */
-    private fun cachedMember(
-        id: String,
-        accountRef: String? = null,
-        local: Boolean = false,
-    ) = AppGroupMemberRecordFfi(
-        memberIdHex = id,
-        account = accountRef,
-        local = local,
-    )
 
     /** Pumps ready UI work and yields to real workers without advancing unrelated future main-loop deadlines. */
     protected fun awaitCondition(
@@ -1067,7 +989,6 @@ abstract class NotificationRouteTimelinePresentationFixture {
         accountIdHex: String = TARGET_ACCOUNT_ID,
     ): Boolean = shouldPostNotification(targetNotificationUpdate(accountRef, accountIdHex), engineMuted = false)
 
-    /** Creates one ordinary incoming update for the exact notification-routed account and group. */
     private fun targetNotificationUpdate(
         accountRef: String,
         accountIdHex: String,

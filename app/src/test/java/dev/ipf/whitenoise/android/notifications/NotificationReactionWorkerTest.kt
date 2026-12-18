@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,7 +30,7 @@ import java.util.UUID
  * cleanup, transient-versus-terminal send classification, and the attempt cap.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], application = dev.ipf.whitenoise.android.WorkerHostTestApplication::class)
 class NotificationReactionWorkerTest {
     private lateinit var realContext: Context
     private lateinit var cipher: NotificationReplyCipher
@@ -58,6 +59,12 @@ class NotificationReactionWorkerTest {
                 },
             )
         workerContext = NotificationWorkerTestApplication(realContext, fixture.appState)
+    }
+
+    /** The fixture unpaces the process-wide notification pacer until it is closed. */
+    @After
+    fun closeFixture() {
+        if (::fixture.isInitialized) fixture.close()
     }
 
     @Test

@@ -9,10 +9,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import java.util.Locale
 
-/**
- * Draws chronological [rows] through the production `TimelineRow`, with real neighbours for grouping,
- * the transcript's row spacing and activity filtering.
- */
+/** Draws [rows] through the production `TimelineRow` with real neighbours, row spacing and activity filtering. */
 @Composable
 internal fun AgentTranscriptRows(
     rows: List<TimelineMessage>,

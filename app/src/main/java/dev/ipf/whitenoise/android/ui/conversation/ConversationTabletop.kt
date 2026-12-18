@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.translation.ConversationTranslationSession
 import dev.ipf.whitenoise.android.translation.LocalConversationTranslation
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.WindowFold
+import dev.ipf.whitenoise.android.ui.conversation.composer.LocalComposerResumeImeBottom
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 
@@ -55,25 +56,29 @@ internal fun conversationTabletop(
 @Composable
 internal fun ConversationBottomBarFrame(
     routeMorph: SettingsCardMorph?,
-    bottomPadding: () -> Dp = { 0.dp },
+    bottomPadding: (() -> Dp)? = null,
     translation: ConversationTranslationSession,
+    resumeImeBottom: Int = 0,
     content: @Composable () -> Unit,
 ) {
     val windowHeight = LocalWindowInfo.current.containerDpSize.height
     val tabletop = LocalWindowFolds.current.tabletop
-    // Only a tabletop fold sizes the bar from the held keyboard inset. Other postures never read it,
-    // so the message-menu keyboard hand-back does not recompose the bottom bar.
-    val scaffoldBottom = if (tabletop == null) windowHeight else windowHeight - bottomPadding()
+    // A tabletop fold sizes the frame from the held inset. The composer also uses the inset
+    // to budget its available height in every posture.
+    val scaffoldBottom = if (tabletop == null) windowHeight else windowHeight - (bottomPadding?.invoke() ?: 0.dp)
     val reserve = conversationTabletop(tabletop, scaffoldBottom)
     CompositionLocalProvider(
         LocalSettingsCardMorph provides routeMorph,
         LocalConversationTranslation provides translation,
+        LocalConversationHeldImeBottom provides bottomPadding,
+        LocalComposerResumeImeBottom provides resumeImeBottom,
     ) {
         Box(
             Modifier.fillMaxWidth().heightIn(min = reserve.minHeight).padding(top = reserve.hingeGap),
             contentAlignment = Alignment.TopCenter,
         ) {
-            content()
+            // On a very wide pane the composer and its bars follow the transcript's reading column.
+            Box(Modifier.conversationReadingColumn(), contentAlignment = Alignment.TopCenter) { content() }
         }
     }
 }

@@ -1,41 +1,31 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import kotlinx.coroutines.runBlocking
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The complete shared disclosure and local-only clearing remain reachable in compact windows. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class DiagnosticsCopyScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class DiagnosticsCopyScreenshotTest : ShotsComposeTest() {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun storedLogsLight() = captureStored("light")
@@ -50,8 +40,7 @@ class DiagnosticsCopyScreenshotTest {
 
     @Test fun clearConfirmation() = captureStored("confirmation", confirmation = true)
 
-    @Test
-    fun clearConfirmationRtlLarge() =
+    @Test fun clearConfirmationRtlLarge() =
         captureStored(
             "confirmation_rtl_large",
             confirmation = true,
@@ -78,12 +67,8 @@ class DiagnosticsCopyScreenshotTest {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.DECLINED)
         runBlocking { state.refreshSecurityPrivacySettings() }
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = dark, fontScale = fontScale) {
-                    DiagnosticsImprovementsScreen(state, onBack = {})
-                }
+            ShotsTheme(darkTheme = dark, amoled = dark, fontScale = fontScale, rtl = rtl) {
+                DiagnosticsImprovementsScreen(state, onBack = {})
             }
         }
         composeRule
@@ -124,12 +109,8 @@ class DiagnosticsCopyScreenshotTest {
         val state = privacyAppState(UsageDiagnosticsDecisionFfi.ACCEPTANCE_REQUIRED)
         runBlocking { state.refreshSecurityPrivacySettings() }
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, fontScale = fontScale) {
-                    UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {})
-                }
+            ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = rtl) {
+                UsageDiagnosticsPrompt(state, onCloseStarted = {}, onDone = {})
             }
         }
         // The sheet intro pushes the logs choice below the fold at large text sizes.

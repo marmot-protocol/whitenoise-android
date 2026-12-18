@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.endsVoiceTranscription
+import dev.ipf.whitenoise.android.state.isRetired
+import dev.ipf.whitenoise.android.ui.rememberOfflineSpeechReady
 import kotlinx.coroutines.sync.Mutex
 
 /**
@@ -203,6 +205,10 @@ internal class VoiceTranscriptionScope(
 /** Null outside a conversation; transcription then falls back to the per-message toggle's own scope. */
 internal val LocalVoiceTranscription = compositionLocalOf<VoiceTranscriptionScope?> { null }
 
+/**
+ * The conversation's transcription scope. Automatic transcription follows the user's choice, or, until they make one,
+ * whether verified Offline Speech to Text is ready, which counts as not ready while that is still unknown.
+ */
 @Composable
 internal fun rememberVoiceTranscription(
     appState: WhiteNoiseAppState,
@@ -210,7 +216,7 @@ internal fun rememberVoiceTranscription(
 ): VoiceTranscriptionScope {
     val preferences by appState.conversationDictationPreferences.state.collectAsState()
     val account = controller.boundAccountRef.orEmpty()
-    val automatic = preferences.transcribeVoiceMessages
+    val automatic = (preferences.transcribeVoiceMessages ?: rememberOfflineSpeechReady()) == true
     val group = controller.group.groupIdHex
     val transcripts = appState.receivedVoiceTranscripts
     val generation = transcripts.generation
@@ -222,7 +228,7 @@ internal fun rememberVoiceTranscription(
             val groupRecord = appState.boundChats(account)?.groupRecordsById?.get(group)
             foreground &&
                 controller.isSelfMember &&
-                !controller.group.disbanded &&
+                !controller.group.isRetired &&
                 controller.acceptsConversationActionOwner(account, group) &&
                 controller.latestChatListRow?.endsVoiceTranscription() != true &&
                 groupRecord?.endsVoiceTranscription() != true

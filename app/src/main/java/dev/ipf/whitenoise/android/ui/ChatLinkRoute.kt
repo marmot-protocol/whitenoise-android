@@ -65,8 +65,8 @@ internal fun rootInAppLinkHandler(
     )
 
 /**
- * A chat link held only by inactive signed-in accounts, waiting for the user to pick one. A link from another app
- * offers even a single holder here, so it cannot switch the active account silently.
+ * A chat link held only by inactive signed-in accounts, waiting for the user to pick one. Every link offers even a
+ * single holder here, so it cannot switch the active account silently.
  * [routeGeneration] is the inbound route generation the chooser was offered under (#4186).
  */
 internal data class ChatLinkAccountChoice(
@@ -109,7 +109,6 @@ internal fun chatLinkTarget(
 internal suspend fun resolveChatLinkOutcome(
     link: ChatLinkParse,
     appState: WhiteNoiseAppState,
-    confirmAccountSwitch: Boolean = false,
 ): ChatLinkOutcome? =
     when (link) {
         ChatLinkParse.NotChatLink -> null
@@ -119,26 +118,24 @@ internal suspend fun resolveChatLinkOutcome(
                 link.groupIdHex,
                 appState.accountsHoldingChat(link.groupIdHex),
                 appState.activeAccountRef,
-                confirmAccountSwitch,
             )
     }
 
 /**
- * Maps the accounts holding a linked chat to what the root shows; null holders means the lookup failed. With
- * [confirmAccountSwitch], a chat held only by an inactive account asks before switching to it, so a link from another
- * app cannot change the active account silently.
+ * Maps the accounts holding a linked chat to what the root shows; null holders means the lookup failed. A chat held
+ * only by an inactive account asks before switching to it, so no link, whether from another app or in a message
+ * someone sent, can change the account the user writes as without their choice.
  */
 internal fun chatLinkOutcome(
     groupIdHex: String,
     holders: List<String>?,
     activeAccountRef: String?,
-    confirmAccountSwitch: Boolean = false,
 ): ChatLinkOutcome {
     holders ?: return ChatLinkOutcome.Notice(R.string.error_try_again)
     return when (val destination = resolveChatLinkDestination(holders, activeAccountRef)) {
         ChatLinkDestination.NotFound -> ChatLinkOutcome.Notice(R.string.chat_link_not_found)
         is ChatLinkDestination.Open ->
-            if (confirmAccountSwitch && destination.accountRef != activeAccountRef) {
+            if (destination.accountRef != activeAccountRef) {
                 ChatLinkOutcome.Choose(ChatLinkAccountChoice(groupIdHex, listOf(destination.accountRef)))
             } else {
                 ChatLinkOutcome.Open(chatLinkTarget(destination.accountRef, groupIdHex))

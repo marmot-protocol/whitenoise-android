@@ -91,8 +91,15 @@ prepared by an earlier release may already contain a cleaned copy.
 | OpenDocument (`.odt`, `.ods`, `.odp`) | The ZIP package stores core properties in `meta.xml`, with other identifying data possible in the content and embedded objects. Its manifests and signatures need distinct handling. |
 | Legacy Office (`.doc`, `.xls`, `.ppt`) | OLE compound files need a separate reader for property streams and embedded content. |
 
-Office files follow the generic file path and preserve their bytes. The PDF
-metadata control applies to PDFs.
+Office files and other generic document formats preserve their bytes. This
+qualification is scoped to PDF. A decision to extend the per-upload control
+requires a format-specific policy and round-trip evidence for that format.
+Images and video have their own preparation policies.
+
+## Recipient qualification
+
+[The recipient evidence and open cases](pdf-recipient-qualification.md) record
+which prepared bytes reached Save and which still require device verification.
 
 ## Tests
 

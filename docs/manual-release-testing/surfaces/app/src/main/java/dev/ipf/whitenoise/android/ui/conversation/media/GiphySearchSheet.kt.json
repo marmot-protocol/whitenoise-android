@@ -37,6 +37,14 @@
       },
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
+        "surface": "GiphyLoadMoreFooter",
+        "anchor": "fun GiphyLoadMoreFooter(",
+        "test_ids": [
+          "MED-057"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
         "surface": "GiphySearchTile",
         "anchor": "fun GiphySearchTile(",
         "test_ids": [
@@ -55,6 +63,14 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
         "surface": "GiphyPreviewImage",
         "anchor": "fun GiphyPreviewImage(",
+        "test_ids": [
+          "MED-057"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
+        "surface": "GIPHY picker tiles load compact preview renditions and reuse the shared picker byte cache across opens",
+        "anchor": "val preview = loader.load(result.previewMedia)",
         "test_ids": [
           "MED-057"
         ]
@@ -153,6 +169,38 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
         "surface": "string:giphy_preview_unavailable",
         "anchor": "R.string.giphy_preview_unavailable",
+        "test_ids": [
+          "MED-057"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
+        "surface": "string:giphy_browse_trending",
+        "anchor": "R.string.giphy_browse_trending",
+        "test_ids": [
+          "MED-057"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
+        "surface": "string:giphy_load_more",
+        "anchor": "R.string.giphy_load_more",
+        "test_ids": [
+          "MED-057"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
+        "surface": "string:giphy_load_more_failed",
+        "anchor": "R.string.giphy_load_more_failed",
+        "test_ids": [
+          "MED-057"
+        ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/GiphySearchSheet.kt",
+        "surface": "string:giphy_clear_search",
+        "anchor": "R.string.giphy_clear_search",
         "test_ids": [
           "MED-057"
         ]

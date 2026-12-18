@@ -119,7 +119,7 @@ class NativeAttachmentObservationTest {
         /** Emits complete one-target replacements, matching the native subscription contract. */
         override suspend fun next(): AttachmentTransferSnapshotFfi =
             AttachmentTransferSnapshotFfi(
-                listOf(AttachmentTransferStatusFfi(null, remaining.removeFirst(), 0u, 0u, null, null)),
+                listOf(AttachmentTransferStatusFfi(null, remaining.removeFirst(), null, 0u, 0u, null, null)),
             )
 
         /** Records lexical disposal without pretending it cancels the native worker. */

@@ -10,8 +10,7 @@ import java.io.File
 /** Prevents a chat route from bypassing measured decode admission or coupling full-viewer detail to thumbnail size. */
 class ThumbnailSizingCoverageTest {
     /** Both entry points must measure their physical layout and consult resolution-aware cache entries. */
-    @Test
-    fun singleAndAlbumImagesUseMeasuredRequests() {
+    @Test fun singleAndAlbumImagesUseMeasuredRequests() {
         val source = mediaSource("MediaImageBubbles.kt")
         listOf("MediaImageBubble", "MediaImageGridTile").forEach { name ->
             val body = source.functionBody(name)
@@ -32,14 +31,22 @@ class ThumbnailSizingCoverageTest {
     }
 
     /** The viewer still decodes original bytes with its own limit; thumbnail cache hits are only placeholders. */
-    @Test
-    fun fullViewerKeepsItsIndependentDecodeLimit() {
-        val body = mediaSource("MediaViewer.kt").functionBody("ViewerPage")
+    @Test fun fullViewerKeepsItsIndependentDecodeLimit() {
+        val viewerPage = mediaSource("MediaViewer.kt").functionBody("ViewerPage")
+        assertTrue("Viewer must load through its dedicated outcome helper", "loadViewerPageOutcome(" in viewerPage)
+        assertFalse("Viewer must not admit thumbnails as final output", "thumbnailEntryFor(" in viewerPage)
+        val helperSource = mediaSource("ViewerGifPreviewBudget.kt")
+        val loader = helperSource.functionBody("loadViewerPageOutcome")
+        assertTrue(
+            "Viewer outcome helper must delegate standard decodes to loadStandardViewerPageOutcome",
+            "loadStandardViewerPageOutcome(" in loader,
+        )
+        val standardLoader = helperSource.functionBody("loadStandardViewerPageOutcome")
         assertTrue(
             "Viewer must retain its own decode limit",
-            "staticMaxEdgePx = MediaPipeline.VIEWER_MAX_EDGE_PX" in body,
+            "staticMaxEdgePx = MediaPipeline.VIEWER_MAX_EDGE_PX" in standardLoader,
         )
-        assertFalse("Viewer must not admit thumbnails as final output", "thumbnailEntryFor(" in body)
+        assertFalse("Viewer loader must not admit thumbnails as final output", "thumbnailEntryFor(" in helperSource)
     }
 
     /** Resolves source identically in module-local and repository-root test runners. */

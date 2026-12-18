@@ -54,7 +54,6 @@ class ChatListAdminHandoverQuestionTest {
                 val oldQuestion = checkNotNull(state.groupChangeConfirmations.pending)
                 assertEquals(R.string.group_action_transfer_and_leave, oldQuestion.target.actionLabel)
                 assertEquals(1, calls.count { it == "promoteAdminDetailed" })
-
                 val rebind = launch(start = CoroutineStart.UNDISPATCHED) { controller.bind(ACCOUNT) }
                 try {
                     assertEquals(ACCOUNT, controller.accountRef)
@@ -64,7 +63,6 @@ class ChatListAdminHandoverQuestionTest {
                 } finally {
                     rebind.cancelAndJoin()
                 }
-
                 val changes = setOf("promoteAdminDetailed", "acknowledgeGroupCatchingUp", "leaveGroup")
                 assertEquals(listOf("promoteAdminDetailed"), calls.filter { it in changes })
                 assertTrue(transfer.isCancelled)

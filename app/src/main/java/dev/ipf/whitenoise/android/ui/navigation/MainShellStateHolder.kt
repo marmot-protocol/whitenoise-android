@@ -13,8 +13,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import dev.ipf.whitenoise.android.share.ShareRequest
-import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
 import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.RetainedComposerExpansionMode
@@ -66,14 +66,14 @@ internal class MainShellStateHolder(
     /** Recent global-search destinations (#4004): kept across Activity recreation, never in saved state. */
     val globalSearchRecents = GlobalSearchRecentsOwner()
 
-    // The account-switch handoff must outlive lock-driven shell disposal, but only for its own share.
+    // The staged chat open must outlive lock-driven shell disposal, but only for its own share.
     private var stagedShareOpen by mutableStateOf(
         restoreStagedShareOpen(savedStateHandle.get<Bundle>(SAVED_STAGED_SHARE_OPEN_KEY)).also { restored ->
             if (restored == null) savedStateHandle.remove<Bundle>(SAVED_STAGED_SHARE_OPEN_KEY)
         },
     )
 
-    /** The staged share's pending cross-account chat open, persisted with its request identity and age. */
+    /** The staged share's pending chat open, persisted with its request identity and age. */
     var pendingStagedShareOpen: PendingStagedShareOpen?
         get() = stagedShareOpen
         set(value) {
@@ -86,6 +86,8 @@ internal class MainShellStateHolder(
                         putString("request", value.requestId)
                         putString("account", value.accountRef)
                         putString("group", value.groupIdHex)
+                        putString("account_id", value.accountIdHex)
+                        putInt("runtime", value.runtimeGeneration)
                         putInt("other_count", value.otherChatCount)
                         putLong("staged_at", value.stagedAtElapsedMillis)
                     }
@@ -212,35 +214,41 @@ internal class MainShellStateHolder(
         return controller
     }
 
-    /** Resolve a process-restored route only after the active account's local projection is authoritative. */
+    /** Returns the saved id when the active snapshot needs an authoritative successor lookup. */
+    @Suppress("ReturnCount")
     fun restoreConversationIfReady(
         controller: ChatsController,
         activeAccountRef: String?,
-    ) {
-        val groupIdHex = savedGroupIdHex ?: return
-        val canResolve =
-            savedRouteResolutionPending &&
-                selectedChat.value == null &&
-                activeAccountRef != null &&
-                controller.boundAccountRef == activeAccountRef &&
-                controller.hasLoadedLocalSnapshot
-        if (!canResolve) return
-        if (savedAccountRef == null || savedAccountRef != activeAccountRef) {
+    ): String? {
+        val id = savedGroupIdHex ?: return null
+        val owner = activeAccountRef ?: return null
+        if (!savedRouteResolutionPending || selectedChat.value != null) return null
+        if (controller.boundAccountRef != owner || !controller.hasLoadedLocalSnapshot) return null
+        if (savedAccountRef != owner) {
             clearSavedConversationRoute()
         } else {
-            val restored =
-                (controller.items + controller.archivedItems)
-                    .firstOrNull { it.group.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-            selectedChatJustCreated.value = false
-            selectedChatOpenedAsDmHint.value = false
-            savedRouteResolutionPending = false
-            if (restored == null) {
-                clearSavedConversationRoute()
-            } else {
-                dispatchShellNav(
-                    ShellNavEvent.RestoreSavedConversation(restoredConversationRoute(restored, activeAccountRef)),
-                )
-            }
+            val items = controller.items + controller.archivedItems
+            val restored = items.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: return id
+            finishSavedChat(id, owner, restored)
+        }
+        return null
+    }
+
+    /** A later navigation or replaced saved key wins over the result of a suspended old-id lookup. */
+    fun finishSavedChat(
+        id: String,
+        owner: String,
+        restored: ChatListItem?,
+    ) {
+        if (!savedRouteResolutionPending || savedGroupIdHex != id || savedAccountRef != owner) return
+        if (selectedChat.value != null) return
+        selectedChatJustCreated.value = false
+        selectedChatOpenedAsDmHint.value = false
+        savedRouteResolutionPending = false
+        if (restored == null) {
+            clearSavedConversationRoute()
+        } else {
+            dispatchShellNav(ShellNavEvent.RestoreSavedConversation(restoredConversationRoute(restored, owner)))
         }
     }
 
@@ -342,31 +350,22 @@ internal class MainShellStateHolder(
             }
         }
 
-    /** Resolves a visible Direct Share only from the active account's loaded local rows. */
+    /** Resolves a visible Direct Share only from the active account's eligible forward targets. */
     fun visibleShareDirectGroupId(
         activeAccountRef: String?,
         runtimeGeneration: Int,
-    ): String? {
-        val request = visibleShareRequest
-        return if (request == null || request.shortcutId.isNullOrBlank() || activeAccountRef == null) {
-            null
-        } else {
-            val controller = chatsController(activeAccountRef, runtimeGeneration)
-            if (controller.boundAccountRef != activeAccountRef || !controller.hasLoadedLocalSnapshot) {
-                null
-            } else {
-                val localGroupIds =
-                    (controller.items + controller.archivedItems)
-                        .mapTo(mutableSetOf()) { it.group.groupIdHex }
-                resolveShareDirectGroupId(request, activeAccountRef, localGroupIds)
-            }
-        }
-    }
+    ): String? = resolveVisibleShareDirectGroupId(activeAccountRef, runtimeGeneration)
 
     fun localProjectionAvailable(
         activeAccountRef: String?,
         runtimeGeneration: Int,
     ): Boolean = processState.localProjectionAvailable(activeAccountRef, runtimeGeneration)
+
+    /** Returns the already-bound chats controller when its local snapshot is loaded; never rebinds. */
+    internal fun retainedChatsController(
+        accountRef: String?,
+        runtimeGeneration: Int,
+    ): ChatsController? = processState.retainedChatsController(accountRef, runtimeGeneration)
 
     /** Recovery never grants access to the protected shell or consumes its saved route. */
     fun startupRecoveryController(
@@ -499,22 +498,17 @@ internal fun restoreStagedShareOpen(
     nowElapsedMillis: Long = SystemClock.elapsedRealtime(),
 ): PendingStagedShareOpen? =
     state
-        ?.takeIf { it.containsKey("staged_at") }
+        ?.takeIf { it.containsKey("staged_at") && it.containsKey("runtime") }
         ?.let { saved ->
-            val request = saved.getString("request")
-            val account = saved.getString("account")
-            val group = saved.getString("group")
-            if (request == null || account == null || group == null) {
-                null
-            } else {
-                PendingStagedShareOpen(
-                    requestId = request,
-                    accountRef = account,
-                    groupIdHex = group,
-                    otherChatCount = saved.getInt("other_count"),
-                    stagedAtElapsedMillis = saved.getLong("staged_at"),
-                )
-            }
+            PendingStagedShareOpen(
+                requestId = saved.getString("request") ?: return@let null,
+                accountRef = saved.getString("account") ?: return@let null,
+                groupIdHex = saved.getString("group") ?: return@let null,
+                otherChatCount = saved.getInt("other_count"),
+                accountIdHex = saved.getString("account_id") ?: return@let null,
+                runtimeGeneration = saved.getInt("runtime"),
+                stagedAtElapsedMillis = saved.getLong("staged_at"),
+            )
         }?.takeIf { it.isFresh(nowElapsedMillis) }
 
 private const val COMPOSER_EXPANSION_ACCOUNTS = "account_refs"

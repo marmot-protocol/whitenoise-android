@@ -12,27 +12,23 @@ import org.junit.Test
  */
 class MemberAdministrationPresentableTest {
     /** A warm seed proving membership enables the action before the roster round-trip completes. */
-    @Test
-    fun aSeededMemberPresentsEnabledWhileTheRosterIsStillLoading() {
+    @Test fun aSeededMemberPresentsEnabledWhileTheRosterIsStillLoading() {
         assertTrue(memberAdministrationPresentable(GroupRosterLoadState.LOADING, seededSelfMember = true))
     }
 
     /** With no snapshot and no projected membership, the loading gate holds. */
-    @Test
-    fun aColdOpenWithoutAMembershipSignalKeepsTheLoadingGate() {
+    @Test fun aColdOpenWithoutAMembershipSignalKeepsTheLoadingGate() {
         assertFalse(memberAdministrationPresentable(GroupRosterLoadState.LOADING, seededSelfMember = false))
     }
 
     /** READY enables regardless of how the controller was seeded. */
-    @Test
-    fun anAuthoritativeRosterAlwaysPresentsEnabled() {
+    @Test fun anAuthoritativeRosterAlwaysPresentsEnabled() {
         assertTrue(memberAdministrationPresentable(GroupRosterLoadState.READY, seededSelfMember = false))
         assertTrue(memberAdministrationPresentable(GroupRosterLoadState.READY, seededSelfMember = true))
     }
 
     /** A roster that failed or disagreed with itself withdraws the action even when the seed says member. */
-    @Test
-    fun aFailedOrInconsistentRosterNeverPresentsEnabledEvenWithASeed() {
+    @Test fun aFailedOrInconsistentRosterNeverPresentsEnabledEvenWithASeed() {
         listOf(GroupRosterLoadState.FAILED, GroupRosterLoadState.INCONSISTENT).forEach { state ->
             val seeded = memberAdministrationPresentable(state, seededSelfMember = true)
             val cold = memberAdministrationPresentable(state, seededSelfMember = false)

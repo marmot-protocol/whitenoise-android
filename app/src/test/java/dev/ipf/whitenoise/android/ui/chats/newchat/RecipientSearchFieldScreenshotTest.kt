@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,55 +18,41 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsScaledTheme
 import dev.ipf.whitenoise.android.ui.theme.Dimens
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Pixel coverage for the mutually exclusive paste, QR, and clear recipient-field actions. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class RecipientSearchFieldScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class RecipientSearchFieldScreenshotTest : ShotsComposeV2Test() {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val clipboard: ClipboardManager = context.getSystemService(ClipboardManager::class.java)
 
     /** Gives every fixture the same text-only clipboard without reading external clipboard state. */
-    @Before
-    fun initializeSyntheticClipboard() {
+    @Before fun initializeSyntheticClipboard() {
         clipboard.clearPrimaryClip()
         clipboard.setPrimaryClip(ClipData.newPlainText("recipient", CLIPBOARD_NPUB))
     }
 
     /** Prevents the synthetic recipient identifier from leaking into another Robolectric test. */
-    @After
-    fun clearSyntheticClipboard() {
+    @After fun clearSyntheticClipboard() {
         clipboard.clearPrimaryClip()
     }
 
     /** Light mode shows paste and QR only while empty, then replaces both with Clear. */
-    @Test
-    fun emptyAndFilledActionsLight() {
+    @Test fun emptyAndFilledActionsLight() {
         render(darkTheme = false, amoled = false)
-
         assertActionContract()
         capture("recipient_search_field_actions_light.png")
     }
@@ -85,21 +68,17 @@ class RecipientSearchFieldScreenshotTest {
             fontScale = 2f,
             layoutDirection = LayoutDirection.Rtl,
         )
-
         assertActionContract()
         capture("recipient_search_field_actions_narrow_large_font_rtl_dark.png")
     }
 
     /** AMOLED preserves the action silhouettes and rounded field boundary on a black surface. */
-    @Test
-    fun emptyAndFilledActionsAmoled() {
+    @Test fun emptyAndFilledActionsAmoled() {
         render(darkTheme = true, amoled = true)
-
         assertActionContract()
         capture("recipient_search_field_actions_amoled.png")
     }
 
-    /** Renders the real production field twice so empty and filled trailing actions share one baseline. */
     private fun render(
         darkTheme: Boolean,
         amoled: Boolean,
@@ -110,40 +89,39 @@ class RecipientSearchFieldScreenshotTest {
         val emptyState = TextFieldState()
         val filledState = TextFieldState(initialText = FILLED_QUERY)
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides layoutDirection,
+            ShotsScaledTheme(
+                darkTheme = darkTheme,
+                amoled = amoled,
+                fontScale = fontScale,
+                layoutDirection = layoutDirection,
             ) {
-                WhiteNoiseTheme(darkTheme = darkTheme, amoled = amoled) {
-                    Surface(
-                        modifier = Modifier.width(width.dp).testTag(ROOT_TAG),
-                        color = if (amoled) Color.Black else MaterialTheme.colorScheme.surface,
-                    ) {
-                        Column {
-                            RecipientSearchField(
-                                state = emptyState,
-                                placeholder = context.getString(R.string.search_people_hint),
-                                onPasteRejected = {},
-                                onScanQr = {},
-                                modifier =
-                                    Modifier
-                                        .paddingForRecipientSearchFixture()
-                                        .testTag(EMPTY_FIELD_TAG),
-                                isValidNpub = { true },
-                            )
-                            RecipientSearchField(
-                                state = filledState,
-                                placeholder = context.getString(R.string.search_people_hint),
-                                onPasteRejected = {},
-                                onScanQr = {},
-                                modifier =
-                                    Modifier
-                                        .paddingForRecipientSearchFixture()
-                                        .testTag(FILLED_FIELD_TAG),
-                                isValidNpub = { true },
-                            )
-                        }
+                Surface(
+                    modifier = Modifier.width(width.dp).testTag(ROOT_TAG),
+                    color = if (amoled) Color.Black else MaterialTheme.colorScheme.surface,
+                ) {
+                    Column {
+                        RecipientSearchField(
+                            state = emptyState,
+                            placeholder = context.getString(R.string.search_people_hint),
+                            onPasteRejected = {},
+                            onScanQr = {},
+                            modifier =
+                                Modifier
+                                    .paddingForRecipientSearchFixture()
+                                    .testTag(EMPTY_FIELD_TAG),
+                            isValidNpub = { true },
+                        )
+                        RecipientSearchField(
+                            state = filledState,
+                            placeholder = context.getString(R.string.search_people_hint),
+                            onPasteRejected = {},
+                            onScanQr = {},
+                            modifier =
+                                Modifier
+                                    .paddingForRecipientSearchFixture()
+                                    .testTag(FILLED_FIELD_TAG),
+                            isValidNpub = { true },
+                        )
                     }
                 }
             }
@@ -163,7 +141,6 @@ class RecipientSearchFieldScreenshotTest {
         val paste = context.getString(R.string.paste)
         val scanQr = context.getString(R.string.scan_qr_code)
         val clear = context.getString(R.string.clear)
-
         assertVisibleAction(EMPTY_FIELD_TAG, paste)
         assertVisibleAction(EMPTY_FIELD_TAG, scanQr)
         assertAbsentAction(EMPTY_FIELD_TAG, clear)
@@ -172,7 +149,6 @@ class RecipientSearchFieldScreenshotTest {
         assertAbsentAction(FILLED_FIELD_TAG, scanQr)
     }
 
-    /** Requires a localized field action to be displayed with the platform minimum touch target. */
     private fun assertVisibleAction(
         fieldTag: String,
         localizedLabel: String,
@@ -207,7 +183,6 @@ class RecipientSearchFieldScreenshotTest {
         localizedLabel: String,
     ): SemanticsMatcher = hasContentDescription(localizedLabel) and hasAnyAncestor(hasTestTag(fieldTag))
 
-    /** Selects the merged clickable owner whose touch bounds include minimum-target expansion. */
     private fun actionButtonInside(
         fieldTag: String,
         localizedLabel: String,

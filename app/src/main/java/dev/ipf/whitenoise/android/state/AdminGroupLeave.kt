@@ -1,10 +1,21 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.annotation.StringRes
+import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+
+/** MDK can promote a member before committing their leave, so every native leave can require consent. */
+internal suspend fun WhiteNoiseAppState.leaveGroupWithAdmission(
+    account: String,
+    groupId: String,
+    @StringRes actionLabel: Int = R.string.leave_chat,
+): SendSummaryFfi =
+    runGroupChange(account, groupId, actionLabel = actionLabel) {
+        marmotIo { leaveGroup(account, groupId) }
+    }
 
 /** MDK can promote a member before committing their leave, so every native leave can require consent. */
 internal suspend fun WhiteNoiseAppState.leaveWithAdmission(
@@ -12,9 +23,7 @@ internal suspend fun WhiteNoiseAppState.leaveWithAdmission(
     groupId: String,
     @StringRes actionLabel: Int = R.string.leave_chat,
 ): Boolean {
-    runGroupChange(account, groupId, actionLabel = actionLabel) {
-        marmotIo { leaveGroup(account, groupId) }
-    }
+    leaveGroupWithAdmission(account, groupId, actionLabel)
     return true
 }
 

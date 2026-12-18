@@ -743,15 +743,16 @@ class RuntimeEvidenceTest(unittest.TestCase):
                 no_aliases(text)
         no_aliases('- inputText: "literal &repeat and *repeat"\n')
 
-    def test_saved_folder_rule_checks_return_from_the_reopened_title_viewport(self):
-        """Reopen parks at the title, so the Match any proof must move toward the lower rules."""
-        path = runtime.ROOT / '.maestro/runtime/folder-rules-match-any-reopen.yaml'
-        commands = list(yaml.safe_load_all(path.read_text()))[1]
-        reopen = commands.index({'runFlow': '../fixtures/save-and-reopen-smart-folder.yaml'})
-        self.assertEqual(commands[reopen + 1], {
-            'scrollUntilVisible': {'element': {'id': 'folder.match.'}, 'direction': 'DOWN'}})
-        keyword = runtime.ROOT / '.maestro/runtime/folder-rules-title-save-reopen.yaml'
-        commands = list(yaml.safe_load_all(keyword.read_text()))[1]
+    def test_saved_folder_rules_open_directly_from_filters(self):
+        """Reopening Filters should reveal saved conditions without another disclosure."""
+        root = runtime.ROOT / '.maestro/runtime'
+        commands = expanded_flow_commands(root / 'folder-rules-match-any-reopen.yaml')
+        save = commands.index({'tapOn': {'id': 'folder.save'}})
+        opened = commands.index({'tapOn': {'id': 'folder.filters'}}, save)
+        header = commands.index({'assertVisible': {'id': 'folder.match.'}}, opened)
+        self.assertFalse(any('tapOn' in command for command in commands[opened + 1:header]))
+        self.assertEqual(commands[header - 1], {'scrollUntilVisible': {'element': {'id': 'folder.match.'}, 'direction': 'DOWN'}})
+        commands = expanded_flow_commands(root / 'folder-rules-title-save-reopen.yaml')
         typing = commands.index({'inputText': 'Maestro'})
         self.assertEqual(commands[typing - 1], {'assertVisible': {'focused': True}})
         self.assertEqual(commands[typing + 1], {
@@ -1229,7 +1230,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         result = inventory()
         by_name = {screen['symbol']: screen for screen in result['screen_catalog']}
         for name in ('TextAttachmentReaderScreen', 'AvatarFullScreenViewer', 'GlobalSearchDatePicker',
-                     'QuickAccountSwitchTransitionOverlay', 'ComposerEmojiPickerPane'):
+                     'ConversationInitialLoadingOverlay', 'ComposerEmojiPickerPane'):
             with self.subTest(surface=name):
                 self.assertIn(name, by_name)
                 self.assertTrue(by_name[name]['manual_ids'])
@@ -1620,7 +1621,10 @@ class RuntimeEvidenceTest(unittest.TestCase):
         build = workflow['jobs']['maestro-runtime-build']
         setup = next(step for step in build['steps'] if step.get('uses', '').startswith('gradle/actions/setup-gradle@'))
         self.assertTrue(setup['with']['gradle-home-cache-strict-match'])
-        self.assertEqual(setup['with']['cache-read-only'], "${{ github.ref != 'refs/heads/master' }}")
+        self.assertEqual(
+            setup['with']['cache-read-only'],
+            "${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}",
+        )
         self.assertTrue(setup['with'].get('validate-wrappers', True))
         self.assertEqual(build['timeout-minutes'], 30)
         self.assertFalse(build.get('continue-on-error', False))
@@ -1933,8 +1937,10 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertGreaterEqual(checked, 10)
         source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt').read_text()
         self.assertIn('modifier = Modifier.testTag("privacy.device_authentication"),', source)
-        folder_source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditScreen.kt').read_text()
-        self.assertRegex(folder_source, r'SettingsSwitch\([\s\S]*?checked = state.showWhenEmpty,[\s\S]*?modifier = Modifier.testTag\("folder.showWhenEmpty"\)')
+        folder_source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt').read_text()
+        self.assertIn('FolderVisibility(state.showWhenEmpty, onShowWhenEmptyChange)', folder_source)
+        # switchRow takes checked third, so pin it by position to catch an inverted state.
+        self.assertRegex(folder_source, r'switchRow\(\s*"showWhenEmpty",\s*R\.string\.folder_show_when_empty,\s*showWhenEmpty,[\s\S]*?modifier = Modifier\.testTag\("folder\.showWhenEmpty"\)')
 
     def test_public_key_copy_flows_use_acknowledged_real_controls_and_keep_private_key_hidden(self):
         """Regress copy/account/lifecycle routes without crediting the raw-key or external-share criteria."""
@@ -2372,9 +2378,13 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertIn("'ENABLE_PERFORMANCE_TEST_SELECTORS', 'true'", fixture_build)
         # API34 permits shell receiver suppression only for a FLAG_TEST_ONLY target APK.
         test_only = '-Pandroid.injected.testOnly=true'
-        self.assertIn(test_only, json.dumps(jobs['maestro-runtime-build']))
+        physical = jobs['physical-attachment-apks']
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.physical_fixture_sha", physical['if'])
+        self.assertIn('--init-script scripts/media-latency.init.gradle', json.dumps(physical))
         for job_name, job in jobs.items():
-            if job_name != 'maestro-runtime-build':
+            if job_name in ('maestro-runtime-build', 'physical-attachment-apks'):
+                self.assertIn(test_only, json.dumps(job))
+            else:
                 self.assertNotIn(test_only, json.dumps(job))
         application = (runtime.ROOT / 'app/src/androidTest/java/dev/ipf/whitenoise/android/maestro/MaestroFixtureRunner.kt').read_text()
         self.assertIn('applicationInfo.flags and ApplicationInfo.FLAG_TEST_ONLY != 0', application)

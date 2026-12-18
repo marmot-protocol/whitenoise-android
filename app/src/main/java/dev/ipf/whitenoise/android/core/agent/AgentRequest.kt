@@ -27,7 +27,12 @@ sealed interface AgentRequest {
         val answers: List<AgentQuestionAnswer>,
         override val words: String,
         val secret: Boolean = false,
-    ) : AgentRequest
+    ) : AgentRequest {
+        override fun toString(): String {
+            val safeAnswers = if (secret) "<redacted>" else answers
+            return "Questions(answers=$safeAnswers, words=<redacted>, secret=$secret)"
+        }
+    }
 
     /** Stops the agent's running turn in this chat. */
     data class Interrupt(
@@ -55,7 +60,13 @@ data class AgentRequestEvent(
     val kind: ULong,
     val content: String,
     val tags: List<List<String>>,
-)
+) {
+    /** Redacts event content and tags so encoded secret answers never leak through diagnostic formatting. */
+    override fun toString(): String {
+        val count = tags.size
+        return "AgentRequestEvent(kind=$kind, content=<redacted>, tags=<redacted count=$count>)"
+    }
+}
 
 /** Writes requests in the shape MDK validates and agents read: `p`, `e` and a `details` JSON object. */
 object AgentRequestEncoder {

@@ -1,18 +1,13 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * Pairing a projected relay echo with the pending bubble it confirms, before the
- * send call has returned the confirmed id. The optimistic copy carries only the
- * typed text and its reply tags; everything else on the echo is engine-derived.
- */
+/** Pairs a relay echo with its pending bubble before the send returns; only text and reply tags are optimistic. */
 class OptimisticEchoPairingTest {
     /** Any tag the engine adds on publish, mention or not, must not keep the echo apart from its pending bubble. */
     @Test
@@ -75,26 +70,10 @@ class OptimisticEchoPairingTest {
         id: String,
         plaintext: String,
     ): AppMessageRecordFfi =
-        AppMessageRecordFfi(
-            invalidated = false,
+        stateBMessageRecord().copy(
             messageIdHex = id,
-            direction = "sent",
             groupIdHex = "group",
             sender = "alice",
             plaintext = plaintext,
-            contentTokens =
-                MarkdownDocumentFfi(
-                    truncated = false,
-                    blocks = emptyList(),
-                    blankLinesBefore = ByteArray(0),
-                ),
-            kind = 9uL,
-            tags = emptyList(),
-            sourceEpoch = null,
-            retentionSeconds = null,
-            retentionExpiresAt = null,
-            recordedAt = 1uL,
-            receivedAt = 1uL,
-            sticker = null,
         )
 }

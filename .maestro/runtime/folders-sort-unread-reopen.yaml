@@ -8,11 +8,25 @@ name: folders-sort-unread-reopen
 - hideKeyboard
 - scrollUntilVisible:
     element:
+      id: folder.sort
+    direction: DOWN
+- tapOn:
+    id: folder.sort
+- scrollUntilVisible:
+    element:
       id: folder.sort.UNREAD
     direction: DOWN
 - tapOn:
     id: folder.sort.UNREAD
+- assertNotVisible:
+    id: folder.sort.UNREAD
 - runFlow: ../fixtures/save-folder-reopen.yaml
+- scrollUntilVisible:
+    element:
+      id: folder.sort
+    direction: DOWN
+- tapOn:
+    id: folder.sort
 - scrollUntilVisible:
     element:
       id: folder.sort.UNREAD

@@ -8,26 +8,19 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Captures the framework-expanded notification template with the production dictation actions. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
-class ConversationDictationNotificationScreenshotTest {
+@Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+class ConversationDictationNotificationScreenshotTest : ShotsRobolectricTest() {
     /** Records the expanded card with Cancel, Paste and Send in the light theme. */
-    @Test
-    fun nativeActionsLight() {
-        capture("dictation_notification_native_light")
-    }
+    @Test fun nativeActionsLight() = capture("dictation_notification_native_light")
 
     /** Records the same expanded card in the dark theme. */
     @Test
@@ -43,7 +36,6 @@ class ConversationDictationNotificationScreenshotTest {
         capture("dictation_notification_native_rtl", rtl = true)
     }
 
-    /** Renders the expanded platform template with the requested layout direction. */
     private fun capture(
         name: String,
         rtl: Boolean = false,

@@ -44,9 +44,7 @@ import java.io.OutputStream
 class SharedPhotoShareTest {
     @get:Rule
     val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
-
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-
     private val beach = photo("message-1", 0, "beach.jpg", JPEG)
     private val dunes = photo("message-1", 1, "dunes.png", PNG)
     private val unselectedSibling = photo("message-1", 2, "caption-shot.jpg", JPEG)
@@ -54,18 +52,15 @@ class SharedPhotoShareTest {
     private val gallery = listOf(beach, dunes, unselectedSibling, harbour, video("message-3", 0))
 
     /** Two photos of one message and one of another arrive as three readable grants, without captions or siblings. */
-    @Test
-    fun photosFromTwoMessagesShareAsOneSetWithNothingElse() =
+    @Test fun photosFromTwoMessagesShareAsOneSetWithNothingElse() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
             val read = mutableListOf<SharedMediaTile>()
-
             shareSelectedPhotos(context, "account", listOf(beach, dunes, harbour), "Share", { gallery }) { photo ->
                 read += photo
                 AttachmentPlaintext.Bytes(bytesOf(photo))
             }
-
             assertEquals(listOf(beach, dunes, harbour), read)
             val send = sentIntent()
             assertEquals(Intent.ACTION_SEND_MULTIPLE, send.action)
@@ -83,13 +78,11 @@ class SharedPhotoShareTest {
         }
 
     /** A photo hidden while the set is staged cancels the whole share and deletes every staged file. */
-    @Test
-    fun aPhotoHiddenDuringStagingSharesNothingAndDeletesTheSet() =
+    @Test fun aPhotoHiddenDuringStagingSharesNothingAndDeletesTheSet() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
             var current = gallery
-
             val failure =
                 runCatching {
                     val selected = listOf(beach, dunes, harbour)
@@ -98,20 +91,17 @@ class SharedPhotoShareTest {
                         AttachmentPlaintext.Bytes(bytesOf(photo))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(listOf(dunes), (failure as SharedPhotosUnavailableException).photos)
             assertNoShare()
         }
 
     /** A selection that no longer resolves when Share is tapped reads nothing at all. */
-    @Test
-    fun aSelectionUnavailableAtActivationReadsNothing() =
+    @Test fun aSelectionUnavailableAtActivationReadsNothing() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
             var reads = 0
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery - harbour }) {
@@ -119,15 +109,13 @@ class SharedPhotoShareTest {
                         AttachmentPlaintext.Bytes(bytesOf(it))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(0, reads)
             assertNoShare()
         }
 
     /** A set over the existing share cache budget is refused before the oversized photo is read or written. */
-    @Test
-    fun aSetOverTheStagingBudgetSharesNothing() =
+    @Test fun aSetOverTheStagingBudgetSharesNothing() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
@@ -145,14 +133,12 @@ class SharedPhotoShareTest {
                         oversizedClosed = true
                     }
                 }
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
                         if (photo == harbour) oversized else AttachmentPlaintext.Bytes(bytesOf(photo))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is OutboundShareTooLargeException)
             assertFalse(oversizedCopied)
             assertTrue(oversizedClosed)
@@ -160,12 +146,10 @@ class SharedPhotoShareTest {
         }
 
     /** A photo whose verified source cannot be read fails the set, naming that photo, and leaves nothing staged. */
-    @Test
-    fun anUnavailableSourceSharesNothing() =
+    @Test fun anUnavailableSourceSharesNothing() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
@@ -173,7 +157,6 @@ class SharedPhotoShareTest {
                         AttachmentPlaintext.Bytes(bytesOf(photo))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
             assertTrue(failure.unreadable)
@@ -182,12 +165,10 @@ class SharedPhotoShareTest {
         }
 
     /** A streamed photo that fails while it is copied is named as unavailable, as a failed read is. */
-    @Test
-    fun aStreamFailingMidCopyNamesItsPhoto() =
+    @Test fun aStreamFailingMidCopyNamesItsPhoto() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
@@ -203,7 +184,6 @@ class SharedPhotoShareTest {
                         }
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
             assertTrue(failure.unreadable)
@@ -211,13 +191,11 @@ class SharedPhotoShareTest {
         }
 
     /** A photo whose cached file is reclaimed after it was acquired cannot be moved or read, and is named. */
-    @Test
-    fun aReclaimedPhotoLeaseNamesItsPhoto() =
+    @Test fun aReclaimedPhotoLeaseNamesItsPhoto() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
             val leaseDirectory = File(context.cacheDir, MediaCacheDirs.NATIVE_ATTACHMENT_LEASES).apply { mkdirs() }
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
@@ -226,7 +204,6 @@ class SharedPhotoShareTest {
                         AttachmentPlaintext.Lease(DiskByteCacheLease(file)).also { file.delete() }
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
             assertTrue(failure.unreadable)
@@ -234,12 +211,10 @@ class SharedPhotoShareTest {
         }
 
     /** A failure writing the staged copy is the share's own, so no photo is named or deselected for it. */
-    @Test
-    fun aStagedFileWriteFailureNamesNoPhoto() =
+    @Test fun aStagedFileWriteFailureNamesNoPhoto() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
@@ -258,7 +233,6 @@ class SharedPhotoShareTest {
                         }
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is IOException)
             assertFalse("$failure", failure is ShareSourceReadException)
             assertNoShare()
@@ -266,14 +240,12 @@ class SharedPhotoShareTest {
         }
 
     /** A photo removed while it is read fails its read; the share reports it unavailable so it can be deselected. */
-    @Test
-    fun aReadFailureForARemovedPhotoReportsItUnavailable() =
+    @Test fun aReadFailureForARemovedPhotoReportsItUnavailable() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
             var current = gallery
             val readFailure = IOException("blob deleted")
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { current }) { photo ->
@@ -284,7 +256,6 @@ class SharedPhotoShareTest {
                         AttachmentPlaintext.Bytes(bytesOf(photo))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(listOf(harbour), (failure as SharedPhotosUnavailableException).photos)
             assertTrue(readFailure in failure.suppressed)
@@ -292,14 +263,12 @@ class SharedPhotoShareTest {
         }
 
     /** One photo removed while another fails its read: both leave the selection, so the retry sends the rest. */
-    @Test
-    fun anUnreadablePhotoIsKeptWhenAnotherPhotoIsRemoved() =
+    @Test fun anUnreadablePhotoIsKeptWhenAnotherPhotoIsRemoved() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
             var current = gallery
             val readFailure = IOException("blob deleted")
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { current }) { photo ->
@@ -310,7 +279,6 @@ class SharedPhotoShareTest {
                         AttachmentPlaintext.Bytes(bytesOf(photo))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             assertEquals(listOf(beach, harbour), (failure as SharedPhotosUnavailableException).photos)
             assertTrue(readFailure in failure.suppressed)
@@ -318,8 +286,7 @@ class SharedPhotoShareTest {
         }
 
     /** A photo removed after the final check read its page keeps the share sheet closed and deletes the staged set. */
-    @Test
-    fun aRemovalDuringTheFinalCheckSharesNothing() =
+    @Test fun aRemovalDuringTheFinalCheckSharesNothing() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
@@ -335,14 +302,12 @@ class SharedPhotoShareTest {
                     source.removals++
                 }
             }
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", selected, "Share", { resolve(selected) }) {
                         AttachmentPlaintext.Bytes(bytesOf(it))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is SharedPhotosUnavailableException)
             val removed = attachmentLibraryTiles(listOf(rows[0]), "account").visuals
             assertEquals(removed, (failure as SharedPhotosUnavailableException).photos)
@@ -350,16 +315,13 @@ class SharedPhotoShareTest {
         }
 
     /** One selected photo is sent as a single stream. */
-    @Test
-    fun aSingleSelectedPhotoIsSentAlone() =
+    @Test fun aSingleSelectedPhotoIsSentAlone() =
         runTest {
             clearSharedFiles()
             registerShareTarget(Intent.ACTION_SEND, JPEG)
-
             shareSelectedPhotos(context, "account", listOf(harbour), "Share", { gallery }) {
                 AttachmentPlaintext.Bytes(bytesOf(it))
             }
-
             val send = sentIntent()
             assertEquals(Intent.ACTION_SEND, send.action)
             val uri = requireNotNull(send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
@@ -368,13 +330,11 @@ class SharedPhotoShareTest {
         }
 
     /** A gallery that lost its account or conversation while staging cancels silently and deletes the set. */
-    @Test
-    fun aGalleryThatLostOwnershipCancelsBeforeLaunch() =
+    @Test fun aGalleryThatLostOwnershipCancelsBeforeLaunch() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
             var owned = true
-
             val failure =
                 runCatching {
                     val current: suspend () -> List<SharedMediaTile>? = { gallery.takeIf { owned } }
@@ -383,20 +343,17 @@ class SharedPhotoShareTest {
                         AttachmentPlaintext.Bytes(bytesOf(it))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is CancellationException)
             assertNoShare()
         }
 
     /** Closing the gallery cancels staging in progress; nothing launches and nothing staged survives. */
-    @Test
-    fun closingTheGalleryCancelsStaging() =
+    @Test fun closingTheGalleryCancelsStaging() =
         runTest {
             clearSharedFiles()
             registerShareTarget()
             val secondRead = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
-
             val sharing =
                 async {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) { photo ->
@@ -411,18 +368,15 @@ class SharedPhotoShareTest {
             assertEquals(1, sharedFiles().size)
             sharing.cancel()
             val failure = runCatching { sharing.await() }.exceptionOrNull()
-
             assertTrue("$failure", failure is CancellationException)
             assertNoShare()
         }
 
     /** With no app to receive photos, nothing is read or staged. */
-    @Test
-    fun withNoShareTargetNoPhotoIsRead() =
+    @Test fun withNoShareTargetNoPhotoIsRead() =
         runTest {
             clearSharedFiles()
             var reads = 0
-
             val failure =
                 runCatching {
                     shareSelectedPhotos(context, "account", listOf(beach, harbour), "Share", { gallery }) {
@@ -430,19 +384,16 @@ class SharedPhotoShareTest {
                         AttachmentPlaintext.Bytes(bytesOf(it))
                     }
                 }.exceptionOrNull()
-
             assertTrue("$failure", failure is ActivityNotFoundException)
             assertEquals(0, reads)
             assertTrue(sharedFiles().isEmpty())
         }
 
     /** A slot is unavailable once it is gone, became a video or carries another reference; fresh metadata is not. */
-    @Test
-    fun slotsResolveBySlotAndReference() {
+    @Test fun slotsResolveBySlotAndReference() {
         val changed = dunes.copy(reference = dunes.reference.copy(plaintextSha256 = "d".repeat(64)))
         val becameVideo = harbour.copy(isVideo = true)
         val refreshed = beach.copy(recordedAt = 99uL)
-
         assertEquals(
             listOf(dunes, harbour, unselectedSibling),
             unavailableSelectedPhotos(
@@ -454,36 +405,30 @@ class SharedPhotoShareTest {
     }
 
     /** Selection keeps pick order, ignores videos, and ends when its last photo is deselected. */
-    @Test
-    fun selectionTogglesPhotosOnly() {
+    @Test fun selectionTogglesPhotosOnly() {
         val selection = SharedPhotoSelection()
         assertFalse(selection.active)
-
         selection.toggle(harbour)
         selection.toggle(beach)
         selection.toggle(video("message-3", 0))
         selection.toggle(dunes)
         assertEquals(listOf(harbour, beach, dunes), selection.photos)
         assertTrue(selection.isSelected(beach.copy(recordedAt = 99uL)))
-
         selection.toggle(beach)
         selection.deselect(listOf(dunes))
         assertEquals(listOf(harbour), selection.photos)
         selection.toggle(harbour)
         assertFalse(selection.active)
-
         selection.toggle(beach)
         selection.clear()
         assertEquals(0, selection.count)
     }
 
     /** The gallery's own Back ends selection mode first and only then leaves, as system Back does. */
-    @Test
-    fun topBarBackEndsSelectionBeforeLeaving() {
+    @Test fun topBarBackEndsSelectionBeforeLeaving() {
         val share = SharedPhotoShare()
         var left = 0
         val back = share.backOr { left += 1 }
-
         share.selection.toggle(beach)
         back()
         assertFalse(share.selection.active)

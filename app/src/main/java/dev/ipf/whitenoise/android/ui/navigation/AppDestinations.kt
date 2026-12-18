@@ -22,6 +22,7 @@ internal enum class SettingsDetail {
     EmojiSets,
     Data,
     ManageStorage,
+    TrustedPeople,
     Profile,
     AccountKeys,
     HistoryBackups,
@@ -80,9 +81,12 @@ internal enum class SettingsDetail {
 
     /** Checks an AI agent's public key before opening its profile, opened from AI Agents. */
     AgentKeyReview,
+
+    /** The active account's defaults for its chats, opened from Account. */
+    ChatDefaults,
 }
 
-/** The Settings page a welcome row opens; Search, Invite, Sign in and Retry act in Chats and open none. */
+/** Only welcome actions that open a Settings page have a detail destination. */
 internal fun welcomeDetail(action: WelcomeAction): SettingsDetail? =
     when (action) {
         WelcomeAction.EditProfile -> SettingsDetail.Profile
@@ -90,5 +94,5 @@ internal fun welcomeDetail(action: WelcomeAction): SettingsDetail? =
         WelcomeAction.Support -> SettingsDetail.Support
         WelcomeAction.Learn -> SettingsDetail.LearnWhiteNoise
         WelcomeAction.ConnectAgent -> SettingsDetail.AiAgents
-        WelcomeAction.Search, WelcomeAction.Invite, WelcomeAction.SignIn -> null
+        WelcomeAction.Search, WelcomeAction.CreateGroup, WelcomeAction.Invite, WelcomeAction.SignIn -> null
     }

@@ -396,8 +396,8 @@ class ConversationDictationCoordinatorTest {
                 targetAvailable = targetAvailable,
                 tryAcquireMicrophone = tryAcquireMicrophone,
                 releaseMicrophone = { releases += 1 },
-                disclosureAccepted = { accepted },
-                markDisclosureAccepted = { accepted = true },
+                providerDisclosureAccepted = { accepted },
+                markProviderDisclosureAccepted = { accepted = true },
             )
         return Fixture(
             controller = controller,

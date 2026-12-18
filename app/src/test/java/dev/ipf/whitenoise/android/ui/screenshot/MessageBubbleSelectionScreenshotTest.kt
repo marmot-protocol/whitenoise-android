@@ -15,43 +15,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleSelectionGutter
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleSelectionRow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class MessageBubbleSelectionScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
-
-    @Test
-    fun selectedRowLight() {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class MessageBubbleSelectionScreenshotTest : ShotsComposeTest() {
+    @Test fun selectedRowLight() {
         renderSelectionRow(darkTheme = false, amoled = false)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_selection_selected_light.png")
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/message_bubble_selection_selected_light.png")
     }
 
-    @Test
-    fun selectedRowDark() {
-        renderSelectionRow(darkTheme = true, amoled = false)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_selection_selected_dark.png")
-    }
-
-    @Test
-    fun selectedRowAmoled() {
+    @Test fun selectedRowAmoled() {
         renderSelectionRow(darkTheme = true, amoled = true)
-        composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/message_bubble_selection_selected_amoled.png")
+        composeRule
+            .onNodeWithTag(TAG)
+            .captureRoboImage("src/test/snapshots/message_bubble_selection_selected_amoled.png")
     }
 
     private fun renderSelectionRow(

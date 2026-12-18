@@ -30,6 +30,14 @@
         ]
       },
       {
+        "surface": "setting:group_rejoin_decline_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupRecovery.kt",
+        "anchor": "R.string.group_rejoin_decline_failed",
+        "test_ids": [
+          "GRP-021"
+        ]
+      },
+      {
         "surface": "setting:group_rejoin_success",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerGroupRecovery.kt",
         "anchor": "R.string.group_rejoin_success",

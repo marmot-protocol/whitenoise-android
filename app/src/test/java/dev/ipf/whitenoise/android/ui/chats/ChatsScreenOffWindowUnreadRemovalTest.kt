@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en")
+@Config(qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatsScreenOffWindowUnreadRemovalTest {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -56,14 +56,12 @@ class ChatsScreenOffWindowUnreadRemovalTest {
             composeRule.onNodeWithTag("chats.unread_surface").performUnreadFilterAction(composeRule)
             // The prepared read, then the reconciling read the opening starts.
             awaitNativeProgress(nativeScope) { reads == 2 }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.$LOCAL_DELETE_GROUP").assertExists()
             val pending = nativeScope.async { fixture.controller.deleteGroupLocalFromChatList(LOCAL_DELETE_GROUP) }
             deletion = pending
             awaitNativeProgress(nativeScope) { entered.isCompleted }
             assertTrue(fixture.state.localGroupDeleteCleanupMutex.isLocked)
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.$LOCAL_DELETE_GROUP").assertDoesNotExist()
             composeRule.onNodeWithTag("chat.row.$SURVIVOR").assertExists()
             composeRule.onNodeWithTag("chats.unread_refresh").assertDoesNotExist()
@@ -72,7 +70,6 @@ class ChatsScreenOffWindowUnreadRemovalTest {
             assertTrue(pending.getCompleted())
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             awaitNativeProgress(nativeScope) { reads >= 3 }
-            composeRule.waitForIdle()
             composeRule.onNodeWithTag("chat.row.$LOCAL_DELETE_GROUP").assertDoesNotExist()
             composeRule.onNodeWithTag("chat.row.$SURVIVOR").assertExists()
             composeRule.onNodeWithTag("chats.unread_refresh").assertDoesNotExist()
@@ -93,6 +90,8 @@ class ChatsScreenOffWindowUnreadRemovalTest {
         ready: () -> Boolean,
     ) {
         composeRule.waitUntil(10_000) {
+            // Voice draft cleanup resumes on Main after its file work, so queued Main work runs as well.
+            ShadowLooper.idleMainLooper()
             scope.testScheduler.runCurrent()
             ready()
         }

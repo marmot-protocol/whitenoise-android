@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Picture
 import android.os.Looper
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -39,6 +40,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.ui.common.LocalSettingsRouteLayerLive
+import dev.ipf.whitenoise.android.ui.common.WindowSecureFlag
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutCommand
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutRouter
 import dev.ipf.whitenoise.android.ui.keyboard.KeyboardShortcut
@@ -110,7 +113,6 @@ class SettingsTopLevelUnderlayTest {
         rule.onNodeWithTag(FIELD).performClick()
         rule.waitForIdle()
         assertTrue("the chat list field holds focus before Settings opens", fieldFocused)
-
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag(AVATAR).performClick()
         repeat(OPEN_FRAMES) { step() }
@@ -147,7 +149,6 @@ class SettingsTopLevelUnderlayTest {
         var handled = false
         rule.runOnUiThread { handled = router.dispatch(HardwareShortcutCommand.GlobalSearch) }
         assertTrue("live Chats takes Ctrl+F", handled)
-
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag(AVATAR).performClick()
         repeat(OPEN_FRAMES) { step() }
@@ -156,7 +157,6 @@ class SettingsTopLevelUnderlayTest {
         assertFalse("the inert underlay does not take Ctrl+F", handled)
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
-
         assertEquals(1, searches)
     }
 
@@ -181,11 +181,9 @@ class SettingsTopLevelUnderlayTest {
         rule.onNodeWithTag(AVATAR).performClick()
         repeat(MID_OPEN_FRAMES) { step() }
         assertTrue("Settings ink shows mid-open", ink(frame()) > MID_OPEN_INK)
-
         update { section.value = 0 }
         repeat(2) { step() }
         assertTrue("the pictureless close draws no Settings ink", ink(frame()) < NO_INK)
-
         rule.onNodeWithTag(AVATAR).performClick()
         var drawn = ink(frame())
         repeat(REOPEN_FRAMES) {
@@ -233,6 +231,42 @@ class SettingsTopLevelUnderlayTest {
         step()
         val turned = ink(frame())
         assertTrue("turning back keeps the drawn ink: $reopened -> $turned", turned <= reopened + MAX_TURN_STEP)
+    }
+
+    @Test fun inertUnderlayWindowSecureFlagDoesNotBlockSettingsSnapshotAndRestDrawsOnce() {
+        val snapshot = SettingsCardSnapshot()
+        assertTrue("initial frame needs capture", snapshot.needsSettledCapture(360, 780, inputs = 0, atRest = true))
+        snapshot.picture = Picture()
+        snapshot.markCaptured(360, 780, inputs = 0, settled = true)
+        assertFalse(
+            "unchanged rest frame skips double-draw",
+            snapshot.needsSettledCapture(360, 780, inputs = 0, atRest = true),
+        )
+        assertFalse("scrolling frame skips capture", snapshot.needsSettledCapture(360, 780, inputs = 1, atRest = false))
+        assertTrue(
+            "settled scrolled frame captures once",
+            snapshot.needsSettledCapture(360, 780, inputs = 1, atRest = true),
+        )
+        assertTrue("resized frame captures once", snapshot.needsSettledCapture(360, 700, inputs = 0, atRest = true))
+        snapshot.markCaptured(360, 780, inputs = null, settled = true)
+        assertTrue(
+            "pages without tracked inputs refresh on settled redraw",
+            snapshot.needsSettledCapture(360, 780, inputs = null, atRest = true),
+        )
+
+        val morph = SettingsCardMorph(fullScreen = true)
+        val liveLayer = mutableStateOf(false)
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalSettingsCardMorph provides morph,
+                LocalSettingsRouteLayerLive provides liveLayer.value,
+            ) {
+                WindowSecureFlag(enabled = true)
+            }
+        }
+        rule.runOnIdle { assertTrue("inert underlay must not block unprotected Settings recording", morph.recording) }
+        update { liveLayer.value = true }
+        rule.runOnIdle { assertFalse("live protected layer must hold secure on morph", morph.recording) }
     }
 
     private var backDispatcher: androidx.activity.OnBackPressedDispatcher? = null
@@ -329,8 +363,6 @@ private fun Chats(
                 .testTag("underlay.avatar")
                 .clickable(onClick = open),
             contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(40.dp).background(Color(0xFF2E7D32), CircleShape))
-        }
+        ) { Box(Modifier.size(40.dp).background(Color(0xFF2E7D32), CircleShape)) }
     }
 }

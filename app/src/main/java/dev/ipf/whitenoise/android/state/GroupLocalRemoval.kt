@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.MarmotKitException
-import dev.ipf.whitenoise.android.media.editor.MessageDraftMutationResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -11,12 +9,13 @@ import kotlinx.coroutines.withContext
 
 private val LOCAL_GROUP_DELETE_RECONCILIATION_DELAYS_MS = listOf(0L, 5_000L, 30_000L)
 
-/** Drops UI-only composer geometry when its owning conversation is explicitly removed. */
+/** Drops UI-only composer state (expansion geometry and targeted agent) when its conversation is removed. */
 internal fun WhiteNoiseAppState.removeComposerExpansionForGroup(
     accountRef: String,
     groupIdHex: String,
 ) {
     composerExpansionStateRetention.removeGroup(accountRef, groupIdHex)
+    agentMessageTargetPreferences.clearGroup(accountRef, groupIdHex)
 }
 
 /** Schedule read-only replay after startup, live refresh or an uncertain native response. */
@@ -102,7 +101,7 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
             LocalGroupDeleteAttempt(
                 isCurrent = isCurrent,
                 // MDK reconciles finished workers and waits for their replacements to be ready.
-                recoverTransport = { marmotIo { catchUpAccounts() } },
+                recoverTransport = { marmotTransfer { catchUpAccounts() } },
                 readinessBudget = readinessBudget,
             )
         val pending =
@@ -256,7 +255,7 @@ private suspend fun WhiteNoiseAppState.finishLocalGroupDeleteCleanup(
         withContext(Dispatchers.Main.immediate) {
             if (!captureIsCurrent()) return@withContext false
             cleanupStep("capture") {
-                check(releaseCaptureTarget(account, groupIdHex)) { "Could not retire voice drafts for removed chat" }
+                check(retireCaptureTarget(account, groupIdHex)) { "Could not retire voice drafts for removed chat" }
             }
             true
         }
@@ -285,22 +284,10 @@ private suspend fun WhiteNoiseAppState.finishLocalGroupDeleteCleanup(
     cleanupStep("display avatar") {
         withContext(Dispatchers.IO) { check(displayAvatars.evictGroup(account, groupIdHex)) }
     }
-    cleanupStep("native draft") {
-        retryIdempotentRuntimeMutation {
-            when (val deletion = deleteDraftBeforeGroupRemoval(account, groupIdHex)) {
-                is MessageDraftMutationResult.Success -> Unit
-                is MessageDraftMutationResult.Failure ->
-                    when (val failure = deletion.cause) {
-                        // The native removal committed; a forgotten group no longer has a draft to select.
-                        is MarmotKitException.UnknownGroup -> Unit
-                        else -> throw failure
-                    }
-                else -> error("unexpected draft deletion result: $deletion")
-            }
-        }
-    }
+    cleanupStep("native draft") { deleteRemovedGroupNativeDraft(account, groupIdHex) }
     cleanupStep("local draft") { draftStore.replaceFromAuthoritative(account, groupIdHex, null, null) }
     cleanupStep("composer expansion") { removeComposerExpansionForGroup(account, groupIdHex) }
+    cleanupStep("scoped chat settings") { removeChatSettings(account, groupIdHex).getOrThrow() }
     cleanupStep("notifications") { dismissConversationNotifications(account, groupIdHex) }
     return complete
 }

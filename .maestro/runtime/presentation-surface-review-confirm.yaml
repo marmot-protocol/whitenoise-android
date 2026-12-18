@@ -7,7 +7,7 @@ name: presentation-surface-review-confirm
 - assertVisible:
     text: Maestro Bob
 - assertVisible:
-    text: Fixture confirm
+    text: "Fixture confirm \\(1\\)"
 - assertVisible:
     text: Admin, Maestro Bob
     checked: false
@@ -23,6 +23,6 @@ name: presentation-surface-review-confirm
 - assertVisible:
     text: Admin, Maestro Bob
     checked: true
-- tapOn: Fixture confirm
+- tapOn: "Fixture confirm \\(1\\)"
 - assertVisible:
     id: presentation.complete

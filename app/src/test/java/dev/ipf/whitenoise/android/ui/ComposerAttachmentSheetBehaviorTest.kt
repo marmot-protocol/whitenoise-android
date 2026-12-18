@@ -14,7 +14,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +33,6 @@ import org.robolectric.annotation.GraphicsMode
 class ComposerAttachmentSheetBehaviorTest {
     @get:Rule
     val composeRule = createComposeRule()
-
     private val app: Application = ApplicationProvider.getApplicationContext()
 
     private fun string(resId: Int): String = app.getString(resId)
@@ -47,22 +45,20 @@ class ComposerAttachmentSheetBehaviorTest {
         onShareUser: (() -> Unit)? = null,
         onShareContact: (() -> Unit)? = null,
     ) {
-        composeRule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                Surface(modifier = Modifier.width(360.dp)) {
-                    ComposerBar(
-                        replyingTo = null,
-                        messageTextCopy = MessageTextCopy.Default,
-                        onCancelReply = {},
-                        onSend = { _, _ -> },
-                        onPickFromGallery = onPickFromGallery,
-                        onCaptureFromCamera = onCaptureFromCamera,
-                        onPickDocument = onPickDocument,
-                        onShareLocation = onShareLocation,
-                        onShareUser = onShareUser,
-                        onShareContact = onShareContact,
-                    )
-                }
+        composeRule.setUiOtherContent(darkTheme = true) {
+            Surface(modifier = Modifier.width(360.dp)) {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    onPickFromGallery = onPickFromGallery,
+                    onCaptureFromCamera = onCaptureFromCamera,
+                    onPickDocument = onPickDocument,
+                    onShareLocation = onShareLocation,
+                    onShareUser = onShareUser,
+                    onShareContact = onShareContact,
+                )
             }
         }
     }
@@ -72,9 +68,7 @@ class ComposerAttachmentSheetBehaviorTest {
         composeRule.waitForIdle()
     }
 
-    /** Tapping attach opens the sheet. */
-    @Test
-    fun tappingAttachOpensTheSheet() {
+    @Test fun tappingAttachOpensTheSheet() {
         renderComposer()
         openAttachmentSheet()
         composeRule.onNodeWithText(string(R.string.attachment_photos_videos)).assertIsDisplayed()
@@ -82,8 +76,7 @@ class ComposerAttachmentSheetBehaviorTest {
     }
 
     /** The sole media entry invokes the system picker directly and closes the menu. */
-    @Test
-    fun mediaEntryInvokesGalleryOnceAndClosesTheMenu() {
+    @Test fun mediaEntryInvokesGalleryOnceAndClosesTheMenu() {
         var galleryClicks = 0
         renderComposer(onPickFromGallery = { galleryClicks++ })
         openAttachmentSheet()
@@ -93,9 +86,7 @@ class ComposerAttachmentSheetBehaviorTest {
         composeRule.onNodeWithText(string(R.string.attachment_photos_videos)).assertDoesNotExist()
     }
 
-    /** Document tile fires callback. */
-    @Test
-    fun documentTileFiresCallback() {
+    @Test fun documentTileFiresCallback() {
         var documentClicks = 0
         renderComposer(onPickDocument = { documentClicks++ })
         openAttachmentSheet()
@@ -104,39 +95,26 @@ class ComposerAttachmentSheetBehaviorTest {
         assertEquals(1, documentClicks)
     }
 
-    /** Camera only composer uses the single attachment trigger. */
-    @Test
-    fun cameraOnlyComposerUsesTheSingleAttachmentTrigger() {
+    @Test fun cameraOnlyComposerUsesTheSingleAttachmentTrigger() {
         var cameraClicks = 0
-        renderComposer(
-            onPickFromGallery = null,
-            onCaptureFromCamera = { cameraClicks++ },
-            onPickDocument = null,
-        )
-
+        renderComposer(onPickFromGallery = null, onCaptureFromCamera = { cameraClicks++ }, onPickDocument = null)
         composeRule.onNodeWithContentDescription(string(R.string.attach_options)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.attachment_camera)).assertDoesNotExist()
         openAttachmentSheet()
         composeRule.onNodeWithText(string(R.string.attachment_camera)).performClick()
         composeRule.waitForIdle()
-
         assertEquals(1, cameraClicks)
         composeRule.onNodeWithText(string(R.string.attachment_camera)).assertDoesNotExist()
     }
 
-    /** Opening emoji picker closes the sheet. */
-    @Test
-    fun openingEmojiPickerClosesTheSheet() {
+    @Test fun openingEmojiPickerClosesTheSheet() {
         renderComposer()
         openAttachmentSheet()
         composeRule.onNodeWithContentDescription(string(R.string.open_emoji_picker)).performClick()
-        composeRule.waitForIdle()
         composeRule.onNodeWithText(string(R.string.attachment_photos_videos)).assertDoesNotExist()
     }
 
-    /** Contact tile fires callback and closes the sheet. */
-    @Test
-    fun contactTileFiresCallbackAndClosesTheSheet() {
+    @Test fun contactTileFiresCallbackAndClosesTheSheet() {
         var contactClicks = 0
         renderComposer(onShareContact = { contactClicks++ })
         assertEquals(0, contactClicks)
@@ -149,8 +127,7 @@ class ComposerAttachmentSheetBehaviorTest {
         composeRule.onNodeWithText(string(R.string.attachment_device_contact)).assertDoesNotExist()
     }
 
-    @Test
-    fun locationTileFiresCallbackOnlyAfterTap() {
+    @Test fun locationTileFiresCallbackOnlyAfterTap() {
         var locationClicks = 0
         renderComposer(onShareLocation = { locationClicks++ })
         assertEquals(0, locationClicks)
@@ -163,9 +140,7 @@ class ComposerAttachmentSheetBehaviorTest {
         assertEquals(1, locationClicks)
     }
 
-    /** User tile fires callback only after tap. */
-    @Test
-    fun userTileFiresCallbackOnlyAfterTap() {
+    @Test fun userTileFiresCallbackOnlyAfterTap() {
         var userClicks = 0
         renderComposer(onShareUser = { userClicks++ })
         assertEquals(0, userClicks)
@@ -177,9 +152,7 @@ class ComposerAttachmentSheetBehaviorTest {
         composeRule.onNodeWithText(string(R.string.attach_contact)).assertDoesNotExist()
     }
 
-    /** Unavailable sources are not offered as working commands. */
-    @Test
-    fun unavailableSourcesAreNotOfferedAsWorkingCommands() {
+    @Test fun unavailableSourcesAreNotOfferedAsWorkingCommands() {
         renderComposer()
         openAttachmentSheet()
         composeRule.onNodeWithText(string(R.string.attachment_camera)).assertDoesNotExist()

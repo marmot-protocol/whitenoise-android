@@ -1,12 +1,14 @@
 <resources>
     <string name="smart_folder_start">Redefinir filtros</string>
+    <string name="smart_folder_clear">Limpar filtros</string>
     <string name="smart_folder_all">Atender a todos</string>
     <string name="smart_folder_any">Atender a qualquer um</string>
-    <string name="smart_folder_not">NÃO</string>
+    <string name="smart_folder_condition_summary">%1$s: %2$s</string>
+    <string name="smart_folder_group_summary">%1$s · %2$s</string>
+    <string name="smart_folder_not_summary">NÃO · %1$s</string>
     <string name="smart_folder_not_hint">Excluir conversas que correspondam a este grupo</string>
     <string name="smart_folder_add">Adicionar filtro</string>
     <string name="smart_folder_group">Adicionar grupo</string>
-    <string name="smart_folder_empty">Sem correspondências automáticas. Adicione uma condição ou inclua conversas manualmente.</string>
     <string name="smart_folder_remove_group">Remover grupo</string>
     <string name="smart_folder_ignore">Remover filtro</string>
     <string name="smart_folder_present">Presente</string>
@@ -28,6 +30,7 @@
     <string name="smart_folder_direct">Conversa direta</string>
     <string name="smart_folder_chat_group">Conversa de grupo</string>
     <string name="smart_folder_select_people">Escolher pessoas</string>
+    <string name="smart_folder_select_people_count">Escolher pessoas (%1$d)</string>
     <string name="smart_folder_key">Chave pública (npub ou hex)</string>
     <string name="smart_folder_add_key">Adicionar chave pública</string>
     <string name="smart_folder_invalid_key">Introduza uma chave pública válida.</string>
@@ -64,17 +67,14 @@
     <string name="smart_folder_always_include">Sempre incluir conversas</string>
     <string name="smart_folder_read_help">Tudo lido não significa que o agente terminou.</string>
   <string name="folder_show_when_empty">Mostrar quando vazia</string>
-  <string name="smart_folder_quick_start">Usar filtros rápidos</string>
-  <string name="smart_folder_quick_hint">Escolha uma das duas opções para restringir as conversas. Toque novamente para remover essa restrição. Salvar aplica as alterações.</string>
-  <string name="smart_folder_quick_accepted">Apenas conversas aceites. Esta restrição é mantida ao redefinir; altere-a em Avançado.</string>
-  <string name="smart_folder_quick_not_accepted">Conversas aceites: Não. Esta restrição é mantida ao redefinir; altere-a em Avançado.</string>
-  <string name="smart_folder_quick_reset">Redefinir filtros rápidos</string>
+  <string name="folder_loaded_preview">Prévia das conversas carregadas</string>
+  <string name="folder_manual_only">Apenas as conversas que escolher</string>
+  <string name="folder_filters_help">Escolha as conversas a incluir automaticamente.</string>
+  <string name="folder_first_filter_hint">Comece com as conversas aceites fora do arquivo. Pode alterar estes filtros.</string>
   <string name="smart_folder_quick_unread">Não lidas</string>
   <string name="smart_folder_quick_not_muted">Não silenciada</string>
   <string name="smart_folder_quick_not_pinned">Não fixada</string>
   <string name="smart_folder_quick_not_archived">Não arquivada</string>
-  <string name="smart_folder_quick_neutral">Nenhuma seleção</string>
-  <string name="smart_folder_quick_state">%1$s: %2$s</string>
   <string name="smart_folder_quick_expanded">Expandido</string>
   <string name="smart_folder_quick_collapsed">Recolhido</string>
 </resources>

@@ -45,10 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Mounts the production shell capsule layout over the production conversation navigation stack, so a
- * stack that stops reading the placed capsule, or a capsule that stops publishing it, fails here (#3584).
- */
+/** Mounts the production capsule layout over the production navigation stack (#3584). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class ConversationDictationJumpClearanceCoverageTest {
@@ -128,11 +125,7 @@ class ConversationDictationJumpClearanceCoverageTest {
         assertStackClearsCapsule()
     }
 
-    /**
-     * Handing the capsule back to its origin composer keeps the stack above the moving capsule until the
-     * motion lands, then the stack returns to rest. Publishing the inline endpoint at once dropped the
-     * stack under a capsule that was still painted above the composer.
-     */
+    /** Handing the capsule back keeps the stack above it until the motion lands, then the stack rests. */
     @Test
     fun handBackToTheComposerKeepsTheStackAboveTheMovingCapsule() {
         val motion = MeasuredControlHandoff(ConversationDictationControlOwner.Persistent, morphSurface = true)
@@ -164,10 +157,7 @@ class ConversationDictationJumpClearanceCoverageTest {
         assertEquals(rest, bounds(NEWEST))
     }
 
-    /**
-     * In a short window a tall capsule leaves no room above it. The stack rises only to its parent's top,
-     * so every control stays on screen and reachable instead of being lifted off the top edge.
-     */
+    /** In a short window a tall capsule leaves no room above it. */
     @Test
     @Config(qualifiers = "en-w360dp-h360dp-mdpi")
     fun aTallCapsuleInAShortWindowNeverLiftsTheStackOffScreen() {
@@ -185,10 +175,7 @@ class ConversationDictationJumpClearanceCoverageTest {
         composeRule.onNodeWithTag(RESUME).assertIsDisplayed()
     }
 
-    /**
-     * Frame by frame, the stack clears a growing capsule in the same frame the capsule takes its new
-     * size. The placement read happens after the shell publishes, so no stepped frame overlaps.
-     */
+    /** Frame by frame, the stack clears a growing capsule in the same frame the capsule takes its new size. */
     @Test
     fun aGrowingCapsuleIsClearedInTheSameFrame() {
         mount()

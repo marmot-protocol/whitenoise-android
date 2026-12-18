@@ -46,11 +46,7 @@ class ForwardDiagnosticsTest {
     fun inactiveSessionYieldsNoOwnerAndSpansRunUnchanged() =
         runTest {
             val absent =
-                ForwardDiagnostics.begin(
-                    nowMs = { now },
-                    begin = { null },
-                    record = { _, _, _, _, _, _, _ -> },
-                )
+                ForwardDiagnostics.begin(nowMs = { now }, begin = { null }, record = { _, _, _, _, _, _, _ -> })
             assertNull(absent)
             val result = absent.span(ForwardDiagnostics::uploadStart, ForwardDiagnostics::uploadReturn) { 7 }
             assertEquals(7, result)
@@ -70,7 +66,6 @@ class ForwardDiagnosticsTest {
             now += 15
             diagnostics.commitLockAcquired(lockRequested)
             diagnostics.span(ForwardDiagnostics::publishStart, ForwardDiagnostics::publishReturn) { now += 60 }
-
             assertEquals(
                 listOf(
                     PerformancePhase.FORWARD_SOURCE_LOOKUP,
@@ -104,7 +99,6 @@ class ForwardDiagnosticsTest {
         val lookupStart = diagnostics.startSpan()
         now += 6
         diagnostics.sourceLookup(hit = true, startedAtMs = lookupStart, native = true)
-
         assertEquals(PerformancePhase.FORWARD_SOURCE_LOOKUP, events.single().phase)
         assertEquals(PerformanceResult.SUCCESS, events.single().result)
         assertEquals(PerformanceLayer.MDK, events.single().layer)
@@ -126,7 +120,6 @@ class ForwardDiagnosticsTest {
             } catch (_: IllegalStateException) {
                 // The forward's own classification sees the original exception.
             }
-
             assertEquals(
                 listOf(
                     PerformancePhase.FORWARD_SOURCE_LOOKUP,
@@ -165,12 +158,10 @@ class ForwardDiagnosticsTest {
         val target = ForwardTargetProgress(groupIdHex = "target", totalAttachments = 1, totalMessages = 1)
         val completed = target.copy(phase = ForwardTargetPhase.Completed)
         val failed = target.copy(phase = ForwardTargetPhase.Failed, failureStage = ForwardFailureStage.Upload)
-
         diagnostics.terminal(snapshot(ForwardOperationPhase.Completed, listOf(completed, completed)))
         diagnostics.terminal(snapshot(ForwardOperationPhase.Cancelled, listOf(target)))
         diagnostics.terminal(snapshot(ForwardOperationPhase.PartialFailure, listOf(completed, failed)))
         diagnostics.terminal(snapshot(ForwardOperationPhase.Failed, listOf(failed)))
-
         assertTrue(events.all { it.phase == PerformancePhase.FORWARD_COMPLETE })
         assertEquals(
             listOf(
@@ -184,14 +175,8 @@ class ForwardDiagnosticsTest {
         assertEquals(listOf(2, 0, 1, 0), events.map(Recorded::count))
     }
 
-    /** Builds one operation snapshot for the given targets. */
     private fun snapshot(
         phase: ForwardOperationPhase,
         targets: List<ForwardTargetProgress>,
-    ) = ForwardOperationSnapshot(
-        phase = phase,
-        preparedAttachments = 1,
-        totalAttachments = 1,
-        targets = targets,
-    )
+    ) = ForwardOperationSnapshot(phase = phase, preparedAttachments = 1, totalAttachments = 1, targets = targets)
 }

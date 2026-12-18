@@ -17,7 +17,11 @@ internal object AgentRightsParser {
             "everyone" -> AgentRightHolders.Everyone
             is JSONArray ->
                 AgentRightHolders.Members(
-                    (0 until value.length()).mapNotNull { index -> value.optString(index).takeIf(String::isNotEmpty) },
+                    (0 until value.length())
+                        .asSequence()
+                        .mapNotNull { index -> AgentItemSanitizer.identifierOrNull(value.optString(index)) }
+                        .take(MAX_AGENT_RIGHT_MEMBERS)
+                        .toList(),
                 )
             else -> null
         }

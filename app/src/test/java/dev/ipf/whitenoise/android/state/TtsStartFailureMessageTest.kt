@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.tts.EngineTrust
 import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
@@ -55,7 +54,6 @@ class TtsStartFailureMessageTest {
     fun unresolvedEngineChoiceAsksForAnEngine() {
         val appState = testAppState()
         publishEngines(appState, VENDOR_A, VENDOR_B)
-
         assertTrue(appState.ttsCanOfferPlayback)
         assertFalse(startMessageSpeech(appState, "Hello there."))
         assertEquals(TtsStartFailure.EngineUnavailable, appState.ttsController.lastStartFailure)
@@ -67,7 +65,6 @@ class TtsStartFailureMessageTest {
     fun resolvedEngineWithoutConnectionKeepsTheGenericFailure() {
         val appState = testAppState()
         publishEngines(appState, VENDOR_A)
-
         assertFalse(startMessageSpeech(appState, "Hello there."))
         assertEquals(TtsStartFailure.EngineUnavailable, appState.ttsController.lastStartFailure)
         assertEquals(R.string.tts_bar_error, appState.ttsStartFailureMessage())
@@ -79,7 +76,6 @@ class TtsStartFailureMessageTest {
         val appState = testAppState()
         publishEngines(appState, VENDOR_A, VENDOR_B)
         appState.ttsController.attachEngine(FakeSessionEngine())
-
         assertFalse(appState.ttsController.speak(emptyList(), Locale.US))
         assertEquals(TtsStartFailure.EmptyContent, appState.ttsController.lastStartFailure)
         assertEquals(R.string.tts_bar_error, appState.ttsStartFailureMessage())
@@ -118,34 +114,13 @@ class TtsStartFailureMessageTest {
     private fun testAppState(): WhiteNoiseAppState =
         WhiteNoiseAppState(
             context = context,
-            draftStore = DraftStore(DiscardedDrafts),
+            draftStore = DraftStore(StateBNoDrafts),
             accountIdHexResolver = { null },
             accounts =
-                listOf(
-                    AccountSummaryFfi(
-                        label = "account-a",
-                        accountIdHex = "id-a",
-                        localSigning = true,
-                        externalSigning = false,
-                        signedOut = false,
-                        running = true,
-                        unlinked = false,
-                    ),
-                ),
+                listOf(stateBAccount("account-a", "id-a")),
             activeAccountRef = "account-a",
             preferences = preferences,
         )
-
-    private object DiscardedDrafts : DraftPersistence {
-        /** Fixture drafts are never retained outside the test's transient AppState. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** Deliberately persists nothing, keeping draft ownership outside this fixture. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
 
     private companion object {
         val VENDOR_A = TtsEngineInfo("test.vendor.a", "Vendor A", EngineTrust.Unknown)

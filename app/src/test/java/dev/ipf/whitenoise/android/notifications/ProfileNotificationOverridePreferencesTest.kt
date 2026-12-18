@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.notifications
 
 import android.content.Context
 import dev.ipf.whitenoise.android.GatedPreferenceCommits
+import dev.ipf.whitenoise.android.audio.awaitSignal
 import dev.ipf.whitenoise.android.readWithoutWaiting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +13,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Persisted routing survives adapter recreation without storing profile data or crossing local accounts. */
@@ -231,7 +231,7 @@ class ProfileNotificationOverridePreferencesTest {
         val custom = ProfileNotificationOverride(ProfileNotificationMode.CUSTOM, ConversationVibrationPattern.DOUBLE)
         val save = thread { writer.set("personal", alice, custom) }
         try {
-            assertTrue(gate.entered.await(5, TimeUnit.SECONDS))
+            gate.entered.awaitSignal()
             val during = readWithoutWaiting { reader.get("personal", alice) }
             gate.finish(succeeds)
             save.join(5_000)

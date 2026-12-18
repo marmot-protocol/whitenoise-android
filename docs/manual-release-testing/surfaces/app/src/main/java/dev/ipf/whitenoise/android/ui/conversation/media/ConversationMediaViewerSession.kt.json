@@ -9,7 +9,8 @@
         "anchor": "fun ConversationMediaViewerSessionHost(",
         "test_ids": [
           "MED-007",
-          "MED-015"
+          "MED-015",
+          "MED-088"
         ]
       },
       {
@@ -38,6 +39,14 @@
         "test_ids": [
           "MED-044",
           "CON-036"
+        ]
+      },
+      {
+        "surface": "Closed videos keep their resume position for the next open",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ConversationMediaViewerSession.kt",
+        "anchor": "val videoPositions = VideoResumePositions()",
+        "test_ids": [
+          "MED-088"
         ]
       }
     ]

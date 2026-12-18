@@ -12,7 +12,6 @@ class ConversationOlderRecoveryGuardTest {
     fun equalOlderAndForeignRevisionsDoNotReleaseTheGuard() {
         val guard = AutomaticPagingGuard(CONVERSATION_AUTOMATIC_OLDER_PAGE_ATTEMPTS)
         guard.recordFailure(ConversationWindowRevisionFfi("active", 8uL))
-
         listOf(
             ConversationWindowRevisionFfi("active", 8uL),
             ConversationWindowRevisionFfi("active", 7uL),
@@ -44,7 +43,6 @@ class ConversationOlderRecoveryGuardTest {
         assertTrue(guard.blocked)
         guard.onWindowApplied(revision.copy(sequence = 9uL))
         assertFalse(guard.blocked)
-
         guard.recordFailure(revision.copy(sequence = 9uL))
         guard.onUserGestureStarted()
         assertFalse(guard.blocked)

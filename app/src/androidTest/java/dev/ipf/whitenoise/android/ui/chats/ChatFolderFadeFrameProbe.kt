@@ -60,7 +60,11 @@ internal class ChatFolderFadeFrameProbe(
             listOf(inset, pixels.height / 2, pixels.height - inset).map { y ->
                 (pixels.width / 4 until pixels.width / 2).maxOf { x -> pixels[x, y].green }
             }
-        val output = checkNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir"))
+        val output =
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+                ?: InstrumentationRegistry
+                    .getInstrumentation()
+                    .targetContext.cacheDir.absolutePath
         val directory = File(output, "chat-folder-fades").also { check(it.isDirectory || it.mkdirs()) }
         File(directory, "$stage.png").outputStream().use { stream ->
             check(image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, stream))

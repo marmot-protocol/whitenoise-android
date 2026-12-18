@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateRemoteSigners.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Remote-signer sign-in adopts a verified NIP-46 session into MDK interactive onboarding with legacy fallback only on OnboardingActionUnavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateRemoteSigners.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(",
+        "test_ids": [
+          "ONB-027",
+          "ONB-028"
+        ]
+      },
+      {
+        "surface": "Setup cancellation and recovery drop the in-memory remote-signer handle after MDK erases the local pairing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateRemoteSigners.kt",
+        "anchor": "internal fun WhiteNoiseAppState.markRemoteSignerPairingEndedIfPresent(",
+        "test_ids": [
+          "ONB-027"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

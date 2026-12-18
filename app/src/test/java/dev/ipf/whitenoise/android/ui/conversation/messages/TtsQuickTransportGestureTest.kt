@@ -50,12 +50,10 @@ class TtsQuickTransportGestureTest {
     fun twoFingersDraggedDownFireOnce() {
         var swipes = 0
         composeRule.setContent { Target(onSwipe = { swipes++ }) }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput {
             twoFingerDrag(dy = COMMITTING_TRAVEL)
         }
         composeRule.waitForIdle()
-
         assertEquals(1, swipes)
     }
 
@@ -66,7 +64,6 @@ class TtsQuickTransportGestureTest {
         // several times and land wherever the parity fell.
         var swipes = 0
         composeRule.setContent { Target(onSwipe = { swipes++ }) }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput {
             down(0, Offset(centerX - SPREAD, TOP))
             down(1, Offset(centerX + SPREAD, TOP))
@@ -79,7 +76,6 @@ class TtsQuickTransportGestureTest {
             up(1)
         }
         composeRule.waitForIdle()
-
         assertEquals(1, swipes)
     }
 
@@ -99,7 +95,6 @@ class TtsQuickTransportGestureTest {
             up(0)
         }
         composeRule.waitForIdle()
-
         assertEquals(0, swipes)
     }
 
@@ -107,12 +102,10 @@ class TtsQuickTransportGestureTest {
     fun twoFingersDraggedUpNeverFire() {
         var swipes = 0
         composeRule.setContent { Target(onSwipe = { swipes++ }) }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput {
             twoFingerDrag(dy = -COMMITTING_TRAVEL, from = TOP + COMMITTING_TRAVEL * 2)
         }
         composeRule.waitForIdle()
-
         assertEquals(0, swipes)
     }
 
@@ -120,12 +113,10 @@ class TtsQuickTransportGestureTest {
     fun aWobbleShorterThanTheCommitDistanceNeverFires() {
         var swipes = 0
         composeRule.setContent { Target(onSwipe = { swipes++ }) }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput {
             twoFingerDrag(dy = 1f)
         }
         composeRule.waitForIdle()
-
         assertEquals(0, swipes)
     }
 
@@ -135,7 +126,6 @@ class TtsQuickTransportGestureTest {
         // stray thumb, not a command.
         var swipes = 0
         composeRule.setContent { Target(onSwipe = { swipes++ }) }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput {
             down(0, Offset(centerX - SPREAD, TOP))
             down(1, Offset(centerX + SPREAD, TOP))
@@ -144,7 +134,6 @@ class TtsQuickTransportGestureTest {
             up(1)
         }
         composeRule.waitForIdle()
-
         assertEquals(0, swipes)
     }
 
@@ -152,12 +141,10 @@ class TtsQuickTransportGestureTest {
     fun aDisabledRowNeverFires() {
         var swipes = 0
         composeRule.setContent { Target(enabled = false, onSwipe = { swipes++ }) }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput {
             twoFingerDrag(dy = COMMITTING_TRAVEL)
         }
         composeRule.waitForIdle()
-
         assertEquals(0, swipes)
     }
 
@@ -184,17 +171,11 @@ class TtsQuickTransportGestureTest {
                     .recordUnclaimedTwoFingerChanges(unclaimed),
             ) { Text("message") }
         }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput { creepThenCommit() }
         composeRule.waitForIdle()
-
         assertEquals(1, swipes)
         assertTrue("expected the recorder to see the gesture at all", unclaimed.isNotEmpty())
-        assertEquals(
-            "every two-finger change must already be claimed, commit or not",
-            0,
-            unclaimed.sum(),
-        )
+        assertEquals("every two-finger change must already be claimed, commit or not", 0, unclaimed.sum())
     }
 
     @Test
@@ -212,10 +193,8 @@ class TtsQuickTransportGestureTest {
                     .recordUnclaimedTwoFingerChanges(unclaimed),
             ) { Text("message") }
         }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput { creepThenCommit() }
         composeRule.waitForIdle()
-
         assertTrue("expected unclaimed two-finger changes", unclaimed.sum() > 0)
     }
 
@@ -248,24 +227,20 @@ class TtsQuickTransportGestureTest {
                     },
             ) { Text("message") }
         }
-
         composeRule.onNodeWithTag(TARGET).performTouchInput {
             down(0, Offset(centerX, TOP))
             moveTo(0, Offset(centerX, TOP + 10f))
         }
         composeRule.waitForIdle()
         val beforeFlip = siblingMoves
-
         listening = false
         composeRule.waitForIdle()
-
         composeRule.onNodeWithTag(TARGET).performTouchInput {
             moveTo(0, Offset(centerX, TOP + 20f))
             moveTo(0, Offset(centerX, TOP + 30f))
             up(0)
         }
         composeRule.waitForIdle()
-
         assertTrue("expected the sibling to see the first half of the drag", beforeFlip > 0)
         assertTrue(
             "the sibling gesture must survive the detector being switched off mid-drag",
@@ -292,14 +267,12 @@ class TtsQuickTransportGestureTest {
                 }
             }
         }
-
         composeRule.onNodeWithTag(LIST).performTouchInput {
             down(0, Offset(centerX, TOP + COMMITTING_TRAVEL * 2))
             moveTo(0, Offset(centerX, TOP))
             up(0)
         }
         composeRule.waitForIdle()
-
         assertTrue(
             "expected an ordinary one-finger drag to still scroll the list",
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0,
@@ -346,7 +319,6 @@ private fun androidx.compose.ui.test.TouchInjectionScope.twoFingerDrag(
     up(1)
 }
 
-/** Records how many pressed changes each two-finger event still carries unconsumed. */
 private fun Modifier.recordUnclaimedTwoFingerChanges(into: MutableList<Int>): Modifier =
     pointerInput(Unit) {
         awaitEachGesture {

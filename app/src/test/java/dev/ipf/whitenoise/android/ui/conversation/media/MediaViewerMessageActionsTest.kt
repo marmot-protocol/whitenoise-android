@@ -1,14 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
-import dev.ipf.marmotkit.AppMessageRecordFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarkdownDocumentFfi
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.whitenoise.android.core.ForwardBlockedReason
+import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.appMessageRecord
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -19,11 +19,11 @@ class MediaViewerMessageActionsTest {
     private val references = listOf(reference("photo.jpg"), reference("second.jpg"))
     private val page = MediaViewerPage("album", 1, references[1], false, "alice", 1uL)
 
-    /** A selected second photo must preserve both original source indices and the edited native caption. */
+    /** Forwarding from the second page keeps every attachment in its original order. */
     @Test
     fun forwardingSecondPagePreservesWholeAlbumAndOriginalIndices() {
-        val payload =
-            mediaViewerForwardPayload(
+        val eligibility =
+            mediaViewerForwardEligibility(
                 page,
                 item(),
                 references,
@@ -31,7 +31,8 @@ class MediaViewerMessageActionsTest {
                 emptySet(),
                 100uL,
                 "edited caption",
-            ) as ForwardMessagePayload.Media
+            )
+        val payload = (eligibility as ForwardEligibility.Eligible).payload as ForwardMessagePayload.Media
         assertEquals("album", payload.sourceMessageIdHex)
         assertEquals("group", payload.sourceGroupIdHex)
         assertEquals(listOf(0, 1), payload.attachments.map { it.attachmentIndex })
@@ -42,33 +43,51 @@ class MediaViewerMessageActionsTest {
     /** Eligibility is recomputed at action time rather than trusting previously painted controls. */
     @Test
     fun removedReadOnlyPendingFailedAndExpiredSourcesCannotEnterPicker() {
-        assertNull(mediaViewerForwardPayload(page, item(), references, false, emptySet(), 100uL))
+        assertNull(mediaViewerForwardEligibility(page, item(), references, false, emptySet(), 100uL))
         for (status in listOf(MessageStatus.Pending, MessageStatus.Failed)) {
             assertNull(
-                mediaViewerForwardPayload(page, item().copy(status = status), references, true, emptySet(), 100uL),
+                mediaViewerForwardEligibility(page, item().copy(status = status), references, true, emptySet(), 100uL),
             )
         }
         val expired = item().let { it.copy(record = it.record.copy(retentionExpiresAt = 100uL)) }
-        assertNull(mediaViewerForwardPayload(page, expired, references, true, emptySet(), 100uL))
-        assertNull(mediaViewerForwardPayload(page, item(), references.take(1), true, emptySet(), 100uL))
+        assertNull(mediaViewerForwardEligibility(page, expired, references, true, emptySet(), 100uL))
+        assertNull(mediaViewerForwardEligibility(page, item(), references.take(1), true, emptySet(), 100uL))
     }
 
     /** Source epoch upgrades cannot dispatch a stale reference through a newly rendered page. */
     @Test
     fun sourceEpochChangeRequiresTheCurrentAuthoritativePage() {
         val upgraded = references.map { it.copy(sourceEpoch = 8uL) }
-        assertNull(mediaViewerForwardPayload(page, item(), upgraded, true, emptySet(), 100uL))
+        assertNull(mediaViewerForwardEligibility(page, item(), upgraded, true, emptySet(), 100uL))
         val current = page.copy(reference = upgraded[1])
         val oldRecord = item().let { it.copy(record = it.record.copy(sourceEpoch = 1uL)) }
-        assertNull(mediaViewerForwardPayload(current, oldRecord, upgraded, true, emptySet(), 100uL))
+        assertNull(mediaViewerForwardEligibility(current, oldRecord, upgraded, true, emptySet(), 100uL))
         val authoritative = oldRecord.copy(record = oldRecord.record.copy(sourceEpoch = 8uL))
-        val payload =
-            mediaViewerForwardPayload(current, authoritative, upgraded, true, emptySet(), 100uL)
-                as ForwardMessagePayload.Media
+        val eligibility = mediaViewerForwardEligibility(current, authoritative, upgraded, true, emptySet(), 100uL)
+        val payload = (eligibility as ForwardEligibility.Eligible).payload as ForwardMessagePayload.Media
         assertEquals(8uL, payload.attachments[1].reference.sourceEpoch)
     }
 
-    /** Captured actions reject page, mine, reference, owner, runtime, and disposed-session replacements. */
+    /** A missing sibling is recoverable only while the whole source is valid. */
+    @Test
+    fun onlyAValidAlbumCanOfferDownloadFeedback() {
+        val album = listOf(references.first().copy(locators = emptyList(), sourceEpoch = 1uL), page.reference)
+        val current = item()
+        val expired = current.copy(record = current.record.copy(retentionExpiresAt = 100uL))
+        val invalid = current.copy(record = current.record.copy(invalidated = true))
+        assertEquals(
+            ForwardEligibility.Blocked(ForwardBlockedReason.UnavailableAttachment),
+            mediaViewerForwardEligibility(page, current, album, true, emptySet(), 100uL),
+        )
+        assertNull(mediaViewerForwardEligibility(page, expired, album, true, emptySet(), 100uL))
+        assertNull(mediaViewerForwardEligibility(page, invalid, album, true, emptySet(), 100uL))
+        assertNull(mediaViewerForwardEligibility(page, current, album, false, emptySet(), 100uL))
+        assertNull(mediaViewerForwardEligibility(page, current, album + album.first(), true, emptySet(), 100uL))
+        assertNull(
+            mediaViewerForwardEligibility(page.copy(attachmentIndex = 0), current, album, true, emptySet(), 100uL),
+        )
+    }
+
     @Test
     fun capturedActionsRejectEveryReplacementAndDispose() {
         val gate = MediaViewerActionGate(owner)
@@ -112,41 +131,25 @@ class MediaViewerMessageActionsTest {
         assertEquals(false, gate.ownerIsCurrent(owner))
     }
 
-    /** Builds a list item fixture. */
     private fun item(): TimelineMessage {
         val record =
-            AppMessageRecordFfi(
-                invalidated = false,
+            appMessageRecord(
                 messageIdHex = "album",
-                direction = "received",
                 groupIdHex = "group",
                 sender = "alice",
                 plaintext = "caption",
-                contentTokens = MarkdownDocumentFfi(emptyList(), false, ByteArray(0)),
-                kind = 9uL,
                 tags = listOf(MessageTagFfi(listOf("imeta", "first")), MessageTagFfi(listOf("imeta", "second"))),
-                sourceEpoch = null,
-                retentionSeconds = null,
-                retentionExpiresAt = null,
-                recordedAt = 1uL,
-                receivedAt = 1uL,
-                sticker = null,
             )
         return TimelineMessage("album", record, MessageStatus.Received)
     }
 
-    /** Builds a media reference fixture. */
     private fun reference(name: String) =
-        MediaAttachmentReferenceFfi(
+        attachmentReference(
             locators = listOf(MediaLocatorFfi("blossom-v1", "https://media.example/blob")),
             ciphertextSha256 = "aa".repeat(32),
             plaintextSha256 = "bb".repeat(32),
             nonceHex = "cc".repeat(12),
             fileName = name,
             mediaType = "image/jpeg",
-            version = EncryptedMediaVersionFfi.V1,
-            sourceEpoch = 1uL,
-            dim = null,
-            thumbhash = null,
         )
 }

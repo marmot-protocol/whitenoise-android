@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -48,7 +49,6 @@ import dev.ipf.whitenoise.android.state.hasNativeAttachment
 import dev.ipf.whitenoise.android.state.openNativeAttachment
 import dev.ipf.whitenoise.android.state.processNotificationUpdateForTest
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
-import dev.ipf.whitenoise.android.ui.conversation.media.TileFixtureSupport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
@@ -75,7 +75,6 @@ private const val FILE_BYTES = 768 * 1024
 private const val HELD_FILE_BYTES = 4 * 1024 * 1024
 private const val NETWORK_VIDEO_BYTES = 1024 * 1024
 private const val READY_TIMEOUT_MILLIS = 90_000L
-private const val RESUME_TIMEOUT_MILLIS = 150_000L
 private const val NETWORK_READY_TIMEOUT_MILLIS = 240_000L
 private const val SETTLE_MILLIS = 5_000L
 private const val ACTIVITY_STOP_TIMEOUT_MILLIS = 15_000L
@@ -170,7 +169,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         root = RestartAttachmentRetentionProbe.createRoot(context, "prepare", session)
         var handedOff = false
         try {
-            val runtime = TileFixtureSupport.openRuntime(root, relays).also { marmot = it }
+            val runtime = FixtureSession.openMarmot(root, relays, blobPort).also { marmot = it }
             runtime.start()
             val (sender, receiver, group) = createPeers(runtime)
             bindReceiver(runtime, receiver)
@@ -317,7 +316,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         val album = project(receiver, group, send(sender, group, attachments))
         val imageRequest = album.requests[0]
         val videoRequest = album.requests[1]
-        withTimeout(READY_TIMEOUT_MILLIS) {
+        awaitWithin(BackgroundReceiptWait.ImageReady, READY_TIMEOUT_MILLIS) {
             while (!requireNotNull(state).hasNativeAttachment(imageRequest)) delay(50L)
         }
         delay(SETTLE_MILLIS)
@@ -374,7 +373,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         requests += request
         val manager = WorkManager.getInstance(context)
         val name = attachmentDownloadWorkName(request)
-        withTimeout(READY_TIMEOUT_MILLIS) {
+        awaitWithin(BackgroundReceiptWait.NetworkWorkQueued, READY_TIMEOUT_MILLIS) {
             while (manager.getWorkInfosForUniqueWork(name).get().none { !it.state.isFinished }) delay(50L)
         }
         delay(SETTLE_MILLIS)
@@ -387,7 +386,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         reportBoundary(ReceiptBoundary.WIFI_RESTORE_START)
         setWifi(receiver, enabled = true)
         reportBoundary(ReceiptBoundary.WIFI_RESTORED)
-        withTimeout(NETWORK_READY_TIMEOUT_MILLIS) {
+        awaitWithin(BackgroundReceiptWait.NetworkWorkSucceeded, NETWORK_READY_TIMEOUT_MILLIS) {
             while (manager.getWorkInfosForUniqueWork(name).get().none { it.state == WorkInfo.State.SUCCEEDED }) {
                 delay(50L)
             }
@@ -434,7 +433,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         val receiverState = requireNotNull(state)
         val diagnostics = backgroundReceiptProcessStopDiagnostics(receiverState, receiver.label)
         diagnostics.trace(BackgroundReceiptProcessStopStage.ReceiptProcessing) {
-            receiverState.processNotificationUpdateForTest(receipt(receiver, group, request))
+            receiverState.processNotificationUpdateForTest(receipt(sender, receiver, group, request))
         }
         val manager = WorkManager.getInstance(context)
         val name = attachmentDownloadWorkName(request)
@@ -450,7 +449,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         val command = "cmd jobscheduler timeout -u 0 ${namespace}${context.packageName} ${job.second}"
         val stopped = PlatformBackgroundAttachmentProbe.shell(command)
         check(stopped.contains("Timing out:") || stopped.contains("Stopping job:")) { "Android did not stop the job" }
-        withTimeout(10_000L) {
+        awaitWithin(BackgroundReceiptWait.StoppedWorkEnqueued, 10_000L) {
             while (manager.getWorkInfosForUniqueWork(name).get().none { it.state == WorkInfo.State.ENQUEUED }) {
                 delay(25L)
             }
@@ -459,6 +458,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             JSONObject()
                 .put("schema", 1)
                 .put("hold_pid", Process.myPid())
+                .put("work_id", running.id.toString())
                 .put("stopped_at_ms", System.currentTimeMillis())
                 .put("receiver", receiver.label)
                 .put("request", requestJson(request))
@@ -491,19 +491,18 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             check(!startedBeforeBind) { "the application's own state started before the fixture bound its account" }
             val request = requestFrom(manifest.getJSONObject("request"))
             val manager = WorkManager.getInstance(context)
-            val name = attachmentDownloadWorkName(request)
-            val beforeBind = manager.getWorkInfosForUniqueWork(name).get().map { it.state }
-            check(WorkInfo.State.ENQUEUED in beforeBind && beforeBind.none { it == WorkInfo.State.SUCCEEDED }) {
-                "the stopped work ran before the fixture bound its account: $beforeBind"
-            }
-            val runtime = TileFixtureSupport.openRuntime(root, relays).also { marmot = it }
+            val workId = stoppedWorkId(manager, manifest)
+            val runtime = FixtureSession.openMarmot(root, relays, blobPort).also { marmot = it }
             runtime.start()
             val receiver = runtime.listAccounts().single { it.label == manifest.getString("receiver") }
-            bindReceiver(runtime, receiver)
+            val pause = resumePauseIfRequested(runtime, request, blobPort)
+            bindReceiver(pause ?: runtime, receiver)
             withContext(Dispatchers.Main.immediate) { requireNotNull(state).setAppInForeground(false) }
             val backoffEnds = manifest.getLong("stopped_at_ms") + AttachmentDownloadWorker.BACKOFF_SECONDS * 1_000L
             val marginMillis = backoffEnds - System.currentTimeMillis()
-            awaitResumedWork(receiver, request)
+            awaitResumedWork(manager, workId, pause, requireNotNull(state)) {
+                reportStall(context, requireNotNull(state), runtime, receiver, request.groupIdHex, listOf(request))
+            }
             val visible = visibleActivities()
             assertEquals("an Activity came to the foreground", 0, visible)
             requireNotNull(state).openNativeAttachment(request).use { local ->
@@ -527,32 +526,6 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         }
     }
 
-    /** Waits for the stopped owner without changing its deadline, retaining closed state evidence on a timeout. */
-    private suspend fun awaitResumedWork(
-        receiver: AccountSummaryFfi,
-        request: AttachmentTransferRequest,
-    ) {
-        val manager = WorkManager.getInstance(context)
-        val name = attachmentDownloadWorkName(request)
-        try {
-            withTimeout(RESUME_TIMEOUT_MILLIS) {
-                while (manager.getWorkInfosForUniqueWork(name).get().none { it.state == WorkInfo.State.SUCCEEDED }) {
-                    delay(50L)
-                }
-            }
-        } catch (stalled: kotlinx.coroutines.TimeoutCancellationException) {
-            reportStall(
-                context,
-                requireNotNull(state),
-                requireNotNull(marmot),
-                receiver,
-                request.groupIdHex,
-                listOf(request),
-            )
-            throw stalled
-        }
-    }
-
     /** The held file's generated bytes, reproduced identically in both processes. */
     private fun heldFileBytes(): ByteArray = Random(4L).nextBytes(HELD_FILE_BYTES)
 
@@ -571,7 +544,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
 
     /** Builds the receiver's app state with real network callbacks and binds it as the application's state. */
     private suspend fun bindReceiver(
-        runtime: Marmot,
+        runtime: MarmotInterface,
         receiver: AccountSummaryFfi,
     ) {
         val wrapped = AppMarmotRuntime(root.absolutePath, runtime)
@@ -629,13 +602,15 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
             )
         }
         withBackgroundReceiptPolicyDiagnostics(case, BackgroundReceiptPolicyStage.HostPolicy, snapshot) {
-            withTimeout(15_000L) {
+            awaitWithin(BackgroundReceiptWait.HostPolicy, 15_000L) {
                 while (receiverState.automaticAttachmentPolicy(receiver.label).allowedNow() != enabled) delay(25L)
             }
         }
         withContext(Dispatchers.Main.immediate) { receiverState.refreshNativeAttachmentPermissions() }
         withBackgroundReceiptPolicyDiagnostics(case, BackgroundReceiptPolicyStage.NativeApproval, snapshot) {
-            withTimeout(15_000L) { permissions(receiverState).awaitApplied(receiver.label) }
+            awaitWithin(BackgroundReceiptWait.NativeApproval, 15_000L) {
+                permissions(receiverState).awaitApplied(receiver.label)
+            }
         }
     }
 
@@ -669,7 +644,9 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
     /** Leaves every generated Activity behind Home so the process runs with no visible UI. */
     private suspend fun stopActivities() {
         PlatformBackgroundAttachmentProbe.shell("input keyevent KEYCODE_HOME")
-        withTimeout(ACTIVITY_STOP_TIMEOUT_MILLIS) { while (visibleActivities() > 0) delay(10L) }
+        awaitWithin(BackgroundReceiptWait.ActivitiesStopped, ACTIVITY_STOP_TIMEOUT_MILLIS) {
+            while (visibleActivities() > 0) delay(10L)
+        }
         withContext(Dispatchers.Main.immediate) { requireNotNull(state).setAppInForeground(false) }
     }
 
@@ -722,7 +699,7 @@ class IncomingAttachmentBackgroundDownloadAndroidTest {
         val receiverState = requireNotNull(state)
         requests += album.requests
         try {
-            withTimeout(READY_TIMEOUT_MILLIS) {
+            awaitWithin(BackgroundReceiptWait.AlbumReady, READY_TIMEOUT_MILLIS) {
                 while (album.requests.any { !receiverState.hasNativeAttachment(it) }) delay(50L)
             }
         } catch (stalled: kotlinx.coroutines.TimeoutCancellationException) {

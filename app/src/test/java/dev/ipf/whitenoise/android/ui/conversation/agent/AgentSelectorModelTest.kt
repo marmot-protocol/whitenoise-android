@@ -47,10 +47,7 @@ class AgentSelectorModelTest {
         assertTrue(slots.all { it.agent == null && it.loading })
     }
 
-    /**
-     * After a read, agents with sessions come first by urgency, then agents read without a session, no longer loading,
-     * and an agent whose read failed still loading.
-     */
+    /** Agents with sessions sort first by urgency, then those without; only failed reads stay loading. */
     @Test
     fun readAgentsLeadAndOthersFollow() {
         val read = listOf(agent("b", AgentStatus.Idle, 10u), agent("C", AgentStatus.Working, 5u))
@@ -68,9 +65,7 @@ class AgentSelectorModelTest {
         assertEquals(listOf("B"), slots.map { it.pubkeyHex })
     }
 
-    /**
-     * An open options page finds its setting again only for the same agent session and while the setting can change.
-     */
+    /** An open options page refinds its setting only for the same session and while it can change. */
     @Test
     fun openOptionsResolveOnlyForTheSameSessionAndAChangeableSetting() {
         val model = AgentSessionSetting("model", "Model", "a", listOf("a", "b"))
@@ -94,7 +89,7 @@ class AgentSelectorModelTest {
         assertEquals(live, live.inMenuOrder(emptyList()))
     }
 
-    /** With every gate open, each setting the viewer has the right for is enabled; only settings with options open. */
+    /** With every gate open, each setting the viewer has the right for is enabled; paths stay in details. */
     @Test
     fun openGatesEnableSettingsWithRights() {
         val rights = AgentSessionRights(prompt = AgentRightHolders.Everyone, approve = members(OTHER))
@@ -128,6 +123,81 @@ class AgentSelectorModelTest {
         assertTrue(agentSelectorSettings(overview(rights = nobody), OTHER, false, true).all { it.enabled })
         val listed = AgentSessionRights(prompt = members(VIEWER), approve = members(VIEWER))
         assertTrue(agentSelectorSettings(overview(rights = listed), null, false, true).none { it.enabled })
+    }
+
+    /** Quick composer controls are a changeable Model and Reasoning effort in the session's order, without Mode. */
+    @Test
+    fun quickSettingsKeepOnlyChangeableModelAndEffortInOrder() {
+        val entry =
+            AgentSelectorEntry(
+                pubkeyHex = AGENT,
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = AgentLab.OpenAi,
+                settings =
+                    listOf(
+                        AgentSelectorSetting(
+                            AgentSessionSetting("cwd", "Folder", "/work"),
+                            enabled = true,
+                        ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("sandbox", "Sandbox", "read-only", listOf("read-only")),
+                            enabled = false,
+                        ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("effort", "Reasoning effort", "medium", listOf("low", "medium")),
+                            enabled = true,
+                        ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("model", "Model", "gpt-5.1", listOf("gpt-5.1", "o3")),
+                            enabled = true,
+                        ),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("mode", "Mode", "default", listOf("default", "plan")),
+                            enabled = true,
+                        ),
+                    ),
+            )
+        assertEquals(listOf("effort", "model"), entry.quickSettings.map { it.setting.id })
+        assertEquals("gpt-5.1", entry.modelValue)
+    }
+
+    /** A read-only Model leaves the quick rows and is still the entry's model value, which the menu summary shows. */
+    @Test
+    fun readOnlyModelLeavesTheQuickRowsButKeepsItsValue() {
+        val entry =
+            AgentSelectorEntry(
+                pubkeyHex = AGENT,
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = AgentLab.OpenAi,
+                settings =
+                    listOf(
+                        AgentSelectorSetting(AgentSessionSetting("model", "Model", "gpt-5.1"), enabled = false),
+                        AgentSelectorSetting(
+                            AgentSessionSetting("effort", "Reasoning effort", "medium", listOf("low", "medium")),
+                            enabled = true,
+                        ),
+                    ),
+            )
+        assertEquals(listOf("effort"), entry.quickSettings.map { it.setting.id })
+        assertEquals("gpt-5.1", entry.modelValue)
+    }
+
+    /** A named owner limits an owner-only control to that owner; without one, the declared right alone decides. */
+    @Test
+    fun ownerOnlyControlsNeedBothOwnershipAndTheDeclaredRight() {
+        val setting = AgentSessionSetting("activity", "Activity", "full", approve = true, requiredOwner = VIEWER)
+        val restricted = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Members(listOf(OTHER)))
+        val everyone = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
+        assertTrue(everyone.allowsChange(setting, VIEWER))
+        assertFalse(everyone.allowsChange(setting, OTHER))
+        assertFalse(restricted.allowsChange(setting, VIEWER))
+        val unnamed = setting.copy(requiredOwner = null)
+        assertTrue(restricted.allowsChange(unnamed, OTHER))
+        assertFalse(restricted.allowsChange(unnamed, VIEWER))
     }
 
     private val AgentSelectorAgent.key: String get() = overview.agentPubkeyHex

@@ -40,6 +40,22 @@ import dev.ipf.whitenoise.android.ui.icons.filled.Image
 import dev.ipf.whitenoise.android.ui.theme.AvatarPalette
 
 /**
+ * Filters [pictureUrl] when remote avatar fetches are disallowed: remote HTTP(S) URLs are dropped and private
+ * contact avatar handles have any embedded published HTTP(S) fallback stripped so only local overrides render.
+ */
+internal fun allowedAvatarSource(
+    pictureUrl: String?,
+    allowRemoteFetch: Boolean,
+): String? =
+    when {
+        pictureUrl == null -> null
+        allowRemoteFetch -> pictureUrl
+        PrivateContactAvatarLoader.isPrivate(pictureUrl) ->
+            PrivateContactAvatarLoader.withoutPublishedFallback(pictureUrl)
+        else -> null
+    }
+
+/**
  * Shows identity-scoped cached pixels or initials, recovering missing URL images while visible. A URL
  * picture whose cached bytes are a GIF animates over its first frame under the shared profile policy; a
  * supplied [picture] animates only when the caller names its stored person-picture [animationKey]. A URL
@@ -48,6 +64,7 @@ import dev.ipf.whitenoise.android.ui.theme.AvatarPalette
  * shows, as public-key hex, so it carries the followed-person badge while the active account follows them.
  */
 @Composable
+@Suppress("FunctionNaming", "LongParameterList") // Presentation, cache, animation, and remote-fetch consent inputs.
 internal fun Avatar(
     title: String,
     seed: String,
@@ -61,31 +78,39 @@ internal fun Avatar(
     initialUrlImage: ImageBitmap? = null,
     onUrlImageDisplayed: ((ImageBitmap?) -> Unit)? = null,
     followedAccount: String? = null,
+    publicUrl: Boolean = false,
+    allowRemoteFetch: Boolean = true,
+    monogramOverride: String? = null,
+    paletteIndexOverride: Int? = null,
+    profileOwner: String? = followedAccount ?: seed,
 ) {
-    val color = AvatarPalette.colors[avatarPaletteIndex(seed.hashCode(), AvatarPalette.colors.size)]
+    val color = avatarBackgroundColor(seed, paletteIndexOverride)
+    val effectivePictureUrl = allowedAvatarSource(pictureUrl, allowRemoteFetch)
     // Seed from the in-memory cache so re-entering a screen shows an
     // already-loaded avatar immediately, with no placeholder flash and no
-    // re-fetch. key(seed, pictureUrl) re-creates the state holder when either
+    // re-fetch. key(seed, effectivePictureUrl) re-creates the state holder when either
     // the row/account identity or URL changes, so a reused Column slot cannot
     // keep the previous member's bitmap while the new one loads. The outer key
     // is intentional: produceState keys restart the load coroutine, but the
     // state holder itself must also be recreated to re-seed from the new cache
     // key instead of displaying the old bitmap transiently.
-    val privateSource = PrivateContactAvatarLoader.isPrivate(pictureUrl)
+    val privateSource = PrivateContactAvatarLoader.isPrivate(effectivePictureUrl)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
-    val loadedUrlImage by key(seed, pictureUrl, picture, lifetime) {
-        rememberRecoverableAvatar(
-            initialImage = AvatarImageLoader.peek(pictureUrl) ?: initialUrlImage,
-            enabled = pictureUrl != null && (picture == null || privateSource),
-            awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(pictureUrl), lifetime) },
-        ) {
-            val url = checkNotNull(pictureUrl)
-            AvatarImageLoader.load(url, pictureDomain)
+    val seedImage = initialUrlImage.takeIf { allowRemoteFetch }
+    val loadedUrlImage by
+        key(seed, effectivePictureUrl, picture, lifetime, profileOwner, pictureDomain, publicUrl) {
+            rememberRecoverableAvatar(
+                initialImage = AvatarImageLoader.peek(effectivePictureUrl) ?: seedImage,
+                enabled = effectivePictureUrl != null && (picture == null || privateSource),
+                awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(effectivePictureUrl), lifetime) },
+            ) {
+                val url = checkNotNull(effectivePictureUrl)
+                AvatarImageLoader.load(url, pictureDomain, profileOwner, publicUrl)
+            }
         }
-    }
     val privateOwnerCurrent =
         !privateSource ||
-            PrivateContactAvatarLoader.belongsToActiveAccount(checkNotNull(pictureUrl))
+            PrivateContactAvatarLoader.belongsToActiveAccount(checkNotNull(effectivePictureUrl))
     val image =
         when {
             !privateOwnerCurrent -> null
@@ -95,26 +120,32 @@ internal fun Avatar(
     if (onUrlImageDisplayed != null) {
         SideEffect { onUrlImageDisplayed(loadedUrlImage.takeIf { image === loadedUrlImage }) }
     }
-    val animatedKey =
-        if (privateSource) {
-            null
-        } else if (picture == null) {
-            pictureUrl
-        } else {
-            animationKey
-        }
+    val animatedKey = avatarAnimationKey(privateSource, picture, effectivePictureUrl, animationKey)
     if (followedAccount != null) {
         FollowedPersonAvatarFrame(followedAccount, size) {
-            AvatarCircle(title, size, color, image, animatedKey, groupAnimation)
+            AvatarCircle(title, size, color, image, animatedKey, groupAnimation, monogramOverride)
         }
     } else {
-        AvatarCircle(title, size, color, image, animatedKey, groupAnimation)
+        AvatarCircle(title, size, color, image, animatedKey, groupAnimation, monogramOverride)
     }
 }
 
+/** Private images stay local. For remote images, use the key that supplied the displayed pixels. */
+private fun avatarAnimationKey(
+    privateSource: Boolean,
+    picture: ImageBitmap?,
+    pictureUrl: String?,
+    animationKey: String?,
+): String? =
+    when {
+        privateSource -> null
+        picture == null -> pictureUrl
+        else -> animationKey
+    }
+
 /** The clipped picture or monogram; [Avatar] decides which pixels and who they show. */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 private fun AvatarCircle(
     title: String,
     size: Dp,
@@ -122,6 +153,7 @@ private fun AvatarCircle(
     image: ImageBitmap?,
     animatedKey: String?,
     groupAnimation: GroupAvatarAnimation?,
+    monogramOverride: String?,
 ) {
     Box(
         modifier = Modifier.size(size).clip(CircleShape).background(color),
@@ -136,7 +168,7 @@ private fun AvatarCircle(
             )
             AvatarAnimationLayers(animatedKey, image, groupAnimation, size)
         } else {
-            AvatarMonogram(title, size)
+            AvatarMonogram(title, size, monogramOverride)
         }
     }
 }
@@ -147,17 +179,25 @@ private fun AvatarCircle(
 private fun AvatarMonogram(
     title: String,
     size: Dp,
+    monogramOverride: String? = null,
 ) {
     val fontScale = LocalDensity.current.fontScale
     val headlineSp = MaterialTheme.typography.headlineMedium.fontSize
-    val fittedFontSize = minOf(size.value * MONOGRAM_DIAMETER_RATIO, headlineSp.value * fontScale).sp / fontScale
-    IdentityMonogram(
-        title,
-        style =
-            avatarMonogramStyle(MaterialTheme.typography.titleMedium, fittedFontSize)
-                .merge(TextStyle(fontSize = fittedFontSize, fontWeight = FontWeight.SemiBold)),
-        color = Color.White,
-    )
+    val diameterRatio =
+        if (monogramOverride != null && monogramOverride.length > 1) {
+            TWO_GLYPH_MONOGRAM_DIAMETER_RATIO
+        } else {
+            MONOGRAM_DIAMETER_RATIO
+        }
+    val fittedFontSize = minOf(size.value * diameterRatio, headlineSp.value * fontScale).sp / fontScale
+    val style =
+        avatarMonogramStyle(MaterialTheme.typography.titleMedium, fittedFontSize)
+            .merge(TextStyle(fontSize = fittedFontSize, fontWeight = FontWeight.SemiBold))
+    if (monogramOverride != null) {
+        EmojiLabel(monogramOverride, color = Color.White, style = style, maxLines = 1)
+    } else {
+        IdentityMonogram(title, style = style, color = Color.White)
+    }
 }
 
 /**
@@ -187,13 +227,14 @@ internal fun IdentityMonogram(
  * a single-use worker by omission.
  */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun PersonAvatar(
     title: String,
     seed: String,
     size: Dp,
     pictureUrl: String?,
     followedAccount: String? = null,
+    allowRemoteFetch: Boolean = true,
 ) {
     Avatar(
         title,
@@ -202,6 +243,7 @@ internal fun PersonAvatar(
         pictureUrl,
         pictureDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = followedAccount,
+        allowRemoteFetch = allowRemoteFetch,
     )
 }
 
@@ -236,6 +278,17 @@ private fun avatarMonogramStyle(
     )
 
 private const val MONOGRAM_DIAMETER_RATIO = 0.48f
+private const val TWO_GLYPH_MONOGRAM_DIAMETER_RATIO = 0.36f
+
+private fun avatarBackgroundColor(
+    seed: String,
+    paletteIndexOverride: Int?,
+): Color {
+    val index =
+        paletteIndexOverride?.let { Math.floorMod(it, AvatarPalette.colors.size) }
+            ?: avatarPaletteIndex(seed.hashCode(), AvatarPalette.colors.size)
+    return AvatarPalette.colors[index]
+}
 
 internal fun avatarPaletteIndex(
     seedHash: Int,

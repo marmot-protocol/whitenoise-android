@@ -11,13 +11,34 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.Random
 
+/** One generated JPEG whose size lives inside its real image scan data, along with its pixel dimensions. */
+internal class GeneratedJpeg(
+    val bytes: ByteArray,
+    val dimensions: String,
+)
+
 /** Generated, decodable media for genuine sends. Nothing here reads a user file or personal account. */
 internal object FixtureMediaAssets {
     private const val BLOCK_PIXELS = 32
     private const val JPEG_QUALITY = 85
+    private const val LARGE_JPEG_QUALITY = 98
+    private const val LARGE_JPEG_MAX_QUALITY = 100
+    private const val SANITIZER_HEADROOM_BYTES = 64 * 1024
+    private const val OPAQUE_ALPHA_MASK = -0x1000000
+    private const val XORSHIFT_FALLBACK_SEED = 0x6D2B79F5
+    private const val XORSHIFT_SHIFT_A = 13
+    private const val XORSHIFT_SHIFT_B = 17
+    private const val XORSHIFT_SHIFT_C = 5
+    private const val HIGH_BITS_SHIFT = 32
     private const val FREE_BOX_HEADER_BYTES = 8
     private const val CHANNEL_RANGE = 256
     private const val VIDEO_ASSET = "silent-black-10s.mp4.b64"
+    private val LARGE_JPEG_CANDIDATES =
+        listOf(
+            Triple(1600, 1200, LARGE_JPEG_QUALITY),
+            Triple(2048, 1536, LARGE_JPEG_QUALITY),
+            Triple(2560, 1920, LARGE_JPEG_MAX_QUALITY),
+        )
 
     /** A real JPEG whose noisy blocks keep it large enough to be a meaningful image rather than a trivial constant. */
     fun jpeg(
@@ -83,19 +104,53 @@ internal object FixtureMediaAssets {
     }
 
     /**
-     * Grows a valid JPEG to [targetBytes] with random bytes after its end-of-image marker, which decoders ignore, so
-     * the result still decodes. It exists to make an image large enough to observe a transfer, not to measure
-     * throughput.
+     * Encodes a valid JPEG whose entropy-coded scan data alone exceeds [targetBytes] bytes, with no trailing post-EOI
+     * bytes or container metadata, so outbound image sanitization preserves its size on upload. It exists to make an
+     * image large enough to observe a transfer, not to measure throughput.
      */
-    fun paddedJpeg(
-        base: ByteArray,
+    fun largeJpeg(
         targetBytes: Int,
         seed: Long,
+    ): GeneratedJpeg {
+        require(targetBytes > 0)
+        val minimumBytes = targetBytes + SANITIZER_HEADROOM_BYTES
+        for ((width, height, quality) in LARGE_JPEG_CANDIDATES) {
+            val encoded = encodeNoisyJpeg(width, height, quality, seed)
+            if (encoded.size >= minimumBytes) {
+                return GeneratedJpeg(encoded, "${width}x$height")
+            }
+        }
+        error("generated JPEG did not reach $minimumBytes bytes")
+    }
+
+    private fun encodeNoisyJpeg(
+        width: Int,
+        height: Int,
+        quality: Int,
+        seed: Long,
     ): ByteArray {
-        require(targetBytes > base.size)
-        val filler = ByteArray(targetBytes - base.size)
-        Random(seed).nextBytes(filler)
-        return base + filler
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val row = IntArray(width)
+        val initialSeed = seed.toInt() xor (seed ushr HIGH_BITS_SHIFT).toInt()
+        var state = if (initialSeed == 0) XORSHIFT_FALLBACK_SEED else initialSeed
+        try {
+            for (y in 0 until height) {
+                for (x in 0 until width) {
+                    state = state xor (state shl XORSHIFT_SHIFT_A)
+                    state = state xor (state ushr XORSHIFT_SHIFT_B)
+                    state = state xor (state shl XORSHIFT_SHIFT_C)
+                    row[x] = state or OPAQUE_ALPHA_MASK
+                }
+                bitmap.setPixels(row, 0, width, 0, y, width, 1)
+            }
+            return ByteArrayOutputStream().use { output ->
+                val encoded = bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                check(encoded) { "generated JPEG was not encoded" }
+                output.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     /** One generated attachment as the shipping send path accepts it, with the digest the readback must reproduce. */

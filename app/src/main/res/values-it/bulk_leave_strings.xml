@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chats_leave_groups_action">Lascia i gruppi</string>
+    <plurals name="chat_bulk_leave_confirm">
+        <item quantity="one">Lasciare %1$d gruppo mantenendo la cronologia locale? Verrà spostato in Lasciati, dove i messaggi precedenti restano leggibili secondo la conservazione normale.</item>
+        <item quantity="other">Lasciare %1$d gruppi mantenendo la cronologia locale? Verranno spostati in Lasciati, dove i messaggi precedenti restano leggibili secondo la conservazione normale.</item>
+    </plurals>
+    <string name="chat_bulk_leave_review_skipped_header">Non inclusi in questa uscita:</string>
+    <string name="chat_bulk_leave_result_summary">%1$d lasciati · %2$d in sospeso · %3$d bloccati</string>
+    <string name="chat_bulk_leave_result_summary_with_unfinished">%1$d lasciati · %2$d in sospeso · %3$d bloccati · %4$d incompleti. Riprova continua solo le operazioni incomplete.</string>
+    <string name="chat_bulk_leave_outcome_completed">Lasciato — cronologia conservata in Lasciati</string>
+    <string name="chat_bulk_leave_outcome_pending">Richiesta di uscita in sospeso</string>
+    <string name="chat_bulk_leave_reason_sole_member">Unico membro — impossibile lasciare conservando la cronologia</string>
+    <string name="chat_bulk_leave_reason_already_left">Non sei più membro</string>
+    <string name="chat_bulk_leave_reason_pending_invite">Invito non ancora accettato</string>
+    <string name="chat_bulk_leave_reason_successor_skipped">Saltato — nessun altro amministratore scelto</string>
+    <string name="chat_bulk_leave_reason_leave_blocked_last_admin">Uscita bloccata — sei l’ultimo amministratore. Annulla la richiesta nei dettagli del gruppo, nomina un altro amministratore e riprova.</string>
+</resources>

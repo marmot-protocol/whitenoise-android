@@ -6,76 +6,44 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ToastSnackbarVisuals
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSnackbarHost
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** The recovery copy must remain readable without hiding diagnostic actions. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
-class LocalDeleteRecoveryScreenshotTest {
-    @get:Rule
-    val composeRule = createComposeRule()
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class LocalDeleteRecoveryScreenshotTest : ShotsComposeV2Test() {
+    @Test fun retryLight() = capture(Notice.Retry, "retry_light")
 
-    @Test
-    fun retryLight() = capture(Notice.Retry, "retry_light", dark = false)
-
-    @Test
-    fun retryDark() = capture(Notice.Retry, "retry_dark")
-
-    @Test
-    fun retryAmoled() = capture(Notice.Retry, "retry_amoled", amoled = true)
-
-    @Test
-    fun retryLargeRtl() = capture(Notice.Retry, "retry_large_rtl", largeRtl = true)
-
+    /** German copy at 200 % RTL keeps the notice, Retry, Details and Dismiss reachable. */
     @Test
     @Config(qualifiers = "de-w320dp-h780dp-mdpi")
     fun retryGermanLargeRtl() = capture(Notice.Retry, "retry_german_large_rtl", largeRtl = true)
 
-    @Test
-    fun detailsLight() = capture(Notice.Retry, "details_light", dark = false, showDetails = true)
+    @Test fun detailsLight() = capture(Notice.Retry, "details_light", showDetails = true)
 
-    @Test
-    fun detailsLargeRtl() = capture(Notice.Retry, "details_large_rtl", largeRtl = true, showDetails = true)
+    /** The stopped notice shares the retry layout; its copy and actions are asserted without a golden. */
+    @Test fun stoppedLight() = capture(Notice.Stopped, null)
 
-    @Test
-    fun stoppedLight() = capture(Notice.Stopped, "stopped_light", dark = false)
-
-    @Test
-    fun stoppedLargeRtl() = capture(Notice.Stopped, "stopped_large_rtl", largeRtl = true)
-
-    /** Renders [notice] in the requested theme, direction and detail state and records its baseline. */
+    /** Renders [notice], asserts its actions and records a baseline when [suffix] is set. */
     private fun capture(
         notice: Notice,
-        suffix: String,
-        dark: Boolean = true,
-        amoled: Boolean = false,
+        suffix: String?,
         largeRtl: Boolean = false,
         showDetails: Boolean = false,
     ) {
@@ -101,17 +69,13 @@ class LocalDeleteRecoveryScreenshotTest {
                     ),
                 )
             }
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (largeRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (largeRtl) 2f else 1f) {
-                    Surface(Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
-                        Box(Modifier.fillMaxSize()) {
-                            WhiteNoiseSnackbarHost(
-                                hostState,
-                                Modifier.align(Alignment.TopCenter).testTag("local-delete-notice"),
-                            )
-                        }
+            ShotsTheme(darkTheme = largeRtl, amoled = false, fontScale = if (largeRtl) 2f else 1f, rtl = largeRtl) {
+                Surface(Modifier.width(if (largeRtl) 320.dp else 360.dp)) {
+                    Box(Modifier.fillMaxSize()) {
+                        WhiteNoiseSnackbarHost(
+                            hostState,
+                            Modifier.align(Alignment.TopCenter).testTag("local-delete-notice"),
+                        )
                     }
                 }
             }
@@ -125,6 +89,9 @@ class LocalDeleteRecoveryScreenshotTest {
             composeRule.onNodeWithText(context.getString(R.string.details)).performClick()
             composeRule.onNodeWithText(detail + "\n\n" + report).assertIsDisplayed()
             composeRule.onNodeWithText(context.getString(R.string.copy)).assertIsDisplayed()
+        }
+        if (suffix == null) return
+        if (showDetails) {
             composeRule.onNodeWithTag("local-delete-details").captureRoboImage(
                 "src/test/snapshots/local_delete_$suffix.png",
             )

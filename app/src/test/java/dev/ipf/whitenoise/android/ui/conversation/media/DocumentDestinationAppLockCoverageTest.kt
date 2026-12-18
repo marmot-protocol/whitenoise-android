@@ -25,11 +25,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.setAppLockScreenVisibleForTest
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.conversationAppState
 import dev.ipf.whitenoise.android.ui.group.ConversationTranscriptSaveAction
 import dev.ipf.whitenoise.android.ui.group.rememberConversationTranscriptSave
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
@@ -71,7 +69,7 @@ class DocumentDestinationAppLockCoverageTest {
     @get:Rule val temporary = TemporaryFolder()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val app = WhiteNoiseAppState(context, DraftStore(NoDrafts), { null }, emptyList(), "doc-account")
+    private val app = conversationAppState("doc-account")
     private val registry = DestinationRegistry()
     private val destination = Uri.parse("content://$FIXTURE_DOCUMENTS/document/saved.txt")
     private val payload = byteArrayOf(2, 4, 6, 8)
@@ -81,7 +79,6 @@ class DocumentDestinationAppLockCoverageTest {
     private var scope: CoroutineScope? = null
     private var composed = false
 
-    /** Installs the fixture documents provider and a readable private source file. */
     @Before
     fun setUp() {
         FixtureDocuments.directory = temporary.newFolder("documents")
@@ -89,13 +86,11 @@ class DocumentDestinationAppLockCoverageTest {
         source = temporary.newFile("source.bin").apply { writeBytes(payload) }
     }
 
-    /** Stops app-owned coroutines so one test cannot leak into the next. */
     @After
     fun tearDown() {
         app.mutationsScope.cancel()
     }
 
-    /** A destination chosen before lock disposal completes the live save with the source bytes. */
     @Test
     fun saveResultBeforeLockCompletesTheLiveCaller() {
         mountFallback()
@@ -125,7 +120,6 @@ class DocumentDestinationAppLockCoverageTest {
         assertArrayEquals(byteArrayOf(), documentFile().readBytes())
     }
 
-    /** A destination returned while locked cancels the old caller, notices once and deletes the empty output. */
     @Test
     fun saveResultWhileLockedNoticesOnceAndRemovesTheEmptyDocument() {
         mountFallback()
@@ -140,7 +134,6 @@ class DocumentDestinationAppLockCoverageTest {
         assertNextSaveLaunches(expectedLaunches = 2)
     }
 
-    /** An accepted empty-output cleanup survives cancellation before its IO dispatcher gets a turn. */
     @Test
     fun acceptedEmptyOutputCleanupFinishesAfterItsOwnerIsCancelled() = assertCancelledCleanup(empty = true)
 
@@ -148,7 +141,6 @@ class DocumentDestinationAppLockCoverageTest {
     @Test
     fun cancelledOutputCleanupKeepsExistingProviderBytes() = assertCancelledCleanup(empty = false)
 
-    /** Parks accepted cleanup before IO, retires its caller, and drains only then to exercise dispatch cancellation. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun assertCancelledCleanup(empty: Boolean) =
         runBlocking {
@@ -202,7 +194,6 @@ class DocumentDestinationAppLockCoverageTest {
         composeRule.runOnIdle { assertNull("another account must not see this save's notice", app.toast) }
     }
 
-    /** An orphaned request whose picker never answers does not block later saves. */
     @Test
     fun orphanedSaveRequestDoesNotBlockTheNextSave() {
         mountFallback()
@@ -223,7 +214,6 @@ class DocumentDestinationAppLockCoverageTest {
         }
     }
 
-    /** A transcript destination returned while locked notices once, removes the empty output and stays retryable. */
     @Test
     fun transcriptResultWhileLockedNoticesOnceAndStaysRetryable() {
         mountTranscript()
@@ -241,7 +231,6 @@ class DocumentDestinationAppLockCoverageTest {
         }
     }
 
-    /** An orphaned transcript request whose picker never answers does not block the next export. */
     @Test
     fun orphanedTranscriptRequestDoesNotBlockTheNextExport() {
         mountTranscript()
@@ -254,7 +243,6 @@ class DocumentDestinationAppLockCoverageTest {
         }
     }
 
-    /** A transcript destination accepted before lock goes to the live export, not the interruption path. */
     @Test
     fun transcriptResultBeforeLockReachesTheLiveExport() {
         mountTranscript()
@@ -275,16 +263,13 @@ class DocumentDestinationAppLockCoverageTest {
         }
     }
 
-    /** Composes the attachment Save as fallback beneath the protected-shell lock gate. */
     private fun mountFallback() = mount { fallback = rememberDocumentSaveFallback(app, "doc-group") }
 
-    /** Composes the transcript export action beneath the protected-shell lock gate. */
     private fun mountTranscript() {
         val controller = ConversationController(appState = app, initialGroup = conversationTimelineTestGroup())
         mount { transcript = rememberConversationTranscriptSave(app, controller) }
     }
 
-    /** Mounts [content] only while unlocked, under the same saved-state provider as the production shell. */
     private fun mount(content: @Composable () -> Unit) {
         composeRule.setContent {
             scope = rememberCoroutineScope()
@@ -303,7 +288,6 @@ class DocumentDestinationAppLockCoverageTest {
         }
     }
 
-    /** Starts one Save as from a caller that outlives the protected subtree. */
     private fun startSave(beforeCopy: () -> Unit = {}): Job {
         var job: Job? = null
         composeRule.runOnIdle {
@@ -314,7 +298,6 @@ class DocumentDestinationAppLockCoverageTest {
         return checkNotNull(job)
     }
 
-    /** Answers the last CREATE_DOCUMENT request with the fixture destination. */
     private fun deliverCreated() {
         composeRule.runOnIdle {
             registry.dispatchResult(registry.requestCode, Activity.RESULT_OK, Intent().setData(destination))
@@ -322,7 +305,6 @@ class DocumentDestinationAppLockCoverageTest {
         composeRule.waitForIdle()
     }
 
-    /** Waits for work the production code moved to Dispatchers.IO, which compose idling does not track. */
     private fun awaitIo(condition: () -> Boolean) {
         val deadline = System.nanoTime() + IO_TIMEOUT_MILLIS * 1_000_000L
         while (true) {
@@ -336,7 +318,6 @@ class DocumentDestinationAppLockCoverageTest {
         }
     }
 
-    /** Shows and hides the app-lock screen, as a successful authentication does. */
     private fun cycleLock() {
         setLocked(true)
         setLocked(false)
@@ -349,7 +330,6 @@ class DocumentDestinationAppLockCoverageTest {
         composeRule.runOnIdle { assertEquals(!locked, composed) }
     }
 
-    /** Asserts one interruption notice, then that recomposition and relocking never repeat it. */
     private fun assertInterruptedOnce() {
         composeRule.runOnIdle {
             assertEquals(AppText.Resource(R.string.document_save_interrupted), app.toast?.title)
@@ -359,7 +339,6 @@ class DocumentDestinationAppLockCoverageTest {
         composeRule.runOnIdle { assertNull("the interruption notice must appear once", app.toast) }
     }
 
-    /** Asserts a new save reaches the platform picker instead of failing as already pending. */
     private fun assertNextSaveLaunches(expectedLaunches: Int) {
         val next = startSave()
         composeRule.runOnIdle {
@@ -368,12 +347,10 @@ class DocumentDestinationAppLockCoverageTest {
         }
     }
 
-    /** Creates the provider's CREATE_DOCUMENT output, either empty or holding unrelated bytes. */
     private fun createDocument(empty: Boolean) {
         documentFile().writeBytes(if (empty) ByteArray(0) else byteArrayOf(9, 9))
     }
 
-    /** The fixture provider's backing file for [destination]. */
     private fun documentFile() = File(FixtureDocuments.directory, "saved.txt")
 }
 
@@ -390,10 +367,8 @@ class FixtureDocuments : ContentProvider() {
     var reportSize = true
     var truncateFailure: RuntimeException? = null
 
-    /** Accepts creation without extra setup. */
     override fun onCreate() = true
 
-    /** Reports the backing file's size, which interruption cleanup uses to prove a document is empty. */
     override fun query(
         uri: Uri,
         projection: Array<out String>?,
@@ -408,7 +383,6 @@ class FixtureDocuments : ContentProvider() {
         }
     }
 
-    /** Opens the backing file in the requested mode. */
     override fun openFile(
         uri: Uri,
         mode: String,
@@ -423,7 +397,6 @@ class FixtureDocuments : ContentProvider() {
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
     }
 
-    /** Implements DocumentsContract.deleteDocument by removing the backing file. */
     override fun call(
         method: String,
         arg: String?,
@@ -437,23 +410,19 @@ class FixtureDocuments : ContentProvider() {
         return null
     }
 
-    /** Not used by document saves. */
     override fun getType(uri: Uri): String? = null
 
-    /** Not used by document saves. */
     override fun insert(
         uri: Uri,
         values: ContentValues?,
     ): Uri? = null
 
-    /** Not used by document saves. */
     override fun delete(
         uri: Uri,
         selection: String?,
         selectionArgs: Array<out String>?,
     ) = 0
 
-    /** Not used by document saves. */
     override fun update(
         uri: Uri,
         values: ContentValues?,
@@ -461,7 +430,6 @@ class FixtureDocuments : ContentProvider() {
         selectionArgs: Array<out String>?,
     ) = 0
 
-    /** Maps a document URI to its file in the per-test directory. */
     private fun fileFor(uri: Uri) = File(directory, checkNotNull(uri.lastPathSegment))
 
     companion object {
@@ -477,7 +445,6 @@ private class DestinationRegistry :
     var requestCode = 0
     var launches = 0
 
-    /** Captures the request code so the test can answer it like the platform. */
     override fun <I, O> onLaunch(
         requestCode: Int,
         contract: ActivityResultContract<I, O>,
@@ -487,16 +454,4 @@ private class DestinationRegistry :
         this.requestCode = requestCode
         launches++
     }
-}
-
-/** No persisted drafts for this fixture. */
-private object NoDrafts : DraftPersistence {
-    /** Returns no saved drafts. */
-    override fun read(): Map<String, String> = emptyMap()
-
-    /** Discards draft writes. */
-    override fun write(
-        key: String,
-        value: String?,
-    ) = Unit
 }

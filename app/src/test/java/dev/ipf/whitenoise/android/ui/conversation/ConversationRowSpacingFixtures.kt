@@ -57,11 +57,12 @@ open class ConversationRowSpacingFixtures : GroupSystemReactionTestFixtures() {
         firstUnreadId: String? = null,
         controller: ConversationController = pollController,
         height: Dp = 620.dp,
+        width: Dp = if (rtl) 280.dp else 360.dp,
         onMenuChange: (TimelineMessage, Boolean) -> Unit = { _, _ -> },
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = fontScale) {
-                Surface(Modifier.width(if (rtl) 280.dp else 360.dp).testTag("compact-transcript")) {
+                Surface(Modifier.width(width).testTag("compact-transcript")) {
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().height(height),
                         reverseLayout = true,

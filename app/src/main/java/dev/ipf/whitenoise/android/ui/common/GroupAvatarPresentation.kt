@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
@@ -30,6 +31,10 @@ internal data class GroupAvatarPresentation(
     val readOriginalBytes: (suspend () -> ByteArray?)? = null,
     val animationKey: String? = null,
     val groupAnimation: GroupAvatarAnimation? = null,
+    /** Only a group's explicitly selected legacy URL can bypass profile attribution. */
+    val legacyPublicUrl: Boolean = false,
+    /** Peer who owns a fallback profile URL, independent of the group seed and follow badge. */
+    val profileOwner: String? = null,
     /**
      * The worker domain for loading [pictureUrl]: single-use for a group's URL picture, whose host chooses its bytes,
      * and the public profiles for a person's published picture. A private contact handle decodes in its own domain.
@@ -71,6 +76,7 @@ internal fun WhiteNoiseAppState.durableGroupAvatarPresentation(
                 if (ownsSource()) {
                     val classification =
                         AvatarImageLoader.cachedAnimationClassification(durableKey)
+                            ?: ChatRowAvatarPixels.cachedAnimationClassification(durableKey)
                             ?: animationClassification
                     val bytes =
                         AvatarImageLoader.peekAnimatedSource(durableKey)
@@ -118,6 +124,32 @@ internal fun WhiteNoiseAppState.ownsPrivateAvatarSource(
     accounts.any { it.label == accountRef && !it.signedOut } &&
         PrivateContactAvatarLoader.belongsToAccount(source, accountRef)
 
+/**
+ * Filters [fallbackPictureUrl] for [group]: unowned private handles are always dropped, and while [group] still
+ * awaits confirmation or [allowRemoteFetch] is false, remote HTTP(S) fallback URLs are dropped and owned private
+ * handles have any embedded published HTTP(S) fallback stripped so pending invites and blocked peers never fetch
+ * remote media.
+ */
+internal fun allowedGroupAvatarFallback(
+    appState: WhiteNoiseAppState,
+    group: AppGroupRecordFfi,
+    accountRef: String?,
+    fallbackPictureUrl: String?,
+    allowRemoteFetch: Boolean = !group.pendingConfirmation,
+): String? {
+    val source = fallbackPictureUrl ?: return null
+    val remoteAllowed = allowRemoteFetch && !group.pendingConfirmation
+    return if (PrivateContactAvatarLoader.isPrivate(source)) {
+        when {
+            !appState.ownsPrivateAvatarSource(source, accountRef) -> null
+            !remoteAllowed -> PrivateContactAvatarLoader.withoutPublishedFallback(source)
+            else -> source
+        }
+    } else {
+        source.takeIf { remoteAllowed }
+    }
+}
+
 /** [groupAvatarDecodeDomain] for [group]'s durable selection, member-pinned only when it is the encrypted image. */
 internal fun durableGroupPictureDomain(
     group: AppGroupRecordFfi,
@@ -131,6 +163,13 @@ internal fun durableGroupPictureDomain(
         accountRef,
         group.groupIdHex,
     )
+
+/** Only use the peer's profile when neither the group URL nor a decrypted group picture takes priority. */
+internal fun fallbackProfileUrl(
+    fallback: String?,
+    legacyUrl: String?,
+    encryptedImage: ImageBitmap?,
+): String? = fallback?.takeIf { legacyUrl == null && encryptedImage == null }
 
 /**
  * The worker domain of a legacy presentation's URL: a group's URL picture has host-chosen bytes, so it decodes
@@ -184,6 +223,7 @@ internal fun rememberGroupAvatarClassification(
         }
     return remember(appState, appState.runtimeGeneration, accountRef, lifetime, key, image) {
         key?.let(AvatarImageLoader::cachedAnimationClassification)
+            ?: key?.let(ChatRowAvatarPixels::cachedAnimationClassification)
             ?: pins?.animationClassificationFor(asset)
             ?: seed?.takeIf { image != null && it.image === image }?.animationClassification
     }
@@ -203,10 +243,11 @@ internal fun rememberSelectedDurableGroupAvatar(
     seed: ChatListAvatarSeed?,
     personPicture: Boolean,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+    acquireMissing: Boolean = true,
 ): GroupAvatarPresentation {
     val key = accountRef?.let { asset.takeIf { it.isRenderable() }?.cacheKey(it) }
     val ownedSeed = seed?.takeIf { it.source == ChatListAvatarSource.DURABLE && it.key == key }
-    val displayKey = if (personPicture) null else durableDisplayAvatarKey(accountRef, group.groupIdHex, asset)
+    val displayKey = durableDisplayAvatarKey(accountRef, group.groupIdHex, asset, personPicture)
     val diskGeneration = displayKey?.let { appState.displayAvatars.generation(it.accountRef) }
     val image =
         rememberDurableAvatar(
@@ -216,6 +257,7 @@ internal fun rememberSelectedDurableGroupAvatar(
             domain,
             seededImage = ownedSeed?.image,
             displayKey = displayKey,
+            acquireMissing = acquireMissing,
         )
     // Live replacements and prepared rows can adopt exact pixels without starting their own load.
     LaunchedEffect(displayKey, image) {

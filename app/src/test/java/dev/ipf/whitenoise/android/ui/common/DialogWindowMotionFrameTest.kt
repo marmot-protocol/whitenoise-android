@@ -16,7 +16,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,10 +38,8 @@ class DialogWindowMotionFrameTest {
 
     private fun render(content: @Composable () -> Unit) {
         rule.mainClock.autoAdvance = false
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) { content() }
-            }
+        rule.setUiOtherContent(darkTheme = true) {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) { content() }
         }
     }
 

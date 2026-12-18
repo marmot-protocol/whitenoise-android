@@ -28,6 +28,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.SensitiveQrKind
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -155,7 +156,6 @@ class QrScannerRouteTest {
     @Test fun disposedScannerRejectsLateScanCallback() {
         show(granted = true)
         composeRule.runOnIdle { visible.value = false }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             requireNotNull(scan)("late test payload")
             assertEquals(0, scans)
@@ -170,7 +170,6 @@ class QrScannerRouteTest {
         composeRule.runOnIdle {
             (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed()
         }
-        composeRule.waitForIdle()
         composeRule.onNodeWithTag(QR_SCANNER_CONTENT_TAG).assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(false, visible.value)
@@ -189,7 +188,6 @@ class QrScannerRouteTest {
         }
     }
 
-    /** An accepted scan retires the camera at once and reaches the caller exactly once, after the exit motion. */
     @Test fun acceptedScanRetiresCameraBeforeDeliveringExactlyOnceAfterHide() {
         show(granted = true)
         composeRule.waitForIdle()
@@ -235,10 +233,46 @@ class QrScannerRouteTest {
         }
     }
 
+    /** Default contact mode blocks sensitive QRs with a warning; Scan again remounts and Close exits cleanly. */
+    @Test fun sensitiveQrBlocksWithWarningAndAllowsScanAgainOrClose() {
+        show(granted = true)
+        composeRule.runOnIdle { requireNotNull(scan)("nsec1" + "q".repeat(58)) }
+        composeRule.onNodeWithTag(QR_SENSITIVE_WARNING_TAG).assertExists()
+        composeRule.onNodeWithTag("real_camera_boundary").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(0, scans)
+            assertEquals(1, disposals)
+        }
+        composeRule.onNodeWithTag(QR_SENSITIVE_SCAN_AGAIN_TAG).performClick()
+        composeRule.onNodeWithTag(QR_SENSITIVE_WARNING_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag("real_camera_boundary").assertExists()
+        composeRule.runOnIdle { assertEquals(2, mounts) }
+
+        composeRule.runOnIdle { requireNotNull(scan)("bunker://pubkey?relay=wss://relay.example") }
+        composeRule.onNodeWithTag(QR_SENSITIVE_WARNING_TAG).assertExists()
+        composeRule.onNodeWithTag(QR_SENSITIVE_CLOSE_TAG).performClick()
+        composeRule.onNodeWithTag(QR_SCANNER_CONTENT_TAG).assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(0, scans)
+            assertEquals(false, visible.value)
+        }
+    }
+
+    /** Credential scanners that explicitly opt in to a sensitive kind still receive it without a false warning. */
+    @Test fun explicitlyAllowedSensitivePayloadStillDelivers() {
+        show(granted = true, allowedSensitivePayloads = setOf(SensitiveQrKind.PrivateKey))
+        composeRule.runOnIdle { requireNotNull(scan)("nsec1" + "q".repeat(58)) }
+        composeRule.onNodeWithTag(QR_SENSITIVE_WARNING_TAG).assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(1, scans) }
+    }
+
     /** The camera slot replaces hardware only; all scanner permission/state/disposal code runs unchanged. */
-    private fun show(granted: Boolean) {
+    private fun show(
+        granted: Boolean,
+        allowedSensitivePayloads: Set<SensitiveQrKind> = emptySet(),
+    ) {
         permission(granted)
-        lifecycle = composeRule.runOnIdle { ScreenLifecycle().apply { resumeAgain() } }
+        lifecycle = composeRule.runOnUiThread { ScreenLifecycle().apply { resumeAgain() } }
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalActivityResultRegistryOwner provides registry,
@@ -252,6 +286,7 @@ class QrScannerRouteTest {
                                 scans++
                                 visible.value = false
                             },
+                            allowedSensitivePayloads = allowedSensitivePayloads,
                             cameraContent = { onScan, onError, _ ->
                                 DisposableEffect(Unit) {
                                     mounts++

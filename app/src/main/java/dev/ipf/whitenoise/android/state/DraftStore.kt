@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.util.Log
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.TextRange
@@ -65,7 +64,7 @@ class DraftStore internal constructor(
     private val persistence: DraftPersistence,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / MILLIS_PER_SECOND },
 ) {
-    private val lock = Any()
+    internal val lock = Any()
     private val drafts = LinkedHashMap<String, MutableState<String?>>(16, 0.75f, true)
     private val collectedEvictedDraftStates = ReferenceQueue<MutableState<String?>>()
     private val evictedDraftStates = mutableMapOf<String, EvictedDraftStateReference>()
@@ -77,7 +76,7 @@ class DraftStore internal constructor(
     // Kept off the per-key draft [MutableState]s deliberately: routing it
     // through those would either recompose every row per keystroke or need a
     // shared revision the store was built to avoid.
-    private val draftedAtSeconds = HashMap<String, Long>()
+    internal val draftedAtSeconds = HashMap<String, Long>()
 
     // Newer MDK acknowledgements can arrive while an accepted send is hidden
     // from lifecycle UI. Keep that ordering metadata separately so a failed
@@ -152,50 +151,38 @@ class DraftStore internal constructor(
         accountRef: String,
         groupIdHex: String,
         value: TextFieldValue,
-    ) {
-        val k = key(accountRef, groupIdHex)
-        var sortOrderChanged = false
+    ) = mutateLocked {
         // Keep persistence writes inside the same lock as the cache mutation so
         // set/clear cannot interleave between the in-memory and backing-store updates.
-        synchronized(lock) {
-            if (value.text.isBlank()) {
-                val state =
-                    drafts[k]
-                        ?: if (k in evictedDraftValues || evictedDraftStates[k]?.get()?.value != null) {
-                            stateForLocked(k)
-                        } else {
-                            null
-                        }
-                if (state?.value != null) {
-                    state.value = null
-                    persistence.write(k, null)
-                }
-                if (draftedAtSeconds.remove(k) != null) sortOrderChanged = true
-                authoritativeDraftedAtSeconds.remove(k)
-                hiddenForPendingSend.remove(k)
-                pruneDraftStatesLocked()
-                return@synchronized
+        val k = key(accountRef, groupIdHex)
+        if (value.text.isBlank()) {
+            val state = retainedDraftStateLocked(k)
+            if (state?.value != null) {
+                state.value = null
+                persistence.write(k, null)
             }
-
-            val state = stateForLocked(k)
-            // Stamp the empty→non-empty transition — the moment drafting began —
-            // or a restored draft with no stamp yet (a v1/legacy blob), so
-            // editing a persisted draft still promotes its chat. Editing an
-            // already-stamped draft leaves the stamp and sort order untouched.
-            if (state.value == null || draftedAtSeconds[k] == null) {
-                draftedAtSeconds[k] = nowSeconds()
-                authoritativeDraftedAtSeconds[k] = draftedAtSeconds.getValue(k)
-                sortOrderChanged = true
-            }
+            val changed = draftedAtSeconds.remove(k) != null
+            authoritativeDraftedAtSeconds.remove(k)
             hiddenForPendingSend.remove(k)
-            val encoded = encodeComposerDraft(value, draftedAtSeconds[k])
-            if (state.value != encoded) {
-                state.value = encoded
-                persistence.write(k, encoded)
-            }
-            pruneDraftStatesLocked(retainedState = state)
+            pruneDraftStatesLocked()
+            return@mutateLocked changed
         }
-        if (sortOrderChanged) onDraftSortOrderChanged?.invoke()
+
+        val state = stateForLocked(k)
+        var changed = false
+        // Stamp the empty→non-empty transition — the moment drafting began —
+        // or a restored draft with no stamp yet (a v1/legacy blob), so
+        // editing a persisted draft still promotes its chat. Editing an
+        // already-stamped draft leaves the stamp and sort order untouched.
+        if (state.value == null || draftedAtSeconds[k] == null) {
+            draftedAtSeconds[k] = nowSeconds()
+            authoritativeDraftedAtSeconds[k] = draftedAtSeconds.getValue(k)
+            changed = true
+        }
+        hiddenForPendingSend.remove(k)
+        writeStateLocked(k, state, encodeComposerDraft(value, draftedAtSeconds[k]))
+        pruneDraftStatesLocked(retainedState = state)
+        changed
     }
 
     /** Drafted-at (unix seconds) for the chat, or null when it has no draft. */
@@ -208,23 +195,10 @@ class DraftStore internal constructor(
     internal fun captureSummaryRefresh(accountRef: String): DraftSummaryRefreshSnapshot =
         synchronized(lock) {
             val prefix = "$accountRef "
-            val keys =
-                (
-                    draftedAtSeconds.keys +
-                        authoritativeDraftedAtSeconds.keys +
-                        drafts.keys +
-                        evictedDraftStates.keys +
-                        evictedDraftValues.keys +
-                        hiddenForPendingSend
-                ).asSequence()
-                    .filter { it.startsWith(prefix) }
-                    .toSet()
             DraftSummaryRefreshSnapshot(
                 accountRef = accountRef,
                 fingerprintsByGroup =
-                    keys.associate { k ->
-                        k.removePrefix(prefix) to summaryFingerprintLocked(k)
-                    },
+                    summaryKeysLocked(prefix).associate { it.removePrefix(prefix) to summaryFingerprintLocked(it) },
             )
         }
 
@@ -236,14 +210,13 @@ class DraftStore internal constructor(
     ) {
         require(expected == null || expected.accountRef == accountRef)
         val prefix = "$accountRef "
-        var sortOrderChanged = false
-        synchronized(lock) {
+        mutateLocked {
             val replacement =
                 draftedAtMillisByGroup
                     .mapKeys { (groupIdHex, _) -> key(accountRef, groupIdHex) }
                     .mapValues { (_, draftedAtMs) -> draftedAtMs / MILLIS_PER_SECOND }
-            val currentKeys = summaryKeysLocked(prefix)
-            val allKeys = currentKeys + replacement.keys + expected.orEmptyKeys(prefix)
+            var sortOrderChanged = false
+            val allKeys = summaryKeysLocked(prefix) + replacement.keys + expected.orEmptyKeys(prefix)
             allKeys.forEach { k ->
                 val groupIdHex = k.removePrefix(prefix)
                 val currentFingerprint = summaryFingerprintLocked(k)
@@ -253,8 +226,8 @@ class DraftStore internal constructor(
                 applySummaryReplacementLocked(k, replacement[k], currentFingerprint)
                 if (draftedAtSeconds[k] != oldVisible) sortOrderChanged = true
             }
+            sortOrderChanged
         }
-        if (sortOrderChanged) onDraftSortOrderChanged?.invoke()
     }
 
     /** Hydrates content once; a local edit that already exists always wins. */
@@ -264,23 +237,20 @@ class DraftStore internal constructor(
         content: String,
         draftedAtMs: Long,
         replaceExisting: Boolean = false,
-    ) {
+    ) = mutateLocked {
         val k = key(accountRef, groupIdHex)
+        val state = stateForLocked(k)
         var sortOrderChanged = false
-        synchronized(lock) {
-            val state = stateForLocked(k)
-            if ((state.value == null || replaceExisting) && content.isNotBlank()) {
-                val selection = TextRange(content.length)
-                val draftedAt = draftedAtMs / MILLIS_PER_SECOND
-                sortOrderChanged = draftedAtSeconds[k] != draftedAt
-                draftedAtSeconds[k] = draftedAt
-                authoritativeDraftedAtSeconds[k] = draftedAt
-                hiddenForPendingSend.remove(k)
-                state.value = encodeComposerDraft(TextFieldValue(content, selection), draftedAt)
-            }
-            pruneDraftStatesLocked(retainedState = state)
+        if ((state.value == null || replaceExisting) && content.isNotBlank()) {
+            val draftedAt = draftedAtMs / MILLIS_PER_SECOND
+            sortOrderChanged = draftedAtSeconds[k] != draftedAt
+            draftedAtSeconds[k] = draftedAt
+            authoritativeDraftedAtSeconds[k] = draftedAt
+            hiddenForPendingSend.remove(k)
+            state.value = encodeComposerDraft(TextFieldValue(content, TextRange(content.length)), draftedAt)
         }
-        if (sortOrderChanged) onDraftSortOrderChanged?.invoke()
+        pruneDraftStatesLocked(retainedState = state)
+        sortOrderChanged
     }
 
     /** Reconciles lifecycle text after pending writes have been flushed to MDK. */
@@ -321,18 +291,15 @@ class DraftStore internal constructor(
         accountRef: String,
         groupIdHex: String,
         draftedAtMs: Long?,
-    ) {
-        var sortOrderChanged = false
-        synchronized(lock) {
-            val k = key(accountRef, groupIdHex)
-            val currentAuthoritative = authoritativeDraftedAtSeconds[k]
-            val authoritative = draftedAtMs?.div(MILLIS_PER_SECOND)
-            if (authoritative != null && currentAuthoritative != null && authoritative < currentAuthoritative) {
-                return@synchronized
-            }
-            sortOrderChanged = applyAcceptedAuthoritativeTimestampLocked(k, authoritative)
+    ) = mutateLocked {
+        val k = key(accountRef, groupIdHex)
+        val currentAuthoritative = authoritativeDraftedAtSeconds[k]
+        val authoritative = draftedAtMs?.div(MILLIS_PER_SECOND)
+        if (authoritative != null && currentAuthoritative != null && authoritative < currentAuthoritative) {
+            false
+        } else {
+            applyAcceptedAuthoritativeTimestampLocked(k, authoritative)
         }
-        if (sortOrderChanged) onDraftSortOrderChanged?.invoke()
     }
 
     /** Restores captured content/caret with the newest MDK timestamp accepted while it was hidden. */
@@ -340,60 +307,43 @@ class DraftStore internal constructor(
         accountRef: String,
         groupIdHex: String,
         snapshot: ComposerDraftSnapshot,
-    ) {
+    ) = mutateLocked {
         val k = key(accountRef, groupIdHex)
-        var sortOrderChanged = false
-        synchronized(lock) {
-            val state = stateForLocked(k)
-            val restoredTimestamp =
-                listOfNotNull(snapshot.draftedAtSeconds, authoritativeDraftedAtSeconds[k]).maxOrNull()
-            sortOrderChanged = draftedAtSeconds[k] != restoredTimestamp
-            if (restoredTimestamp == null) {
-                draftedAtSeconds.remove(k)
-            } else {
-                draftedAtSeconds[k] = restoredTimestamp
-                authoritativeDraftedAtSeconds[k] = restoredTimestamp
-            }
-            hiddenForPendingSend.remove(k)
-            val encoded = encodeComposerDraft(snapshot.textFieldValue, restoredTimestamp)
-            if (state.value != encoded) {
-                state.value = encoded
-                persistence.write(k, encoded)
-            }
-            pruneDraftStatesLocked(retainedState = state)
+        val state = stateForLocked(k)
+        val restoredTimestamp = listOfNotNull(snapshot.draftedAtSeconds, authoritativeDraftedAtSeconds[k]).maxOrNull()
+        val sortOrderChanged = draftedAtSeconds[k] != restoredTimestamp
+        if (restoredTimestamp == null) {
+            draftedAtSeconds.remove(k)
+        } else {
+            draftedAtSeconds[k] = restoredTimestamp
+            authoritativeDraftedAtSeconds[k] = restoredTimestamp
         }
-        if (sortOrderChanged) onDraftSortOrderChanged?.invoke()
+        hiddenForPendingSend.remove(k)
+        writeStateLocked(k, state, encodeComposerDraft(snapshot.textFieldValue, restoredTimestamp))
+        pruneDraftStatesLocked(retainedState = state)
+        sortOrderChanged
     }
 
     /** Hides a captured pending-send draft while retaining late MDK ordering metadata for recovery. */
     fun hideForPendingSend(
         accountRef: String,
         groupIdHex: String,
-    ) {
+    ) = mutateLocked {
         val k = key(accountRef, groupIdHex)
-        var sortOrderChanged = false
-        synchronized(lock) {
-            val state =
-                drafts[k]
-                    ?: if (k in evictedDraftValues || evictedDraftStates[k]?.get()?.value != null) {
-                        stateForLocked(k)
-                    } else {
-                        null
-                    }
-            state?.value?.let {
-                state.value = null
-                persistence.write(k, null)
-            }
-            draftedAtSeconds[k]?.let { visible ->
-                authoritativeDraftedAtSeconds[k] =
-                    maxOf(authoritativeDraftedAtSeconds[k] ?: visible, visible)
-                sortOrderChanged = true
-            }
-            draftedAtSeconds.remove(k)
-            hiddenForPendingSend.add(k)
-            pruneDraftStatesLocked(retainedState = state)
+        val state = retainedDraftStateLocked(k)
+        state?.value?.let {
+            state.value = null
+            persistence.write(k, null)
         }
-        if (sortOrderChanged) onDraftSortOrderChanged?.invoke()
+        val sortOrderChanged =
+            draftedAtSeconds[k]?.let { visible ->
+                authoritativeDraftedAtSeconds[k] = maxOf(authoritativeDraftedAtSeconds[k] ?: visible, visible)
+                true
+            } == true
+        draftedAtSeconds.remove(k)
+        hiddenForPendingSend.add(k)
+        pruneDraftStatesLocked(retainedState = state)
+        sortOrderChanged
     }
 
     /**
@@ -409,29 +359,21 @@ class DraftStore internal constructor(
         val trimmedIncoming = incoming.trim()
         if (trimmedIncoming.isEmpty()) return
         val existing = get(accountRef, groupIdHex)
-        val merged =
-            if (existing.isNullOrBlank()) {
-                trimmedIncoming
-            } else {
-                "${existing.trimEnd()}\n$trimmedIncoming"
-            }
+        val merged = if (existing.isNullOrBlank()) trimmedIncoming else "${existing.trimEnd()}\n$trimmedIncoming"
         set(accountRef, groupIdHex, TextFieldValue(merged, TextRange(merged.length)))
     }
 
     /** Clears visible and hidden draft state for exactly one account and emits at most one re-sort. */
-    fun clearAllForAccount(accountRef: String) {
-        val prefix = "$accountRef "
-        var sortOrderChanged = false
-        synchronized(lock) {
+    fun clearAllForAccount(accountRef: String) =
+        mutateLocked {
+            val prefix = "$accountRef "
             val matchingDrafts =
                 (drafts.keys + evictedDraftStates.keys + evictedDraftValues.keys)
                     .asSequence()
                     .filter { it.startsWith(prefix) }
                     .distinct()
-                    .mapNotNull { k ->
-                        val state = stateForLocked(k)
-                        state.value?.let { value -> Triple(k, state, value) }
-                    }.toList()
+                    .mapNotNull { k -> stateForLocked(k).let { state -> state.value?.let { Triple(k, state, it) } } }
+                    .toList()
             matchingDrafts.forEach { (k, state, snapshottedValue) ->
                 if (state.value == snapshottedValue) {
                     state.value = null
@@ -440,12 +382,28 @@ class DraftStore internal constructor(
                     hiddenForPendingSend.remove(k)
                 }
             }
-            if (draftedAtSeconds.keys.removeAll { it.startsWith(prefix) }) sortOrderChanged = true
+            val sortOrderChanged = draftedAtSeconds.keys.removeAll { it.startsWith(prefix) }
             authoritativeDraftedAtSeconds.keys.removeAll { it.startsWith(prefix) }
             hiddenForPendingSend.removeAll { it.startsWith(prefix) }
             pruneDraftStatesLocked()
+            sortOrderChanged
         }
-        if (sortOrderChanged) onDraftSortOrderChanged?.invoke()
+
+    /** Runs [block] under the lock and notifies sort-order listeners outside it when [block] returns true. */
+    private inline fun mutateLocked(block: () -> Boolean) {
+        if (synchronized(lock, block)) onDraftSortOrderChanged?.invoke()
+    }
+
+    /** Publishes and persists [encoded] for [k] when it differs from the current value. */
+    private fun writeStateLocked(
+        k: String,
+        state: MutableState<String?>,
+        encoded: String,
+    ) {
+        if (state.value != encoded) {
+            state.value = encoded
+            persistence.write(k, encoded)
+        }
     }
 
     /** Durably drains any coalesced background persistence work. */
@@ -482,11 +440,10 @@ class DraftStore internal constructor(
         )
 
     /** Reads draft content across resident, strongly evicted, and observer-retained storage tiers. */
-    private fun storedValueLocked(k: String): String? {
-        val resident = drafts[k]?.value
-        val evicted = evictedDraftValues[k]
-        return resident ?: evicted ?: evictedDraftStates[k]?.get()?.value
-    }
+    private fun storedValueLocked(k: String): String? =
+        drafts[k]?.value
+            ?: evictedDraftValues[k]
+            ?: evictedDraftStates[k]?.get()?.value
 
     /** Collects all account-prefixed keys represented by any visible or hidden draft structure. */
     private fun summaryKeysLocked(prefix: String): MutableSet<String> =
@@ -544,11 +501,7 @@ class DraftStore internal constructor(
         }
         state?.value?.let { stored ->
             val snapshot = decodeComposerDraftStored(stored)
-            val encoded = encodeComposerDraft(snapshot.textFieldValue, accepted)
-            if (encoded != stored) {
-                state.value = encoded
-                persistence.write(k, encoded)
-            }
+            writeStateLocked(k, state, encodeComposerDraft(snapshot.textFieldValue, accepted))
         }
         pruneDraftStatesLocked(retainedState = state)
         return draftedAtSeconds[k] != oldVisible
@@ -594,40 +547,6 @@ class DraftStore internal constructor(
         fun forContext(
             @Suppress("UNUSED_PARAMETER") context: Context,
         ): DraftStore = DraftStore(NoOpDraftPersistence)
-    }
-}
-
-internal class LegacyDraftMigrationSource(
-    context: Context,
-) {
-    private val app = context.applicationContext
-    private val store =
-        KeystoreSecureStore(
-            context = app,
-            fileName = SECURE_FILE,
-            keyProvider = AndroidKeystoreSecretKeyProvider(KEY_ALIAS),
-        )
-
-    fun read(): Map<String, String> =
-        runCatching { store.readAll() }.getOrElse {
-            Log.w(LOG_TAG, "legacy_draft_store_unreadable")
-            emptyMap()
-        }
-
-    fun confirmMigrated(key: String): Boolean =
-        runCatching {
-            val remaining = store.readAll() - key
-            store.replaceAllDurably(remaining).also { committed ->
-                if (committed && remaining.isEmpty()) {
-                    store.clear()
-                }
-            }
-        }.getOrDefault(false)
-
-    private companion object {
-        const val LOG_TAG = "DMDrafts"
-        const val SECURE_FILE = "whitenoise.drafts.keystore"
-        const val KEY_ALIAS = "whitenoise.drafts.aes_gcm.v1"
     }
 }
 
@@ -750,3 +669,18 @@ internal fun migrateDrafts(
         clearLegacy()
     }
 }
+
+/** Snapshots every drafted-at (unix seconds) for [accountRef] under one lock acquisition. */
+internal fun DraftStore.draftedAtSecondsSnapshot(accountRef: String): Map<String, ULong> =
+    synchronized(lock) {
+        if (draftedAtSeconds.isEmpty()) return emptyMap()
+        val prefix = "$accountRef "
+        var result: HashMap<String, ULong>? = null
+        for ((k, seconds) in draftedAtSeconds) {
+            if (k.startsWith(prefix)) {
+                val map = result ?: HashMap<String, ULong>().also { result = it }
+                map[k.substring(prefix.length)] = seconds.toULong()
+            }
+        }
+        result ?: emptyMap()
+    }

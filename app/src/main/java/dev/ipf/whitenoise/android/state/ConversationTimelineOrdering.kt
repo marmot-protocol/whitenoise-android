@@ -39,8 +39,10 @@ internal fun confirmedOptimisticMessageKeys(
     optimisticKeys: Set<String>,
     projectedMessageIds: Set<String>,
 ): Set<String> {
-    val projectedKeys = projectedMessageIds.mapTo(mutableSetOf()) { "msg:$it" }
-    return optimisticKeys.filterTo(mutableSetOf()) { it in projectedKeys }
+    // Look each optimistic key up instead of re-keying every projected row, which a page holds hundreds of.
+    return optimisticKeys.filterTo(mutableSetOf()) { key ->
+        key.startsWith(MESSAGE_KEY_PREFIX) && key.removePrefix(MESSAGE_KEY_PREFIX) in projectedMessageIds
+    }
 }
 
 /**
@@ -154,7 +156,7 @@ internal fun timelineMessageIdsExceedingLiveCap(
     protectedIds: Set<String>,
     maxLiveItems: Int,
 ): List<String> {
-    if (maxLiveItems < 0) return emptyList()
+    if (maxLiveItems < 0 || items.size <= maxLiveItems) return emptyList()
     val live =
         items.filter {
             val id = it.projectedMessageIdHex()
@@ -180,3 +182,5 @@ internal fun retriedTimelineOrder(
     stored: ULong,
     freshOrder: () -> ULong,
 ): ULong = stored.takeIf { it != 0uL } ?: freshOrder()
+
+private const val MESSAGE_KEY_PREFIX = "msg:"

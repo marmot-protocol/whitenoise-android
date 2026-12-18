@@ -18,25 +18,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.AppBlobEndpointFfi
-import dev.ipf.marmotkit.AppGroupEncryptedMediaComponentFfi
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.ChatConversationKindFfi
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderRule
+import dev.ipf.whitenoise.android.state.ChatFolderSecureStore
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.DraftPersistence
-import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.FolderCommitRecordingPreferences
 import dev.ipf.whitenoise.android.state.SystemFolderKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,8 +59,7 @@ class ChatFolderOwnershipTest {
     }
 
     /** An existing folder's visibility edit saves without Save and stays saved across rotation. */
-    @Test
-    fun emptyVisibilityEditAutosavesAndSurvivesRotation() {
+    @Test fun emptyVisibilityEditAutosavesAndSurvivesRotation() {
         val state = appState()
         val store = state.chatFolderPreferences
         val folder = store.createFolder(A, "Empty")!!
@@ -104,10 +97,7 @@ class ChatFolderOwnershipTest {
         showList(state)
         composeRule
             .onNodeWithContentDescription(
-                app.getString(
-                    R.string.actions_for,
-                    app.getString(R.string.chat_list_filter_unread),
-                ),
+                app.getString(R.string.actions_for, app.getString(R.string.chat_list_filter_unread)),
             ).performClick()
         composeRule.onNodeWithText(app.getString(R.string.delete)).performClick()
         val confirm =
@@ -278,7 +268,7 @@ class ChatFolderOwnershipTest {
     private fun failingFolderPreferences(state: WhiteNoiseAppState): FolderCommitRecordingPreferences {
         val preferences =
             FolderCommitRecordingPreferences(
-                app.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE),
+                app.getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE),
             )
         val store = ChatFolderPreferences(app, preferences)
         store.foldersFor(A)
@@ -294,7 +284,7 @@ class ChatFolderOwnershipTest {
         val state = appState()
         val preferences =
             FolderCommitRecordingPreferences(
-                app.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE),
+                app.getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE),
             )
         val store = ChatFolderPreferences(app, preferences)
         store.foldersFor(A)
@@ -370,7 +360,7 @@ class ChatFolderOwnershipTest {
         composeRule.onNodeWithText(inclusions).performClick()
         composeRule.onNodeWithText(app.getString(R.string.folder_manual_hint)).assertExists()
         composeRule.onNode(hasTestTag("folder.choice.g1") and isToggleable()).performClick()
-        composeRule.onNodeWithText(app.getString(R.string.done)).performClick()
+        composeRule.onNodeWithText(app.getString(R.string.done), substring = true).performClick()
         assertFalse(state.chatFolderPreferences.foldersFor(A).any { it.name == "Rotated" })
         restoration.emulateSavedInstanceStateRestore()
         composeRule
@@ -442,14 +432,12 @@ class ChatFolderOwnershipTest {
         val folder = store.foldersFor(A).first()
         if (action == "Restore") store.deleteFolder(A, folder.id)
         val visible = mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (visible.value) {
-                    if (action == "Save") {
-                        ChatFolderEditScreen(state, A, null, {})
-                    } else {
-                        ChatFoldersScreen(state, {})
-                    }
+        composeRule.setUiOtherContent {
+            if (visible.value) {
+                if (action == "Save") {
+                    ChatFolderEditScreen(state, A, null, {})
+                } else {
+                    ChatFoldersScreen(state, {})
                 }
             }
         }
@@ -468,10 +456,7 @@ class ChatFolderOwnershipTest {
                 else -> {
                     composeRule
                         .onNodeWithContentDescription(
-                            app.getString(
-                                R.string.actions_for,
-                                app.getString(R.string.chat_list_filter_unread),
-                            ),
+                            app.getString(R.string.actions_for, app.getString(R.string.chat_list_filter_unread)),
                         ).performClick()
                     if (action == "Move") {
                         composeRule
@@ -501,10 +486,19 @@ class ChatFolderOwnershipTest {
                 }
             }
             store.clearAllForAccount(A)
-            val disk = app.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE).all.toMap()
+            val disk =
+                app
+                    .getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE)
+                    .all
+                    .toMap()
             callback()
             assertFalse(store.state.value.containsKey(A))
-            assertEquals(disk, app.getSharedPreferences("whitenoise.chat_folders", Context.MODE_PRIVATE).all)
+            assertEquals(
+                disk,
+                app
+                    .getSharedPreferences(ChatFolderSecureStore.SECURE_PREFERENCES_NAME, Context.MODE_PRIVATE)
+                    .all,
+            )
             visible.value = false
         }
     }
@@ -518,30 +512,14 @@ class ChatFolderOwnershipTest {
             .action!!
 
     /** Existing native AppState and preference store with two user-owned synthetic test identities. */
-    private fun appState() =
-        WhiteNoiseAppState(
-            context = app,
-            draftStore = DraftStore(InMemoryDraftPersistence()),
-            accountIdHexResolver = { null },
-            accounts = listOf(account(A, "a"), account(B, "b")),
-            activeAccountRef = A,
-        )
+    private fun appState() = UiOtherFixtures.appState(app, A, accounts = listOf(account(A, "a"), account(B, "b")))
 
     /** Builds an account fixture. */
     private fun account(
         ref: String,
         hex: String,
-    ) = AccountSummaryFfi(
-        label = ref,
-        accountIdHex = hex.repeat(64),
-        localSigning = true,
-        externalSigning = false,
-        signedOut = false,
-        running = true,
-        unlinked = false,
-    )
+    ) = UiOtherFixtures.account(ref, hex.repeat(64))
 
-    /** Chat item. */
     private fun chatItem(groupIdHex: String): ChatListItem =
         ChatListItem(
             group = group(groupIdHex),
@@ -550,98 +528,18 @@ class ChatFolderOwnershipTest {
             memberCount = 2,
             memberSnapshot = null,
             projection =
-                ChatListRowFfi(
-                    selfMembership = SelfMembershipFfi.MEMBER,
-                    unreadMentionCount = 0uL,
-                    unreadMention = false,
-                    groupIdHex = groupIdHex,
-                    archived = false,
-                    pendingConfirmation = false,
-                    title = "Group $groupIdHex",
-                    groupName = "",
-                    avatarUrl = null,
-                    avatar = null,
-                    lastMessage = null,
-                    unreadCount = 0uL,
-                    hasUnread = false,
-                    firstUnreadMessageIdHex = null,
-                    lastReadMessageIdHex = null,
-                    lastReadTimelineAt = null,
-                    conversationCreatedAt = 0uL,
-                    activitySortAt = 0uL,
-                    updatedAt = 1uL,
-                    leaveRequestPending = false,
-                    leaveRequestedAtMs = null,
-                    leaveBlocked = false,
-                    manuallyMarkedUnread = false,
-                    conversationKind = ChatConversationKindFfi.UNKNOWN,
-                    muted = false,
-                    mutedUntilMs = null,
-                    pinned = false,
-                    pinnedPosition = null,
-                    lifecycleState = dev.ipf.marmotkit.GroupLifecycleStateFfi.STABLE,
-                    disbanding = false,
-                    disbandRequest = null,
-                ),
+                UiOtherFixtures.chatListRow(groupIdHex, "Group $groupIdHex").copy(updatedAt = 1uL),
         )
 
     /** Builds a group record fixture. */
     private fun group(id: String) =
-        AppGroupRecordFfi(
-            selfMembership = SelfMembershipFfi.MEMBER,
-            groupIdHex = id,
-            protocolProfile = dev.ipf.marmotkit.AppProtocolProfileFfi.LEGACY,
-            profilePresent = false,
+        UiOtherFixtures.groupRecord(id, "nostr-$id").copy(
             endpoint = "endpoint-$id",
-            name = "",
-            description = "",
-            admins = emptyList(),
-            relays = emptyList(),
-            nostrGroupIdHex = "nostr-$id",
-            avatarUrl = null,
-            avatarDim = null,
-            avatarThumbhash = null,
-            imageHashHex = null,
             encryptedMedia = encryptedMedia(),
-            archived = false,
-            pendingConfirmation = false,
-            unrecoverable = false,
-            welcomerAccountIdHex = null,
-            viaWelcomeMessageIdHex = null,
-            disappearingMessageSecs = 0uL,
-            leaveRequestPending = false,
-            leaveRequestedAtMs = null,
-            leaveBlocked = false,
-            disbanding = false,
-            disbanded = false,
-            disbandRequest = null,
         )
 
     /** Builds an encrypted media reference fixture. */
-    private fun encryptedMedia() =
-        AppGroupEncryptedMediaComponentFfi(
-            componentId = 0x8008u,
-            component = "marmot.group.encrypted-media.v1",
-            required = true,
-            version = dev.ipf.marmotkit.EncryptedMediaVersionFfi.V1,
-            mediaFormat = "encrypted-media-v1",
-            allowedLocatorKinds = listOf("blossom-v1"),
-            defaultBlobEndpoints =
-                listOf(
-                    AppBlobEndpointFfi(locatorKind = "blossom-v1", baseUrl = "https://blossom.primal.net"),
-                ),
-        )
-
-    private class InMemoryDraftPersistence : DraftPersistence {
-        /** In-memory draft persistence: returns the stored values. */
-        override fun read(): Map<String, String> = emptyMap()
-
-        /** In-memory draft persistence: stores or clears one value. */
-        override fun write(
-            key: String,
-            value: String?,
-        ) = Unit
-    }
+    private fun encryptedMedia() = UiOtherFixtures.encryptedMedia("https://blossom.primal.net")
 
     private companion object {
         const val A = "folder-account-a"

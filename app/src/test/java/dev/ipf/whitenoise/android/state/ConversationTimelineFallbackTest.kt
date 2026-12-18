@@ -26,9 +26,7 @@ class ConversationTimelineFallbackTest {
     fun notReadyWindowFallsBackToTheTimeline() =
         runBlocking {
             val engine = RefusingEngine.create(refuseWith = MarmotKitException.ConversationWindowNotReady())
-
             val handle = engine.openTimelineWithFallback("acct", "group", 50u)
-
             assertTrue(handle is FfiConversationTimelineSubscriptionHandle)
             assertEquals(listOf(50u), engine.timelineLimits)
             assertEquals(1, engine.windowAttempts)
@@ -41,9 +39,7 @@ class ConversationTimelineFallbackTest {
     fun timedOutWindowFallsBackToTheTimeline() =
         runBlocking {
             val engine = RefusingEngine.create(refuseWith = MarmotKitException.ConversationWindowTimedOut())
-
             val handle = engine.openTimelineWithFallback("acct", "group", 200u)
-
             assertTrue(handle is FfiConversationTimelineSubscriptionHandle)
             assertEquals(listOf(200u), engine.timelineLimits)
         }

@@ -27,7 +27,6 @@ class AppStateSendLockCoverageTest {
         val mountedControllerBody =
             appStateFunctionBody("sendDictationThroughMountedController", conversationDictationSource())
         val appStateSource = appStateSource().readText()
-
         assertTrue(
             "Mounted dictation must dispatch through the ordinary controller path",
             "sendDictationThroughMountedController(liveReply.controller, request)" in body &&
@@ -88,17 +87,69 @@ class AppStateSendLockCoverageTest {
         assertTrue("ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send()" in service)
     }
 
+    /** Blocked DMs and pending invites gate timeline, controller mutations, forward targets, and pickers (#5131). */
+    @Test
+    fun blockedDmAndPendingInviteGateOutboundActionsAndPickers() {
+        val timelineRow = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt")
+        assertTrue("readOnly = composerGate != ComposerGate.COMPOSER," in timelineRow)
+        val reactionMotion = timelineRow.functionBody("rememberTimelineReactionMotion")
+        assertTrue("val readOnly = gate != ComposerGate.COMPOSER" in reactionMotion)
+
+        val controller = conversationControllerSource()
+        val canSend = controller.substringAfter("val canSendMessages: Boolean").substringBefore("val canLeaveGroup")
+        assertTrue("!outboundBlockedByBlockOrInvite" in canSend)
+        val textSend =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerTextSend.kt")
+                .functionBody("textSendAccount")
+        assertTrue("dmPeerBlocked || group.pendingConfirmation -> null" in textSend)
+        val reactions =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerReactions.kt")
+        assertTrue("if (!canPublishReaction())" in reactions.functionBody("reactionTarget"))
+        assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions.functionBody("canPublishReaction"))
+
+        val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
+        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in chats.functionBody("forwardTargets"))
+        val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
+        assertTrue("controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("items"))
+        val pickerSource =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/share/ShareChatPickerDataSource.kt")
+        assertTrue("missingMemberGroupIds()" in pickerSource)
+        assertTrue("rememberDestinationBlockListMirror(" in pickerSource)
+        val bubble =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
+        assertTrue("messageBubbleDeleteCapability(" in bubble)
+        val forwardEligibility =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListAvatarFetchEligibility.kt")
+                .functionBody("isForwardTargetDmPeerBlocked")
+        assertTrue("item.otherMemberAccount" in forwardEligibility)
+        assertFalse("item.avatarAccount" in forwardEligibility)
+
+        val screen = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt")
+        assertTrue("rememberAttachmentRouteStates(attachmentOrigin, composerGate)" in screen)
+        listOf("pollCreateOpen", "stickerSheetOpen", "shareUserPickerOpen", "locationPickerOpen").forEach { flag ->
+            assertTrue("if (composerGate == ComposerGate.COMPOSER && $flag)" in screen)
+        }
+    }
+
     @Test
     fun acceptedPendingNotificationReplyPersistsItsCanonicalIdBeforeReturning() {
         val body = appStateFunctionBody("sendNotificationReply", notificationReplySource())
         val sendIndex = body.indexOf("sendText(account, group, body)")
         val persistIndex = body.indexOf("completionStore.markCommittedMessage", startIndex = sendIndex)
-        val acceptedPendingIndex = body.indexOf("NotificationReplySendOutcome.AcceptedPending", startIndex = sendIndex)
-
+        val guard = "if (!committed) return@withGroupCommitLock NotificationReplySendOutcome.RetryableFailure"
+        val guardIndex = body.indexOf(guard, startIndex = persistIndex)
+        val outcomeIndex = body.indexOf("committedReplyOutcome(summary.acceptDisposition)", startIndex = guardIndex)
         assertTrue(
             "an accepted-pending reply must persist MDK's canonical id before reporting " +
                 "success, so crash recovery cannot resend it",
-            sendIndex >= 0 && persistIndex > sendIndex && acceptedPendingIndex > persistIndex,
+            sendIndex >= 0 && persistIndex > sendIndex && guardIndex > persistIndex && outcomeIndex > guardIndex,
+        )
+        val source = notificationReplySource().motionOwnerSource()
+        val outcome = functionBodyIn(source, "committedReplyOutcome", includeDeclaration = true)
+        assertTrue(
+            "the committed pending disposition must be reported as accepted",
+            "disposition == SendAcceptDispositionFfi.ACCEPTED_PENDING" in outcome &&
+                "NotificationReplySendOutcome.AcceptedPending" in outcome,
         )
     }
 
@@ -126,7 +177,6 @@ class AppStateSendLockCoverageTest {
             "foreground resume must dismiss only after deciding whether app lock covers the conversation",
             foregroundLockGate >= 0 && foregroundDismissal > foregroundLockGate,
         )
-
         val controllerSource = appStateSource().resolveSibling("AppLockController.kt").motionOwnerSource()
         val unlockStart = controllerSource.indexOf("fun markUnlockSucceeded(")
         val unlockBody = controllerSource.substring(unlockStart, controllerSource.indexOf("\n    }\n", unlockStart))
@@ -196,7 +246,6 @@ class AppStateSendLockCoverageTest {
                 notificationDeliveryFunctionBody("applyMode"),
                 notificationDeliveryFunctionBody("launchNotificationDeliveryModeReconciliation"),
             )
-
         listOf(disableBody, rollbackBody).forEach { body ->
             val lockIndex = body.indexOf("nativePushSyncMutex.withLock")
             val fingerprintIndex = body.indexOf("perAccountSyncedFingerprints.remove")
@@ -258,7 +307,6 @@ class AppStateSendLockCoverageTest {
         val nullOutcomeReturnIndex = body.indexOf("return null", startIndex = nullOutcomeFallbackIndex)
         val avatarClearIndex = body.indexOf("AvatarImageLoader.clear()")
         val scopedCacheClearIndex = body.indexOf("clearCrossAccountCaches()")
-
         assertTrue(
             "an engine failure must return before the null-outcome fallback and cache eviction",
             engineFailureIndex >= 0 &&
@@ -277,7 +325,6 @@ class AppStateSendLockCoverageTest {
     @Test
     fun retentionSweepRoutesThroughEngineAccountWorker() {
         val body = appStateFunctionBody("runRetentionSweep", sourceFile = retentionSweepSource())
-
         assertTrue(
             "the retention sweep core must be the engine's atomic gate+prune call",
             Regex(
@@ -293,7 +340,6 @@ class AppStateSendLockCoverageTest {
     @Test
     fun retentionSweepOutcomeKeepsDiskEvictionTagScoped() {
         val body = appStateFunctionBody("processRetentionSweepOutcome", sourceFile = retentionSweepSource())
-
         assertTrue(
             "pruned groups must dismiss tray cards only when rows were actually pruned",
             Regex("""prunedMessages\s*>\s*0uL""").containsMatchIn(body),
@@ -314,7 +360,6 @@ class AppStateSendLockCoverageTest {
         val source = conversationControllerSource()
         val start = source.indexOf("fun ConversationController.localExpiryRow(")
         require(start >= 0) { "Missing localExpiryRow" }
-
         assertTrue(
             "the loaded-row hide filter must prefer the engine's projected per-message expiry",
             source.substring(start, (start + 800).coerceAtMost(source.length)).let { body ->
@@ -327,7 +372,6 @@ class AppStateSendLockCoverageTest {
     @Test
     fun foregroundDisappearingSweepDelegatesToEngineSweep() {
         val body = controllerFunctionBody("runForegroundDisappearingMessageSweep")
-
         assertTrue(
             "foreground sweeps must run the engine sweep with their own group's outcome handled in place",
             Regex(
@@ -363,7 +407,6 @@ class AppStateSendLockCoverageTest {
                 """val\s+isDirectConversation:\s*Boolean\s*\n\s*get\(\)\s*=\s*""" +
                     """GroupProjector\.isDm\(latestConversationKind,\s*memberCount,\s*group\.name\)""",
             )
-
         assertTrue(
             "conversation-screen DM classification must prefer the engine's projected kind, heuristic only as fallback",
             derivedKind.containsMatchIn(source) &&
@@ -375,7 +418,6 @@ class AppStateSendLockCoverageTest {
     @Test
     fun failedSendDiscardRetainsCallbackOnlyWhileRetryStillExists() {
         val body = controllerFunctionBody("discardFailedSend")
-
         assertTrue(
             "discardFailedSend must arbitrate stale failure actions through the shared cancellation lock",
             "suspend fun discardFailedSend" in conversationControllerSource() &&
@@ -387,11 +429,9 @@ class AppStateSendLockCoverageTest {
     @Test
     fun manualFailedSendRetryUsesTheSharedConnectivityPolicyWithoutAnOuterCommitLock() {
         val body = controllerFunctionBody("retryFailedSend")
-        val retryStart =
-            body.indexOf("retryTrace = PerformanceDiagnostics.begin(PerformanceOperation.TEXT_SEND)")
+        val retryStart = body.indexOf("retryTrace = PerformanceDiagnostics.begin(PerformanceOperation.TEXT_SEND)")
         val sharedRetry = body.indexOf("publishTextWithRetry(replyTarget, account, text", startIndex = retryStart)
         val retryEnd = body.indexOf("completeDurableAcceptance(key)", startIndex = sharedRetry)
-
         assertTrue(
             "manual text/reply retry must reuse the shared connect-phase policy",
             retryStart >= 0 && sharedRetry > retryStart && retryEnd > sharedRetry,
@@ -411,7 +451,6 @@ class AppStateSendLockCoverageTest {
     @Test
     fun foregroundTextRetryListensForValidatedConnectivityRecovery() {
         val body = controllerFunctionBody("publishTextWithRetry")
-
         assertTrue(
             "the foreground retry loop must wake when Android validates restored internet",
             "retryPendingConversationSend(" in body &&
@@ -423,7 +462,6 @@ class AppStateSendLockCoverageTest {
     fun markLatestVisibleReadDeadPathStaysDeleted() {
         val source = conversationControllerSource()
         val declaration = Regex("""\bfun\s+(?:\w+\.)?markLatestVisibleRead\s*\(""")
-
         assertTrue(declaration.containsMatchIn("internal fun ConversationController.markLatestVisibleRead()"))
         assertFalse(
             "markLatestVisibleRead zeroes unread state from a stale open-chat path and should stay deleted",
@@ -434,7 +472,6 @@ class AppStateSendLockCoverageTest {
     @Test
     fun appStateRuntimeReferenceIsVolatile() {
         val source = appStateSource().motionOwnerSource()
-
         assertTrue(
             "Marmot runtime is written on IO and read off-mutex, so visibility must be explicit",
             Regex("""@Volatile\s+private\s+var\s+marmotRuntime:\s*AppMarmotRuntime\?""").containsMatchIn(source),
@@ -452,7 +489,6 @@ class AppStateSendLockCoverageTest {
         val readAnchorCallIndex = source.indexOf("ConversationUnreadTracking(", renderedTimelineIndex)
         val readAnchorCall = source.substring(readAnchorCallIndex, source.indexOf(")", readAnchorCallIndex) + 1)
         val trackingCall = tracking.substring(tracking.indexOf("    ConversationReadAnchorEffect("))
-
         assertTrue(
             "read-anchor effect must preserve the durable watermark and reuse the hoisted edit-filtered timeline",
             renderedTimelineIndex >= 0 &&
@@ -491,7 +527,6 @@ class AppStateSendLockCoverageTest {
                 .substringAfter("private fun ConversationSavedViewportEffect(")
                 .substringAfter("LaunchedEffect(")
                 .substringBefore(")")
-
         assertEquals(
             "saved restoration restarts only when its ownership or retry changes",
             "controller, restore, owner, invitePending, inputs.savedBackfillRetryGeneration",
@@ -507,7 +542,6 @@ class AppStateSendLockCoverageTest {
             "viewport.initialAnchorLayout(position.index)" in savedRestore,
         )
         assertTrue("saved restoration retries on a new frame", "withFrameNanos { }" in savedRestore)
-
         assertTrue(
             "startup materialization and same-row media hydration must not restart durable history anchoring",
             "val renderedTimelineAnchorKeys = remember(renderedTimeline)" in source &&
@@ -533,7 +567,6 @@ class AppStateSendLockCoverageTest {
         val effect = functionBodyIn(source, "ConversationVoiceAutoplayChainEffect")
         val autoChain = functionBodyIn(source, "nextVoiceAutoplayRow")
         val visibility = conversationScreenSource().resolveSibling("AgentActivityProjection.kt").motionOwnerSource()
-
         assertTrue(
             "Voice autoplay skips background agent, edit and group-system rows",
             "ConversationVoiceAutoplayChainEffect(controller, chat.id, appState, groupTitleCopy, scope)" in screen &&
@@ -550,7 +583,6 @@ class AppStateSendLockCoverageTest {
         val loadOlder = functionBodyIn(pagingSource, "loadOlderPageInternal")
         val guard = functionBodyIn(pagingSource, "pageOlderIfActive")
         val retains = functionBodyIn(pagingSource, "retainsSubscription")
-
         assertTrue(
             "loadOlderPageInternal must not call paginateBackwards directly on a captured subscription",
             "pageOlderIfActive(subscription" in loadOlder && "subscription.paginateBackwards" !in loadOlder,
@@ -581,7 +613,6 @@ class AppStateSendLockCoverageTest {
                 "timelineSubscriptionActiveCallMutex.withLock" in newerPage &&
                 mutexProxy in controllers,
         )
-
         assertTrue(
             "timeline subscription close must wrap mutex acquisition and close in NonCancellable",
             "withContext(NonCancellable)" in close &&
@@ -601,7 +632,6 @@ class AppStateSendLockCoverageTest {
                 .find(conversationControllerSource())
                 ?.value
                 ?: error("Missing retainTimelineWindow")
-
         assertTrue(
             "window replacements must prune read anchors after the authoritative page is applied",
             "readAnchoredAtSeconds.retainTimelineWindow()" in applyTimelinePage,
@@ -633,7 +663,6 @@ class AppStateSendLockCoverageTest {
         val pruneMessageOverlaysToWindow = controllerFunctionBody("pruneMessageOverlaysToWindow")
         val reactionRemoval = controllerFunctionBody("removeProjectedRecord", "ConversationControllerReactions.kt")
         val reactionPruning = controllerFunctionBody("retainOptimisticTargets", "ConversationControllerReactions.kt")
-
         assertTrue("window replacement must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelinePage)
         assertTrue("live timeline updates must prune stale overlays", "pruneMessageOverlaysToWindow()" in applyTimelineChanges)
         assertTrue(
@@ -655,12 +684,7 @@ class AppStateSendLockCoverageTest {
 
     @Test
     fun mediaKindResolveFanoutSwallowsUnexpectedProjectionFailures() {
-        val body =
-            controllerFunctionBody(
-                "schedulePendingMediaKindResolves",
-                "ChatListPreviewEnrichment.kt",
-            )
-
+        val body = controllerFunctionBody("schedulePendingMediaKindResolves", "ChatListPreviewEnrichment.kt")
         assertTrue(
             "media-kind resolve fanout must rethrow cancellation but swallow unexpected projection failures",
             Regex(
@@ -676,7 +700,6 @@ class AppStateSendLockCoverageTest {
         val body = controllerFunctionBody("initializeReadState")
         val wrapperIndex = body.indexOf("runCatchingCancellable {")
         val logIndex = body.indexOf("Log.w(")
-
         assertTrue(
             "initializeReadState must structurally rethrow cancellation before logging other failures",
             wrapperIndex >= 0 && wrapperIndex < logIndex,
@@ -789,7 +812,6 @@ class AppStateSendLockCoverageTest {
         description: String,
     ): String {
         require(getOrNull(openBrace) == '{') { "Missing opening brace for $description" }
-
         var depth = 0
         var index = openBrace
         var inLineComment = false
@@ -797,7 +819,6 @@ class AppStateSendLockCoverageTest {
         var inString = false
         var inTripleString = false
         var inChar = false
-
         while (index < length) {
             val current = this[index]
             val next = getOrNull(index + 1)
@@ -883,7 +904,6 @@ class AppStateSendLockCoverageTest {
                 }
             }
         }
-
         error("Unterminated block for $description")
     }
 }

@@ -61,9 +61,9 @@
     ],
     "settings_controls": [
       {
-        "surface": "string:dictation_finish_after_silence",
+        "surface": "plurals:dictation_finish_after_silence",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DictationSettingsScreen.kt",
-        "anchor": "R.string.dictation_finish_after_silence",
+        "anchor": "R.plurals.dictation_finish_after_silence",
         "test_ids": [
           "DIC-002",
           "DIC-004"

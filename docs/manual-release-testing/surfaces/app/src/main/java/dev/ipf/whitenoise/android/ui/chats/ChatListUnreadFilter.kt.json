@@ -19,6 +19,16 @@
           "CHL-031"
         ]
       }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "ChatListUnreadTopResetEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListUnreadFilter.kt",
+        "anchor": "fun ChatListUnreadTopResetEffect(",
+        "test_ids": [
+          "CHL-031"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

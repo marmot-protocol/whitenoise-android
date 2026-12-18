@@ -1,13 +1,9 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
@@ -20,38 +16,25 @@ import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
 import dev.ipf.marmotkit.OnboardingRelayTagFfi
 import dev.ipf.marmotkit.OnboardingRelayTagRoleFfi
 import dev.ipf.marmotkit.OnboardingRepairProposalFfi
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
-import org.junit.Rule
+import dev.ipf.whitenoise.android.ui.FeatureShotTheme
+import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPrompt
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Deterministic baselines for the materially different imported-account setup states. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
-class AccountSetupContentScreenshotTest {
-    @get:Rule val composeRule = createComposeRule()
-
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
+class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
     /** AMOLED overview shows the native cause and one primary recovery action. */
     @Test fun relayRecoveryOverviewAmoled() =
         capture(
             "relay_recovery_overview_amoled",
-            relayChoicesState().apply {
-                snapshot!!.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
-                    listOf(
-                        setupFinding(
-                            OnboardingIssueFfi.RETIRED_RELAY,
-                            "wss://retired.example",
-                            actions = listOf(OnboardingActionFfi.EDIT_RELAYS),
-                        ),
-                    )
-            },
-            theme = SetupScreenshotTheme.AMOLED,
+            relayChoicesState(endpoint = "wss://retired.example"),
+            theme = FeatureShotTheme.AMOLED,
         )
 
     /** Staged editor removal exposes Undo before native review. */
@@ -59,51 +42,48 @@ class AccountSetupContentScreenshotTest {
         capture(
             "relay_editor_undo_amoled",
             mixedRelayEditorState(),
-            theme = SetupScreenshotTheme.AMOLED,
+            theme = FeatureShotTheme.AMOLED,
             removeFirstRelay = true,
         )
 
     /** Compact relay rows keep exact endpoint controls visible. */
     @Test fun relayEditorRemovalPreviewAmoled() {
-        capture("relay_remove_controls_amoled", mixedRelayEditorState(), theme = SetupScreenshotTheme.AMOLED)
+        capture("relay_remove_controls_amoled", mixedRelayEditorState(), theme = FeatureShotTheme.AMOLED)
     }
 
     /** Both explicit choices are visible without opening diagnostic details. */
     @Test fun relayRepairChoices() = capture("relay_repair_choices", relayChoicesState())
 
     /** The repair choices retain contrast against the AMOLED black background. */
-    @Test fun relayRepairChoicesAmoled() =
-        capture(
-            "relay_repair_choices_amoled",
-            relayChoicesState(),
-            theme = SetupScreenshotTheme.AMOLED,
-        )
+    @Test fun relayRepairChoicesAmoled() {
+        capture("relay_repair_choices_amoled", relayChoicesState(), theme = FeatureShotTheme.AMOLED)
+    }
 
     /** Narrow screens keep the two explicit relay choices reachable at double text size. */
     @Test
-    @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    @Config(qualifiers = NARROW_QUALIFIERS)
     fun relayChoicesNarrowLarge() = capture("relay_choices_narrow_large", relayChoicesState(), fontScale = 2f)
 
     /** A failed editor operation preserves its fields and exposes the retryable error in a short AMOLED viewport. */
     @Test
-    @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    @Config(qualifiers = NARROW_QUALIFIERS)
     fun relayEditorFailureNarrowAmoled() =
         capture(
             "relay_editor_failure_narrow_amoled",
             mixedRelayEditorState().copy(error = true),
-            theme = SetupScreenshotTheme.AMOLED,
+            theme = FeatureShotTheme.AMOLED,
         )
 
     /** Supplies the same native repair decision to each theme baseline. */
-    private fun relayChoicesState() =
+    private fun relayChoicesState(endpoint: String? = null) =
         AccountSetupState(
             snapshot =
                 relayDecision().apply {
-                    steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
+                    step(OnboardingStepFfi.RELAYS).findings =
                         listOf(
                             setupFinding(
                                 OnboardingIssueFfi.RETIRED_RELAY,
-                                null,
+                                endpoint,
                                 actions = listOf(OnboardingActionFfi.EDIT_RELAYS),
                             ),
                         )
@@ -118,7 +98,7 @@ class AccountSetupContentScreenshotTest {
         capture(
             "relay_repair_preview_amoled",
             AccountSetupState(snapshot = relayDiffSnapshot(), detailsExpanded = true),
-            theme = SetupScreenshotTheme.AMOLED,
+            theme = FeatureShotTheme.AMOLED,
         )
 
     /** Long exact source strings remain inspectable in a large-text mirrored viewport. */
@@ -126,7 +106,7 @@ class AccountSetupContentScreenshotTest {
         capture(
             "relay_repair_preview_dark_rtl_large",
             AccountSetupState(snapshot = relayDiffSnapshot()),
-            theme = SetupScreenshotTheme.DARK,
+            theme = FeatureShotTheme.DARK,
             rtl = true,
             fontScale = 2f,
         )
@@ -140,19 +120,10 @@ class AccountSetupContentScreenshotTest {
             proposedContent = originalContent
             changes =
                 beforeTags.mapIndexed { index, tag ->
-                    OnboardingRelayTagChangeFfi(
-                        OnboardingRelayTagDispositionFfi.RETAINED,
-                        index.toULong(),
-                        index.toULong(),
-                        tag.fields,
-                        tag.endpoint,
-                        tag.role,
-                        OnboardingRelayCapabilityFfi.NONE,
-                        OnboardingRelayRemovalReasonFfi.NONE,
-                    )
+                    relayTagChange(OnboardingRelayTagDispositionFfi.RETAINED, index.toULong(), index.toULong(), tag)
                 }
         }
-        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.actions =
+        snapshot.step(OnboardingStepFfi.RELAYS).actions =
             listOf(OnboardingActionFfi.EDIT_RELAYS, OnboardingActionFfi.CANCEL_REPAIR)
         capture("relay_repair_manual", AccountSetupState(snapshot = snapshot))
     }
@@ -160,7 +131,34 @@ class AccountSetupContentScreenshotTest {
     /** Captures the busy preflight state with the current decision and checklist visible. */
     @Test fun progress() = capture("progress", AccountSetupState(snapshot = setupSnapshot(), busy = true))
 
-    /** Missing profile metadata offers a concise edit-or-skip decision. */
+    /** Keeps the HTTPS browser approval prompt and button reachable while remote signing is in flight. */
+    @Test fun remoteSignerApprovalBusy() =
+        capture(
+            "remote_signer_approval_busy",
+            AccountSetupState(snapshot = relayProposalState().snapshot, busy = true),
+            signerApproval = RemoteSignerApprovalPrompt("https://signer.example/approve", "signer.example", "req-1"),
+        )
+
+    /** Keeps the in-flight HTTPS browser approval controls readable in AMOLED. */
+    @Test fun remoteSignerApprovalBusyAmoled() =
+        capture(
+            "remote_signer_approval_busy_amoled",
+            AccountSetupState(snapshot = relayProposalState().snapshot, busy = true),
+            theme = FeatureShotTheme.AMOLED,
+            signerApproval = RemoteSignerApprovalPrompt("https://signer.example/approve", "signer.example", "req-1"),
+        )
+
+    /** Keeps the in-flight HTTPS browser approval controls reachable in dark RTL at 200% font scale. */
+    @Test fun remoteSignerApprovalBusyDarkRtlLarge() =
+        capture(
+            "remote_signer_approval_busy_dark_rtl_large",
+            AccountSetupState(snapshot = relayProposalState().snapshot, busy = true),
+            theme = FeatureShotTheme.DARK,
+            rtl = true,
+            fontScale = 2f,
+            signerApproval = RemoteSignerApprovalPrompt("https://signer.example/approve", "signer.example", "req-1"),
+        )
+
     @Test fun profileInput() = capture("profile", AccountSetupState(snapshot = setupSnapshot()))
 
     /** Missing on the checked sources now stops for consent instead of silently publishing defaults. */
@@ -169,9 +167,9 @@ class AccountSetupContentScreenshotTest {
             setupSnapshot(
                 OnboardingStepFfi.RELAYS,
                 listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS, OnboardingActionFfi.EDIT_DISCOVERY_RELAYS),
-            )
-        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
-            listOf(setupFinding(OnboardingIssueFfi.MISSING, null))
+            ).apply {
+                step(OnboardingStepFfi.RELAYS).findings = listOf(setupFinding(OnboardingIssueFfi.MISSING, null))
+            }
         capture("missing_relays", AccountSetupState(snapshot = snapshot))
     }
 
@@ -181,14 +179,7 @@ class AccountSetupContentScreenshotTest {
             "profile_editor",
             AccountSetupState(
                 snapshot = setupSnapshot(),
-                editor =
-                    SetupEditor(
-                        3uL,
-                        OnboardingStepFfi.PROFILE,
-                        OnboardingActionFfi.EDIT_PROFILE,
-                        displayName = "Alex",
-                        about = "Here for private conversations.",
-                    ),
+                editor = profileEditorDraft(displayName = "Alex", about = "Here for private conversations."),
             ),
         )
 
@@ -196,16 +187,7 @@ class AccountSetupContentScreenshotTest {
     @Test fun profileEditorRtlLarge() =
         capture(
             "profile_editor_rtl_large",
-            AccountSetupState(
-                snapshot = setupSnapshot(),
-                editor =
-                    SetupEditor(
-                        3uL,
-                        OnboardingStepFfi.PROFILE,
-                        OnboardingActionFfi.EDIT_PROFILE,
-                        displayName = "Alex",
-                    ),
-            ),
+            AccountSetupState(snapshot = setupSnapshot(), editor = profileEditorDraft(displayName = "Alex")),
             rtl = true,
             fontScale = 2f,
         )
@@ -214,11 +196,7 @@ class AccountSetupContentScreenshotTest {
     @Test fun busyProfileEditor() =
         capture(
             "profile_editor_busy",
-            AccountSetupState(
-                snapshot = setupSnapshot(),
-                busy = true,
-                editor = SetupEditor(3uL, OnboardingStepFfi.PROFILE, OnboardingActionFfi.EDIT_PROFILE),
-            ),
+            AccountSetupState(snapshot = setupSnapshot(), busy = true, editor = profileEditorDraft()),
         )
 
     /** Records the inbox-specific publication field without a misleading read/write relay label. */
@@ -228,11 +206,8 @@ class AccountSetupContentScreenshotTest {
             AccountSetupState(
                 snapshot = setupSnapshot(OnboardingStepFfi.INBOX_RELAYS),
                 editor =
-                    SetupEditor(
-                        3uL,
-                        OnboardingStepFfi.INBOX_RELAYS,
-                        OnboardingActionFfi.EDIT_RELAYS,
-                    ).withRelayDeclaration(relayRepairFixture().copy(beforeTags = emptyList()))
+                    SetupEditor(3uL, OnboardingStepFfi.INBOX_RELAYS, OnboardingActionFfi.EDIT_RELAYS)
+                        .withRelayDeclaration(relayRepairFixture().copy(beforeTags = emptyList()))
                         .copy(reads = "wss://inbox.example"),
             ),
         )
@@ -241,19 +216,16 @@ class AccountSetupContentScreenshotTest {
     @Test fun mixedRelayEditor() = capture("relay_repair_editor", mixedRelayEditorState())
 
     /** The lossless relay fields and review action retain visible boundaries in AMOLED. */
-    @Test fun mixedRelayEditorAmoled() =
-        capture(
-            "relay_repair_editor_amoled",
-            mixedRelayEditorState(),
-            theme = SetupScreenshotTheme.AMOLED,
-        )
+    @Test fun mixedRelayEditorAmoled() {
+        capture("relay_repair_editor_amoled", mixedRelayEditorState(), theme = FeatureShotTheme.AMOLED)
+    }
 
     /** The enabled mixed-role editor remains usable with mirrored layout and double-sized dark text. */
     @Test fun mixedRelayEditorDarkRtlLarge() =
         capture(
             "relay_repair_editor_dark_rtl_large",
             mixedRelayEditorState(),
-            theme = SetupScreenshotTheme.DARK,
+            theme = FeatureShotTheme.DARK,
             rtl = true,
             fontScale = 2f,
         )
@@ -282,15 +254,9 @@ class AccountSetupContentScreenshotTest {
     /** Relay approval explains preservation and replacement without assuming a proposal mode. */
     @Test fun relayProposal() = capture("relay_proposal", relayProposalState())
 
-    @Test fun relayProposalDark() =
-        capture(
-            "relay_proposal_dark",
-            relayProposalState(),
-            theme = SetupScreenshotTheme.DARK,
-        )
+    @Test fun relayProposalDark() = capture("relay_proposal_dark", relayProposalState(), theme = FeatureShotTheme.DARK)
 
-    @Test
-    fun relayProposalRtlLarge() {
+    @Test fun relayProposalRtlLarge() {
         capture("relay_proposal_rtl_large", relayProposalState(), rtl = true, fontScale = 2f)
     }
 
@@ -298,52 +264,32 @@ class AccountSetupContentScreenshotTest {
         val snapshot =
             setupSnapshot(
                 OnboardingStepFfi.RELAYS,
-                listOf(
-                    OnboardingActionFfi.APPROVE_REPAIR,
-                    OnboardingActionFfi.CANCEL_REPAIR,
-                ),
+                listOf(OnboardingActionFfi.APPROVE_REPAIR, OnboardingActionFfi.CANCEL_REPAIR),
             )
         snapshot.proposal =
-            OnboardingRepairProposalFfi(
-                OnboardingStepFfi.RELAYS,
-                3uL,
-                "existing-relay-record",
+            relayProposal(
                 listOf("wss://read.example", "wss://relay.eu.whitenoise.chat", "wss://relay.us.whitenoise.chat"),
                 listOf("wss://write.example", "wss://relay.eu.whitenoise.chat", "wss://relay.us.whitenoise.chat"),
-                null,
-                null,
-                relayRepair = null,
             )
         return AccountSetupState(snapshot = snapshot)
     }
 
     /** Covers the signer-recovery decision using the dark application theme. */
-    @Test fun signerDark() =
-        capture(
-            "signer_dark",
-            AccountSetupState(
-                snapshot =
-                    setupSnapshot(
-                        OnboardingStepFfi.KEY_PACKAGE,
-                        listOf(OnboardingActionFfi.RECONNECT_SIGNER, OnboardingActionFfi.RETRY),
-                    ),
-            ),
-            theme = SetupScreenshotTheme.DARK,
-        )
+    @Test fun signerDark() = capture("signer_dark", signerState(), theme = FeatureShotTheme.DARK)
 
     /** A disconnected signer still exposes its exact native reconnect grant beside resume checks. */
-    @Test fun signerDisconnectedAmoled() =
-        capture(
-            "signer_disconnected_amoled",
-            AccountSetupState(
-                snapshot =
-                    setupSnapshot(
-                        OnboardingStepFfi.KEY_PACKAGE,
-                        listOf(OnboardingActionFfi.RECONNECT_SIGNER, OnboardingActionFfi.RETRY),
-                    ),
-                disconnected = true,
-            ),
-            theme = SetupScreenshotTheme.AMOLED,
+    @Test fun signerDisconnectedAmoled() {
+        capture("signer_disconnected_amoled", signerState(disconnected = true), theme = FeatureShotTheme.AMOLED)
+    }
+
+    private fun signerState(disconnected: Boolean = false) =
+        AccountSetupState(
+            snapshot =
+                setupSnapshot(
+                    OnboardingStepFfi.KEY_PACKAGE,
+                    listOf(OnboardingActionFfi.RECONNECT_SIGNER, OnboardingActionFfi.RETRY),
+                ),
+            disconnected = disconnected,
         )
 
     /** Expanded device diagnostics after a check that found no keys elsewhere state that once, with no explanation. */
@@ -365,24 +311,12 @@ class AccountSetupContentScreenshotTest {
     /** Captures the notice for a publication that was approved before interruption. */
     @Test fun approvedRepairRetry() {
         val snapshot = setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY))
-        snapshot.proposal =
-            OnboardingRepairProposalFfi(
-                OnboardingStepFfi.RELAYS,
-                3uL,
-                "existing-relay-record",
-                listOf("wss://read.example"),
-                listOf("wss://write.example"),
-                null,
-                null,
-                relayRepair = null,
-            )
+        snapshot.proposal = relayProposal(listOf("wss://read.example"), listOf("wss://write.example"))
         capture("approved_repair_retry", AccountSetupState(snapshot = snapshot))
     }
 
-    /** Captures pending cancellation separately from approved-repair recovery. */
     @Test fun cancellationRetry() {
-        val snapshot =
-            setupSnapshot(OnboardingStepFfi.INBOX_RELAYS, listOf(OnboardingActionFfi.CANCEL_ONBOARDING))
+        val snapshot = setupSnapshot(OnboardingStepFfi.INBOX_RELAYS, listOf(OnboardingActionFfi.CANCEL_ONBOARDING))
         snapshot.cancellationPending = true
         capture("cancellation_retry", AccountSetupState(snapshot = snapshot))
     }
@@ -393,17 +327,10 @@ class AccountSetupContentScreenshotTest {
             "single_device",
             AccountSetupState(
                 snapshot =
-                    setupSnapshot(
-                        OnboardingStepFfi.SINGLE_DEVICE,
-                        listOf(
-                            OnboardingActionFfi.CONTINUE_ANYWAY,
-                            OnboardingActionFfi.RETRY,
-                            OnboardingActionFfi.CANCEL_ONBOARDING,
-                        ),
-                    ).also { snapshot ->
+                    deviceSnapshot().also { snapshot ->
                         snapshot.singleDeviceNotice =
                             setupDeviceNotice(OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE)
-                        snapshot.steps.first { it.step == OnboardingStepFfi.SINGLE_DEVICE }.findings =
+                        snapshot.step(OnboardingStepFfi.SINGLE_DEVICE).findings =
                             listOf(setupFinding(OnboardingIssueFfi.OTHER_INSTALLATION_POSSIBLE, null))
                     },
             ),
@@ -433,7 +360,7 @@ class AccountSetupContentScreenshotTest {
         capture(
             "large_rtl",
             AccountSetupState(snapshot = deviceSnapshot()),
-            theme = SetupScreenshotTheme.DARK,
+            theme = FeatureShotTheme.DARK,
             rtl = true,
             fontScale = 2f,
         )
@@ -450,34 +377,21 @@ class AccountSetupContentScreenshotTest {
         )
 
     /** Records diagnostics only after the user requests them. */
-    @Test fun expandedDetails() =
-        capture(
-            "details",
-            AccountSetupState(snapshot = deviceSnapshot(), detailsExpanded = true),
-        )
+    @Test fun expandedDetails() {
+        capture("details", AccountSetupState(snapshot = deviceSnapshot(), detailsExpanded = true))
+    }
 
     /** Identifies the retired endpoint beside the actionable finding before Details is expanded. */
     @Test fun retiredRelay() {
         val snapshot =
-            setupSnapshot(
-                OnboardingStepFfi.RELAYS,
-                listOf(OnboardingActionFfi.USE_RECOMMENDED_RELAYS, OnboardingActionFfi.RETRY),
-            )
-        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
-            listOf(
-                setupFinding(
-                    OnboardingIssueFfi.RETIRED_RELAY,
-                    "wss://retired.example",
-                    actions = listOf(OnboardingActionFfi.EDIT_RELAYS),
-                ),
-            )
+            retiredRelaySnapshot(OnboardingActionFfi.USE_RECOMMENDED_RELAYS, OnboardingActionFfi.RETRY)
         capture("retired_relay", AccountSetupState(snapshot = snapshot))
     }
 
     /** Keeps a failed device check distinct from the routine one-action consent screen. */
     @Test fun failedDeviceCheck() {
         val snapshot = setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.RETRY))
-        snapshot.steps.first { it.step == OnboardingStepFfi.SINGLE_DEVICE }.apply {
+        snapshot.step(OnboardingStepFfi.SINGLE_DEVICE).apply {
             status = OnboardingStatusFfi.RETRYABLE_FAILURE
             findings = listOf(setupFinding(OnboardingIssueFfi.TIMED_OUT, null))
         }
@@ -487,24 +401,9 @@ class AccountSetupContentScreenshotTest {
     /** Includes real occurrence changes so the visual fixture exercises every native disposition. */
     private fun relayDiffSnapshot() =
         relayPreviewSnapshot().apply {
-            val read =
-                OnboardingRelayTagFfi(
-                    listOf("r", "wss://read.example", "read"),
-                    "wss://read.example",
-                    OnboardingRelayTagRoleFfi.READ,
-                )
-            val old =
-                OnboardingRelayTagFfi(
-                    listOf("r", "wss://old.example", "write"),
-                    "wss://old.example",
-                    OnboardingRelayTagRoleFfi.WRITE,
-                )
-            val added =
-                OnboardingRelayTagFfi(
-                    listOf("r", "wss://new.example", "write"),
-                    "wss://new.example",
-                    OnboardingRelayTagRoleFfi.WRITE,
-                )
+            val read = relayTag("wss://read.example", OnboardingRelayTagRoleFfi.READ)
+            val old = relayTag("wss://old.example", OnboardingRelayTagRoleFfi.WRITE)
+            val added = relayTag("wss://new.example", OnboardingRelayTagRoleFfi.WRITE)
             proposal!!.relayRepair =
                 relayRepairFixture().copy(
                     mode = OnboardingRelayRepairModeFfi.REMOVAL_AND_ADDITIVE,
@@ -512,35 +411,14 @@ class AccountSetupContentScreenshotTest {
                     afterTags = listOf(read, added),
                     changes =
                         listOf(
-                            OnboardingRelayTagChangeFfi(
-                                OnboardingRelayTagDispositionFfi.RETAINED,
-                                0uL,
-                                0uL,
-                                read.fields,
-                                read.endpoint,
-                                read.role,
-                                OnboardingRelayCapabilityFfi.NONE,
-                                OnboardingRelayRemovalReasonFfi.NONE,
-                            ),
-                            OnboardingRelayTagChangeFfi(
-                                OnboardingRelayTagDispositionFfi.REMOVED,
-                                1uL,
-                                null,
-                                old.fields,
-                                old.endpoint,
-                                old.role,
-                                OnboardingRelayCapabilityFfi.NONE,
-                                OnboardingRelayRemovalReasonFfi.NONE,
-                            ),
-                            OnboardingRelayTagChangeFfi(
+                            relayTagChange(OnboardingRelayTagDispositionFfi.RETAINED, 0uL, 0uL, read),
+                            relayTagChange(OnboardingRelayTagDispositionFfi.REMOVED, 1uL, null, old),
+                            relayTagChange(
                                 OnboardingRelayTagDispositionFfi.ADDED,
                                 null,
                                 1uL,
-                                added.fields,
-                                added.endpoint,
-                                added.role,
+                                added,
                                 OnboardingRelayCapabilityFfi.WRITE,
-                                OnboardingRelayRemovalReasonFfi.NONE,
                             ),
                         ),
                 )
@@ -549,20 +427,13 @@ class AccountSetupContentScreenshotTest {
     /** The six design-review frames are actual Compose renders of the focused surface. */
     @Test fun focusedConnectingAmoled() {
         val snapshot = setupSnapshot()
-        snapshot.steps.first { it.step == OnboardingStepFfi.PROFILE }.status = OnboardingStatusFfi.CHECKING
-        capture(
-            "focused_connecting_amoled",
-            AccountSetupState(snapshot, busy = true),
-            theme = SetupScreenshotTheme.AMOLED,
-        )
+        snapshot.step(OnboardingStepFfi.PROFILE).status = OnboardingStatusFfi.CHECKING
+        capture("focused_connecting_amoled", AccountSetupState(snapshot, busy = true), theme = FeatureShotTheme.AMOLED)
     }
 
-    @Test fun focusedOptionalProfileAmoled() =
-        capture(
-            "focused_profile_amoled",
-            AccountSetupState(setupSnapshot()),
-            theme = SetupScreenshotTheme.AMOLED,
-        )
+    @Test fun focusedOptionalProfileAmoled() {
+        capture("focused_profile_amoled", AccountSetupState(setupSnapshot()), theme = FeatureShotTheme.AMOLED)
+    }
 
     @Test fun focusedTimeoutAmoled() = focusedTimeout("focused_timeout_amoled")
 
@@ -573,51 +444,28 @@ class AccountSetupContentScreenshotTest {
         expanded: Boolean = false,
     ) {
         val snapshot =
-            setupSnapshot(
-                OnboardingStepFfi.RELAYS,
-                listOf(OnboardingActionFfi.RETRY, OnboardingActionFfi.EDIT_RELAYS),
-            )
-        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.apply {
+            setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY, OnboardingActionFfi.EDIT_RELAYS))
+        snapshot.step(OnboardingStepFfi.RELAYS).apply {
             status = OnboardingStatusFfi.RETRYABLE_FAILURE
             findings = listOf(setupFinding(OnboardingIssueFfi.TIMED_OUT, "wss://slow.example"))
         }
-        capture(
-            file,
-            AccountSetupState(snapshot, detailsExpanded = expanded),
-            theme = SetupScreenshotTheme.AMOLED,
-        )
+        capture(file, AccountSetupState(snapshot, detailsExpanded = expanded), theme = FeatureShotTheme.AMOLED)
     }
 
     @Test fun focusedRetiredRemoveAmoled() {
-        val snapshot =
-            setupSnapshot(
-                OnboardingStepFfi.RELAYS,
-                listOf(OnboardingActionFfi.EDIT_RELAYS, OnboardingActionFfi.RETRY),
-            )
-        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
-            listOf(
-                setupFinding(
-                    OnboardingIssueFfi.RETIRED_RELAY,
-                    "wss://retired.example",
-                    actions = listOf(OnboardingActionFfi.EDIT_RELAYS),
-                ),
-            )
-        capture(
-            "focused_retired_remove_amoled",
-            AccountSetupState(snapshot),
-            theme = SetupScreenshotTheme.AMOLED,
-        )
+        val snapshot = retiredRelaySnapshot(OnboardingActionFfi.EDIT_RELAYS, OnboardingActionFfi.RETRY)
+        capture("focused_retired_remove_amoled", AccountSetupState(snapshot), theme = FeatureShotTheme.AMOLED)
     }
 
     @Test fun focusedNativeSaveReviewAmoled() =
         capture(
             "focused_native_save_review_amoled",
             AccountSetupState(snapshot = relayDiffSnapshot(), removalReview = true),
-            theme = SetupScreenshotTheme.AMOLED,
+            theme = FeatureShotTheme.AMOLED,
         )
 
     @Test
-    @Config(qualifiers = "en-w320dp-h640dp-mdpi")
+    @Config(qualifiers = NARROW_QUALIFIERS)
     fun focusedManualEditorNarrowRtlLargeAmoled() {
         val state = mixedRelayEditorState()
         val editor =
@@ -628,34 +476,42 @@ class AccountSetupContentScreenshotTest {
         capture(
             "focused_manual_editor_narrow_rtl_200_amoled",
             state.copy(editor = editor),
-            theme = SetupScreenshotTheme.AMOLED,
+            theme = FeatureShotTheme.AMOLED,
             rtl = true,
             fontScale = 2f,
         )
     }
 
-    /** Freezes animation time and records the supplied state with explicit theme, direction, and density. */
+    /** Captures a deterministic AccountSetupContent screenshot for [name]. */
     private fun capture(
         name: String,
         state: AccountSetupState,
-        theme: SetupScreenshotTheme = SetupScreenshotTheme.LIGHT,
+        theme: FeatureShotTheme = FeatureShotTheme.LIGHT,
         rtl: Boolean = false,
         fontScale: Float = 1f,
         removeFirstRelay: Boolean = false,
+        signerApproval: RemoteSignerApprovalPrompt? = null,
     ) {
         composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
-                WhiteNoiseTheme(
-                    darkTheme = theme != SetupScreenshotTheme.LIGHT,
-                    amoled = theme == SetupScreenshotTheme.AMOLED,
-                    fontScale = fontScale,
-                ) {
-                    AccountSetupContent(state, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "Quiet Otter" })
-                }
-            }
+        composeRule.setFeatureShotContent(
+            darkTheme = theme.darkTheme,
+            amoled = theme.amoled,
+            fontScale = fontScale,
+            rtl = rtl,
+        ) {
+            AccountSetupContent(
+                state,
+                {},
+                { _, _, _ -> },
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                { "Quiet Otter" },
+                signerApproval = signerApproval,
+            )
         }
         composeRule.mainClock.autoAdvance = true
         if (removeFirstRelay) composeRule.onNodeWithTag("setup.relay.remove.0").performScrollTo().performClick()
@@ -668,11 +524,69 @@ class AccountSetupContentScreenshotTest {
             composeRule.onRoot().captureRoboImage("src/test/snapshots/account_setup_large_rtl_actions.png")
         }
     }
-}
 
-/** Selects the app palette independently of viewport direction and font scale. */
-private enum class SetupScreenshotTheme {
-    LIGHT,
-    DARK,
-    AMOLED,
+    private fun OnboardingSnapshotFfi.step(step: OnboardingStepFfi) = steps.first { it.step == step }
+
+    private fun profileEditorDraft(
+        displayName: String = "",
+        about: String = "",
+    ) = SetupEditor(
+        3uL,
+        OnboardingStepFfi.PROFILE,
+        OnboardingActionFfi.EDIT_PROFILE,
+        displayName = displayName,
+        about = about,
+    )
+
+    private fun retiredRelaySnapshot(vararg actions: OnboardingActionFfi) =
+        setupSnapshot(OnboardingStepFfi.RELAYS, actions.toList()).apply {
+            step(OnboardingStepFfi.RELAYS).findings =
+                listOf(
+                    setupFinding(
+                        OnboardingIssueFfi.RETIRED_RELAY,
+                        "wss://retired.example",
+                        actions = listOf(OnboardingActionFfi.EDIT_RELAYS),
+                    ),
+                )
+        }
+
+    private fun relayProposal(
+        reads: List<String>,
+        writes: List<String>,
+    ) = OnboardingRepairProposalFfi(
+        OnboardingStepFfi.RELAYS,
+        3uL,
+        "existing-relay-record",
+        reads,
+        writes,
+        null,
+        null,
+        relayRepair = null,
+    )
+
+    private fun relayTag(
+        endpoint: String,
+        role: OnboardingRelayTagRoleFfi,
+    ) = OnboardingRelayTagFfi(listOf("r", endpoint, role.name.lowercase()), endpoint, role)
+
+    private fun relayTagChange(
+        disposition: OnboardingRelayTagDispositionFfi,
+        beforeIndex: ULong?,
+        afterIndex: ULong?,
+        tag: OnboardingRelayTagFfi,
+        capability: OnboardingRelayCapabilityFfi = OnboardingRelayCapabilityFfi.NONE,
+    ) = OnboardingRelayTagChangeFfi(
+        disposition,
+        beforeIndex,
+        afterIndex,
+        tag.fields,
+        tag.endpoint,
+        tag.role,
+        capability,
+        OnboardingRelayRemovalReasonFfi.NONE,
+    )
+
+    private companion object {
+        const val NARROW_QUALIFIERS = "en-w320dp-h640dp-mdpi"
+    }
 }

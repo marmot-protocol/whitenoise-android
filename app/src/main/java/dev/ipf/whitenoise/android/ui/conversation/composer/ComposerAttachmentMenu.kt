@@ -4,20 +4,20 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.view.View
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -46,7 +45,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.navigation.DictationLauncherOrigin
 import dev.ipf.whitenoise.android.ui.navigation.LocalDictationLauncherOrigin
@@ -62,6 +60,8 @@ internal class ComposerAttachmentMenuPositionProvider(
     private val edgePx: Int,
 ) : PopupPositionProvider {
     private val sourceBounds get() = currentSourceBounds()
+    var placedAbove by mutableStateOf(true)
+        private set
 
     /** A raised Add button bounds the viewport even when the popup measures the full window. */
     fun maxHeight(
@@ -96,7 +96,9 @@ internal class ComposerAttachmentMenuPositionProvider(
         val aboveY = sourceBounds.top - gapPx - popupContentSize.height
         val belowY = sourceBounds.bottom + gapPx
         val fitsBelow = belowY + popupContentSize.height <= windowSize.height - edgePx
-        val preferredY = if (aboveY >= edgePx || !fitsBelow) aboveY else belowY
+        val above = aboveY >= edgePx || !fitsBelow
+        placedAbove = above
+        val preferredY = if (above) aboveY else belowY
         val lastY = (windowSize.height - edgePx - popupContentSize.height).coerceAtLeast(edgePx)
         val y = preferredY.coerceIn(edgePx, lastY)
         return IntOffset(x, y)
@@ -105,10 +107,18 @@ internal class ComposerAttachmentMenuPositionProvider(
 
 /** Text actions the Plus menu offers whenever they are not pinned to the toolbar. */
 internal val composerMenuTextShortcuts =
-    setOf(ComposerShortcut.Emoji, ComposerShortcut.Paste, ComposerShortcut.Dictation, ComposerShortcut.Translate)
+    setOf(
+        ComposerShortcut.Commands,
+        ComposerShortcut.Emoji,
+        ComposerShortcut.Paste,
+        ComposerShortcut.Dictation,
+        ComposerShortcut.Translate,
+    )
 
 /** Callbacks for unpinned text actions; Paste reports false when the system denies clipboard access. */
 internal data class ComposerMenuTextShortcuts(
+    /** Agent slash commands; offered only in a chat where an agent lists some. */
+    val onCommands: (() -> Unit)? = null,
     val onEmoji: (() -> Unit)? = null,
     val onPaste: (() -> Boolean)? = null,
     val onDictation: (() -> Unit)? = null,
@@ -119,6 +129,7 @@ internal data class ComposerMenuTextShortcuts(
     /** Drops actions already pinned to the toolbar or unavailable in this composer. */
     fun onlyHidden(hidden: Set<ComposerShortcut>): ComposerMenuTextShortcuts =
         ComposerMenuTextShortcuts(
+            onCommands = onCommands?.takeIf { ComposerShortcut.Commands in hidden },
             onEmoji = onEmoji?.takeIf { ComposerShortcut.Emoji in hidden },
             onPaste = onPaste?.takeIf { ComposerShortcut.Paste in hidden },
             onDictation = onDictation?.takeIf { ComposerShortcut.Dictation in hidden },
@@ -145,36 +156,33 @@ internal fun ComposerAttachmentMenu(
     onContact: (() -> Unit)?,
     onPoll: (() -> Unit)? = null,
     onSticker: (() -> Unit)? = null,
+    onVoiceNote: (() -> Unit)? = null,
     onSearchGifs: (() -> Unit)? = null,
+    onInsertDateTime: (() -> Unit)? = null,
     textShortcuts: ComposerMenuTextShortcuts = ComposerMenuTextShortcuts(),
     onCustomize: (() -> Unit)? = null,
     onRouteOrigin: (ComposerShortcut, Rect?) -> Unit = { _, _ -> },
+    overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
 ) {
-    // Holding any row closes the menu and explains it; Customize composer is the last row.
-    val explain: @Composable (ComposerShortcut) -> Modifier = { shortcut ->
-        Modifier.explainOnLongPress(shortcut.explanation(), beforeShow = onDismiss)
-    }
     val items =
-        listOfNotNull(
-            onCamera?.let { composerAttachmentItem(ComposerShortcut.Camera, R.drawable.ic_camera, it, explain) },
-            onGallery?.let { composerAttachmentItem(ComposerShortcut.Gallery, R.drawable.ic_image, it, explain) },
-            onFiles?.let { composerAttachmentItem(ComposerShortcut.Files, R.drawable.ic_description, it, explain) },
-            composerGiphyItem(onSearchGifs, onDismiss),
-            onLocation?.let {
-                composerAttachmentItem(ComposerShortcut.Location, R.drawable.ic_location_on, it, explain) { origin ->
-                    onRouteOrigin(ComposerShortcut.Location, origin)
-                }
-            },
-            onUser?.let { composerAttachmentItem(ComposerShortcut.Person, R.drawable.ic_person, it, explain) },
-            onContact?.let {
-                composerAttachmentItem(ComposerShortcut.Contact, R.drawable.ic_person, it, explain) { origin ->
-                    onRouteOrigin(ComposerShortcut.Contact, origin)
-                }
-            },
-            onPoll?.let { composerAttachmentItem(ComposerShortcut.Poll, R.drawable.ic_description, it, explain) },
-            onSticker?.let { composerAttachmentItem(ComposerShortcut.Sticker, R.drawable.ic_sticker, it, explain) },
-        ) + composerMenuTextItems(textShortcuts, anchorBounds, explain) +
-            listOfNotNull(onCustomize?.let { composerCustomizeItem(it, onDismiss) })
+        composerAttachmentMenuItems(
+            anchorBounds = anchorBounds,
+            onDismiss = onDismiss,
+            onCamera = onCamera,
+            onGallery = onGallery,
+            onFiles = onFiles,
+            onLocation = onLocation,
+            onUser = onUser,
+            onContact = onContact,
+            onPoll = onPoll,
+            onSticker = onSticker,
+            onVoiceNote = onVoiceNote,
+            onSearchGifs = onSearchGifs,
+            onInsertDateTime = onInsertDateTime,
+            textShortcuts = textShortcuts,
+            onCustomize = onCustomize,
+            onRouteOrigin = onRouteOrigin,
+        )
     val density = LocalDensity.current
     val position =
         remember(anchorBounds, density) {
@@ -184,7 +192,15 @@ internal fun ComposerAttachmentMenu(
                 edgePx = with(density) { 8.dp.roundToPx() },
             )
         }
-    KeyboardSafePopup(expanded, onDismiss, position) {
+    val queuedAction = remember(expanded) { QueuedComposerMenuAction() }
+    val backRegistration = remember(overlayBackRegistrar) { overlayBackRegistrar?.let { it::register } }
+    KeyboardSafePopup(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        popupPositionProvider = position,
+        backRegistration = backRegistration,
+        consumeBack = queuedAction::cancel,
+    ) {
         val popupMotion = this
         BoxWithConstraints {
             val menuMaxHeight =
@@ -206,26 +222,7 @@ internal fun ComposerAttachmentMenu(
             ) {
                 Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
                     items.forEachIndexed { index, item ->
-                        val (originModifier, activate) =
-                            rememberMeasuredControlClick { origin ->
-                                if (popupMotion.acceptsInput && item.enabled) {
-                                    item.onOrigin?.invoke(origin)
-                                    popupMotion.close {
-                                        onDismiss()
-                                        item.onClick()
-                                    }
-                                }
-                            }
-                        DropdownMenuItem(
-                            text = { Text(item.label) },
-                            leadingIcon = {
-                                item.icon?.let { Icon(painterResource(it), null, Modifier.size(24.dp)) }
-                            },
-                            shape = MenuDefaults.itemShape(index, items.size).shape,
-                            colors = MenuDefaults.selectableItemColors(),
-                            onClick = activate,
-                            modifier = item.modifier.then(originModifier),
-                        )
+                        ComposerAttachmentMenuRow(popupMotion, index, items.size, item, queuedAction, onDismiss)
                     }
                 }
             }
@@ -242,6 +239,9 @@ private fun composerMenuTextItems(
     val textToolbar = LocalTextToolbar.current
     val dictationOrigin = rememberMenuDictationOrigin()
     return listOfNotNull(
+        textShortcuts.onCommands?.let {
+            composerMenuShortcutItem(ComposerShortcut.Commands, explain(ComposerShortcut.Commands), onClick = it)
+        },
         textShortcuts.onEmoji?.let {
             composerMenuShortcutItem(ComposerShortcut.Emoji, explain(ComposerShortcut.Emoji), onClick = it)
         },
@@ -308,15 +308,40 @@ private fun rememberMenuDictationOrigin(): MenuDictationOrigin {
     return remember(hostView, origin, enabled) { MenuDictationOrigin(hostView, origin, enabled) }
 }
 
+/** Poll, Sticker and Voice note rows, in menu order. */
+@Composable
+private fun composerExtraItems(
+    onPoll: (() -> Unit)?,
+    onSticker: (() -> Unit)?,
+    onVoiceNote: (() -> Unit)?,
+    explain: @Composable (ComposerShortcut) -> Modifier,
+): List<WhiteNoiseMenuItem> =
+    listOfNotNull(
+        onPoll?.let { composerAttachmentItem(ComposerShortcut.Poll, R.drawable.ic_description, it, explain) },
+        onSticker?.let { composerAttachmentItem(ComposerShortcut.Sticker, R.drawable.ic_sticker, it, explain) },
+        onVoiceNote?.let {
+            // A tap starts a locked take, so the row says "Voice note" rather than the hold gesture's label.
+            composerAttachmentItem(
+                ComposerShortcut.VoiceNote,
+                R.drawable.ic_voice_note,
+                it,
+                // The long-press text describes the hold gesture, which this row does not use.
+                { Modifier },
+                R.string.composer_voice_placement,
+            )
+        },
+    )
+
 @Composable
 private fun composerAttachmentItem(
     shortcut: ComposerShortcut,
     @DrawableRes icon: Int,
     onClick: () -> Unit,
     explain: @Composable (ComposerShortcut) -> Modifier,
+    @StringRes label: Int = shortcut.labelRes,
     onOrigin: ((Rect?) -> Unit)? = null,
 ) = WhiteNoiseMenuItem(
-    stringResource(shortcut.labelRes),
+    stringResource(label),
     onClick,
     icon,
     modifier = explain(shortcut),
@@ -341,6 +366,114 @@ private fun composerGiphyItem(
             ),
     )
 }
+
+@Composable
+@Suppress("LongParameterList")
+private fun composerAttachmentMenuItems(
+    anchorBounds: () -> IntRect,
+    onDismiss: () -> Unit,
+    onCamera: (() -> Unit)?,
+    onGallery: (() -> Unit)?,
+    onFiles: (() -> Unit)?,
+    onLocation: (() -> Unit)?,
+    onUser: (() -> Unit)?,
+    onContact: (() -> Unit)?,
+    onPoll: (() -> Unit)?,
+    onSticker: (() -> Unit)?,
+    onVoiceNote: (() -> Unit)?,
+    onSearchGifs: (() -> Unit)?,
+    onInsertDateTime: (() -> Unit)?,
+    textShortcuts: ComposerMenuTextShortcuts,
+    onCustomize: (() -> Unit)?,
+    onRouteOrigin: (ComposerShortcut, Rect?) -> Unit,
+): List<WhiteNoiseMenuItem> {
+    // Holding any row closes the menu and explains it; Customize composer is the last row.
+    val explain: @Composable (ComposerShortcut) -> Modifier = { shortcut ->
+        Modifier.explainOnLongPress(shortcut.explanation(), beforeShow = onDismiss)
+    }
+    return listOfNotNull(
+        onCamera?.let { composerAttachmentItem(ComposerShortcut.Camera, R.drawable.ic_camera, it, explain) },
+        onGallery?.let { composerAttachmentItem(ComposerShortcut.Gallery, R.drawable.ic_image, it, explain) },
+        onFiles?.let { composerAttachmentItem(ComposerShortcut.Files, R.drawable.ic_description, it, explain) },
+        composerGiphyItem(onSearchGifs, onDismiss),
+        onLocation?.let {
+            composerAttachmentItem(ComposerShortcut.Location, R.drawable.ic_location_on, it, explain) { origin ->
+                onRouteOrigin(ComposerShortcut.Location, origin)
+            }
+        },
+        onUser?.let { composerAttachmentItem(ComposerShortcut.Person, R.drawable.ic_person, it, explain) },
+        onContact?.let {
+            composerAttachmentItem(ComposerShortcut.Contact, R.drawable.ic_person, it, explain) { origin ->
+                onRouteOrigin(ComposerShortcut.Contact, origin)
+            }
+        },
+    ) + composerExtraItems(onPoll, onSticker, onVoiceNote, explain) +
+        composerMenuTextItems(textShortcuts, anchorBounds, explain) +
+        listOfNotNull(
+            composerDateTimeItem(onInsertDateTime, onDismiss),
+            onCustomize?.let { composerCustomizeItem(it, onDismiss) },
+        )
+}
+
+/** Inserts a timezone-aware Markdown timestamp token at the saved draft selection (#5159). */
+@Composable
+private fun composerDateTimeItem(
+    onInsertDateTime: (() -> Unit)?,
+    onDismiss: () -> Unit,
+): WhiteNoiseMenuItem? {
+    if (onInsertDateTime == null) return null
+    return WhiteNoiseMenuItem(
+        stringResource(R.string.composer_insert_date_time),
+        onInsertDateTime,
+        R.drawable.ic_schedule,
+        modifier =
+            Modifier
+                .testTag("conversation.attachment.menu.date_time")
+                .explainOnLongPress(
+                    composerExplanation(
+                        R.string.composer_insert_date_time,
+                        R.string.explanation_composer_insert_date_time,
+                    ),
+                    beforeShow = onDismiss,
+                ),
+    )
+}
+
+/** Wires [ComposerAttachmentMenu] and hosts the composer timestamp picker sheet at bar scope. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberComposerBarAttachmentMenu(
+    plus: ComposerPlusMenuActions,
+    attachmentSheetState: ComposerAttachmentSheetState,
+    draftOverlays: ComposerDraftOverlays,
+    hiddenMenuShortcuts: Set<ComposerShortcut>,
+    onCustomize: (() -> Unit)?,
+    onRouteOrigin: (ComposerShortcut, Rect?) -> Unit,
+    overlayBackRegistrar: ComposerOverlayBackRegistrar?,
+    openTimestampPicker: () -> Unit,
+): @Composable (() -> IntRect, ComposerMenuTextShortcuts) -> Unit =
+    { bounds, textShortcuts ->
+        ComposerAttachmentMenu(
+            onRouteOrigin = onRouteOrigin,
+            anchorBounds = bounds,
+            expanded = attachmentSheetState.isOpen,
+            onDismiss = draftOverlays.guard(attachmentSheetState::dismiss),
+            textShortcuts = textShortcuts.onlyHidden(hiddenMenuShortcuts),
+            onCustomize = onCustomize,
+            onCamera = plus.hidden(ComposerShortcut.Camera),
+            onGallery = plus.hidden(ComposerShortcut.Gallery),
+            onSearchGifs = plus.hidden(ComposerShortcut.Gif),
+            onInsertDateTime = plus.dictationSafe(openTimestampPicker),
+            onFiles = plus.hidden(ComposerShortcut.Files),
+            onLocation = plus.hidden(ComposerShortcut.Location),
+            onUser = plus.hidden(ComposerShortcut.Person),
+            onContact = plus.hidden(ComposerShortcut.Contact),
+            onPoll = plus.hidden(ComposerShortcut.Poll),
+            onSticker = plus.hidden(ComposerShortcut.Sticker),
+            onVoiceNote = plus.hidden(ComposerShortcut.VoiceNote),
+            overlayBackRegistrar = overlayBackRegistrar,
+        )
+    }
 
 /** Opens composer customization; holding it explains what customization covers. */
 @Composable

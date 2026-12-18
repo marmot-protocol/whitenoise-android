@@ -4,14 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Which width the composer measures its draft at. Measuring at the width the draft is leaving made a
- * bulk insert grow in steps: the compact measurement produced a tall target, the extra lines then
- * adopted the editing layout, and its wider inset re-wrapped the text shorter mid-animation.
- *
- * The branch is asserted here rather than through a rendered draft because the unit-test text layout
- * does not wrap — it reports one line at every width — so a line-count fixture could never cross.
- */
+/** Which width the composer measures its draft at. */
 class ComposerDestinationMeasurementTest {
     /** A draft whose compact wrap reaches the crossover is measured at the editing width. */
     @Test
@@ -53,12 +46,7 @@ class ComposerDestinationMeasurementTest {
         )
     }
 
-    /**
-     * Any non-empty draft requests the editing row, whatever its focus or dismiss state. That is what
-     * keeps the measured width and the drawn width the same: the compact branch of the destination
-     * measurement is only reached while the editor really is compact, so the crossover count it reports
-     * and the row the reader sees can never describe different widths.
-     */
+    /** Any non-empty draft requests the editing row, whatever its focus or dismiss state. */
     @Test
     fun everyNonEmptyDraftRequestsTheEditingRow() {
         for (focused in listOf(false, true)) {

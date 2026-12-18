@@ -39,7 +39,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h800dp-mdpi")
+@Config(qualifiers = "en-w360dp-h800dp-mdpi")
 class FlipToShowQrNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -80,7 +80,6 @@ class FlipToShowQrNavigationTest {
             tapBackWithin(context, "share_connect.screen")
             rule.onNodeWithTag("share_connect.screen").assertDoesNotExist()
             rule.onNodeWithTag("welcome.search").assertIsDisplayed()
-
             rule.onNodeWithTag("welcome.search").performClick()
             flip(sensors, gravity)
             verifyAndDismissQr(context)
@@ -90,14 +89,12 @@ class FlipToShowQrNavigationTest {
             rule.onAllNodesWithTag("share_connect.screen").assertCountEquals(1)
             verifyAndDismissQr(context)
             tapBackWithin(context, "new_message.screen")
-
             rule.runOnIdle { holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.Gestures)) }
             shell.settle()
             rule.onNodeWithTag("gestures.pull_unread").assertIsDisplayed()
             flip(sensors, gravity)
             verifyAndDismissQr(context)
             rule.onNodeWithTag("gestures.pull_unread").assertIsDisplayed()
-
             rule.runOnIdle { holder.dispatchShellNav(ShellNavEvent.OpenSettings(SettingsDetail.ShareConnect)) }
             shell.settle()
             rule.onNodeWithTag("share_connect.qr_surface").assertIsDisplayed()
@@ -112,11 +109,7 @@ class FlipToShowQrNavigationTest {
     private fun flip(
         sensors: SensorManager,
         gravity: Sensor,
-    ) = sendPitches(
-        sensors,
-        gravity,
-        List(8) { 20.0 } + List(12) { 20.0 + (it + 1) * 160.0 / 12 } + List(11) { 180.0 },
-    )
+    ) = sendPitches(sensors, gravity, List(8) { 20.0 } + List(12) { 20.0 + (it + 1) * 160.0 / 12 } + List(11) { 180.0 })
 
     private fun sendPitches(
         sensors: SensorManager,

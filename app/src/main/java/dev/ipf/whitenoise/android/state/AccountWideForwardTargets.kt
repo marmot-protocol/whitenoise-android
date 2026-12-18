@@ -116,13 +116,27 @@ internal class AccountWideForwardTargets(
         }
 
     /** Rejects expired bindings and prefers the current retained window over the account-wide snapshot. */
-    fun items(): List<ChatListItem> {
+    fun items(blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks): List<ChatListItem> {
         if (!hasCurrentMembership) return emptyList()
         val accountId = controller.boundAccountIdHex()
         return presented
             .filterNot { controller.containsGroup(it.row.groupIdHex) }
             .map { controller.projectPresentedRow(it, accountId) }
-            .filter { isEligibleForwardTarget(it, accountId) }
+            .filter { isEligibleForwardTarget(it, accountId, controller.isForwardTargetDmPeerBlocked(it, blocks)) }
+    }
+
+    /**
+     * Off-window candidate forward targets whose roster is still uncached, including DMs temporarily withheld
+     * while their counterparty is unknown so the picker can hydrate their rosters and decide eligibility (#5131).
+     */
+    fun missingMemberGroupIds(): Set<String> {
+        if (!hasCurrentMembership) return emptySet()
+        val accountId = controller.boundAccountIdHex()
+        return presented
+            .filterNot { controller.containsGroup(it.row.groupIdHex) }
+            .map { controller.projectPresentedRow(it, accountId) }
+            .filter { it.memberSnapshot == null && isEligibleForwardTarget(it, accountId, dmPeerBlocked = false) }
+            .mapTo(hashSetOf()) { it.group.groupIdHex }
     }
 
     /** Complete transient list projection; retained native rows override this one-shot read. */
@@ -181,7 +195,7 @@ internal class AccountWideForwardTargets(
             presented
                 .filter { it.row.groupIdHex in groupIds }
                 .filterNot { controller.containsGroup(it.row.groupIdHex) }
-        controller.resolveForwardTargetMembers(requested)
+        controller.resolveForwardTargetMembers(requested, awaitInFlight = true)
         return requested.mapNotNullTo(linkedSetOf()) { row ->
             row.row.groupIdHex.takeIf { isCurrent && !controller.hasMemberSnapshot(it) }
         }
@@ -200,6 +214,17 @@ internal data class ProfileAccountWideGroups(
 ) {
     /** Reprojects the snapshot with the controller's current caches; null until a read has succeeded. */
     fun items(): List<ChatListItem>? = snapshot?.items()
+}
+
+/**
+ * Retained candidate forward targets whose roster is still uncached, evaluated before the block filter so
+ * an open picker still requests missing rosters for temporarily withheld DMs while the chat list is hidden (#5131).
+ */
+internal fun ChatsController.missingRetainedForwardTargetMemberGroupIds(): Set<String> {
+    val accountId = projectionAccountIdHex()
+    return currentProjectedItems(accountId)
+        .filter { it.memberSnapshot == null && isEligibleForwardTarget(it, accountId, dmPeerBlocked = false) }
+        .mapTo(hashSetOf()) { it.group.groupIdHex }
 }
 
 /**

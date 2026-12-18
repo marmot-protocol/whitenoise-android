@@ -38,21 +38,15 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /** Exercises live IME resize on the real picker, including responsive search's composition identity. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w360dp-h780dp-mdpi")
-class DestinationPickerImeScreenshotTest {
+@Config(qualifiers = "w360dp-h780dp-mdpi")
+class DestinationPickerImeScreenshotTest : ShotsRobolectricTest() {
     @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     /** Portrait with enlarged text keeps a complete tappable destination above the raised footer. */
-    @Test
-    fun forwardPortraitLargeTextKeepsResultsAboveKeyboard() {
+    @Test fun forwardPortraitLargeTextKeepsResultsAboveKeyboard() {
         render(share = false, fontScale = 1.6f)
         composeRule
             .onNodeWithContentDescription(composeRule.activity.getString(R.string.forward_search_chats))
@@ -148,7 +142,6 @@ class DestinationPickerImeScreenshotTest {
         }
     }
 
-    /** Dispatches actual window insets so production Scaffold and footer consumption drive the resize. */
     private fun dispatchIme(bottom: Int) {
         composeRule.runOnUiThread {
             val insets =

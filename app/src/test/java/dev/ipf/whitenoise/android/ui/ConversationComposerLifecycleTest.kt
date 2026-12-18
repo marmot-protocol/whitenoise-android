@@ -36,8 +36,7 @@ class ConversationComposerLifecycleTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun cancelledMessageMenuSuppressesEvenFocusCapturedBeforePauseRecomposition() {
+    @Test fun cancelledMessageMenuSuppressesEvenFocusCapturedBeforePauseRecomposition() {
         val lifecycleOwner = TestLifecycleOwner()
         val policy = MessageMenuKeyboardPolicy()
         var restore = false
@@ -67,15 +66,13 @@ class ConversationComposerLifecycleTest {
         assertTrue(clear)
     }
 
-    @Test
-    fun focusedComposerRestoresExactEditingStateAfterPauseResume() {
+    @Test fun focusedComposerRestoresExactEditingStateAfterPauseResume() {
         val text = "draft text"
         var value by mutableStateOf(TextFieldValue(text, selection = TextRange(2, 7)))
         var composerFocused by mutableStateOf(false)
         var showComposer by mutableStateOf(true)
         val lifecycleOwner = TestLifecycleOwner()
         val focusRequester = FocusRequester()
-
         composeRule.setContent {
             ComposerLifecycleHarness(
                 lifecycleOwner = lifecycleOwner,
@@ -87,7 +84,6 @@ class ConversationComposerLifecycleTest {
                 showComposer = showComposer,
             )
         }
-
         val composer = composeRule.onNodeWithText(text)
         composeRule.runOnIdle {
             lifecycleOwner.handle(Lifecycle.Event.ON_START)
@@ -96,45 +92,36 @@ class ConversationComposerLifecycleTest {
         }
         composeRule.waitForIdle()
         composer.assertIsFocused()
-
         val selection = TextRange(2, 7)
         assertEquals(selection, value.selection)
         composeRule.runOnIdle { lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { lifecycleOwner.handle(Lifecycle.Event.ON_RESUME) }
         composeRule.waitForIdle()
         composer.assertIsFocused()
         assertEquals(selection, value.selection)
-
         val caret = TextRange(4)
         composeRule.runOnIdle { value = value.copy(selection = caret) }
-        composeRule.waitForIdle()
         composeRule.runOnIdle {
             lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
             showComposer = false
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { showComposer = true }
         composeRule.waitForIdle()
         composer.assertIsNotFocused()
         assertEquals(caret, value.selection)
-
         composeRule.runOnIdle { lifecycleOwner.handle(Lifecycle.Event.ON_RESUME) }
         composeRule.waitForIdle()
-
         composer.assertIsFocused()
         assertEquals(caret, value.selection)
     }
 
-    @Test
-    fun blurredComposerClearsSystemRestoredFocusAfterPauseResume() {
+    @Test fun blurredComposerClearsSystemRestoredFocusAfterPauseResume() {
         val initialValue = TextFieldValue("draft text", selection = TextRange(4))
         var value by mutableStateOf(initialValue)
         var composerFocused by mutableStateOf(false)
         val lifecycleOwner = TestLifecycleOwner()
         val focusRequester = FocusRequester()
         var clearFocusCalls = 0
-
         composeRule.setContent {
             ComposerLifecycleHarness(
                 lifecycleOwner = lifecycleOwner,
@@ -146,7 +133,6 @@ class ConversationComposerLifecycleTest {
                 onClearFocus = { clearFocusCalls++ },
             )
         }
-
         val composer = composeRule.onNodeWithText(initialValue.text)
         composeRule.runOnIdle {
             lifecycleOwner.handle(Lifecycle.Event.ON_START)
@@ -154,7 +140,6 @@ class ConversationComposerLifecycleTest {
         }
         composeRule.waitForIdle()
         composer.assertIsNotFocused()
-
         composeRule.runOnIdle {
             lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
             focusRequester.requestFocus()
@@ -162,21 +147,17 @@ class ConversationComposerLifecycleTest {
         composeRule.waitForIdle()
         composer.assertIsFocused()
         clearFocusCalls = 0
-
         composeRule.runOnIdle { lifecycleOwner.handle(Lifecycle.Event.ON_RESUME) }
         composeRule.waitForIdle()
-
         composer.assertIsNotFocused()
         assertEquals(1, clearFocusCalls)
         assertEquals(initialValue, value)
     }
 
-    @Test
-    fun lifecycleObserverReadsLatestSearchFocusOwnership() {
+    @Test fun lifecycleObserverReadsLatestSearchFocusOwnership() {
         var searchOpen by mutableStateOf(false)
         val lifecycleOwner = TestLifecycleOwner()
         var clearFocus = false
-
         composeRule.setContent {
             ConversationComposerLifecycleEffect(
                 observerKey = lifecycleOwner,
@@ -188,7 +169,6 @@ class ConversationComposerLifecycleTest {
                 onResume = { _, shouldClearFocus -> clearFocus = shouldClearFocus },
             )
         }
-
         composeRule.runOnIdle {
             lifecycleOwner.handle(Lifecycle.Event.ON_START)
             lifecycleOwner.handle(Lifecycle.Event.ON_RESUME)
@@ -198,9 +178,7 @@ class ConversationComposerLifecycleTest {
             lifecycleOwner.handle(Lifecycle.Event.ON_PAUSE)
             searchOpen = true
         }
-        composeRule.waitForIdle()
         composeRule.runOnIdle { lifecycleOwner.handle(Lifecycle.Event.ON_RESUME) }
-
         assertFalse(clearFocus)
     }
 }

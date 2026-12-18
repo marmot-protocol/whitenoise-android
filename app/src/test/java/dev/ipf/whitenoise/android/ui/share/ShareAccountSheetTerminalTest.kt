@@ -14,7 +14,7 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -36,20 +36,18 @@ class ShareAccountSheetTerminalTest {
         val state = appStateWithDirectChats(GROUP_A to PEER_A, accounts = accounts)
         val shown = mutableStateOf(true)
         var dismissals = 0
-        rule.setContent {
-            WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                if (shown.value) {
-                    ShareChatPickerAccountSheet(
-                        appState = state,
-                        accounts = accounts,
-                        selectedAccountRef = ACCOUNT_REF,
-                        onChooseAccount = {},
-                        onDismiss = {
-                            dismissals++
-                            shown.value = false
-                        },
-                    )
-                }
+        rule.setUiOtherContent(darkTheme = true, amoled = true) {
+            if (shown.value) {
+                ShareChatPickerAccountSheet(
+                    appState = state,
+                    accounts = accounts,
+                    selectedAccountRef = ACCOUNT_REF,
+                    onChooseAccount = {},
+                    onDismiss = {
+                        dismissals++
+                        shown.value = false
+                    },
+                )
             }
         }
         rule.waitForIdle()
@@ -69,15 +67,13 @@ class ShareAccountSheetTerminalTest {
     @Test fun eachAccountRowIsOneRadioFocusStop() {
         val accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX))
         val state = appStateWithDirectChats(GROUP_A to PEER_A, accounts = accounts)
-        rule.setContent {
-            WhiteNoiseTheme {
-                ShareChatPickerAccountSheetContent(
-                    appState = state,
-                    accounts = accounts,
-                    selectedAccountRef = ACCOUNT_REF,
-                    onChooseAccount = {},
-                )
-            }
+        rule.setUiOtherContent {
+            ShareChatPickerAccountSheetContent(
+                appState = state,
+                accounts = accounts,
+                selectedAccountRef = ACCOUNT_REF,
+                onChooseAccount = {},
+            )
         }
         rule
             .onNode(isSelected() and hasClickAction())

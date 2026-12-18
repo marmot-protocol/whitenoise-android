@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
-import android.text.format.Formatter
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -17,19 +16,11 @@ import dev.ipf.whitenoise.android.state.KeepMediaPeriod
 import dev.ipf.whitenoise.android.state.RemoveOlderAge
 import dev.ipf.whitenoise.android.state.StorageOutcome
 import dev.ipf.whitenoise.android.state.StoredAttachment
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 
-/**
- * A byte count in the device locale's short form, such as "1.2 GB", isolated so its number and unit keep their
- * order inside text of either direction.
- */
-internal fun formatStorageBytes(
-    context: Context,
-    bytes: Long,
-): String = "\u2068${Formatter.formatShortFileSize(context, bytes.coerceAtLeast(0))}\u2069"
-
-/** [formatStorageBytes] for composition. */
+/** [formatFileSize] for composition, the size every storage row and total shows. */
 @Composable
-internal fun storageBytes(bytes: Long): String = formatStorageBytes(LocalContext.current, bytes)
+internal fun storageBytes(bytes: Long): String = formatFileSize(LocalContext.current, bytes)
 
 /** "1.1 GB · 88 attachments". */
 @Composable
@@ -107,7 +98,7 @@ internal fun storageOutcomeText(
         StorageOutcome.KeepMediaSaved -> context.getString(R.string.storage_keep_media_saved)
         is StorageOutcome.CacheCleared ->
             outcome.freedBytes
-                ?.let { context.getString(R.string.storage_cache_cleared, formatStorageBytes(context, it)) }
+                ?.let { context.getString(R.string.storage_cache_cleared, formatFileSize(context, it)) }
                 ?: context.getString(R.string.storage_caches_cleared)
         StorageOutcome.Failed -> context.getString(R.string.storage_action_failed)
     }
@@ -122,7 +113,7 @@ private fun removedText(
     return if (freedBytes == null) {
         context.resources.getQuantityString(R.plurals.storage_removed, quantity, count)
     } else {
-        val freed = formatStorageBytes(context, freedBytes)
+        val freed = formatFileSize(context, freedBytes)
         context.resources.getQuantityString(R.plurals.storage_removed_freed, quantity, count, freed)
     }
 }

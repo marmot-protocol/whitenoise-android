@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,6 +20,7 @@ import dev.ipf.whitenoise.android.core.TestNip19
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.GROUP_A
 import dev.ipf.whitenoise.android.ui.share.PEER_A
 import dev.ipf.whitenoise.android.ui.share.appStateWithDirectChat
@@ -36,7 +38,7 @@ import org.robolectric.annotation.Config
 
 /** Tests real AppState-backed screen ownership, before recomposition can remove the old callback. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "en-w360dp-h1000dp-mdpi")
+@Config(qualifiers = "en-w360dp-h1000dp-mdpi")
 class NewMessageOwnershipTest {
     @get:Rule val composeRule = createComposeRule()
 
@@ -89,8 +91,7 @@ class NewMessageOwnershipTest {
     @Test fun disposalRejectsCapturedNavigation() = capturedAction("dispose")
 
     /** A locally decoded npub is tappable on API 36 while kind:0 enrichment is still blocked. */
-    @Test
-    fun decodedNpubIsActionableBeforeDelayedProfileRefresh() {
+    @Test fun decodedNpubIsActionableBeforeDelayedProfileRefresh() {
         val refreshStarted = CompletableDeferred<Unit>()
         val releaseRefresh = CompletableDeferred<Unit>()
         val targetNpub = "npub1yqsjygeyy5nzw2pf9g4jctfw9ucrzv3nxs6nvdec8yark0pa8clst3m4tg"
@@ -107,7 +108,6 @@ class NewMessageOwnershipTest {
             composeRule.setContent { WhiteNoiseTheme { NewMessageScreen(state, {}, {}, { _, _ -> }) } }
             composeRule.onNodeWithTag("new_message.searchField").performTextReplacement(targetNpub)
             composeRule.waitUntil(timeoutMillis = 5_000) { refreshStarted.isCompleted }
-
             composeRule.onNodeWithTag("creation.person.$targetHex").assertIsDisplayed().assertHasClickAction()
         } finally {
             releaseRefresh.complete(Unit)
@@ -136,13 +136,11 @@ class NewMessageOwnershipTest {
         val state = state()
         var dismiss: (() -> Unit)? = null
         var deliver: ((String) -> Unit)? = null
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                NewMessageScreen(state, {}, {}, { _, _ -> }, scannerContent = { close, scan ->
-                    dismiss = close
-                    deliver = scan
-                })
-            }
+        composeRule.setUiOtherContent {
+            NewMessageScreen(state, {}, {}, { _, _ -> }, scannerContent = { close, scan ->
+                dismiss = close
+                deliver = scan
+            })
         }
         val context = ApplicationProvider.getApplicationContext<Context>()
         val scanLabel = context.getString(R.string.new_message_connect_qr)
@@ -178,6 +176,9 @@ class NewMessageOwnershipTest {
             currentDeliver(currentNpub)
             currentDeliver("npub1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0st5hsmq")
         }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag("new_message.searchField").fetchSemanticsNodes().isNotEmpty()
+        }
         assertEquals(currentNpub, query())
     }
 
@@ -191,9 +192,7 @@ class NewMessageOwnershipTest {
     private fun leaveThenPerson(back: Boolean) {
         val state = appStateWithDirectChat(GROUP_A, PEER_A)
         var leaves = 0
-        composeRule.setContent {
-            WhiteNoiseTheme { NewMessageScreen(state, { leaves++ }, { leaves++ }, { _, _ -> }) }
-        }
+        composeRule.setContent { WhiteNoiseTheme { NewMessageScreen(state, { leaves++ }, { leaves++ }, { _, _ -> }) } }
         val person =
             composeRule
                 .onNodeWithTag("creation.person.$PEER_A")
@@ -229,16 +228,11 @@ class NewMessageOwnershipTest {
         val state = state()
         var navigations = 0
         val visible = mutableStateOf(true)
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                if (visible.value) NewMessageScreen(state, {}, { navigations++ }, { _, _ -> })
-            }
-        }
+        composeRule.setUiOtherContent { if (visible.value) NewMessageScreen(state, {}, { navigations++ }, { _, _ -> }) }
         val label = ApplicationProvider.getApplicationContext<Context>().getString(R.string.new_group)
         val action = composeRule.onNodeWithText(label).captureClickCallbackForReplay()
         if (change == "dispose") {
             composeRule.runOnIdle { visible.value = false }
-            composeRule.waitForIdle()
             composeRule.runOnIdle { action() }
         } else {
             composeRule.runOnIdle {
@@ -266,9 +260,6 @@ class NewMessageOwnershipTest {
             activeAccountRef = "first",
             accountIdHex = { reference -> TestNip19.npubToHex(reference) },
         ).also { state ->
-            state.profiles.npubs.put(
-                "a".repeat(64),
-                "npub1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0st5hsmq",
-            )
+            state.profiles.npubs.put("a".repeat(64), "npub1qqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0st5hsmq")
         }
 }
