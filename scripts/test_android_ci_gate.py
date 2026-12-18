@@ -748,13 +748,21 @@ class AndroidCiGateTest(unittest.TestCase):
         )
         self.assertEqual(len(gradle_setup_steps), 7)
         shared = "github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master'"
+        read_only_jobs = (self.coverage, self.compile_tests, self.compose_compiler, self.secondary)
         for step in gradle_setup_steps:
-            if step in self.coverage or step in self.compile_tests:
-                # Report tasks and compile handoff only; the shards own the cache entries.
+            if any(step in job for job in read_only_jobs):
+                # Report, compile-handoff, post-merge --no-build-cache, and PR-only jobs stay read-only.
                 self.assertIn('cache-read-only: true\n', step)
             elif step in self.tests_job:
-                # One shard per flavor writes; the others would race for the same key.
-                self.assertIn('cache-read-only: ${{ matrix.shard != 0 || (' + shared + ') }}', step)
+                # Single unit-shard writer (Zapstore shard 0) avoids duplicate Play transforms/build-cache writes.
+                self.assertIn(
+                    "cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || (" + shared + ') }}',
+                    step,
+                )
+            elif step in self.build_contracts:
+                self.assertIn('cache-read-only: ${{ ' + shared + ' }}', step)
+                # Negative Gradle fixture builds in tooling must not disable Gradle User Home cache cleanup.
+                self.assertIn('cache-cleanup: always\n', step)
             else:
                 self.assertIn('cache-read-only: ${{ ' + shared + ' }}', step)
         self.assertNotIn('uses: actions/cache@', self.workflow)
@@ -1417,28 +1425,59 @@ class AndroidCiGateTest(unittest.TestCase):
             for language in ('Kotlin', 'JavaWithJavac'):
                 self.assertIn(':app:compileDev${{ matrix.flavor }}Debug' + source + language, step)
         script = textwrap.dedent(step.split('        run: |\n', 1)[1])
-        for precheck, compile_pr, android_test in (('true', 'false', True), ('false', 'true', True), ('false', 'false', False)):
-            with tempfile.TemporaryDirectory() as directory:
-                wrapper = Path(directory) / 'gradlew'
-                wrapper.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
-                wrapper.chmod(0o755)
-                result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
-                    cwd=directory, capture_output=True, text=True,
-                    env={**os.environ, 'CI_PRECHECK': precheck, 'CI_COMPILE_PR': compile_pr, 'RUNNER_TEMP': directory})
-                self.assertEqual(result.returncode, 0, result.stderr)
-                tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
-                self.assertEqual(len(tasks), 6 if android_test else 4, precheck)
-                self.assertEqual(any('AndroidTest' in task for task in tasks), android_test, precheck)
-                self.assertIn('-Pkotlin.daemon.jvmargs=-Xmx5g', result.stdout.splitlines())
+        package_step = self.named_step(self.compile_tests, 'Package new build-cache entries')
+        package_script = textwrap.dedent(package_step.split('        run: |\n', 1)[1])
+        with tempfile.TemporaryDirectory() as directory:
+            gradle_home = Path(directory) / 'gradle-home'
+            cache_dir = gradle_home / 'caches' / 'build-cache-1'
+            cache_dir.mkdir(parents=True)
+            (cache_dir / 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa').write_text('unused')
+            (cache_dir / 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb').write_text('from-cache')
+            (cache_dir / 'build-cache-1.lock').write_text('lock')
+            (cache_dir / 'gc.properties').write_text('gc')
+            wrapper = Path(directory) / 'gradlew'
+            wrapper.write_text(
+                '#!/bin/bash\n'
+                'printf "%s\\n" "$@"\n'
+                'sleep 0.05\n'
+                'cat "$GRADLE_USER_HOME/caches/build-cache-1/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" > /dev/null\n'
+                'printf "written" > "$GRADLE_USER_HOME/caches/build-cache-1/cccccccccccccccccccccccccccccccc"\n'
+                'touch "$GRADLE_USER_HOME/caches/build-cache-1/build-cache-1.lock"\n'
+            )
+            wrapper.chmod(0o755)
+            env = {**os.environ, 'RUNNER_TEMP': directory, 'GRADLE_USER_HOME': str(gradle_home)}
+            result = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', script.replace('${{ matrix.flavor }}', 'Play')],
+                cwd=directory, capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            tasks = [line for line in result.stdout.splitlines() if line.startswith(':app:')]
+            self.assertEqual(len(tasks), 6)
+            self.assertTrue(any('AndroidTest' in task for task in tasks))
+            self.assertIn('-Pkotlin.daemon.jvmargs=-Xmx5g', result.stdout.splitlines())
+            pkg = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', package_script],
+                cwd=directory, capture_output=True, text=True, env=env,
+            )
+            self.assertEqual(pkg.returncode, 0, pkg.stderr)
+            tar_listing = subprocess.run(
+                ['tar', '-tf', str(Path(directory) / 'unit-compile-cache.tar')],
+                check=True, capture_output=True, text=True,
+            ).stdout.splitlines()
+            packaged = {Path(entry).name for entry in tar_listing}
+            self.assertIn('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', packaged)
+            self.assertIn('cccccccccccccccccccccccccccccccc', packaged)
+            self.assertNotIn('build-cache-1.lock', packaged)
+            self.assertNotIn('gc.properties', packaged)
         upload = self.named_step(self.compile_tests, 'Share compiled outputs with the unit shards')
         shared = "(needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')"
         self.assertIn(shared, upload)
-        self.assertIn(shared, self.named_step(self.compile_tests, 'Package new build-cache entries'))
+        self.assertIn(shared, package_step)
         self.assertIn('name: unit-compile-cache-${{ matrix.flavor }}', upload)
         self.assertIn('retention-days: 1', upload)
         self.assertIn('overwrite: true', upload)
-        self.assertIn('-newer "$RUNNER_TEMP/compile-started"',
-                      self.named_step(self.compile_tests, 'Package new build-cache entries'))
+        self.assertIn('-newer "$RUNNER_TEMP/compile-started"', package_step)
+        self.assertIn('-anewer "$RUNNER_TEMP/compile-started"', package_step)
         self.assertIn('    needs: [changes, compile-tests]\n', self.tests_job)
         download = self.named_step(self.tests_job, 'Download compiled outputs')
         self.assertIn('name: unit-compile-cache-${{ matrix.flavor }}', download)
@@ -1462,13 +1501,11 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('matrix.flavor', changed)
         self.assertNotIn('continue-on-error', changed)
         tooling = self.named_step(self.build_contracts, 'Compile (Kotlin)')
-        self.assertIn(':app:compileDevZapstoreDebugAndroidTestKotlin', tooling)
-        self.assertIn('if [[ "$CI_FULL_MATRIX" != true ]]; then', tooling)
+        self.assertNotIn('AndroidTestKotlin', tooling)
         self.assertIn(':app:compileDevPlayDebugAndroidTestKotlin', self.secondary)
         suite = self.named_step(self.tests_job, 'Unit tests')
-        self.assertIn('if [[ "$ORG_GRADLE_PROJECT_ciTestShard" == 0 && "$CI_FULL_MATRIX" == true ]]; then', suite)
-        for compiler in ('Kotlin', 'JavaWithJavac'):
-            self.assertIn(':app:compileDev${{ matrix.flavor }}DebugAndroidTest' + compiler, suite)
+        self.assertNotIn('AndroidTestKotlin', suite)
+        self.assertNotIn('AndroidTestJavaWithJavac', suite)
         self.assertIn('./gradlew "${extra_tasks[@]}" :app:testDev', suite)
         self.assertIn(':benchmark:compileDevZapstoreBenchmarkReleaseKotlin', tooling)
         self.assertIn(':benchmark:assembleDevZapstoreBenchmarkRelease', tooling)
@@ -1486,6 +1523,10 @@ class AndroidCiGateTest(unittest.TestCase):
                      'Verify selected dependency security floors'):
             self.named_step(self.compile_tests, name)
         self.assertIn('android-ci-reports-compile-tests-${{ matrix.flavor }}', self.compile_tests)
+        # AIDL header normalization keeps compile*Kotlin and compile*JavaWithJavac cache keys stable across jobs.
+        app_build = (ROOT / 'app/build.gradle.kts').read_text()
+        self.assertIn('name.startsWith("compile") && name.endsWith("Aidl")', app_build)
+        self.assertIn(' * Using: aidl', app_build)
 
     def run_recorded_step(self, job, step_name, flavor, precheck, full, shard='0', touched=(), summaries=None):
         """Run one workflow step with a Gradle wrapper that prints its arguments.
@@ -1525,6 +1566,7 @@ class AndroidCiGateTest(unittest.TestCase):
             result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
                 cwd=directory, capture_output=True, text=True,
                 env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
+                     'GRADLE_USER_HOME': str(Path(directory) / 'gradle-home'),
                      'ORG_GRADLE_PROJECT_ciTestShard': shard, 'ORG_GRADLE_PROJECT_ciTestShardCount': '4',
                      'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp),
                      'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 5)})
@@ -1587,8 +1629,18 @@ class AndroidCiGateTest(unittest.TestCase):
 
     def test_instrumented_compile_tasks_have_one_owner_per_mode(self):
         """Execute real task selectors with a recording wrapper, never Android tooling."""
-        for precheck, full in (('true', 'false'), ('false', 'false'), ('false', 'true')):
+        for mode, precheck, full, compile_flavors in (
+            ('precheck', 'true', 'false', ('Zapstore', 'Play')),
+            ('legacy-pr', 'false', 'false', ('Zapstore',)),
+            ('full', 'false', 'true', ('Zapstore', 'Play')),
+        ):
             owners = []
+            for flavor in compile_flavors:
+                arguments = self.run_recorded_step(
+                    self.compile_tests, 'Compile main and test source sets', flavor, precheck, full,
+                )
+                owners.extend(argument for argument in arguments
+                              if argument.endswith(('AndroidTestKotlin', 'AndroidTestJavaWithJavac')))
             for job, step_name, flavor in (
                 (self.build_contracts, 'Compile (Kotlin)', 'Zapstore'),
                 (self.tests_job, 'Unit tests', 'Zapstore'),
@@ -1599,13 +1651,12 @@ class AndroidCiGateTest(unittest.TestCase):
                 arguments = self.run_recorded_step(job, step_name, flavor, precheck, full)
                 owners.extend(argument for argument in arguments
                               if argument.endswith(('AndroidTestKotlin', 'AndroidTestJavaWithJavac')))
-            expected = ([] if precheck == 'true' else
-                        [':app:compileDevZapstoreDebugAndroidTestKotlin'] if full == 'false' else
-                        [':app:compileDevZapstoreDebugAndroidTestKotlin',
-                         ':app:compileDevZapstoreDebugAndroidTestJavaWithJavac',
-                         ':app:compileDevPlayDebugAndroidTestKotlin',
-                         ':app:compileDevPlayDebugAndroidTestJavaWithJavac'])
-            self.assertEqual(owners, expected, (precheck, full))
+            expected = [
+                f':app:compileDev{flavor}DebugAndroidTest{compiler}'
+                for flavor in compile_flavors
+                for compiler in ('Kotlin', 'JavaWithJavac')
+            ]
+            self.assertEqual(owners, expected, (mode, precheck, full))
 
     def test_missing_or_extra_dependency_evidence_blocks(self):
         for job in self.dependencies:
