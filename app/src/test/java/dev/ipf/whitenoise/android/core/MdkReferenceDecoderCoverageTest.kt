@@ -301,12 +301,15 @@ class MdkReferenceDecoderCoverageTest {
         )
 
         val cardPresentation = appModuleSource("$STATE_SRC/ConversationEventCardPresentation.kt")
-        val needsReadBody = cardPresentation.functionBody("needsEventCardRead")
+        val needsReadBody = cardPresentation.functionBody("isLaterPageCardCandidate")
         assertFalse(
-            "needsEventCardRead must not call sync nostrEventReferences",
+            "isLaterPageCardCandidate must not call sync nostrEventReferences",
             "nostrEventReferences(" in needsReadBody,
         )
-        assertTrue("needsEventCardRead must check uncached tokens", "hasUncachedNostrEventReference(" in needsReadBody)
+        assertTrue(
+            "isLaterPageCardCandidate must check uncached tokens",
+            "hasUncachedNostrEventReference(" in needsReadBody,
+        )
     }
 
     /** Verifies MdkReferenceDecoder maps every ReferenceDecodeErrorFfi variant without leaking input. */
