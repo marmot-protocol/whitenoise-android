@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.holdCacheFileInUse
 import dev.ipf.whitenoise.android.media.permitsPreview
@@ -218,7 +219,10 @@ internal suspend fun decodeStoredVideoPoster(probe: () -> File?): Bitmap? =
         val file = probe() ?: return@withContext null
         holdCacheFileInUse(file)
         try {
-            IsolatedMediaDecoder.probe(file, STORED_THUMBNAIL_EDGE_PX, poster = true)?.poster
+            IsolatedMediaDecoder
+                .probe(file, STORED_THUMBNAIL_EDGE_PX, poster = true)
+                ?.poster
+                ?.let(DisplayBitmaps::toHardwareForDisplay)
         } finally {
             releaseCacheFileInUse(file)
         }
@@ -246,7 +250,7 @@ private suspend fun decodeStoredPhoto(
         val lease = plaintext as? AttachmentPlaintext.Lease
         lease?.takeIf { it.verification?.permitsPreview("image/*") == true }?.let { image ->
             withContext(Dispatchers.IO + MediaTrustScope.element(domain)) {
-                decoder.decode(image.file, STORED_THUMBNAIL_EDGE_PX)
+                decoder.decode(image.file, STORED_THUMBNAIL_EDGE_PX)?.let(DisplayBitmaps::toHardwareForDisplay)
             }
         }
     }

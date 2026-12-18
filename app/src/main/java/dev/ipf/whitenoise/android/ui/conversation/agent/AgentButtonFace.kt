@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutIconSize
 import kotlinx.coroutines.delay
 
 /**
@@ -124,7 +125,13 @@ internal fun AgentFaceMarks(
 ) {
     val shown = face.shown ?: return
     val behind = face.behind
-    val frontSize = if (behind != null) StackedFrontSize else AgentFaceSize
+    val frontSize =
+        when {
+            behind != null -> StackedFrontSize
+            // A lab mark sits in the toolbar's icon box, so it matches the composer's other buttons.
+            face.showsLabMark(shown) && shown.lab != null -> ComposerShortcutIconSize
+            else -> AgentFaceSize
+        }
     Box(modifier.size(AgentFaceArea)) {
         behind?.let { other ->
             val pulse = key(other.pubkeyHex) { rememberAgentBreath(other.status == AgentStatus.Working) }

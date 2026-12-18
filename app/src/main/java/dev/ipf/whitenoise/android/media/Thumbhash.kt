@@ -82,9 +82,16 @@ object Thumbhash {
     fun decodeToImageBitmapCached(base64Hash: String?): ImageBitmap? {
         if (base64Hash.isNullOrBlank() || base64Hash.length > MAX_THUMBHASH_B64_CHARS) return null
         return cachedImageBitmap(base64Hash)
-            ?: decodeToBitmap(base64Hash)?.asImageBitmap()?.also {
+            ?: decodeToBitmap(base64Hash)?.let(DisplayBitmaps::toHardwareForDisplay)?.asImageBitmap()?.also {
                 synchronized(decodedImageCache) { decodedImageCache.put(base64Hash, it) }
             }
+    }
+
+    /** Releases cached decoded placeholders down to [trim]'s share; shown placeholders keep their bitmaps. */
+    internal fun trimMemory(trim: PresentationMemoryTrim) {
+        synchronized(decodedImageCache) {
+            decodedImageCache.trimToSize(trim.targetBytes(DECODED_CACHE_ENTRIES.toLong()).toInt())
+        }
     }
 
     /**

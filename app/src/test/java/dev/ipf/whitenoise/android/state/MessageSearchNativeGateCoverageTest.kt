@@ -76,7 +76,7 @@ class MessageSearchNativeGateCoverageTest {
             val reader =
                 GlobalSearchTimelineReader { pageQuery ->
                     gate.read {
-                        val needle = requireNotNull(pageQuery.search)
+                        val needle = pageQuery.search ?: return@read page()
                         scanned += needle
                         running += 1
                         mostConcurrent = maxOf(mostConcurrent, running)

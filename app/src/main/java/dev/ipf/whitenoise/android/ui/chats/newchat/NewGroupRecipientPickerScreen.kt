@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.account.startingAccount
+import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
@@ -47,7 +48,9 @@ internal fun NewGroupRecipientPickerScreen(
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
-        NewGroupRecipientAccountScreen(appState, selected, onBack, onConfirm, scannerContent)
+        ProvideLookalikeRows(appState) {
+            NewGroupRecipientAccountScreen(appState, selected, onBack, onConfirm, scannerContent)
+        }
     }
 }
 

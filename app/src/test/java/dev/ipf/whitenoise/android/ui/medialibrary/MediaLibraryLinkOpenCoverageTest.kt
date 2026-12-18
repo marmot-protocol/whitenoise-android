@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 
 import android.app.Application
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -10,9 +13,13 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
@@ -113,12 +120,83 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://xn--bcher-kva.example/path", launchedUrl())
     }
 
+    @Test fun retainedLinkShowsNativeWarningAndTheWholeDestination() {
+        val host = MarkdownLinkDisplayHostFfi("xn--bcher-kva.example", "bücher.example")
+        val destination = "https://${host.ascii}/" + "long-path/".repeat(60) + "last-segment"
+        val verdict =
+            MarkdownLinkVerdictFfi.External(
+                destination,
+                host,
+                listOf(MarkdownLinkConfirmationReasonFfi.INTERNATIONALIZED_HOST),
+            )
+        val entry =
+            MediaInventory.UrlEntry(
+                "task-reply",
+                "agent",
+                10uL,
+                destination,
+                verdict,
+                hasTranscriptDestination = false,
+            )
+        val tiles =
+            emptySharedMediaTiles().copy(
+                urls = listOf(entry),
+                urlSections = listOf(MediaMonthSection(0, listOf(IndexedValue(0, entry)))),
+            )
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("Go to message").assertDoesNotExist()
+        composeRule.onNodeWithText(host.ascii).performClick()
+        composeRule.onNodeWithText(host.unicode).assertIsDisplayed()
+        composeRule.onNodeWithText("A domain uses international characters.").assertIsDisplayed()
+        composeRule.onNodeWithText(destination).assertExists()
+        assertNull(launchedUrl())
+    }
+
     @Test fun cancellingTheConfirmationLaunchesNothing() {
         showTab("https://example.com/page")
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
         assertNull(launchedUrl())
+    }
+
+    /** An insertion keeps the dialog open, while removal of the tapped message withdraws it. */
+    @Test fun confirmationSurvivesReorderingAndClosesWhenTheTappedRowIsWithdrawn() {
+        val removed = linkMessage("removed", "https://example.com/removed", 1uL)
+        val kept = linkMessage("kept", "https://example.net/kept", 2uL)
+        val newer = linkMessage("newer", "https://example.com/removed", 3uL)
+        val initial = buildVisibleSharedMediaTiles(listOf(removed, kept), null, emptySet(), emptySet(), 100uL)
+        var tiles by mutableStateOf(initial)
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("example.com").performClick()
+        composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
+        composeRule.runOnIdle {
+            tiles = buildVisibleSharedMediaTiles(listOf(removed, kept, newer), null, emptySet(), emptySet(), 100uL)
+        }
+        composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
+        composeRule.runOnIdle {
+            tiles = buildVisibleSharedMediaTiles(listOf(kept, newer), null, emptySet(), emptySet(), 100uL)
+        }
+        composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
+        composeRule.onNodeWithText("example.com").assertIsDisplayed()
+        composeRule.onNodeWithText("example.net").assertIsDisplayed()
+        assertNull(launchedUrl())
+    }
+
+    /** An unavailable history exposes retry and never announces that the chat has no links. */
+    @Test fun failedSharedHistoryExposesRetry() {
+        var retries = 0
+        val tiles = emptySharedMediaTiles().copy(linkStatus = SharedLinkStatus(loading = false, retry = { retries++ }))
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("No links yet").assertDoesNotExist()
+        composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
+        assertEquals(1, retries)
     }
 
     /** No library file may launch a message URL itself; the Links tab must use the shared opener. */
@@ -132,7 +210,7 @@ class MediaLibraryLinkOpenCoverageTest {
         }
         val tab = mainSource("ui/medialibrary/MediaLibraryUrlTab.kt")
         assertTrue("openMarkdownLink(context, url)" in tab)
-        assertTrue("rememberLibraryLinkOpener {" in tab)
+        assertTrue("rememberLibraryLinkOpener(tiles.urls)" in tab)
     }
 
     private fun linkMessage(

@@ -1,8 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import dev.ipf.whitenoise.android.ui.decodeEmojiImage
+import dev.ipf.whitenoise.android.ui.decodeSoftwareEmojiBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -23,7 +22,7 @@ internal suspend fun decodeNotificationEmojiInterruptibly(
     return try {
         val result =
             runInterruptible(Dispatchers.IO) {
-                decodeEmojiImage(bytes, domain)?.asAndroidBitmap().also { decoded = it }
+                decodeSoftwareEmojiBitmap(bytes, domain).also { decoded = it }
             }
         currentCoroutineContext().ensureActive()
         handedOff = true

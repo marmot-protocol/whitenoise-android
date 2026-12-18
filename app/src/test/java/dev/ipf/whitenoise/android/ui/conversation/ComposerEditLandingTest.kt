@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -8,10 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -31,6 +34,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDITOR_VIEWP
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_RESIZE_HANDLE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerEditFocusEffect
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -168,6 +172,77 @@ class ComposerEditLandingTest {
         }
     }
 
+    /** Prefilled edit mode requests focus and shows the keyboard during its first composition without a frame delay. */
+    @Test
+    fun composerEditFocusRequestsFocusAndKeyboardInFirstComposition() {
+        var focusBeforeEffect = false
+        var showsBeforeEffect = -1
+        val keyboard = RecordingKeyboardController()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    onPickFromGallery = {},
+                    editingMessageId = editingId.value,
+                    editingInitialText = editingId.value?.let { "Edited body" },
+                    composerFocus = focus,
+                    softwareKeyboardController = keyboard,
+                    textState = draft,
+                    onBottomInputChanged = {
+                        focusBeforeEffect = draft.focusRequestedForEdit
+                        showsBeforeEffect = keyboard.showCalls
+                    },
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.publishEditMotionState {
+            editingId.value = "ee".repeat(32)
+            draft.beginEdit("ee".repeat(32), "Edited body")
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithTag(COMPOSER_EDITOR_VIEWPORT_TAG).assertIsFocused()
+        assertTrue("SideEffect must request focus before LaunchedEffect runs", focusBeforeEffect)
+        assertEquals("SideEffect must show the keyboard before LaunchedEffect runs", 1, showsBeforeEffect)
+        assertEquals("LaunchedEffect must not call show a second time", 1, keyboard.showCalls)
+    }
+
+    /** A failed initial focus request does not keep retrying focus or keyboard show on later recompositions. */
+    @Test
+    fun failedInitialEditFocusDoesNotRetryOnLaterRecompositions() {
+        val keyboard = RecordingKeyboardController()
+        val attachField = mutableStateOf(false)
+        rule.setContent {
+            ComposerEditFocusEffect(
+                textState = draft,
+                editingMessageId = editingId.value,
+                editingInitialText = editingId.value?.let { "Edited body" },
+                composerFocus = focus,
+                softwareKeyboardController = keyboard,
+                onBottomInputChanged = {},
+            )
+            if (attachField.value) {
+                Box(Modifier.focusRequester(focus).focusable())
+            }
+        }
+        rule.runOnIdle {
+            editingId.value = "ee".repeat(32)
+            draft.beginEdit("ee".repeat(32), "Edited body")
+        }
+        rule.waitForIdle()
+        assertFalse("Unattached FocusRequester cannot acquire focus", draft.focusRequestedForEdit)
+        assertEquals("Failed SideEffect focus must not show the keyboard", 0, keyboard.showCalls)
+        // Attaching the field on a later recomposition must not trigger another edit-start focus attempt.
+        rule.runOnIdle { attachField.value = true }
+        rule.waitForIdle()
+        assertFalse("Subsequent recompositions must not retry focus", draft.focusRequestedForEdit)
+        assertEquals("Subsequent recompositions must not retry keyboard show", 0, keyboard.showCalls)
+    }
+
     /** Check the last moving frames as well as the first native frame and the settled editor. */
     private fun verifyLanding(text: String) {
         val source = mountEmptyComposer(text)
@@ -292,4 +367,18 @@ class ComposerEditLandingTest {
             paragraphDirection = resolveEditParagraphDirection(layout),
         )
     }
+}
+
+/** Counts software keyboard show requests during edit-start composition tests. */
+private class RecordingKeyboardController : SoftwareKeyboardController {
+    var showCalls: Int = 0
+        private set
+
+    /** Records a software keyboard show request. */
+    override fun show() {
+        showCalls++
+    }
+
+    /** Ignores keyboard hide requests in focus-start tests. */
+    override fun hide() = Unit
 }

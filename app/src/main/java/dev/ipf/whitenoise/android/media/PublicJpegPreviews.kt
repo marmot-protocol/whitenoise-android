@@ -104,7 +104,7 @@ internal class PublicJpegPreviewLoader {
             override fun sizeOf(
                 key: String,
                 value: Bitmap,
-            ): Int = value.allocationByteCount
+            ): Int = DisplayBitmaps.byteCount(value)
         }
     private val failures =
         object : LinkedHashMap<String, Long>() {
@@ -168,6 +168,7 @@ internal class PublicJpegPreviewLoader {
                                 .within(domain) {
                                     IsolatedMediaDecoder.decode(bytes, edge = PREVIEW_DECODE_EDGE, oriented = true)
                                 }?.takeIf { admitted() }
+                                ?.let(DisplayBitmaps::toHardwareForDisplay)
                                 ?.also {
                                     pixels.put(key, it)
                                     if (!admitted()) pixels.remove(key)

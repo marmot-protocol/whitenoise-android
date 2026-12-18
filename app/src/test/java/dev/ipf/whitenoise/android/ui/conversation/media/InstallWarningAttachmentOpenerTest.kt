@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +17,7 @@ import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
 import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
+import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
@@ -25,6 +27,7 @@ import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.resolveAttachmentPlaintext
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.settings.privacyAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -59,8 +62,12 @@ class InstallWarningAttachmentOpenerTest {
 
     @get:Rule val folder = TemporaryFolder()
 
+    private val settings = privacyAppState(UsageDiagnosticsDecisionFfi.DECLINED).settings
+
+    /** The file confirmation preference cannot bypass the separate installation warning. */
     @Test fun cancellingTheWarningNeverReachesTheInstallerChecks() {
         assumeTrue(BuildConfig.SELF_UPDATE_ENABLED)
+        settings.updateAskBeforeOpeningFiles(false)
         val result = open("wallet.apk", "application/octet-stream")
         composeRule.onNodeWithText("This file is an Android app.", substring = true).assertExists()
         assertFalse(result.isCompleted)
@@ -94,14 +101,9 @@ class InstallWarningAttachmentOpenerTest {
         composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CANCEL_TAG).assertDoesNotExist()
     }
 
+    /** The prompt uses the verified type even when the sender supplied a different type. */
     @Test fun ordinaryFilesConfirmWithVerifiedTypeInsteadOfApkWarning() {
-        val verifiedPdf =
-            verifiedSource(
-                fileName = "report.pdf",
-                kind = AttachmentKindFfi.PDF,
-                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
-                openClass = AttachmentOpenClassFfi.DOCUMENT,
-            )
+        val verifiedPdf = pdf("report.pdf")
         val result = open("spoof.html", "application/octet-stream", source = verifiedPdf)
         awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
         composeRule.onNodeWithTag(RECEIVED_APK_INSTALL_CONFIRM_TAG).assertDoesNotExist()
@@ -112,29 +114,65 @@ class InstallWarningAttachmentOpenerTest {
 
         composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).answer()
         assertEquals(OpenAttachmentResult.Opened, await(result))
+        assertTrue(settings.askBeforeOpeningFiles)
         val launched = shadowApplication().nextStartedActivity
         assertNotNull(launched)
         assertEquals(Intent.ACTION_VIEW, launched.action)
         assertEquals("application/pdf", launched.type)
     }
 
+    /** Exercise the setting twice in one session, including a pending local file between verified opens. */
+    @Test fun checkingOpenSkipsOnlyVerifiedFilesUntilTheSwitchIsRestored() {
+        val first = open("one.pdf", "application/pdf", source = pdf("one.pdf"))
+        awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).assertIsOff().answer()
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).answer()
+        assertEquals(OpenAttachmentResult.Opened, await(first))
+        assertFalse(settings.askBeforeOpeningFiles)
+        val next = start("two.pdf", "application/pdf", pdf("two.pdf"))
+        assertEquals(OpenAttachmentResult.Opened, await(next))
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
+        val pending = start("pending.txt", "text/plain")
+        awaitTag(EXTERNAL_OPEN_CANCEL_TAG)
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CANCEL_TAG).answer()
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(pending))
+        settings.updateAskBeforeOpeningFiles(true)
+        val restored = start("three.pdf", "application/pdf", pdf("three.pdf"))
+        awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).assertIsOff()
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CANCEL_TAG).answer()
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(restored))
+    }
+
+    /** Final platform validation may refuse a file after the reader checks the box. */
+    @Test fun missingFileAtHandoffLeavesConfirmationOn() {
+        val source = pdf("removed.pdf")
+        val result = open("removed.pdf", "application/pdf", source = source)
+        awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).answer()
+        assertTrue(source.delete())
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).answer()
+        assertEquals(OpenAttachmentResult.MissingArtifact, await(result))
+        assertTrue(settings.askBeforeOpeningFiles)
+        assertNull(shadowApplication().peekNextStartedActivity())
+    }
+
+    /** Checking the box is provisional until the reader accepts the handoff. */
     @Test fun cancellingExternalOpenConfirmationLeavesFileUnopened() {
-        val verifiedText =
-            verifiedSource(
-                fileName = "notes.txt",
-                kind = AttachmentKindFfi.PLAIN_TEXT,
-                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
-                openClass = AttachmentOpenClassFfi.DOCUMENT,
-            )
+        val verifiedText = verifiedSource("notes.txt", AttachmentKindFfi.PLAIN_TEXT)
         val result = open("notes.txt", "text/plain", source = verifiedText)
         awaitTag(EXTERNAL_OPEN_CANCEL_TAG)
         composeRule.onNodeWithText("Text (text/plain)", substring = true).assertExists()
 
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).answer()
         composeRule.onNodeWithTag(EXTERNAL_OPEN_CANCEL_TAG).answer()
         assertEquals(OpenAttachmentResult.DestinationNotVisible, await(result))
+        assertTrue(settings.askBeforeOpeningFiles)
         assertNull(shadowApplication().peekNextStartedActivity())
     }
 
+    /** A save-only verdict must still block dispatch when ordinary confirmation is off. */
     @Test fun refusedSaveOnlyFileSkipsExternalOpenConfirmation() {
         val archive =
             verifiedSource(
@@ -143,6 +181,7 @@ class InstallWarningAttachmentOpenerTest {
                 declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
                 openClass = AttachmentOpenClassFfi.ARCHIVE,
             )
+        settings.updateAskBeforeOpeningFiles(false)
         val result = open("bundle.zip", "application/zip", source = archive)
         assertEquals(OpenAttachmentResult.SaveOnly, await(result))
         composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
@@ -150,6 +189,7 @@ class InstallWarningAttachmentOpenerTest {
         assertNull(shadowApplication().peekNextStartedActivity())
     }
 
+    /** A disguised APK cannot reach an external viewer through a remembered choice. */
     @Test fun hiddenApkRefusesAsSaveOnlyWithoutOrdinaryConfirmation() {
         val hiddenApk =
             verifiedSource(
@@ -159,6 +199,7 @@ class InstallWarningAttachmentOpenerTest {
                 openClass = AttachmentOpenClassFfi.RUNS_CODE,
                 declaredMediaType = "application/pdf",
             )
+        settings.updateAskBeforeOpeningFiles(false)
         val result = open("invoice.pdf", "application/pdf", source = hiddenApk)
         assertEquals(OpenAttachmentResult.SaveOnly, await(result))
         composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
@@ -166,12 +207,15 @@ class InstallWarningAttachmentOpenerTest {
         assertNull(shadowApplication().peekNextStartedActivity())
     }
 
+    /** Replacing the prompt must discard the previous checkbox state. */
     @Test fun aSecondOrdinaryOpenDeclinesTheUnansweredFirst() {
-        val first = open("first.txt", "text/plain")
+        val first = open("same.pdf", "application/pdf", source = pdf("same.pdf"))
         awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
-        val second = start("second.txt", "text/plain")
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).answer()
+        val second = start("same.pdf", "application/pdf", pdf("same.pdf"))
         assertEquals(OpenAttachmentResult.DestinationNotVisible, await(first))
         awaitTag(EXTERNAL_OPEN_CANCEL_TAG)
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).assertIsOff()
         assertFalse(second.isCompleted)
 
         composeRule.onNodeWithTag(EXTERNAL_OPEN_CANCEL_TAG).answer()
@@ -179,14 +223,32 @@ class InstallWarningAttachmentOpenerTest {
         composeRule.onNodeWithTag(EXTERNAL_OPEN_CANCEL_TAG).assertDoesNotExist()
     }
 
-    @Test fun hiddenDestinationSuppressesExternalOpenConfirmation() {
-        val result =
-            open(
-                fileName = "notes.txt",
-                mediaType = "text/plain",
-                dispatchGuard = AttachmentDispatchGuard(canDispatch = { false }),
-            )
+    /** A checked prompt loses authority as soon as the originating surface disappears. */
+    @Test fun losingTheSurfaceBeforeOpenDiscardsTheCheckedChoice() {
+        var visible = true
+        val guard = AttachmentDispatchGuard(canDispatch = { visible })
+        val result = open("view.pdf", "application/pdf", source = pdf("view.pdf"), dispatchGuard = guard)
+        awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).answer()
+        visible = false
+        composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).answer()
         assertEquals(OpenAttachmentResult.DestinationNotVisible, await(result))
+        assertTrue(settings.askBeforeOpeningFiles)
+        assertNull(shadowApplication().peekNextStartedActivity())
+    }
+
+    /** Skipping the dialog leaves both dispatch guards in force. */
+    @Test fun hiddenOrExpiredDestinationRefusesEvenWithPromptsOff() {
+        settings.updateAskBeforeOpeningFiles(false)
+        val hidden = AttachmentDispatchGuard(canDispatch = { false })
+        val result = open("notes.pdf", "application/pdf", source = pdf("notes.pdf"), dispatchGuard = hidden)
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(result))
+        val id = "13".repeat(32)
+        val fence = captureAttachmentRemovalFence(id, null)
+        AttachmentCachePublication.fenceMessagePublications(listOf(id))
+        val stale = AttachmentDispatchGuard(canDispatch = { true }, removalFence = fence)
+        val expired = start("old.pdf", "application/pdf", pdf("old.pdf"), stale)
+        assertEquals(OpenAttachmentResult.DestinationNotVisible, await(expired))
         composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
         assertNull(shadowApplication().peekNextStartedActivity())
     }
@@ -315,17 +377,11 @@ class InstallWarningAttachmentOpenerTest {
             assertEquals("application/pdf", fallback.verification?.verifiedMime)
         }
 
+    /** Expiry must release the cached file and discard the provisional choice together. */
     @Test fun expiringSourceMessageDismissesConfirmationReleasesFileAndBlocksDispatch() {
         val messageId = "ab".repeat(32)
         val ciphertextHash = "cd".repeat(32)
-        val verifiedPdf =
-            verifiedSource(
-                fileName = "disappearing.pdf",
-                kind = AttachmentKindFfi.PDF,
-                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
-                openClass = AttachmentOpenClassFfi.DOCUMENT,
-                declaredMediaType = "application/pdf",
-            )
+        val verifiedPdf = pdf("disappearing.pdf")
         val previousExecutor = AttachmentPlaintextCache.purgeOnReleaseExecutor
         AttachmentPlaintextCache.purgeOnReleaseExecutor = java.util.concurrent.Executor { it.run() }
         try {
@@ -338,6 +394,7 @@ class InstallWarningAttachmentOpenerTest {
                     dispatchGuard = AttachmentDispatchGuard(canDispatch = { true }, removalFence = fence),
                 )
             awaitTag(EXTERNAL_OPEN_CONFIRM_TAG)
+            composeRule.onNodeWithTag(EXTERNAL_OPEN_REMEMBER_TAG).answer()
             // Simulates purge during open prompt: deferred deletion keeps the file until the hold is released.
             AttachmentPlaintextCache.deleteNowOrOnRelease(verifiedPdf)
             assertTrue("dialog hold must defer deletion until expiry releases it", verifiedPdf.exists())
@@ -346,6 +403,7 @@ class InstallWarningAttachmentOpenerTest {
             AttachmentCachePublication.fenceMessagePublications(listOf(messageId), listOf(ciphertextHash))
             assertEquals(OpenAttachmentResult.DestinationNotVisible, await(result))
             composeRule.onNodeWithTag(EXTERNAL_OPEN_CONFIRM_TAG).assertDoesNotExist()
+            assertTrue(settings.askBeforeOpeningFiles)
             assertFalse("releasing the prompt on expiry must delete the deferred file", verifiedPdf.exists())
             assertNull(shadowApplication().peekNextStartedActivity())
         } finally {
@@ -353,18 +411,12 @@ class InstallWarningAttachmentOpenerTest {
         }
     }
 
+    /** Recheck message lifetime before handing the file to Android. */
     @Test fun expiredFenceBeforeDispatchBlocksExternalOpen() =
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Application>()
             val messageId = "ef".repeat(32)
-            val verifiedPdf =
-                verifiedSource(
-                    fileName = "expired.pdf",
-                    kind = AttachmentKindFfi.PDF,
-                    declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
-                    openClass = AttachmentOpenClassFfi.DOCUMENT,
-                    declaredMediaType = "application/pdf",
-                )
+            val verifiedPdf = pdf("expired.pdf")
             val fence = captureAttachmentRemovalFence(messageId, null)
             AttachmentCachePublication.fenceMessagePublications(listOf(messageId))
             val result =
@@ -468,7 +520,10 @@ class InstallWarningAttachmentOpenerTest {
             WhiteNoiseTheme {
                 // Without motion the dialog accepts a tap and answers at once, whatever animation state earlier tests
                 // in this JVM left behind.
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides false) {
+                CompositionLocalProvider(
+                    LocalSystemAnimationsEnabled provides false,
+                    LocalExternalOpenSettings provides settings,
+                ) {
                     opener = rememberInstallWarningAttachmentOpener(sender)
                 }
             }
@@ -495,11 +550,20 @@ class InstallWarningAttachmentOpenerTest {
         return File(sharedDir, "test_${System.nanoTime()}_$fileName").apply { writeText("content") }
     }
 
+    /** Create a verified PDF that qualifies for the remembered choice. */
+    private fun pdf(name: String) =
+        verifiedSource(
+            fileName = name,
+            kind = AttachmentKindFfi.PDF,
+            declaredMediaType = "application/pdf",
+        )
+
+    /** Seed a native verdict for the test file so the opener follows the verified-file path. */
     private fun verifiedSource(
         fileName: String,
         kind: AttachmentKindFfi,
-        declaredMatch: AttachmentDeclaredMatchFfi,
-        openClass: AttachmentOpenClassFfi,
+        declaredMatch: AttachmentDeclaredMatchFfi = AttachmentDeclaredMatchFfi.MATCHES,
+        openClass: AttachmentOpenClassFfi = AttachmentOpenClassFfi.DOCUMENT,
         declaredMediaType: String = "application/octet-stream",
     ): File =
         VerifiedDocument(

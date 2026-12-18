@@ -81,7 +81,9 @@ object NotificationChannels {
                 NotificationChannelSpec.ACCOUNT_SECURITY,
                 -> Unit
 
-                NotificationChannelSpec.USER_EVENT_SUMMARY -> {
+                NotificationChannelSpec.AGENT_COMPLETIONS,
+                NotificationChannelSpec.USER_EVENT_SUMMARY,
+                -> {
                     setSound(null, null)
                     enableVibration(false)
                 }
@@ -106,6 +108,7 @@ object NotificationChannels {
             NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions
             NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions
             NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies
+            NotificationChannelSpec.AGENT_COMPLETIONS -> R.string.notification_channel_agent_completions
             NotificationChannelSpec.INVITES -> R.string.notification_channel_invites
             NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership
             NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates
@@ -121,6 +124,7 @@ object NotificationChannels {
             NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions_default
             NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions_default
             NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies_default
+            NotificationChannelSpec.AGENT_COMPLETIONS -> R.string.notification_channel_agent_completions
             NotificationChannelSpec.INVITES -> R.string.notification_channel_invites_default
             NotificationChannelSpec.GROUP_MEMBERSHIP -> R.string.notification_channel_group_membership_default
             NotificationChannelSpec.APP_UPDATES -> R.string.notification_channel_app_updates_global
@@ -136,6 +140,7 @@ object NotificationChannels {
             NotificationChannelSpec.MENTIONS -> R.string.notification_channel_mentions_default_description
             NotificationChannelSpec.REACTIONS -> R.string.notification_channel_reactions_default_description
             NotificationChannelSpec.AGENT_REPLIES -> R.string.notification_channel_agent_replies_default_description
+            NotificationChannelSpec.AGENT_COMPLETIONS -> R.string.notification_channel_agent_completions_description
             NotificationChannelSpec.INVITES -> R.string.notification_channel_invites_default_description
             NotificationChannelSpec.GROUP_MEMBERSHIP ->
                 R.string.notification_channel_group_membership_default_description

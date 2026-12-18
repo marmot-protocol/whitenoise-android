@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import java.util.Locale
 
 /**
@@ -19,7 +20,10 @@ internal fun notificationConversationIcon(
     title: String,
     seed: String,
     avatarBitmap: Bitmap?,
-): IconCompat = IconCompat.createWithBitmap(avatarBitmap ?: notificationMonogramBitmap(title, seed))
+): IconCompat =
+    IconCompat.createWithBitmap(
+        avatarBitmap?.let(DisplayBitmaps::ensureSoftware) ?: notificationMonogramBitmap(title, seed),
+    )
 
 internal fun notificationMonogramBitmap(
     title: String,
@@ -90,7 +94,9 @@ internal fun notificationSenderPerson(
         .setName(content.senderName)
         .setKey(content.senderKey)
         .apply {
-            if (!redacted) avatarBitmap?.let { setIcon(IconCompat.createWithBitmap(it)) }
+            if (!redacted) {
+                avatarBitmap?.let(DisplayBitmaps::ensureSoftware)?.let { setIcon(IconCompat.createWithBitmap(it)) }
+            }
         }.build()
 
 /** Uses the existing reaction title, including group context, as the actor's single header label. */

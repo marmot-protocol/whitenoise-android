@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.app.Notification
+import android.app.Notification.GROUP_ALERT_CHILDREN
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -114,6 +115,28 @@ class LocalNotificationPresenterAlertBudgetTest : LocalNotificationPresenterConv
             assertFalse(posted.single().isOnlyAlertOnce())
         }
 
+    /**
+     * Agent completions starts with no sound and no vibration. Its card hands the ring back but is written as a
+     * normal post, so it keeps its heads-up banner, and a person's message a second later still rings.
+     */
+    @Test
+    fun aSilentAgentCompletionLeavesTheNextMessageAudible() =
+        runBlocking {
+            AgentCompletionRegistry.remember("account-a", "group-a", "done")
+            try {
+                assertTrue(showBudgetCard("done"))
+                now += 1_000
+                assertTrue(showBudgetCard("person"))
+            } finally {
+                AgentCompletionRegistry.clearForTest()
+            }
+
+            val completion = posted.first()
+            assertEquals(NotificationChannelSpec.AGENT_COMPLETIONS.id, completion.channelId)
+            assertEquals("the soundless card is not built silent", GROUP_ALERT_CHILDREN, completion.groupAlertBehavior)
+            assertFalse("the next message rings", posted.last().isOnlyAlertOnce())
+        }
+
     /** Over speech a message card is written silently and a mention rings; once speech stops, cards ring. */
     @Test
     fun spokenAudioWritesMessagesSilentlyButMentionsRing() =
@@ -143,6 +166,7 @@ class LocalNotificationPresenterAlertBudgetTest : LocalNotificationPresenterConv
             assertEquals(listOf(false), posted.map { it.isOnlyAlertOnce() })
         }
 
+    /** Shows a first post for [messageIdHex] in the default test chat. */
     private suspend fun showBudgetCard(
         messageIdHex: String,
         timestampMs: Long = now,

@@ -25,6 +25,7 @@ import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.MediaInventory
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.setFeatureShotContent
@@ -157,6 +158,30 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("shared.message.second-message").performClick()
         assertEquals(listOf("first-message", "second-message"), jumped)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_links_month_source_light.png")
+    }
+
+    /** A failed scan offers retry, and a completed scan with no links has its own empty state. */
+    @Test fun linksHistoryFailureShowsRetry() {
+        MediaDownloadIntegrationFixture().use { fixture ->
+            val tiles = emptyTiles()
+            var status by mutableStateOf(SharedLinkStatus(loading = false, retry = {}))
+            composeRule.setFeatureShotContent(darkTheme = true) {
+                SharedContentScaffold(
+                    category = SharedContentCategory.Links,
+                    filter = SharedVisualFilter.All,
+                    onFilter = {},
+                    onBack = {},
+                    loading = false,
+                ) {
+                    UrlLibraryTab(tiles.copy(linkStatus = status), rememberLazyListState(), fixture.state) {}
+                }
+            }
+            composeRule.onNodeWithText("Retry").assertIsDisplayed()
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_links_retry_dark.png")
+            composeRule.runOnIdle { status = SharedLinkStatus(loading = false, retry = null) }
+            composeRule.onNodeWithText("No links yet").assertIsDisplayed()
+            composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_links_empty_dark.png")
+        }
     }
 
     private fun renderDestination(

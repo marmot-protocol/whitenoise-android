@@ -10,10 +10,11 @@ import dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX
 import dev.ipf.whitenoise.android.media.DisplayAvatarGeneration
 import dev.ipf.whitenoise.android.media.DisplayAvatarKey
 import dev.ipf.whitenoise.android.media.DisplayAvatarPixels
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -51,16 +52,20 @@ internal suspend fun WhiteNoiseAppState.restoreStartupDisplayAvatars(
                         } else {
                             emptyMap()
                         }
-                    pack.forEach { (key, pixels) ->
-                        if (ready.trySend(RestoredDisplayAvatar(key, pixels, fromPointEntry = false)).isFailure) {
+                    val sendPromoted = { key: DisplayAvatarKey, pixels: DisplayAvatarPixels, fromPoint: Boolean ->
+                        if (!coroutineContext.isActive) {
                             pixels.bitmap.recycle()
+                        } else {
+                            val prepared = pixels.copy(bitmap = DisplayBitmaps.toHardwareForDisplay(pixels.bitmap))
+                            if (ready.trySend(RestoredDisplayAvatar(key, prepared, fromPoint)).isFailure) {
+                                prepared.bitmap.recycle()
+                            }
                         }
                     }
+                    pack.forEach { (key, pixels) -> sendPromoted(key, pixels, false) }
                     (missing - pack.keys).forEach { key ->
-                        currentCoroutineContext().ensureActive()
-                        displayAvatars.read(key, generation)?.let { pixels ->
-                            ready.send(RestoredDisplayAvatar(key, pixels, fromPointEntry = true))
-                        }
+                        coroutineContext.ensureActive()
+                        displayAvatars.read(key, generation)?.let { sendPromoted(key, it, true) }
                     }
                 }
             } finally {
@@ -81,6 +86,7 @@ internal suspend fun WhiteNoiseAppState.restoreStartupDisplayAvatars(
     }
 }
 
+/** Publishes already-promoted disk pixels under the generation fence, recycling if stale or already resident. */
 internal fun WhiteNoiseAppState.publishDisplayAvatar(
     key: DisplayAvatarKey,
     pixels: DisplayAvatarPixels,
@@ -144,16 +150,29 @@ internal fun durableDisplayAvatarKey(
     }
 }
 
+/** Reads and promotes one display avatar off the UI thread, recycling if cancelled before publication. */
 internal suspend fun WhiteNoiseAppState.restoreDisplayAvatar(
     key: DisplayAvatarKey,
     generation: DisplayAvatarGeneration,
     lifetime: Long,
 ) {
-    val pixels =
+    var promoted: DisplayAvatarPixels? = null
+    var handedOff = false
+    try {
         withContext(Dispatchers.IO) {
-            runCatchingCancellable { displayAvatars.read(key, generation) }.getOrNull()
+            runCatchingCancellable {
+                promoted =
+                    displayAvatars.read(key, generation)?.let {
+                        it.copy(bitmap = DisplayBitmaps.toHardwareForDisplay(it.bitmap))
+                    }
+            }
         }
-    if (pixels != null) publishDisplayAvatar(key, pixels, generation, lifetime)
+        val pixels = promoted ?: return
+        handedOff = true
+        publishDisplayAvatar(key, pixels, generation, lifetime)
+    } finally {
+        if (!handedOff) promoted?.bitmap?.recycle()
+    }
 }
 
 internal fun WhiteNoiseAppState.persistDisplayAvatar(
