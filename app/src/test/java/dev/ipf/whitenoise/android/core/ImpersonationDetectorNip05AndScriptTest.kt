@@ -270,6 +270,28 @@ class ImpersonationDetectorNip05AndScriptTest {
         assertEquals(LookalikeReason.ExactSkeleton, latinDiacriticMatch?.reason)
     }
 
+    /** Preserve distinctions between Arabic letters while folding optional vowel marks. */
+    @Test
+    fun arabicHamzaAndMaddaRemainDistinctAfterCanonicalDecomposition() {
+        val trusted =
+            TrustedContactReference(aliceHex, listOf("امل"), priority = ImpersonationDetector.PRIORITY_ACTIVE_DM)
+        for (name in listOf("أمل", "إمل", "آمل", "ا\u0654مل", "ا\u065Fمل")) {
+            assertNull(
+                name,
+                ImpersonationDetector.detect(
+                    LookalikeCandidate(attackerHex, listOf(name)),
+                    listOf(trusted),
+                    setOf(aliceHex),
+                ),
+            )
+        }
+        assertEquals("ا", ImpersonationSkeleton.normalizeLabel("ا\u0652").skeleton)
+        val short = LookalikeCandidate(attackerHex, listOf("ا\u0657مل"))
+        val vowelMatch = ImpersonationDetector.detect(short, listOf(trusted), setOf(aliceHex))
+        assertEquals(LookalikeReason.ExactSkeleton, vowelMatch?.reason)
+        assertEquals(LookalikeSeverity.Caution, vowelMatch?.severity)
+    }
+
     @Test
     fun arabicHarakatAndHebrewNiqqudFoldToExactSkeleton() {
         val arabicMatch =

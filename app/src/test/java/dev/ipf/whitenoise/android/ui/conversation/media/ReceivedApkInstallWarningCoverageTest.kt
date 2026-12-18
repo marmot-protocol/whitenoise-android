@@ -55,8 +55,8 @@ class ReceivedApkInstallWarningCoverageTest {
         assertTrue("ReceivedApkInstallConfirmation(apkInstallConfirmation," in bubble)
     }
 
-    /** Every non-APK external attachment open confirms with the verified MIME before dispatching `ACTION_VIEW`. */
-    @Test fun everyExternalAttachmentOpenConfirmsWithVerifiedType() {
+    /** Every ordinary external open checks the confirmation policy before dispatching `ACTION_VIEW`. */
+    @Test fun everyExternalAttachmentOpenChecksConfirmationPolicy() {
         val root = mainSourceFile()
         val externalOpenCallers =
             mainKotlinFiles()
@@ -69,7 +69,9 @@ class ReceivedApkInstallWarningCoverageTest {
         assertEquals(sortedSetOf(LAUNCHERS), externalOpenCallers)
         val launchers = appModuleSource("$MAIN/$LAUNCHERS")
         assertTrue("rememberExternalAttachmentOpenConfirmation()" in launchers)
-        assertTrue("if (!confirmExternalOpen(source, mediaType, fileName, dispatchGuard))" in launchers)
+        assertTrue("val decision = confirmExternalOpen(source, mediaType, fileName, dispatchGuard)" in launchers)
+        assertTrue("if (decision == OpenDecision.Cancel)" in launchers)
+        assertTrue("decision == OpenDecision.OpenAndRemember && result == OpenAttachmentResult.Opened" in launchers)
         val confirmation = appModuleSource("$MAIN/$EXTERNAL_CONFIRMATION")
         assertTrue("source.documentVerification" in confirmation)
         assertTrue("canOpenDocument(requestedInstaller = false)" in confirmation)

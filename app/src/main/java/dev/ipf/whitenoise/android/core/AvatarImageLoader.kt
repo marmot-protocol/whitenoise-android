@@ -54,10 +54,8 @@ object AvatarImageLoader {
     /** The account whose public-profile domain decodes kind-0 pictures, attached by the app state. */
     @Volatile private var activeAccount: () -> String? = { null }
 
-    // Bumped by clear(); older in-flight fetches discard results so logout/account switches stay isolated.
     private val cacheLifetime = StalenessGuard()
-
-    // Observable presentation token; the guard remains authoritative for async publication.
+    private var publicProfileLifetime = cacheLifetime.capture()
     private val observedCacheLifetime = mutableLongStateOf(cacheLifetime.capture())
     private val requestLifetime = StalenessGuard()
 
@@ -502,6 +500,7 @@ object AvatarImageLoader {
             .resetForAccount()
         synchronized(lock) {
             observedCacheLifetime.longValue = cacheLifetime.advance()
+            publicProfileLifetime = cacheLifetime.capture()
             cache.evictAll()
             animatedSources.clear()
             retireRequestsLocked()
@@ -509,21 +508,15 @@ object AvatarImageLoader {
         }
     }
 
-    /**
-     * Retires account-private stored pixels, animation bytes and reads while preserving already decoded
-     * public URL images and their animated sources.
-     */
+    /** A runtime change retires profile handoffs and stored pixels but keeps decoded public URLs. */
     internal fun clearStoredAvatars() = clearStoredAvatarsWithPrefix(STORED_AVATAR_KEY_PREFIX)
 
-    /**
-     * [clearStoredAvatars] narrowed to the stored keys that begin with [keyPrefix], such as one contact's private
-     * pictures after a Save or Clear, so every other stored avatar, such as the chat row picture a cleared choice
-     * falls back to (#3635), stays decoded. Reads and the cache lifetime are still retired.
-     */
+    /** A narrower private edit retires reads but preserves unrelated public and stored pictures (#3635). */
     internal fun clearStoredAvatarsWithPrefix(keyPrefix: String) {
         val retired = { key: String -> isStoredAvatarKey(key) && key.startsWith(keyPrefix) }
         synchronized(lock) {
             observedCacheLifetime.longValue = cacheLifetime.advance()
+            if (!keyPrefix.startsWith(PRIVATE_CONTACT_KEY_PREFIX)) publicProfileLifetime = cacheLifetime.capture()
             cache.evictStoredAvatars(retired)
             animatedSources.keysSnapshot().filter(retired).forEach(animatedSources::remove)
             retireRequestsLocked()
@@ -603,6 +596,12 @@ object AvatarImageLoader {
 
     /** The image already held for [key], whether it came from a URL fetch or MarmotKit's durable store. */
     internal fun cachedImage(key: String): ImageBitmap? = cached(key.trim())
+
+    /** Only for reusing public pixels. Async reads must still use [currentCacheLifetime]. */
+    internal fun currentPublicProfileLifetime(): Long {
+        observedCacheLifetime.longValue
+        return synchronized(lock) { publicProfileLifetime }
+    }
 
     /** The cache lifetime a durable read must capture before it suspends; [clear] makes it stale. */
     internal fun currentCacheLifetime(): Long {
@@ -690,8 +689,7 @@ object AvatarImageLoader {
         if (variant == ProfileImageVariant.AVATAR) AvatarCacheDiagnostics.decode(AvatarCacheKind.PROFILE)
         return dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope.within(domain) {
             val target = profileImageDecodeTarget(bytes, maxDimension) ?: return@within null
-            dev.ipf.whitenoise.android.media.MediaPipeline
-                .decodeSampledBitmap(bytes, target)
+            decodeProfileDisplayBitmap(bytes, target)
         }
     }
 }

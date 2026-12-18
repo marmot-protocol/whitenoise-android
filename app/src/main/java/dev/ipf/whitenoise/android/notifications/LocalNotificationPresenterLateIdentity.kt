@@ -9,6 +9,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.LocusIdCompat
 import androidx.core.graphics.drawable.IconCompat
 import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.EXTRA_GENERATION
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup.dismissalTime
 
@@ -26,7 +27,8 @@ internal suspend fun LocalNotificationPresenter.arrivedPictures(
     } else {
         resolveAvatars(sources, update).takeIf { (conversation, sender) ->
             val shown = sources.conversationBitmap
-            (conversation !== shown && conversation?.sameAs(shown) != true) || sender !== sources.senderBitmap
+            (conversation !== shown && !DisplayBitmaps.pixelsSameAs(conversation, shown)) ||
+                sender !== sources.senderBitmap
         }
     }
 
@@ -91,7 +93,10 @@ internal fun LocalNotificationPresenter.rewriteWithLatePictures(
     if (inputs == null || livePerson == null) return false
     val (conversation, senderPicture) = refresh.pictures
     val sender =
-        senderPicture?.let { livePerson.toBuilder().setIcon(IconCompat.createWithBitmap(it)).build() } ?: livePerson
+        senderPicture
+            ?.let(DisplayBitmaps::ensureSoftware)
+            ?.let { bitmap -> livePerson.toBuilder().setIcon(IconCompat.createWithBitmap(bitmap)).build() }
+            ?: livePerson
     val (title, seed) = inputs
     val contact = card.recordedIdentityContact() ?: refresh.identityContact
     val identity =

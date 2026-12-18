@@ -34,6 +34,20 @@ class AppHostSettingsTest {
         preferences.edit().clear().commit()
     }
 
+    /** The default is safe, and the same choice loads after a process or account change. */
+    @Test
+    fun fileConfirmationIsDeviceWideAndSurvivesReload() {
+        val first = settings()
+        assertTrue(first.askBeforeOpeningFiles)
+        first.updateAskBeforeOpeningFiles(false)
+        assertFalse(first.askBeforeOpeningFiles)
+        host.activeAccountRef = "bob"
+        val reloaded = settings()
+        assertFalse(reloaded.askBeforeOpeningFiles)
+        reloaded.updateAskBeforeOpeningFiles(true)
+        assertTrue(settings().askBeforeOpeningFiles)
+    }
+
     /** Debug rows render only while both switches are on, and each switch keeps its own value. */
     @Test
     fun streamingDebugRequiresDeveloperMode() {

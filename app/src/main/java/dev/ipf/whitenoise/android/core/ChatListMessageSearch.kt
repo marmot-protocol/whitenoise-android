@@ -5,9 +5,8 @@ import dev.ipf.whitenoise.android.search.GlobalSearchEpochBounds
 import java.util.Locale
 
 /**
- * Pure logic for message search (issues #290 and #1944): which locally stored timeline records are searchable
- * plaintext, whether a record satisfies the needle and the sender, date and content filters, and the snippet with
- * its highlight range that shows *why* a message matched.
+ * Decides which local timeline records match the query and its sender, date and content filters, and builds the
+ * snippet with a highlight range that shows why a message matched.
  *
  * No Marmot/FFI, Android, or Compose types are referenced here on purpose -- everything is plain Kotlin so it can
  * be unit-tested directly. Global message results and in-chat search feed it records read from the
@@ -157,32 +156,49 @@ object ChatListMessageSearch {
         val mediaLabels: List<String>
             get() = emptyList()
 
+        /** Display names of accepted attachments. An unnamed attachment supplies no filename match. */
+        val attachmentNames: List<String>
+            get() = emptyList()
+
+        /** Canonical targets when native tokens describe the displayed body. */
+        val webLinks: List<String>?
+            get() = null
+
+        /** Whether the displayed body contains a web link. */
+        val hasWebLinks: Boolean
+            get() = webLinks?.isNotEmpty() ?: MESSAGE_SEARCH_LINK.containsMatchIn(plaintext)
+
         /** Whether MDK placed the row in a NIP-22 thread (its projected `thread` is set). */
         val inThread: Boolean
             get() = false
     }
 
     /**
-     * A row counts when it is a searchable body kind, satisfies the needle (or carries content without one) and
-     * the filters.
+     * A row counts when it passes the filters and its body or an accepted attachment's name matches the needle.
+     * A filter-only search accepts rows with either a body or an attachment.
      */
     fun isEligibleMatch(
         record: SearchableRecord,
         ciNeedle: String,
         constraints: MessageSearchConstraints? = null,
-        bodyScanLimit: Int = BODY_SEARCH_SCAN_LIMIT,
-    ): Boolean {
-        val hasBody = record.plaintext.isNotBlank()
-        val needleSatisfied =
-            if (ciNeedle.isEmpty()) {
-                hasBody || record.mediaTypes.isNotEmpty()
-            } else {
-                hasBody && bodyMatches(record.plaintext, ciNeedle, bodyScanLimit)
-            }
-        return !record.deleted &&
+        normalizeBodyWhitespace: Boolean = false,
+    ): Boolean =
+        !record.deleted &&
             isSearchableKind(record.kind, record.inThread) &&
-            needleSatisfied &&
+            matchesNeedle(record, ciNeedle, normalizeBodyWhitespace) &&
             (constraints == null || constraints.matches(record))
+
+    /** Match the visible body, accepted attachment names, or canonical web destinations. */
+    private fun matchesNeedle(
+        record: SearchableRecord,
+        ciNeedle: String,
+        normalizeBodyWhitespace: Boolean,
+    ): Boolean {
+        if (ciNeedle.isEmpty()) return record.plaintext.isNotBlank() || record.mediaTypes.isNotEmpty()
+        return searchTextContains(record.plaintext, ciNeedle) ||
+            (normalizeBodyWhitespace && bodyMatches(record.plaintext, ciNeedle, Int.MAX_VALUE)) ||
+            record.attachmentNames.any { searchTextContains(it, ciNeedle) } ||
+            record.webLinks.orEmpty().any { searchTextContains(it, ciNeedle) }
     }
 
     /** Snippet for a filter-only match: the leading body text, else the first attachment label. */
@@ -238,7 +254,11 @@ data class MessageSearchConstraints(
             (dateBounds == null || dateBounds.containsUnixSeconds(record.timelineAt)) &&
             (
                 contentKinds.isEmpty() ||
-                    messageSearchContentKinds(record.plaintext, record.mediaTypes).any { it in contentKinds }
+                    messageSearchContentKinds(
+                        record.plaintext,
+                        record.mediaTypes,
+                        hasWebLinks = GlobalSearchContentKind.LINKS in contentKinds && record.hasWebLinks,
+                    ).any { it in contentKinds }
             )
 
     /**
@@ -253,14 +273,21 @@ data class MessageSearchConstraints(
 
 private val MESSAGE_SEARCH_LINK = Regex("(?i)(https?://|www\\.)\\S+")
 
-/** The prototype's content classification: text, links, images & video, voice & audio, files, any attachment. */
+/** Literal substring matching uses the same Unicode lowercase rule as MDK's timeline query. */
+internal fun searchTextContains(
+    text: String,
+    lowerNeedle: String,
+): Boolean = lowerNeedle.isNotEmpty() && text.lowercase(Locale.ROOT).contains(lowerNeedle)
+
+/** Search content classes for the displayed body and accepted attachments. */
 fun messageSearchContentKinds(
     plaintext: String,
     mediaTypes: List<String>,
+    hasWebLinks: Boolean = MESSAGE_SEARCH_LINK.containsMatchIn(plaintext),
 ): Set<GlobalSearchContentKind> =
     buildSet {
         if (plaintext.isNotBlank()) add(GlobalSearchContentKind.TEXT)
-        if (MESSAGE_SEARCH_LINK.containsMatchIn(plaintext)) add(GlobalSearchContentKind.LINKS)
+        if (hasWebLinks) add(GlobalSearchContentKind.LINKS)
         if (mediaTypes.isNotEmpty()) add(GlobalSearchContentKind.ANY_ATTACHMENT)
         mediaTypes.forEach { type ->
             when {

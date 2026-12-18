@@ -99,7 +99,12 @@ internal fun rememberComposerAgentChrome(
                 null
             }
         }
-    val stop = rememberComposerStopAction(working, controller, controller.appState)
+    val stop =
+        if (controller.isDirectConversation) {
+            rememberComposerStopAction(working, controller, controller.appState)
+        } else {
+            null
+        }
     return remember(status, stop, modelGate) { ComposerAgentChrome(status, stop, modelGate) }
 }
 

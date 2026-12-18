@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.app.ActivityManager
 import android.content.Context
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
+import dev.ipf.whitenoise.android.media.MediaThumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -39,6 +41,9 @@ private fun mediaThumbnailCacheMaxBytes(context: Context): Long =
             mediaThumbnailCacheBytes = it
         }
     }
+
+/** Accurate byte count for a cached decoded thumbnail, including `Bitmap.Config.HARDWARE` entries. */
+internal fun mediaThumbnailByteCount(thumbnail: MediaThumbnail): Int = DisplayBitmaps.byteCount(thumbnail.bitmap)
 
 /** Probes RAM away from the UI and applies the budget on the cache's owning dispatcher. */
 internal suspend fun loadMediaThumbnailCacheBudget(

@@ -578,7 +578,7 @@ internal fun GroupDetailsScreen(
             }
         }
 
-        val sharedMediaTiles = rememberSharedMediaTiles(controller, appState)
+        val sharedMediaTiles = rememberSharedMediaTiles(controller, appState, mediaLibraryCategory != null)
         val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
         val showDisappearingPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }

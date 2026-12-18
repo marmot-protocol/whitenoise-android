@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AnimationSourceAdmission
 import dev.ipf.whitenoise.android.media.AttachmentAnimationAdmission
 import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MAX_ANIMATION_SOURCE_WORK_PIXELS
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
@@ -248,7 +249,8 @@ private suspend fun decodeViewerVectorPresentation(
                         source.inspection.height.toDouble(),
                     ),
                     VIEWER_DETAIL_EDGE,
-                )?.let { DecodedAttachmentPresentation.Static(it) }
+                )?.let(DisplayBitmaps::toHardwareForDisplay)
+                ?.let { DecodedAttachmentPresentation.Static(it) }
         },
         discard = { it.releaseOwnedPresentation() },
     )

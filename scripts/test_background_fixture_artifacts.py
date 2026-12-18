@@ -200,5 +200,26 @@ class ResponsivenessSignerOutputTest(unittest.TestCase):
                 exec(parser, {'verification': output, 're': re, 'role': 'after', 'variant': 'debug'})
 
 
+class KotlinCompilerHeapGuardTest(unittest.TestCase):
+    """Prevent Kotlin compile heap regressions in gradle.properties and multi-variant fixture builds."""
+
+    def test_gradle_properties_keeps_5g_kotlin_daemon_heap(self):
+        """Default Kotlin daemon heap matches CI's 5 GiB ceiling instead of the 4 GiB OOM cliff."""
+        root = Path(__file__).resolve().parents[1]
+        lines = (root / 'gradle.properties').read_text().splitlines()
+        self.assertIn('kotlin.daemon.jvmargs=-Xmx5g', lines)
+
+    def test_multi_variant_fixture_builds_isolate_kotlin_compiler_in_process(self):
+        """Back-to-back --no-daemon fixture builds run Kotlin in-process so variants do not share a daemon."""
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / '.github/workflows/android-staging-apk.yml').read_text()
+        blocks = workflow.split('fixture_flags=(')[1:]
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            flags = block.split(')', 1)[0]
+            self.assertIn('--no-daemon', flags)
+            self.assertIn('-Pkotlin.compiler.execution.strategy=in-process', flags)
+
+
 if __name__ == "__main__":
     unittest.main()

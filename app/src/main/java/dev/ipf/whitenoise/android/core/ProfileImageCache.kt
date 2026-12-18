@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.core
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 
 internal const val MAX_AVATAR_BYTES = 2 * 1024 * 1024
@@ -186,11 +187,7 @@ internal class PartitionedProfileImageCache(
             override fun sizeOf(
                 key: String,
                 value: CachedProfileFrame,
-            ): Int =
-                value.image
-                    .asAndroidBitmap()
-                    .byteCount
-                    .coerceAtLeast(1)
+            ): Int = DisplayBitmaps.byteCount(value.image.asAndroidBitmap())
 
             /**
              * Records bounded cache eviction diagnostics and notifies avatar observers when their
@@ -208,6 +205,15 @@ internal class PartitionedProfileImageCache(
         }
     }
 }
+
+/** Decodes a profile avatar or banner in the current trust scope and promotes it for display. */
+internal fun decodeProfileDisplayBitmap(
+    bytes: ByteArray,
+    targetEdgePx: Int,
+): android.graphics.Bitmap? =
+    dev.ipf.whitenoise.android.media.MediaPipeline
+        .decodeSampledBitmap(bytes, targetEdgePx)
+        ?.let(DisplayBitmaps::toHardwareForDisplay)
 
 /** The avatar-variant request for [url], whose cache key stays the bare URL. */
 internal fun avatarRequest(

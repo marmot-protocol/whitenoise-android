@@ -322,25 +322,25 @@ internal class PinnedConversationShortcuts(
             } else {
                 PinnedConversationPicture(null)
             }
-        val priorIdentity = original?.extras?.getString(PICTURE_IDENTITY)
-        val retainIcon =
-            priorIdentity != null &&
-                priorIdentity in picture.missingIdentities &&
-                original != null &&
-                shortcutPreviewAllowed(context, original)
         val platformId = original?.id ?: capability.shortcutId
-        val icon =
-            if (privacy.allowed) {
-                notificationConversationIcon(label, platformId, picture.bitmap?.let(::boundedPinnedAvatar))
+        val retainedIdentity =
+            original
+                ?.extras
+                ?.getString(PICTURE_IDENTITY)
+                ?.takeIf {
+                    privacy.allowed && it in picture.missingIdentities && shortcutPreviewAllowed(context, original)
+                }
+        val resolvedIcon =
+            if (retainedIdentity != null) {
+                ResolvedPinIcon(icon = null, identity = retainedIdentity, drawnPicture = null)
             } else {
-                IconCompat.createWithResource(context, R.drawable.ic_conversation_shortcut_mark)
+                resolvePinIcon(context, privacy.allowed, label, platformId, picture)
             }
         val extras =
             checkNotNull(conversationShortcutAccountExtras(capability.accountRef)).apply {
                 stampShortcutPreview(privacy, this)
                 putBoolean(NotificationPreviewPreferences.EXTRA_HIDDEN, !privacy.allowed)
-                val iconIdentity = if (retainIcon) priorIdentity else picture.identity
-                if (iconIdentity != null) putString(PICTURE_IDENTITY, iconIdentity)
+                if (resolvedIcon.identity != null) putString(PICTURE_IDENTITY, resolvedIcon.identity)
             }
         val shortcut =
             ShortcutInfoCompat
@@ -348,14 +348,14 @@ internal class PinnedConversationShortcuts(
                 .setShortLabel(label.take(MAX_LABEL_LENGTH))
                 .setLongLabel(label)
                 // Android preserves its existing icon when an update omits that property.
-                .apply { if (!retainIcon) setIcon(icon) }
+                .apply { if (resolvedIcon.icon != null) setIcon(resolvedIcon.icon) }
                 .setIntent(PinnedConversationNavigation.intent(context, capability))
                 .setLongLived(true)
                 .setExtras(extras)
                 .build()
         presentation?.contact?.let { stampContactPictureShortcut(shortcut, it, conversationIcon = true) }
         // The source pixels, not their bounded copy, which is a new bitmap on every build.
-        return BuiltPin(shortcut, picture.bitmap.takeUnless { retainIcon })
+        return BuiltPin(shortcut, resolvedIcon.drawnPicture)
     }
 
     /** Evaluate live selection only at the final privacy-checked write; legacy callers supply pixels directly. */
@@ -374,16 +374,31 @@ internal class PinnedConversationShortcuts(
             )
 
     /** Bound platform icon bytes without acquiring media or mutating the source bitmap. */
-    private fun boundedPinnedAvatar(bitmap: Bitmap): Bitmap {
-        val edge = maxOf(bitmap.width, bitmap.height)
-        if (edge <= MAX_ICON_EDGE) return bitmap
-        val scale = MAX_ICON_EDGE.toFloat() / edge
-        return Bitmap.createScaledBitmap(
-            bitmap,
-            (bitmap.width * scale).toInt().coerceAtLeast(1),
-            (bitmap.height * scale).toInt().coerceAtLeast(1),
-            true,
-        )
+    internal fun boundedPinnedAvatar(bitmap: Bitmap): Bitmap? {
+        val software =
+            dev.ipf.whitenoise.android.media.DisplayBitmaps
+                .ensureSoftware(bitmap) ?: return null
+        val edge = maxOf(software.width, software.height)
+        return if (edge <= MAX_ICON_EDGE) {
+            software
+        } else {
+            val scale = MAX_ICON_EDGE.toFloat() / edge
+            var handedOff = false
+            try {
+                val scaled =
+                    Bitmap.createScaledBitmap(
+                        software,
+                        (software.width * scale).toInt().coerceAtLeast(1),
+                        (software.height * scale).toInt().coerceAtLeast(1),
+                        true,
+                    )
+                if (software !== bitmap && scaled !== software) software.recycle()
+                handedOff = true
+                scaled
+            } finally {
+                if (!handedOff && software !== bitmap) software.recycle()
+            }
+        }
     }
 
     /** Recognizes app-owned launcher entries by their stored pin action and matching shortcut ID. */
@@ -456,6 +471,36 @@ private class BuiltPin(
     val shortcut: ShortcutInfoCompat,
     val picture: Bitmap? = null,
 )
+
+/** Resolved shortcut icon, picture identity, and source bitmap drawn for a pinned shortcut build. */
+private class ResolvedPinIcon(
+    val icon: IconCompat?,
+    val identity: String?,
+    val drawnPicture: Bitmap?,
+)
+
+/** Resolves the shortcut icon, picture identity, and drawn source bitmap without stamping undrawn avatars. */
+private fun PinnedConversationShortcuts.resolvePinIcon(
+    context: Context,
+    privacyAllowed: Boolean,
+    label: String,
+    platformId: String,
+    picture: PinnedConversationPicture,
+): ResolvedPinIcon {
+    if (!privacyAllowed) {
+        return ResolvedPinIcon(
+            icon = IconCompat.createWithResource(context, R.drawable.ic_conversation_shortcut_mark),
+            identity = picture.identity,
+            drawnPicture = null,
+        )
+    }
+    val bounded = picture.bitmap?.let(::boundedPinnedAvatar)
+    return ResolvedPinIcon(
+        icon = notificationConversationIcon(label, platformId, bounded),
+        identity = picture.identity.takeIf { bounded != null || picture.bitmap == null },
+        drawnPicture = picture.bitmap.takeIf { bounded != null },
+    )
+}
 
 /** What a broad refresh is about to write to [pinned], built only when the caller keeps a [receipt]. */
 private fun pinRefreshFingerprint(
