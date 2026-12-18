@@ -54,7 +54,7 @@ class AgentChatMotionDeviceTest {
     private val back = By.desc(context.getString(R.string.back))
     private val model = By.textContains("Model")
     private val deep = By.text("Deep")
-    private val atlasOpen = By.textContains("Atlas").clickable(true)
+    private val atlasOpen = By.textContains("Atlas")
 
     /** Drill in and out through both headers, then revoke the setting synchronously on selection. */
     @Test
@@ -223,12 +223,15 @@ class AgentChatMotionDeviceTest {
     fun switchAndClearMentionInTheFirstMenu() =
         record("agent_target") { fixture, mark ->
             val initial = node(groupButton).visibleBounds
-            val atlasMention = By.desc(context.getString(R.string.agent_selector_mention_agent, "Atlas"))
-            val riverMention = By.desc(context.getString(R.string.agent_selector_mention_agent, "River"))
+            val atlasMention =
+                By.desc(context.getString(R.string.agent_selector_mention_agent, "Atlas")).checkable(true)
+            val riverMention =
+                By.desc(context.getString(R.string.agent_selector_mention_agent, "River")).checkable(true)
             tap(groupButton, "open", mark)
             assertFalse(node(atlasMention).isChecked)
             assertFalse(node(riverMention).isChecked)
             tap(atlasMention, "target_first", mark)
+            scenario.scenario.onActivity { assertEquals(listOf("Atlas"), fixture.targets) }
             assertTrue(node(atlasMention).isChecked)
             tap(riverMention, "switch_to_second", mark)
             assertTrue(node(riverMention).isChecked)

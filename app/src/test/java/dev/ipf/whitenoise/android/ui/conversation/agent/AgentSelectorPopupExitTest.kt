@@ -9,6 +9,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -235,10 +236,10 @@ class AgentSelectorPopupExitTest {
         )
         val nova = "b".repeat(64)
         val mention = rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.$nova")
-        mention.assertIsOn().performClick()
+        mention.assertContentDescriptionEquals("Mention Nova in my messages").assertIsOn().performTouchInput { click() }
         mention.assertIsOff()
         assertTrue(expanded.value)
-        rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.$nova").performClick()
+        rule.onNodeWithText("Nova").performTouchInput { click() }
         rule.waitForIdle()
         rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
         assertEquals(false, targeted.value)

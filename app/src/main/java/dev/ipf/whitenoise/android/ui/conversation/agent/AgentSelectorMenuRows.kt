@@ -30,6 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -177,10 +178,14 @@ private fun AgentSummaryMentionButton(
     onTarget: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val label = stringResource(R.string.agent_selector_mention_agent, entry.name)
     IconToggleButton(
         checked = entry.targeted,
         onCheckedChange = { onTarget() },
-        modifier = Modifier.testTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.${entry.pubkeyHex}"),
+        modifier =
+            Modifier.testTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.${entry.pubkeyHex}").semantics {
+                contentDescription = label
+            },
         colors =
             IconButtonDefaults.iconToggleButtonColors(
                 checkedContainerColor = colors.primary,
@@ -189,7 +194,7 @@ private fun AgentSummaryMentionButton(
     ) {
         Icon(
             painterResource(R.drawable.ic_alternate_email),
-            contentDescription = stringResource(R.string.agent_selector_mention_agent, entry.name),
+            contentDescription = null,
             modifier = Modifier.size(20.dp),
         )
     }
