@@ -1,6 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -142,4 +147,98 @@ class ComposerEditGeometryTest {
             assertEquals(0f, blur * editComposerSurfaceAlpha(progress), 0f)
         }
     }
+
+    /** Rising IME clearance and top-of-canvas bounds clamp the wake offset, and only draws record lastWakeOffsetPx. */
+    @Test
+    fun editWakeOffsetClampsAboveRisingImeAndTopOfCanvasAndOnlyRecordsOnDraw() {
+        val state =
+            EditFlightImeState(imeCoupled = true, wakeTravelPx = 32f).apply {
+                landingStartProgress = null
+                canvasCoordinates = FakeCanvasCoordinates(Offset.Zero, IntSize(400, 800))
+            }
+        val lowFrame = Rect(120f, 520f, 340f, 600f)
+        val risingIme =
+            EditImeMetrics(imeBottomPx = 240, imeTargetBottomPx = 0, navBottomPx = 24, heldImeBottomPx = null)
+        // Non-draw reads must not mutate lastWakeOffsetPx.
+        val readOnly = state.editWakeOffsetPx(lowFrame, EDIT_COLD_LEAD_END, risingIme, recordDraw = false)
+        assertEquals(-40f, readOnly, 0.01f)
+        assertEquals(0f, state.lastWakeOffsetPx, 0f)
+        // Draw reads record lastWakeOffsetPx and clamp strictly above the rising IME edge (800 - 240 = 560).
+        val drawn = state.editWakeOffsetPx(lowFrame, EDIT_COLD_LEAD_END, risingIme, recordDraw = true)
+        assertEquals(-40f, drawn, 0.01f)
+        assertEquals(-40f, state.lastWakeOffsetPx, 0.01f)
+        // A tall rising IME must never push the bubble top above canvas.top (0f).
+        val topFrame = Rect(120f, 20f, 340f, 100f)
+        val extremeIme = risingIme.copy(imeBottomPx = 760)
+        val topClamped = state.editWakeOffsetPx(topFrame, EDIT_COLD_LEAD_END, extremeIme, recordDraw = false)
+        assertEquals(-20f, topClamped, 0.01f)
+        assertEquals(0f, topFrame.top + topClamped, 0.01f)
+        // Latching freezes the last drawn offset once landing starts.
+        state.latchWakeOffset()
+        state.landingStartProgress = EDIT_COLD_LEAD_END
+        assertEquals(-40f, state.editWakeOffsetPx(lowFrame, 0.8f, risingIme, recordDraw = true), 0.01f)
+    }
+
+    /** A bubble taller than the canvas skips wake offset instead of crashing coerceIn. */
+    @Test
+    fun editWakeOffsetHandlesOversizedBubbleWithoutCrashing() {
+        val state =
+            EditFlightImeState(imeCoupled = true, wakeTravelPx = 32f).apply {
+                landingStartProgress = null
+                canvasCoordinates = FakeCanvasCoordinates(Offset.Zero, IntSize(400, 800))
+            }
+        val oversized = Rect(20f, -40f, 380f, 860f)
+        val cold = EditImeMetrics(imeBottomPx = 0, imeTargetBottomPx = 0, navBottomPx = 24, heldImeBottomPx = null)
+        assertEquals(0f, state.editWakeOffsetPx(oversized, EDIT_COLD_LEAD_END, cold, recordDraw = true), 0f)
+        assertEquals(0f, state.lastWakeOffsetPx, 0f)
+    }
+
+    /** Vertical progress stays zero while waiting for a destination even if the IME inset begins rising. */
+    @Test
+    fun verticalProgressStaysZeroBeforeLandingStartsEvenWithRisingIme() {
+        val state = EditFlightImeState(imeCoupled = true).apply { landingStartProgress = null }
+        val source = Rect(120f, 520f, 340f, 600f)
+        val target = Rect(16f, 440f, 384f, 560f)
+        val live = Rect(16f, 500f, 384f, 620f)
+        val rising = EditImeMetrics(imeBottomPx = 240, imeTargetBottomPx = 0, navBottomPx = 24, heldImeBottomPx = null)
+        assertEquals(0f, state.verticalProgress(source, target, live, 0.25f, rising), 0f)
+    }
+}
+
+/** Minimal attached [LayoutCoordinates] stub for pure-JUnit wake-offset geometry tests. */
+private class FakeCanvasCoordinates(
+    private val origin: Offset,
+    override val size: IntSize,
+) : LayoutCoordinates {
+    override val providedAlignmentLines: Set<AlignmentLine> = emptySet()
+    override val parentLayoutCoordinates: LayoutCoordinates? = null
+    override val parentCoordinates: LayoutCoordinates? = null
+    override val isAttached: Boolean = true
+
+    /** Translates a window coordinate into this canvas's local coordinate space. */
+    override fun windowToLocal(relativeToWindow: Offset): Offset = relativeToWindow - origin
+
+    /** Translates a local coordinate into window coordinates. */
+    override fun localToWindow(relativeToLocal: Offset): Offset = origin + relativeToLocal
+
+    /** Translates a local coordinate into root coordinates. */
+    override fun localToRoot(relativeToLocal: Offset): Offset = origin + relativeToLocal
+
+    /** Translates a local coordinate into screen coordinates. */
+    override fun localToScreen(relativeToLocal: Offset): Offset = origin + relativeToLocal
+
+    /** Returns [relativeToSource] directly for single-root test geometry. */
+    override fun localPositionOf(
+        sourceCoordinates: LayoutCoordinates,
+        relativeToSource: Offset,
+    ): Offset = relativeToSource
+
+    /** Returns the full canvas bounds for single-root test geometry. */
+    override fun localBoundingBoxOf(
+        sourceCoordinates: LayoutCoordinates,
+        clipBounds: Boolean,
+    ): Rect = Rect(Offset.Zero, size.toSize())
+
+    /** Reports no custom alignment lines for the fake canvas. */
+    override fun get(alignmentLine: AlignmentLine): Int = AlignmentLine.Unspecified
 }

@@ -27,8 +27,9 @@ internal fun EditFlightImeState.editWakeSource(
     source: ComposerEditSource,
     handoff: Float,
     metrics: EditImeMetrics,
+    recordDraw: Boolean = false,
 ): ComposerEditSource {
-    val offset = editWakeOffsetPx(source.frameBoundsOnScreen, handoff, metrics)
+    val offset = editWakeOffsetPx(source.frameBoundsOnScreen, handoff, metrics, recordDraw)
     return if (offset == 0f) {
         source
     } else {
@@ -43,34 +44,39 @@ internal fun EditFlightImeState.editWakeSource(
  * Computes the vertical wake offset for [frame] at [handoff]. During an unheld cold-keyboard wait
  * ([EditFlightImeState.landingStartProgress] == null), eases smoothly across the wake window; once
  * the destination is known, returns the latched offset so the main flight continues without a jump.
+ * Only updates [EditFlightImeState.lastWakeOffsetPx] when [recordDraw] is true.
  */
 internal fun EditFlightImeState.editWakeOffsetPx(
     frame: Rect,
     handoff: Float,
     metrics: EditImeMetrics,
-): Float {
-    val canvas = canvasCoordinates?.screenBounds()
-    return when {
+    recordDraw: Boolean = false,
+): Float =
+    when {
         !imeCoupled || wakeTravelPx <= 0f -> 0f
         landingStartProgress != null -> latchedWakeOffsetPx
-        handoff <= 0f || canvas == null -> 0f
+        handoff <= 0f -> 0f
         else -> {
-            val fraction = (handoff / EDIT_COLD_LEAD_END).coerceIn(0f, 1f)
-            val direction = if (frame.bottom <= canvas.top + canvas.height * 0.5f) 1f else -1f
-            val raw =
-                (direction * wakeTravelPx * fraction)
-                    .coerceIn(canvas.top - frame.top, canvas.bottom - frame.bottom)
-            val offset =
-                if (metrics.usesImeProjection && metrics.imeBottomPx > metrics.navBottomPx) {
-                    minOf(raw, canvas.bottom - metrics.imeBottomPx - frame.bottom)
-                } else {
-                    raw
-                }
-            lastWakeOffsetPx = offset
-            offset
+            val canvas = canvasCoordinates?.screenBounds()
+            val minOffset = if (canvas != null) canvas.top - frame.top else 0f
+            val maxOffset = if (canvas != null) canvas.bottom - frame.bottom else 0f
+            if (canvas == null || minOffset >= maxOffset) {
+                0f
+            } else {
+                val fraction = (handoff / EDIT_COLD_LEAD_END).coerceIn(0f, 1f)
+                val direction = if (frame.bottom <= canvas.top + canvas.height * 0.5f) 1f else -1f
+                val raw = (direction * wakeTravelPx * fraction).coerceIn(minOffset, maxOffset)
+                val offset =
+                    if (metrics.usesImeProjection && metrics.imeBottomPx > metrics.navBottomPx) {
+                        minOf(raw, canvas.bottom - metrics.imeBottomPx - frame.bottom).coerceAtLeast(minOffset)
+                    } else {
+                        raw
+                    }
+                if (recordDraw) lastWakeOffsetPx = offset
+                offset
+            }
         }
     }
-}
 
 /** Fit the visible layout uniformly about its leading edge until it has room at full size. */
 internal fun editLineScale(

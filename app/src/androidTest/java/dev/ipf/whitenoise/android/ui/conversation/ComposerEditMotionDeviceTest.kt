@@ -300,10 +300,11 @@ class ComposerEditMotionDeviceTest {
             },
         )
         assertTrue("The bubble changed color before travel", waiting.all { it.fill == first.fill })
-        if (waiting.size > 1) {
+        val coldWake = waiting.filter { it.scrimAlpha < first.scrimAlpha }
+        if (coldWake.isNotEmpty()) {
             assertTrue(
                 "Cold keyboard wake held the bubble still",
-                abs(waiting.last().bounds.top - source.top) > 0.5f,
+                abs(coldWake.last().bounds.top - source.top) > 0.5f,
             )
         }
         val landing = frames.last()

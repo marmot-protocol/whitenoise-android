@@ -433,11 +433,6 @@ internal fun ComposerBar(
             dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true
     val dictationPendingElsewhere = dictationController?.blocksNewRequest == true && !dictationOwnedByComposer
     val composerTextEditOwnerId = textState.editOwnerId
-    // #321: a just-created conversation opens directly with the composer ready.
-    // Request focus and raise the soft keyboard exactly once per draft key,
-    // gated by a non-saveable flag so a direct in-place conversation switch
-    // can focus the new draft without recomposition re-firing it. Skipped while
-    // editing — the edit effect above already owns focus then.
     val keyboardController = softwareKeyboardController
     val focusManager = LocalFocusManager.current
     val controllerForDictation = dictationController

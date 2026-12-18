@@ -200,7 +200,7 @@ internal class EditFlightImeState(
 ) {
     var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
 
-    /** Only the backdrop and menu fade before the destination is known. */
+    /** Null during an unheld cold-keyboard wait while the backdrop fades and the bubble glides vertically. */
     var landingStartProgress by mutableStateOf<Float?>(0f)
 
     /** Latched vertical wake offset applied once the cold keyboard reports its destination. */
@@ -268,7 +268,7 @@ internal class EditFlightImeState(
         metrics: EditImeMetrics? = null,
     ): Float {
         val travel = travelProgress(progress)
-        if (!imeCoupled || metrics?.usesImeProjection == false) return travel
+        if (landingStartProgress == null || !imeCoupled || metrics?.usesImeProjection == false) return travel
         // A held composer reserves space before the keyboard appears. Placement can also lag a live resize.
         val gap = metrics?.let { appliedInset(it) - maxOf(it.imeBottomPx, it.navBottomPx) } ?: 0
         val edge = if (gap == 0) live else live.translate(0f, gap.toFloat())
@@ -343,7 +343,7 @@ private suspend fun BubbleFrameHandoff.awaitEditDock(
 /**
  * Wait for the replacement picture and allow a bounded time for Android to announce the dock.
  * A menu that reserved keyboard space already has a destination for both axes. With no reserved
- * space, soften the scrim without guessing the direction of travel.
+ * space, soften the scrim and keep a bounded vertical wake glide with steady width and color.
  */
 internal suspend fun BubbleFrameHandoff.awaitEditStart(
     state: EditFlightImeState,

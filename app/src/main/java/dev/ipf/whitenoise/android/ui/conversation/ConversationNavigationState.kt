@@ -165,10 +165,11 @@ internal fun ConversationBackHandler(
     closeSearch: () -> Unit,
     exitConversation: () -> Unit,
 ) {
-    val composerFocused = composerFocusedState.value
-    val imeIsOpen = imeIsOpenState.value
+    val composerFocused by composerFocusedState
+    val imeIsOpen by imeIsOpenState
     var composerDismissInProgress by composerDismissInProgressState
 
+    /** Resolves the live Back action from current focus, IME, and selection state. */
     fun currentBackAction() =
         conversationBackAction(
             textSelectionActive = textSelectionActive,

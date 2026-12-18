@@ -420,7 +420,7 @@ private fun DrawScope.drawEditFlightFrame(
     geometryObserver: ((ComposerEditFlightGeometry) -> Unit)?,
 ) {
     val canvasOrigin = imeState.canvasCoordinates?.canvasScreenOrigin() ?: return
-    val source = imeState.editWakeSource(active.source, handoff, metrics)
+    val source = imeState.editWakeSource(active.source, handoff, metrics, recordDraw = true)
     val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, source)
     val liftPx = imeState.effectiveLiftPx(metrics, resolved.surface.top, recordDraw = true)
     val targetSurface = if (liftPx != 0f) resolved.surface.translate(0f, -liftPx) else resolved.surface

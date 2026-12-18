@@ -26,6 +26,11 @@ import androidx.compose.ui.unit.Constraints
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 
+/** Non-reactive one-shot marker ensuring edit-start focus runs at most once per edit session. */
+private class EditFocusAttempt {
+    var done = false
+}
+
 /**
  * Applies edit prefill and requests focus as soon as the prefilled text commits to the editor,
  * avoiding a full-frame wait before waking a cold keyboard while keeping the first input
@@ -44,11 +49,11 @@ internal fun ComposerEditFocusEffect(
     val composerTextEditOwnerId = textState.editOwnerId
     // Also observe a tap cancelled before the first composition of the edit.
     val cancelledBeforeDraw = editingMessageId == null && composerTextEditOwnerId != null
+    val focusAttempt = remember(textState, editingMessageId) { EditFocusAttempt() }
+    val prefilledReady = editingMessageId != null && composerTextEditOwnerId == editingMessageId
     SideEffect {
-        if (editingMessageId != null &&
-            composerTextEditOwnerId == editingMessageId &&
-            !textState.focusRequestedForEdit
-        ) {
+        if (prefilledReady && !textState.focusRequestedForEdit && !focusAttempt.done) {
+            focusAttempt.done = true
             if (runCatching { composerFocus.requestFocus() }.getOrDefault(false)) {
                 softwareKeyboardController?.show()
                 textState.focusRequestedForEdit = true
@@ -59,7 +64,8 @@ internal fun ComposerEditFocusEffect(
         if (editingMessageId != null) {
             textState.beginEdit(editingMessageId, editingInitialText.orEmpty())
             onBottomInputChanged()
-            if (!textState.focusRequestedForEdit) {
+            if (!textState.focusRequestedForEdit && !focusAttempt.done) {
+                focusAttempt.done = true
                 if (runCatching { composerFocus.requestFocus() }.getOrDefault(false)) {
                     textState.focusRequestedForEdit = true
                 }

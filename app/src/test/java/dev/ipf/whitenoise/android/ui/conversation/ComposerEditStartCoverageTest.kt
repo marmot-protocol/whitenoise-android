@@ -455,7 +455,10 @@ class ComposerEditStartCoverageTest {
         assertFalse(motion.hidesEditorText)
     }
 
-    /** A low bubble must never move up and back down while a floating keyboard opens. */
+    /**
+     * A hidden keyboard that opens floating stays within bounded wake travel and lands directly
+     * on the resting editor without dock projection or a settle tail.
+     */
     @Test
     fun hiddenKeyboardThatOpensFloatingLandsOnTheActualEditorWithoutATail() {
         val send = ComposerSendMotion()
@@ -477,7 +480,7 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.onRoot().captureToImage()
         val waited = frames.last().bounds
-        assertWakeSizeSteady(source.frameBoundsOnScreen, waited)
+        assertWakeSizeSteady(source.frameBoundsOnScreen, waited, with(composeRule.density) { EditWakeTravel.toPx() })
         val wakeIndex = frames.lastIndex
         composeRule.publishEditMotionState { ime.value = ime.value.copy(imeVisible = true) }
         repeat(13) {
@@ -652,9 +655,16 @@ class ComposerEditStartCoverageTest {
 private fun assertWakeSizeSteady(
     source: Rect,
     current: Rect,
+    maxTravelPx: Float? = null,
 ) {
     assertEquals("Width must stay steady during wake", source.width, current.width, 0.01f)
     assertEquals("Height must stay steady during wake", source.height, current.height, 0.01f)
+    if (maxTravelPx != null) {
+        assertTrue(
+            "Cold wake must stay within bounded travel",
+            kotlin.math.abs(current.top - source.top) <= maxTravelPx + 0.5f,
+        )
+    }
 }
 
 /** Each edge travels independently toward its measured destination at the same progress. */
