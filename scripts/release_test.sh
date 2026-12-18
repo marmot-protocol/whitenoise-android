@@ -287,6 +287,14 @@ if ! grep -Fq -- '-Pandroid.injected.testOnly=false' "$RELEASE_TEST_GRADLE_LOG";
   echo 'error: release build did not disable testOnly' >&2
   exit 1
 fi
+if ! grep -Fq -- '-Pkotlin.compiler.execution.strategy=in-process' "$RELEASE_TEST_GRADLE_LOG"; then
+  echo 'error: release build did not run Kotlin compiler in-process' >&2
+  exit 1
+fi
+if ! grep -Fq -- '--no-daemon' "$RELEASE_TEST_GRADLE_LOG"; then
+  echo 'error: release build did not isolate Gradle with --no-daemon' >&2
+  exit 1
+fi
 if ! grep -Fq -- "-I $FIXTURE_DIR/compact.gradle" "$RELEASE_TEST_GRADLE_LOG"; then
   echo 'error: trusted Gradle init script was not applied' >&2
   exit 1
@@ -361,6 +369,14 @@ rm -f "$selected_apk"
 } >/dev/null
 if grep -Fq -- '-I' "$RELEASE_TEST_GRADLE_LOG"; then
   echo 'error: default release build unexpectedly received a Gradle init script' >&2
+  exit 1
+fi
+if ! grep -Fq -- '-Pkotlin.compiler.execution.strategy=in-process' "$RELEASE_TEST_GRADLE_LOG"; then
+  echo 'error: default release build did not run Kotlin compiler in-process' >&2
+  exit 1
+fi
+if ! grep -Fq -- '--no-daemon' "$RELEASE_TEST_GRADLE_LOG"; then
+  echo 'error: default release build did not isolate Gradle with --no-daemon' >&2
   exit 1
 fi
 if ! grep -Fq -- "dump resources $selected_apk" "$RELEASE_TEST_AAPT_LOG"; then
