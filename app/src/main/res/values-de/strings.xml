@@ -819,6 +819,8 @@
     <string name="notification_channel_agent_replies">Agent-Antworten</string>
     <string name="notification_channel_agent_replies_default">Agent-Antworten · Standard für alle Chats</string>
     <string name="notification_channel_agent_replies_default_description">Standardmäßiges Android-Benachrichtigungsverhalten für Antworten von KI-Agenten in Chats</string>
+    <string name="notification_channel_agent_completions">Abgeschlossene Agentenaufträge</string>
+    <string name="notification_channel_agent_completions_description">Abschließende Antworten auf deine Anfragen an Agenten</string>
     <string name="notification_channel_invites_default">Einladungen · Standard für alle Chats</string>
     <string name="notification_channel_invites_default_description">Standardmäßiges Android-Benachrichtigungsverhalten für Gruppeneinladungen und Willkommensnachrichten</string>
     <string name="notification_channel_group_membership">Änderungen der Gruppenmitgliedschaft</string>

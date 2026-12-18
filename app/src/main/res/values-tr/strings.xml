@@ -819,6 +819,8 @@
     <string name="notification_channel_agent_replies">Ajan yanıtları</string>
     <string name="notification_channel_agent_replies_default">Ajan yanıtları · Tüm sohbetler için varsayılan</string>
     <string name="notification_channel_agent_replies_default_description">Sohbetlerdeki yapay zeka ajanı yanıtları için varsayılan Android uyarı davranışı</string>
+    <string name="notification_channel_agent_completions">Tamamlanan ajan görevleri</string>
+    <string name="notification_channel_agent_completions_description">Ajanlara gönderdiğiniz isteklere verilen son yanıtlar</string>
     <string name="notification_channel_invites_default">Davetler · Tüm sohbetler için varsayılan</string>
     <string name="notification_channel_invites_default_description">Grup davetleri ve karşılamalar için varsayılan Android uyarı davranışı</string>
     <string name="notification_channel_group_membership">Grup üyeliği değişiklikleri</string>

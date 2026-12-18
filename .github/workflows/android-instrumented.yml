@@ -294,6 +294,8 @@ on:
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationHapticVisualTimingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationCatchUpAlertDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/AgentCompletionAlertDeviceTest.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/notifications/ResolvedPostChannel.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/LegacyNotificationActionCleanupDeviceTest.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionAccountWork.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionWorkData.kt'
