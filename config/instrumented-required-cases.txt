@@ -51,6 +51,9 @@ dev.ipf.whitenoise.android.media.OutgoingMediaNamesDeviceTest#opaqueDocumentHold
 dev.ipf.whitenoise.android.media.AttachmentProgressDeviceTest#phaseAndCancellationSemanticsRemainAccessibleAtLargeFontRtl
 dev.ipf.whitenoise.android.media.AttachmentOpenDispatchDeviceTest#cancelledOpenCannotLaunchBeforeDiskCleanup
 
+# Cancelling the file prompt discards the checkbox choice, even with large text (#5477).
+dev.ipf.whitenoise.android.ui.conversation.media.ExternalAttachmentOpenDialogDeviceTest#onlyConfirmedChoicesLeaveTheFileDialog
+
 # #5082: the transcript resumes a journaled PDF collection through the real consent dialog.
 dev.ipf.whitenoise.android.ui.conversation.media.AttachmentCollectionPdfConsentAndroidTest#cancelFromTranscriptLeavesRestoredPdfCollectionPaused
 
