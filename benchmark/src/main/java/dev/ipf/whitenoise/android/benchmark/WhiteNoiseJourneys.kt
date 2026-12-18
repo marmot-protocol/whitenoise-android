@@ -252,7 +252,7 @@ internal class WhiteNoiseJourneys {
         )
         clickVisibleTagUntilPresent(
             triggerTag = CHAT_INFO_ALL_MEMBERS_TAG,
-            destinationTag = PerformanceTags.MEMBER_LIST,
+            destinationTag = CHAT_INFO_MEMBERS_SCREEN_TAG,
             timeoutMs = NETWORK_STATE_TIMEOUT_MS,
             scrollToTrigger = true,
             requireEnabled = true,
@@ -789,18 +789,21 @@ internal class WhiteNoiseJourneys {
     private fun scrollToVisibleTag(
         tag: String,
         timeoutMs: Long,
-    ): UiObject2 {
+        abortIfTagPresent: String? = null,
+    ): UiObject2? {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         val x = device.displayWidth / 2
         val startY = device.displayHeight * 3 / 4
         val endY = device.displayHeight / 4
         while (SystemClock.uptimeMillis() < deadline) {
+            if (abortIfTagPresent != null && findTag(abortIfTagPresent) != null) return null
             findVisibleTag(tag)?.let { return it }
             check(device.swipe(x, startY, x, endY, SETTINGS_SCROLL_STEPS)) {
                 "Failed to scroll toward visible test tag '$tag'."
             }
             device.waitForIdle()
         }
+        if (abortIfTagPresent != null && findTag(abortIfTagPresent) != null) return null
         error(
             "Timed out scrolling to visible test tag '$tag'. " +
                 "Available performance tags: ${availablePerformanceTags()}.",
@@ -824,7 +827,7 @@ internal class WhiteNoiseJourneys {
             try {
                 val trigger =
                     if (scrollToTrigger) {
-                        scrollToVisibleTag(triggerTag, remainingMs)
+                        scrollToVisibleTag(triggerTag, remainingMs, abortIfTagPresent = destinationTag) ?: return
                     } else {
                         waitForVisibleTag(triggerTag, remainingMs.coerceAtMost(DEFAULT_TIMEOUT_MS))
                     }
@@ -1196,6 +1199,7 @@ internal class WhiteNoiseJourneys {
         const val CHATS_SWITCH_PROFILE_TAG = "chats.switchProfile"
         const val CHAT_INFO_LIST_TAG = "chat_info.list"
         const val CHAT_INFO_ALL_MEMBERS_TAG = "chat_info.all_members"
+        const val CHAT_INFO_MEMBERS_SCREEN_TAG = "chat_info.members_screen"
         const val SETTINGS_LIST_TAG = "settings.list"
         const val NOTIFICATIONS_ROW_TEXT = "Notifications"
         const val SETTINGS_SHEET_ROW_TEXT = "Settings"
