@@ -15,5 +15,5 @@
     <string name="media_external_open_confirm_action">Aç</string>
     <string name="media_external_open_dont_ask_again">Bir daha sorma</string>
     <string name="ask_before_opening_files">Dosyaları başka uygulamalarda açmadan önce sor</string>
-    <string name="explanation_privacy_external_files">Bu ayar cihazdaki tüm hesaplar için geçerlidir. Uygulama yüklemeden önce yine bir uyarı görürsün.</string>
+    <string name="explanation_privacy_external_files">Bu ayar cihazdaki tüm hesaplar için geçerlidir. Uygulama yüklemeden önce yine bir uyarı görürsünüz.</string>
 </resources>
