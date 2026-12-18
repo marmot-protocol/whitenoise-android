@@ -223,7 +223,7 @@ class AgentChatMotionDeviceTest {
     fun targetAndClearTheMentionRing() =
         record("agent_target") { fixture, mark ->
             val initial = node(groupButton).visibleBounds
-            val mentionLine = By.text(context.getString(R.string.agent_selector_target))
+            val mentionLine = By.textContains(context.getString(R.string.agent_selector_target))
             tap(groupButton, "open", mark)
             tap(By.textContains("River"), "target", mark)
             node(mentionLine)

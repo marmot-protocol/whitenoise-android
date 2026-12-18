@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -233,17 +235,20 @@ class AgentSelectorPopupExitTest {
         )
         val menu = rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true)
         val targetedRootHeight = menu.fetchSemanticsNode().size.height
-        rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${"b".repeat(64)}").performClick()
+        val nova = "b".repeat(64)
+        val row = rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.$nova")
+        row.assertIsOn()
+        rule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.$nova").performClick()
         rule.waitForIdle()
         val target = rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true)
         val pageHeight = menu.fetchSemanticsNode().size.height
         rule.mainClock.autoAdvance = false
         try {
-            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOn().performClick()
             rule.mainClock.advanceTimeBy(80)
             assertEquals(false, targeted.value)
             assertEquals(false, expanded.value)
-            target.assertExists()
+            target.assertIsOn()
             assertEquals(pageHeight, menu.fetchSemanticsNode().size.height)
             rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
             rule.mainClock.advanceTimeBy(360)
@@ -255,6 +260,7 @@ class AgentSelectorPopupExitTest {
         rule.waitForIdle()
         menu.assertIsDisplayed()
         target.assertDoesNotExist()
+        row.assertIsOff()
         assertTrue(menu.fetchSemanticsNode().size.height < targetedRootHeight)
     }
 
