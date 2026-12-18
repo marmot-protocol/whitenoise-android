@@ -173,6 +173,13 @@ private fun buildTrustedReference(
     val rawName = profile?.name?.trim()?.takeIf(String::isNotEmpty)
     rawDisplayName?.let(labels::add)
     rawName?.let(labels::add)
+    val distinctUsername =
+        if (rawName != null && rawDisplayName != null) {
+            val displaySkeleton = ImpersonationSkeleton.normalizeLabel(rawDisplayName).skeleton
+            rawName.takeUnless { ImpersonationSkeleton.normalizeLabel(it).skeleton == displaySkeleton }
+        } else {
+            null
+        }
     if (rawDisplayName == null && rawName == null) {
         profile
             ?.cachedTitle
@@ -198,6 +205,7 @@ private fun buildTrustedReference(
             nip05Domain = nip05Domain,
             priority = priority,
             nip05 = nip05,
+            distinctUsername = distinctUsername,
         )
     }
 }

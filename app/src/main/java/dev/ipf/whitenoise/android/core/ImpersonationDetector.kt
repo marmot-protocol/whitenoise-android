@@ -6,6 +6,7 @@ import java.util.Locale
  * A locally known contact against whom unknown senders are compared for lookalike names or NIP-05 addresses.
  *
  * [priority] ranks trust closeness: 0 = official, 1 = local nickname/petname, 2 = active DM peer, 3 = 1-hop follow.
+ * [distinctUsername] identifies a published label that differs from the contact's display name.
  */
 internal data class TrustedContactReference(
     val accountIdHex: String,
@@ -13,10 +14,12 @@ internal data class TrustedContactReference(
     val nip05Domain: String? = null,
     val priority: Int,
     val nip05: String? = null,
+    val distinctUsername: String? = null,
 ) {
     // All visible rows share this snapshot. Normalize each reference once, off Main.
     val names = labels.map(String::trim).filter(String::isNotEmpty)
     val normalized = names.map(ImpersonationSkeleton::normalizeLabel)
+    val normalizedUsername = distinctUsername?.let { normalized.getOrNull(names.indexOf(it)) }
     val address = ImpersonationSkeleton.parseNip05(nip05)
     val domain = address?.second ?: ImpersonationSkeleton.extractNip05Domain(nip05Domain)
 }
@@ -124,10 +127,9 @@ internal object ImpersonationDetector {
         val labelMatch =
             bestLabelMatch(
                 candidateLabels = candidate.labels,
-                normalizedTrusted = contact.normalized,
+                contact = contact,
                 contactHex = contactHex,
                 displayLabel = displayLabel,
-                priority = contact.priority,
             )
         val nip05Match =
             Nip05Matcher.evaluate(
@@ -148,20 +150,21 @@ internal object ImpersonationDetector {
     /** Returns the highest-ranked match across all candidate and trusted label combinations. */
     private fun bestLabelMatch(
         candidateLabels: List<NormalizedLabel>,
-        normalizedTrusted: List<NormalizedLabel>,
+        contact: TrustedContactReference,
         contactHex: String,
         displayLabel: String,
-        priority: Int,
     ): RankedMatch? {
         var best: RankedMatch? = null
+        val normalizedTrusted = contact.normalized
         val trustedRawVisibles = normalizedTrusted.mapTo(hashSetOf()) { it.rawVisibleLower }
         val trustedRawFoldeds = normalizedTrusted.mapTo(hashSetOf()) { it.rawFolded }
         val target =
             ContactLabelTarget(
                 contactHex = contactHex,
                 displayLabel = displayLabel,
-                priority = priority,
+                priority = contact.priority,
                 forms = TrustedLabelForms(trustedRawVisibles, trustedRawFoldeds),
+                username = contact.normalizedUsername,
             )
         for (cand in candidateLabels) {
             for (trusted in normalizedTrusted) {
@@ -191,7 +194,7 @@ internal object ImpersonationDetector {
                 val usedHomoglyph = isHomoglyphMatch(cand, target.forms)
                 val reason = if (usedHomoglyph) LookalikeReason.Homoglyph else LookalikeReason.ExactSkeleton
                 // A plain shared first name is weak evidence, even for a saved nickname or DM.
-                val distinctive = !trusted.singleName
+                val distinctive = !trusted.singleName || trusted == target.username
                 val severity =
                     if (usedHomoglyph || (distinctive && target.priority <= PRIORITY_ACTIVE_DM)) {
                         LookalikeSeverity.High
@@ -379,6 +382,7 @@ internal object ImpersonationDetector {
         val displayLabel: String,
         val priority: Int,
         val forms: TrustedLabelForms,
+        val username: NormalizedLabel?,
     )
 
     private data class PreparedCandidate(
