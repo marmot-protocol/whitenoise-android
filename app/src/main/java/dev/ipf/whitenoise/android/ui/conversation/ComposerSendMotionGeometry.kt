@@ -257,13 +257,23 @@ internal fun ComposerSendMotion.transcriptShift(
 ): Float {
     val remaining = 1f - active.progress.value
     val start = active.source.viewport?.consumedHeight
-    val current = start?.let { readViewport?.invoke(active.presentationId)?.consumedHeight }
+    val current = start?.let { transcriptPaddingHeight(active.presentationId) }
     return if (start != null && current != null) {
-        val target = composerTarget?.takeIf { it.inputGeneration == active.inputGeneration }?.height ?: start
+        val target = transcriptTargetHeight(active) ?: start
         composerSendTranscriptShift(insertionPx, start, target, current, remaining)
     } else {
         insertionPx * remaining
     }
+}
+
+/** Returns the empty composer height measured for this accepted draft. */
+internal fun ComposerSendMotion.transcriptTargetHeight(active: ComposerSendFlight): Float? =
+    composerTarget?.takeIf { it.inputGeneration == active.inputGeneration }?.height
+
+/** Returns the composer clearance applied by the native list's current measure. */
+internal fun ComposerSendMotion.transcriptPaddingHeight(presentationId: String): Float? {
+    val projection = readViewport?.invoke(presentationId)
+    return projection?.consumedHeight
 }
 
 /** Projects the shared curve into the native list's current padding. */

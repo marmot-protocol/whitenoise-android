@@ -95,19 +95,35 @@ class ChatFolderArrivalTest {
         var folder by mutableStateOf<String?>(FOLDER_A)
         var incomingColor by mutableStateOf(DESTINATION)
         mount(LayoutDirection.Ltr, destinationColor = { incomingColor }) { folder }
+        assertEquals(SOURCE, samplePixel(190, 100))
         rule.mainClock.autoAdvance = false
         try {
-            rule.runOnIdle { folder = FOLDER_B }
-            repeat(MID_GLIDE_FRAMES) { rule.mainClock.advanceTimeByFrame() }
+            rule.runOnIdle {
+                folder = FOLDER_B
+                Snapshot.sendApplyNotifications()
+            }
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
             assertEquals(DESTINATION, samplePixel(190, 100))
-            rule.runOnIdle { incomingColor = THIRD }
-            repeat(RETARGET_SAMPLE_FRAMES) { rule.mainClock.advanceTimeByFrame() }
+            rule.runOnIdle {
+                incomingColor = THIRD
+                Snapshot.sendApplyNotifications()
+            }
+            repeat(RETARGET_SAMPLE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
             assertEquals(
                 "The visible page retains its original content during travel",
                 DESTINATION,
                 samplePixel(190, 100),
             )
-            repeat(SETTLE_FRAMES) { rule.mainClock.advanceTimeByFrame() }
+            repeat(SETTLE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
             assertEquals("The live destination is restored at rest", THIRD, samplePixel(190, 100))
         } finally {
             rule.mainClock.autoAdvance = true
@@ -129,10 +145,17 @@ class ChatFolderArrivalTest {
                 }
             }
         }
+        rule.waitForIdle()
         rule.mainClock.autoAdvance = false
         try {
-            rule.runOnIdle { selected = FOLDER_B }
-            repeat(MID_GLIDE_FRAMES) { rule.mainClock.advanceTimeByFrame() }
+            rule.runOnIdle {
+                selected = FOLDER_B
+                Snapshot.sendApplyNotifications()
+            }
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
             rule.runOnIdle {
                 val visible = checkNotNull(glide.currentRenderedRect())
                 val liveSpeed = glide.progress.velocity * stride

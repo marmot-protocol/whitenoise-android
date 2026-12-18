@@ -1198,14 +1198,14 @@ internal fun ChatsScreen(
         return
     }
 
-    val folderTransition = rememberChatFolderTransitionState(appState, selectedFolderId, folderChipModels)
-
     fun otherSheetOpen(): Boolean =
         actionSheetChatId != null ||
             folderHandoff.pickerChatIds != null ||
             pendingBulkDelete != null ||
             pendingLeaveAndDelete != null ||
             accountSheets.isOpen
+
+    val folderTransition = rememberChatFolderTransitionState(appState, selectedFolderId, folderChipModels)
 
     fun listUnobstructed() = !showNewChatFlow && !otherSheetOpen() && !globalSearchPresentationState.filterSheetOpen
     if (listUnobstructed()) diagnosticsPrompt() // Consent belongs to the unobstructed list after account setup.
