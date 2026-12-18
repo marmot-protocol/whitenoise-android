@@ -10,16 +10,19 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,11 +79,17 @@ class HistoryBackupMaintenanceAndroidTest {
         assertTrue(native.backupSettings(account).enabled)
 
         val paused = Channel<Unit>(Channel.CONFLATED)
+        val resumeAcknowledged = CompletableDeferred<Unit>()
         val runtime =
             object : MarmotInterface by native {
                 override suspend fun pauseMaintenance(accountRef: String) {
                     native.pauseMaintenance(accountRef)
                     paused.send(Unit)
+                }
+
+                override suspend fun resumeMaintenance(accountRef: String) {
+                    native.resumeMaintenance(accountRef)
+                    resumeAcknowledged.complete(Unit)
                 }
             }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -95,23 +104,37 @@ class HistoryBackupMaintenanceAndroidTest {
                 )
             lifecycle.setAppInForeground(false)
             paused.receive()
-            native.setRuntimeBackupBackgroundConditions(true, true)
             val before = relay.recordedRequests().size
+            native.setRuntimeBackupBackgroundConditions(true, true)
             assertEquals(BackgroundBackupOutcomeFfi.NOT_STARTED, native.runDueBackupPass(account))
             assertFalse(relay.recordedRequests().drop(before).any { it.isBackupPointerRead(identity.accountIdHex) })
             native.setRuntimeBackupBackgroundConditions(false, false)
 
-            val outcome =
+            val observedDuringWake =
                 lifecycle.withResumedAccount(runtime, account) {
+                    assertTrue("Native resume must finish before backup admission", resumeAcknowledged.isCompleted)
+                    val resumedAt = relay.recordedRequests().size
                     native.setRuntimeBackupBackgroundConditions(true, true)
+                    // The native scheduler can complete the pass before this call reaches the worker.
                     native.runDueBackupPass(account)
+                    awaitBackupPointerRead(relay, resumedAt, identity.accountIdHex)
                 }
-            assertEquals(BackgroundBackupOutcomeFfi.FINISHED_ATTEMPT, outcome)
-            assertTrue(relay.recordedRequests().drop(before).any { it.isBackupPointerRead(identity.accountIdHex) })
+            assertNotNull("The backup visit must be admitted after native resume", observedDuringWake)
             paused.receive()
         } finally {
             scope.cancel()
             paused.close()
+        }
+    }
+
+    /** Requires a fresh pointer lookup for this account while the visit still owns its wake. */
+    private suspend fun awaitBackupPointerRead(
+        relay: LoopbackNostrRelay,
+        offset: Int,
+        accountIdHex: String,
+    ) = withTimeout(15_000L) {
+        while (relay.recordedRequests().drop(offset).none { it.isBackupPointerRead(accountIdHex) }) {
+            delay(25L)
         }
     }
 
