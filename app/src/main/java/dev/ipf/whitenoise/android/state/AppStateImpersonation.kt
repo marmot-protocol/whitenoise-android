@@ -209,7 +209,8 @@ private fun buildTrustedReference(
             isActiveDm -> ImpersonationDetector.PRIORITY_ACTIVE_DM
             else -> ImpersonationDetector.PRIORITY_FOLLOW
         }
-    return if (labels.isEmpty() && nip05Domain == null) {
+    val picture = profile?.pictureFingerprint
+    return if (labels.isEmpty() && nip05Domain == null && picture == null) {
         null
     } else {
         TrustedContactReference(
@@ -219,7 +220,7 @@ private fun buildTrustedReference(
             priority = priority,
             nip05 = nip05,
             distinctUsername = distinctUsername,
-            pictureFingerprint = profile?.pictureFingerprint,
+            pictureFingerprint = picture,
         )
     }
 }
@@ -241,12 +242,12 @@ private fun WhiteNoiseAppState.cachedPeerProfile(
 private fun WhiteNoiseAppState.cachedPublishedPicture(
     hex: String,
     profile: UserProfileMetadataFfi?,
-    presentedPicture: String? = null,
+    fallbackPicture: String? = null,
 ): ProfilePictureFingerprint? {
     val url =
-        publicProfilePictureUrl(presentedPicture)
-            ?: publicProfilePictureUrl(profiles.cachedAvatarUrl(hex))
+        publicProfilePictureUrl(profiles.cachedAvatarUrl(hex))
             ?: publicProfilePictureUrl(profile?.picture)
+            ?: publicProfilePictureUrl(fallbackPicture)
     return cachedProfilePictureFingerprint(url)
 }
 

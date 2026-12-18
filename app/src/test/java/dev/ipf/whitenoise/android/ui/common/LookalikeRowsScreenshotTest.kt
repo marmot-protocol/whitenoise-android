@@ -60,11 +60,12 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
 
     @Test fun largeRtl() = capture("rtl_200", dark = true, amoled = true, large = true)
 
-    /** A copied picture adds a warning. Different striped pictures leave the same row quiet. */
+    /** A copied picture warns until local metadata replaces it. Unrelated stripes leave the row quiet. */
     @Test
     fun similarPicture() {
         val knownUrl = "https://example.test/known-screenshot-picture"
         val candidateUrl = "https://example.test/candidate-screenshot-picture"
+        val refreshedUrl = "https://example.test/refreshed-screenshot-picture"
         val state = emptyAppState()
         state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_A, null, "Alice", knownUrl))
         val follows = FollowedPeople.of(listOf(PEER_A), ACCOUNT_HEX, ACCOUNT_REF)
@@ -83,7 +84,8 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
                 CompositionLocalProvider(LocalFollowedPeople provides follows) {
                     ProvideLookalikeRows(state) {
                         Surface(Modifier.fillMaxWidth().testTag("picture-lookalike")) {
-                            RecipientPersonRow(NewMessagePerson(candidate, "Search result", candidateUrl), onClick = {})
+                            val avatarUrl = state.contactAvatarSource(PEER_B) ?: candidateUrl
+                            RecipientPersonRow(NewMessagePerson(candidate, "Search result", avatarUrl), onClick = {})
                         }
                     }
                 }
@@ -92,8 +94,18 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
         composeRule.awaitTextDisplayed("Similar profile picture")
         composeRule.onNodeWithTag("picture-lookalike").captureRoboImage("src/test/snapshots/lookalike_picture_row.png")
         composeRule.runOnIdle {
+            AvatarImageLoader.putCached(refreshedUrl, stripedPicture(Color.BLUE, Color.YELLOW, Color.RED))
+            state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_B, null, "Riley", refreshedUrl))
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Similar profile picture").fetchSemanticsNodes().isEmpty()
+        }
+
+        composeRule.runOnIdle { AvatarImageLoader.putCached(refreshedUrl, avatar) }
+        composeRule.awaitTextDisplayed("Similar profile picture")
+        composeRule.runOnIdle {
             AvatarImageLoader.putCached(knownUrl, stripedPicture(Color.BLACK, Color.WHITE, Color.BLACK))
-            AvatarImageLoader.putCached(candidateUrl, stripedPicture(Color.BLUE, Color.YELLOW, Color.RED))
+            AvatarImageLoader.putCached(refreshedUrl, stripedPicture(Color.BLUE, Color.YELLOW, Color.RED))
         }
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText("Similar profile picture").fetchSemanticsNodes().isEmpty()
