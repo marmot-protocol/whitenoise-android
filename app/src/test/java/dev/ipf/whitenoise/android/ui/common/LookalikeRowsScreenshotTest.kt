@@ -78,7 +78,7 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
         }
         composeRule.awaitTextDisplayed("Similar name")
         composeRule.awaitTextDisplayed("Possible impersonator")
-        composeRule.awaitTextDisplayed("Unverified account")
+        composeRule.awaitTextDisplayed("Unofficial account")
         composeRule.onNodeWithText("Member").assertIsDisplayed()
         composeRule.onNodeWithTag("lookalikes").captureRoboImage("src/test/snapshots/lookalike_rows_$name.png")
         composeRule.onNodeWithText("Possible impersonator").performClick()

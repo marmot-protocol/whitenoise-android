@@ -90,9 +90,9 @@ class FollowedPeopleReadRevisionTest {
             }
         }
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(FIRST_READ) }
-        composeRule.onNodeWithText("Unverified account").assertDoesNotExist()
+        composeRule.onNodeWithText("Unofficial account").assertDoesNotExist()
         native.release(FIRST_READ)
-        composeRule.awaitTextDisplayed("Unverified account")
+        composeRule.awaitTextDisplayed("Unofficial account")
     }
 
     /** Start the production follow reader with its first result held by the test. */
