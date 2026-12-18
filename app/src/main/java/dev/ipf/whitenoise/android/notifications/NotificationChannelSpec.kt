@@ -82,6 +82,14 @@ enum class NotificationChannelSpec(
         launcherBadgeByDefault = false,
     ),
 
+    /** Final answers to the local user's requests, with sound and vibration chosen in Android settings. */
+    AGENT_COMPLETIONS(
+        "agent_completions_v1",
+        ChannelImportance.DEFAULT,
+        ConversationChannelPolicy.GLOBAL_ONLY,
+        launcherBadgeByDefault = false,
+    ),
+
     /** Welcomes and group-join events. High importance so an invite heads-up. */
     INVITES(
         "invites_v2",
@@ -140,6 +148,7 @@ enum class NotificationChannelSpec(
          *  - GROUP_INVITE                       -> invites
          *  - membership/admin state change      -> group membership
          *  - NEW_MESSAGE with a reaction emoji  -> reactions
+         *  - NEW_MESSAGE ending the user's turn -> agent completions, unless it mentions the local user
          *  - NEW_MESSAGE from an agent          -> agent replies, unless it mentions the local user
          *  - NEW_MESSAGE, DM                    -> direct messages
          *  - NEW_MESSAGE, group                 -> group messages
@@ -172,7 +181,9 @@ enum class NotificationChannelSpec(
                         // Mentions take precedence over the DM/group split: a
                         // mention is the highest-signal message, on its own channel.
                         update.isMention -> MENTIONS
-                        // The host remembers agent senders on intake; a mention still alerts as a mention.
+                        // The host remembers agent senders and final answers on intake; a mention still alerts
+                        // as a mention.
+                        agentAware && AgentCompletionRegistry.isCompletion(update) -> AGENT_COMPLETIONS
                         agentAware && AgentSenderRegistry.isAgent(update) -> AGENT_REPLIES
                         update.isDm -> DIRECT_MESSAGES
                         else -> GROUP_MESSAGES

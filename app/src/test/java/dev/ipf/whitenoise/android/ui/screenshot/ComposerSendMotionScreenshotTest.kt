@@ -359,7 +359,7 @@ class ComposerSendMotionScreenshotTest : ShotsRobolectricTest() {
             initial.progress,
             0f,
         )
-        org.junit.Assert.assertEquals(source.editor, initial.bounds)
+        org.junit.Assert.assertEquals(source.surface, initial.bounds)
     }
 
     /** Asserts the canonical bubble paragraph has visible ink in the native frame, and snapshots it as [phase]. */
@@ -412,8 +412,8 @@ class ComposerSendMotionScreenshotTest : ShotsRobolectricTest() {
                 .fetchSemanticsNode()
                 .boundsInWindow.topLeft
         val inkPixels =
-            ((source.editor.top - origin.y).toInt() until (source.editor.bottom - origin.y).toInt()).sumOf { y ->
-                ((source.editor.left - origin.x).toInt() until (source.editor.right - origin.x).toInt()).count { x ->
+            ((source.surface.top - origin.y).toInt() until (source.surface.bottom - origin.y).toInt()).sumOf { y ->
+                ((source.surface.left - origin.x).toInt() until (source.surface.right - origin.x).toInt()).count { x ->
                     val actual = image.getPixel(x, y)
                     listOf(0, 8, 16).any { shift ->
                         abs(((actual ushr shift) and 255) - ((background ushr shift) and 255)) > 20

@@ -129,13 +129,16 @@ Failure reports and Gradle timing profiles use `android-ci-reports-<job>` and
 `compile-tests-Zapstore`, `compile-tests-Play`, `coverage`, or
 `<flavor>-<shard>` for the unit shards. Separate runners
 reduce the serial critical path but repeat some setup. The unit shards load the
-entries `compile-tests` wrote from a one-day `unit-compile-cache-<flavor>` artifact
-and compile any source set that is missing from it or from their restored cache;
-compare both wall time and summed job durations when measuring CI performance.
-Only master pushes save Gradle caches; PR runs restore them read-only. Assertions
-execute on every fresh runner. The separate MarmotKit cache retains one writer:
-Zapstore shard 0 when it runs. Only shard 0 of each distribution writes the unit
-lane's Gradle cache; the other shards and `compile-tests` restore it read-only.
+build-cache entries `compile-tests` wrote or read (`FROM-CACHE`) from a one-day
+`unit-compile-cache-<flavor>` artifact and compile any source set that is missing
+from it or from their restored cache; compare both wall time and summed job
+durations when measuring CI performance.
+Only `develop` and `master` pushes save Gradle caches; PR runs restore them
+read-only. Assertions execute on every fresh runner. The separate MarmotKit
+cache retains one writer: Zapstore shard 0 when it runs. Only Zapstore shard 0
+writes the unit lane's Gradle cache; Play shard 0, the other shards,
+`compile-tests`, `compose-compiler`, and `secondary-variant` restore it
+read-only.
 Prechecks and docs-only runs do not write it. GitHub's ephemeral runner
 bounds read-only daemon lifetime;
 the pinned Gradle setup action stops writable-job daemons before cache cleanup.
@@ -304,6 +307,12 @@ not compared by the union of that distribution's unit shards. A mismatch fails t
 test; diff/compare images are uploaded in `android-ci-reports-<flavor>-<shard>`. All goldens remain
 protected. PR descriptions show up to four inline comparisons and preserve links
 to the complete visual diff.
+
+Before pushing a change to a shared control, trace its callers through to each
+screen that renders it. Run the control’s screenshot tests and all affected
+screen tests on both Play and Zapstore. For example, a change to
+`FullSpectrumColorPicker` needs `FullSpectrumColorPickerScreenshotTest`,
+`ActionColorScreenshotTest` and `ChatBubbleColorsPreviewScreenshotTest`.
 
 **Re-baseline after an intentional UI change.** When you deliberately change a
 covered composable, regenerate the baselines and commit the updated PNGs:

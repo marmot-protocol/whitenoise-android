@@ -29,7 +29,6 @@ internal const val LINKED_DEVICES_LEFTOVER_CHATS_TAG = "linked_devices.leftover_
  */
 internal fun LazyListScope.linkedDevicesNotices(
     health: LinkedDevicesHealth,
-    showRepair: Boolean,
     onRepair: () -> Unit,
 ) {
     if (health.needsRepairNotice) {
@@ -42,7 +41,7 @@ internal fun LazyListScope.linkedDevicesNotices(
                 modifier = Modifier.testTag(LINKED_DEVICES_STALLED_TAG),
             )
         }
-        if (showRepair) linkedDevicesRepair(health, onRepair)
+        linkedDevicesRepair(health, onRepair)
     }
     if (health.keyPackageRefreshOverdue) {
         item(key = "overdue") {

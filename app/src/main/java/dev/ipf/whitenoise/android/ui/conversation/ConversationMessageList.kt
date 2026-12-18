@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -145,7 +147,7 @@ internal fun ConversationMessageList(
                     // own — which left the whole transcript clipped to a message link (#4708).
                     .drawWithContent {
                         if (transcriptRevealReady()) {
-                            drawContent()
+                            drawTranscriptAboveRetiredSend(rows.tailEntrance, overlayPaddingState)
                             if (renderedTimeline.isNotEmpty()) navigationState.markTranscriptPresented()
                             ConversationTranscriptDrawProbe.drawn(
                                 controller,
@@ -280,6 +282,19 @@ internal fun ConversationMessageList(
         if (transcriptReadyToReveal) {
             ConversationJumpControls(transcript, overlayPadding)
         }
+    }
+}
+
+/** Keeps shifted native rows clear of the composer while a retired send settles. */
+private fun ContentDrawScope.drawTranscriptAboveRetiredSend(
+    entrance: ConversationTailEntrance,
+    composerOverlap: State<Dp>,
+) {
+    if (entrance.sendFallingBack) {
+        val composerTop = (size.height - composerOverlap.value.toPx()).coerceAtLeast(0f)
+        clipRect(bottom = composerTop) { this@drawTranscriptAboveRetiredSend.drawContent() }
+    } else {
+        drawContent()
     }
 }
 

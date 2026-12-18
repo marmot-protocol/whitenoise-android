@@ -690,8 +690,7 @@ object AvatarImageLoader {
         if (variant == ProfileImageVariant.AVATAR) AvatarCacheDiagnostics.decode(AvatarCacheKind.PROFILE)
         return dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope.within(domain) {
             val target = profileImageDecodeTarget(bytes, maxDimension) ?: return@within null
-            dev.ipf.whitenoise.android.media.MediaPipeline
-                .decodeSampledBitmap(bytes, target)
+            decodeProfileDisplayBitmap(bytes, target)
         }
     }
 }

@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.ui.geometry.Rect
 import androidx.core.app.Person
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotInterface
@@ -13,11 +14,15 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationCardContent
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageSession
 import dev.ipf.whitenoise.android.ui.chats.newchat.isPlainNameQuery
+import dev.ipf.whitenoise.android.ui.chats.newchat.ownsRecipientPicker
+import dev.ipf.whitenoise.android.ui.chats.newchat.presentCandidateProfile
 import dev.ipf.whitenoise.android.ui.chats.newchat.usesRecipientDirectorySearch
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentMessageTarget
 import dev.ipf.whitenoise.android.ui.conversation.agent.TargetAgent
@@ -39,6 +44,7 @@ import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +65,93 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [36])
 class MainThreadNpubUiRegressionTest {
     private val createdAppStates = mutableListOf<WhiteNoiseAppState>()
+
+    /** New Message may build a row before the public key cache has warmed. */
+    @Test
+    fun recipientProfileResolvesColdKeyAndRetainsDiscoveryContext() =
+        runMainThreadTest {
+            val app = createAppState(threadAssertingRuntime { PEER_NPUB })
+            val metadata = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
+            val candidate = RecipientSearch.Candidate(PEER_HEX, "Alice", "", searchProfile = metadata)
+            val origin = Rect(2f, 4f, 20f, 30f)
+            app.presentCandidateProfile(candidate, origin) { true }
+            awaitMainSettled { app.pendingProfileNpub != null }
+            assertEquals(PEER_NPUB, app.pendingProfileNpub)
+            assertEquals(metadata, app.pendingProfileMetadata)
+            assertEquals(origin, app.pendingProfileOrigin)
+
+            val other = RecipientSearch.Candidate(SECOND_HEX, "Bob", SECOND_NPUB)
+            app.presentCandidateProfile(other, null) { true }
+            assertEquals(SECOND_NPUB, app.pendingProfileNpub)
+            assertFalse(app.pendingProfileFromDiscovery)
+        }
+
+    /** A cold profile cannot replace the next screen or cross an account reset. */
+    @Test
+    fun coldRecipientProfileRequiresBothPickerAndAccountToRemainCurrent() =
+        runMainThreadTest {
+            for (switchAccount in listOf(false, true)) {
+                val app = createAppState(threadAssertingRuntime { PEER_NPUB })
+                var active = true
+                app.presentCandidateProfile(RecipientSearch.Candidate(PEER_HEX, "Alice", ""), null) { active }
+                if (switchAccount) app.profileCacheLifetime.advance() else active = false
+                awaitMainSettled {
+                    app.profileScope.coroutineContext.job.children
+                        .none { it.isActive }
+                }
+                assertNull(app.pendingProfileNpub)
+            }
+        }
+
+    /** A cached row can receive a long press before the old account leaves composition. */
+    @Test
+    fun staleContactRowCannotOpenACachedProfile() =
+        runMainThreadTest {
+            val app = createAppState(threadAssertingRuntime { PEER_NPUB })
+            val account = app.activeAccountRef
+            val runtime = app.runtimeGeneration
+            val candidate = RecipientSearch.Candidate(PEER_HEX, "Alice", PEER_NPUB)
+            assertTrue(app.ownsRecipientPicker(account, runtime))
+            assertFalse(app.ownsRecipientPicker(account, runtime + 1))
+            app.switchMediaSessionForTest("second")
+            app.presentCandidateProfile(candidate, null) { app.ownsRecipientPicker(account, runtime) }
+            assertNull(app.pendingProfileNpub)
+        }
+
+    /** Friends shares the account and query with New Message, but each visit owns its own profile taps. */
+    @Test
+    fun backFromFriendsDropsPendingProfileEvenAfterReentry() =
+        runMainThreadTest {
+            val app = createAppState(threadAssertingRuntime { PEER_NPUB })
+            val session = NewMessageSession { true }
+            session.friendsOpen = true
+            val visit = session.capturePage()
+            val candidate = RecipientSearch.Candidate(PEER_HEX, "Alice", "")
+            assertTrue(visit())
+            app.presentCandidateProfile(candidate, null, visit)
+            session.friendsOpen = false
+            assertFalse(visit())
+            session.friendsOpen = true
+            awaitMainSettled {
+                app.profileScope.coroutineContext.job.children
+                    .none { it.isActive }
+            }
+            assertNull(app.pendingProfileNpub)
+            assertFalse(visit())
+            app.presentCandidateProfile(candidate, null, session.capturePage())
+            awaitMainSettled { app.pendingProfileNpub != null }
+            assertEquals(PEER_NPUB, app.pendingProfileNpub)
+        }
+
+    /** The profile loader accepts the account id as its fallback reference when encoding fails. */
+    @Test
+    fun missingRecipientEncodingDoesNotOpenAnEmptyProfile() =
+        runMainThreadTest {
+            val app = createAppState(threadAssertingRuntime { error("Unavailable") })
+            app.presentCandidateProfile(RecipientSearch.Candidate(PEER_HEX, "Alice", ""), null) { true }
+            awaitMainSettled { app.pendingProfileNpub != null }
+            assertEquals(PEER_HEX, app.pendingProfileNpub)
+        }
 
     /** Verifies a newer profile tap supersedes an earlier delayed cold async profile tap (M6). */
     @Test

@@ -20,6 +20,14 @@
         "test_ids": [
           "SET-006"
         ]
+      },
+      {
+        "surface": "Device-wide external file confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppHostSettings.kt",
+        "anchor": "fun updateAskBeforeOpeningFiles(",
+        "test_ids": [
+          "SEC-027"
+        ]
       }
     ]
   },

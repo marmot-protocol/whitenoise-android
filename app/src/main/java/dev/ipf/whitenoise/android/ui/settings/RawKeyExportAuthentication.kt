@@ -304,7 +304,7 @@ internal class ProfileKeysUiState(
     var exportScreenLockRequired by mutableStateOf(false)
     var wipeSheet by mutableStateOf(false)
     var wipeConfirm by mutableStateOf(false)
-    var wipeConfirmInput by mutableStateOf("")
+    var wipeConfirmInput by mutableStateOf(TextFieldState())
     val exportOperation = ProfileKeyOperation()
     val copyOperation = ProfileKeyOperation()
     val revealOperation = ProfileKeyOperation()

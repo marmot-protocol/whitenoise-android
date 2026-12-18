@@ -73,7 +73,8 @@
         "anchor": "fun ProfileKeyWipeConfirmationDialog(",
         "test_ids": [
           "ACC-009",
-          "ACC-014"
+          "ACC-014",
+          "SET-096"
         ]
       },
       {

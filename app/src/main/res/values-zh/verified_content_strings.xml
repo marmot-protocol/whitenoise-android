@@ -13,4 +13,7 @@
     <string name="media_external_open_confirm_type">文件类型：%1$s</string>
     <string name="media_external_open_confirm_type_with_mime">文件类型：%1$s（%2$s）</string>
     <string name="media_external_open_confirm_action">打开</string>
+    <string name="media_external_open_dont_ask_again">不再询问</string>
+    <string name="ask_before_opening_files">在其他应用中打开文件前询问</string>
+    <string name="explanation_privacy_external_files">此设置适用于本设备上的所有账号。安装应用前仍会显示警告。</string>
 </resources>

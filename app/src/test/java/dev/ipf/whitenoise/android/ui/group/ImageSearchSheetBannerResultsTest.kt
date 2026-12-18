@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import dev.ipf.whitenoise.android.media.ImageSearchClient
@@ -30,6 +31,7 @@ class ImageSearchSheetBannerResultsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Submitting the search keyboard action keeps the banner actions available for the selected result. */
     @Test fun bannerSearchKeepsActionsVisibleAndAllowsSelectingAResult() {
         val hits =
             List(12) { index ->
@@ -62,8 +64,9 @@ class ImageSearchSheetBannerResultsTest {
                 resultImageCacheLookup = { null },
             )
         }
-        composeRule.onNodeWithText("Image search").performTextInput("mountains")
-        composeRule.onNodeWithContentDescription("Search").performClick()
+        val query = composeRule.onNodeWithText("Image search")
+        query.performTextInput("mountains")
+        query.performImeAction()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag(IMAGE_SEARCH_RESULTS_TAG).fetchSemanticsNodes().isNotEmpty()
         }

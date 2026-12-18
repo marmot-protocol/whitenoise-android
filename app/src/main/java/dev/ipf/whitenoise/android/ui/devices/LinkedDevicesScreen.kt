@@ -35,7 +35,6 @@ internal const val LINKED_DEVICES_RETRY_TAG = "linked_devices.retry"
 internal const val LINKED_DEVICES_EMPTY_TAG = "linked_devices.empty"
 internal const val LINKED_DEVICES_LOADING_TAG = "linked_devices.loading"
 internal const val LINKED_DEVICES_LINK_THIS_TAG = "linked_devices.link_this_device"
-internal const val LINKED_DEVICES_EXTERNAL_SIGNER_TAG = "linked_devices.external_signer"
 internal const val LINKED_DEVICES_MOVE_FINISH_LINKING_TAG = "linked_devices.move.finish_linking"
 
 /**
@@ -67,8 +66,7 @@ internal fun LinkedDevicesContent(
                     if (time != null) SettingsCallout(stringResource(R.string.link_request_expired_attempt, time))
                 }
             }
-            val canLink = linking.availability == DeviceLinkAvailability.Available
-            linkedDevicesNotices(health, canLink, actions.onRepair)
+            linkedDevicesNotices(health, actions.onRepair)
             if (state.readFailed) linkedDevicesFailure(state.refreshing, actions.onRetry)
             item(key = "detail") { LinkedDevicesIntro(stringResource(R.string.linked_devices_detail)) }
             linkedDevicesRoster(state, showLoading, actions.onOpenDevice)
@@ -81,12 +79,10 @@ internal fun LinkedDevicesContent(
             }
             linkedDevicesMoves(linking, actions.onDismissMoveSibling)
             linkedDevicesLinking(state, linking, actions.onLinkThisDevice)
-            if (canLink || linking.externalSignerCanReview) {
-                signInReview(health.review, actions.review, canStartFresh = canLink)
-            }
+            signInReview(health.review, actions.review)
             linkedDevicesMoveAction(state, linking, actions.onLinkThisDevice)
             val rosterChecked = state.roster != null || state.readFailed
-            if (canLink && !health.needsRepairNotice && rosterChecked) {
+            if (!health.needsRepairNotice && rosterChecked) {
                 linkedDevicesRepair(health, actions.onRepair)
             }
         }

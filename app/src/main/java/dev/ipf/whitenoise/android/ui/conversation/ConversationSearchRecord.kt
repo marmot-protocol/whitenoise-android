@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
+import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.core.discoverableWebLinks
+import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DisappearingMessageSweep
 import dev.ipf.whitenoise.android.state.TimelineMessage
-import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.attachmentsFor
 
 /** Loaded rows use displayed edits, accepted attachments and the same predicate as stored history. */
 internal fun conversationSearchRecord(
@@ -24,19 +27,25 @@ internal fun conversationSearchRecord(
                 retentionAtSendSeconds = record.retentionSeconds?.takeIf { it > 0uL },
             ),
         )
-    val media = controller.mediaReferencesFor(item)
+    val media = MessageAttachments.shared(record.tags, controller.attachmentsFor(item)).map { it.value }
     return object : ChatListMessageSearch.SearchableRecord {
         override val kind = record.kind
         override val deleted =
             expired ||
                 item.projected?.deleted == true ||
+                item.projected?.invalidationStatus != null ||
                 MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
         override val plaintext = controller.displayedText(record)
         override val messageIdHex = record.messageIdHex
         override val timelineAt = timestamp
         override val sender = record.sender
         override val mediaTypes = media.map { it.mediaType }
-        override val mediaLabels = media.map { it.fileName.ifBlank { it.mediaType } }
+        override val attachmentNames = media.map { it.attachmentLabel }
+        override val webLinks: List<String>?
+            get() =
+                record.contentTokens
+                    .takeIf { plaintext == record.plaintext && it.blocks.isNotEmpty() }
+                    ?.let(::discoverableWebLinks)
         override val inThread = item.projected?.thread != null
     }
 }

@@ -37,8 +37,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.openAccountProfileWith
-import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
@@ -59,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import kotlinx.coroutines.isActive
 import java.util.Locale
 
 /** The pinned confirm button, which opens the review step where the flow has one. */
@@ -540,18 +539,13 @@ private fun LazyListScope.contactPickerSelectedRows(
 private fun rememberCandidateProfileClick(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
-) = rememberMeasuredControlClick { origin ->
-    if (candidate.searchProfile != null) {
-        if (candidate.npub.isNotBlank()) {
-            appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
-        } else {
-            appState.openAccountProfileWith(candidate.accountIdHex) { npub ->
-                appState.presentDiscoveredProfile(npub, candidate.searchProfile, origin = origin)
-            }
+): Pair<Modifier, () -> Unit> {
+    val row = rememberCoroutineScope()
+    val account = appState.activeAccountRef
+    val runtime = appState.runtimeGeneration
+    return rememberMeasuredControlClick { origin ->
+        appState.presentCandidateProfile(candidate, origin) {
+            row.isActive && appState.ownsRecipientPicker(account, runtime)
         }
-    } else if (candidate.npub.isNotBlank()) {
-        appState.presentProfile(candidate.npub, origin = origin)
-    } else {
-        appState.presentAccountProfileAsync(candidate.accountIdHex, origin = origin)
     }
 }

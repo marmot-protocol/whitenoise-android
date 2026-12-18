@@ -22,6 +22,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "Green lock for confirmed quantum-safe encryption",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "R.drawable.ic_quantum_safe_lock",
+        "test_ids": [
+          "GRP-057"
+        ]
+      },
+      {
         "surface": "R.string.chat_encryption_quantum_safe_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
         "anchor": "R.string.chat_encryption_quantum_safe_title",

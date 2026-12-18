@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.ui.conversation.media.isPendingVideo
 import dev.ipf.whitenoise.android.ui.conversation.media.pendingVideoPosterFrame
@@ -73,14 +74,16 @@ internal suspend fun decodeMediaThumbnailOffMain(
     // A file-backed item has no bytes here; its confirmed bubble paints the thumbhash, then MDK's copy.
     val bytes = attachment.inMemoryBytes ?: return null
     return withContext(Dispatchers.Default) {
-        if (attachment.isPendingVideo) {
-            pendingVideoPosterFrame(bytes, extractPoster = true).bitmap
-        } else {
-            MediaPipeline.decodeSampledBitmap(
-                bytes,
-                MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
-                domain = domain,
-            )
-        }
+        val decoded =
+            if (attachment.isPendingVideo) {
+                pendingVideoPosterFrame(bytes, extractPoster = true).bitmap
+            } else {
+                MediaPipeline.decodeSampledBitmap(
+                    bytes,
+                    MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+                    domain = domain,
+                )
+            }
+        decoded?.let(DisplayBitmaps::toHardwareForDisplay)
     }
 }

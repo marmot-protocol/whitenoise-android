@@ -46,7 +46,11 @@ import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.Email
 import dev.ipf.whitenoise.android.ui.icons.filled.Phone
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.floatingControlFabElevation
+
+private val ContactRowInset = WhiteNoiseSpacing.CompactScreenMargin + Dimens.spaceXs
 
 /**
  * Full-screen confirmation for a contact share: the picked contact's name plus
@@ -81,7 +85,7 @@ internal fun ContactPreviewScreen(
                                 .fillMaxWidth()
                                 .nativePageHeader()
                                 .statusBarsPadding()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                .padding(Dimens.spaceXs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         IconButton(onClick = dismiss) {
@@ -96,7 +100,7 @@ internal fun ContactPreviewScreen(
                         )
                     }
                     Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = ContactRowInset, vertical = Dimens.spaceMd),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -104,10 +108,10 @@ internal fun ContactPreviewScreen(
                                 painterResource(R.drawable.ic_person),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(12.dp).size(28.dp),
+                                modifier = Modifier.padding(Dimens.spaceMd).size(28.dp),
                             )
                         }
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(Dimens.spaceLg))
                         EmojiLabel(
                             contact.displayName,
                             style = MaterialTheme.typography.titleLarge,
@@ -150,7 +154,7 @@ internal fun ContactPreviewScreen(
                             .align(Alignment.BottomEnd)
                             .nativePageFooter()
                             .navigationBarsPadding()
-                            .padding(24.dp)
+                            .padding(Dimens.spaceXl)
                             .semantics {
                                 if (sending || !canSend) disabled()
                             },
@@ -178,6 +182,7 @@ internal fun ContactPreviewScreen(
     }
 }
 
+/** The whole field row stays tappable, including the space around its value and checkbox. */
 @Composable
 private fun ContactFieldRow(
     icon: ImageVector,
@@ -191,9 +196,9 @@ private fun ContactFieldRow(
             Modifier
                 .fillMaxWidth()
                 .clickable { onCheckedChange(!checked) }
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = ContactRowInset, vertical = Dimens.spaceSm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceLg),
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(modifier = Modifier.weight(1f)) {

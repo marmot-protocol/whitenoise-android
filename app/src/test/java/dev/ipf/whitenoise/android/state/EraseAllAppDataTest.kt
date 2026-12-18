@@ -228,7 +228,94 @@ class EraseAllAppDataTest {
         assertTrue(outcome.everyAccountErased)
         assertEquals(listOf(LAST), outcome.cleanupUnfinished.map { it.label })
         assertTrue("the outcome sheet clears Android's data when it closes", clears.isEmpty())
-        assertTrue("a process death before then still finishes the erase", state.eraseAllFinishing)
+        assertTrue("the finishing mark stays until the user finishes", state.eraseAllFinishing)
+    }
+
+    /** A fresh app state must show the saved relay failures and wait for Finish erasing. */
+    @Test
+    fun startupRestoresTheRelayReportBeforeClearingDeviceData() {
+        relayCleanupFails += LAST
+        val beforeRestart = appState()
+        val clears = beforeRestart.eraseAll()
+        val report = beforeRestart.eraseAllAppData.outcome!!.cleanupUnfinished
+
+        val restarted = appState()
+        runBlocking { resumeEraseAllAppData(restarted, onlyWhenIdle = true) { error("the report needs confirmation") } }
+        assertEquals(report, restarted.eraseAllAppData.outcome?.cleanupUnfinished)
+        assertFalse(restarted.eraseAllAppData.cleanupFinishUnconfirmed)
+        launchFinishEraseAllCleanup(restarted) {
+            clears += Unit
+            true
+        }
+        awaitMain { !restarted.eraseAllAppData.running }
+        assertEquals(1, clears.size)
+    }
+
+    /** An interrupted or legacy run without an outcome cannot silently clear the device. */
+    @Test
+    fun startupAsksBeforeClearingWhenTheProcessDiedWithoutAReport() {
+        val state = appState()
+        assertTrue(state.markEraseAllFinishing())
+        listed.clear()
+
+        runBlocking { resumeEraseAllAppData(state, onlyWhenIdle = true) { error("the wipe result is unknown") } }
+        assertTrue(state.eraseAllAppData.outcome?.everyAccountErased == true)
+        assertTrue(state.eraseAllAppData.cleanupFinishUnconfirmed)
+    }
+
+    /** Android's JSON reader must not turn a damaged snapshot into permission to erase. */
+    @Test
+    fun startupAsksBeforeClearingWhenTheSavedSnapshotIsDamaged() {
+        val state = appState()
+        assertTrue(state.markEraseAllFinishing())
+        val saved =
+            state.preferences
+                .edit()
+                .putString(PENDING_ERASE_CLEANUP_KEY, "[]x")
+                .commit()
+        assertTrue(saved)
+        listed.clear()
+
+        runBlocking { resumeEraseAllAppData(state, onlyWhenIdle = true) { error("the wipe result is unknown") } }
+        assertTrue(state.eraseAllAppData.outcome?.everyAccountErased == true)
+        assertTrue(state.eraseAllAppData.cleanupFinishUnconfirmed)
+    }
+
+    /** A retry after a failed final list read must keep failures from accounts already removed. */
+    @Test
+    fun retryRetainsAnEarlierRelayFailureEvenIfTheNextWipeFindsNoAccounts() {
+        val state = appState()
+        relayCleanupFails += LAST
+        accountListFailsAfterEveryWipe = true
+        val clears = state.eraseAll()
+        val report = state.eraseAllAppData.outcome!!.cleanupUnfinished
+        assertEquals(listOf(LAST), report.map { it.label })
+
+        state.eraseAll(clears)
+        assertEquals(report, state.readPendingEraseCleanup()?.cleanupUnfinished)
+        accountListFailsAfterEveryWipe = false
+        state.eraseAll(clears)
+        assertTrue(clears.isEmpty())
+        assertEquals(report, state.eraseAllAppData.outcome?.cleanupUnfinished)
+        assertEquals(report, state.readPendingEraseCleanup()?.cleanupUnfinished)
+    }
+
+    /** A recorded, clean wipe resumes the Android clear with no additional confirmation. */
+    @Test
+    fun startupFinishesACleanEraseWhenAndroidDidNotClearBeforeTheProcessStopped() {
+        val state = appState()
+        assertEquals(1, state.eraseAll().size)
+
+        var clears = 0
+        val restarted = appState()
+        runBlocking {
+            resumeEraseAllAppData(restarted, onlyWhenIdle = true) {
+                clears++
+                true
+            }
+        }
+        assertEquals(1, clears)
+        assertNull(restarted.eraseAllAppData.outcome)
     }
 
     @Test

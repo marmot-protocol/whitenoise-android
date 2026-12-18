@@ -15,6 +15,11 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
 import dev.ipf.whitenoise.android.state.requireCreatedGroupId
 import dev.ipf.whitenoise.android.ui.chats.GlobalAttachmentLibraryQuery
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchCursor
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultsQuery
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTimelineReader
+import dev.ipf.whitenoise.android.ui.chats.globalSearchCursor
+import dev.ipf.whitenoise.android.ui.chats.searchTimelinePages
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -59,6 +64,9 @@ class AccountAttachmentLibraryFfiIntegrationTest {
                         marmot
                             .createGroup(account.label, "Library files", emptyList(), null)
                             .requireCreatedGroupId()
+                    val linkMessage =
+                        marmot.sendText(account.label, albums, "[Older link]($OLDER_LINK)").messageIds.single()
+                    delay(SEND_SPACING_MS)
                     // A second apart, so newest-first order never rests on a same-second tie-break.
                     marmot.uploadMedia(account.label, albums, upload(photo("first.png"), photo("second.png")))
                     delay(SEND_SPACING_MS)
@@ -120,6 +128,7 @@ class AccountAttachmentLibraryFfiIntegrationTest {
                     assertEquals(listOf("notes.pdf"), filesOnly.state.entries.map { it.fileName() })
                     assertTrue("a sparse filter still reads bounded pages", filesReads.calls <= 6)
                     filesOnly.close()
+                    assertStoredSearch(marmot, account.label, albums, linkMessage)
                 }
             } finally {
                 accountRef?.let { runCatching { withTimeout(CLEANUP_TIMEOUT_MS) { marmot.removeAccount(it) } } }
@@ -132,6 +141,46 @@ class AccountAttachmentLibraryFfiIntegrationTest {
                 }
             }
         }
+
+    /** Exercises the same native reads as Shared links and scoped or account-wide search. */
+    private suspend fun assertStoredSearch(
+        marmot: Marmot,
+        account: String,
+        albums: String,
+        linkMessage: String,
+    ) {
+        var linkPages = 0
+        val links =
+            readSharedLinkHistory(albums, emptySet()) { query ->
+                linkPages++
+                marmot.timelineMessages(account, query.copy(limit = 1u))
+            }
+        assertTrue("the link was outside the first native page", linkPages > 1)
+        assertEquals(listOf(OLDER_LINK), links.map { it.entry.url })
+        assertEquals(listOf(linkMessage), links.map { it.entry.messageIdHex })
+
+        val reader = GlobalSearchTimelineReader { marmot.timelineMessages(account, it) }
+        assertEquals(setOf(albums), readSearchGroups(reader, GlobalSearchResultsQuery("first.png", setOf(albums))))
+        assertEquals(setOf(albums), readSearchGroups(reader, GlobalSearchResultsQuery(OLDER_LINK)))
+    }
+
+    /** Follows small native candidate pages to exhaustion and returns the chats with admitted matches. */
+    private suspend fun readSearchGroups(
+        reader: GlobalSearchTimelineReader,
+        query: GlobalSearchResultsQuery,
+    ): Set<String> {
+        val groups = mutableSetOf<String>()
+        val readPage = searchTimelinePages(reader, query)
+        var cursor: GlobalSearchCursor? = null
+        do {
+            val page = readPage(cursor, 2u)
+            page.rows.mapNotNullTo(groups) { query.admit(it, { emptySet() }, System.currentTimeMillis())?.groupIdHex }
+            val next = page.rows.minOfOrNull { it.globalSearchCursor() }
+            if (page.hasMoreBefore) check(next != null && (cursor == null || next < cursor))
+            cursor = next
+        } while (page.hasMoreBefore)
+        return groups
+    }
 
     /** Reads the real index with a chosen page size, counting each native page read. */
     private class CountingReader(
@@ -183,6 +232,7 @@ class AccountAttachmentLibraryFfiIntegrationTest {
         const val TEST_TIMEOUT_MS = 240_000L
         const val CLEANUP_TIMEOUT_MS = 30_000L
         const val SEND_SPACING_MS = 1_100L
+        const val OLDER_LINK = "https://example.invalid/older-link"
     }
 }
 

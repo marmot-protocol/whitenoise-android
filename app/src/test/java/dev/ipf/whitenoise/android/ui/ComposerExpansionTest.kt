@@ -65,22 +65,13 @@ class ComposerExpansionTest {
         )
     }
 
-    /** Accepted send geometry uses the flight duration; ordinary changes retain their own timing. */
-    @Test fun acceptedSendCollapseTweensEveryPieceOfPillGeometry() {
+    /** Accepted send backing state snaps so no independent tween can compete with the visible flight. */
+    @Test fun acceptedSendCollapseSnapsBackingPillGeometry() {
         val tweened = composerGeometrySpec<Int>(collapsedBySend = false, durationMillis = 160, easing = LinearEasing)
-        val sendCollapse =
-            composerGeometrySpec<Int>(
-                collapsedBySend = true,
-                animatedSendCollapse = true,
-                durationMillis = 160,
-                easing = LinearEasing,
-            )
         assertTrue(tweened is TweenSpec<Int>)
         assertEquals(160, (tweened as TweenSpec<Int>).durationMillis)
         val snapped = composerGeometrySpec<Int>(collapsedBySend = true, durationMillis = 160, easing = LinearEasing)
         assertTrue(snapped is SnapSpec<Int>)
-        assertTrue(sendCollapse is TweenSpec<Int>)
-        assertEquals(280, (sendCollapse as TweenSpec<Int>).durationMillis)
     }
 
     @Test fun automaticHeightFollowsTextAndNeverExceedsTheViewport() {

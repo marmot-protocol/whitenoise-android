@@ -24,14 +24,17 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.DeviceLinkChoices
 import dev.ipf.whitenoise.android.state.DeviceLinkCommand
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.deviceLabelFits
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 internal const val DEVICE_LINK_LABEL_TAG = "device_link.label"
 internal const val DEVICE_LINK_ADD_TO_CHATS_TAG = "device_link.add_to_chats"
 internal const val DEVICE_LINK_BRING_HISTORY_TAG = "device_link.bring_history"
+internal const val DEVICE_LINK_SIGNER_NOTE_TAG = "device_link.signer_note"
 
 /**
  * The step for a link request on a device already signed in. Link device and Not now are offered only while MDK
@@ -133,7 +136,8 @@ internal fun rememberApprovalDraft() =
  * fails. [onLink] receives them, Don't link calls [onDecline], and [onClose] leaves without answering.
  *
  * Link can be tapped only [DEVICE_LINK_ARM_DELAY_MS] after the code first appears. A [repeated] request offers no
- * Link at all: it warns instead, with Don't link ([onDecline]) and Review devices ([onReviewDevices]).
+ * Link at all: it warns instead, with Don't link ([onDecline]) and Review devices ([onReviewDevices]). For an
+ * [externalSigner] account the step says the signer app will ask the user to approve.
  */
 @Composable
 @Suppress("LongParameterList") // The request's state, its two answers, leaving, and the warning's devices route.
@@ -148,6 +152,7 @@ internal fun DeviceLinkRequestContent(
     repeated: Boolean = false,
     onReviewDevices: () -> Unit = onClose,
     onReport: (() -> Unit)? = null,
+    externalSigner: Boolean = false,
 ) {
     val label = draft.label
     // MDK requires a name. The approving device supplies the default, shown in the empty field.
@@ -184,6 +189,7 @@ internal fun DeviceLinkRequestContent(
         },
     ) {
         if (warning == null && state is DeviceLinkPromptStateFfi.Comparing) {
+            DeviceLinkSignerNote(shown = externalSigner)
             DeviceLinkNameField(
                 label = label,
                 placeholder = placeholder,
@@ -285,7 +291,10 @@ private fun DeviceLinkSharingChoices(
     }
 }
 
-/** Linking as the new device shows it, or the waiting step while MDK has not answered the start yet. */
+/**
+ * Linking as the new device shows it, or the waiting step while MDK has not answered the start yet. For an
+ * [externalSigner] account the comparison step says the signer app will ask the user to approve.
+ */
 @Composable
 internal fun LinkThisDeviceContent(
     step: DeviceLinkStep,
@@ -293,6 +302,7 @@ internal fun LinkThisDeviceContent(
     onBack: () -> Unit,
     onAction: (DeviceLinkAction) -> Unit,
     failureMessage: Int? = null,
+    externalSigner: Boolean = false,
 ) {
     DeviceLinkStepLayout(
         screenTitle = stringResource(R.string.link_device_this_title),
@@ -301,5 +311,23 @@ internal fun LinkThisDeviceContent(
         onBack = onBack,
         onAction = onAction,
         failureMessage = failureMessage,
+    ) {
+        DeviceLinkSignerNote(shown = externalSigner && step.primary == DeviceLinkAction.ConfirmMatch)
+    }
+}
+
+/**
+ * Tells an external-signer account that its signer app asks for approval of what this link sends. Shown only when
+ * [shown].
+ */
+@Composable
+private fun DeviceLinkSignerNote(shown: Boolean) {
+    if (!shown) return
+    SettingsCallout(
+        text = stringResource(R.string.link_device_signer_approves),
+        modifier = Modifier.testTag(DEVICE_LINK_SIGNER_NOTE_TAG),
     )
 }
+
+/** Whether the profile [ref] signs through an external signer app, which asks the user to approve. */
+internal fun WhiteNoiseAppState.signsExternally(ref: String) = accounts.any { it.label == ref && it.externalSigning }

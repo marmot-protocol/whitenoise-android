@@ -28,11 +28,9 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
  * Reviews one sign-in. Not now, Mine, don't link, This wasn't me (I don't recognize this for one from before this
  * device) and Dismiss are separate buttons that send separate answers, and closing the dialog with Back or a tap
  * outside sends none. Not now is offered only while the sign-in still waits, since MDK takes it once; Mine, don't
- * link only until it is given. All local review answers remain available when [canLink] is false (external signers),
- * while the body copy omits linking instructions. A missing or different key adds a separate rejection decision.
+ * link only until it is given. A missing or different key adds a separate rejection decision.
  * Re-reading an already answered sign-in abandons any decision still on screen.
  */
-@Suppress("LongParameterList")
 @Composable
 internal fun SignInReviewDialog(
     signIn: UnrecognizedSignInFfi,
@@ -40,13 +38,11 @@ internal fun SignInReviewDialog(
     onClose: () -> Unit,
     mine: Boolean = false,
     onMine: () -> Unit = {},
-    canLink: Boolean = true,
 ) {
     val choice = signInAnswerChoice(signIn)
     val rejectLabel = if (signIn.beforeThisDevice) R.string.sign_in_dont_recognize else R.string.sign_in_reject
-    val link = canLink && signIn.otherPqKey && choice != SignInAnswerChoice.DismissOnly
-    val review = signIn to canLink
-    var step by remember(review) { mutableStateOf(SignInStep.Review) }
+    val link = signIn.otherPqKey && choice != SignInAnswerChoice.DismissOnly
+    var step by remember(signIn) { mutableStateOf(SignInStep.Review) }
     val back = { step = SignInStep.Review }
     val reject = {
         if (signIn.otherPqKey) step = SignInStep.ConfirmRejection else onAnswer(SignInResponseFfi.REJECT)
@@ -54,13 +50,13 @@ internal fun SignInReviewDialog(
     val canDefer = signIn.state == UnrecognizedSignInStateFfi.PROMPT
     WhiteNoiseAlertDialog(
         onDismissRequest = onClose,
-        closeKey = review,
+        closeKey = signIn,
         onDismissStep = if (step == SignInStep.Review) null else back,
         title = { Text(stringResource(step.title(signIn.beforeThisDevice, rejectLabel))) },
         text = {
             val message = step.message
             if (message == null) {
-                SignInReviewText(signIn, choice, mine, canLink)
+                SignInReviewText(signIn, choice, mine)
             } else {
                 Text(stringResource(message), Modifier.fadingVerticalScroll())
             }
@@ -203,20 +199,13 @@ private fun SignInReviewText(
     signIn: UnrecognizedSignInFfi,
     choice: SignInAnswerChoice,
     mine: Boolean,
-    canLink: Boolean,
 ) {
     val explain = choice != SignInAnswerChoice.DismissOnly && !signIn.otherPqKey
     Column(Modifier.fadingVerticalScroll(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
         signInWhen(signIn)?.let { Text(it) }
         signInSummary(signIn, mine).forEach { Text(it) }
         if (explain) {
-            val detail =
-                when {
-                    signIn.beforeThisDevice && canLink -> R.string.sign_in_detail_before
-                    signIn.beforeThisDevice -> R.string.sign_in_detail_before_external_signer
-                    canLink -> R.string.sign_in_detail_new
-                    else -> R.string.sign_in_detail_new_external_signer
-                }
+            val detail = if (signIn.beforeThisDevice) R.string.sign_in_detail_before else R.string.sign_in_detail_new
             Text(stringResource(detail))
         }
         if (signIn.previouslyLinkedHere) Text(stringResource(R.string.sign_in_previously_linked))

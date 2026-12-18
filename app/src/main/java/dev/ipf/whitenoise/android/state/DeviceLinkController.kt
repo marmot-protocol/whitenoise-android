@@ -107,7 +107,6 @@ internal data class LinkedDeviceRosterState(
 internal class DeviceLinkController(
     val accountRef: String,
     private val native: DeviceLinkNative,
-    val canLink: Boolean = true,
     private val owns: () -> Boolean = { true },
 ) {
     var roster by mutableStateOf(LinkedDeviceRosterState())
@@ -179,7 +178,7 @@ internal class DeviceLinkController(
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior snapshot.
     suspend fun refreshLink() {
         linkReads.withLock {
-            if (!canLink || !current) return
+            if (!current) return
             val snapshot =
                 try {
                     native.deviceLinkSnapshot(accountRef)
@@ -210,7 +209,7 @@ internal class DeviceLinkController(
         kind: DeviceLinkCommand,
         run: suspend DeviceLinkNative.(accountRef: String) -> DeviceLinkSnapshotFfi,
     ) {
-        if (!canLink || !current || !commands.tryLock()) return
+        if (!current || !commands.tryLock()) return
         try {
             running = kind
             linkReads.withLock {

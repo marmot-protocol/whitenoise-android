@@ -267,6 +267,7 @@ class PollScreenshotTest : ShotsComposeTest() {
                 options = options.map(::TextFieldState),
                 multiple = multiple,
                 deadlineSelection = deadlineSelection,
+                customDuration = TextFieldState(deadlineSelection.customValue),
                 enabled = true,
                 issue = issue,
                 deadlineIssue = deadlineIssue,

@@ -4,7 +4,9 @@ import android.content.Context
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +32,7 @@ import dev.ipf.whitenoise.android.state.SystemFolderKind
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -82,6 +85,87 @@ class ChatFolderArrivalTest {
             }
             assertEquals("settled destination fills left edge", DESTINATION, samplePixel(10, 100))
             assertEquals("settled destination fills right edge", DESTINATION, samplePixel(190, 100))
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** A query that republishes the destination mid-slide cannot visually replace that page until it lands. */
+    @Test fun destinationRetainsItsFirstDrawUntilTheSlideSettles() {
+        var folder by mutableStateOf<String?>(FOLDER_A)
+        var incomingColor by mutableStateOf(DESTINATION)
+        mount(LayoutDirection.Ltr, destinationColor = { incomingColor }) { folder }
+        assertEquals(SOURCE, samplePixel(190, 100))
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.runOnIdle {
+                folder = FOLDER_B
+                Snapshot.sendApplyNotifications()
+            }
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
+            assertEquals(DESTINATION, samplePixel(190, 100))
+            rule.runOnIdle {
+                incomingColor = THIRD
+                Snapshot.sendApplyNotifications()
+            }
+            repeat(RETARGET_SAMPLE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
+            assertEquals(
+                "The visible page retains its original content during travel",
+                DESTINATION,
+                samplePixel(190, 100),
+            )
+            repeat(SETTLE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
+            assertEquals("The live destination is restored at rest", THIRD, samplePixel(190, 100))
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Two same-direction retargets before the next tween frame preserve position and starting speed. */
+    @Test fun repeatedPillRetargetKeepsTheSpeedOfTheLastVisibleFrame() {
+        var selected by mutableStateOf(FOLDER_A)
+        lateinit var glide: ChatFolderPillGlideState
+        val keys = listOf(FOLDER_A, FOLDER_B, FOLDER_C, "folder-d")
+        val stride = 40
+        rule.setContent {
+            val state = rememberChatFolderPillGlide(selected, animationsEnabled = true)
+            glide = state
+            Row(horizontalArrangement = Arrangement.spacedBy((stride - 24).dp)) {
+                keys.forEach { key ->
+                    Box(Modifier.size(24.dp).trackChatFolderPill(state, key))
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.runOnIdle {
+                selected = FOLDER_B
+                Snapshot.sendApplyNotifications()
+            }
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+            }
+            rule.runOnIdle {
+                val visible = checkNotNull(glide.currentRenderedRect())
+                val liveSpeed = glide.progress.velocity * stride
+                assertTrue("The selected pill is already moving right", liveSpeed > 0f)
+                glide.onSelectionChanged(FOLDER_C, animationsEnabled = true)
+                glide.onSelectionChanged(keys.last(), animationsEnabled = true)
+                assertEquals(visible, glide.currentRenderedRect())
+                val targetTravel = stride * keys.lastIndex - visible.left
+                assertEquals(chatFolderRetargetSlope(liveSpeed, targetTravel), glide.pendingSlope, TOLERANCE)
+            }
         } finally {
             rule.mainClock.autoAdvance = true
         }
@@ -218,6 +302,86 @@ class ChatFolderArrivalTest {
         assertEquals(false, state.switching)
     }
 
+    /** Returning to a drawn page and then choosing a third folder before the next draw keeps both pages in place. */
+    @Test fun returnedPageStaysOnScreenWhenAThirdFolderFollowsBeforeADraw() {
+        val state = ChatFolderTransitionState(FOLDER_A, 1)
+        state.ownerDrawn = true
+        state.hasRecordedActive = true
+        state.syncFolder(FOLDER_B, 2, animationsEnabled = true, allowed = true)
+        state.hasRecordedActive = true
+        state.pendingStartProgress = null
+        kotlinx.coroutines.runBlocking { state.progress.snapTo(0.4f) }
+        state.syncFolder(FOLDER_A, 1, animationsEnabled = true, allowed = true)
+        state.syncFolder(FOLDER_C, 3, animationsEnabled = true, allowed = true)
+        assertEquals("A keeps its slot behind B", 0, state.trailingSlot)
+        assertEquals(1, state.departingSlot)
+        val offsets =
+            chatFolderSlideOffsets(
+                state.currentProgress(),
+                400f,
+                1,
+                true,
+                gutterPx = 16f,
+                travelPages = state.travelPages,
+            )
+        assertEquals("B stays where it was drawn", 249.6f, offsets.outgoingX, TOLERANCE)
+        assertEquals("A stays where it was drawn", -166.4f, offsets.outgoingX - 416f, TOLERANCE)
+    }
+
+    /** A tap on a farther folder mid-slide keeps the pages moving at their current speed instead of restarting. */
+    @Test fun retargetMidSlideKeepsTheCurrentSpeed() {
+        var folder by mutableStateOf<String?>(FOLDER_A)
+        var state: ChatFolderTransitionState? = null
+        rule.setContent {
+            val transition = rememberChatFolderTransitionState(OWNER, folder, FOLDER_CHIPS, allowed = true)
+            state = transition
+            Box(Modifier.size(200.dp).then(rememberChatFolderTransitionModifier(transition)).background(SOURCE))
+        }
+        rule.waitForIdle()
+
+        // How far folder B still is from rest, in pages along the slide.
+        fun departingDistance(): Float {
+            val current = checkNotNull(state)
+            return (1f - current.currentProgress()) * current.travelPages - (current.travelPages - 1)
+        }
+        val positions = mutableListOf<Float>()
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.runOnIdle {
+                folder = FOLDER_B
+                Snapshot.sendApplyNotifications()
+            }
+            repeat(MID_GLIDE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+                positions += rule.runOnIdle { departingDistance() }
+            }
+            rule.runOnIdle {
+                folder = FOLDER_C
+                Snapshot.sendApplyNotifications()
+            }
+            repeat(RETARGET_SAMPLE_FRAMES) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+                positions += rule.runOnIdle { departingDistance() }
+            }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        val before = positions[MID_GLIDE_FRAMES - 1 - RETARGET_SAMPLE_FRAMES] - positions[MID_GLIDE_FRAMES - 1]
+        val after = positions[MID_GLIDE_FRAMES - 1] - positions.last()
+        assertTrue("B must keep moving after C is chosen: $positions", after >= 0.6f * before)
+    }
+
+    /** The retarget curve starts at the requested multiple of the average speed and still lands exactly. */
+    @Test fun retargetEasingStartsAtTheRequestedSlope() {
+        val easing = chatFolderRetargetEasing(1.5f)
+        assertEquals(1.5f, easing.transform(0.001f) / 0.001f, 0.05f)
+        assertEquals(1f, easing.transform(1f), TOLERANCE)
+        assertEquals(ChatFolderTransitionEasing, chatFolderRetargetEasing(-1f))
+        assertEquals(0f, chatFolderRetargetSlope(5f, 0f), TOLERANCE)
+    }
+
     /** Disabling motion or revoking [allowed] clears the departing layer immediately without painting old data. */
     @Test fun lockOrDisabledMotionClearsDepartingSnapshotImmediately() {
         val state = ChatFolderTransitionState(FOLDER_A, 0)
@@ -315,6 +479,7 @@ class ChatFolderArrivalTest {
         layoutDirection: LayoutDirection,
         onClick: (String?) -> Unit = {},
         chips: () -> List<ChatFolderChipModel> = { FOLDER_CHIPS },
+        destinationColor: () -> Color = { DESTINATION },
         folder: () -> String?,
     ) {
         rule.setContent {
@@ -322,7 +487,7 @@ class ChatFolderArrivalTest {
                 val current = folder()
                 val color =
                     when (current) {
-                        FOLDER_B -> DESTINATION
+                        FOLDER_B -> destinationColor()
                         FOLDER_C -> THIRD
                         else -> SOURCE
                     }
@@ -358,6 +523,7 @@ class ChatFolderArrivalTest {
         const val FOLDER_B = "folder-b"
         const val FOLDER_C = "folder-c"
         const val MID_GLIDE_FRAMES = 7
+        const val RETARGET_SAMPLE_FRAMES = 3
         const val SETTLE_FRAMES = 24
         const val TOLERANCE = 0.001f
         val FOLDER_CHIPS =

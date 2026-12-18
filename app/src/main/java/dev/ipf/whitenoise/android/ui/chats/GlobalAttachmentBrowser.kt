@@ -52,10 +52,10 @@ import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.rememberThemeBackdrop
+import dev.ipf.whitenoise.android.ui.medialibrary.monthLabel
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.WeekFields
 
 internal const val GLOBAL_LIBRARY_TAG = "global.library"
@@ -159,7 +159,6 @@ internal fun GlobalAttachmentBrowser(
                     layout =
                         GlobalAttachmentGridLayout(
                             visual = globalAttachmentGridIsVisual(kinds),
-                            monthFormat = remember(locale) { DateTimeFormatter.ofPattern("LLLL yyyy", locale) },
                             bottomPadding = bottomPadding,
                             state = gridState,
                             selectionOwner = selectionOwner,
@@ -230,7 +229,6 @@ internal fun GlobalAttachmentPaging.autoReads(): Boolean {
 /** The grid's fixed inputs for one composition. */
 private data class GlobalAttachmentGridLayout(
     val visual: Boolean,
-    val monthFormat: DateTimeFormatter,
     val bottomPadding: Dp,
     val state: LazyGridState,
     val selectionOwner: GlobalSearchSelectionOwner?,
@@ -264,7 +262,7 @@ private fun GlobalAttachmentGrid(
     ) {
         sections.forEachIndexed { index, section ->
             stickyHeader(key = "section-$index-${section.key}", contentType = "section") {
-                LibrarySectionHeader(section.key, layout.monthFormat)
+                LibrarySectionHeader(section.key)
             }
             items(
                 items = section.items,
@@ -307,17 +305,14 @@ private fun LibraryPagingEffect(
 
 /** A date heading pinned while its items scroll beneath it. */
 @Composable
-private fun LibrarySectionHeader(
-    key: GlobalAttachmentSectionKey,
-    monthFormat: DateTimeFormatter,
-) {
+private fun LibrarySectionHeader(key: GlobalAttachmentSectionKey) {
     val label =
         when (key) {
             GlobalAttachmentSectionKey.Today -> stringResource(R.string.global_search_date_today)
             GlobalAttachmentSectionKey.Yesterday -> stringResource(R.string.relative_time_yesterday)
             GlobalAttachmentSectionKey.ThisWeek -> stringResource(R.string.library_section_this_week)
             GlobalAttachmentSectionKey.ThisMonth -> stringResource(R.string.library_section_this_month)
-            is GlobalAttachmentSectionKey.Month -> key.month.format(monthFormat)
+            is GlobalAttachmentSectionKey.Month -> monthLabel(key.month, LocalConfiguration.current.locales[0])
         }
     SectionHeader(
         text = label,

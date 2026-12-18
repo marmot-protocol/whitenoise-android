@@ -86,7 +86,7 @@ class MarkdownLinkClassificationCoverageTest {
                 "ui/conversation/messages/PublicJpegMessagePreviews.kt",
                 "ui/conversation/nostr/NostrEventBodyImages.kt",
                 "core/NostrEventReferenceOccurrence.kt",
-                "media/MediaInventory.kt",
+                "core/DiscoverableWebLinks.kt",
             )
 
         val NOT_ACTIONABLE =
@@ -99,6 +99,7 @@ class MarkdownLinkClassificationCoverageTest {
                     "checks sibling-window elision on child labels",
                 "ui/conversation/nostr/NostrEventReaderBlocks.kt" to "splits inlines for layout, keeping each label",
                 "core/NostrEventReferenceRepeats.kt" to "hides prose a card already represents",
+                "core/NostrEventReferenceTokens.kt" to "collects candidate event-reference tokens for off-main warming",
             )
 
         val LINK_INLINE_BRANCH = Regex("""\bis\s+MarkdownInlineFfi\.(?:Link|Image|Autolink)\b""")

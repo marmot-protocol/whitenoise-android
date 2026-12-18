@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import java.text.SimpleDateFormat
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Calendar
 import java.util.Locale
@@ -15,7 +16,7 @@ internal fun monthKeyForMedia(
     zone: ZoneId = mediaMonthGroupingZone,
 ): Int {
     val date = IdentityFormatter.clampedLocalDate(recordedAtSeconds, zone)
-    // monthLabel() decodes the month with Calendar.MONTH (0-based).
+    // The stored key has a zero-based month.
     return date.year * MONTH_KEY_YEAR_SCALE + (date.monthValue - 1)
 }
 
@@ -49,6 +50,12 @@ private val mediaMonthGroupingZone: ZoneId = ZoneId.systemDefault()
 internal fun monthLabel(
     key: Int,
     locale: Locale = Locale.getDefault(),
+): String = monthLabel(YearMonth.of(key / MONTH_KEY_YEAR_SCALE, key % MONTH_KEY_YEAR_SCALE + 1), locale)
+
+/** Global search uses YearMonth directly, while Shared Media stores zero-based month keys. */
+internal fun monthLabel(
+    month: YearMonth,
+    locale: Locale,
 ): String {
     // Buckets are Gregorian months: override only the calendar, keeping choices such as -u-nu-latn digits.
     val gregorian =
@@ -59,7 +66,7 @@ internal fun monthLabel(
             .build()
     val calendar = Calendar.getInstance(gregorian)
     calendar.clear()
-    calendar.set(key / MONTH_KEY_YEAR_SCALE, key % MONTH_KEY_YEAR_SCALE, 1)
+    calendar.set(month.year, month.monthValue - 1, 1)
     return SimpleDateFormat(DateFormat.getBestDateTimePattern(gregorian, "LLLLy"), gregorian).format(calendar.time)
 }
 

@@ -30,6 +30,7 @@ class HighBitDepthImageDeviceTest {
         IsolatedMediaDecoder.install(InstrumentationRegistry.getInstrumentation().targetContext)
     }
 
+    /** Verifies 16-bit PNGs decode into a HARDWARE display bubble and software viewer region with intact pixels. */
     @Test
     fun sixteenBitPngRendersInTheBubbleAndTheViewer() {
         val bytes = png16()
@@ -45,7 +46,12 @@ class HighBitDepthImageDeviceTest {
         try {
             assertEquals(WIDTH, bubble.bitmap.width)
             assertEquals(HEIGHT, bubble.bitmap.height)
-            assertOrange(bubble.bitmap.getPixel(WIDTH / 2, HEIGHT / 2))
+            assertEquals(Bitmap.Config.HARDWARE, bubble.bitmap.config)
+            val bubblePixel =
+                requireNotNull(
+                    DisplayBitmaps.withSoftwareCopy(bubble.bitmap) { it.getPixel(WIDTH / 2, HEIGHT / 2) },
+                )
+            assertOrange(bubblePixel)
             assertEquals(WIDTH, region.width)
             assertEquals(HEIGHT / 2, region.height)
             assertOrange(region.getPixel(WIDTH / 2, HEIGHT / 4))

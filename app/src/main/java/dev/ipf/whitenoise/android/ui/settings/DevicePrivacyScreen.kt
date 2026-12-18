@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.lazy.LazyListScope
@@ -83,24 +82,7 @@ internal fun DevicePrivacyScreen(
                     destination = SettingsDetail.DevicePrivacy,
                     surface = "device-protection",
                 ) {
-                    switchRow(
-                        "screen_security",
-                        R.string.allow_chat_screenshots,
-                        !appState.allowChatScreenshotsInChats,
-                        { appState.updateAllowChatScreenshotsInChats(!it) },
-                        R.drawable.ic_screenshot_monitor,
-                        R.string.explanation_privacy_screen_security,
-                        R.string.allow_chat_screenshots_subtitle,
-                    )
-                    switchRow(
-                        "incognito_keyboard",
-                        R.string.force_incognito_keyboard,
-                        appState.forceIncognitoKeyboard,
-                        { appState.updateForceIncognitoKeyboard(it) },
-                        R.drawable.ic_keyboard,
-                        R.string.explanation_privacy_incognito_keyboard,
-                        R.string.incognito_keyboard_detail,
-                    )
+                    devicePrivacySwitches(appState)
                     switchRow(
                         "wipe_when_unlinked",
                         R.string.wipe_when_unlinked,
@@ -139,7 +121,9 @@ internal fun DevicePrivacyScreen(
                         actionRow(
                             "security_settings",
                             R.string.open_android_security_settings,
-                            { openSecuritySettings(context) },
+                            {
+                                runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                            },
                             R.drawable.ic_open_in_new,
                             R.string.explanation_privacy_security_settings,
                         )
@@ -198,6 +182,36 @@ internal fun DevicePrivacyScreen(
             },
         )
     }
+}
+
+/** Device-wide protections that take effect immediately without a credential challenge. */
+private fun SettingsGroupScope.devicePrivacySwitches(appState: WhiteNoiseAppState) {
+    switchRow(
+        "screen_security",
+        R.string.allow_chat_screenshots,
+        !appState.allowChatScreenshotsInChats,
+        { appState.updateAllowChatScreenshotsInChats(!it) },
+        R.drawable.ic_screenshot_monitor,
+        R.string.explanation_privacy_screen_security,
+        R.string.allow_chat_screenshots_subtitle,
+    )
+    switchRow(
+        "incognito_keyboard",
+        R.string.force_incognito_keyboard,
+        appState.forceIncognitoKeyboard,
+        { appState.updateForceIncognitoKeyboard(it) },
+        R.drawable.ic_keyboard,
+        R.string.explanation_privacy_incognito_keyboard,
+        R.string.incognito_keyboard_detail,
+    )
+    switchRow(
+        "ask_before_opening_files",
+        R.string.ask_before_opening_files,
+        appState.settings.askBeforeOpeningFiles,
+        appState.settings::updateAskBeforeOpeningFiles,
+        R.drawable.ic_open_in_new,
+        R.string.explanation_privacy_external_files,
+    )
 }
 
 /** Updates wipe-when-unlinked; turning it on runs asynchronously until MDK confirms the account list. */
@@ -350,11 +364,6 @@ internal fun diagnosticsSummaryRes(
         auditLogsEnabled -> R.string.diagnostics_summary_logs
         else -> R.string.usage_diagnostics_off
     }
-
-/** Hands off to Android's security settings so the user can set a screen lock. */
-private fun openSecuritySettings(context: Context) {
-    runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-}
 
 /** Refreshes the Android credential after returning from system settings, and account policy on runtime changes. */
 @Composable
