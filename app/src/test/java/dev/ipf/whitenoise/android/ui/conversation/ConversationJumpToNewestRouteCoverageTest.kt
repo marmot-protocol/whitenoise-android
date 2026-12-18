@@ -243,6 +243,49 @@ class ConversationJumpToNewestRouteCoverageTest {
         assertTailShows(following)
     }
 
+    /** One tap reaches the loaded tail, then includes a message that arrives while the window is parking. */
+    @Test
+    fun tappingNewestReachesAnArrivalOutsideAParkInFlight() {
+        val context = mountAtLiveTail(opening = ConversationAnchorKindFfi.LATEST, historyRows = 240)
+        val scripted = checkNotNull(timeline)
+        val conversation = checkNotNull(controller)
+        val opened = checkNotNull(scripted.installedWindow)
+        val parked = opened.page.copy(hasMoreAfter = true)
+        val releasePark = CompletableDeferred<Unit>()
+        scripted.anchorReplies += parked
+        scripted.beforeAnchorReply = {
+            releasePark.await()
+            val retained = opened.frame.next(ConversationAnchorKindFfi.RETAINED)
+            scripted.installedWindow = InstalledConversationWindow(parked, retained)
+        }
+        try {
+            swipeIntoHistory()
+            awaitConversationCondition { scripted.anchorReports.isNotEmpty() }
+            assertTrue(conversation.window.followsLatest)
+            val label = context.getString(R.string.jump_to_newest)
+            composeRule.onNode(hasContentDescription(label, substring = true)).performClick()
+            settle(1)
+            assertTailShows(history.last())
+            assertEquals(
+                ConversationScrollMode.ProgrammaticJump(null, ConversationScrollReason.JumpToNewest),
+                evidence.viewport?.mode,
+            )
+
+            val arrival = routeRecord("d6".repeat(32), 400uL, "Arrival outside the parked window")
+            val latest = timelinePage(*(history.drop(1) + arrival).toTypedArray())
+            scripted.latestReplies.clear()
+            scripted.latestReplies +=
+                InstalledConversationWindow(latest, opened.frame.next(ConversationAnchorKindFfi.LATEST, by = 2uL))
+            releasePark.complete(Unit)
+            settle(90)
+            assertEquals("the tap returns the parked window to latest", 1, scripted.returnToLatestCallCount)
+            assertTailShows(arrival)
+            assertTrue(conversation.window.followsLatest)
+        } finally {
+            releasePark.complete(Unit)
+        }
+    }
+
     /** The real @ button opens the older of two unread mentions before a second frame can scroll. */
     @Test
     fun tappingMentionShowsTheOldestUnreadMentionOnTheNextFrame() {
@@ -275,11 +318,16 @@ class ConversationJumpToNewestRouteCoverageTest {
         scripted.beforeAnchorReply = {
             scripted.installedWindow = opened.copy(frame = opened.frame.next(ConversationAnchorKindFfi.RETAINED))
         }
+        swipeIntoHistory()
+        awaitConversationCondition { !checkNotNull(controller).window.followsLatest }
+    }
+
+    /** Moves off the newest edge and waits for the gesture and fling to settle. */
+    private fun swipeIntoHistory() {
         composeRule.onNode(hasScrollToIndexAction()).performTouchInput {
             swipeDown(startY = top + 72f, endY = bottom - 72f, durationMillis = 450L)
         }
         settle(90)
-        awaitConversationCondition { !checkNotNull(controller).window.followsLatest }
     }
 
     /** Verifies the actual row and the list's physical clamp on the last drawn frame. */

@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PagingOrigin
 import dev.ipf.whitenoise.android.state.awaitPageInFlight
+import dev.ipf.whitenoise.android.state.ensureWindowFollowsLatest
 import dev.ipf.whitenoise.android.state.isLoadingPage
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 
@@ -189,8 +190,8 @@ internal suspend fun ConversationController.loadToNewestEdge(
 ): Boolean = walkToNewestEdge(newestEdgePaging(origin), stillWanted)
 
 /**
- * Places the loaded edge before waiting for a page. If that page trims the newest rows, the same
- * scroll command loads and places the new edge. The viewport observer returns a parked window to live mode.
+ * Places the loaded edge before waiting for a page or park. The same scroll command returns a parked window
+ * to the latest and places its measured edge, even if a message arrived while the park was in flight.
  */
 @Suppress("ReturnCount") // The ready edge, failed load, and measured edge have distinct outcomes.
 internal suspend fun ConversationController.placeNewestEdge(
@@ -201,11 +202,11 @@ internal suspend fun ConversationController.placeNewestEdge(
         !hasMoreAfterTimeline &&
             viewport.awaitTimelineLayout { timeline } &&
             !hasMoreAfterTimeline
-    if (placed) {
-        place()
-        if (!isLoadingPage && !hasMoreAfterTimeline) return true
-    }
+    if (placed) place()
     awaitPageInFlight()
+    // The guarded return also waits for a native park, which does not set the paging flag.
+    // A window with newer pages uses the existing bounded walk, which takes the same guard first.
+    if (!hasMoreAfterTimeline) ensureWindowFollowsLatest()
     // A replacement may move the edge while the earlier publication is waiting to measure.
     repeat(2) {
         if (hasMoreAfterTimeline && !loadToNewestEdge()) return false
