@@ -77,6 +77,9 @@ dev.ipf.whitenoise.android.notifications.NotificationTapAccountBindingDeviceTest
 dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeImeAndroidTest#activityFormRemovesMaskForRealKeyboardAndRestoresItAfterHide
 dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeImeAndroidTest#sheetFormUsesItsOwnKeyboardWindowWithoutMovingTheFooterIntoIme
 
+# A warning leaves the recipient selectable and clears when the row shows a trusted account (#5117).
+dev.ipf.whitenoise.android.ui.common.LookalikeRecipientDeviceTest#tappingLookalikeSelectsTheCandidateAndReusingTheRowClearsTheWarning
+
 # Shared popups must paint real items and dispatch actions after opening on a native device.
 dev.ipf.whitenoise.android.ui.common.DropdownMenuAndroidTest#fittingAppMenuShowsItsItemsAndDismissesAfterSelection
 dev.ipf.whitenoise.android.ui.common.DropdownMenuAndroidTest#overflowingAppMenuKeepsVisibleItemsAndReachesItsLastAction
