@@ -245,8 +245,18 @@ internal class WhiteNoiseJourneys {
     /** Opens the named group's Chat Info overview and navigates into its Members roster. */
     fun openMembers(groupName: String) {
         openGroup(groupName)
-        waitForTag(PerformanceTags.OPEN_GROUP_DETAILS).click()
-        waitForEnabledTag(CHAT_INFO_ALL_MEMBERS_TAG, NETWORK_STATE_TIMEOUT_MS).click()
+        clickVisibleTagUntilPresent(
+            triggerTag = PerformanceTags.OPEN_GROUP_DETAILS,
+            destinationTag = CHAT_INFO_LIST_TAG,
+            timeoutMs = NETWORK_STATE_TIMEOUT_MS,
+        )
+        clickVisibleTagUntilPresent(
+            triggerTag = CHAT_INFO_ALL_MEMBERS_TAG,
+            destinationTag = PerformanceTags.MEMBER_LIST,
+            timeoutMs = NETWORK_STATE_TIMEOUT_MS,
+            scrollToTrigger = true,
+            requireEnabled = true,
+        )
         waitForTag(PerformanceTags.MEMBER_LIST, NETWORK_STATE_TIMEOUT_MS)
     }
 
@@ -803,6 +813,7 @@ internal class WhiteNoiseJourneys {
         destinationTag: String,
         timeoutMs: Long,
         scrollToTrigger: Boolean = false,
+        requireEnabled: Boolean = false,
     ) {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         var lastStaleNode: StaleObjectException? = null
@@ -817,6 +828,10 @@ internal class WhiteNoiseJourneys {
                     } else {
                         waitForVisibleTag(triggerTag, remainingMs.coerceAtMost(DEFAULT_TIMEOUT_MS))
                     }
+                if (requireEnabled && (!trigger.isEnabled || !trigger.isClickable)) {
+                    SystemClock.sleep(SELECTOR_POLL_INTERVAL_MS)
+                    continue
+                }
                 trigger.click()
             } catch (error: StaleObjectException) {
                 lastStaleNode = error
@@ -1179,6 +1194,7 @@ internal class WhiteNoiseJourneys {
         const val CHAT_LIST_SCROLL_STEPS = 20
         const val ANDROID_SETTINGS_PACKAGE = "com.android.settings"
         const val CHATS_SWITCH_PROFILE_TAG = "chats.switchProfile"
+        const val CHAT_INFO_LIST_TAG = "chat_info.list"
         const val CHAT_INFO_ALL_MEMBERS_TAG = "chat_info.all_members"
         const val SETTINGS_LIST_TAG = "settings.list"
         const val NOTIFICATIONS_ROW_TEXT = "Notifications"
