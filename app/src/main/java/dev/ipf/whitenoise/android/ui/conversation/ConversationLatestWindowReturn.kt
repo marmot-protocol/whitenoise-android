@@ -188,6 +188,36 @@ internal suspend fun ConversationController.loadToNewestEdge(
     stillWanted: () -> Boolean = { true },
 ): Boolean = walkToNewestEdge(newestEdgePaging(origin), stillWanted)
 
+/**
+ * Places the loaded edge before waiting for a page. If that page trims the newest rows, the same
+ * scroll command loads and places the new edge. The viewport observer returns a parked window to live mode.
+ */
+@Suppress("ReturnCount") // The ready edge, failed load, and measured edge have distinct outcomes.
+internal suspend fun ConversationController.placeNewestEdge(
+    viewport: ConversationTimelineViewport,
+    place: suspend () -> Unit,
+): Boolean {
+    val placed =
+        !hasMoreAfterTimeline &&
+            viewport.awaitTimelineLayout { timeline } &&
+            !hasMoreAfterTimeline
+    if (placed) {
+        place()
+        if (!isLoadingPage && !hasMoreAfterTimeline) return true
+    }
+    awaitPageInFlight()
+    // A replacement may move the edge while the earlier publication is waiting to measure.
+    repeat(2) {
+        if (hasMoreAfterTimeline && !loadToNewestEdge()) return false
+        if (!viewport.awaitTimelineLayout { timeline }) return false
+        if (!hasMoreAfterTimeline) {
+            if (!placed || !viewport.isAtNaturalTail) place()
+            return true
+        }
+    }
+    return false
+}
+
 private fun ConversationController.newestEdgePaging(origin: PagingOrigin): NewestEdgePaging =
     object : NewestEdgePaging {
         override val hasMoreAfter: Boolean get() = hasMoreAfterTimeline
