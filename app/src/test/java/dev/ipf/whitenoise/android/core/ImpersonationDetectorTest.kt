@@ -57,6 +57,38 @@ class ImpersonationDetectorTest {
         assertEquals(LookalikeReason.ExactSkeleton, match?.reason)
     }
 
+    /** A shared first name alone warrants a caution even when the reference is a close contact. */
+    @Test
+    fun sharedSingleNamesAreDismissibleEvenForNicknamesAndAcceptedPeers() {
+        for (priority in listOf(ImpersonationDetector.PRIORITY_NICKNAME, ImpersonationDetector.PRIORITY_ACTIVE_DM)) {
+            for (name in listOf("Alice", "María", "Анна", "محمد", "सीता", "𐐀𐐁𐐂")) {
+                val reference = TrustedContactReference(aliceHex, listOf(name), priority = priority)
+                val candidate = LookalikeCandidate(attackerHex, listOf(name))
+                val match = ImpersonationDetector.detect(candidate, listOf(reference), setOf(aliceHex))
+                assertEquals(name, LookalikeSeverity.Caution, match?.severity)
+                assertEquals(name, LookalikeReason.ExactSkeleton, match?.reason)
+                val dismissed = setOf(attackerHex to aliceHex)
+                assertNull(ImpersonationDetector.detect(candidate, listOf(reference), setOf(aliceHex), dismissed))
+            }
+        }
+    }
+
+    /** A change in script can make the same pair suspicious again. */
+    @Test
+    fun dismissingACommonNicknameDoesNotSilenceASpoofAgainstIt() {
+        val reference =
+            TrustedContactReference(aliceHex, listOf("Alice"), priority = ImpersonationDetector.PRIORITY_NICKNAME)
+        val match =
+            ImpersonationDetector.detect(
+                LookalikeCandidate(attackerHex, listOf("Alic\u0435")),
+                listOf(reference),
+                setOf(aliceHex),
+                setOf(attackerHex to aliceHex),
+            )
+        assertEquals(LookalikeSeverity.High, match?.severity)
+        assertEquals(LookalikeReason.Homoglyph, match?.reason)
+    }
+
     @Test
     fun ordinaryExactMatchAgainstOneHopFollowIsCaution() {
         val match =
@@ -253,6 +285,7 @@ class ImpersonationDetectorTest {
         )
     }
 
+    /** An earlier dismissal applies only at caution level. */
     @Test
     fun cautionDismissalDoesNotSuppressLaterHighSeverityEscalation() {
         val followAlice =
@@ -286,18 +319,18 @@ class ImpersonationDetectorTest {
         assertEquals(LookalikeSeverity.High, homoglyphEscalation?.severity)
         assertEquals(LookalikeReason.Homoglyph, homoglyphEscalation?.reason)
 
-        // Escalation via contact priority (now a saved nickname -> High) is also NOT suppressed.
+        // A later exact match against a distinctive saved nickname is also NOT suppressed.
         val nicknameAlice =
             listOf(
                 TrustedContactReference(
                     accountIdHex = aliceHex,
-                    labels = listOf("Alice"),
+                    labels = listOf("Alice Smith"),
                     priority = ImpersonationDetector.PRIORITY_NICKNAME,
                 ),
             )
         val nicknameEscalation =
             ImpersonationDetector.detect(
-                candidate = LookalikeCandidate(attackerHex, listOf("Alice")),
+                candidate = LookalikeCandidate(attackerHex, listOf("Alice Smith")),
                 trustedContacts = nicknameAlice,
                 trustedAccountIds = setOf(aliceHex),
                 dismissedPairs = dismissed,
@@ -391,21 +424,22 @@ class ImpersonationDetectorTest {
         }
     }
 
+    /** Resolve a shared compound name to the saved nickname ahead of a follow. */
     @Test
     fun ranksHighSeverityAndHigherTrustPriorityFirst() {
         val match =
             ImpersonationDetector.detect(
-                candidate = LookalikeCandidate(attackerHex, listOf("Alice")),
+                candidate = LookalikeCandidate(attackerHex, listOf("Alice Smith")),
                 trustedContacts =
                     listOf(
                         TrustedContactReference(
                             accountIdHex = bobHex,
-                            labels = listOf("Alice"),
+                            labels = listOf("Alice Smith"),
                             priority = ImpersonationDetector.PRIORITY_FOLLOW,
                         ),
                         TrustedContactReference(
                             accountIdHex = aliceHex,
-                            labels = listOf("Alice"),
+                            labels = listOf("Alice Smith"),
                             priority = ImpersonationDetector.PRIORITY_NICKNAME,
                         ),
                     ),

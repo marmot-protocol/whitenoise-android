@@ -14,6 +14,7 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
+import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
@@ -65,9 +66,12 @@ class AgentActivityRelayDeviceTest {
     fun unansweredStopCanBeRetriedWithoutLosingLateSettlements() =
         runBlocking {
             withAgentGroup("Stop retry") { fixture ->
-                val row = fixture.publishAgentItem("turn", "running", 1, """{"type":"turn","body":{}}""")
-                val target = AgentRequestTarget(row.messageIds.single(), fixture.agent.accountIdHex)
-                fixture.awaitReceivedAgentItem(target.rowId)
+                val session = fixture.publishAgentItem("model-session", "running", 1, modelSessionFields)
+                fixture.awaitReceivedAgentItem(session.messageIds.single())
+                val row = fixture.publishAgentItem("turn", "running", 2, """{"type":"turn","body":{}}""")
+                val record = fixture.awaitReceivedAgentItem(row.messageIds.single())
+                val native = fixture.viewerRuntime.latestAgentTurn(fixture.viewer.label, fixture.group, record.sender)
+                val turn = requireNotNull(AgentItemReader.read(record, native))
                 val details = fixture.viewerRuntime.groupDetails(fixture.viewer.label, fixture.group)
                 withContext(Dispatchers.Main.immediate) {
                     val controller =
@@ -78,7 +82,7 @@ class AgentActivityRelayDeviceTest {
                         )
                     try {
                         while (!controller.canSendMessages) delay(100L)
-                        fixture.verifyStopRetry(controller, target)
+                        fixture.verifyStopRetry(controller, turn)
                     } finally {
                         controller.onCleared()
                     }
@@ -89,12 +93,13 @@ class AgentActivityRelayDeviceTest {
     /** Exercise the composer action, the retained timer, cold history reconstruction and the send lock. */
     private suspend fun AgentRelayGroup.verifyStopRetry(
         controller: ConversationController,
-        target: AgentRequestTarget,
+        turn: AgentItem,
     ) = coroutineScope {
+        val target = AgentRequestTarget(turn.rowId, turn.agentPubkeyHex)
         val progress = controller.retainedAgentRequestProgress()
         val sender =
             AgentRequestSender(progress, target.rowId, target.agent) { request, token, complete ->
-                launch { complete(controller.sendAgentRequest(target, request, token)) }
+                launch { complete(controller.sendAgentRequest(turn, request, token)) }
             }
 
         fun stop() = sender.composerStopAction("Agent", "Stop")
@@ -117,12 +122,12 @@ class AgentActivityRelayDeviceTest {
             }
         while (progress.nextDeadline == null) delay(100L)
         assertEquals(setOf(second.messageIdHex), progress.admittedEventIds)
-        settleStop(first.messageIdHex, 2)
+        settleStop(first.messageIdHex, 3)
         restoreRequests(cold, target)
         assertFalse(cold.noResponse(target.rowId))
         restoreRequests(progress, target)
         assertTrue(stop().stopping)
-        settleStop(second.messageIdHex, 3)
+        settleStop(second.messageIdHex, 4)
         restoreRequests(progress, target)
         assertFalse(stop().stopping)
         assertFalse(sender.noResponse)
@@ -199,7 +204,9 @@ class AgentActivityRelayDeviceTest {
         val agent = fixture.agent.accountIdHex
         val group = fixture.group
         val row = fixture.publishAgentItem("model-session", "running", 1, modelSessionFields).messageIds.single()
-        fixture.awaitReceivedAgentItem(row)
+        val record = fixture.awaitReceivedAgentItem(row)
+        val native = fixture.viewerRuntime.latestAgentSession(viewer, group, agent)
+        val sessionItem = requireNotNull(AgentItemReader.read(record, native))
         val session = requireNotNull(fixture.viewerRuntime.readAgentModelSession(viewer, group, agent))
         assertEquals("sonnet", session.model)
         assertTrue(session.answersUnaddressed)
@@ -214,7 +221,7 @@ class AgentActivityRelayDeviceTest {
                 assertFalse(controller.isDirectConversation)
                 state.setDraft(viewer, group, prompt)
                 val progress = controller.retainedAgentRequestProgress()
-                val id = requestOpus(controller, session, agent)
+                val id = requestOpus(controller, session, sessionItem)
                 assertEquals(AgentModelChangeStatus.Pending, progress.modelChange(agent)?.status)
                 val request =
                     withContext(Dispatchers.IO) { awaitAgentRequest(fixture.agentRuntime, fixture.agent.label, group) }
@@ -254,20 +261,20 @@ class AgentActivityRelayDeviceTest {
     private suspend fun requestOpus(
         controller: ConversationController,
         session: AgentModelSession,
-        agent: String,
+        item: AgentItem,
     ): String =
         coroutineScope {
+            val agent = item.agentPubkeyHex
             val progress = controller.retainedAgentRequestProgress()
-            val target = AgentRequestTarget(session.rowId, agent, isSession = true)
             val sender =
                 AgentRequestSender(
                     progress = progress,
-                    rowId = target.rowId,
+                    rowId = item.rowId,
                     agent = agent,
                     session = session.session,
                     answersUnaddressed = session.answersUnaddressed,
                 ) { request, token, completed ->
-                    launch { completed(controller.sendAgentRequest(target, request, token)) }
+                    launch { completed(controller.sendAgentRequest(item, request, token)) }
                 }
             val admitted = CompletableDeferred<Boolean>()
             sender.send(AgentRequest.Set("model", "opus", "Use Opus")) { admitted.complete(it) }
@@ -350,6 +357,7 @@ class AgentActivityRelayDeviceTest {
             add(listOf("harness", "claude-code"))
             add(listOf("item_id", item))
             add(listOf("session", "model-session"))
+            if (item == "turn") add(listOf("turn", "turn"))
             add(listOf("seq", sequence.toString()))
             add(listOf("fields", fields))
             settledRequest?.let { add(listOf("settles", it)) }
@@ -369,9 +377,12 @@ class AgentActivityRelayDeviceTest {
     private val modelRefusalFields = """{"type":"notice","body":{"kind":"refused","reason":"not_allowed"}}"""
 
     /** Waits until the native store used by model admission can read the agent's exact item. */
-    private suspend fun AgentRelayGroup.awaitReceivedAgentItem(messageId: String) {
+    private suspend fun AgentRelayGroup.awaitReceivedAgentItem(messageId: String): AppMessageRecordFfi {
         val kinds = listOf(AgentItemReader.ITEM_KIND)
-        while (viewerRuntime.messages(viewer.label, group, 10u, kinds).none { it.messageIdHex == messageId }) {
+        while (true) {
+            val records = viewerRuntime.messages(viewer.label, group, 10u, kinds)
+            val record = records.firstOrNull { it.messageIdHex == messageId }
+            if (record != null) return record
             delay(100L)
         }
     }

@@ -4,6 +4,8 @@ import java.net.IDN
 import java.text.Normalizer
 import java.util.Locale
 
+private val singleNamePattern = Regex("[\\p{L}\\p{M}]+")
+
 /** Confusable-resistant skeleton and spoofing signals extracted from a single label. */
 internal data class NormalizedLabel(
     val skeleton: String,
@@ -12,6 +14,7 @@ internal data class NormalizedLabel(
     val hadHiddenSpoofingChars: Boolean,
     val hadCompatibilityHomoglyphs: Boolean,
     val hadScriptHomoglyphs: Boolean,
+    val singleName: Boolean,
 )
 
 /**
@@ -198,6 +201,7 @@ internal object ImpersonationSkeleton {
             hadHiddenSpoofingChars = hadHidden,
             hadCompatibilityHomoglyphs = hadCompat,
             hadScriptHomoglyphs = hadScript,
+            singleName = singleNamePattern.matches(raw),
         )
     }
 
@@ -344,7 +348,8 @@ internal object ImpersonationSkeleton {
         val isOptionalMark =
             cp in COMBINING_SYMBOL_MARK_START..COMBINING_SYMBOL_MARK_END ||
                 cp in COMBINING_HALF_MARK_START..COMBINING_HALF_MARK_END ||
-                cp in ARABIC_HARAKAT_START..ARABIC_HARAKAT_END
+                cp in ARABIC_HARAKAT_START..ARABIC_HARAKAT_END ||
+                cp in ADDITIONAL_ARABIC_VOWEL_START..ADDITIONAL_ARABIC_VOWEL_END
         val isHebrewOrSeparator =
             cp in HEBREW_NIQQUD_START..HEBREW_NIQQUD_END ||
                 Character.isWhitespace(cp) ||
@@ -383,7 +388,11 @@ internal object ImpersonationSkeleton {
     private const val COMBINING_HALF_MARK_START = 0xFE20
     private const val COMBINING_HALF_MARK_END = 0xFE2F
     private const val ARABIC_HARAKAT_START = 0x064B
-    private const val ARABIC_HARAKAT_END = 0x065F
+    private const val ARABIC_HARAKAT_END = 0x0652
+
+    // Fold optional vowel signs but retain madda and hamza (U+0653–55, U+065F), including NFD forms.
+    private const val ADDITIONAL_ARABIC_VOWEL_START = 0x0656
+    private const val ADDITIONAL_ARABIC_VOWEL_END = 0x065E
     private const val HEBREW_NIQQUD_START = 0x0591
     private const val HEBREW_NIQQUD_END = 0x05C7
 }

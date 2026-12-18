@@ -193,6 +193,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/ComposerImeEditSequenceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/ClocklessDropdownMenuAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/DropdownMenuAndroidTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/common/LookalikeRecipientDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNativeForegroundMeasureAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/KeptMediaCardDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerDeviceTest.kt'

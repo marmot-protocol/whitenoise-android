@@ -55,12 +55,11 @@ internal fun AgentTurnLine(
     actions: AgentItemActions,
     modifier: Modifier = Modifier,
     startedByName: String? = null,
-    showMeta: Boolean = true,
 ) {
     val expandable = agentTurnExpandable(item)
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
     val details = rememberAgentDisclosure(item.rowId, expanded)
-    val meta = if (showMeta) agentTurnMeta(item, startedByName) else null
+    val meta = agentTurnMeta(item, startedByName)
     Column(modifier.fillMaxWidth()) {
         AgentTurnHeader(item, actions, expanded, onToggle = if (expandable) ({ expanded = !expanded }) else null) {
             // An opening failure carries its cut notes in the details, beside the text they describe.
@@ -70,7 +69,7 @@ internal fun AgentTurnLine(
                 } else {
                     turnLineStatus(item, preview = !expanded && details?.isIdle != false)
                 }
-            AgentTurnSummary(item, status, meta, showCutNotes = showMeta && !expandable)
+            AgentTurnSummary(item, status, meta, showCutNotes = !expandable)
         }
         if (expandable) {
             AgentActivityDetailsReveal(expanded, details) { AgentActivityDetails(item, it.then(AgentDetailsPadding)) }
