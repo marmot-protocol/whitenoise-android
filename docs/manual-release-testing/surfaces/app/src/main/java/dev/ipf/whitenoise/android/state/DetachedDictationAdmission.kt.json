@@ -10,6 +10,14 @@
         "test_ids": [
           "DIC-008"
         ]
+      },
+      {
+        "surface": "Detached dictation retries recover existing ownership before checking the captured route",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DetachedDictationAdmission.kt",
+        "anchor": "internal suspend fun MarmotInterface.admitDetachedDictationText(",
+        "test_ids": [
+          "CON-100"
+        ]
       }
     ]
   },

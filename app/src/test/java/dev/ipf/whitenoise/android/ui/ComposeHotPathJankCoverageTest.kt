@@ -74,6 +74,7 @@ import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.mainShellReportDrawnReady
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineViewport
 import dev.ipf.whitenoise.android.ui.conversation.GroupSystemRow
+import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.rememberComposerAgentChrome
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerModelGate
@@ -117,7 +118,7 @@ class ComposeHotPathJankCoverageTest {
     private val app: Application
         get() = ApplicationProvider.getApplicationContext()
 
-    /** Mid-draft typing updates text and sends cleanly without recomposing outer composer accessory chrome. */
+    /** Typing updates the recipient label and Send without recomposing the attachment accessory. */
     @Test
     fun composerBarKeystrokesKeepOuterChromeFlatWhileUpdatingSend() {
         var outerAccessoryCompositions = 0
@@ -139,6 +140,9 @@ class ComposeHotPathJankCoverageTest {
                     },
                     textState = textState,
                     attachmentContent = attachmentSlot,
+                    agentRecipientPreview = { draft ->
+                        ComposerAgentRecipientPreview(draft, listOf(draft), hasCaptionedCollection = false) { true }
+                    },
                 )
             }
         }
@@ -162,6 +166,7 @@ class ComposeHotPathJankCoverageTest {
             afterFirstChar,
             outerAccessoryCompositions,
         )
+        composeRule.onNodeWithText(app.getString(R.string.composer_agent_recipients, "hello")).assertExists()
         composeRule.onNodeWithContentDescription(app.getString(R.string.send)).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("hello"), sent)
@@ -256,6 +261,7 @@ class ComposeHotPathJankCoverageTest {
                         textState = textState,
                         attachmentContent = attachmentSlot,
                         agentModelGate = chrome.modelGate,
+                        agentRecipientPreview = chrome.recipientPreview,
                     )
                 }
             }

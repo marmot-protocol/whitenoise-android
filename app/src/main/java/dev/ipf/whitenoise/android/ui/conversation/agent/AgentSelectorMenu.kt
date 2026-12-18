@@ -114,6 +114,7 @@ internal fun AgentSelectorPopup(
     }
 }
 
+/** Keeps page navigation and button actions bound to the active popup. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList")
@@ -130,7 +131,6 @@ private fun AgentSelectorPopupBody(
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
     val motion = rememberSystemAnimationsEnabled()
-    // Clearing a mention changes the root rows immediately. Keep the closing menu at its last open height.
     val page = shown to entries
     val retained = remember { arrayOf(page) }
     val (effectiveShown, visibleEntries) = if (popup.acceptsInput) page else retained[0]
@@ -225,10 +225,6 @@ private fun agentSelectorPageContent(
                 onSetting = { setting -> openOptionsFromPage(target.entry, setting) },
                 onDetails = { closeDetailsFromPage(target.entry.pubkeyHex) },
                 modifier = pageModifier,
-                onTarget =
-                    currentPopup().closingTarget(onDismiss, onTarget, isPageLive)?.let { run ->
-                        { run(target.entry) }
-                    },
             )
         is ResolvedAgentPage.Options -> {
             val parent = parentPageFor(entries, target.entry.pubkeyHex)
@@ -292,9 +288,8 @@ private fun PopupSurfaceMotion.closingTarget(
 /**
  * Root popup content: for a single agent, shows its compact header, optional group target toggle, a changeable Model
  * and Reasoning effort, and More settings for the rest; for several agents, a compact one-row-per-agent list, then
- * Agent details for the general overview. With [onPickTarget], tapping a row picks or clears the agent the viewer's
- * messages mention and keeps the menu open, and each row's arrow drills into that agent; otherwise tapping a row
- * drills in.
+ * Agent details for the general overview. With [onPickTarget], each row's mention toggle picks or clears the agent
+ * the viewer's messages mention and keeps the menu open. Tapping the rest of the row opens the agent's settings.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -363,14 +358,13 @@ internal fun AgentSelectorAgentPageContent(
     onSetting: (AgentSessionSetting) -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier = Modifier,
-    onTarget: (() -> Unit)? = null,
 ) {
     AgentSelectorSingleAgentBody(
         entry = entry,
         onBack = onBack,
         onSetting = onSetting,
         onDetails = onDetails,
-        onTarget = onTarget,
+        onTarget = null,
         modifier = modifier,
     )
 }

@@ -50,16 +50,16 @@ internal suspend fun MarmotInterface.sendComposerText(
 @Suppress("ReturnCount")
 internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean {
     val replyTarget = request.replyToMessageIdHex?.takeIf(String::isNotBlank)
-    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) {
-        request.onDispatchRejectedBeforeTransport()
-        return false
-    }
+    if (replyTarget != null && !isPublishableReplyTarget(replyTarget)) return request.rejectDetachedSend()
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
-    val addressed = addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload)
+    val target = savedAgentMessageTarget(request.accountRef, request.groupIdHex)
+    val targetStillCurrent = { savedAgentMessageTarget(request.accountRef, request.groupIdHex) == target }
+    val resolveAddress = suspend { addressDetachedDictationForAgent(request, target, replyTarget) }
+    val addressed = resolveAddress()
+    if (addressed == null || !targetStillCurrent()) return request.rejectDetachedSend()
     if (exceedsOutgoingMessageLimit(addressed.trim())) {
         present(R.string.toast_message_too_long)
-        request.onDispatchRejectedBeforeTransport()
-        return false
+        return request.rejectDetachedSend()
     }
     val clientToken = UUID.randomUUID().toString()
     val progress = retainedConversationStates.agentRequestProgress(request.accountRef, request.groupIdHex)
@@ -72,6 +72,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
             ) { attempt ->
                 withGroupCommitLock(request.accountRef, request.groupIdHex) {
                     if (attempt == 1) {
+                        if (!targetStillCurrent()) return@withGroupCommitLock null
                         val changes =
                             nativeAgentModelChangesForPrompt(
                                 progress,
@@ -90,18 +91,15 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                             ) ?: return@withGroupCommitLock null
                     }
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
-                        admitDetachedDictationText(request, replyTarget, addressed, clientToken, attempt > 1)
+                        admitDetachedDictationText(request, addressed, clientToken, attempt > 1) {
+                            detachedAgentAddressIsCurrent(target, targetStillCurrent, resolveAddress, addressed)
+                        }
                     }
                 }
             }
-        }
-    return if (summary == null) {
-        request.onDispatchRejectedBeforeTransport()
-        false
-    } else {
-        consumedModels.forEach(progress::finishModelPrompt)
-        settleDetachedDictationSend(request, summary, pendingClear)
-    }
+        } ?: return request.rejectDetachedSend()
+    consumedModels.forEach(progress::finishModelPrompt)
+    return settleDetachedDictationSend(request, summary, pendingClear)
 }
 
 /** Keeps unprojected native ownership recoverable and clears only accepted text for this send. */
