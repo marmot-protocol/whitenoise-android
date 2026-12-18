@@ -167,7 +167,14 @@ bundletool="$repo_dir/build/tools/bundletool.jar"
 "$repo_dir/scripts/release.sh" --flavor production --abi arm64-v8a
 (
   cd "$repo_dir"
-  ./gradlew :app:bundleProductionPlayRelease -Pwhitenoise.playBundle=true -Pandroid.injected.testOnly=false
+  # Run the second full release compilation in a single-use Gradle JVM with an
+  # in-process Kotlin compiler so it starts with a fresh 6g heap without reusing
+  # the prior variant's Kotlin daemon or stopping daemons from other checkouts.
+  ./gradlew :app:bundleProductionPlayRelease \
+    -Pwhitenoise.playBundle=true \
+    -Pandroid.injected.testOnly=false \
+    -Pkotlin.compiler.execution.strategy=in-process \
+    --no-daemon
 )
 
 apk_source_dir="$repo_dir/app/build/outputs/apk/productionZapstore/release"
