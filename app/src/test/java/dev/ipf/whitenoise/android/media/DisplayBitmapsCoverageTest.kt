@@ -2,9 +2,12 @@ package dev.ipf.whitenoise.android.media
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.core.rowSizedAvatar
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.notifications.PinnedConversationShortcuts
 import dev.ipf.whitenoise.android.propertyInitializerCall
 import dev.ipf.whitenoise.android.share.QrShareCardRenderer
 import dev.ipf.whitenoise.android.share.QrShareCardSpec
@@ -12,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,7 +87,7 @@ class DisplayBitmapsCoverageTest {
         val hardware = DisplayBitmaps.toHardwareForDisplay(solidSoftwareBitmap(10, 10, Color.MAGENTA))
         assertEquals(Bitmap.Config.HARDWARE, hardware.config)
 
-        val ensured = DisplayBitmaps.ensureSoftware(hardware)
+        val ensured = requireNotNull(DisplayBitmaps.ensureSoftware(hardware))
         assertEquals(Bitmap.Config.ARGB_8888, ensured.config)
         assertFalse(hardware.isRecycled)
         assertEquals(Color.MAGENTA, ensured.getPixel(0, 0))
@@ -99,6 +103,44 @@ class DisplayBitmapsCoverageTest {
         assertTrue(requireNotNull(tempCopy).isRecycled)
         assertFalse(hardware.isRecycled)
         assertTrue(DisplayBitmaps.pixelsSameAs(hardware, ensured))
+    }
+
+    /** Recycled, null, and differing inputs fail closed without throwing across helpers. */
+    @Test
+    fun recycledNullAndDifferingBitmapsFailClosed() {
+        val recycled = solidSoftwareBitmap(8, 8, Color.RED).apply { recycle() }
+        assertNull(DisplayBitmaps.ensureSoftware(recycled))
+        assertNull(DisplayBitmaps.withSoftwareCopy(recycled) { it.width })
+
+        val red = solidSoftwareBitmap(8, 8, Color.RED)
+        val blue = solidSoftwareBitmap(8, 8, Color.BLUE)
+        val taller = solidSoftwareBitmap(8, 12, Color.RED)
+        assertFalse(DisplayBitmaps.pixelsSameAs(red, null))
+        assertFalse(DisplayBitmaps.pixelsSameAs(null, red))
+        assertFalse(DisplayBitmaps.pixelsSameAs(red, recycled))
+        assertFalse(DisplayBitmaps.pixelsSameAs(red, blue))
+        assertFalse(DisplayBitmaps.pixelsSameAs(red, taller))
+        assertTrue(DisplayBitmaps.pixelsSameAs(null, null))
+    }
+
+    /** Oversized HARDWARE avatars scale safely for both pinned shortcuts (software) and chat rows (HARDWARE). */
+    @Test
+    fun oversizedHardwareBitmapScalesForShortcutsAndChatRows() {
+        DisplayBitmaps.hardwareEnabledOverride = true
+        val oversized = DisplayBitmaps.toHardwareForDisplay(solidSoftwareBitmap(320, 280, Color.GREEN))
+        assertEquals(Bitmap.Config.HARDWARE, oversized.config)
+
+        val shortcuts = PinnedConversationShortcuts(ApplicationProvider.getApplicationContext())
+        val bounded = requireNotNull(shortcuts.boundedPinnedAvatar(oversized))
+        assertEquals(Bitmap.Config.ARGB_8888, bounded.config)
+        assertTrue(maxOf(bounded.width, bounded.height) <= 192)
+        assertFalse(oversized.isRecycled)
+
+        val row = rowSizedAvatar(oversized, edgePx = 128)
+        assertEquals(Bitmap.Config.HARDWARE, row.config)
+        assertEquals(128, row.width)
+        assertEquals(128, row.height)
+        assertFalse(oversized.isRecycled)
     }
 
     /** Byte accounting reports positive accurate pixel bytes for both software and HARDWARE bitmaps. */

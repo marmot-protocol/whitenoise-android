@@ -202,13 +202,31 @@ internal fun rowSizedAvatar(
 ): Bitmap {
     val side = min(source.width, source.height)
     val displayReady = source.config == Bitmap.Config.ARGB_8888 || source.config == Bitmap.Config.HARDWARE
-    if (source.width == source.height && side <= edgePx && displayReady) return source
+    val alreadySized = source.width == source.height && side <= edgePx && displayReady
+    if (source.isRecycled || alreadySized) return source
     val software =
-        if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, false)
+        if (source.config == Bitmap.Config.ARGB_8888) {
+            source
+        } else {
+            runCatching { source.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+        }
     return if (software == null) {
         source
     } else {
-        var current = software
+        scaleSquareRowAvatar(software, source, side, edgePx)
+    }
+}
+
+/** Crops and halves [software] to a square of at most [edgePx], cleaning intermediates if scaling throws. */
+private fun scaleSquareRowAvatar(
+    software: Bitmap,
+    source: Bitmap,
+    side: Int,
+    edgePx: Int,
+): Bitmap {
+    var current = software
+    var completed = false
+    return try {
         if (current.width != current.height) {
             val left = (current.width - side) / 2
             val top = (current.height - side) / 2
@@ -221,7 +239,11 @@ internal fun rowSizedAvatar(
         if (current.width > edgePx) {
             current = current.replacedBy(Bitmap.createScaledBitmap(current, edgePx, edgePx, true), source)
         }
-        if (current === source) current else DisplayBitmaps.toHardwareForDisplay(current)
+        val result = if (current === source) current else DisplayBitmaps.toHardwareForDisplay(current)
+        completed = true
+        result
+    } finally {
+        if (!completed && current !== source) current.recycle()
     }
 }
 

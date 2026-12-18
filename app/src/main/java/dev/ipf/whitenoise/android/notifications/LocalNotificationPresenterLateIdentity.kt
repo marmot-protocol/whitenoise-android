@@ -94,10 +94,8 @@ internal fun LocalNotificationPresenter.rewriteWithLatePictures(
     val (conversation, senderPicture) = refresh.pictures
     val sender =
         senderPicture
-            ?.let { bitmap ->
-                val icon = IconCompat.createWithBitmap(DisplayBitmaps.ensureSoftware(bitmap))
-                livePerson.toBuilder().setIcon(icon).build()
-            }
+            ?.let(DisplayBitmaps::ensureSoftware)
+            ?.let { bitmap -> livePerson.toBuilder().setIcon(IconCompat.createWithBitmap(bitmap)).build() }
             ?: livePerson
     val (title, seed) = inputs
     val contact = card.recordedIdentityContact() ?: refresh.identityContact

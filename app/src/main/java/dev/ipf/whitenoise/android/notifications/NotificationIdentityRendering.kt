@@ -94,7 +94,9 @@ internal fun notificationSenderPerson(
         .setName(content.senderName)
         .setKey(content.senderKey)
         .apply {
-            if (!redacted) avatarBitmap?.let { setIcon(IconCompat.createWithBitmap(DisplayBitmaps.ensureSoftware(it))) }
+            if (!redacted) {
+                avatarBitmap?.let(DisplayBitmaps::ensureSoftware)?.let { setIcon(IconCompat.createWithBitmap(it)) }
+            }
         }.build()
 
 /** Uses the existing reaction title, including group context, as the actor's single header label. */

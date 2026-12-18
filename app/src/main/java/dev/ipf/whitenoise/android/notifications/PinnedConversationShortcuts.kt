@@ -374,22 +374,31 @@ internal class PinnedConversationShortcuts(
             )
 
     /** Bound platform icon bytes without acquiring media or mutating the source bitmap. */
-    private fun boundedPinnedAvatar(bitmap: Bitmap): Bitmap {
+    internal fun boundedPinnedAvatar(bitmap: Bitmap): Bitmap? {
         val software =
             dev.ipf.whitenoise.android.media.DisplayBitmaps
-                .ensureSoftware(bitmap)
+                .ensureSoftware(bitmap) ?: return null
         val edge = maxOf(software.width, software.height)
-        if (edge <= MAX_ICON_EDGE) return software
-        val scale = MAX_ICON_EDGE.toFloat() / edge
-        val scaled =
-            Bitmap.createScaledBitmap(
-                software,
-                (software.width * scale).toInt().coerceAtLeast(1),
-                (software.height * scale).toInt().coerceAtLeast(1),
-                true,
-            )
-        if (software !== bitmap && scaled !== software) software.recycle()
-        return scaled
+        return if (edge <= MAX_ICON_EDGE) {
+            software
+        } else {
+            val scale = MAX_ICON_EDGE.toFloat() / edge
+            var handedOff = false
+            try {
+                val scaled =
+                    Bitmap.createScaledBitmap(
+                        software,
+                        (software.width * scale).toInt().coerceAtLeast(1),
+                        (software.height * scale).toInt().coerceAtLeast(1),
+                        true,
+                    )
+                if (software !== bitmap && scaled !== software) software.recycle()
+                handedOff = true
+                scaled
+            } finally {
+                if (!handedOff && software !== bitmap) software.recycle()
+            }
+        }
     }
 
     /** Recognizes app-owned launcher entries by their stored pin action and matching shortcut ID. */

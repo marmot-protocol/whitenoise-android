@@ -142,8 +142,13 @@ internal fun Notification.recordedIdentityInputs(): Pair<String, String>? =
  * inherited. Android owns the small app attribution and the exact geometry.
  */
 internal fun Builder.setConversationIdentityImage(image: NotificationIdentityImage): Builder {
-    val builder = setLargeIcon(image.bitmap.takeUnless { image.groupCard }?.let(DisplayBitmaps::ensureSoftware))
-    return builder.recordIdentityImage(image)
+    val icon =
+        if (image.groupCard) {
+            null
+        } else {
+            DisplayBitmaps.ensureSoftware(image.bitmap) ?: notificationMonogramBitmap(image.title, image.seed)
+        }
+    return setLargeIcon(icon).recordIdentityImage(image)
 }
 
 /** Retains refresh inputs for a native reaction, whose avatar pixels live in the sender Person. */

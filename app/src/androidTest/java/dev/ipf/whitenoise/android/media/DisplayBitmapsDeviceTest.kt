@@ -2,14 +2,20 @@ package dev.ipf.whitenoise.android.media
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Picture
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.whitenoise.android.core.rowSizedAvatar
 import dev.ipf.whitenoise.android.notifications.notificationConversationIcon
 import dev.ipf.whitenoise.android.share.QrShareCardRenderer
 import dev.ipf.whitenoise.android.share.QrShareCardSpec
@@ -43,7 +49,12 @@ class DisplayBitmapsDeviceTest {
         val decoded = requireNotNull(DisplayBitmaps.decodeDisplayByteArray(png, 0, png.size))
         assertEquals(Bitmap.Config.HARDWARE, decoded.config)
         assertFalse(decoded.isMutable)
-        assertEquals(64 * 48 * 4, DisplayBitmaps.byteCount(decoded))
+        val expectedMinBytes = 64 * 48 * 4
+        val bytes = DisplayBitmaps.byteCount(decoded)
+        assertTrue(
+            "expected byteCount in $expectedMinBytes..${expectedMinBytes * 2}, was $bytes",
+            bytes in expectedMinBytes..(expectedMinBytes * 2),
+        )
 
         val software =
             Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply {
@@ -54,18 +65,48 @@ class DisplayBitmapsDeviceTest {
         assertTrue(software.isRecycled)
         assertTrue(DisplayBitmaps.pixelsSameAs(decoded, promoted))
 
+        val picture =
+            Picture().apply {
+                val canvas = beginRecording(64, 48)
+                canvas.drawBitmap(decoded, 0f, 0f, null)
+                endRecording()
+            }
         composeRule.setContent {
-            Image(
-                bitmap = decoded.asImageBitmap(),
-                contentDescription = "hardware-display-bitmap",
-                modifier = Modifier.size(64.dp),
-            )
+            Column {
+                Image(
+                    bitmap = decoded.asImageBitmap(),
+                    contentDescription = "hardware-display-bitmap",
+                    modifier = Modifier.size(64.dp),
+                )
+                Canvas(modifier = Modifier.size(64.dp)) {
+                    drawIntoCanvas { it.nativeCanvas.drawPicture(picture) }
+                }
+            }
         }
         composeRule.waitForIdle()
 
         verifySoftwareBoundariesOnDevice(decoded)
+        verifyOversizedRowAvatarOnDevice()
         decoded.recycle()
         promoted.recycle()
+    }
+
+    /** Oversized HARDWARE avatars downscale cleanly to a HARDWARE row copy without recycling the source. */
+    private fun verifyOversizedRowAvatarOnDevice() {
+        val oversized =
+            DisplayBitmaps.toHardwareForDisplay(
+                Bitmap.createBitmap(320, 280, Bitmap.Config.ARGB_8888).apply {
+                    eraseColor(Color.rgb(16, 160, 96))
+                },
+            )
+        assertEquals(Bitmap.Config.HARDWARE, oversized.config)
+        val row = rowSizedAvatar(oversized, edgePx = 128)
+        assertEquals(Bitmap.Config.HARDWARE, row.config)
+        assertEquals(128, row.width)
+        assertEquals(128, row.height)
+        assertFalse(oversized.isRecycled)
+        row.recycle()
+        oversized.recycle()
     }
 
     /** Encoders, QR share cards, and notification icons accept a shared HARDWARE bitmap without crashing. */

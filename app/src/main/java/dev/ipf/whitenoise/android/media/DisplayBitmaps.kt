@@ -70,14 +70,17 @@ internal object DisplayBitmaps {
     }
 
     /**
-     * Returns a software `ARGB_8888` bitmap suitable for platform APIs (notifications, shortcuts, software Canvas).
+     * Returns a software `ARGB_8888` bitmap suitable for platform APIs (notifications, shortcuts, software Canvas),
+     * failing closed to `null` when [bitmap] is recycled or when copying a `HARDWARE` bitmap to software fails.
      * Returns [bitmap] unchanged when it is already software-backed; copies a `HARDWARE` bitmap without recycling the
      * shared hardware source.
      */
-    fun ensureSoftware(bitmap: Bitmap): Bitmap {
-        if (bitmap.isRecycled || bitmap.config != Bitmap.Config.HARDWARE) return bitmap
-        return runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: bitmap
-    }
+    fun ensureSoftware(bitmap: Bitmap): Bitmap? =
+        when {
+            bitmap.isRecycled -> null
+            bitmap.config != Bitmap.Config.HARDWARE -> bitmap
+            else -> runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+        }
 
     /**
      * Runs [block] with a CPU-readable software bitmap for [bitmap], recycling any temporary copy created from a
@@ -87,13 +90,7 @@ internal object DisplayBitmaps {
         bitmap: Bitmap,
         block: (Bitmap) -> T,
     ): T? {
-        val software =
-            when {
-                bitmap.isRecycled -> null
-                bitmap.config == Bitmap.Config.HARDWARE ->
-                    runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
-                else -> bitmap
-            }
+        val software = ensureSoftware(bitmap)
         return if (software == null) {
             null
         } else {
