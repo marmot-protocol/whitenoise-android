@@ -167,7 +167,11 @@ bundletool="$repo_dir/build/tools/bundletool.jar"
 "$repo_dir/scripts/release.sh" --flavor production --abi arm64-v8a
 (
   cd "$repo_dir"
-  ./gradlew :app:bundleProductionPlayRelease -Pwhitenoise.playBundle=true -Pandroid.injected.testOnly=false
+  # Stop Gradle/Kotlin daemons before the second full release compilation so
+  # :app:compileProductionPlayReleaseKotlin starts with a clean heap instead
+  # of inheriting caches from productionZapstoreRelease and hitting OOM.
+  ./gradlew --stop
+  ./gradlew :app:bundleProductionPlayRelease -Pwhitenoise.playBundle=true -Pandroid.injected.testOnly=false --no-daemon
 )
 
 apk_source_dir="$repo_dir/app/build/outputs/apk/productionZapstore/release"
