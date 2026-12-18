@@ -106,33 +106,23 @@ export WHITENOISE_PRODUCTION_KEY_ALIAS="release"
 export WHITENOISE_PRODUCTION_KEYSTORE_PASSWORD="password"
 export WHITENOISE_PRODUCTION_KEY_PASSWORD="password"
 
-assert_isolated_gradle_invocations() {
+assert_exact_gradle_invocations() {
   python3 - "$RELEASE_TEST_GRADLE_ARGV_LOG" "$@" <<'PY'
 import json
 import sys
 from pathlib import Path
 
 log_path = Path(sys.argv[1])
-expected_tasks = sys.argv[2:]
+expected_invocations = [json.loads(spec) for spec in sys.argv[2:]]
 lines = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-invocations = [json.loads(line) for line in lines]
+actual_invocations = [json.loads(line) for line in lines]
 
-if len(invocations) != len(expected_tasks):
+if actual_invocations != expected_invocations:
     raise SystemExit(
-        f"error: expected {len(expected_tasks)} Gradle invocation(s), got {len(invocations)}: {invocations}"
+        "error: Gradle invocations did not match exact expected argv\n"
+        f"  expected: {expected_invocations}\n"
+        f"  actual:   {actual_invocations}"
     )
-
-for index, (argv, expected_task) in enumerate(zip(invocations, expected_tasks)):
-    if "--stop" in argv:
-        raise SystemExit(f"error: Gradle invocation {index} must not pass --stop: {argv}")
-    if expected_task not in argv:
-        raise SystemExit(f"error: Gradle invocation {index} missing task {expected_task}: {argv}")
-    if "-Pkotlin.compiler.execution.strategy=in-process" not in argv:
-        raise SystemExit(
-            f"error: Gradle invocation {index} missing exact -Pkotlin.compiler.execution.strategy=in-process arg: {argv}"
-        )
-    if "--no-daemon" not in argv:
-        raise SystemExit(f"error: Gradle invocation {index} missing exact --no-daemon arg: {argv}")
 PY
 }
 
@@ -331,7 +321,8 @@ if ! grep -Fq -- '-Pandroid.injected.testOnly=false' "$RELEASE_TEST_GRADLE_LOG";
   echo 'error: release build did not disable testOnly' >&2
   exit 1
 fi
-assert_isolated_gradle_invocations ':app:assembleProductionZapstoreRelease'
+assert_exact_gradle_invocations \
+  "[\":app:assembleProductionZapstoreRelease\", \"-Pandroid.injected.testOnly=false\", \"-Pkotlin.compiler.execution.strategy=in-process\", \"--no-daemon\", \"-I\", \"$FIXTURE_DIR/compact.gradle\"]"
 if ! grep -Fq -- "-I $FIXTURE_DIR/compact.gradle" "$RELEASE_TEST_GRADLE_LOG"; then
   echo 'error: trusted Gradle init script was not applied' >&2
   exit 1
@@ -409,7 +400,8 @@ if grep -Fq -- '-I' "$RELEASE_TEST_GRADLE_LOG"; then
   echo 'error: default release build unexpectedly received a Gradle init script' >&2
   exit 1
 fi
-assert_isolated_gradle_invocations ':app:assembleProductionZapstoreRelease'
+assert_exact_gradle_invocations \
+  '[":app:assembleProductionZapstoreRelease", "-Pkotlin.compiler.execution.strategy=in-process", "--no-daemon"]'
 if ! grep -Fq -- "dump resources $selected_apk" "$RELEASE_TEST_AAPT_LOG"; then
   echo 'error: default release build did not verify its APK resources' >&2
   exit 1
@@ -424,11 +416,8 @@ rm -f "$FIXTURE_DIR/repo/app/build/outputs/apk/productionZapstore/release"/*.apk
   GITHUB_SHA="abcdef1234567890" PATH="$FIXTURE_DIR/bin:$PATH" \
     ./scripts/release.sh --flavor production --abi arm64-v8a
 } >/dev/null
-assert_isolated_gradle_invocations ':app:assembleProductionZapstoreRelease'
-if ! grep -Fq -- '"-Pandroid.injected.build.abi=arm64-v8a"' "$RELEASE_TEST_GRADLE_ARGV_LOG"; then
-  echo 'error: arm64-v8a release build did not pass exact per-ABI Gradle property' >&2
-  exit 1
-fi
+assert_exact_gradle_invocations \
+  '[":app:assembleProductionZapstoreRelease", "-Pandroid.injected.build.abi=arm64-v8a", "-Pandroid.injected.testOnly=false", "-Pkotlin.compiler.execution.strategy=in-process", "--no-daemon"]'
 
 : > "$RELEASE_TEST_AAPT_LOG"
 : > "$RELEASE_TEST_GRADLE_LOG"
@@ -445,9 +434,9 @@ rm -f "$FIXTURE_DIR/repo/app/build/outputs/apk/productionZapstore/release"/*.apk
     PATH="$FIXTURE_DIR/bin:$PATH" \
     ./scripts/release.sh --flavor all --abi arm64-v8a
 } >/dev/null
-assert_isolated_gradle_invocations \
-  ':app:assembleProductionZapstoreRelease' \
-  ':app:assembleStagingZapstoreRelease'
+assert_exact_gradle_invocations \
+  '[":app:assembleProductionZapstoreRelease", "-Pandroid.injected.build.abi=arm64-v8a", "-Pandroid.injected.testOnly=false", "-Pkotlin.compiler.execution.strategy=in-process", "--no-daemon"]' \
+  '[":app:assembleStagingZapstoreRelease", "-Pandroid.injected.build.abi=arm64-v8a", "-Pandroid.injected.testOnly=false", "-Pkotlin.compiler.execution.strategy=in-process", "--no-daemon"]'
 
 if {
   cd "$FIXTURE_DIR/repo"
