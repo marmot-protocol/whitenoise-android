@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
-import dev.ipf.whitenoise.android.core.agent.addressedToAgent
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
@@ -424,10 +423,10 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("gpt-5.1").assertDoesNotExist()
         composeRule.onNodeWithText("c").performClick()
         assertEquals(listOf(Triple(claude.pubkeyHex, "model", "c")), changes)
-        assertEquals("@npub1first Continue", addressedToAgent("Continue", target.agent?.npub))
+        assertEquals("npub1first", target.agent?.npub)
         openSecond()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
-        assertEquals("@npub1second Continue", addressedToAgent("Continue", target.agent?.npub))
+        assertEquals("npub1second", target.agent?.npub)
     }
 
     private fun menuOrder(): List<String> =

@@ -25,15 +25,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -51,6 +56,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.LocalComposerPlacehol
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -172,6 +178,11 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
 
     /** The mention hint in the AMOLED theme. */
     @Test fun mentionHintDark() = recordMentionHint(true, "dark", listOf(claude), requiredVisiblePrefix = "@ to ask")
+
+    @Test fun recipientPreviewLight() = recordRecipientPreview(dark = false, fontScale = 1f, suffix = "light")
+
+    @Test fun recipientPreviewAmoledRtlLargeFont() =
+        recordRecipientPreview(dark = true, fontScale = 1.8f, suffix = "amoled_rtl_large", rtl = true)
 
     /** A group with several mention-only agents keeps the full instruction visible at 360 dp. */
     @Test fun mentionHintMultiAgentLight() =
@@ -346,6 +357,34 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         )
     }
 
+    private fun recordRecipientPreview(dark: Boolean, fontScale: Float, suffix: String, rtl: Boolean = false) {
+        renderConversation(
+            title = "Agent group",
+            subtitle = "3 members",
+            entries = listOf(codex, claude),
+            popup = {},
+            dark = dark,
+            fontScale = fontScale,
+            recipientNames = listOf(codex.name, claude.name),
+            recipientLayoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+            captionedCollection = rtl,
+        )
+        rule.onNodeWithText("Addressed to", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        val captionScope = rule.onNodeWithText(context.getString(R.string.composer_agent_split_caption), useUnmergedTree = true)
+        if (rtl) {
+            captionScope.assertIsDisplayed()
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(captionScope.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
+            assertEquals(ResolvedTextDirection.Ltr, layouts.single().getParagraphDirection(0))
+        } else {
+            captionScope.assertDoesNotExist()
+        }
+        val root = rule.onNodeWithTag(ROOT_TAG).fetchSemanticsNode().boundsInRoot
+        val send = rule.onNodeWithContentDescription(context.getString(R.string.send)).fetchSemanticsNode().boundsInRoot
+        assertTrue("Send should be on the trailing edge", if (rtl) send.center.x < root.center.x else send.center.x > root.center.x)
+        rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_recipients_$suffix.png")
+    }
+
     /** Shows the conversation chrome with [entries] on the Agent button, [popup] open and optional hint provider. */
     @Suppress("LongParameterList") // Test fixture helper mirroring conversation chrome inputs.
     private fun renderConversation(
@@ -356,6 +395,9 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         dark: Boolean = false,
         fontScale: Float = 1f,
         placeholderProvider: (@Composable () -> String?)? = null,
+        recipientNames: List<String> = emptyList(),
+        recipientLayoutDirection: LayoutDirection? = null,
+        captionedCollection: Boolean = false,
     ) {
         rule.setContent {
             val baseDensity = LocalDensity.current
@@ -364,12 +406,15 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
                 CompositionLocalProvider(
                     LocalDensity provides Density(baseDensity.density, fontScale),
                     LocalComposerPlaceholder provides placeholder,
+                    LocalLayoutDirection provides (recipientLayoutDirection ?: LocalLayoutDirection.current),
                 ) {
                     ConversationChromePreview(
                         title = title,
                         subtitle = subtitle,
                         entries = entries,
                         popup = popup,
+                        recipientNames = recipientNames,
+                        captionedCollection = captionedCollection,
                     )
                 }
             }
@@ -384,6 +429,8 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         subtitle: String?,
         entries: List<AgentSelectorEntry>,
         popup: @Composable () -> Unit,
+        recipientNames: List<String>,
+        captionedCollection: Boolean,
     ) {
         val slot: ComposerAgentSlot =
             remember(entries) {
@@ -408,10 +455,13 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
                     messageTextCopy = MessageTextCopy.Default,
                     onCancelReply = {},
                     onSend = { _, _ -> },
-                    initialDraft = TextFieldValue(""),
+                    initialDraft = TextFieldValue(if (recipientNames.isEmpty()) "" else "Please review the latest results"),
                     appState = appState,
                     onPickFromGallery = {},
                     agentSelector = slot,
+                    agentRecipientPreview = { text ->
+                        if (recipientNames.isEmpty()) null else ComposerAgentRecipientPreview(text, recipientNames, captionedCollection) { true }
+                    },
                 )
             },
         ) { padding ->

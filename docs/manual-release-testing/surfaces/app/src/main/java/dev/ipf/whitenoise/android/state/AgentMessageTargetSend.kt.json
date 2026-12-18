@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AgentMessageTargetSend.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.toast_send_membership_verifying",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AgentMessageTargetSend.kt",
+        "anchor": "R.string.toast_send_membership_verifying",
+        "test_ids": [
+          "CON-100"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Mounted prompt text and captions use parsed agent mentions before applying the default",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AgentMessageTargetSend.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(",
+        "test_ids": [
+          "CON-100"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

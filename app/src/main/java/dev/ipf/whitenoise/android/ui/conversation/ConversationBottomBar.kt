@@ -278,6 +278,7 @@ internal fun ConversationBottomBar(
                                                 appState.sendTypedTextWithPresentation(controller, prompt, onAccepted)
                                             },
                                         agentModelGate = agentChrome.modelGate,
+                                        agentRecipientPreview = agentChrome.recipientPreview,
                                         initialDraft = initialDraft,
                                         onDraftChange = onDraftChange,
                                         draftKey = draftKey,
@@ -292,7 +293,7 @@ internal fun ConversationBottomBar(
                                         attachmentsPreparing = attachmentsPreparing,
                                         onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
                                         editingMessageId = controller.editingMessageId,
-                                        editingInitialText = editingRecord?.let { controller.displayedText(it) },
+                                        editingInitialText = controller.composerEditingRecord()?.let { controller.displayedText(it) },
                                         onCancelEdit = controller::cancelMessageEdit,
                                         onAfterSend = onAfterSend,
                                         onPickFromGallery = onPickFromGallery,

@@ -23,6 +23,7 @@ internal class ComposerAgentChrome(
     val status: @Composable () -> Unit,
     val stop: ComposerStopAction?,
     val modelGate: ComposerModelGate?,
+    val recipientPreview: @Composable (String) -> ComposerAgentRecipientPreview?,
 )
 
 /** Supplies the agent status and send actions for one visible conversation composer. */
@@ -40,6 +41,7 @@ internal fun rememberComposerAgentChrome(
         textState = textState,
         hasPendingAttachments = attachments.hasPending,
         captureAttachmentOwner = attachments::captureHeldSendOwner,
+        hasAttachmentCollection = attachments.mediaSlots.size + attachments.documentUris.size > 1,
         onReviewAgentItem = onReviewAgentItem,
     )
 
@@ -52,6 +54,7 @@ internal fun rememberComposerAgentChrome(
     textState: ComposerTextState,
     hasPendingAttachments: Boolean,
     captureAttachmentOwner: () -> () -> Boolean,
+    hasAttachmentCollection: Boolean = false,
     onReviewAgentItem: (String) -> Unit,
 ): ComposerAgentChrome {
     val working = rememberWorkingAgentTurns(controller, controller.appState)
@@ -105,7 +108,18 @@ internal fun rememberComposerAgentChrome(
         } else {
             null
         }
-    return remember(status, stop, modelGate) { ComposerAgentChrome(status, stop, modelGate) }
+    val recipientPreview: @Composable (String) -> ComposerAgentRecipientPreview? =
+        remember(controller, target, hasAttachmentCollection) {
+            { outgoing ->
+                rememberComposerAgentRecipientPreview(
+                    controller,
+                    target,
+                    outgoing,
+                    hasCaptionedCollection = outgoing.isNotBlank() && controller.replyingTo == null && hasAttachmentCollection,
+                )
+            }
+        }
+    return remember(status, stop, modelGate, recipientPreview) { ComposerAgentChrome(status, stop, modelGate, recipientPreview) }
 }
 
 /** Builds a draft-free model gate so keystrokes re-evaluate only inside [ComposerModelSendObserver]. */

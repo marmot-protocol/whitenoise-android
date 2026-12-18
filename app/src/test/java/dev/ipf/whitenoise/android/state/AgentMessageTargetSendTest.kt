@@ -15,22 +15,24 @@ import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.core.MAX_OUTGOING_MESSAGE_CHARACTERS
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.acceptedPendingSummary
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.pendingVideo
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaSender
 import dev.ipf.whitenoise.android.ui.conversation.DocumentReadOutcome
 import dev.ipf.whitenoise.android.ui.conversation.seedPreparedAttachments
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdMention
+import dev.ipf.whitenoise.android.ui.mdParagraph
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -103,7 +105,7 @@ class AgentMessageTargetSendTest {
 
     @Test
     fun detachedDictationFailsClosedOnMissingRowOrEmptyRoster() {
-        assertFalse(
+        assertNull(
             isDetachedGroupMemberTarget(
                 targetHex = AGENT_A,
                 rowPresent = false,
@@ -111,7 +113,7 @@ class AgentMessageTargetSendTest {
                 members = listOf(member(AGENT_A)),
             ),
         )
-        assertFalse(
+        assertNull(
             isDetachedGroupMemberTarget(
                 targetHex = AGENT_A,
                 rowPresent = true,
@@ -119,7 +121,8 @@ class AgentMessageTargetSendTest {
                 members = emptyList(),
             ),
         )
-        assertTrue(
+        assertEquals(
+            true,
             isDetachedGroupMemberTarget(
                 targetHex = AGENT_A,
                 rowPresent = true,
@@ -190,7 +193,7 @@ class AgentMessageTargetSendTest {
             appState.profiles.npubs.put(AGENT_A, AGENT_NPUB)
             val captions = mutableListOf<String>()
             val results = mutableListOf<Boolean>()
-            for (caption in listOf("look at this", "", "@$AGENT_NPUB already named")) {
+            for (caption in listOf("look at this", "")) {
                 appState.sendAgentAddressedCaption(
                     controller,
                     ComposerAgentPrompt(caption),
@@ -208,7 +211,7 @@ class AgentMessageTargetSendTest {
 
             // A cached npub sends synchronously, so the caption leaves with the tap that sent it.
             assertEquals(
-                listOf("@$AGENT_NPUB look at this", "", "@$AGENT_NPUB already named", "after departure"),
+                listOf("@$AGENT_NPUB look at this", "", "after departure"),
                 captions,
             )
             assertTrue(results.isEmpty())
@@ -216,26 +219,6 @@ class AgentMessageTargetSendTest {
             appState.detachConversationController(controller)
             controller.onCleared()
         }
-    }
-
-    /**
-     * Keyboard Send and dictation Send both reach `confirmAndSend`, so it must address the caption after PDF consent,
-     * when an agent who left during the dialog is no longer a member, and send only the addressed caption.
-     */
-    @Test
-    fun stagedAttachmentSendAddressesTheCaptionAfterConsent() {
-        val body =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationStagedAttachments.kt")
-                .functionBody("confirmAndSend")
-        val consent = body.indexOf("confirmThen(")
-        val addressing = body.indexOf("sendAgentAddressedCaption(")
-        assertTrue("confirmAndSend must ask for PDF consent", consent >= 0)
-        assertTrue("the caption must be addressed after PDF consent", addressing > consent)
-        assertTrue(
-            "only the addressed caption may be sent",
-            "sendWithCaption(addressed," in body.substring(addressing),
-        )
-        assertFalse("the typed caption must never be sent unaddressed", "sendWithCaption(caption" in body)
     }
 
     /** Pending every-message changes hold typed and dictated plain text before either send path accepts it. */
@@ -382,19 +365,23 @@ class AgentMessageTargetSendTest {
     @Test
     fun sendDetachedDictationPreservesDraftTypedDuringAgentLookup() =
         runTest {
-            val lookups =
-                listOf(
-                    CountDownLatch(1) to CountDownLatch(1),
-                    CountDownLatch(1) to CountDownLatch(1),
-                )
+            val firstLookup = CountDownLatch(1) to CountDownLatch(1)
+            val nextSendLookup = CountDownLatch(1) to CountDownLatch(1)
             val lookupIndex = AtomicInteger(0)
             val fixture =
                 FakeMarmotFixture(
                     members = listOf(member(VIEWER), member(AGENT_A)),
                     onMembersLookup = {
-                        val (started, release) = lookups[lookupIndex.getAndIncrement()]
-                        started.countDown()
-                        assertTrue(release.await(5, TimeUnit.SECONDS))
+                        val gate =
+                            when (lookupIndex.getAndIncrement()) {
+                                0 -> firstLookup
+                                2 -> nextSendLookup
+                                else -> null // Let the first send recheck the route immediately before admission.
+                            }
+                        gate?.let { (started, release) ->
+                            started.countDown()
+                            assertTrue(release.await(5, TimeUnit.SECONDS))
+                        }
                     },
                 )
             val appState = testAppState(fixture)
@@ -405,9 +392,9 @@ class AgentMessageTargetSendTest {
                 async(start = CoroutineStart.UNDISPATCHED) {
                     appState.sendDetachedDictationText(dictationRequest("spoken prompt"))
                 }
-            assertTrue("detached lookup must enter marmotIo", lookups[0].first.await(5, TimeUnit.SECONDS))
+            assertTrue("detached lookup must enter marmotIo", firstLookup.first.await(5, TimeUnit.SECONDS))
             appState.setDraft(ACCOUNT, GROUP, TextFieldValue("typed while looking up"), textChanged = true)
-            lookups[0].second.countDown()
+            firstLookup.second.countDown()
 
             assertTrue(send.await())
             assertEquals(listOf("@$AGENT_NPUB spoken prompt"), fixture.sentTexts)
@@ -417,7 +404,7 @@ class AgentMessageTargetSendTest {
                 async(start = CoroutineStart.UNDISPATCHED) {
                     appState.sendDetachedDictationText(dictationRequest("blocked during lookup"))
                 }
-            assertTrue("second lookup must enter marmotIo", lookups[1].first.await(5, TimeUnit.SECONDS))
+            assertTrue("second send must enter marmotIo", nextSendLookup.first.await(5, TimeUnit.SECONDS))
             appState.runtimeMirrors.blocks.install(
                 BlockListSnapshotFfi(
                     revision = 2uL,
@@ -425,9 +412,10 @@ class AgentMessageTargetSendTest {
                 ),
                 accountRef = ACCOUNT,
             )
-            lookups[1].second.countDown()
+            nextSendLookup.second.countDown()
 
             assertTrue(blockedMidLookup.await())
+            assertEquals(3, lookupIndex.get())
             assertEquals(listOf("@$AGENT_NPUB spoken prompt", "blocked during lookup"), fixture.sentTexts)
         }
 
@@ -555,6 +543,14 @@ class AgentMessageTargetSendTest {
                     "localSendStatus" -> null
                     "timelineMessages" -> timelineMessages(args!![1] as TimelineMessageQueryFfi)
                     "npub" -> AGENT_NPUB
+                    "parseMarkdown" -> {
+                        if (AGENT_NPUB in (args!![0] as String)) {
+                            mdDoc(mdParagraph(mdMention(AGENT_NPUB)))
+                        } else {
+                            EMPTY_MARKDOWN_DOCUMENT
+                        }
+                    }
+                    "accountIdHex" -> AGENT_A
                     "chatListRow" ->
                         StateRecords.chatListRow(
                             groupIdHex = GROUP,

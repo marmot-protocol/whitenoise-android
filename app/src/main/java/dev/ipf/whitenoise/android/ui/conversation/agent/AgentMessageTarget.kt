@@ -20,10 +20,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 /**
- * The agent the viewer's messages go to in a group chat, picked in the composer's agent menu. Agents in a group hear
- * only messages that mention them or reply to them, so each typed message is sent with the agent's mention first. The
- * choice persists per chat on this device until cleared, switched to another agent, the Agent shortcut is unpinned, or
- * the agent leaves the group; nothing reaches the group until a message is sent.
+ * The default mention for group messages, picked in the composer's agent menu. An explicit agent mention takes
+ * precedence. The choice persists per chat on this device until cleared, switched to another agent, the Agent
+ * shortcut is unpinned, or the agent leaves the group.
  */
 @Stable
 internal class AgentMessageTarget(
