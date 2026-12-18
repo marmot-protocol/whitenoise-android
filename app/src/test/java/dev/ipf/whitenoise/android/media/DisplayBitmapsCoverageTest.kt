@@ -229,6 +229,35 @@ class DisplayBitmapsCoverageTest {
         }
     }
 
+    /** Disk avatar restore promotes to HARDWARE on the IO reader, never on the UI thread in publishDisplayAvatar. */
+    @Test
+    fun publishDisplayAvatarNeverPromotesOnUiThread() {
+        val source = mainSource("state/FirstFrameDisplayAvatars.kt")
+        val publishBody = source.functionBody("publishDisplayAvatar")
+        assertFalse(
+            "publishDisplayAvatar runs on Main and must not call toHardwareForDisplay",
+            publishBody.contains("toHardwareForDisplay"),
+        )
+        assertFalse(
+            "publishDisplayAvatar runs on Main and must not call promoteForDisplay",
+            publishBody.contains("promoteForDisplay"),
+        )
+        assertTrue(
+            "publishDisplayAvatar must keep the generation check at publication",
+            publishBody.contains("publishIfCurrent(generation)"),
+        )
+        val startupBody = source.functionBody("restoreStartupDisplayAvatars")
+        assertTrue(
+            "restoreStartupDisplayAvatars must promote off-main on IO",
+            startupBody.contains("Dispatchers.IO") && startupBody.contains("toHardwareForDisplay"),
+        )
+        val singleBody = source.functionBody("restoreDisplayAvatar")
+        assertTrue(
+            "restoreDisplayAvatar must promote off-main on IO",
+            singleBody.contains("Dispatchers.IO") && singleBody.contains("toHardwareForDisplay"),
+        )
+    }
+
     /** CPU-read, encoding, worker IPC, and notification paths never request HARDWARE bitmaps. */
     @Test
     fun cpuReadAndNotificationDecodePathsStaySoftware() {
