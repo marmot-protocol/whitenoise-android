@@ -170,7 +170,6 @@ internal fun ChatsController.foldChatRow(
     trigger: ChatListUpdateTriggerFfi? = null,
 ) {
     val row = localGroupNames.reconciled(incoming)
-    appState.attachedChatList.noteIncomingManualUnread(accountRef, row, trigger)
     if (trigger == ChatListUpdateTriggerFfi.MUTE_CHANGED || trigger == ChatListUpdateTriggerFfi.SNAPSHOT_REFRESH) {
         appState.acceptAuthoritativeMuteProjection(accountRef, row.groupIdHex, row.muted, row.mutedUntilMs)
     }
@@ -191,6 +190,7 @@ internal fun ChatsController.foldChatRow(
         )
     }
     if (folded == current) {
+        appState.attachedChatList.noteIncomingManualUnread(accountRef, current, folded, trigger, recomputeNow = true)
         settleInvitationFromMdk(folded)
         appState.publishConversationChatListRow(accountRef, folded)
         return
@@ -213,6 +213,7 @@ internal fun ChatsController.foldChatRow(
                 materializeOptimisticChatListPreview(key, state)
             }
         }
+    appState.attachedChatList.noteIncomingManualUnread(accountRef, current, effectivePublicationRow, trigger)
     appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
     if (membershipChanged) noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
     settleInvitationFromMdk(effectivePublicationRow)
@@ -281,6 +282,11 @@ internal fun ChatsController.replaceChatRows(
                 wasMaterialized = wasMaterialized,
                 optimisticState = optimisticChatListPreviewByGroup[key],
             )
+        appState.attachedChatList.noteIncomingManualUnread(
+            accountRef = accountRef,
+            previous = previous,
+            accepted = effectivePublicationRow,
+        )
         appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
         settleInvitationFromMdk(effectivePublicationRow)
     }

@@ -1,8 +1,9 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
+import dev.ipf.marmotkit.ChatListRowActionsFfi
 import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import kotlinx.coroutines.Job
 import java.util.Locale
 
 /**
@@ -16,25 +17,24 @@ internal class OptimisticReadIntent(
     val runtimeGeneration: Int,
     val groupIdHex: String,
     val readMessageIdHex: String,
-    val readTimelineAt: ULong?,
     clearsManualUnread: Boolean,
 ) {
     @Volatile
     var clearsManualUnread: Boolean = clearsManualUnread
         internal set
 
-    /** Whether this read cursor reaches [lastMessage] so unread counts are guaranteed zero. */
-    fun covers(lastMessage: ChatListMessagePreviewFfi): Boolean =
-        readMessageIdHex.equals(lastMessage.messageIdHex, ignoreCase = true) ||
-            (
-                readTimelineAt != null &&
-                    compareTimelineAtMessageIdHex(
-                        readTimelineAt,
-                        readMessageIdHex.lowercase(Locale.ROOT),
-                        lastMessage.timelineAt,
-                        lastMessage.messageIdHex.lowercase(Locale.ROOT),
-                    ) >= 0
-            )
+    @Volatile
+    var commitJob: Job? = null
+        internal set
+
+    /**
+     * Whether this read cursor matches [last] by exact message ID.
+     *
+     * Restricting clearance to exact tail ID avoids recreating MDK's epoch-aware ordering rules
+     * from wall-clock timestamps, which can hide an unread message from a newer MLS epoch carrying
+     * an earlier timestamp.
+     */
+    fun covers(last: ChatListMessagePreviewFfi): Boolean = readMessageIdHex.equals(last.messageIdHex, ignoreCase = true)
 }
 
 /**
@@ -54,7 +54,6 @@ internal class ChatListOptimisticReadOverlay {
         runtimeGeneration: Int,
         groupIdHex: String,
         readMessageIdHex: String,
-        readTimelineAt: ULong?,
         clearsManualUnread: Boolean,
     ): OptimisticReadIntent {
         val intent =
@@ -63,7 +62,6 @@ internal class ChatListOptimisticReadOverlay {
                 runtimeGeneration = runtimeGeneration,
                 groupIdHex = groupIdHex,
                 readMessageIdHex = readMessageIdHex,
-                readTimelineAt = readTimelineAt,
                 clearsManualUnread = clearsManualUnread,
             )
         val key = key(accountRef, groupIdHex)
@@ -84,7 +82,7 @@ internal class ChatListOptimisticReadOverlay {
         }
     }
 
-    /** Lets an explicit manual-unread action override any older in-flight manual-reminder clear. */
+    /** Lets an explicit manual-unread update override any older in-flight manual-reminder clear. */
     fun suppressManualUnreadClear(
         accountRef: String,
         groupIdHex: String,
@@ -103,14 +101,25 @@ internal class ChatListOptimisticReadOverlay {
         }
     }
 
+    /** Snapshots active detached read-commit jobs for [accountRef] and [groupIdHex]. */
+    fun inFlightJobs(
+        accountRef: String,
+        groupIdHex: String,
+    ): List<Job> {
+        val key = key(accountRef, groupIdHex)
+        return synchronized(lock) {
+            intentsByKey[key]?.mapNotNull { it.commitJob }.orEmpty()
+        }
+    }
+
     /** Whether any in-flight optimistic read intent is still registered. */
     fun hasActiveIntents(): Boolean = synchronized(lock) { intentsByKey.isNotEmpty() }
 
     /**
      * Projects [row] with any active intents matching [accountRef] and [runtimeGeneration].
      *
-     * Unread counts clear only when an active read cursor covers `row.lastMessage`, so partial
-     * reads and newer incoming messages are never hidden.
+     * Unread counts clear only when an active read cursor matches `row.lastMessage` by ID, so
+     * partial reads, newer incoming messages, and cross-epoch messages are never hidden.
      */
     fun projectRow(
         accountRef: String,
@@ -167,61 +176,21 @@ internal class ChatListOptimisticReadOverlay {
     ): String = "$accountRef\u0000${groupIdHex.lowercase(Locale.ROOT)}"
 }
 
-/** Begins a presentation-only read overlay for an in-flight visible mark-read commit. */
-@Suppress("LongParameterList") // Carries the account, runtime, group, cursor and manual-clear scope.
-internal fun AttachedChatList.beginVisibleReadIntent(
-    accountRef: String,
-    runtimeGeneration: Int,
-    groupIdHex: String,
-    readMessageIdHex: String,
-    readTimelineAt: ULong?,
-    clearsManualUnread: Boolean,
-): OptimisticReadIntent {
-    val intent =
-        optimisticReads.begin(
-            accountRef = accountRef,
-            runtimeGeneration = runtimeGeneration,
-            groupIdHex = groupIdHex,
-            readMessageIdHex = readMessageIdHex,
-            readTimelineAt = readTimelineAt,
-            clearsManualUnread = clearsManualUnread,
-        )
-    forAccount(accountRef)?.takeIf { it.containsGroup(groupIdHex) }?.recompute()
-    return intent
-}
-
-/** Retires [intent] once its native mark-read commit settles or fails. */
-internal fun AttachedChatList.finishVisibleReadIntent(intent: OptimisticReadIntent) {
-    if (optimisticReads.finish(intent)) {
-        forAccount(intent.accountRef)?.takeIf { it.containsGroup(intent.groupIdHex) }?.recompute()
+/**
+ * Keeps Mark unread menu and swipe controls available while an optimistic read clears an eligible
+ * unread row whose MDK action capability snapshot still reflects `canMarkRead = true`.
+ */
+internal fun projectOptimisticReadActions(
+    beforeReadOverlay: ChatListRowFfi,
+    afterReadOverlay: ChatListRowFfi,
+    actions: ChatListRowActionsFfi?,
+): ChatListRowActionsFfi? {
+    if (actions == null || beforeReadOverlay === afterReadOverlay || !actions.canMarkRead) return actions
+    val wasUnread = beforeReadOverlay.hasUnread || beforeReadOverlay.manuallyMarkedUnread
+    val nowRead = !afterReadOverlay.hasUnread && !afterReadOverlay.manuallyMarkedUnread
+    return if (wasUnread && nowRead) {
+        actions.copy(canMarkRead = false, canMarkUnread = true)
+    } else {
+        actions
     }
 }
-
-/** Lets an explicit manual-unread update win over any in-flight optimistic manual-reminder clear. */
-internal fun AttachedChatList.suppressOptimisticManualUnreadClear(
-    accountRef: String?,
-    groupIdHex: String,
-) {
-    val owner = accountRef ?: return
-    if (optimisticReads.suppressManualUnreadClear(owner, groupIdHex)) {
-        forAccount(owner)?.takeIf { it.containsGroup(groupIdHex) }?.recompute()
-    }
-}
-
-/** Suppresses in-flight manual-clear overlays when MDK reports an explicit manual-unread update. */
-internal fun AttachedChatList.noteIncomingManualUnread(
-    accountRef: String?,
-    row: ChatListRowFfi,
-    trigger: ChatListUpdateTriggerFfi?,
-) {
-    if (trigger == ChatListUpdateTriggerFfi.MANUAL_UNREAD_CHANGED && row.manuallyMarkedUnread) {
-        suppressOptimisticManualUnreadClear(accountRef, row.groupIdHex)
-    }
-}
-
-/** Applies any active optimistic read overlay matching [accountRef] and [runtimeGeneration]. */
-internal fun AttachedChatList.projectOptimisticReadRow(
-    accountRef: String,
-    runtimeGeneration: Int,
-    row: ChatListRowFfi,
-): ChatListRowFfi = optimisticReads.projectRow(accountRef, runtimeGeneration, row)

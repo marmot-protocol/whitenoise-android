@@ -119,7 +119,7 @@ internal class AttachedChatList(
         row: ChatListRowFfi?,
     ): Boolean {
         val projected = row ?: return false
-        val boundController = forAccount(accountRef)
+        val boundController = forAccount(accountRef)?.takeIf { it.containsGroup(projected.groupIdHex) }
         boundController?.applyChatListRow(projected)
         return boundController != null
     }

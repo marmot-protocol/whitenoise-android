@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListRowActionsFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -9,7 +10,7 @@ import org.junit.Test
 /** Pure unit coverage for presentation-only optimistic read projection on chat-list rows (#5602). */
 class ChatListOptimisticReadOverlayTest {
     @Test
-    fun exactLastMessageMatchClearsUnreadAndMentionsEvenWithoutTimelineTimestamp() {
+    fun exactLastMessageMatchClearsUnreadAndMentions() {
         val overlay = ChatListOptimisticReadOverlay()
         val row =
             unreadRow(
@@ -25,7 +26,6 @@ class ChatListOptimisticReadOverlayTest {
                 runtimeGeneration = 1,
                 groupIdHex = GROUP_ID,
                 readMessageIdHex = MSG_B.uppercase(),
-                readTimelineAt = null,
                 clearsManualUnread = true,
             )
 
@@ -43,29 +43,31 @@ class ChatListOptimisticReadOverlayTest {
     }
 
     @Test
-    fun newerReadTimestampCoversOlderLastMessageWhileOlderReadPreservesUnread() {
+    fun differentLastMessageIdNeverClearsEvenWhenTimestampIsEarlier() {
         val overlay = ChatListOptimisticReadOverlay()
-        val olderTail = unreadRow(lastId = MSG_A, lastAt = 100uL, unreadCount = 2uL)
-        val newerTail = unreadRow(lastId = MSG_C, lastAt = 300uL, unreadCount = 2uL, unreadMentionCount = 1uL)
+        val earlierTimestampDifferentId =
+            unreadRow(lastId = MSG_A, lastAt = 150uL, unreadCount = 2uL, unreadMentionCount = 1uL)
+        val newerTimestampDifferentId =
+            unreadRow(lastId = MSG_C, lastAt = 300uL, unreadCount = 2uL, unreadMentionCount = 1uL)
 
         overlay.begin(
             accountRef = ALICE,
             runtimeGeneration = 1,
             groupIdHex = GROUP_ID,
             readMessageIdHex = MSG_B,
-            readTimelineAt = 200uL,
             clearsManualUnread = true,
         )
 
-        val covered = overlay.projectRow(ALICE, runtimeGeneration = 1, row = olderTail)
-        assertEquals(0uL, covered.unreadCount)
-        assertFalse(covered.hasUnread)
+        // Reading MSG_B (e.g. epoch 7 at t=200) must not hide MSG_A (e.g. epoch 8 at t=150).
+        val crossEpoch = overlay.projectRow(ALICE, runtimeGeneration = 1, row = earlierTimestampDifferentId)
+        assertSame(earlierTimestampDifferentId, crossEpoch)
+        assertEquals(2uL, crossEpoch.unreadCount)
+        assertEquals(1uL, crossEpoch.unreadMentionCount)
 
-        val uncovered = overlay.projectRow(ALICE, runtimeGeneration = 1, row = newerTail)
-        assertSame(newerTail, uncovered)
-        assertEquals(2uL, uncovered.unreadCount)
-        assertEquals(1uL, uncovered.unreadMentionCount)
-        assertTrue(uncovered.unreadMention)
+        val newer = overlay.projectRow(ALICE, runtimeGeneration = 1, row = newerTimestampDifferentId)
+        assertSame(newerTimestampDifferentId, newer)
+        assertEquals(2uL, newer.unreadCount)
+        assertEquals(1uL, newer.unreadMentionCount)
     }
 
     @Test
@@ -78,7 +80,6 @@ class ChatListOptimisticReadOverlayTest {
                 runtimeGeneration = 1,
                 groupIdHex = GROUP_ID,
                 readMessageIdHex = MSG_A,
-                readTimelineAt = 100uL,
                 clearsManualUnread = true,
             )
         val newer =
@@ -87,7 +88,6 @@ class ChatListOptimisticReadOverlayTest {
                 runtimeGeneration = 1,
                 groupIdHex = GROUP_ID,
                 readMessageIdHex = MSG_B,
-                readTimelineAt = 200uL,
                 clearsManualUnread = true,
             )
 
@@ -114,7 +114,6 @@ class ChatListOptimisticReadOverlayTest {
                 runtimeGeneration = 1,
                 groupIdHex = GROUP_ID,
                 readMessageIdHex = MSG_B,
-                readTimelineAt = 200uL,
                 clearsManualUnread = true,
             )
 
@@ -135,7 +134,6 @@ class ChatListOptimisticReadOverlayTest {
             runtimeGeneration = 1,
             groupIdHex = GROUP_ID,
             readMessageIdHex = MSG_B,
-            readTimelineAt = 200uL,
             clearsManualUnread = true,
         )
 
@@ -143,6 +141,37 @@ class ChatListOptimisticReadOverlayTest {
         assertSame(row, overlay.projectRow(ALICE, runtimeGeneration = 2, row = row))
         assertEquals(0uL, overlay.projectRow(ALICE, runtimeGeneration = 1, row = row).unreadCount)
     }
+
+    @Test
+    fun projectOptimisticReadActionsFlipsEligibleReadCapabilitiesOnly() {
+        val before = unreadRow(lastId = MSG_B, lastAt = 200uL, unreadCount = 2uL)
+        val after = before.copy(unreadCount = 0uL, hasUnread = false, firstUnreadMessageIdHex = null)
+        val eligible = baseActions(canMarkRead = true, canMarkUnread = false)
+        val ineligible = baseActions(canMarkRead = false, canMarkUnread = false)
+
+        val flipped = requireNotNull(projectOptimisticReadActions(before, after, eligible))
+        assertFalse(flipped.canMarkRead)
+        assertTrue(flipped.canMarkUnread)
+
+        assertSame(ineligible, projectOptimisticReadActions(before, after, ineligible))
+        assertSame(eligible, projectOptimisticReadActions(before, before, eligible))
+    }
+
+    private fun baseActions(
+        canMarkRead: Boolean,
+        canMarkUnread: Boolean,
+    ) = ChatListRowActionsFfi(
+        canMarkRead = canMarkRead,
+        canMarkUnread = canMarkUnread,
+        canPin = true,
+        canUnpin = false,
+        canMute = true,
+        canUnmute = false,
+        canArchive = true,
+        canRestore = false,
+        canStartLeave = true,
+        canDeleteLocal = false,
+    )
 
     private fun unreadRow(
         lastId: String,

@@ -213,17 +213,26 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
         }
 
     @Test
-    fun explicitManualUnreadWhilePreviousReadIsInFlightBeatsOptimisticManualClear() =
+    fun explicitMarkUnreadWaitsForInFlightVisibleReadSoMdkPersistsManualUnreadLast() =
         runBlocking {
             val started = CompletableDeferred<Unit>()
             val release = CountDownLatch(1)
+            val callOrder = mutableListOf<String>()
             val unread = reminderRow()
             val manualUnreadRow = unread.copy(manuallyMarkedUnread = true, hasUnread = true)
+            val clearedRow = unread.copy(manuallyMarkedUnread = false, hasUnread = false)
             val fixture =
-                fixture(unread, onManualUnread = { manualUnreadRow }) {
+                fixture(
+                    row = unread,
+                    onManualUnread = { flag ->
+                        synchronized(callOrder) { callOrder += "manual:$flag" }
+                        if (flag) manualUnreadRow else clearedRow
+                    },
+                ) {
                     started.complete(Unit)
                     check(release.await(15, TimeUnit.SECONDS))
-                    unread.copy(manuallyMarkedUnread = false, hasUnread = false)
+                    synchronized(callOrder) { callOrder += "markRead" }
+                    clearedRow
                 }
             try {
                 fixture.bootstrap()
@@ -236,28 +245,24 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
                 observerJob.cancel(CancellationException("back navigation"))
                 observerJob.join()
                 chats.setChatListVisible(true)
-                assertFalse(
-                    chats.items
-                        .single()
-                        .projection!!
-                        .manuallyMarkedUnread,
-                )
+                assertFalse(chats.items.single().hasUnread)
 
-                // User explicitly marks the chat unread while the earlier read is still in flight.
-                chats.foldChatRow(manualUnreadRow, ChatListUpdateTriggerFfi.MANUAL_UNREAD_CHANGED)
-                chats.recompute()
-
-                val inFlightItem = chats.items.single()
-                assertTrue(inFlightItem.projection!!.manuallyMarkedUnread)
-                assertTrue(inFlightItem.hasUnread)
-
-                // Even when the older in-flight mark-read returns afterwards, the newer manual unread survives.
+                // User taps Mark unread while the earlier Back-navigated read is still in flight.
+                val markUnreadJob = launch { assertTrue(chats.markUnread(chats.items.single())) }
                 release.countDown()
+                markUnreadJob.join()
                 awaitOptimisticReadsSettled(fixture.appState)
 
-                val settledItem = chats.items.single()
-                assertTrue(settledItem.projection!!.manuallyMarkedUnread)
-                assertTrue(settledItem.hasUnread)
+                assertEquals(listOf("markRead", "manual:true"), callOrder)
+                chats.recompute()
+                val afterManual = chats.items.single()
+                assertTrue(afterManual.projection!!.manuallyMarkedUnread)
+                assertTrue(afterManual.hasUnread)
+
+                // A subsequent Mark read clears cleanly without resurrection.
+                assertTrue(chats.markAllRead(afterManual))
+                chats.recompute()
+                assertFalse(chats.items.single().hasUnread)
             } finally {
                 release.countDown()
                 closeFixture(fixture)
@@ -427,6 +432,51 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             } finally {
                 release.countDown()
                 otherChats?.onCleared()
+                closeFixture(fixture)
+            }
+        }
+
+    @Test
+    fun evictedOrRemovedChatIsNotReinsertedWhenLateMarkReadCompletes() =
+        runBlocking {
+            val started = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            val unread = unreadTailRow(unreadCount = 2uL)
+            val fixture =
+                fixture(unread) {
+                    started.complete(Unit)
+                    check(release.await(15, TimeUnit.SECONDS))
+                    unread.copy(
+                        unreadCount = 0uL,
+                        hasUnread = false,
+                        firstUnreadMessageIdHex = null,
+                        lastReadMessageIdHex = MESSAGE_ID,
+                        lastReadTimelineAt = 2uL,
+                    )
+                }
+            try {
+                fixture.bootstrap()
+                val chats = attachChats(fixture.appState, unread)
+                chats.setChatListVisible(false)
+                val controller = controller(fixture.appState, unread)
+
+                val observerJob = launch { controller.markReadUpTo(MESSAGE_ID) }
+                started.await()
+                observerJob.cancel(CancellationException("back navigation"))
+                observerJob.join()
+                controller.onCleared()
+
+                // Evict or locally remove the row before the late mark-read returns.
+                chats.replaceChatRows(emptyList())
+                chats.setChatListVisible(true)
+                chats.recompute()
+                assertTrue(chats.items.isEmpty())
+
+                release.countDown()
+                awaitOptimisticReadsSettled(fixture.appState)
+                assertTrue(chats.items.isEmpty())
+            } finally {
+                release.countDown()
                 closeFixture(fixture)
             }
         }

@@ -433,8 +433,11 @@ class MarmotTransferDispatcherIsolationCoverageTest {
     /** Positive control ensuring latency-critical short local/control-plane FFI calls stay on `marmotIo`. */
     private fun assertShortCallsRemainOnMarmotIo() {
         assertTrue("marmotIo { parseMarkdown(text) }" in mainSource("state/TimelineMarkdownHydration.kt"))
+        val readState = mainSource("state/ConversationControllerReadState.kt")
         assertTrue(
-            "appState.marmotIo { markTimelineMessageRead(" in mainSource("state/ConversationControllerReadState.kt"),
+            "appState.marmotIo {" in readState &&
+                "markTimelineMessageRead(" in readState &&
+                "marmotTransfer" !in readState,
         )
         assertTrue("marmotIo(MarmotTraceSection.TEXT_SEND)" in mainSource("state/DurableLocalSends.kt"))
         assertTrue("marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(" in mainSource("state/AppState.kt"))

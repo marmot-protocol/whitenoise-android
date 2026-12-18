@@ -67,13 +67,14 @@ internal class ChatListRowProjector(
         actions: ChatListRowActionsFfi?,
         optimistic: OptimisticChatListPreviewState?,
     ): ChatListItem {
-        val row = projectReadRow(archiveActions.projectRow(authoritativeRow))
+        val archivedRow = archiveActions.projectRow(authoritativeRow)
+        val row = projectReadRow(archivedRow)
         return chatListItemFromProjection(
             row = row,
             selectedPresentation = presentation,
             selectedAvatarAsset = avatar,
             selectedPreview = preview,
-            actions = actions,
+            actions = projectOptimisticReadActions(archivedRow, row, actions),
             group = archiveActions.projectGroup(row.groupIdHex, groups[row.groupIdHex]),
             activeAccountIdHex = activeAccountIdHex,
             members = members[row.groupIdHex],

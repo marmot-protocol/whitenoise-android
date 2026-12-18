@@ -1413,16 +1413,7 @@ class ChatsController private constructor(
     internal suspend fun markUnread(
         item: ChatListItem,
         owner: ChatListActionOwner? = captureChatListActionOwner(),
-    ): Boolean {
-        if (owner == null || !chatListActionIsCurrent(owner)) return false
-        val account = owner.accountRef
-        return !item.removedFromGroup(appState.activeAccount?.accountIdHex) &&
-            runAdmittedChatListAction(
-                owner,
-                "markUnread",
-                command = { setChatManuallyUnread(account, item.group.groupIdHex, true) },
-            ) { row -> applyChatListActionRow(row) }
-    }
+    ): Boolean = commitMarkUnread(item, owner)
 
     /** Pin or unpin one chat; newly pinned chats enter at the top of the pinned block. */
     internal suspend fun setPinned(
