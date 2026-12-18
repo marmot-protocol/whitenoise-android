@@ -19,7 +19,7 @@
     <string name="explanation_privacy_wipe_when_unlinked">当你的另一台设备解除这台设备的关联时，White Noise 会在这台设备得知后立即删除该账号在此设备上的聊天、媒体和密钥，而不是等你手动移除。关机或离线的手机会保留这些内容，直到下次联网。如果删除未完成，账号会留在这里供你移除。这是一项设备设置。</string>
     <string name="explanation_privacy_device_auth">返回 White Noise 时要求验证设备的屏幕锁。需要先在 Android 中设置屏幕锁。这是设备设置。</string>
     <string name="explanation_privacy_security_settings">打开 Android 安全设置，以便你设置屏幕锁。设备验证需要先有屏幕锁才能开启。</string>
-    <string name="explanation_privacy_auto_lock">选择 White Noise 在后台停留多久后再次要求验证屏幕锁。选项从立即到 15 分钟。</string>
+    <string name="explanation_privacy_auto_lock">选择 White Noise 在后台停留多久后再次锁定。选项从立即到 15 分钟。</string>
     <string name="explanation_privacy_blocked_users">打开你已屏蔽的人员列表。数字表示人数，你可以在该列表中取消屏蔽某人。</string>
     <string name="explanation_privacy_default_disappearing">为此个人资料新建的聊天和群组设置阅后即焚计时器。你仍可在每个对话中更改。</string>
     <string name="explanation_privacy_diagnostics_link">打开共享使用数据和诊断日志的选项，以及管理此设备上所存日志的选项。该值显示当前设置。</string>

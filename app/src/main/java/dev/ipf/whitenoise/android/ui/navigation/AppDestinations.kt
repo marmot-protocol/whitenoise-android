@@ -33,6 +33,7 @@ internal enum class SettingsDetail {
     QuarantinedGroups,
     Notifications,
     DevicePrivacy,
+    AppLock,
     DiagnosticsImprovements,
     BlockedUsers,
     AiAgents,

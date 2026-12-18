@@ -47,6 +47,7 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.DeviceLinkRequest
 import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -62,6 +63,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
+import dev.ipf.whitenoise.android.ui.common.rememberPasscodeChallengeHost
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -121,6 +123,7 @@ internal fun DeviceLinkConsentDialog(
                         },
                         onClose = watcher::close,
                         onReport = onReport,
+                        appLock = appState.appLock,
                         content = content,
                     )
                 }
@@ -143,6 +146,7 @@ internal fun DeviceLinkConsentGate(
     onClose: () -> Unit,
     onReport: () -> Unit,
     createPrompt: (Activity?) -> DeviceLinkCredentialPrompt = ::DeviceLinkCredentialPrompt,
+    appLock: AppLockController? = null,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
     val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
@@ -154,6 +158,7 @@ internal fun DeviceLinkConsentGate(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = context.findActivity()
     val device = remember(activity, prompt.promptId, comparing.code) { createPrompt(activity) }
+    val passcodeHost = appLock?.let { rememberPasscodeChallengeHost(it) }
     DisposableEffect(device) { onDispose(device::cancel) }
     var verified by remember(prompt.promptId, comparing.code) { mutableStateOf(false) }
     var error by remember(prompt.promptId, comparing.code) { mutableStateOf<Int?>(null) }
@@ -161,6 +166,7 @@ internal fun DeviceLinkConsentGate(
     var call by rememberLinkCallWarning(audio, lifecycle, verified, prompt.promptId)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         device.cancel()
+        passcodeHost?.cancel()
         verified = false
         call = LinkCallWarning(onCall = false, warnedAt = 0L, canContinue = true)
     }
@@ -180,17 +186,29 @@ internal fun DeviceLinkConsentGate(
                 val currentCall = linkCallWarning(audio, call)
                 call = currentCall
                 if (currentCall.canContinue && canReveal()) {
-                    device.request { outcome ->
-                        if (canReveal()) {
-                            verified = outcome.allowsAction
-                            error =
-                                when (outcome) {
-                                    CredentialOutcome.Unavailable -> R.string.link_device_action_failed
-                                    CredentialOutcome.Verified,
-                                    CredentialOutcome.NoCredentialConfigured,
-                                    CredentialOutcome.Cancelled,
-                                    -> null
-                                }
+                    if (appLock?.usesPasscodeCover == true && passcodeHost != null) {
+                        passcodeHost.request(
+                            titleRes = R.string.app_lock_passcode_auth_title,
+                            allowBiometricShortcut = true,
+                        ) {
+                            if (canReveal()) {
+                                verified = true
+                                error = null
+                            }
+                        }
+                    } else {
+                        device.request { outcome ->
+                            if (canReveal() && appLock?.usesPasscodeCover != true) {
+                                verified = outcome.allowsAction
+                                error =
+                                    when (outcome) {
+                                        CredentialOutcome.Unavailable -> R.string.link_device_action_failed
+                                        CredentialOutcome.Verified,
+                                        CredentialOutcome.NoCredentialConfigured,
+                                        CredentialOutcome.Cancelled,
+                                        -> null
+                                    }
+                            }
                         }
                     }
                 }

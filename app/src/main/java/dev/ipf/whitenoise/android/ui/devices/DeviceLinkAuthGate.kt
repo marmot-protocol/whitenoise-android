@@ -19,10 +19,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.KeystoreAuthCryptoGate
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
 import dev.ipf.whitenoise.android.state.start
+import dev.ipf.whitenoise.android.ui.common.rememberPasscodeChallengeHost
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
 import kotlinx.coroutines.CoroutineScope
@@ -252,14 +254,16 @@ internal fun rememberDeviceLinkActionAuth(
     ownerKey: Any?,
     stillCurrent: () -> Boolean,
     onUnavailable: () -> Unit,
+    appLock: AppLockController? = null,
 ): DeviceLinkActionAuth {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestStillCurrent by rememberUpdatedState(stillCurrent)
     val latestOnUnavailable by rememberUpdatedState(onUnavailable)
     val activity = context.findActivity()
-    val gate =
-        remember(activity, ownerKey) {
+    val passcodeHost = appLock?.let { rememberPasscodeChallengeHost(it) }
+    val deviceGate =
+        remember(activity, ownerKey, appLock) {
             DeviceLinkActionGate(
                 createPrompt = { title ->
                     DeviceLinkCredentialPrompt(
@@ -269,9 +273,38 @@ internal fun rememberDeviceLinkActionAuth(
                         },
                     )
                 },
-                canCommit = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent() },
+                canCommit = {
+                    appLock?.usesPasscodeCover != true && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent()
+                },
                 onUnavailable = { latestOnUnavailable() },
             )
+        }
+    val gate =
+        remember(deviceGate, appLock, passcodeHost) {
+            object : DeviceLinkActionAuth {
+                override fun authorize(
+                    title: Int,
+                    onVerified: () -> Unit,
+                ) {
+                    if (appLock?.usesPasscodeCover == true && passcodeHost != null) {
+                        val canCommit = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && latestStillCurrent() }
+                        if (!canCommit()) return
+                        passcodeHost.request(
+                            titleRes = title,
+                            allowBiometricShortcut = true,
+                        ) {
+                            if (canCommit()) onVerified()
+                        }
+                    } else {
+                        deviceGate.authorize(title, onVerified)
+                    }
+                }
+
+                override fun cancel() {
+                    passcodeHost?.cancel()
+                    deviceGate.cancel()
+                }
+            }
         }
     DisposableEffect(gate) { onDispose(gate::cancel) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { gate.cancel() }
@@ -291,6 +324,7 @@ internal fun rememberLinkedDevicesAuth(
             appState.activeAccountRef == controller.accountRef && appState.runtimeGeneration == key.second
         },
         onUnavailable = { appState.present(R.string.link_device_action_failed) },
+        appLock = appState.appLock,
     )
 
 /** Gates starting a fresh link or move behind biometric-or-PIN verification when a screen lock is set. */

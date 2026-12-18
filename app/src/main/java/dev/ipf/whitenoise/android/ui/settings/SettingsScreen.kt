@@ -358,13 +358,8 @@ private fun SettingsDetailRoute(
         SettingsDetail.NotificationProfiles -> NotificationProfilesScreen(appState, onBack = onBack)
         SettingsDetail.NotificationSounds -> NotificationSoundsScreen(appState, onBack = onBack)
         SettingsDetail.NotificationDelivery -> NotificationDeliveryScreen(appState, onBack = onBack)
-        SettingsDetail.DevicePrivacy ->
-            DevicePrivacyScreen(
-                appState,
-                onBack = onBack,
-                onOpenDiagnostics = { onDetailChange(SettingsDetail.DiagnosticsImprovements) },
-                onOpenBlockedUsers = { onDetailChange(SettingsDetail.BlockedUsers) },
-            )
+        SettingsDetail.DevicePrivacy -> DevicePrivacyRoute(appState, onBack, onDetailChange)
+        SettingsDetail.AppLock -> AppLockSettingsScreen(appState, onBack = onBack)
         SettingsDetail.BlockedUsers -> BlockedUsersScreen(appState, onBack = onBack)
         SettingsDetail.DiagnosticsImprovements -> DiagnosticsImprovementsScreen(appState, onBack = onBack)
         SettingsDetail.AiAgents -> AiAgentsScreen(appState, onBack) { onDetailChange(SettingsDetail.AgentKeyReview) }

@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
 import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
+import dev.ipf.whitenoise.android.ui.common.rememberPasscodeChallengeHost
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
 import kotlinx.coroutines.delay
@@ -45,7 +46,8 @@ internal fun rememberRawKeyExportAuthentication(
     appState: WhiteNoiseAppState,
 ): RawKeyExportAuthentication {
     val context = LocalContext.current
-    val authentication =
+    val passcodeHost = rememberPasscodeChallengeHost(appState.appLock)
+    val devicePrompt =
         remember(context, owner, appState) {
             RawKeyExportPrompt(context.findActivity()) {
                 if (owner.rawExportDialog || owner.passwordDialog) {
@@ -55,10 +57,67 @@ internal fun rememberRawKeyExportAuthentication(
                 }
             }
         }
+    val authentication =
+        remember(appState, passcodeHost, devicePrompt) {
+            object : RawKeyExportAuthentication {
+                override fun request(onAuthenticated: () -> Unit) {
+                    if (appState.appLock.usesPasscodeCover) {
+                        passcodeHost.request(
+                            titleRes = R.string.raw_key_export_auth_title,
+                            allowBiometricShortcut = true,
+                            onVerified = onAuthenticated,
+                        )
+                    } else {
+                        devicePrompt.request { if (!appState.appLock.usesPasscodeCover) onAuthenticated() }
+                    }
+                }
+
+                override fun cancel() {
+                    passcodeHost.cancel()
+                    devicePrompt.cancel()
+                }
+            }
+        }
     DisposableEffect(authentication) {
         onDispose { authentication.cancel() }
     }
     return authentication
+}
+
+/**
+ * Mode-aware sensitive-action challenge titled [title]. In White Noise passcode mode this asks for the
+ * White Noise passcode (with optional `BIOMETRIC_STRONG`-only shortcut when [allowBiometricShortcut] is true)
+ * and never accepts the OS device PIN; otherwise it uses [rememberDeviceCredentialChallenge].
+ */
+@Composable
+internal fun rememberAppLockSensitiveChallenge(
+    appState: WhiteNoiseAppState,
+    @StringRes title: Int,
+    allowBiometricShortcut: Boolean = true,
+    onUnavailable: () -> Unit,
+): RawKeyExportAuthentication {
+    val passcodeHost = rememberPasscodeChallengeHost(appState.appLock)
+    val deviceChallenge = rememberDeviceCredentialChallenge(title, onUnavailable)
+    return remember(appState, passcodeHost, deviceChallenge, title, allowBiometricShortcut) {
+        object : RawKeyExportAuthentication {
+            override fun request(onAuthenticated: () -> Unit) {
+                if (appState.appLock.usesPasscodeCover) {
+                    passcodeHost.request(
+                        titleRes = title,
+                        allowBiometricShortcut = allowBiometricShortcut,
+                        onVerified = onAuthenticated,
+                    )
+                } else {
+                    deviceChallenge.request { if (!appState.appLock.usesPasscodeCover) onAuthenticated() }
+                }
+            }
+
+            override fun cancel() {
+                passcodeHost.cancel()
+                deviceChallenge.cancel()
+            }
+        }
+    }
 }
 
 /**

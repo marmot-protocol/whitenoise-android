@@ -98,14 +98,6 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
         val privCat = R.string.settings_privacy_security
         val privItem = "search.DevicePrivacy.2"
         control(
-            "Privacy.security_settings",
-            R.string.open_android_security_settings,
-            privCat,
-            priv,
-            privItem,
-            "security_settings",
-        )
-        control(
             "Developer.review_demo",
             R.string.review_demo_section,
             R.string.developer_tools,
@@ -122,7 +114,7 @@ internal fun settingsSearchAdditionalControls(): List<SettingsSearchEntry> =
             "wipe_when_unlinked",
             R.string.wipe_when_unlinked_detail,
         )
-        control("Privacy.auto_lock", R.string.auto_lock, privCat, priv, privItem, "auto_lock")
+        addAppLockControls()
 
         val nd = SettingsDetail.NotificationDelivery
         val ndCat = R.string.notification_delivery_battery
@@ -507,4 +499,36 @@ private fun MutableList<SettingsSearchEntry>.addAccountHomeControls() {
     )
     control("Home.update_available", R.string.app_updates, R.string.settings, null, "AppUpdateAvailable")
     control("Home.update_controls", R.string.app_updates, R.string.settings, null, "AppUpdateControls")
+}
+
+private fun MutableList<SettingsSearchEntry>.addAppLockControls() {
+    val appLock = SettingsDetail.AppLock
+    val appLockCat = R.string.require_app_unlock
+    control(
+        "Privacy.security_settings",
+        R.string.open_android_security_settings,
+        appLockCat,
+        appLock,
+        "search.AppLock.2",
+        "security_settings",
+    )
+    control("Privacy.auto_lock", R.string.auto_lock, appLockCat, appLock, "search.AppLock.6", "auto_lock")
+    control(
+        "AppLock.change_passcode",
+        R.string.app_lock_change_passcode,
+        appLockCat,
+        appLock,
+        "search.AppLock.4",
+        "change_passcode",
+        R.string.app_lock_change_passcode_detail,
+    )
+    control(
+        "AppLock.biometric_shortcut",
+        R.string.app_lock_biometric_shortcut,
+        appLockCat,
+        appLock,
+        "search.AppLock.4",
+        "biometric_shortcut",
+        R.string.app_lock_biometric_shortcut_detail,
+    )
 }

@@ -1,6 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Pre-warms the unlock baseline off-main and preserves any newer baseline recorded during the read. */
+internal fun AppLockController.prewarmUnlockTimestamp() {
+    if (!required) return
+    lockScope.launch {
+        val warmed = withContext(Dispatchers.IO) { AppLockPreferences.readUnlockBaseline(lockContext) }
+        prewarmBaselineIfUnset(warmed)
+    }
+}
 
 /** Invalidates the current probe generation and cancels any in-flight credential probe. */
 internal fun AppLockController.cancelActiveProbe() {
@@ -24,4 +36,46 @@ internal fun AppLockController.replaceActiveProbe(
             return
         }
     }
+}
+
+/** Runs one off-main credential probe and drops stale results before applying metadata on Main. */
+internal fun AppLockController.launchCredentialProbe(onResult: (AppLockCredentialAvailability) -> Unit) {
+    launchCredentialProbe(loadBaseline = null) { availability, _ -> onResult(availability) }
+}
+
+/** Checks credentials and reads the saved grace baseline under the same probe generation. */
+internal fun AppLockController.launchCredentialProbeWithBaseline(
+    cachedBaseline: AppLockBaseline?,
+    onResult: (AppLockCredentialAvailability, AppLockBaseline?) -> Unit,
+) {
+    launchCredentialProbe(
+        loadBaseline = { cachedBaseline ?: AppLockPreferences.readUnlockBaseline(lockContext) },
+        onResult = onResult,
+    )
+}
+
+private fun AppLockController.launchCredentialProbe(
+    loadBaseline: (() -> AppLockBaseline?)?,
+    onResult: (AppLockCredentialAvailability, AppLockBaseline?) -> Unit,
+) {
+    val generation = probeGeneration.incrementAndGet()
+    val job =
+        lockScope.launch {
+            while (generation == probeGeneration.get()) {
+                val credentialGeneration = passcode.credentialGeneration.get()
+                val (probed, baseline) =
+                    withContext(persistenceDispatcher) {
+                        val result = resolveProbedAvailability(probeDeviceCredentialAvailability())
+                        val baseline =
+                            if (result.availability != AppLockCredentialAvailability.ConfirmedUnavailable) loadBaseline?.invoke() else null
+                        result to baseline
+                    }
+                if (generation != probeGeneration.get()) return@launch
+                if (credentialGeneration != passcode.credentialGeneration.get()) continue
+                applyEffectiveProbeMetadata(probed)
+                onResult(probed.availability, baseline)
+                return@launch
+            }
+        }
+    replaceActiveProbe(job, generation)
 }

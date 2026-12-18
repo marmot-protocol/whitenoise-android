@@ -18,7 +18,18 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppText
+
+@Composable
+internal fun AppLockScreen(appLock: AppLockController) {
+    AppLockScreen(
+        error = appLock.unlockError,
+        onRetry = { appLock.requestUnlock() },
+        evaluating = appLock.evaluationPending,
+        appLock = appLock,
+    )
+}
 
 /**
  * Opaque, secure app-owned cover. Only the caller's native authentication result may remove it;
@@ -31,7 +42,12 @@ internal fun AppLockScreen(
     error: AppText?,
     onRetry: () -> Unit,
     evaluating: Boolean = false,
+    appLock: AppLockController? = null,
 ) {
+    if (appLock?.usesPasscodeCover == true) {
+        AppLockPasscodeLiveCover(appLock = appLock, evaluating = evaluating, error = error)
+        return
+    }
     WindowSecureFlag()
     val context = LocalContext.current
     Surface(

@@ -19,7 +19,7 @@
     <string name="explanation_privacy_wipe_when_unlinked">當你的另一部裝置解除這部裝置的連結時，White Noise 會在這部裝置得知後立即刪除該帳號在此裝置上的聊天、媒體和金鑰，而不是等你手動移除。關機或離線的手機會保留這些內容，直到下次連線。如果刪除未完成，帳號會留在這裡供你移除。這是一項裝置設定。</string>
     <string name="explanation_privacy_device_auth">回到 White Noise 時要求驗證裝置的螢幕鎖定。需要先在 Android 中設定螢幕鎖定。這是裝置設定。</string>
     <string name="explanation_privacy_security_settings">開啟 Android 安全性設定，以便你設定螢幕鎖定。裝置驗證需要先有螢幕鎖定才能開啟。</string>
-    <string name="explanation_privacy_auto_lock">選擇 White Noise 在背景停留多久後再次要求驗證螢幕鎖定。選項從立即到 15 分鐘。</string>
+    <string name="explanation_privacy_auto_lock">選擇 White Noise 在背景停留多久後再次鎖定。選項從立即到 15 分鐘。</string>
     <string name="explanation_privacy_blocked_users">開啟你已封鎖的人員清單。數字表示人數，你可以在該清單中解除封鎖某人。</string>
     <string name="explanation_privacy_default_disappearing">為此個人檔案新建的聊天和群組設定自動銷毀訊息計時器。你仍可在每個對話中變更。</string>
     <string name="explanation_privacy_diagnostics_link">開啟分享使用資料和診斷日誌的選項，以及管理此裝置上所存日誌的選項。該值顯示目前設定。</string>

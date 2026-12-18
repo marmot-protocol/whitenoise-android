@@ -176,8 +176,15 @@ internal fun settingsSearchEligibilitySnapshot(
                 if (!showTtsVoicePicker(appState.ttsVoiceResolution)) add("TextToSpeech.voice")
             }
             if (!mediaMixEnabled) add("TextToSpeech.mix_volume")
-            if (appState.appLock.credentialAvailable) add("Privacy.security_settings")
-            if (!(appState.appLock.credentialAvailable && appState.appLock.required)) add("Privacy.auto_lock")
+            if (appState.appLock.deviceCredentialAvailable) add("Privacy.security_settings")
+            val appLockActive =
+                appState.appLock.required &&
+                    (appState.appLock.usesPasscodeCover || appState.appLock.deviceCredentialAvailable)
+            if (!appLockActive) add("Privacy.auto_lock")
+            if (!(appState.appLock.required && appState.appLock.usesPasscodeCover)) {
+                add("AppLock.change_passcode")
+                add("AppLock.biometric_shortcut")
+            }
             if (!dictationAutoFinish) add("Dictation.result")
             if (!appState.runtimeMirrors.blocks.offersBlockedUsersRow()) add("DevicePrivacy.blocked_users")
             if (appState.activeAccount?.localSigning != true) {

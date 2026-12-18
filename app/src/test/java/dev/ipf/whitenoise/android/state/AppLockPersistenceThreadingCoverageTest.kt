@@ -11,6 +11,7 @@ import org.junit.Test
 class AppLockPersistenceThreadingCoverageTest {
     private val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
     private val controller = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt")
+    private val credentialProbes = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockControllerProbes.kt")
     private val settings = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockSettings.kt")
     private val preferences = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockPreferences.kt")
 
@@ -77,17 +78,13 @@ class AppLockPersistenceThreadingCoverageTest {
         )
         val firstDecision = controller.functionBody("deferForegroundDecision")
         val cover = firstDecision.indexOf("showScreen(")
-        val io = firstDecision.indexOf("withContext(persistenceDispatcher)")
-        assertTrue(cover >= 0 && io > cover)
-        assertTrue(
-            "deferForegroundDecision must probe inside withContext(persistenceDispatcher)",
-            "probeCredentialAvailability()" in firstDecision.bracedBlockAfter("withContext(persistenceDispatcher)"),
-        )
-        val probeHelper = controller.functionBody("launchCredentialProbe")
-        assertTrue(
-            "launchCredentialProbe must probe credentials inside persistenceDispatcher",
-            "probeCredentialAvailability()" in probeHelper.bracedBlockAfter("withContext(persistenceDispatcher)"),
-        )
+        val probe = firstDecision.indexOf("launchCredentialProbeWithBaseline(")
+        assertTrue(cover >= 0 && probe > cover)
+        val probeHelper = credentialProbes.substringAfter("private fun AppLockController.launchCredentialProbe(")
+        val ioBlock = probeHelper.bracedBlockAfter("withContext(persistenceDispatcher)")
+        assertTrue("probeDeviceCredentialAvailability()" in ioBlock)
+        assertTrue("resolveProbedAvailability(" in ioBlock)
+        assertTrue("loadBaseline?.invoke()" in ioBlock)
         for (name in listOf("refreshCredentialAvailability", "launchEnableProbe", "launchBackgroundGraceProbe")) {
             assertTrue(
                 "$name must delegate probing to launchCredentialProbe",
@@ -103,11 +100,7 @@ class AppLockPersistenceThreadingCoverageTest {
             "updateRequired must delegate enabling to launchEnableProbe",
             "launchEnableProbe()" in updateRequiredBody,
         )
-        assertEquals(
-            "controller must call probeCredentialAvailability only inside the two off-main probe blocks",
-            2,
-            Regex("probeCredentialAvailability\\(\\)").findAll(controller).count(),
-        )
+        assertFalse("probeCredentialAvailability()" in controller)
     }
 
     /** Transient biometric errors fail closed and reboot or unreadable boot count expires the unlock baseline. */
@@ -182,8 +175,8 @@ class AppLockPersistenceThreadingCoverageTest {
         assertFalse("Indeterminate must not persist a background baseline", "persistTimestamp(" in bgIndeterminate)
         // Every lock decision also checks the boot-relative clock, so a wall-clock change cannot extend grace.
         val decision = controller.substringAfter("private fun shouldShowAt(").substringBefore("\n\n")
-        assertTrue(decision.contains("lastUnlockedAtElapsedRealtime = lastUnlock.elapsedRealtimeMillis"))
-        assertTrue(decision.contains("nowElapsedRealtime = nowElapsedRealtime"))
+        assertTrue(decision.contains("lastUnlock.elapsedRealtimeMillis"))
+        assertTrue(decision.contains("nowElapsedRealtime"))
         assertTrue(appState.functionBody("setAppInForeground").contains("appLock.onAppBackgrounded()"))
     }
 }

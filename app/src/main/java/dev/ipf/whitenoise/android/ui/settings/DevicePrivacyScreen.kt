@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.ui.settings
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -25,7 +22,6 @@ import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.setDefaultDisappearingMessagesSeconds
 import dev.ipf.whitenoise.android.state.turnOnWipeWhenUnlinked
 import dev.ipf.whitenoise.android.state.wipeWhenUnlinked
-import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.group.DefaultDisappearingTimerDialog
 import dev.ipf.whitenoise.android.ui.group.disappearingMessagesLabel
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
@@ -33,28 +29,35 @@ import kotlinx.coroutines.launch
 
 internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
 
-/**
- * Privacy & Security: device protection switches, the auto-lock choice once device authentication is on, and the
- * Diagnostics & Improvements link with a truthful one-word summary. Screen security stays one combined control
- * because the app owns one secure-window flag (D05).
- */
+@Composable
+internal fun DevicePrivacyRoute(
+    appState: WhiteNoiseAppState,
+    onBack: () -> Unit,
+    onDetailChange: (SettingsDetail) -> Unit,
+) {
+    DevicePrivacyScreen(
+        appState,
+        onBack = onBack,
+        onOpenAppLock = { onDetailChange(SettingsDetail.AppLock) },
+        onOpenDiagnostics = { onDetailChange(SettingsDetail.DiagnosticsImprovements) },
+        onOpenBlockedUsers = { onDetailChange(SettingsDetail.BlockedUsers) },
+    )
+}
+
+/** Device privacy preferences and links to App lock and diagnostics. */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 internal fun DevicePrivacyScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
+    onOpenAppLock: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenBlockedUsers: () -> Unit = {},
     credentialAvailableOverride: Boolean? = null,
-    appLockChallenge: RawKeyExportAuthentication? = null,
 ) {
-    val context = LocalContext.current
     LaunchedEffect(Unit) { appState.recordProductObservation(ProductObservation.PRIVACY) }
     refreshDevicePrivacyOnEntry(appState)
-    val secure = credentialAvailableOverride ?: appState.appLock.credentialAvailable
-    val authenticationEnabled = secure && appState.appLock.required
-    val effectiveAppLockChallenge = rememberDevicePrivacyAppLockChallenge(appState, appLockChallenge)
-    var autoLockPicker by rememberSaveable { mutableStateOf(false) }
+    val deviceSecure = credentialAvailableOverride ?: appState.appLock.deviceCredentialAvailable
     var wipeWhenUnlinked by remember { mutableStateOf(appState.wipeWhenUnlinked) }
     var defaultDisappearingPicker by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
     val defaultDisappearingDurations by appState.defaultDisappearingMessagesPreferences.durations.collectAsState()
@@ -64,10 +67,6 @@ internal fun DevicePrivacyScreen(
             accountRef = activeAccountRef,
             snapshot = defaultDisappearingDurations,
         )
-    LaunchedEffect(authenticationEnabled) {
-        if (!authenticationEnabled) autoLockPicker = false
-    }
-    val delayLabels = AppLockDelay.entries.associateWith { stringResource(it.labelRes) }
     val summary =
         diagnosticsSummaryRes(
             usageGranted = appState.diagnostics.granted,
@@ -98,46 +97,16 @@ internal fun DevicePrivacyScreen(
                         R.string.wipe_when_unlinked_detail,
                         modifier = Modifier.testTag(WIPE_WHEN_UNLINKED_TAG),
                     )
-                    switchRow(
+                    linkRow(
                         "device_authentication",
-                        R.string.require_device_authentication,
-                        authenticationEnabled,
-                        { enabled ->
-                            requestAppLockRequiredChange(
-                                enabled,
-                                appState.appLock.required,
-                                secure,
-                                effectiveAppLockChallenge,
-                                appState.appLock::updateRequired,
-                            )
-                        },
-                        R.drawable.ic_fingerprint,
-                        R.string.explanation_privacy_device_auth,
-                        if (secure) R.string.app_lock_enabled_detail else R.string.app_lock_setup_detail,
+                        R.string.require_app_unlock,
+                        onOpenAppLock,
+                        iconRes = R.drawable.ic_lock,
+                        explanationRes = R.string.explanation_privacy_app_lock,
+                        value = { stringResource(appLockSummaryRes(appState.appLock, deviceSecure)) },
                         modifier = Modifier.testTag("privacy.device_authentication"),
-                        enabled = secure,
+                        routeKey = SettingsDetail.AppLock,
                     )
-                    if (!secure) {
-                        actionRow(
-                            "security_settings",
-                            R.string.open_android_security_settings,
-                            {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-                            },
-                            R.drawable.ic_open_in_new,
-                            R.string.explanation_privacy_security_settings,
-                        )
-                    }
-                    if (authenticationEnabled) {
-                        linkRow(
-                            "auto_lock",
-                            R.string.auto_lock,
-                            { autoLockPicker = true },
-                            R.drawable.ic_lock_clock,
-                            R.string.explanation_privacy_auto_lock,
-                            value = { delayLabels.getValue(appState.appLock.lockDelay) },
-                        )
-                    }
                 }
             }
             devicePrivacyBlockedUsersSection(appState, onOpenBlockedUsers)
@@ -149,26 +118,6 @@ internal fun DevicePrivacyScreen(
                 onOpenDiagnostics = onOpenDiagnostics,
             )
         }
-    }
-    if (autoLockPicker) {
-        ChoiceDialog(
-            title = stringResource(R.string.auto_lock),
-            values = AppLockDelay.entries,
-            selected = appState.appLock.lockDelay,
-            label = delayLabels::getValue,
-            onDismiss = { autoLockPicker = false },
-            onSelect = { selected ->
-                autoLockPicker = false
-                requestAppLockDelayChange(
-                    selected = selected,
-                    currentDelay = appState.appLock.lockDelay,
-                    required = appState.appLock.required,
-                    credentialAvailable = secure,
-                    challenge = effectiveAppLockChallenge,
-                    apply = appState.appLock::updateDelay,
-                )
-            },
-        )
     }
     if (defaultDisappearingPicker) {
         // A Settings default is a short familiar list, so it is a radio choice dialog, not the chat's sheet (#4094).
@@ -229,19 +178,6 @@ private fun applyWipeWhenUnlinkedChange(
         // The setting turns on after MDK's account list is read; until then it is off.
         if (!appState.turnOnWipeWhenUnlinked(isStillEnabled)) onRevert()
     }
-}
-
-/** Supplies the screen-lock challenge for App Lock weakening changes, or a test override. */
-@Composable
-private fun rememberDevicePrivacyAppLockChallenge(
-    appState: WhiteNoiseAppState,
-    override: RawKeyExportAuthentication?,
-): RawKeyExportAuthentication {
-    val defaultChallenge =
-        rememberDeviceCredentialChallenge(R.string.require_device_authentication) {
-            appState.present(R.string.toast_app_lock_screen_lock_required)
-        }
-    return override ?: defaultChallenge
 }
 
 /** Blocked users section of [DevicePrivacyScreen], shown when anyone is blocked or the list is unavailable. */

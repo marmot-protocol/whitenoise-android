@@ -508,11 +508,7 @@ internal fun WhiteNoiseApp(
                             WarmResumeRenderedSurface.AppLock,
                         ) {
                             WarmResumeUsefulSurface {
-                                AppLockScreen(
-                                    error = appState.appLock.unlockError,
-                                    onRetry = { appState.appLock.requestUnlock() },
-                                    evaluating = appState.appLock.evaluationPending,
-                                )
+                                AppLockScreen(appState.appLock)
                             }
                         }
                     } else {

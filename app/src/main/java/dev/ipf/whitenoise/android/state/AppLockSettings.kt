@@ -12,6 +12,46 @@ import dev.ipf.whitenoise.android.R
 internal val APP_LOCK_ALLOWED_AUTHENTICATORS: Int =
     BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
+/** Strong biometrics only — never accepts OS device PIN, pattern, or password. */
+internal const val APP_LOCK_PASSCODE_BIOMETRIC_AUTHENTICATORS: Int =
+    BiometricManager.Authenticators.BIOMETRIC_STRONG
+
+/** Configured App Lock unlock method. Unknown persisted values fail closed as [Corrupt]. */
+enum class AppLockMethod(
+    val preferenceValue: String,
+) {
+    DeviceCredential("device"),
+    Passcode("passcode"),
+    Corrupt("corrupt"),
+    ;
+
+    companion object {
+        /**
+         * Resolves a stored method value. A missing preference maps to [DeviceCredential] for existing installs;
+         * an unrecognized non-null value while App Lock is required fails closed as [Corrupt] and never downgrades
+         * to [DeviceCredential].
+         */
+        fun fromPreference(
+            value: String?,
+            required: Boolean,
+        ): AppLockMethod =
+            when (value) {
+                null, DeviceCredential.preferenceValue -> DeviceCredential
+                Passcode.preferenceValue -> Passcode
+                else -> if (required) Corrupt else DeviceCredential
+            }
+    }
+}
+
+/** Reports whether the device currently has strong biometrics enrolled for the optional passcode shortcut. */
+internal fun isStrongBiometricAvailable(context: Context): Boolean {
+    val appContext = context.applicationContext ?: context
+    return runCatching {
+        BiometricManager.from(appContext).canAuthenticate(APP_LOCK_PASSCODE_BIOMETRIC_AUTHENTICATORS) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+    }.getOrDefault(false)
+}
+
 enum class AppLockDelay(
     val preferenceValue: String,
     val delayMillis: Long,
