@@ -7,7 +7,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentPlatformLaunchers.kt",
         "anchor": "fun rememberAttachmentOpener(",
         "test_ids": [
-          "MED-089"
+          "MED-089",
+          "MED-094"
         ]
       }
     ],

@@ -6,18 +6,26 @@ import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,7 +36,11 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.verifiedMime
+import dev.ipf.whitenoise.android.state.AppHostSettings
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -62,9 +74,20 @@ internal fun captureAttachmentRemovalFence(
 
 internal const val EXTERNAL_OPEN_CONFIRM_TAG = "external-attachment.open.confirm"
 internal const val EXTERNAL_OPEN_CANCEL_TAG = "external-attachment.open.cancel"
+internal const val EXTERNAL_OPEN_REMEMBER_TAG = "external-attachment.open.remember"
+
+/** All attachment surfaces share this device's preference. Without an owner, always ask. */
+internal val LocalExternalOpenSettings = staticCompositionLocalOf<AppHostSettings?> { null }
+
+internal enum class OpenDecision { Cancel, OpenOnce, OpenAndRemember }
+
+private data class PendingOpen(
+    val prompt: ExternalAttachmentOpenPrompt,
+    val answer: CompletableDeferred<OpenDecision> = CompletableDeferred(),
+)
 
 internal typealias ExternalAttachmentOpenConfirmer =
-    suspend (File, String, String, AttachmentDispatchGuard?) -> Boolean
+    suspend (File, String, String, AttachmentDispatchGuard?) -> OpenDecision
 
 /**
  * Details shown before handing a non-installable file to another app: the sanitized name and the byte-verified
@@ -75,6 +98,7 @@ internal data class ExternalAttachmentOpenPrompt(
     val fileName: String,
     val verifiedMime: String,
     @param:StringRes val categoryLabelRes: Int?,
+    val canRemember: Boolean,
 )
 
 private val SPREADSHEET_MIMES =
@@ -150,90 +174,79 @@ internal suspend fun resolveExternalOpenConfirmationPrompt(
                     fileName = safeDocumentDisplayName(resolvedName),
                     verifiedMime = ready.mediaType,
                     categoryLabelRes = externalOpenCategoryLabelRes(ready.mediaType),
+                    // Pending local files lack a native verdict. Keep their one-time prompt.
+                    canRemember = verification != null,
                 )
             }
     }
 }
 
 /**
- * Confirms every non-installable external attachment open before Android dispatches `ACTION_VIEW`. Keeps the
+ * Confirms ordinary external opens according to the device preference before dispatching `ACTION_VIEW`. Keeps the
  * materialized file protected in cache while the dialog is visible, declines any unanswered earlier prompt if a
  * second open arrives, and returns `false` when cancelled or when the originating surface is no longer visible.
  */
 @Composable
 internal fun rememberExternalAttachmentOpenConfirmation(): ExternalAttachmentOpenConfirmer {
-    var pending by remember {
-        mutableStateOf<Pair<ExternalAttachmentOpenPrompt, CompletableDeferred<Boolean>>?>(null)
-    }
-    DisposableEffect(Unit) {
+    val settings = LocalExternalOpenSettings.current
+    val pending = remember(settings) { mutableStateOf<PendingOpen?>(null) }
+    DisposableEffect(pending) {
         onDispose {
-            pending?.second?.complete(false)
-            pending = null
+            pending.value?.answer?.complete(OpenDecision.Cancel)
+            pending.value = null
         }
     }
-    pending?.let { (prompt, answer) ->
+    pending.value?.let { (prompt, answer) ->
         ExternalAttachmentOpenDialog(
             ownerKey = "${prompt.fileName}#${System.identityHashCode(answer)}",
-            prompt = prompt,
-            onConfirm = { answer.complete(true) },
-            onDismiss = { answer.complete(false) },
+            prompt = if (settings == null) prompt.copy(canRemember = false) else prompt,
+            onConfirm = { rememberChoice ->
+                answer.complete(if (rememberChoice) OpenDecision.OpenAndRemember else OpenDecision.OpenOnce)
+            },
+            onDismiss = { answer.complete(OpenDecision.Cancel) },
         )
     }
-    return remember {
+    return remember(settings) {
         { source, mediaType, fileName, dispatchGuard ->
             if (dispatchGuard?.allowsDispatch() == false) {
-                false
+                OpenDecision.Cancel
             } else {
                 val prompt = resolveExternalOpenConfirmationPrompt(source, mediaType, fileName)
-                if (prompt == null) {
-                    dispatchGuard?.allowsDispatch() != false
+                if (prompt == null || (prompt.canRemember && settings?.askBeforeOpeningFiles == false)) {
+                    if (dispatchGuard?.allowsDispatch() == false) OpenDecision.Cancel else OpenDecision.OpenOnce
                 } else {
-                    confirmProtectedExternalOpen(
-                        source = source,
-                        prompt = prompt,
-                        dispatchGuard = dispatchGuard,
-                        onShow = { next ->
-                            pending?.second?.complete(false)
-                            pending = next
-                        },
-                        onClear = { answer -> if (pending?.second === answer) pending = null },
-                    )
+                    confirmProtectedExternalOpen(source, prompt, dispatchGuard, pending)
                 }
             }
         }
     }
 }
 
+/** Keep the file available until the dialog closes and reject a decision whose source has expired. */
 private suspend fun confirmProtectedExternalOpen(
     source: File,
     prompt: ExternalAttachmentOpenPrompt,
     dispatchGuard: AttachmentDispatchGuard?,
-    onShow: (Pair<ExternalAttachmentOpenPrompt, CompletableDeferred<Boolean>>) -> Unit,
-    onClear: (CompletableDeferred<Boolean>) -> Unit,
-): Boolean {
+    pending: MutableState<PendingOpen?>,
+): OpenDecision {
     AttachmentPlaintextCache.protectPublicationFile(source)
-    val answer = CompletableDeferred<Boolean>()
+    val request = PendingOpen(prompt)
     val removeFenceListener =
         dispatchGuard?.removalFence?.let { fence ->
             AttachmentCachePublication.addMessageFenceListener {
-                if (!fence.isCurrent()) answer.complete(false)
+                if (!fence.isCurrent()) request.answer.complete(OpenDecision.Cancel)
             }
         }
     return try {
-        if (dispatchGuard?.allowsDispatch() == false) {
-            false
-        } else {
-            withContext(Dispatchers.Main.immediate) {
-                if (dispatchGuard?.allowsDispatch() == false) {
-                    false
-                } else {
-                    onShow(prompt to answer)
-                    try {
-                        answer.await() && dispatchGuard?.allowsDispatch() != false
-                    } finally {
-                        onClear(answer)
-                    }
-                }
+        withContext(Dispatchers.Main.immediate) {
+            if (dispatchGuard?.allowsDispatch() == false) return@withContext OpenDecision.Cancel
+            pending.value?.answer?.complete(OpenDecision.Cancel)
+            pending.value = request
+            try {
+                val decision = request.answer.await()
+                if (dispatchGuard?.allowsDispatch() == false) OpenDecision.Cancel else decision
+            } finally {
+                if (pending.value === request) pending.value = null
             }
         }
     } finally {
@@ -248,9 +261,10 @@ private suspend fun confirmProtectedExternalOpen(
 internal fun ExternalAttachmentOpenDialog(
     ownerKey: String,
     prompt: ExternalAttachmentOpenPrompt,
-    onConfirm: () -> Unit,
+    onConfirm: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var rememberChoice by remember(ownerKey) { mutableStateOf(false) }
     val typeLine =
         prompt.categoryLabelRes?.let { labelRes ->
             stringResource(
@@ -261,11 +275,10 @@ internal fun ExternalAttachmentOpenDialog(
         } ?: stringResource(R.string.media_external_open_confirm_type, prompt.verifiedMime)
     ConfirmDialog(
         ownerKey = ownerKey,
-        icon = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
         title = stringResource(R.string.media_external_open_confirm_title),
         message = stringResource(R.string.media_external_open_confirm_message),
         identity = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
                 Text(
                     prompt.fileName,
                     style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
@@ -275,15 +288,30 @@ internal fun ExternalAttachmentOpenDialog(
                 )
                 Text(
                     typeLine,
-                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (prompt.canRemember) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag(EXTERNAL_OPEN_REMEMBER_TAG)
+                                .toggleable(rememberChoice, role = Role.Checkbox) { rememberChoice = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+                    ) {
+                        WhiteNoiseSelectionCheckbox(checked = rememberChoice)
+                        Text(stringResource(R.string.media_external_open_dont_ask_again))
+                    }
+                }
             }
         },
         confirmLabel = stringResource(R.string.media_external_open_confirm_action),
         confirmTag = EXTERNAL_OPEN_CONFIRM_TAG,
         cancelTag = EXTERNAL_OPEN_CANCEL_TAG,
-        onConfirm = onConfirm,
+        onConfirm = { onConfirm(rememberChoice) },
         onDismiss = onDismiss,
     )
 }

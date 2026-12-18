@@ -74,14 +74,16 @@ internal class DocumentDestinationCancelledException : CancellationException("do
 @Composable
 internal fun rememberAttachmentOpener(): AttachmentOpener {
     val context = LocalContext.current
+    val settings = LocalExternalOpenSettings.current
     val confirmExternalOpen = rememberExternalAttachmentOpenConfirmation()
     val requestInstallPermission =
         rememberStartActivityForResult { _ ->
             runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
         }
-    return remember(context, confirmExternalOpen, requestInstallPermission) {
+    return remember(context, settings, confirmExternalOpen, requestInstallPermission) {
         { source, mediaType, fileName, persistence, dispatchGuard ->
-            if (!confirmExternalOpen(source, mediaType, fileName, dispatchGuard)) {
+            val decision = confirmExternalOpen(source, mediaType, fileName, dispatchGuard)
+            if (decision == OpenDecision.Cancel) {
                 OpenAttachmentResult.DestinationNotVisible
             } else {
                 val open: ExternalAttachmentOpen = { requestedSource, requestedMediaType, requestedFileName ->
@@ -91,7 +93,11 @@ internal fun rememberAttachmentOpener(): AttachmentOpener {
                         requestedMediaType,
                         requestedFileName,
                         dispatchGuard = dispatchGuard,
-                    )
+                    ).also { result ->
+                        if (decision == OpenDecision.OpenAndRemember && result == OpenAttachmentResult.Opened) {
+                            withContext(Dispatchers.Main.immediate) { settings?.updateAskBeforeOpeningFiles(false) }
+                        }
+                    }
                 }
                 val requestPermission: InstallPermissionRequester = {
                     requestInstallPermission(androidPackageInstallPermissionIntent(context))
