@@ -73,7 +73,7 @@ class LookalikeMatchRefreshTest : ShotsComposeTest() {
         val replacement = "c1".repeat(32)
         app.setContactNickname(PEER_A, "Alice")
         val request = LookalikeMatchRequest(app, ACCOUNT_REF, PEER_B, listOf("Alice"))
-        val follows = FollowedPeople.of(emptyList(), ACCOUNT_HEX, ACCOUNT_REF)
+        var follows by mutableStateOf(FollowedPeople.of(emptyList(), ACCOUNT_HEX, ACCOUNT_REF))
         composeRule.setContent {
             CompositionLocalProvider(LocalFollowedPeople provides follows) {
                 rememberLookalikeMatch(request, dispatcher)?.let { notice ->
@@ -87,6 +87,12 @@ class LookalikeMatchRefreshTest : ShotsComposeTest() {
         }
         val dismiss = composeRule.onNodeWithTag(LOOKALIKE_WARNING_DISMISS_TAG)
         composeRule.runOnIdle { dispatcher.next() }
+        composeRule.runOnIdle { dispatcher.next() }
+        dismiss.assertIsEnabled()
+        composeRule.runOnIdle { follows = FollowedPeople.of(listOf(replacement), ACCOUNT_HEX, ACCOUNT_REF) }
+        dismiss.assertIsNotEnabled()
+        composeRule.runOnIdle { dispatcher.next() }
+        dismiss.assertIsNotEnabled()
         composeRule.runOnIdle { dispatcher.next() }
         dismiss.assertIsEnabled()
         composeRule.runOnIdle {

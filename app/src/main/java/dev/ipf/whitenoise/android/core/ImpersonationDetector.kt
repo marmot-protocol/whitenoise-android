@@ -6,7 +6,7 @@ import java.util.Locale
  * A locally known contact against whom unknown senders are compared for lookalike names or NIP-05 addresses.
  *
  * [priority] ranks trust closeness: 0 = official, 1 = local nickname/petname, 2 = active DM peer, 3 = 1-hop follow.
- * [distinctUsername] identifies a published label that differs from the contact's display name.
+ * [distinctUsername] identifies a published label that differs from the display name or saved nickname.
  */
 internal data class TrustedContactReference(
     val accountIdHex: String,

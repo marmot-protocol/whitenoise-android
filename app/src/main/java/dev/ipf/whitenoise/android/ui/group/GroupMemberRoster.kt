@@ -239,7 +239,7 @@ internal fun GroupMemberRosterRow(
             subtitle = memberRoleLabel(controller.isAdmin(member), mutationPending),
             secondaryContent =
                 lookalikeSecondaryContent(
-                    if (isSelfRow) null else LookalikeCandidate(member.memberIdHex, listOf(memberTitle)),
+                    if (isSelfRow) null else LookalikeCandidate(member.memberIdHex, emptyList()),
                     secondary,
                 ),
             publicKey = profileNpub.takeIf { titleIsKey },

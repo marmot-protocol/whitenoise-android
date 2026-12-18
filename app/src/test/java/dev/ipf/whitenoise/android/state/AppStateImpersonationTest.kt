@@ -123,9 +123,23 @@ class AppStateImpersonationTest {
     /** A dismissed first-name match must not hide a later copy of a distinct published username. */
     @Test
     fun dismissedFirstNameDoesNotHideCopiedUsernameOfAcceptedDmPeer() {
+        assertCopiedUsernameSurvivesDismissal(CachedPeerProfile(displayName = "Alice", name = "LightningAlice"))
+    }
+
+    /** A private first name also provides context when the profile publishes only its username. */
+    @Test
+    fun dismissedPrivateNicknameDoesNotHideCopiedUsernameWithoutDisplayName() {
+        assertCopiedUsernameSurvivesDismissal(CachedPeerProfile(name = "LightningAlice"), mapOf(aliceHex to "Alice"))
+    }
+
+    /** Exercise both the dismissed first-name match and the later high-severity username match. */
+    private fun assertCopiedUsernameSurvivesDismissal(
+        profile: CachedPeerProfile,
+        nicknames: Map<String, String> = emptyMap(),
+    ) {
         val index =
-            buildTrustedContactIndex(setOf(ownHex), emptyMap(), setOf(aliceHex), emptySet()) {
-                if (it == aliceHex) CachedPeerProfile(displayName = "Alice", name = "LightningAlice") else null
+            buildTrustedContactIndex(setOf(ownHex), nicknames, setOf(aliceHex), emptySet()) {
+                if (it == aliceHex) profile else null
             }
         val firstName = LookalikeCandidate(bobHex, listOf("Alice"))
         val copiedUsername = firstName.copy(labels = listOf("lightningalice"))

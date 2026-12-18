@@ -33,6 +33,7 @@ private class LookalikeIndex(
     val appState: WhiteNoiseAppState,
     val accountRef: String,
     val trusted: TrustedContactIndex,
+    val followedAccountIds: Set<String>,
     val dismissed: Set<Pair<String, String>>,
     val ready: Boolean,
 )
@@ -78,8 +79,8 @@ private fun rememberLookalikeIndex(
     val dismissals = appState.lookalikeDismissalPreferences
     val snapshot by dismissals.state.collectAsState()
     val dismissed = remember(accountRef, snapshot) { dismissals.dismissedPairs(accountRef, snapshot) }
-    return key(appState, accountRef, active, appState.runtimeGeneration, own, follows) {
-        val revision = remember(peers, appState.profileRevisionForCompose, dispatcher) { Any() }
+    return key(appState, accountRef, active, appState.runtimeGeneration, own) {
+        val revision = remember(follows, peers, appState.profileRevisionForCompose, dispatcher) { Any() }
         val built by produceState<Pair<Any, TrustedContactIndex>?>(null, revision) {
             value =
                 withContext(dispatcher) {
@@ -89,7 +90,7 @@ private fun rememberLookalikeIndex(
         val completed = built
         remember(completed, dismissed, revision) {
             completed?.let { (source, trusted) ->
-                LookalikeIndex(appState, accountRef, trusted, dismissed, ready = source === revision)
+                LookalikeIndex(appState, accountRef, trusted, follows, dismissed, ready = source === revision)
             }
         }
     }
@@ -141,7 +142,7 @@ private fun rememberLookalikeResult(
     checkBrand: Boolean,
 ): LookalikeResult? {
     val hex = request.candidateHex?.trim()?.lowercase()
-    if (hex.isNullOrEmpty() || hex in index.trusted.accountIds) return null
+    if (hex.isNullOrEmpty() || hex in index.followedAccountIds || hex in index.trusted.accountIds) return null
     val result by produceState<LookalikeResult?>(null, request, index, dispatcher, checkBrand) {
         if (!index.ready) return@produceState
         value =

@@ -70,7 +70,7 @@ internal fun RecipientPersonRow(
 private fun RecipientSearch.Candidate.lookalikeCandidate() =
     LookalikeCandidate(
         accountIdHex,
-        listOfNotNull(displayName, searchProfile?.displayName, searchProfile?.name),
+        listOfNotNull(searchProfile?.displayName, searchProfile?.name),
         searchProfile?.nip05,
     )
 

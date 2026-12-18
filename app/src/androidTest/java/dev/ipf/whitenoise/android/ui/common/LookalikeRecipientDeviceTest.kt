@@ -57,6 +57,7 @@ class LookalikeRecipientDeviceTest {
                     marmotRuntimeFactory = { error("Offline picker") },
                 ).apply {
                     profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(trusted, null, "Alice", null))
+                    profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(stranger, null, "Ａlice", null))
                 }
             }
         var selected by mutableStateOf<String?>(null)

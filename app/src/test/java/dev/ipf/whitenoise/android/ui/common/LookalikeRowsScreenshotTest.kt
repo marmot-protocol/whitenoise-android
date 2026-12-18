@@ -111,11 +111,12 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
         )
     }
 
-    /** Show a styled name and an unverified brand claim on separate selectable rows. */
+    /** Show a styled name and a published brand claim on separate selectable rows. */
     @Composable
     private fun PickerRows(onSelect: () -> Unit) {
         val styled = RecipientSearch.Candidate("c1".repeat(32), "Alice", "", searchProfile = profile("Ａlice"))
-        val brand = RecipientSearch.Candidate("c2".repeat(32), "White Noise", "")
+        val brand =
+            RecipientSearch.Candidate("c2".repeat(32), "White Noise", "", searchProfile = profile("White Noise"))
         RecipientPersonRow(
             person = NewMessagePerson(styled, "Search result", null),
             count = 2,

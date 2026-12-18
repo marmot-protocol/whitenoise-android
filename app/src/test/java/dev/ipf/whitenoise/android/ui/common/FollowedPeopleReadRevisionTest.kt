@@ -71,10 +71,11 @@ class FollowedPeopleReadRevisionTest {
         }
     }
 
-    /** Wait for the first follow result before treating an unfamiliar handle as unverified. */
+    /** A transient failure retries without marking anyone as unfamiliar until a list returns. */
     @Test
-    fun emptyProductionFollowReadEnablesPickerWarningsIncludingASecondaryBrandClaim() {
+    fun failedInitialFollowReadRetriesAndChecksPublishedBrandClaims() {
         val state = readyState()
+        native.failFirst = true
         val candidate =
             RecipientSearch.Candidate(
                 TARGET_HEX,
@@ -92,6 +93,9 @@ class FollowedPeopleReadRevisionTest {
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(FIRST_READ) }
         composeRule.onNodeWithText("Unofficial account").assertDoesNotExist()
         native.release(FIRST_READ)
+        composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(SECOND_READ) }
+        composeRule.onNodeWithText("Unofficial account").assertDoesNotExist()
+        native.release(SECOND_READ)
         composeRule.awaitTextDisplayed("Unofficial account")
     }
 
@@ -117,6 +121,7 @@ class FollowedPeopleReadRevisionTest {
 
     /** A runtime whose numbered follow reads each wait for [release]. */
     private class HeldFollowReads {
+        @Volatile var failFirst: Boolean = false
         private val pool = Executors.newCachedThreadPool()
         private val calls = AtomicInteger()
         private val entered = List(READ_SLOTS) { CountDownLatch(1) }
@@ -132,7 +137,8 @@ class FollowedPeopleReadRevisionTest {
                         val call = calls.incrementAndGet().coerceAtMost(READ_SLOTS)
                         entered[call - 1].countDown()
                         check(released[call - 1].await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Read held too long" }
-                        if (call == FIRST_READ) emptyList() else listOf(TARGET_HEX)
+                        if (call == FIRST_READ && failFirst) error("First read failed")
+                        if (call == FIRST_READ || failFirst) emptyList() else listOf(TARGET_HEX)
                     }
                     "followUser" -> listOf(TARGET_HEX)
                     "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED

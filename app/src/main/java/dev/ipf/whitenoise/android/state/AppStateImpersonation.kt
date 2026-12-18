@@ -173,9 +173,10 @@ private fun buildTrustedReference(
     val rawName = profile?.name?.trim()?.takeIf(String::isNotEmpty)
     rawDisplayName?.let(labels::add)
     rawName?.let(labels::add)
+    val comparisonName = rawDisplayName ?: nickname
     val distinctUsername =
-        if (rawName != null && rawDisplayName != null) {
-            val displaySkeleton = ImpersonationSkeleton.normalizeLabel(rawDisplayName).skeleton
+        if (rawName != null && comparisonName != null) {
+            val displaySkeleton = ImpersonationSkeleton.normalizeLabel(comparisonName).skeleton
             rawName.takeUnless { ImpersonationSkeleton.normalizeLabel(it).skeleton == displaySkeleton }
         } else {
             null
