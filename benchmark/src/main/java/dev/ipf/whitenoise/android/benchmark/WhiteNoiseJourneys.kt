@@ -474,9 +474,10 @@ internal class WhiteNoiseJourneys {
         return groupName
     }
 
+    /** Waits for the invite key check to enable Accept before tapping it. */
     fun acceptInvite(inviteName: String) {
         waitForText(inviteName).click()
-        waitForTag(PerformanceTags.JOIN_INVITE).click()
+        waitForEnabledTag(PerformanceTags.JOIN_INVITE).click()
         waitForTag(PerformanceTags.OPEN_GROUP_DETAILS, NETWORK_STATE_TIMEOUT_MS)
     }
 

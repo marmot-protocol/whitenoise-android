@@ -70,6 +70,14 @@
     ],
     "source_coverage": [
       {
+        "surface": "A clipped or lost reaction endpoint leaves feedback on the chip until the next accepted add",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/LocalReactionMotion.kt",
+        "anchor": "var flightRetired by mutableStateOf(false)",
+        "test_ids": [
+          "MSG-041"
+        ]
+      },
+      {
         "surface": "One row owner with standalone component fallback",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/LocalReactionMotion.kt",
         "anchor": "internal val LocalRowReactionMotion",

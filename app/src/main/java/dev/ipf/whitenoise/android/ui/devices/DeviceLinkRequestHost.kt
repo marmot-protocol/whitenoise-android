@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.DeviceRepairConfirmationRequired
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.decline
+import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.link
 import dev.ipf.whitenoise.android.state.onEvent
 import dev.ipf.whitenoise.android.state.presentFailure
@@ -46,11 +47,11 @@ internal const val DEVICE_LINK_REVIEW_PENDING_TAG = "device_link.review.pending"
 internal const val DEVICE_LINK_REVIEW_RETRY_MS = 2_000L
 
 /**
- * The profiles whose link requests the shell watches: signed in, and signing with a key held on this device.
- * Linking is not offered yet for accounts that sign through an external signer app.
+ * The profiles whose link requests the shell watches: signed in, and signing with a key held here or through an
+ * external signer app, which asks the user to approve each step it signs.
  */
 internal fun deviceLinkWatchedAccounts(accounts: List<AccountSummaryFfi>): List<String> {
-    val eligible = accounts.filter { !it.signedOut && it.localSigning }
+    val eligible = accounts.filter { it.isSignedInSigningAccount() }
     return eligible.map { it.label }
 }
 
@@ -272,6 +273,7 @@ private fun ActiveProfileLinkRequest(
             repeated = request.repeated,
             onReviewDevices = onReviewDevices,
             onReport = reportCurrent,
+            externalSigner = appState.signsExternally(request.accountRef),
         )
     }
 }

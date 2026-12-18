@@ -105,11 +105,11 @@ class MainThreadNpubCacheCoverageTest {
                 runCurrent()
                 assertTrue("off-main npub warm must execute", npubDone.await(5, TimeUnit.SECONDS))
                 assertTrue("off-main accountIdHex warm must execute", entityDone.await(5, TimeUnit.SECONDS))
+                // Both revisions are posted to Main after their cache writes.
                 awaitMainSettled {
-                    appState.npubForDisplay(PEER_HEX) == PEER_NPUB &&
-                        appState.accountIdHexForMention(MENTION_NPUB) == MENTION_HEX
+                    Snapshot.sendApplyNotifications()
+                    accountInvalidations.get() >= 1 && entityInvalidations.get() >= 1
                 }
-                Snapshot.sendApplyNotifications()
 
                 assertEquals("20 concurrent misses must coalesce into 1 npub FFI call", 1, npubCalls.get())
                 assertEquals("20 concurrent misses must coalesce into 1 entity FFI call", 1, entityCalls.get())

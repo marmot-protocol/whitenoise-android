@@ -48,15 +48,6 @@
           "CHL-027",
           "CHL-028"
         ]
-      },
-      {
-        "surface": "WhiteNoiseAppState.rememberTransferKeys",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
-        "anchor": "fun WhiteNoiseAppState.rememberTransferKeys(",
-        "test_ids": [
-          "GRP-008",
-          "CHL-027"
-        ]
       }
     ],
     "source_coverage": [

@@ -26,14 +26,6 @@
         "test_ids": [
           "MSG-007"
         ]
-      },
-      {
-        "surface": "Modifier.captureFocusedEditChrome",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageEditHandoff.kt",
-        "anchor": "fun Modifier.captureFocusedEditChrome(",
-        "test_ids": [
-          "MSG-007"
-        ]
       }
     ]
   },

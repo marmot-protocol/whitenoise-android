@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.EmojiCategory
 import dev.ipf.whitenoise.android.ui.EmojiPickerTab
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.icons.Icons
@@ -57,6 +58,14 @@ private val EmojiCategoryIconSize = 22.dp
 
 /** Default gap between the bar's outer buttons and a panel's rounded bottom corners. */
 private val EmojiCategoryBarEdgeInset = 12.dp
+
+private val UnicodeCategoryCount = EmojiCategory.entries.count { it.datasetGroups.isNotEmpty() }
+
+/** Reserve the bundled tabs while the catalog loads. Only available sections get buttons and semantics. */
+private fun emojiCategorySlotCount(categories: List<EmojiPickerTab>): Int {
+    val loaded = categories.any { it is EmojiCategory && it.datasetGroups.isNotEmpty() }
+    return if (loaded) categories.size else categories.size + UnicodeCategoryCount
+}
 
 /**
  * Bottom bar of the emoji picker: optional search and configure actions, one toggle per visible
@@ -98,7 +107,7 @@ internal fun EmojiCategoryBar(
                 val slot =
                     maxOf(
                         EmojiCategoryToggleSize,
-                        (maxWidth - startPadding - endPadding) / categories.size.coerceAtLeast(1),
+                        (maxWidth - startPadding - endPadding) / emojiCategorySlotCount(categories),
                     )
                 LazyRow(
                     state = state,

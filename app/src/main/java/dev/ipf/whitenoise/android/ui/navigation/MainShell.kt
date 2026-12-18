@@ -273,10 +273,9 @@ internal fun MainShell(
     var chatListReturnHeadSnap by remember {
         mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
     }
-    // Keep the folder across conversation navigation (#1897). Reset it before the first
-    // destination composition because accounts share system folder IDs such as Archived.
-    var selectedChatListFolderId by
-        remember(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf<String?>(null) }
+    // Keep the folder across conversation navigation (#1897). Each account starts with none, including the chat
+    // list's first pass for that account, because accounts share system folder IDs such as Archived.
+    var selectedChatListFolderId by rememberChatListFolderSelection(appState)
     // Global chat-list search survives conversation navigation and rotation (#1941).
     val globalSearch =
         rememberMainShellGlobalSearchState(
@@ -361,7 +360,7 @@ internal fun MainShell(
 
     /** Releases the process-owned priority window, only for [requestId] when one is given. */
     fun releaseNotificationFirstFrameGate(requestId: Long? = null) {
-        shellStateHolder.notificationFirstFrame.release(requestId)
+        shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
     }
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
@@ -1481,9 +1480,9 @@ internal fun MainShell(
             fun finishAbandonedNotificationOpen(requestId: Long?) {
                 // Leaving before the first frame abandons the request's trace. Finishing an already
                 // completed request is a no-op.
-                requestId?.let {
-                    releaseNotificationFirstFrameGate(it)
-                    NotificationRouteTrace.finishRequest(it)
+                if (requestId != null) {
+                    shellStateHolder.notificationFirstFrame.release(requestId)
+                    NotificationRouteTrace.finishRequest(requestId)
                 }
             }
 

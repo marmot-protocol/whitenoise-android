@@ -65,7 +65,9 @@ internal fun conversationAppendedRows(
  * A cancelled landing may already have seen an oversized row at the tail. Later short arrivals can push that row out
  * of the layout, where it can no longer be measured, so the burst keeps [oversizedSeen] alongside its rows.
  */
-internal class ConversationIncomingAppendLandingQueue {
+internal class ConversationIncomingAppendLandingQueue(
+    private val finishEntrance: () -> Unit = {},
+) {
     private var pending: List<ConversationIncomingAppendCandidate> = emptyList()
     private var intentRevision: Long? = null
 
@@ -92,7 +94,9 @@ internal class ConversationIncomingAppendLandingQueue {
 
     /** Records that a decision over the pending burst measured an oversized row at the tail. */
     fun markOversized() {
-        if (pending.isNotEmpty()) oversizedSeen = true
+        if (pending.isEmpty()) return
+        oversizedSeen = true
+        finishEntrance()
     }
 
     /** Forgets the burst once an append has reached a decision, completed or superseded. */
@@ -224,7 +228,7 @@ private suspend fun awaitHiddenIncomingStart(
         layouts.withIndex().any { (index, layout) ->
             layout?.isOversized(if (index == newestMeasured) trailingPx else 0) == true
         }
-    if (oversized) onOversized()
+    if (oversized || oversizedSeen) onOversized()
     val hidden = candidates.indices.firstOrNull { layouts.getOrNull(it)?.startHiddenAtTail == true }
     return hidden?.takeIf { oversized || oversizedSeen }?.let(candidates::get)
 }
@@ -239,14 +243,19 @@ private suspend fun awaitTailLayouts(
     maxFrames: Int,
     awaitFrame: suspend () -> Unit,
 ): List<ConversationMentionJumpLayout?>? {
+    // A native tail snap normally forces a fresh measure. Use that result before the next draw can expose
+    // the end of a tall message. Keep the bounded wait for a pending measure or a non-natural tail.
+    val immediate = candidates.map { probeFor(it).currentLayout() }
+    val newest = immediate.lastOrNull { it != null }
+    if (newest != null && newest.isMeasured && newest.isAtNaturalTail) return immediate
     var layouts: List<ConversationMentionJumpLayout?>? = null
     var frame = 0
     while (candidates.isNotEmpty() && layouts == null && frame < maxFrames.coerceAtLeast(1)) {
         awaitFrame()
         frame++
         val current = candidates.map { probeFor(it).currentLayout() }
-        val newest = current.lastOrNull { it != null }
-        if (newest == null || newest.isMeasured) layouts = current
+        val latest = current.lastOrNull { it != null }
+        if (latest == null || latest.isMeasured) layouts = current
     }
     return layouts
 }

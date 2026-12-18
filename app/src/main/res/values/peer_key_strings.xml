@@ -11,4 +11,9 @@
     <string name="peer_key_verify_missing">Check with %1$s another way. Only continue if they confirm they no longer have a quantum-safe key. This accepts the loss of that protection.</string>
     <string name="peer_key_verify">Check with %1$s another way. Only accept if they confirm this new key fingerprint.\n\n%2$s</string>
     <string name="peer_key_contact_blocked">Check the key change on the contact’s profile before inviting them.</string>
+    <string name="peer_key_changed_named">%1$s’s quantum-safe key changed</string>
+    <string name="peer_key_missing_named">%1$s’s quantum-safe key is missing</string>
+    <string name="key_refresh_open_devices">Open devices</string>
+    <string name="key_refresh_overdue_title">Invitation key refresh overdue</string>
+    <string name="key_refresh_overdue_detail">People may soon be unable to add this device to new chats.</string>
 </resources>

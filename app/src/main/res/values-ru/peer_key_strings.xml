@@ -11,4 +11,9 @@
     <string name="peer_key_verify_missing">Свяжитесь с %1$s другим способом. Продолжайте, только если контакт подтвердит отсутствие квантово-безопасного ключа. Вы согласитесь потерять эту защиту.</string>
     <string name="peer_key_verify">Свяжитесь с %1$s другим способом. Примите изменение, только если контакт подтвердит этот новый отпечаток ключа.\n\n%2$s</string>
     <string name="peer_key_contact_blocked">Проверьте смену ключа в профиле контакта перед приглашением.</string>
+    <string name="peer_key_changed_named">Квантово-безопасный ключ пользователя %1$s изменился</string>
+    <string name="peer_key_missing_named">У пользователя %1$s отсутствует квантово-безопасный ключ</string>
+    <string name="key_refresh_open_devices">Открыть «Устройства»</string>
+    <string name="key_refresh_overdue_title">Ключ приглашений пора обновить</string>
+    <string name="key_refresh_overdue_detail">Вскоре это устройство, возможно, нельзя будет добавлять в новые чаты.</string>
 </resources>

@@ -352,40 +352,6 @@ class DeviceManagementContentTest {
         compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.DISMISS), answers) }
     }
 
-    @Test fun anExternalSignerCanAnswerAnUnknownSignInWithoutRejecting() {
-        var mine = 0
-        val answers = review(signIn("a"), onMine = { mine++ }, canLink = false)
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_new)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_new_external_signer)).assertExists()
-        compose.onNodeWithText(context.getString(R.string.sign_in_reject_confirm)).assertExists()
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).assertDoesNotExist()
-        compose.runOnIdle {
-            assertEquals(listOf(SignInResponseFfi.NOT_NOW, SignInResponseFfi.REJECT), answers)
-            assertEquals(1, mine)
-        }
-    }
-
-    @Test fun anExternalSignerCanDeferBeforeThisDeviceAndDismissAnsweredElsewhere() {
-        val before = signIn("a", beforeThisDevice = true)
-        val beforeAnswers = review(before, canLink = false)
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_before)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_before_external_signer)).assertExists()
-        compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
-        compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.NOT_NOW, SignInResponseFfi.REJECT), beforeAnswers) }
-    }
-
-    @Test fun anExternalSignerCanDismissASignInAnsweredElsewhere() {
-        val answered = signIn("a").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE)
-        val answers = review(answered, canLink = false)
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).performClick()
-        compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.DISMISS), answers) }
-    }
-
     @Test fun closingTheReviewAnswersNothing() {
         val answers = mutableListOf<SignInResponseFfi>()
         var closes = 0
@@ -428,13 +394,6 @@ class DeviceManagementContentTest {
         compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.REJECT), answers) }
     }
 
-    /** External signers can still read the warning without being offered pairing. */
-    @Test fun anotherKeyDoesNotBypassTheLinkingGate() {
-        review(signIn("a").copy(otherPqKey = true), canLink = false)
-        compose.onNodeWithText(context.getString(R.string.sign_in_other_key)).assertExists()
-        compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertDoesNotExist()
-    }
-
     /** The missing-link note appears only when MDK reports that context. */
     @Test fun thePreviouslyLinkedNoteFollowsMdk() {
         review(signIn("a").copy(previouslyLinkedHere = true))
@@ -466,7 +425,6 @@ class DeviceManagementContentTest {
         signIn: UnrecognizedSignInFfi,
         mine: Boolean = false,
         onMine: () -> Unit = {},
-        canLink: Boolean = true,
     ): List<SignInResponseFfi> {
         val answers = mutableListOf<SignInResponseFfi>()
         compose.setUiOtherContent {
@@ -476,7 +434,6 @@ class DeviceManagementContentTest {
                 onClose = {},
                 mine = mine,
                 onMine = onMine,
-                canLink = canLink,
             )
         }
         return answers

@@ -327,14 +327,16 @@ class NotificationPreviewPrivacyTest {
         assertEquals(context.getString(R.string.app_name), published.longLabel)
     }
 
-    /** Only Mark read survives a hidden preview, drawn with the shared envelope and auth required (#3566, #4997). */
+    /** Only Mark read survives a hidden preview, as a background broadcast with the shared envelope. */
     private fun assertSafeActions(card: Notification) {
         val markRead = NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ
         assertTrue(card.actions.orEmpty().all { it.semanticAction == markRead })
         repeat(NotificationCompat.getActionCount(card)) { index ->
-            val action = NotificationCompat.getAction(card, index)
-            assertEquals(R.drawable.ic_mark_read, action?.iconCompat?.resId)
-            assertTrue(action?.isAuthenticationRequired == true)
+            val action = checkNotNull(NotificationCompat.getAction(card, index))
+            assertEquals(R.drawable.ic_mark_read, action.iconCompat?.resId)
+            assertTrue(Shadows.shadowOf(action.actionIntent).isBroadcast)
+            assertFalse(action.showsUserInterface)
+            assertFalse(action.isAuthenticationRequired)
         }
     }
 

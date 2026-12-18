@@ -58,7 +58,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Direct reply, quick reactions and Mark read never run from a locked device:
- * the Reply and Mark read actions ask Android to unlock first, and the receiver
+ * Reply and picture chips require authentication. The receiver
  * refuses all three actions while the device is locked without queueing work.
  * Once admitted while unlocked with App Lock off, background reply and reaction
  * workers still execute even if the device locks before delivery runs.
@@ -79,7 +79,7 @@ class NotificationActionLockCoverageTest {
     }
 
     @Test
-    fun markReadActionRequiresAuthenticationOnLockedDevices() {
+    fun markReadUsesBackgroundBroadcastWithoutSystemUnlock() {
         val action = testNotificationAction(NotificationActionKind.MARK_READ)
 
         val built =
@@ -88,10 +88,12 @@ class NotificationActionLockCoverageTest {
                     NotificationActionTarget(action.target, action.notificationTag, action.notificationId),
                 )
 
-        assertTrue(built.isAuthenticationRequired)
+        assertTrue(shadowOf(built.actionIntent).isBroadcast)
+        assertFalse(built.showsUserInterface)
+        assertFalse(built.isAuthenticationRequired)
     }
 
-    /** Direct reply must also ask Android to unlock a locked device before running. */
+    /** Direct reply must ask Android to unlock a locked device before running. */
     @Test
     fun replyActionRequiresAuthenticationOnLockedDevices() {
         val action = testNotificationAction(NotificationActionKind.REPLY)

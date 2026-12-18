@@ -100,6 +100,9 @@ internal class AccountSetupController(
     private var readinessDelivered = false
     val foregroundRetry = SetupForegroundRetry(::retryFailedCheck)
 
+    /** Optional remote-signer browser-approval bridge bound by [AccountSetupCoordinator]. */
+    internal var signerApproval: SetupSignerApprovalPort? = null
+
     init {
         scope.launch {
             state.collect { current ->

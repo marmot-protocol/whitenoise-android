@@ -1,0 +1,35 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteKeyCheck.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "InviteKeyExplanation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteKeyCheck.kt",
+        "anchor": "fun InviteKeyExplanation(",
+        "test_ids": [
+          "SEC-025"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "R.string.peer_key_invite_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteKeyCheck.kt",
+        "anchor": "R.string.peer_key_invite_blocked",
+        "test_ids": [
+          "SEC-025"
+        ]
+      },
+      {
+        "surface": "R.string.peer_key_retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/InviteKeyCheck.kt",
+        "anchor": "R.string.peer_key_retry",
+        "test_ids": [
+          "SEC-025"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

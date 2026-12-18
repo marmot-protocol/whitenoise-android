@@ -43,6 +43,8 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.LocalTailAvatarMotion
+import dev.ipf.whitenoise.android.ui.conversation.LocalTailReactionMeasurement
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ReactionPillRow
 import kotlin.math.roundToInt
 
@@ -110,7 +112,8 @@ internal fun RowScope.MessageSenderAvatarSlot(
         modifier =
             Modifier
                 .size(30.dp)
-                .then(avatarAlignment),
+                .then(avatarAlignment)
+                .then(LocalTailAvatarMotion.current),
     ) {
         if (showSenderAvatar) {
             // [seed] is the sender's key; the clip shapes the profile ripple, so the followed badge sits outside it.
@@ -152,6 +155,7 @@ internal fun ColumnScope.MessageReactionSummary(
     // In a merged message row the pills read as one summary and View reactions is a row action (#3603).
     rowOwnsSemantics: Boolean = false,
 ) {
+    val measurement = LocalTailReactionMeasurement.current
     val reactionChipPadding = reactionChipPadding(mine)
     val targetVisible = tallies.isNotEmpty()
     val defaultVisibilityState = remember { MutableTransitionState(targetVisible) }
@@ -164,7 +168,8 @@ internal fun ColumnScope.MessageReactionSummary(
     val displayTallies = if (targetVisible) tallies else lastTallies
     if (!targetVisible && resolvedVisibilityState.isIdle && localMotion?.effect?.origin == null) {
         // Most bubbles have no reactions: the settled hidden host skips the transition; a first reaction starts it.
-        Box(reactionHostModifier(mine, reactionChipPadding, Modifier) { 0f }.messageRowChrome(rowOwnsSemantics))
+        val emptyHost = reactionHostModifier(mine, reactionChipPadding, Modifier, measurement) { 0f }
+        Box(emptyHost.messageRowChrome(rowOwnsSemantics))
         return
     }
     val motion = rememberReactionHostMotion(resolvedVisibilityState)
@@ -179,6 +184,7 @@ internal fun ColumnScope.MessageReactionSummary(
                 mine = mine,
                 padding = reactionChipPadding,
                 clipModifier = hostClipModifier,
+                measurement = measurement,
                 sizeFraction = { motion.sizeFraction.value },
             ).messageRowChrome(
                 rowOwnsSemantics,
@@ -286,9 +292,10 @@ private fun ColumnScope.reactionHostModifier(
     mine: Boolean,
     padding: PaddingValues,
     clipModifier: Modifier,
+    measurement: Modifier,
     sizeFraction: () -> Float,
 ): Modifier =
-    Modifier
+    measurement
         .align(if (mine) Alignment.Start else Alignment.End)
         .padding(padding)
         .then(clipModifier)

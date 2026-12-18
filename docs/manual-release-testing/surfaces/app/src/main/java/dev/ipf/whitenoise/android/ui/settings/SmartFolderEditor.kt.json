@@ -160,14 +160,6 @@
         ]
       },
       {
-        "surface": "smart_folder_include_match",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_include_match",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
         "surface": "smart_folder_key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_key",
@@ -203,14 +195,6 @@
         "surface": "smart_folder_muted",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.smart_folder_muted",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
-        "surface": "smart_folder_negate_condition",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.smart_folder_negate_condition",
         "test_ids": [
           "FLD-004"
         ]
@@ -330,14 +314,6 @@
         ]
       },
       {
-        "surface": "more_options",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.more_options",
-        "test_ids": [
-          "FLD-004"
-        ]
-      },
-      {
         "surface": "no",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.no",
@@ -434,22 +410,6 @@
         "surface": "R.string.explanation_organize_cond_mode",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
         "anchor": "R.string.explanation_organize_cond_mode",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_cond_not",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_cond_not",
-        "test_ids": [
-          "SET-057"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_organize_cond_options",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderEditor.kt",
-        "anchor": "R.string.explanation_organize_cond_options",
         "test_ids": [
           "SET-057"
         ]

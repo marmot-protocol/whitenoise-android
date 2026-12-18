@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +51,7 @@ internal class FolderDragState(
     private var expectedIds = emptyList<String>()
     val placements = FolderDragPlacements(list)
     private var releasePositions = emptyMap<String, Float>()
+    private var restoreViewport: (() -> Unit)? = null
     private var releaseFraction by mutableFloatStateOf(0f)
     var releasing by mutableStateOf(false)
         private set
@@ -83,6 +85,7 @@ internal class FolderDragState(
         folderId = null
         releasing = false
         releasePositions = emptyMap()
+        restoreViewport = null
         placements.clearTranslations()
         pinned?.release()
         pinned = null
@@ -142,13 +145,28 @@ internal class FolderDragState(
         releaseFraction = 0f
         releasing = true
         releaseGeneration++
-        if (from != to) onMove(id, to - from)
+        if (from != to) {
+            // Following the first visible key would pull the list along with the reorder.
+            // A downward insertion shares the old target's bottom, an upward one its top.
+            if (list.firstVisibleItemIndex in minOf(from, to)..maxOf(from, to)) {
+                val slot = list.layoutInfo.visibleItemsInfo.first { it.key == ids[to] }
+                val top = if (from < to) slot.offset + slot.size - height else slot.offset
+                val index = slot.index
+                restoreViewport = { list.requestScrollToItem(index, -top) }
+            }
+            onMove(id, to - from)
+        }
     }
 
     /** Accept only our saved reorder; an external mutation cannot inherit stale drag coordinates. */
     fun orderChanged(current: List<String>) {
-        if (folderId == null) return
-        if (current != sourceIds && (!releasing || current != expectedIds)) cancel()
+        if (folderId == null || current == sourceIds) return
+        if (releasing && current == expectedIds) {
+            restoreViewport?.invoke()
+            restoreViewport = null
+        } else {
+            cancel()
+        }
     }
 
     /**
@@ -206,7 +224,7 @@ internal fun rememberFolderDrag(
     val edge = with(density) { EDGE_SCROLL_ZONE.toPx() }
     val speedPxPerSecond = with(density) { EDGE_SCROLL_SPEED.toPx() }
     val enabled = rememberSystemAnimationsEnabled()
-    LaunchedEffect(ids) { drag.orderChanged(ids) }
+    SideEffect { drag.orderChanged(ids) }
     LaunchedEffect(drag.releaseGeneration, enabled) { drag.settle(enabled) }
     LaunchedEffect(drag, edge, speedPxPerSecond) {
         snapshotFlow { drag.edgeScrollDirection(edge) }

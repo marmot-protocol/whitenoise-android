@@ -213,8 +213,11 @@ class EmojiPickerRecentsBehaviorTest {
         waitForBrowseGrid()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertDoesNotExist()
 
+        val grid = composeRule.onNodeWithTag(EMOJI_PICKER_GRID_TEST_TAG)
+        val gridId = grid.fetchSemanticsNode().id
         openComposerSearch()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertIsFocused()
+        grid.assertDoesNotExist()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).performTextInput("happy")
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_CLOSE_TEST_TAG, useUnmergedTree = true).performClick()
@@ -223,6 +226,7 @@ class EmojiPickerRecentsBehaviorTest {
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_TEST_TAG).assertDoesNotExist()
         composeRule.onNodeWithText("happy").assertDoesNotExist()
         composeRule.onNodeWithTag(EMOJI_PICKER_SEARCH_OPEN_TEST_TAG).assertIsDisplayed()
+        assertEquals("reuse the same measured grid", gridId, grid.fetchSemanticsNode().id)
         assertEquals(false, searchActive.last())
 
         openComposerSearch()

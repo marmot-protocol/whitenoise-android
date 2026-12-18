@@ -41,6 +41,15 @@
           "PRO-001",
           "PRO-002"
         ]
+      },
+      {
+        "surface": "ProfileEditError",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditContent.kt",
+        "anchor": "fun ProfileEditError(",
+        "test_ids": [
+          "PRO-001",
+          "PRO-002"
+        ]
       }
     ],
     "settings_controls": [

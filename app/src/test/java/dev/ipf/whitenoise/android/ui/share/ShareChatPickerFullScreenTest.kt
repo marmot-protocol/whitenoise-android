@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
@@ -507,7 +508,23 @@ class ShareChatPickerFullScreenTest {
                 .onRoot()
                 .fetchSemanticsNode()
                 .boundsInRoot.bottom
-        dispatchImeBottom(300)
+        val search = composeRule.onNode(hasSetTextAction()).performClick().assertIsFocused()
+        val sender = composeRule.onNodeWithTag(SHARE_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG)
+        val senderWidth = sender.fetchSemanticsNode().boundsInRoot.width
+        val searchOffset = search.fetchSemanticsNode().boundsInRoot.top - sender.fetchSemanticsNode().boundsInRoot.top
+        for (inset in listOf(100, 200, 300, 200, 100, 0, 300)) {
+            dispatchImeBottom(inset)
+            val bounds = sender.fetchSemanticsNode().boundsInRoot
+            assertEquals(senderWidth, bounds.width, 1f)
+            assertEquals(
+                searchOffset,
+                search
+                    .assertIsFocused()
+                    .fetchSemanticsNode()
+                    .boundsInRoot.top - bounds.top,
+                1f,
+            )
+        }
         val actionAfterIme =
             composeRule
                 .onNodeWithText(actionLabel)

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
@@ -79,6 +81,39 @@ class GroupMembersLazyRosterTest {
         // The eager Column ran ChatInfoMemberCard once per member (200+); lazy composition stays near the screenful.
         assertTrue("first frame composed $runs member cards for ${placed.size} on screen", runs < MEMBER_COUNT / 4)
         assertTrue("every placed card was composed, got $runs runs", runs >= placed.size)
+    }
+
+    /** The first roster card follows the search reveal and the editor leaves immediately on close. */
+    @Test fun searchMovesTheFirstCardThroughIntermediatePositionsBothWays() {
+        render(fixture())
+        val toggle = composeRule.onNodeWithContentDescription(context.getString(R.string.search_members))
+        val first = composeRule.onNodeWithTag(rowTag(SELF_HEX))
+        val closed = first.fetchSemanticsNode().boundsInRoot.top
+        composeRule.mainClock.autoAdvance = false
+        toggle.performSemanticsAction(SemanticsActions.OnClick)
+        val opening = movingTop(first)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureToImage()
+        val open = first.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("expected $closed < $opening < $open", opening > closed && opening < open)
+        composeRule.mainClock.autoAdvance = false
+        toggle.performSemanticsAction(SemanticsActions.OnClick)
+        val closing = movingTop(first)
+        composeRule.onNodeWithTag(MEMBER_SEARCH).assertDoesNotExist()
+        assertTrue("expected $closed < $closing < $open", closing > closed && closing < open)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(closed, first.fetchSemanticsNode().boundsInRoot.top, 1f)
+    }
+
+    /** Flush each layout so the lazy list measures the changing header before the next animation frame. */
+    private fun movingTop(row: SemanticsNodeInteraction): Float {
+        repeat(8) {
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
+        return row.fetchSemanticsNode().boundsInRoot.top
     }
 
     /** An open but unfocused search field stays composed while the list scrolls it out of view. */

@@ -51,7 +51,7 @@
     <string name="link_device_this_detail">Tritt den Geräten bei, die bereits mit diesem Konto verknüpft sind.</string>
     <string name="link_device_add_title">Neues Gerät hinzufügen</string>
     <string name="link_device_add_steps">Melde dich auf dem neuen Gerät bei diesem Konto an und wähle „Dieses Gerät verknüpfen“, wenn du gefragt wirst. Bestätige dann hier die Emojis. Lass White Noise auf beiden Geräten geöffnet, bis die Verknüpfung abgeschlossen ist.</string>
-    <string name="link_device_external_signer">Für Konten, die mit einer externen Signier-App signieren, ist die Verknüpfung noch nicht verfügbar.</string>
+    <string name="link_device_signer_approves">Deine Signier-App wird dich um Bestätigung bitten.</string>
     <string name="link_device_waiting_title">Öffne White Noise auf einem anderen Gerät</string>
     <string name="link_device_waiting_detail">Öffne White Noise auf einem anderen Gerät, auf dem du mit diesem Konto angemeldet bist. Suche dort nach der Verknüpfungsanfrage und lass beide Apps geöffnet.</string>
     <string name="link_device_compare_title">Emoji vergleichen</string>
@@ -138,9 +138,7 @@
     <string name="sign_in_question_new">Warst du das?</string>
     <string name="sign_in_question_before">Hast du dieses Gerät noch?</string>
     <string name="sign_in_detail_new">Jemand hat sich auf einem anderen Gerät angemeldet. Wenn du es warst, kannst du das Gerät verknüpfen. Wenn es eine deiner Apps ist, die du nicht verknüpfen willst, tippe auf „Meins, nicht verknüpfen“. Wenn du es nicht warst, tippe auf „Das war ich nicht“.</string>
-    <string name="sign_in_detail_new_external_signer">Jemand hat sich auf einem anderen Gerät angemeldet. Wenn es deins ist, tippe auf „Meins, nicht verknüpfen“. Wenn du es nicht warst, tippe auf „Das war ich nicht“.</string>
     <string name="sign_in_detail_before">Dieses Gerät war vor diesem hier beim Konto angemeldet. Wenn du es noch hast, verknüpfe dieses Gerät von dort aus oder beginne neu. Wenn du es nicht erkennst, tippe auf „Erkenne ich nicht“.</string>
-    <string name="sign_in_detail_before_external_signer">Dieses Gerät war vor diesem hier beim Konto angemeldet. Wenn du es nicht erkennst, tippe auf „Erkenne ich nicht“.</string>
     <string name="sign_in_previously_linked">Ein zuvor hier verknüpftes Gerät fehlt in der aktuellen Liste dieses Geräts. Öffne beide Geräte, um die Verknüpfung zu prüfen.</string>
     <string name="sign_in_reject">Das war ich nicht</string>
     <string name="sign_in_reject_confirm">Auf allen deinen Geräten wird vermerkt, dass diese Anmeldung nicht von dir stammt, und eine Sicherheitswarnung wird angezeigt. Das Gerät bleibt angemeldet und dein Schlüssel bleibt gleich.</string>
@@ -216,7 +214,7 @@
     </plurals>
     <string name="link_request_expired_attempt">Ein Gerät hat um %1$s versucht, sich zu verknüpfen.</string>
     <string name="link_consent_requested_at">Angefragt um %1$s</string>
-    <string name="link_consent_access">Ein verknüpftes Gerät kann deine Chats lesen, den Chatverlauf abrufen und in deinem Namen Nachrichten senden.</string>
+    <string name="link_consent_access">Das neue Gerät kann auch ältere Nachrichten lesen und in deinem Namen schreiben.</string>
     <string name="link_consent_scam">White Noise wird dich nie kontaktieren und dich bitten, ein Gerät zu verknüpfen oder Emojis zu prüfen. Wenn dich jemand darum gebeten hat, ist es ein Betrugsversuch.</string>
     <string name="link_consent_on_call">Du telefonierst gerade. Betrüger leiten Menschen oft am Telefon durch die Geräteverknüpfung.</string>
     <string name="link_consent_with_me">Ich habe das neue Gerät vor mir</string>

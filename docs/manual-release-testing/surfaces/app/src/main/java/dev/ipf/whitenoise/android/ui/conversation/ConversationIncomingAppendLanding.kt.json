@@ -5,10 +5,11 @@
     "source_coverage": [
       {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationIncomingAppendLanding.kt",
-        "surface": "A live incoming message taller than the reading viewport lands at its beginning instead of its end",
+        "surface": "A tall incoming message reveals its first line as soon as the tail measure completes",
         "anchor": "suspend fun ConversationScrollCoordinator.followAppendOrRevealIncomingStart(",
         "test_ids": [
-          "CON-025"
+          "CON-025",
+          "CON-077"
         ]
       },
       {

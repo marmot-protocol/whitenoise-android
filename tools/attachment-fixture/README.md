@@ -61,6 +61,16 @@ scenario emits `background-receipt-process-stop` metrics for its `ReceiptProcess
 stages. These are the last observed inputs, not a diagnosis of why they failed to settle. Deadlines and assertions
 are unchanged; the original timeout is rethrown, and the host retains the metric even without source frames.
 
+For PRs changing the receipt resume test, its waits, runner or checker, CI runs the full campaign with
+`FIXTURE_SCOPE=full-with-receipt-pause`. Set the same variable locally for `controller-background-receipt`.
+Only the new process reports an offline network to MDK for the receiver. Android still admits the file.
+CI also uses this scope when it cannot classify a PR diff.
+The first resumed run must receive two PAUSED responses. At least 60 seconds must pass from each
+response to the next demand or retry. These intervals include admission and scheduling time.
+The fixture restores the network when the same work starts attempt 3. The server ledger must show
+no fetch between the stop and that release.
+Routine runs leave the network unchanged.
+
 The background receipt runner points the disposable emulator's HTTP network
 validation probe at the fixture server on the host loopback alias. Android must
 still validate Wi-Fi, select it as the unmetered default, and notify the app.

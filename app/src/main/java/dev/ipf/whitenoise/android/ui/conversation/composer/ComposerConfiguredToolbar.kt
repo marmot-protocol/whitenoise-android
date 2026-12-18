@@ -59,6 +59,8 @@ internal data class ComposerToolbarBindings(
     val agent: ComposerAgentSlot? = null,
     /** Read only by the Commands button so toggling the slash-command list never restarts the toolbar. */
     val commandsActive: () -> Boolean = { false },
+    /** The editor owns the lifted glyph. Only its neighbours glide into the projected order. */
+    val liftedShortcut: ComposerShortcut? = null,
 )
 
 /**
@@ -153,7 +155,7 @@ internal fun ComposerConfiguredToolbar(
     val focusTarget = bindings.shortcuts.firstOrNull { it.takesDefaultFocus }
     val latestVoiceBounds by rememberUpdatedState(bindings.onVoiceBounds)
     DisposableEffect(Unit) { onDispose { latestVoiceBounds(null) } }
-    val motionEnabled = motion != null && rememberSystemAnimationsEnabled()
+    val motionEnabled = (motion != null || bindings.liftedShortcut != null) && rememberSystemAnimationsEnabled()
     // A dictation leaves draft edits usable, so a scrolled toolbar can still bring them into view.
     val scrollAllowed = bindings.scrollEnabled && (!bindings.transactionActive || bindings.draftEditsOpen)
     val slotWidth = slotPitch.coerceIn(ComposerShortcutIconSize, ComposerShortcutTarget)
@@ -177,14 +179,15 @@ internal fun ComposerConfiguredToolbar(
                 scrollAllowed = scrollAllowed,
             ),
     ) {
-        bindings.shortcuts.forEach { shortcut ->
-            if (shown(shortcut)) {
-                key(shortcut) {
+        // Key the entire visibility branch so a moved shortcut retains its original entrance state.
+        for (shortcut in bindings.shortcuts) {
+            key(shortcut) {
+                if (shown(shortcut)) {
                     val slotFocus = if (shortcut == focusTarget) defaultFocus else null
                     Box(
                         modifier =
                             Modifier
-                                .layoutId(shortcut)
+                                .layoutId(if (shortcut == bindings.liftedShortcut) ComposerLiftedSlot else shortcut)
                                 .composerSlotEntrance(animate = motionEnabled && motion?.armed == true)
                                 .width(slotWidth)
                                 .height(ComposerShortcutTarget)

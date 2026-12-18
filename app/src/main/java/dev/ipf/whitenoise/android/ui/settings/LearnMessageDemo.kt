@@ -129,14 +129,17 @@ internal fun LearnMessageDemo() {
         messages.forEachIndexed { index, message ->
             if (!message.deleted) {
                 key(message.time) {
-                    LearnDemoBubble(message, quickReactions) {
-                        reply = index
-                        replyRequest++
-                    }
-                    message.dialog?.let { dialog ->
-                        PracticeActionDialog(dialog, message, messages) {
-                            if (reply == index) reply = null
-                            message.deleted = true
+                    // Keep the popup's zero-sized layout node out of the spaced message column.
+                    Column(Modifier.fillMaxWidth()) {
+                        LearnDemoBubble(message, quickReactions) {
+                            reply = index
+                            replyRequest++
+                        }
+                        message.dialog?.let { dialog ->
+                            PracticeActionDialog(dialog, message, messages) {
+                                if (reply == index) reply = null
+                                message.deleted = true
+                            }
                         }
                     }
                 }
@@ -200,8 +203,8 @@ private fun ColumnScope.LearnDemoBubble(
                 .swipeBubble(swipe)
                 .graphicsLayer {
                     translationX = if (rtl) -swipe.displayedDistance else swipe.displayedDistance
-                    // The popup draws the selected message even with system animations disabled.
-                    alpha = if (active) 0f else 1f
+                    // The pager can reuse this swipe layer after the popup takes the picture.
+                    alpha = if (capture.source?.lifted == true) 0f else 1f
                 }.then(capture.anchorModifier)
                 .practiceMenuTarget(press),
         ) { LearnDemoMessage(message) }
@@ -258,7 +261,7 @@ private fun ColumnScope.LearnDemoActions(
     }
     reaction?.let { emoji ->
         ReactionPillRow(
-            modifier = Modifier.align(if (message.mine) Alignment.End else Alignment.Start),
+            modifier = Modifier.align(if (message.mine) Alignment.End else Alignment.Start).padding(top = 8.dp),
             tallies = listOf(ReactionTally(emoji, count = 1, mine = true)),
             enabled = false,
             onOpenDetails = {},

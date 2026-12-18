@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -48,6 +46,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -64,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
-import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.design.rememberPopupSurfaceMotion
@@ -198,6 +196,7 @@ internal fun FocusedMessageActions(
         expanded = true,
         onDismissRequest = onDismiss,
         consumeBack = showingAllActions::collapseFullActionSet,
+        ownsBack = { !lift.handoffStarted },
         popupPositionProvider = FocusedMessageOverlayFrameProvider,
         animateWindowContent = false,
         scrimModifier = focusedMessageScrim(lift),
@@ -211,8 +210,7 @@ internal fun FocusedMessageActions(
         val frameInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         BoxWithConstraints(
             modifier =
-                Modifier
-                    .fillMaxSize()
+                focusedMessageFrame(lift, popupMotion.presence)
                     // The overlay owns the whole window now, so the travel range is the part of it
                     // the stack may actually occupy rather than the part the system bars cover.
                     .windowInsetsPadding(frameInsets)
@@ -234,9 +232,8 @@ internal fun FocusedMessageActions(
             var stackHeightPx by remember { mutableIntStateOf(0) }
             var previewCenterInStackPx by remember { mutableStateOf<Int?>(null) }
             val sourceWidthPx = remember(liftSource) { liftSource?.naturalWidthPx ?: 0 }
-            val lockPreviewWidth = liftSource?.isMedia != true && liftContainerStyle?.lockSourceWidth != false
-            val previewMaxWidth =
-                focusedPreviewMaxWidth(liftSource, sourceWidthPx, lockPreviewWidth, density, columnWidth)
+            val lockWidth = liftSource?.isMedia != true && liftContainerStyle?.lockSourceWidth != false
+            val previewMaxWidth = focusedPreviewMaxWidth(liftSource, sourceWidthPx, lockWidth, density, columnWidth)
             val anchorCenterPx = sourceBounds?.center?.y ?: touchY?.roundToInt()
             val travel =
                 rememberFocusedStackTravel(
@@ -246,12 +243,12 @@ internal fun FocusedMessageActions(
                     topInsetPx = topInsetPx,
                     previewCenterInStackPx = previewCenterInStackPx,
                 )
-            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val imeVisible = menuKeyboardVisible(lift)
             focusedMessageImeDismissEffect(imeVisible, onDismiss)
             val stackVisible = measured && previewReady && travel.placed && !imeVisible
             PrepareFocusedLift(lift, stackVisible, hasPreview = preview != null)
             val stackDrawable = focusedStackDrawable(stackVisible, lift)
-            val controlsVisible = stackDrawable && popupMotion.acceptsInput && !lift.handedOff
+            val controlsVisible = stackDrawable && popupMotion.acceptsInput && !lift.handoffStarted
             Column(
                 modifier =
                     Modifier
@@ -267,7 +264,7 @@ internal fun FocusedMessageActions(
                         ).onSizeChanged {
                             measured = it.width > 0 && it.height > 0
                             stackHeightPx = it.height
-                        }.focusedStackAlpha(stackDrawable)
+                        }.focusedStackAlpha(stackDrawable, lift)
                         // Children consume their own taps first, so a tap that reaches the column
                         // landed on empty stack space or its padding and dismisses like the scrim.
                         .focusedDismissOnTap(
@@ -353,7 +350,6 @@ private fun FocusedActionMenuSlot(
     onShowingAllChange: (Boolean) -> Unit,
     scrollState: androidx.compose.foundation.ScrollState,
 ) {
-    val editMotion = LocalComposerEditMotion.current
     Box(
         modifier =
             modifier
@@ -362,10 +358,7 @@ private fun FocusedActionMenuSlot(
                     presence = presence,
                     mine = mine,
                     aboveBubble = false,
-                    layoutDirection = LocalLayoutDirection.current,
-                    editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
-                ).captureFocusedEditChrome(isReaction = false, active = lift.ready && !lift.handedOff)
-                .testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
+                ).testTag(FOCUSED_ACTION_MENU_SCROLL_TEST_TAG),
     ) {
         FocusedActionMenu(
             actions = actions,
@@ -392,7 +385,6 @@ private fun FocusedMenuReactions(
     onReactionOrigin: ((String, androidx.compose.ui.geometry.Rect) -> Unit)?,
     onMoreReactions: () -> Unit,
 ) {
-    val editMotion = LocalComposerEditMotion.current
     Box(
         modifier
             .focusedChromeMotion(
@@ -400,9 +392,7 @@ private fun FocusedMenuReactions(
                 presence = motion.presence,
                 mine = mine,
                 aboveBubble = true,
-                layoutDirection = LocalLayoutDirection.current,
-                editHandoffProgress = { editMotion?.handoffProgress ?: 1f },
-            ).captureFocusedEditChrome(isReaction = true, active = lift.ready && !lift.handedOff),
+            ),
     ) {
         FocusedReactionRail(
             quickReactions = quickReactions,
@@ -550,10 +540,11 @@ internal fun PrepareFocusedLift(
     hasPreview: Boolean,
 ) {
     val canPresent = stackVisible && (!hasPreview || lift.source == null || lift.target != null)
-    LaunchedEffect(lift, canPresent) {
+    val view = LocalView.current
+    LaunchedEffect(lift, canPresent, view) {
         if (!canPresent) return@LaunchedEffect
-        lift.present()
-        lift.startMotionAfterFirstDraw()
+        lift.present(hasPreview)
+        lift.startMotionAfterFirstDraw(view.isHardwareAccelerated)
     }
 }
 
@@ -570,6 +561,7 @@ internal fun rememberFocusedMessagePopupMotion(
             onDismiss()
         },
         presentationReady = lift.motionStarted,
+        dismissEnabled = { !lift.handoffStarted },
         onCloseStart = lift::dismiss,
         awaitExitFrame = lift::awaitTranscriptDraw,
     )

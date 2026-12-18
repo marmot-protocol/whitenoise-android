@@ -1,13 +1,53 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalView
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+private const val EXPANSION_LAYOUT_FRAMES = 3
+
+/**
+ * While the reversed list measures a longer row, keep the already painted preview on screen.
+ * A frame-clock callback precedes layout, so the owner can correct the new offset only on the next
+ * frame. Ask for native layout even while drawing is blocked, as Compose can defer it to dispatchDraw.
+ * A stopped clock must never hold the whole window indefinitely.
+ */
+internal fun View.holdPreviewDuringExpansion(
+    scope: CoroutineScope,
+    place: suspend () -> Unit,
+): Job =
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        val observer = viewTreeObserver
+        var remaining = EXPANSION_LAYOUT_FRAMES
+        val gate =
+            ViewTreeObserver.OnPreDrawListener {
+                if (remaining > 0) {
+                    remaining--
+                    requestLayout()
+                    false
+                } else {
+                    true
+                }
+            }
+        observer.addOnPreDrawListener(gate)
+        try {
+            requestLayout()
+            place()
+        } finally {
+            if (observer.isAlive) observer.removeOnPreDrawListener(gate)
+            postInvalidateOnAnimation()
+        }
+    }
 
 /**
  * Keeps the reader's place when a long message body expands or collapses in the reversed transcript.
@@ -19,6 +59,7 @@ import kotlinx.coroutines.launch
 @Suppress("LongParameterList") // Explicit screen dependencies, so a stale capture cannot hide in a provider.
 internal class ConversationBodyExpansionPosition(
     private val controller: ConversationController,
+    private val view: View,
     private val scope: CoroutineScope,
     private val navigationState: ConversationNavigationState,
     private val timelineViewport: ConversationTimelineViewport,
@@ -36,7 +77,6 @@ internal class ConversationBodyExpansionPosition(
     fun preserveReadingPositionOnExpansion(item: TimelineMessage) {
         val beforeLayout = timelineViewport.readingLayoutInfo()
         val preview = beforeLayout.visibleItemsInfo.firstOrNull { it.key == item.presentationId } ?: return
-        val maxLayoutFrames = 3
         val continuationPx = beforeLayout.viewportSize.height / 5
         navigationState.targetNavigation.cancel()
         scrollCoordinator.cancelForegroundRestoreForUserIntent()
@@ -44,14 +84,14 @@ internal class ConversationBodyExpansionPosition(
         scrollCoordinator.settleReadingAt(currentScrollAnchor())
         val expansionRevision = scrollCoordinator.intentToken.revision
 
-        scope.launch {
-            if (scrollCoordinator.intentToken.revision != expansionRevision) return@launch
+        view.holdPreviewDuringExpansion(scope) {
+            if (scrollCoordinator.intentToken.revision != expansionRevision) return@holdPreviewDuringExpansion
             val completed =
                 scrollCoordinator.programmaticJump(
                     targetMessageId = item.record.messageIdHex,
                     reason = ConversationScrollReason.MessageExpansion,
                 ) {
-                    repeat(maxLayoutFrames) {
+                    repeat(EXPANSION_LAYOUT_FRAMES) {
                         withFrameNanos { }
                         val expanded =
                             timelineViewport
@@ -148,10 +188,12 @@ internal fun rememberConversationBodyExpansionPosition(
     currentTimelineListIndex: (String) -> Int?,
     currentScrollAnchor: () -> ConversationScrollAnchor,
     resolveScrollAnchorIndex: (ConversationScrollAnchor) -> Int?,
-): ConversationBodyExpansionPosition =
-    remember(controller, scope, navigationState, listState, timelineViewport, scrollCoordinator) {
+): ConversationBodyExpansionPosition {
+    val view = LocalView.current
+    return remember(controller, view, scope, navigationState, listState, timelineViewport, scrollCoordinator) {
         ConversationBodyExpansionPosition(
             controller = controller,
+            view = view,
             scope = scope,
             navigationState = navigationState,
             timelineViewport = timelineViewport,
@@ -161,3 +203,4 @@ internal fun rememberConversationBodyExpansionPosition(
             resolveScrollAnchorIndex = resolveScrollAnchorIndex,
         )
     }
+}

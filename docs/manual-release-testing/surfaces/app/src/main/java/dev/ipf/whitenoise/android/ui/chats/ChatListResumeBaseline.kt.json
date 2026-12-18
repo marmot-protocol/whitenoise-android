@@ -10,6 +10,14 @@
         "test_ids": [
           "CHL-041"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListResumeBaseline.kt",
+        "surface": "Stable viewport during a visible promotion at the top of Chats",
+        "anchor": "internal fun chatListHeadAnchorForMeasure(",
+        "test_ids": [
+          "CHL-029"
+        ]
       }
     ]
   },

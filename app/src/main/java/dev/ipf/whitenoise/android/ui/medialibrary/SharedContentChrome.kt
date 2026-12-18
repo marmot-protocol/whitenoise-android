@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.ui.medialibrary
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,29 +20,41 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.LocalScaffoldBodyInputBlocked
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
+import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import kotlinx.coroutines.CompletableDeferred
+import kotlin.math.roundToInt
 
 /** Four per-chat destinations, retaining the exact loaded native source rather than claiming a full account index. */
 internal enum class SharedContentCategory(
@@ -100,21 +115,76 @@ private val LocalSharedContentTitle = staticCompositionLocalOf<String?> { null }
 internal fun SharedMediaTiles.sharedCategories(history: Set<AttachmentCategoryFfi>?): List<SharedContentCategory> =
     SharedContentCategory.entries.filter { hasShared(it, history) }
 
-/** Single 1-line hub row for chat details linking to the shared-content tabs. */
-internal fun SettingsGroupScope.sharedContentHubRow(
+private const val SHARED_ROW_ENTER_MILLIS = 160
+
+/** First available destination and its one-time entrance on the current overview. */
+internal class SharedContentHub(
+    val category: SharedContentCategory,
+    private val entrance: Animatable<Float, AnimationVector1D>?,
+) {
+    /** Measure the full label and icon before starting the clock, even on a slow first composition. */
+    @Composable
+    fun rowModifier(): Modifier {
+        if (entrance == null) return Modifier
+        val measured = remember(entrance) { CompletableDeferred<Unit>() }
+        LaunchedEffect(entrance) {
+            measured.await()
+            entrance.animateTo(1f, tween(SHARED_ROW_ENTER_MILLIS))
+        }
+        return Modifier
+            .graphicsLayer {
+                clip = true
+                alpha = entrance.value
+            }.layout { measurable, constraints ->
+                val row = measurable.measure(constraints)
+                val height = constraints.constrainHeight((row.height * entrance.value).roundToInt())
+                layout(row.width, height) {
+                    if (height > 0) row.placeRelative(0, 0)
+                }
+            }.onSizeChanged { if (it.height > 0) measured.complete(Unit) }
+    }
+}
+
+/**
+ * The overview must observe the empty state before the optional row exists. A prepopulated
+ * overview, a returning child route and a page still opening all need their full height at once.
+ */
+@Composable
+internal fun rememberSharedContentHub(
+    owner: Any,
     tiles: SharedMediaTiles,
     history: Set<AttachmentCategoryFfi>?,
+): SharedContentHub? {
+    val category = tiles.sharedCategories(history).firstOrNull()
+    var presented by remember(owner) { mutableStateOf(category != null) }
+    if (category == null) return null
+
+    val motion = rememberSystemAnimationsEnabled()
+    val bodyBlocked = LocalScaffoldBodyInputBlocked.current
+    val morph = LocalSettingsCardMorph.current
+    val entrance =
+        remember(owner, motion) {
+            val settled = presented || !motion || bodyBlocked?.value == true || morph?.blocksPointerInput == true
+            if (settled) null else Animatable(0f)
+        }
+    // A rebind or change of the leading category must not replay the entrance.
+    SideEffect { presented = true }
+    return SharedContentHub(category, entrance)
+}
+
+/** Single 1-line hub row for chat details linking to the shared-content tabs. */
+internal fun SettingsGroupScope.sharedContentHubRow(
+    hub: SharedContentHub?,
     onOpen: (SharedContentCategory) -> Unit,
 ) {
-    val categories = tiles.sharedCategories(history)
-    if (categories.isEmpty()) return
+    if (hub == null) return
     row("shared_content") { rowContext ->
         SettingsLink(
             context = rowContext,
             title = stringResource(R.string.shared_content_in_chat),
             routeKey = "shared-content",
-            onClick = { onOpen(categories.first()) },
-            modifier = Modifier.testTag("chat_info.shared_media"),
+            onClick = { onOpen(hub.category) },
+            modifier = hub.rowModifier().testTag("chat_info.shared_media"),
             leading = { SettingsLeadingIcon(R.drawable.ic_imagesmode) },
         )
     }

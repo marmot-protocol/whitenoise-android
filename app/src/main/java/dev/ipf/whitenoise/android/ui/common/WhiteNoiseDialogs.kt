@@ -55,7 +55,7 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
-private object ChoiceDialogDefaults {
+internal object ChoiceDialogDefaults {
     /** AlertDialog owns a 24 dp content inset; rows extend 16 dp into it and keep an 8 dp gutter. */
     val RowOverhang = 16.dp
 
@@ -346,7 +346,8 @@ private fun dialogSelectionColor(): Color =
 
 /**
  * Material alert dialog on the prototype's dialog surface: low container, variant body text, an AMOLED outline, and
- * the lowest container for any text field inside.
+ * the lowest container for any text field inside. A nested step can handle Back and outside taps with
+ * [onDismissStep] while the window stays open. Change [closeKey] to withdraw a pending answer.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -364,6 +365,8 @@ internal fun WhiteNoiseAlertDialog(
     source: PopupSourceActivation? = null,
     properties: DialogProperties = DialogProperties(),
     presentationReady: Boolean = true,
+    closeKey: Any? = Unit,
+    onDismissStep: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val outline = amoledOutlineBorder()
@@ -376,6 +379,8 @@ internal fun WhiteNoiseAlertDialog(
             source = source,
             border = outline,
             presentationReady = presentationReady,
+            closeKey = closeKey,
+            onDismissStep = onDismissStep,
             confirmButton = confirmButton,
             modifier = modifier.exposePerformanceTestTags(),
             dismissButton = dismissButton,

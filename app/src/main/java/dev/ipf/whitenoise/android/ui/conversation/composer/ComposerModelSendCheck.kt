@@ -4,9 +4,12 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.state.AgentModelHeldSend
 import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
@@ -55,6 +58,56 @@ internal fun ComposerModelSendCheck?.submissionFor(
     outgoing: String,
     released: HeldAgentModelPrompt?,
 ): ComposerAgentPrompt? = if (this == null) ComposerAgentPrompt(outgoing) else submission(outgoing, released)
+
+/** Delegates submission gating through the holder's latest observed [ComposerModelSendCheck]. */
+internal fun ComposerModelSendHolder.submissionFor(
+    outgoing: String,
+    released: HeldAgentModelPrompt?,
+): ComposerAgentPrompt? = current.submissionFor(outgoing, released)
+
+/** Keeps the live model-send check readable at submit time while isolating keystroke reads from [ComposerBar]. */
+internal class ComposerModelSendHolder {
+    private var seeded = false
+    var current: ComposerModelSendCheck? = null
+        private set
+    var allowed by mutableStateOf(true)
+        private set
+
+    /** Seeds the initial gate state before first read so a blocked draft never flashes Send enabled for one frame. */
+    fun seedInitial(check: ComposerModelSendCheck?) {
+        if (seeded) return
+        seeded = true
+        current = check
+        val nextAllowed = check?.allowed != false
+        if (allowed != nextAllowed) allowed = nextAllowed
+    }
+
+    /** Commits the latest gate result after composition, invalidating Send only when [allowed] flips. */
+    fun commit(check: ComposerModelSendCheck?) {
+        seeded = true
+        current = check
+        val nextAllowed = check?.allowed != false
+        if (allowed != nextAllowed) allowed = nextAllowed
+    }
+}
+
+/**
+ * Evaluates [gate] inside its own restart scope so typing does not recompose [ComposerBar]; [holder] exposes the
+ * latest check to submission callbacks and only invalidates Send when [ComposerModelSendCheck.allowed] flips.
+ */
+@Composable
+internal fun ComposerModelSendObserver(
+    gate: ComposerModelGate?,
+    textState: ComposerTextState,
+    translation: ComposerTranslationState?,
+    holder: ComposerModelSendHolder,
+    submit: (HeldAgentModelPrompt) -> Unit,
+) {
+    val check = composerModelSendCheck(gate, textState, translation)
+    holder.seedInitial(check)
+    SideEffect { holder.commit(check) }
+    check?.SendReleasedDraft(submit)
+}
 
 /** Evaluates the active draft or translated text for model-aware Send. */
 @Composable

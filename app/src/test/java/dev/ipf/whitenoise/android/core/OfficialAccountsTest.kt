@@ -48,6 +48,7 @@ class OfficialAccountsTest {
         assertEquals(OfficialAccountRole.MarmotProtocol, OfficialAccounts.officialAccountRole(hex))
     }
 
+    /** Verifies non-official, blank, malformed, and secret keys are never treated as official accounts. */
     @Test
     fun nonOfficialAndMalformedKeysAreNotOfficial() {
         assertFalse(OfficialAccounts.isOfficialAccount(randomHex))
@@ -59,6 +60,20 @@ class OfficialAccountsTest {
         assertNull(OfficialAccounts.officialAccountRole(randomHex))
         assertNotNull(OfficialAccounts.canonicalHexKey(randomHex))
         assertNull(OfficialAccounts.canonicalHexKey("not-a-key"))
+        assertNull(OfficialAccounts.canonicalHexKey("nostr:$randomHex"))
+        assertNull(OfficialAccounts.canonicalHexKey(nip19("nsec", List(32) { 0x55 })))
+    }
+
+    /** Verifies an official account encoded as a bare or nostr:-wrapped nprofile resolves via MDK IDENTITY. */
+    @Test
+    fun officialSupportKeyRecognizedViaNprofileReference() {
+        val hex = requireNotNull(OfficialAccounts.canonicalHexKey(SupportContact.NPUB))
+        val pubkeyBytes = hex.chunked(2).map { it.toInt(16) }
+        val nprofile = nip19("nprofile", nip19Tlv(0, pubkeyBytes) + nip19Tlv(1, "wss://relay.example".utf8Ints()))
+        assertEquals(hex, OfficialAccounts.canonicalHexKey(nprofile))
+        assertEquals(hex, OfficialAccounts.canonicalHexKey("nostr:$nprofile"))
+        assertEquals(OfficialAccountRole.WhiteNoiseSupport, OfficialAccounts.officialAccountRole(nprofile))
+        assertTrue(OfficialAccounts.isOfficialAccount("nostr:$nprofile"))
     }
 
     @Test

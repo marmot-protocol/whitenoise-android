@@ -230,12 +230,12 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         frame()
         capturePhase("first", name, goldens, travelProgress(), 0f..0f)
         advance(112)
-        capturePhase("middle", name, goldens, travelProgress(), 0.1f..0.849f)
-        assertCroppedCopyCoversTravel(sourceBounds)
-        advance(96)
-        capturePhase("blend", name, goldens, travelProgress(), 0.85f..0.999f)
+        capturePhase("middle", name, goldens, travelProgress(), 0.3f..0.4f)
+        assertCroppedCopyCoversTravel(sourceBounds, travelProgress())
+        advance(128)
+        capturePhase("blend", name, goldens, travelProgress(), 0.92f..0.97f)
         assertSharedImageLandmarks(settled = false)
-        advance(144)
+        advance(112)
         assertSharedImageLandmarks(settled = true)
         capturePhase("settled", name, goldens, travelProgress(), 1f..1f)
         composeRule.runOnIdle {
@@ -276,18 +276,14 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
                 clipRect(0f, 0f, 144f, 81f) {
                     drawRect(
                         Color(0xff195563),
-                        size =
-                            androidx.compose.ui.geometry
-                                .Size(144f, 81f),
+                        size = Size(144f, 81f),
                     )
                     drawCircle(Color(0xffffc45d), 22f, Offset(100.8f, 24.3f))
                     drawLine(Color(0xff5bb89d), Offset.Zero, Offset(144f, 81f), 35f)
                     drawRect(
                         Color(0xffffc45d),
                         topLeft = Offset(79.2f, 16f),
-                        size =
-                            androidx.compose.ui.geometry
-                                .Size(43.2f, 24f),
+                        size = Size(43.2f, 24f),
                     )
                 }
             }
@@ -316,7 +312,10 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
     }
 
     /** Before blending, actual scene ink must cover the whole interpolated clip, including its width. */
-    private fun assertCroppedCopyCoversTravel(source: Rect) {
+    private fun assertCroppedCopyCoversTravel(
+        source: Rect,
+        progress: Float,
+    ) {
         val body = composeRule.onNodeWithTag(MEDIA_VIEWER_CONTENT_TAG).fetchSemanticsNode().boundsInRoot
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
         val palette = setOf(Color(0xff195563), Color(0xff5bb89d), Color(0xffffc45d))
@@ -336,9 +335,9 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
         }
         assertTrue("the opaque traveling scene has real painted pixels", right >= left && bottom >= top)
         val ink = Rect(left.toFloat(), top.toFloat(), (right + 1).toFloat(), (bottom + 1).toFloat())
-        val fittedHeight = body.width * 9f / 16f
-        val progress = (ink.height - source.height) / (fittedHeight - source.height)
-        assertTrue("the measured copy is in motion before the blend starts", progress > .1f && progress < .85f)
+        // Inferring progress from rounded ink height amplifies subpixel edge loss along the longer travel axis.
+        val expectedHeight = source.height + (body.width * 9f / 16f - source.height) * progress
+        assertEquals("the clipped source fills the moving height", expectedHeight, ink.height, 3f)
         val expectedWidth = source.width + (body.width - source.width) * progress
         assertEquals("the clipped source fills the moving width without letterbox bands", expectedWidth, ink.width, 3f)
         val expectedCenter = source.center + (body.center - source.center) * progress

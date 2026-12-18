@@ -40,8 +40,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.isCanonicalNpub
 import dev.ipf.whitenoise.android.core.isPublicKeyLabel
 
-private const val PUBLIC_KEY_REVEAL_START_ALPHA = 0.65f
-private const val PUBLIC_KEY_REVEAL_DURATION_MILLIS = 160
+internal const val PUBLIC_KEY_REVEAL_START_ALPHA = 0.65f
+internal const val PUBLIC_KEY_REVEAL_DURATION_MILLIS = 160
 
 /**
  * True when [name] is [npub] itself or an abbreviation of exactly that key, such as `npub1abcdefg…wxyz`, rather than

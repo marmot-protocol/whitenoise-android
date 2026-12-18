@@ -32,6 +32,9 @@ internal fun WhiteNoiseAppState.peerKeyOwner(label: String?): PeerKeyOwner? {
         ?.let { PeerKeyOwner(label, it.accountIdHex, runtimeGeneration) }
 }
 
+/** A Welcome or Commit alert can outlive its contact's pins. Only a current pin can conflict with the invite. */
+internal fun PeerPqKeyAlertFfi.blocksInvite(group: String): Boolean = groupIdHex == group && pinnedPqKeyHashHex != null
+
 /** A profile shows the contact across chats. In a chat, a held invite takes priority over other alerts. */
 internal fun List<PeerPqKeyAlertFfi>.noticeFor(
     group: String?,
@@ -46,9 +49,12 @@ internal fun List<PeerPqKeyAlertFfi>.noticeFor(
                     (it.groupIdHex == null && it.accountIdHex == peer)
             }
         }
+    // Review must reach the contact blocking Accept before a residual alert for someone else.
+    val candidates = if (group == null) matching else matching.filter { it.blocksInvite(group) }.ifEmpty { matching }
     val alert =
-        matching.firstOrNull { it.source == PeerPqKeyAlertSourceFfi.WELCOME }
-            ?: matching.firstOrNull() ?: return null
+        candidates.firstOrNull { it.source == PeerPqKeyAlertSourceFfi.WELCOME }
+            ?: candidates.firstOrNull { group != null && it.groupIdHex == group }
+            ?: candidates.firstOrNull() ?: return null
     return noticeForAlert(alert)
 }
 

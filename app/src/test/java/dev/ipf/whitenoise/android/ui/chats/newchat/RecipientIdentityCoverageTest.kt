@@ -13,6 +13,17 @@ import org.junit.Test
 
 /** Recipient pickers must pass the same explicit identity through to the generic person row. */
 class RecipientIdentityCoverageTest {
+    /** A display key may still be empty while the profile cache warms. */
+    @Test fun pickerProfileActionsUseTheAccountAwarePresenter() {
+        for (picker in listOf("ContactPickerScreen", "NewChatFlow", "NewGroupRecipientPickerScreen")) {
+            val source = mainSource("ui/chats/newchat/$picker.kt")
+            assertTrue(picker, ".presentCandidateProfile(" in source)
+            assertTrue(picker, ".ownsRecipientPicker(" in source)
+            assertFalse(picker, "presentProfile(candidate.npub" in source)
+            assertFalse(picker, "presentDiscoveredProfile(candidate.npub" in source)
+        }
+    }
+
     /** One non-recipient row per exemption. A second call in the same file needs its own review. */
     private val otherRows =
         mapOf(

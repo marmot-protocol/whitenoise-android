@@ -27,6 +27,15 @@
         "test_ids": [
           "CON-034"
         ]
+      },
+      {
+        "surface": "Modifier.animateSnackbarHeight",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/TopNotice.kt",
+        "anchor": "fun Modifier.animateSnackbarHeight(",
+        "test_ids": [
+          "CON-034",
+          "SET-001"
+        ]
       }
     ]
   },

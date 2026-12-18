@@ -122,13 +122,14 @@ class PendingVideoPreviewTest {
         assertNull(pendingVideoPosterFrame(byteArrayOf(1, 2, 3, 4), extractPoster = true).bitmap)
     }
 
+    /** Compare the staged video label with the pending bubble before a poster frame is available. */
     @Test
     fun stagedCompositionAndOptimisticBubbleShareTheirVideoTreatment() {
         composeRule.setThemed(darkTheme = false) {
             Surface(color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxWidth().testTag(TRANSITION_TAG)) {
                     ComposerAttachmentShelfCard(
-                        label = VIDEO_NAME,
+                        label = "Video",
                         kind = ComposerAttachmentCardKind.Visual,
                         video = true,
                         bitmap = null,

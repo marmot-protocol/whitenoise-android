@@ -2,8 +2,12 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
@@ -29,75 +33,125 @@ internal fun rememberComposerAgentChrome(
     textState: ComposerTextState,
     attachments: ConversationComposerAttachments,
     onReviewAgentItem: (String) -> Unit,
+): ComposerAgentChrome =
+    rememberComposerAgentChrome(
+        controller = controller,
+        activity = activity,
+        textState = textState,
+        hasPendingAttachments = attachments.hasPending,
+        captureAttachmentOwner = attachments::captureHeldSendOwner,
+        onReviewAgentItem = onReviewAgentItem,
+    )
+
+/** Supplies the agent status and draft-isolated model gate for one visible conversation composer. */
+@Composable
+@Suppress("LongParameterList")
+internal fun rememberComposerAgentChrome(
+    controller: ConversationController,
+    activity: ConversationAgentActivity?,
+    textState: ComposerTextState,
+    hasPendingAttachments: Boolean,
+    captureAttachmentOwner: () -> () -> Boolean,
+    onReviewAgentItem: (String) -> Unit,
 ): ComposerAgentChrome {
     val working = rememberWorkingAgentTurns(controller, controller.appState)
     val sessions = rememberComposerModelSessions(controller)
     val progress = rememberAgentRequestProgress(controller)
     val composerScope = rememberCoroutineScope()
+    val latestCaptureAttachmentOwner by rememberUpdatedState(captureAttachmentOwner)
     DisposableEffect(progress, textState) {
         onDispose { progress.heldSend.clearComposer(textState) }
     }
     val target = activity?.messageTarget?.agent
     val tracksModelChange = progress.trackedModelAgents.isNotEmpty()
-    val draft = if (tracksModelChange) textState.valueState.value.text else ""
-    val draftMentions = rememberComposerModelMentions(controller, target, draft)
-    val canFollowUp = !attachments.hasPending
-    return ComposerAgentChrome(
-        status = {
-            val waiting = rememberAgentWaitingItems(controller, controller.appState)
-            AgentRunningBar(waiting, working, controller, activity, onReviewAgentItem)
-            ComposerAgentModelStatus(controller, draftMentions.orEmpty(), sessions, canFollowUp)
-        },
-        stop = rememberComposerStopAction(working, controller, controller.appState),
-        modelGate =
+    val canFollowUp = !hasPendingAttachments
+    val status: @Composable () -> Unit =
+        remember(controller, working, activity, onReviewAgentItem, target, textState, sessions, canFollowUp) {
+            {
+                val waiting = rememberAgentWaitingItems(controller, controller.appState)
+                AgentRunningBar(waiting, working, controller, activity, onReviewAgentItem)
+                ComposerAgentModelStatus(controller, target, textState, sessions, canFollowUp)
+            }
+        }
+    val modelGate =
+        remember(
+            tracksModelChange,
+            controller,
+            target,
+            progress,
+            sessions,
+            canFollowUp,
+            textState,
+            composerScope,
+        ) {
             if (tracksModelChange) {
-                { outgoing ->
-                    val mentions =
-                        if (outgoing == draft) {
-                            draftMentions
-                        } else {
-                            rememberComposerModelMentions(controller, target, outgoing)
-                        }
-                    val changes = mentions?.let { controller.modelChangesForPrompt(progress, it) }
-                    val owner = controller.modelSendOwner(textState)
-                    val sameAttachments = attachments.captureHeldSendOwner()
-                    ComposerModelSendCheck(
-                        outgoing = outgoing,
-                        allowed =
-                            changes?.all {
-                                val current = sessions[it.target.agent.lowercase()]?.modelSession()
-                                it.allowsPrompt(current, allowFollowUp = canFollowUp && changes.size == 1)
-                            } == true,
-                        held = progress.heldSend,
-                        composer = textState,
-                        readChoices = {
-                            val current = controller.modelSendOwner(textState)
-                            val ownsPreview = owner == current && current?.target == target?.pubkeyHex?.lowercase()
-                            if (ownsPreview && sameAttachments()) {
-                                mentions?.let {
-                                    AgentModelPromptChoices(it, controller.modelChangesForPrompt(progress, it))
-                                }
-                            } else {
-                                null
-                            }
-                        },
-                        captureOwner = { controller.captureModelSendOwner(textState, attachments, composerScope) },
-                    )
-                }
+                buildComposerModelGate(
+                    controller = controller,
+                    target = target,
+                    progress = progress,
+                    sessions = sessions,
+                    canFollowUp = canFollowUp,
+                    textState = textState,
+                    captureAttachmentOwner = { latestCaptureAttachmentOwner() },
+                    composerScope = composerScope,
+                )
             } else {
                 null
-            },
-    )
+            }
+        }
+    val stop = rememberComposerStopAction(working, controller, controller.appState)
+    return remember(status, stop, modelGate) { ComposerAgentChrome(status, stop, modelGate) }
 }
+
+/** Builds a draft-free model gate so keystrokes re-evaluate only inside [ComposerModelSendObserver]. */
+@Suppress("LongParameterList")
+private fun buildComposerModelGate(
+    controller: ConversationController,
+    target: TargetAgent?,
+    progress: AgentRequestProgress,
+    sessions: Map<String, AgentSelectorRead>,
+    canFollowUp: Boolean,
+    textState: ComposerTextState,
+    captureAttachmentOwner: () -> () -> Boolean,
+    composerScope: CoroutineScope,
+): ComposerModelGate =
+    { outgoing ->
+        val mentions = rememberComposerModelMentions(controller, target, outgoing)
+        val changes = mentions?.let { controller.modelChangesForPrompt(progress, it) }
+        val owner = controller.modelSendOwner(textState)
+        val sameAttachments = captureAttachmentOwner()
+        ComposerModelSendCheck(
+            outgoing = outgoing,
+            allowed =
+                changes?.all {
+                    val current = sessions[it.target.agent.lowercase()]?.modelSession()
+                    it.allowsPrompt(current, allowFollowUp = canFollowUp && changes.size == 1)
+                } == true,
+            held = progress.heldSend,
+            composer = textState,
+            readChoices = {
+                val current = controller.modelSendOwner(textState)
+                val ownsPreview = owner == current && current?.target == target?.pubkeyHex?.lowercase()
+                if (ownsPreview && sameAttachments()) {
+                    mentions?.let {
+                        AgentModelPromptChoices(it, controller.modelChangesForPrompt(progress, it))
+                    }
+                } else {
+                    null
+                }
+            },
+            captureOwner = { controller.captureModelSendOwner(textState, captureAttachmentOwner, composerScope) },
+        )
+    }
 
 /** Captures the exact composer and shelf at Send, including input before recomposition. */
 private fun ConversationController.captureModelSendOwner(
     textState: ComposerTextState,
-    attachments: ConversationComposerAttachments,
+    captureAttachmentOwner: () -> () -> Boolean,
     scope: CoroutineScope,
 ): (() -> Boolean)? {
     val owner = modelSendOwner(textState) ?: return null
-    val sameAttachments = attachments.captureHeldSendOwner()
+    val sameAttachments = captureAttachmentOwner()
     return { scope.isActive && owner == modelSendOwner(textState) && sameAttachments() }
 }
 

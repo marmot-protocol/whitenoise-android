@@ -4,6 +4,15 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "VoiceLauncher",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerVoiceSlots.kt",
+        "anchor": "fun VoiceLauncher(",
+        "test_ids": [
+          "MED-060",
+          "NAV-014"
+        ]
+      },
+      {
         "surface": "BoxScope.RecordingStripPlacement",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerVoiceSlots.kt",
         "anchor": "fun BoxScope.RecordingStripPlacement(",

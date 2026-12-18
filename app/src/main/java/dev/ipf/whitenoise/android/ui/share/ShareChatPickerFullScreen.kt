@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.localeInvariantFold
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -46,6 +45,7 @@ import dev.ipf.whitenoise.android.state.requestForwardTargetMembers
 import dev.ipf.whitenoise.android.ui.chats.ChatPickerRow
 import dev.ipf.whitenoise.android.ui.common.InlineErrorBanner
 import dev.ipf.whitenoise.android.ui.common.LoadingScreen
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.common.PreparedVisibleGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.StickyFormActionBar
@@ -179,7 +179,7 @@ private fun ShareChatPickerScaffold(
                     folders = folders,
                     filter = filter,
                     listState = listState,
-                    modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                    padding = padding,
                 )
             }
         }
@@ -213,7 +213,7 @@ private fun rememberShareChatPickerPresentations(
             currentTargets
                 .filter { target ->
                     target.projection?.conversationKind == ChatConversationKindFfi.DIRECT &&
-                        shareTargetAccountIds(target, pickerState.selectedAccountIdHex).isEmpty()
+                        shareProfileIds(target, pickerState.selectedAccountIdHex).isEmpty()
                 }.map { it.group.groupIdHex }
         }
     LaunchedEffect(pickerState.selectedAccountRef, unresolvedDirectGroupIds) {
@@ -222,7 +222,7 @@ private fun rememberShareChatPickerPresentations(
     val targetAccountIds =
         remember(currentTargets, pickerState.selectedAccountIdHex) {
             currentTargets
-                .flatMap { shareTargetAccountIds(it, pickerState.selectedAccountIdHex) }
+                .flatMap { shareProfileIds(it, pickerState.selectedAccountIdHex) }
                 .distinct()
         }
     LaunchedEffect(appState, targetAccountIds) {
@@ -237,7 +237,7 @@ private fun rememberShareChatPickerPresentations(
     return currentTargets.map { item ->
         key(item.group.groupIdHex) {
             val accountAliases =
-                shareTargetAccountIds(item, pickerState.selectedAccountIdHex)
+                shareProfileIds(item, pickerState.selectedAccountIdHex)
                     .mapNotNull { accountIdHex ->
                         aliasesByAccount[accountIdHex]?.let { accountIdHex to it }
                     }.toMap()
@@ -260,7 +260,7 @@ private fun ShareChatPickerContent(
     folders: List<Pair<ChatFolder, List<String>>>,
     filter: DestinationFolderFilterState,
     listState: LazyListState,
-    modifier: Modifier = Modifier,
+    padding: PaddingValues,
 ) {
     val folderComplete =
         pickerState.targetsComplete &&
@@ -271,7 +271,8 @@ private fun ShareChatPickerContent(
                 filter.folderId,
                 folders,
             )
-    BoxWithConstraints(modifier) {
+    // Choose the header layout before the footer's IME padding reduces the scrollable viewport.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val compactHeight = maxHeight < 480.dp
         val horizontalFilters = compactHeight && maxWidth >= 600.dp
         val selectedAccount = pickerState.selectedAccount
@@ -280,10 +281,9 @@ private fun ShareChatPickerContent(
             filteredTargets = filteredTargets,
             browsingFiltered = filter.folderId != null || filter.reviewingSelected,
             targetsComplete = folderComplete,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
             listState = listState,
         ) {
-            // Keep focused search in the same scrolling header as IME height changes.
             Column(
                 modifier = Modifier.padding(bottom = if (compactHeight) 8.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compactHeight) 8.dp else 12.dp),
@@ -483,22 +483,11 @@ private class ShareChatPickerState(
     val canStage: Boolean
         get() = selected.isNotEmpty() && selected.all(targetGroupIds::contains)
 
-    /** Matches folded presentation values, restricting identity aliases to queries shaped like account identifiers. */
+    /** Matches presentation values, restricting identity aliases to queries shaped like account identifiers. */
     fun filtered(presentedTargets: List<ShareChatPickerTargetPresentation>): List<ShareChatPickerTargetPresentation> {
-        val needle = query.trim()
-        return if (needle.isEmpty()) {
-            presentedTargets
-        } else {
-            val foldedNeedle = localeInvariantFold(needle)
-            val matchIdentityAliases = looksLikeShareIdentityNeedle(foldedNeedle)
-            presentedTargets.filter { target ->
-                val humanMatch = target.foldedHumanSearchValues.any { it.contains(foldedNeedle) }
-                val identityMatch =
-                    matchIdentityAliases &&
-                        target.foldedIdentitySearchValues.any { it.contains(foldedNeedle) }
-                humanMatch || identityMatch
-            }
-        }
+        val search = PickerQuery(query)
+        if (search.empty) return presentedTargets
+        return presentedTargets.filter { it.matches(search) }
     }
 
     var isCommitting: () -> Boolean = { false }

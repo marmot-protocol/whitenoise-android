@@ -51,7 +51,7 @@
     <string name="link_device_this_detail">Únete a los dispositivos ya vinculados a esta cuenta.</string>
     <string name="link_device_add_title">Añadir un dispositivo nuevo</string>
     <string name="link_device_add_steps">En el dispositivo nuevo, inicia sesión en esta cuenta y elige Vincular este dispositivo cuando se te pregunte. Después confirma aquí los emojis. Mantén White Noise abierto en ambos dispositivos hasta que termine la vinculación.</string>
-    <string name="link_device_external_signer">La vinculación aún no está disponible para cuentas que firman con una app de firma externa.</string>
+    <string name="link_device_signer_approves">Tu app de firma te pedirá que lo apruebes.</string>
     <string name="link_device_waiting_title">Abre White Noise en otro dispositivo</string>
     <string name="link_device_waiting_detail">Abre White Noise en otro dispositivo donde hayas iniciado sesión con esta cuenta. Busca allí la solicitud de vinculación y mantén abiertas ambas aplicaciones.</string>
     <string name="link_device_compare_title">Compara los emoji</string>
@@ -138,9 +138,7 @@
     <string name="sign_in_question_new">¿Fuiste tú?</string>
     <string name="sign_in_question_before">¿Aún tienes este dispositivo?</string>
     <string name="sign_in_detail_new">Alguien ha iniciado sesión en otro dispositivo. Si fuiste tú, puedes vincularlo. Si es una app tuya que no quieres vincular, toca «Es mía, no vincular». Si no fuiste tú, toca «No fui yo».</string>
-    <string name="sign_in_detail_new_external_signer">Alguien ha iniciado sesión en otro dispositivo. Si es tuyo, toca «Es mía, no vincular». Si no fuiste tú, toca «No fui yo».</string>
     <string name="sign_in_detail_before">Este dispositivo tenía sesión iniciada en la cuenta antes que este. Si aún lo tienes, vincula este dispositivo desde él o empieza de cero. Si no lo reconoces, toca «No lo reconozco».</string>
-    <string name="sign_in_detail_before_external_signer">Este dispositivo tenía sesión iniciada en la cuenta antes que este. Si no lo reconoces, toca «No lo reconozco».</string>
     <string name="sign_in_previously_linked">Un dispositivo vinculado aquí anteriormente no aparece en la lista actual de este dispositivo. Abre ambos dispositivos para comprobar el vínculo.</string>
     <string name="sign_in_reject">No fui yo</string>
     <string name="sign_in_reject_confirm">Se marcará en todos tus dispositivos que este inicio de sesión no fue tuyo y se mostrará una alerta de seguridad. El dispositivo seguirá conectado a la cuenta y tu clave seguirá siendo la misma.</string>
@@ -216,7 +214,7 @@
     </plurals>
     <string name="link_request_expired_attempt">Un dispositivo intentó vincularse el %1$s.</string>
     <string name="link_consent_requested_at">Solicitud a las %1$s</string>
-    <string name="link_consent_access">Un dispositivo vinculado puede leer tus chats, recibir tu historial y enviar mensajes en tu nombre.</string>
+    <string name="link_consent_access">El nuevo dispositivo podrá leer tus chats, incluido el historial, y enviar mensajes en tu nombre.</string>
     <string name="link_consent_scam">White Noise nunca se pondrá en contacto contigo para pedirte que vincules un dispositivo o compruebes emojis. Si alguien te lo pidió, es una estafa.</string>
     <string name="link_consent_on_call">Estás en una llamada. Los estafadores suelen guiar a sus víctimas por teléfono para vincular un dispositivo.</string>
     <string name="link_consent_with_me">Tengo el dispositivo nuevo conmigo</string>

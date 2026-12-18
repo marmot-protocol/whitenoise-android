@@ -121,6 +121,13 @@ internal fun ContentDrawScope.drawNativePage(
     val moving = header?.takeUnless { it.bounds.isEmpty || (chrome && it.presence >= 1f && it.offsetY == 0f) }
     val measuredBody = body?.takeUnless { it.isEmpty }
     val effectiveChromeAlpha = chromeAlpha.coerceIn(0f, 1f)
+    // Once every region is opaque and at rest, scrolling needs one normal draw. Keep the
+    // disjoint passes for a moving header, a fading body or a narrower incoming viewport.
+    val wholeBody = bodyLimit == null || bodyLimit == measuredBody
+    if (wholeBody && moving == null && fullyVisible(chrome, effectiveChromeAlpha, bodyPresence)) {
+        drawContent()
+        return
+    }
     if (chrome && effectiveChromeAlpha > 0f) {
         val excluded = listOfNotNull(measuredBody, moving?.bounds)
         drawAtAlpha(Rect(Offset.Zero, size), effectiveChromeAlpha) {
@@ -135,6 +142,13 @@ internal fun ContentDrawScope.drawNativePage(
         drawNativeBody(measuredBody, bodyLimit, bodyPresence)
     }
 }
+
+/** Allows a single draw only when the page includes both chrome and body at full opacity. */
+private fun fullyVisible(
+    chrome: Boolean,
+    chromeAlpha: Float,
+    bodyPresence: Float,
+): Boolean = chrome && chromeAlpha == 1f && bodyPresence == 1f
 
 private fun ContentDrawScope.drawNativeBody(
     body: Rect,

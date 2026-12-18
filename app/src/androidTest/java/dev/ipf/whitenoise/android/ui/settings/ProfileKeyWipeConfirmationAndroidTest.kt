@@ -9,14 +9,15 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -53,7 +54,7 @@ class ProfileKeyWipeConfirmationAndroidTest {
     fun amoled200PercentRtlKeywordGateAndSeparateActions() = exerciseDialog(largeRtl = true)
 
     private fun exerciseDialog(largeRtl: Boolean) {
-        val input = mutableStateOf("")
+        val input = TextFieldState()
         var confirmed = 0
         var dismissed = 0
         val context = composeRule.activity
@@ -65,8 +66,7 @@ class ProfileKeyWipeConfirmationAndroidTest {
             ) {
                 WhiteNoiseTheme(darkTheme = largeRtl, amoled = largeRtl, fontScale = if (largeRtl) 2f else 1f) {
                     ProfileKeyWipeConfirmationDialog(
-                        input = input.value,
-                        onInputChange = { input.value = it },
+                        input = input,
                         onConfirm = { confirmed++ },
                         onDismiss = { dismissed++ },
                     )
@@ -74,7 +74,7 @@ class ProfileKeyWipeConfirmationAndroidTest {
             }
         }
         val confirm = composeRule.onNodeWithTag("profile_keys.wipe_confirm")
-        val field = composeRule.onNodeWithText(context.getString(R.string.sign_out_and_wipe_confirm_field_label))
+        val field = composeRule.onNode(hasSetTextAction())
         val instruction =
             composeRule.onNodeWithText(context.getString(R.string.sign_out_and_wipe_confirm_instruction, keyword))
         confirm.assertIsNotEnabled()

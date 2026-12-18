@@ -5,7 +5,12 @@ internal data class NostrBech32Decoded(
     val data: List<Int>,
 )
 
-/** Minimal Bech32 codec shared by the temporary Android-side NIP-19 adapters. */
+/**
+ * Minimal Bech32 checksum helper retained strictly for synchronous Main-thread guards
+ * ([OutgoingSecretDetector] until `marmot-protocol/mdk#4252`, and [RecipientPastePolicy]
+ * clipboard admission). Public event and identity reference decoding uses MDK's shared
+ * `decodeReference` via [MdkReferenceDecoder].
+ */
 internal object NostrBech32Codec {
     fun decode(raw: String): NostrBech32Decoded? =
         raw

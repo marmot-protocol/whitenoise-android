@@ -305,6 +305,12 @@ test; diff/compare images are uploaded in `android-ci-reports-<flavor>-<shard>`.
 protected. PR descriptions show up to four inline comparisons and preserve links
 to the complete visual diff.
 
+Before pushing a change to a shared control, trace its callers through to each
+screen that renders it. Run the control’s screenshot tests and all affected
+screen tests on both Play and Zapstore. For example, a change to
+`FullSpectrumColorPicker` needs `FullSpectrumColorPickerScreenshotTest`,
+`ActionColorScreenshotTest` and `ChatBubbleColorsPreviewScreenshotTest`.
+
 **Re-baseline after an intentional UI change.** When you deliberately change a
 covered composable, regenerate the baselines and commit the updated PNGs:
 

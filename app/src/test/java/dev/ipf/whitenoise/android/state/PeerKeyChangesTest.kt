@@ -38,6 +38,7 @@ class PeerKeyChangesTest {
         val direct = change.copy(source = PeerPqKeyAlertSourceFfi.KEY_PACKAGE, groupIdHex = null)
         assertEquals(direct, listOf(direct).noticeFor("dm", change.accountIdHex)?.alert)
         assertNull(listOf(direct).noticeFor("dm", null))
+        assertEquals(change, listOf(direct, change).noticeFor(change.groupIdHex, change.accountIdHex)?.alert)
     }
 
     /** MDK hides a peer/hash across all routes, including KeyPackages and re-reported Welcome leaves. */

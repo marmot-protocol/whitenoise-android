@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -148,6 +149,7 @@ internal fun ConversationForegroundRestoreEffects(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val rootView = LocalView.current
+    val window = LocalWindowInfo.current
     ConversationHostPauseEffect(lifecycleOwner, scrollCoordinator.hostInterruptions)
     ConversationForegroundTimelineMeasureEffect(
         timelineViewport,
@@ -162,17 +164,13 @@ internal fun ConversationForegroundRestoreEffects(
     val currentScrollAnchorProvider by rememberUpdatedState(newValue = currentScrollAnchor)
     val currentScrollAnchorResolver by rememberUpdatedState(newValue = resolveScrollAnchorIndex)
     val currentTailIndexProvider by rememberUpdatedState(newValue = currentTailIndex)
-    val currentForegroundGeometryProvider by
-        rememberUpdatedState(
-            newValue = {
-                ConversationForegroundGeometry(
-                    viewportHeightPx =
-                        foregroundTimelineViewportHeight(timelineViewport, listState),
-                    imeBottomPx = imeInsets.getBottom(density),
-                    bottomChromeHeightPx = bottomChromeHeightObserver.currentHeightPx,
-                )
-            },
+    val currentForegroundGeometryProvider by rememberUpdatedState {
+        ConversationForegroundGeometry(
+            viewportHeightPx = foregroundTimelineViewportHeight(timelineViewport, listState),
+            imeBottomPx = imeInsets.getBottom(density),
+            bottomChromeHeightPx = bottomChromeHeightObserver.currentHeightPx,
         )
+    }
     val currentTimelineStructureProvider by rememberUpdatedState { controller.conversationTimelineStructure() }
     val currentForegroundSettleStateProvider by
         rememberUpdatedState(
@@ -328,6 +326,7 @@ internal fun ConversationForegroundRestoreEffects(
         suppressFocusRestore = suppressComposerFocusRestore,
         onPause = {
             foregroundFocusIntent.pause()
+            val retainKeyboard = ownsComposer(composerFocused, searchOpen)
             resumeScrollRestoreCoordinator.cancel()
             foregroundRestore?.cancel()
             foregroundRestore =
@@ -338,6 +337,7 @@ internal fun ConversationForegroundRestoreEffects(
                             scrollBookmark = scrollCoordinator.bookmark(currentScrollAnchorProvider()),
                             geometry = currentForegroundGeometryProvider(),
                             timelineStructure = currentTimelineStructureProvider(),
+                            focusedComposerWindow = window.containerSize.takeIf { retainKeyboard },
                         ),
                     )
                 } else {
@@ -419,5 +419,24 @@ private fun restoreConversationComposerFocus(
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
         }
+    }
+}
+
+/** Search can temporarily own the keyboard even if focus has not yet left the composer. */
+private fun ownsComposer(
+    focused: Boolean,
+    searching: Boolean,
+): Boolean = focused && !searching
+
+/** Edit, reply, and search input cancel pending foreground restoration. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun CancelRestoreOnInputChange(
+    controller: ConversationController,
+    searchOpen: () -> Boolean,
+    scrollCoordinator: ConversationScrollCoordinator,
+) {
+    LaunchedEffect(controller, controller.editingMessageId, controller.replyingTo, searchOpen()) {
+        scrollCoordinator.cancelForegroundRestoreForUserIntent()
     }
 }

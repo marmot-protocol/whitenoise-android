@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 internal class AccountInventory(
     initialAccounts: List<AccountSummaryFfi>,
+    private val onAccountsUpdated: (List<AccountSummaryFfi>) -> Unit = {},
 ) {
     private var accountsState by mutableStateOf(initialAccounts)
     private var loadedState by mutableStateOf(initialAccounts.isNotEmpty())
@@ -29,6 +30,7 @@ internal class AccountInventory(
         set(value) {
             accountsState = value
             publish()
+            onAccountsUpdated(value)
         }
 
     /**

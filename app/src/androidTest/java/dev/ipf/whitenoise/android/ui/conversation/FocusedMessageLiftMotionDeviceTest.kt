@@ -52,44 +52,53 @@ class FocusedMessageLiftMotionDeviceTest {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val (controller, density) = renderConversation()
         try {
-            val multiline =
-                checkNotNull(device.wait(Until.findObject(By.textContains("width stays locked")), TIMEOUT_MS))
-            val sourceWidthDp = multiline.visibleBounds.width() / density
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+            scenario.scenario.traceMotionFrames("lift") { mark ->
+                val multiline =
+                    checkNotNull(device.wait(Until.findObject(By.textContains("width stays locked")), TIMEOUT_MS))
+                val sourceWidthDp = multiline.visibleBounds.width() / density
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            longPress(device, multiline.visibleBounds)
-            val more = checkNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+                mark("lift_short")
+                longPress(device, multiline.visibleBounds)
+                val more = checkNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            val preview = device.wait(Until.findObject(By.descContains("width stays locked")), TIMEOUT_MS)
-            assertNotNull("lifted preview should expose its content description", preview)
-            val previewWidthDp = checkNotNull(preview).visibleBounds.width() / density
-            val maxBubbleDp = sourceWidthDp + BUBBLE_HORIZONTAL_PADDING_DP + WIDTH_TOLERANCE_DP
-            assertTrue(
-                "lifted preview ($previewWidthDp dp) must keep source bubble width (<= $maxBubbleDp dp)",
-                previewWidthDp <= maxBubbleDp,
-            )
+                val preview = device.wait(Until.findObject(By.descContains("width stays locked")), TIMEOUT_MS)
+                assertNotNull("lifted preview should expose its content description", preview)
+                val previewWidthDp = checkNotNull(preview).visibleBounds.width() / density
+                val maxBubbleDp = sourceWidthDp + BUBBLE_HORIZONTAL_PADDING_DP + WIDTH_TOLERANCE_DP
+                assertTrue(
+                    "lifted preview ($previewWidthDp dp) must keep source bubble width (<= $maxBubbleDp dp)",
+                    previewWidthDp <= maxBubbleDp,
+                )
 
-            more.click()
-            val fewer = checkNotNull(device.wait(Until.findObject(By.text("Fewer actions")), TIMEOUT_MS))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+                mark("more")
+                more.click()
+                val fewer = checkNotNull(device.wait(Until.findObject(By.text("Fewer actions")), TIMEOUT_MS))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            fewer.click()
-            assertNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+                mark("fewer")
+                fewer.click()
+                assertNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            device.pressBack()
-            assertTrue(device.wait(Until.gone(By.text("More actions")), TIMEOUT_MS))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+                mark("back_short")
+                device.pressBack()
+                assertTrue(device.wait(Until.gone(By.text("More actions")), TIMEOUT_MS))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            val tall = checkNotNull(device.wait(Until.findObject(By.textContains("Line one of a longer")), TIMEOUT_MS))
-            longPress(device, tall.visibleBounds)
-            assertNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+                val tall =
+                    checkNotNull(device.wait(Until.findObject(By.textContains("Line one of a longer")), TIMEOUT_MS))
+                mark("lift_tall")
+                longPress(device, tall.visibleBounds)
+                assertNotNull(device.wait(Until.findObject(By.text("More actions")), TIMEOUT_MS))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-            device.pressBack()
-            assertTrue(device.wait(Until.gone(By.text("More actions")), TIMEOUT_MS))
-            SystemClock.sleep(INSPECTION_PAUSE_MS)
+                mark("back_tall")
+                device.pressBack()
+                assertTrue(device.wait(Until.gone(By.text("More actions")), TIMEOUT_MS))
+                SystemClock.sleep(INSPECTION_PAUSE_MS)
+            }
         } finally {
             scenario.scenario.onActivity { controller.onCleared() }
         }

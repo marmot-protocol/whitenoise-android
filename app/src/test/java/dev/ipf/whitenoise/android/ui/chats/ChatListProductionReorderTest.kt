@@ -41,6 +41,40 @@ class ChatListProductionReorderTest {
     val composeRule = createComposeRule()
     private val original = listOf("A", "B", "C", "D", "E", "F")
 
+    /** A short list cannot follow the old head down a slot. Exercise a viewport with rows below it. */
+    @Test fun adjacentPromotionKeepsTheViewportAndUnchangedRowsStill() {
+        val initial = original + List(34) { "tail-$it" }
+        var ids by mutableStateOf(initial)
+        val state = mountRows { ids }
+        composeRule.waitForIdle()
+        assertTrue(state().canScrollForward)
+        val firstSlot = top("A")
+        val secondSlot = top("B")
+        val unchanged = top("C")
+        var previousA = firstSlot
+        var previousB = secondSlot
+        var sawCrossing = false
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread { ids = listOf("B", "A") + initial.drop(2) }
+        repeat(32) { frame ->
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.runOnIdle { }
+            val a = top("A")
+            val b = top("B")
+            assertTrue("displaced A reversed at frame $frame", a >= previousA - 0.5f)
+            assertTrue("promoted B reversed at frame $frame", b <= previousB + 0.5f)
+            assertEquals("unmoved C shifted at frame $frame", unchanged, top("C"), 0.5f)
+            assertEquals("viewport moved at frame $frame", 0, state().firstVisibleItemIndex)
+            assertEquals("viewport offset at frame $frame", 0, state().firstVisibleItemScrollOffset)
+            if (b > firstSlot + 1f && b < secondSlot - 1f) sawCrossing = true
+            previousA = a
+            previousB = b
+        }
+        assertTrue("the two rows should animate between slots", sawCrossing)
+        assertEquals(firstSlot, top("B"), 0.5f)
+        assertEquals(secondSlot, top("A"), 0.5f)
+    }
+
     /** Real preview/metadata measurement must not reverse a middle promotion's path. */
     @Test fun realMiddleRowAndDisplacedRowsMoveMonotonically() {
         var ids by mutableStateOf(original)
@@ -100,7 +134,7 @@ class ChatListProductionReorderTest {
     private fun mountRows(ids: () -> List<String>): () -> LazyListState {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appState = ChatRowPortFixtures.state(context)
-        val rows = original.associateWith(::realChatListMotionRow)
+        val rows = ids().associateWith(::realChatListMotionRow)
         var listState: LazyListState? = null
         composeRule.setUiOtherContent {
             Surface(Modifier.fillMaxSize()) {

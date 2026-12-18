@@ -81,26 +81,6 @@
         ]
       },
       {
-        "surface": "string:reply_media_document",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerAttachmentShelf.kt",
-        "anchor": "R.string.reply_media_document",
-        "test_ids": [
-          "MED-003",
-          "MED-009",
-          "MED-056"
-        ]
-      },
-      {
-        "surface": "string:reply_media_video",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerAttachmentShelf.kt",
-        "anchor": "R.string.reply_media_video",
-        "test_ids": [
-          "MED-003",
-          "MED-009",
-          "MED-056"
-        ]
-      },
-      {
         "surface": "string:composer_preview_attachment",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/ComposerAttachmentShelf.kt",
         "anchor": "R.string.composer_preview_attachment",

@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.ui.common.GLOBAL_TRANSIENT_NOTICE_TAG
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_TOP_BAR_BACK_TAG
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertTrue
@@ -166,6 +167,7 @@ class ProfileEditImeNoticeTest {
                 "the keyboard was not up ($keyboard px), so the banner was never competing with it",
                 keyboard >= MINIMUM_REAL_KEYBOARD_PX,
             )
+            assertNameFieldVisible()
             val notice = composeRule.onNodeWithTag(GLOBAL_TRANSIENT_NOTICE_TAG).fetchSemanticsNode().boundsInRoot
             val barBottom = editorBarBottomPx()
             val windowHeight =
@@ -186,6 +188,18 @@ class ProfileEditImeNoticeTest {
             samples += 1
         } while (SystemClock.uptimeMillis() < deadline)
         assertTrue("no sample was taken", samples > 0)
+    }
+
+    /** The entire decorated input must clear the pinned footer while the keyboard is present. */
+    private fun assertNameFieldVisible() {
+        val field = composeRule.onNodeWithTag(NAME_FIELD_TAG).fetchSemanticsNode()
+        val visible = field.boundsInRoot
+        val save = composeRule.onNodeWithTag(SAVE_TAG).fetchSemanticsNode().boundsInRoot
+        val footerTop = save.top - with(composeRule.density) { WhiteNoiseSpacing.PinnedActionInset.toPx() }
+        assertTrue(
+            "the focused Name field (${field.size.height} px) is clipped at $visible above Save $save",
+            visible.height >= field.size.height - TOLERANCE_PX && visible.bottom <= footerTop + TOLERANCE_PX,
+        )
     }
 
     /**

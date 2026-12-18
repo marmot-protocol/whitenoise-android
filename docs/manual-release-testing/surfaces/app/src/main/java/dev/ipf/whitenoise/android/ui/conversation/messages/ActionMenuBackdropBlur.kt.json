@@ -28,6 +28,15 @@
         ]
       },
       {
+        "surface": "ConversationScrim",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ActionMenuBackdropBlur.kt",
+        "anchor": "fun ConversationScrim(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-007"
+        ]
+      },
+      {
         "surface": "Focused message scrim waits for drawable preview",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ActionMenuBackdropBlur.kt",
         "anchor": "fun focusedMessageScrim(",

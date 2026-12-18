@@ -6,7 +6,6 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import dev.ipf.whitenoise.android.state.affectsDeviceSecurityStatus
 import dev.ipf.whitenoise.android.state.fetchDeviceSecurityStatus
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.HoldClaim
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.claimsHold
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
@@ -189,7 +189,7 @@ internal fun QuantumSafeReadyBadge(
 /** Explains the profile row's quantum-safe readiness indicator when tapped. */
 @Composable
 internal fun QuantumSafeReadyDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -201,7 +201,7 @@ internal fun QuantumSafeReadyDialog(onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.quantum_safe_ready)) },
         text = { Text(stringResource(R.string.quantum_safe_ready_details)) },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = dismiss, enabled = acceptsInput) {
                 Text(stringResource(R.string.ok))
             }
         },

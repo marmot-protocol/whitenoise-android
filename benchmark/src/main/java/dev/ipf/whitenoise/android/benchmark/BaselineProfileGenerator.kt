@@ -50,9 +50,8 @@ class BaselineProfileGenerator {
     }
 
     /**
-     * Records chat open to a visible transcript, a representative scroll
-     * through older history and back, and the member roster, for the
-     * Baseline Profile only.
+     * Records chat-list scrolling, chat open to a visible transcript, a representative scroll
+     * through older history and back, and the member roster, for the Baseline Profile only.
      */
     @Test
     fun generateCriticalUserJourneys() {
@@ -65,6 +64,7 @@ class BaselineProfileGenerator {
         ) {
             journeys.run {
                 launchToChatList()
+                scrollChatList()
                 openLocalTranscript(groupName)
                 scrollConversation()
                 returnToChatList()

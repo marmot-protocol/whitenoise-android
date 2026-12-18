@@ -37,13 +37,16 @@ class PollCustomDurationUiTest {
     @Test fun validatesAndPreservesCustomInput() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = false) {
-                var selection by remember { mutableStateOf(PollDeadlineSelection()) }
+                var choices by remember { mutableStateOf(PollDeadlineSelection()) }
+                val duration = remember { TextFieldState() }
+                val selection = choices.copy(customValue = duration.text.toString())
                 Surface(Modifier.width(320.dp)) {
                     PollCreateForm(
                         question = TextFieldState("Where?"),
                         options = listOf("Home", "Cafe").map { TextFieldState(it) },
                         multiple = false,
                         deadlineSelection = selection,
+                        customDuration = duration,
                         enabled = true,
                         deadlineIssue =
                             if (selection.customSelected && selection.customValue.isNotBlank()) {
@@ -54,7 +57,7 @@ class PollCustomDurationUiTest {
                         onRemoveOption = {},
                         onAddOption = {},
                         onMultipleChange = {},
-                        onDeadlineChange = { selection = it },
+                        onDeadlineChange = { choices = it },
                     )
                 }
             }

@@ -38,6 +38,15 @@
           "SET-004",
           "SET-005"
         ]
+      },
+      {
+        "surface": "ColorHexField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/FullSpectrumColorPicker.kt",
+        "anchor": "fun ColorHexField(",
+        "test_ids": [
+          "SET-004",
+          "SET-005"
+        ]
       }
     ],
     "settings_controls": [

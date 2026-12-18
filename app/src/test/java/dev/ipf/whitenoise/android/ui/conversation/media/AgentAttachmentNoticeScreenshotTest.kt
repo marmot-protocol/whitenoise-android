@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -130,6 +131,9 @@ class AgentAttachmentNoticeScreenshotTest {
             )
         }
         composeRule.onNodeWithText("Codex can't read this file").assertIsDisplayed()
+        composeRule.onNodeWithTag("conversation.composer.attachment.0").assertContentDescriptionEquals("Video")
+        composeRule.onNodeWithText("Video").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Remove attachment: Video").assertIsDisplayed()
     }
 
     /** A long agent name wraps at large text in AMOLED right-to-left. */

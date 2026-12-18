@@ -3,9 +3,12 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import android.content.Context
 import android.os.Looper
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -31,7 +34,6 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.nativePushCapabilityForContext
 import dev.ipf.whitenoise.android.ui.chats.WelcomeChats
-import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.settings.AccountScreen
 import dev.ipf.whitenoise.android.ui.settings.ChatsScreen
 import dev.ipf.whitenoise.android.ui.settings.HelpSupportScreen
@@ -117,6 +119,7 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
 
     @Test
     @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+    @OptIn(ExperimentalMaterial3Api::class)
     fun firstRunWalkthrough() =
         capture(
             "learn_white_noise_amoled",
@@ -144,7 +147,7 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 composeRule.onNodeWithText("Reply").assertExists()
                 composeRule.mainClock.advanceTimeBy(600)
                 composeRule
-                    .onNodeWithTag(FOCUSED_OVERLAY_FRAME_TEST_TAG)
+                    .settledPracticeMenu()
                     .captureRoboImage("src/test/snapshots/learn_white_noise_demo_actions_amoled.png")
                 composeRule.onNodeWithText("Reply").performClick()
                 composeRule.mainClock.advanceTimeBy(600)
@@ -166,7 +169,10 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
                 composeRule.onNodeWithText("Built on Marmot").assertExists()
             },
         ) {
-            LearnWhiteNoiseScreen(onBack = {}, openSetting = { { } })
+            // The previous long press can still ripple behind the next menu after the Compose clock stops.
+            CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                LearnWhiteNoiseScreen(onBack = {}, openSetting = { { } })
+            }
         }
 
     @Test

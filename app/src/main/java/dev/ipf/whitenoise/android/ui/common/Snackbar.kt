@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -130,23 +131,14 @@ fun SwipeDismissibleSnackbar(
         ConfirmationBubble(title = visuals.message, modifier = margin, kind = visuals.kind)
         return
     }
-    val dismissState =
-        key(data) {
-            rememberSwipeToDismissBoxState(
-                confirmValueChange = { target ->
-                    if (target != SwipeToDismissBoxValue.Settled) {
-                        data.dismiss()
-                    }
-                    // Let the box animate the snackbar off in the swipe
-                    // direction; data.dismiss() pulls it from the host so it
-                    // does not re-enter once the gesture settles.
-                    true
-                },
-            )
-        }
+    val dismissState = key(data) { rememberSwipeToDismissBoxState() }
     SwipeToDismissBox(
         state = dismissState,
         backgroundContent = {},
+        // Keep the resting shadow while clipping the card as it swipes out of the region.
+        modifier = Modifier.graphicsLayer { clip = dismissState.dismissDirection != SwipeToDismissBoxValue.Settled },
+        // Keep the host alive through the drag and settle, even if the user reverses direction.
+        onDismiss = { data.dismiss() },
     ) {
         val deletionVisuals = (data.visuals as? ToastSnackbarVisuals)?.takeIf { it.details != null }
         if (deletionVisuals != null) {

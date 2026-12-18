@@ -94,6 +94,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
                     onSetting = { _, _ -> },
                     onDetails = {},
                     onTarget = {},
+                    onPickTarget = {},
                 )
             },
         )
@@ -127,7 +128,15 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
             title = "Engineering",
             subtitle = "5 members",
             entries = entries,
-            popup = { AgentSelectorMenuContent(entries, onSetting = { _, _ -> }, onDetails = {}, onTarget = {}) },
+            popup = {
+                AgentSelectorMenuContent(
+                    entries,
+                    onSetting = { _, _ -> },
+                    onDetails = {},
+                    onTarget = {},
+                    onPickTarget = {},
+                )
+            },
         )
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_two_working_light.png")
     }
@@ -145,7 +154,15 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
             title = "Design review",
             subtitle = "3 members",
             entries = entries,
-            popup = { AgentSelectorMenuContent(entries, onSetting = { _, _ -> }, onDetails = {}, onTarget = {}) },
+            popup = {
+                AgentSelectorMenuContent(
+                    entries,
+                    onSetting = { _, _ -> },
+                    onDetails = {},
+                    onTarget = {},
+                    onPickTarget = {},
+                )
+            },
         )
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_single_group_targeted_light.png")
     }
@@ -254,7 +271,15 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
             title = "Engineering",
             subtitle = "5 members",
             entries = entries,
-            popup = { AgentSelectorMenuContent(entries, onSetting = { _, _ -> }, onDetails = {}, onTarget = {}) },
+            popup = {
+                AgentSelectorMenuContent(
+                    entries,
+                    onSetting = { _, _ -> },
+                    onDetails = {},
+                    onTarget = {},
+                    onPickTarget = {},
+                )
+            },
             dark = dark,
         )
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_targeted_root_$suffix.png")

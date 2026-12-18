@@ -2,13 +2,14 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -28,13 +29,20 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalConversationHeldImeBottom
  */
 internal fun composerBottomClusterAppliesImePadding(showEmojiPane: Boolean): Boolean = !showEmojiPane
 
+/** Minimum bottom inset in pixels while the same focused conversation restores its keyboard. */
+internal val LocalComposerResumeImeBottom = compositionLocalOf { 0 }
+
+/** Inset padding consumes what it reserves, so a returning keyboard only adds its remaining height. */
+@Composable
 internal fun composerBottomClusterModifier(
     showEmojiPane: Boolean,
     base: Modifier = Modifier,
 ): Modifier {
     val withNav = base.navigationBarsPadding()
     return if (composerBottomClusterAppliesImePadding(showEmojiPane)) {
-        withNav.imePadding()
+        val paused = LocalComposerResumeImeBottom.current
+        val padded = withNav.imePadding()
+        if (paused > 0) padded.windowInsetsPadding(WindowInsets(bottom = paused)) else padded
     } else {
         withNav
     }
@@ -50,21 +58,20 @@ internal fun rememberComposerBottomInset(
     val density = LocalDensity.current
     val navigationInsets = WindowInsets.navigationBars
     val imeTargetInsets = WindowInsets.imeAnimationTarget
-    val liveImeInsets = WindowInsets.ime
     val heldImeBottom = LocalConversationHeldImeBottom.current.takeIf { usesScaffoldHold }
-    return remember(density, navigationInsets, imeTargetInsets, liveImeInsets, heldImeBottom, showEmojiPane) {
+    val paused = LocalComposerResumeImeBottom.current
+    return remember(density, navigationInsets, imeTargetInsets, heldImeBottom, showEmojiPane, paused) {
         derivedStateOf(structuralEqualityPolicy()) {
             with(density) {
                 val navigationBottom = navigationInsets.getBottom(this).toDp()
                 if (composerBottomClusterAppliesImePadding(showEmojiPane)) {
                     composerBottomInset(
-                        imeTargetBottom = imeTargetInsets.getBottom(this).toDp(),
+                        imeTargetBottom = maxOf(imeTargetInsets.getBottom(this), paused).toDp(),
                         navigationBottom = navigationBottom,
                         heldImeBottom = heldImeBottom?.invoke(),
-                        liveImeBottom = if (heldImeBottom == null) 0.dp else liveImeInsets.getBottom(this).toDp(),
                     )
                 } else {
-                    navigationBottom
+                    if (heldImeBottom == null) navigationBottom else 0.dp
                 }
             }
         }
@@ -76,13 +83,12 @@ internal fun composerBottomInset(
     imeTargetBottom: Dp,
     navigationBottom: Dp,
     heldImeBottom: Dp?,
-    liveImeBottom: Dp,
 ): Dp =
     if (heldImeBottom == null) {
         maxOf(imeTargetBottom, navigationBottom)
     } else {
-        // The scaffold has already shrunk the constraints by the hold and consumed the live inset.
-        maxOf(0.dp, imeTargetBottom - heldImeBottom, navigationBottom - liveImeBottom)
+        // The scaffold consumes the bottom navigation strip throughout the hold.
+        (imeTargetBottom - maxOf(heldImeBottom, navigationBottom)).coerceAtLeast(0.dp)
     }
 
 /**

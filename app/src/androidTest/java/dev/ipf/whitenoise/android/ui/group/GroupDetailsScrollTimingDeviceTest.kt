@@ -66,6 +66,21 @@ class GroupDetailsScrollTimingDeviceTest {
             "Use the non-debuggable benchmarkRelease app for frame timing."
         }
         check(BuildConfig.BUILD_TYPE == "benchmarkRelease")
+        withPopulatedGroup { window, bounds ->
+            repeat(WARMUP_PAIRS) { scrollPair(bounds) }
+            measureScroll(window, bounds)
+        }
+    }
+
+    /** Exercise both directions visually on the isolated debug build without reporting benchmark numbers. */
+    @Test
+    fun scrollPopulatedGroupInBothDirections() {
+        withPopulatedGroup { _, bounds -> scrollPair(bounds) }
+    }
+
+    /** Runs the gesture against the visible overview bounds once the group title appears. */
+    private fun withPopulatedGroup(exercise: (Window, Rect) -> Unit) {
+        val app = instrumentation.targetContext
         check(ValueAnimator.areAnimatorsEnabled()) { "AMOLED contour motion requires system animations." }
         prepareEmptyApp(app.applicationContext as WhiteNoiseApplication)
         val (state, controller) = loadGroup()
@@ -84,8 +99,7 @@ class GroupDetailsScrollTimingDeviceTest {
             try {
                 val bounds = checkNotNull(device.wait(Until.findObject(By.res(OVERVIEW)), UI_TIMEOUT_MS)).visibleBounds
                 checkNotNull(device.wait(Until.findObject(By.res(GROUP_TITLE)), UI_TIMEOUT_MS))
-                repeat(WARMUP_PAIRS) { scrollPair(bounds) }
-                measureScroll(window, bounds)
+                exercise(window, bounds)
             } finally {
                 scenario.onActivity { controller.onCleared() }
             }

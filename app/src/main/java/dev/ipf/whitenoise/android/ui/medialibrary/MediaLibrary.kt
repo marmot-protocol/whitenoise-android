@@ -68,6 +68,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
@@ -529,11 +530,7 @@ internal fun EmptyPlaceholder(label: String) {
     SharedContentEmptyState(label)
 }
 
-// Shared LazyColumn skeleton for the Voice/Files/URLs tabs: groups already
-// newest-first items by calendar month and emits a sticky-style month header
-// per section, matching the grids' separators. [keyOf] keys each row stably.
-
-/** Month-sectioned list shared by the voice, file and link tabs. */
+/** Month-sectioned list shared by the voice, file and link tabs, keyed stably by [keyOf]. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun <T> MonthSectionedColumn(
@@ -553,12 +550,13 @@ internal fun <T> MonthSectionedColumn(
         WhiteNoiseLazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = 24.dp),
+            backdrop = rememberSurfaceContainerLowBackdrop(),
             modifier = Modifier.fillMaxSize().then(viewport).trackWhiteNoiseHeader(listState),
         ) {
             sections.forEach { section ->
                 item(key = "header-${section.sectionKey}") {
                     Text(
-                        monthLabel(section.monthKey),
+                        monthLabel(section.monthKey, LocalConfiguration.current.locales[0]),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(16.dp).semantics { heading() },
                     )

@@ -59,6 +59,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.navigation.floatingDictationFooter
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseElevation
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -131,6 +132,7 @@ internal fun SettingsList(
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
     listTag: String = "settings.list",
     itemModifier: @Composable LazyItemScope.(Any?) -> Modifier = { Modifier },
+    backdrop: (() -> Color)? = rememberSurfaceContainerLowBackdrop(),
     content: LazyListScope.() -> Unit,
 ) {
     val firstRun = LocalFirstRunSettings.current
@@ -158,41 +160,47 @@ internal fun SettingsList(
             state = state,
             contentPadding = contentPadding,
             verticalArrangement = verticalArrangement,
-            content = {
-                val indices = mutableMapOf<Any, Int>()
-                var itemIndex = 0
-                val list = this
-                val scope =
-                    object : LazyListScope by list {
-                        /** Adds one lazy item to the settings list. */
-                        override fun item(
-                            key: Any?,
-                            contentType: Any?,
-                            content: @Composable LazyItemScope.() -> Unit,
-                        ) {
-                            if (firstRun?.allowsItem(key) == false) return
-                            if (key != null) indices[key] = itemIndex
-                            itemIndex++
-                            list.item(key, contentType) {
-                                CompositionLocalProvider(LocalSettingsSearchItemKey provides key) {
-                                    Column(modifier = itemModifier(key)) {
-                                        SettingsSearchRowReveal(null) {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-                                            ) {
-                                                content()
-                                            }
-                                        }
-                                    }
+            backdrop = backdrop,
+            content = { itemIndices.value = emitSettingsListItems(firstRun, itemModifier, content) },
+        )
+    }
+}
+
+/** Emits filtered settings list items into [LazyListScope] and returns their key-to-index map. */
+private fun LazyListScope.emitSettingsListItems(
+    firstRun: FirstRunSettingsAccess?,
+    itemModifier: @Composable LazyItemScope.(Any?) -> Modifier,
+    content: LazyListScope.() -> Unit,
+): Map<Any, Int> {
+    val indices = mutableMapOf<Any, Int>()
+    var itemIndex = 0
+    val list = this
+    val scope =
+        object : LazyListScope by list {
+            /** Adds one lazy item to the settings list. */
+            override fun item(
+                key: Any?,
+                contentType: Any?,
+                content: @Composable LazyItemScope.() -> Unit,
+            ) {
+                if (firstRun?.allowsItem(key) == false) return
+                if (key != null) indices[key] = itemIndex
+                itemIndex++
+                list.item(key, contentType) {
+                    CompositionLocalProvider(LocalSettingsSearchItemKey provides key) {
+                        Column(modifier = itemModifier(key)) {
+                            SettingsSearchRowReveal(null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
+                                    content()
                                 }
                             }
                         }
                     }
-                scope.content()
-                itemIndices.value = indices
-            },
-        )
-    }
+                }
+            }
+        }
+    scope.content()
+    return indices
 }
 
 /**
@@ -353,7 +361,10 @@ internal fun SettingsGroupPanel(
         shape = context.shapes.shape,
         modifier = modifier.fillMaxWidth().settingsRowBorder(context),
     ) {
-        Column(Modifier.fillMaxWidth(), content = content)
+        // The scaffold's field fill is the panel surface. Restore the shared field's own fill here.
+        CompositionLocalProvider(LocalWhiteNoiseTextFieldContainerColor provides Color.Unspecified) {
+            Column(Modifier.fillMaxWidth(), content = content)
+        }
     }
 }
 

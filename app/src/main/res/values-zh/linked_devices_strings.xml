@@ -51,7 +51,7 @@
     <string name="link_device_this_detail">加入已与此账户关联的设备。</string>
     <string name="link_device_add_title">添加新设备</string>
     <string name="link_device_add_steps">在新设备上登录此账户，并在询问时选择关联此设备。然后在这里确认表情符号。在关联完成前，请让两台设备上的 White Noise 保持打开。</string>
-    <string name="link_device_external_signer">使用外部签名应用签名的账户暂时无法关联设备。</string>
+    <string name="link_device_signer_approves">你的签名应用会请你批准。</string>
     <string name="link_device_waiting_title">在另一台设备上打开 White Noise</string>
     <string name="link_device_waiting_detail">在已登录此账号的另一台设备上打开 White Noise，在那里找到关联请求，并让两边的应用都保持打开。</string>
     <string name="link_device_compare_title">比较表情符号</string>
@@ -138,9 +138,7 @@
     <string name="sign_in_question_new">这是你本人吗？</string>
     <string name="sign_in_question_before">你还持有这台设备吗？</string>
     <string name="sign_in_detail_new">有人在另一台设备上登录了此账号。如果是你本人，可以关联那台设备。如果是你不想关联的自己的应用，请点按“是我的，不关联”。如果不是你，请点按“不是我本人”。</string>
-    <string name="sign_in_detail_new_external_signer">有人在另一台设备上登录了此账号。如果是你的，请点按“是我的，不关联”。如果不是你，请点按“不是我本人”。</string>
     <string name="sign_in_detail_before">这台设备在当前设备之前就已登录此账户。如果你还持有它，请从它那里关联当前设备，或者重新开始。如果你不认识它，请点按“我不认识这台设备”。</string>
-    <string name="sign_in_detail_before_external_signer">这台设备在当前设备之前就已登录此账户。如果你不认识它，请点按“我不认识这台设备”。</string>
     <string name="sign_in_previously_linked">之前在此关联的一台设备不在此设备当前的列表中。请打开两台设备以检查关联。</string>
     <string name="sign_in_reject">不是我本人</string>
     <string name="sign_in_reject_confirm">你的所有设备都会标记此次登录并非你本人操作，并显示安全警告。那台设备仍会保持登录，你的密钥也不会改变。</string>
@@ -215,7 +213,7 @@
     </plurals>
     <string name="link_request_expired_attempt">%1$s 有设备尝试关联。</string>
     <string name="link_consent_requested_at">请求时间：%1$s</string>
-    <string name="link_consent_access">关联设备可以读取你的聊天、获取聊天记录，还能以你的名义发送消息。</string>
+    <string name="link_consent_access">新设备可以读取新旧消息，并以你的名义发送消息。</string>
     <string name="link_consent_scam">White Noise 不会联系你要求关联设备或核对表情符号。如果有人要求你这么做，那是诈骗。</string>
     <string name="link_consent_on_call">你正在通话。诈骗者常在电话里指导受害者关联设备。</string>
     <string name="link_consent_with_me">新设备就在我手边</string>

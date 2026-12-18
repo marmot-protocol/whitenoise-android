@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.ReportMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.reactions.ConfigureReactionsSheet
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.AddRelaySheet
+import dev.ipf.whitenoise.android.ui.settings.FolderPeople
 import dev.ipf.whitenoise.android.ui.settings.SmartFolderAddFilter
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -79,7 +80,7 @@ class MaterialSheetMotionCaptureTest {
 
     @Test fun captureFilterChoices() =
         chapter("folder-filter-sheet", { close ->
-            SmartFolderAddFilter(people = emptyList(), resolveKey = { null }, onDismiss = close, onDone = { close() })
+            SmartFolderAddFilter(people = FolderPeople(emptyList()) { null }, onDismiss = close, onDone = { close() })
         }) { rule.onNodeWithContentDescription("Close").performClick() }
 
     @Test fun captureAddRelay() =

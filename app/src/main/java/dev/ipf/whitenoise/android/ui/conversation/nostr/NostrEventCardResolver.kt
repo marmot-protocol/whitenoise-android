@@ -61,6 +61,8 @@ internal data class NostrEventCardModel(
     val highlight: NostrHighlightContent? = null,
     /** Complete verified event fields and accepted JSON carried into the reader for inspection (#5160). */
     val rawEventData: NostrEventRawData? = null,
+    /** The relay-hinted nostr: URI supplied by MDK for copying this event or coordinate. */
+    val shareReference: String? = null,
 )
 
 internal val NostrEventCardModel.literalReaderBody: Boolean

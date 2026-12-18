@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "ConversationMotionHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
+        "anchor": "fun ConversationMotionHost(",
+        "test_ids": [
+          "MSG-007"
+        ]
+      },
+      {
         "surface": "DrawFlight",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
         "anchor": "fun DrawFlight(",
@@ -22,7 +30,7 @@
       {
         "surface": "Immediate edit flight tracking live composer bounds",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
-        "anchor": "runUnifiedEditFlight(progress, chromeProgress, imeState, readMetrics)",
+        "anchor": "runUnifiedEditFlight(progress, imeState, readMetrics)",
         "test_ids": [
           "MSG-007"
         ]
@@ -36,9 +44,17 @@
         ]
       },
       {
-        "surface": "Continuous bubble motion while the keyboard wakes",
+        "surface": "Visible edit bubble through the popup handoff",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
-        "anchor": "imeState.editWakeSource(active.source, metrics)",
+        "anchor": "active.preview.drawn(view)",
+        "test_ids": [
+          "MSG-007"
+        ]
+      },
+      {
+        "surface": "The Edit bubble moves and changes width together from the first frame after the preview handoff",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ComposerEditMotion.kt",
+        "anchor": "active.preview.awaitEditStart(",
         "test_ids": [
           "MSG-007"
         ]

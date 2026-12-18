@@ -346,13 +346,10 @@ internal fun ForwardMessagePickerContent(
                 filter.folderId,
                 folderRows,
             )
+    val searched = rememberForwardSearch(appState, titledTargets, titleOwner, destination.selectedAccountIdHex, query)
     val filteredTargets =
-        remember(titledTargets, query, folderRows, filter.folderId, filter.reviewingSelected, selected) {
-            val needle = query.trim()
-            titledTargets.filter { (item, title) ->
-                (needle.isEmpty() || title.contains(needle, ignoreCase = true)) &&
-                    filter.accepts(item.group.groupIdHex, folderRows, selected)
-            }
+        remember(searched, folderRows, filter.folderId, filter.reviewingSelected, selected) {
+            searched.filter { (item, _) -> filter.accepts(item.group.groupIdHex, folderRows, selected) }
         }
     val visibleIds = filteredTargets.map { (item, _) -> item.group.groupIdHex.lowercase(Locale.ROOT) }
     val needsReview = selectedDestinationsHidden(selected, visibleIds)

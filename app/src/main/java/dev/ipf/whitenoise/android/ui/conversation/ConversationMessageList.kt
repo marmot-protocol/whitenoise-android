@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,7 +62,6 @@ internal fun ConversationMessageList(
     val controller = transcript.controller
     val scope = transcript.scope
     val navigationState = transcript.search.navigationState
-    val loadFailurePlacement = transcript.search.loadFailurePlacement
     val timelineViewport = transcript.chrome.timelineViewport
     val routeTransitionInProgress = transcript.routeTransitionInProgress
     val list = transcript.list
@@ -77,6 +78,10 @@ internal fun ConversationMessageList(
     var seededTailAlignmentRetryGeneration by list.seededTailState.retryGeneration
     val stickyDayLabelState = list.stickyDayLabelState
     val rows = list.rows
+    val headerMotion =
+        remember(rows.tailEntrance, rows.claimedSendPresentation) {
+            Modifier.conversationTailHeaderMotion(rows.tailEntrance, rows.claimedSendPresentation)
+        }
     val timelineContentTypes = rememberTimelineContentTypes(controller)
     val textSelectionMessageId by rows.textSelectionMessageIdState
     val openActionMenuId by rows.openActionMenuIdState
@@ -142,7 +147,7 @@ internal fun ConversationMessageList(
                     // own — which left the whole transcript clipped to a message link (#4708).
                     .drawWithContent {
                         if (transcriptRevealReady()) {
-                            drawContent()
+                            drawTranscriptAboveRetiredSend(rows.tailEntrance, overlayPaddingState)
                             if (renderedTimeline.isNotEmpty()) navigationState.markTranscriptPresented()
                             ConversationTranscriptDrawProbe.drawn(
                                 controller,
@@ -186,18 +191,8 @@ internal fun ConversationMessageList(
             conversationPendingCollectionRows(transcript, collectionDetails)
             conversationLoadErrorItem(
                 key = "conversation-load-error-bottom",
-                error = controller.error,
-                placement = loadFailurePlacement,
-                errorEdge = controller.errorEdge,
+                transcript = transcript,
                 targetEdge = ConversationLoadFailureEdge.BOTTOM,
-                onRetry = {
-                    scope.launch {
-                        controller.retryLoadFailure()
-                        navigationState.focusTargetRetry.retry(
-                            loadFailurePresent = controller.error != null,
-                        )
-                    }
-                },
             )
             controller.pendingMembershipActivity?.let { activity ->
                 item(
@@ -226,10 +221,11 @@ internal fun ConversationMessageList(
             ) { index, item ->
                 ConversationTimelineListRow(index, item, transcript, collectionDetails)
             }
+            // Only rows above the messages change slots when a new message enters at the tail.
             if (controller.hasMoreBefore || controller.isLoadingOlder) {
                 item(key = "older-messages-loading", contentType = TimelineContentType.OlderMessages) {
                     Box(
-                        Modifier.fillMaxWidth().height(40.dp),
+                        headerMotion.fillMaxWidth().height(40.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (controller.isLoadingOlder) {
@@ -247,27 +243,18 @@ internal fun ConversationMessageList(
             }
             if (hasRetentionHistoryBoundary) {
                 item(key = "retention-history-boundary", contentType = TimelineContentType.RetentionBoundary) {
-                    ConversationHistoryBoundary(controller.group.disappearingMessageSecs)
+                    ConversationHistoryBoundary(controller.group.disappearingMessageSecs, modifier = headerMotion)
                 }
             }
             conversationLoadErrorItem(
                 key = "conversation-load-error-top",
-                error = controller.error,
-                placement = loadFailurePlacement,
-                errorEdge = controller.errorEdge,
+                transcript = transcript,
                 targetEdge = ConversationLoadFailureEdge.TOP,
-                onRetry = {
-                    scope.launch {
-                        controller.retryLoadFailure()
-                        navigationState.focusTargetRetry.retry(
-                            loadFailurePresent = controller.error != null,
-                        )
-                    }
-                },
+                modifier = headerMotion,
             )
             if (controller.conversationGroupRecoveryRowVisible()) {
                 item(key = "group-recovery", contentType = TimelineContentType.GroupRecovery) {
-                    ConversationGroupRecoveryCard(controller, appState)
+                    ConversationGroupRecoveryCard(controller, appState, modifier = headerMotion)
                 }
             }
             item(key = "top-spacer", contentType = TimelineContentType.TopSpacer) { Spacer(Modifier.height(4.dp)) }
@@ -295,6 +282,19 @@ internal fun ConversationMessageList(
         if (transcriptReadyToReveal) {
             ConversationJumpControls(transcript, overlayPadding)
         }
+    }
+}
+
+/** Keeps shifted native rows clear of the composer while a retired send settles. */
+private fun ContentDrawScope.drawTranscriptAboveRetiredSend(
+    entrance: ConversationTailEntrance,
+    composerOverlap: State<Dp>,
+) {
+    if (entrance.sendFallingBack) {
+        val composerTop = (size.height - composerOverlap.value.toPx()).coerceAtLeast(0f)
+        clipRect(bottom = composerTop) { this@drawTranscriptAboveRetiredSend.drawContent() }
+    } else {
+        drawContent()
     }
 }
 

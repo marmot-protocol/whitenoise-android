@@ -15,13 +15,12 @@ import androidx.compose.runtime.setValue
 @Composable
 internal fun rememberComposerShareRevision(
     externalRevision: Int,
-    editingMessageId: String?,
+    editingMessageId: () -> String?,
 ): Int {
     var appliedRevision by remember { mutableIntStateOf(externalRevision) }
-    LaunchedEffect(externalRevision, editingMessageId) {
-        if (editingMessageId == null) {
-            appliedRevision = externalRevision
-        }
+    // Only subscribe the draft owner to edit changes while a share is pending.
+    if (appliedRevision != externalRevision && editingMessageId() == null) {
+        LaunchedEffect(externalRevision) { appliedRevision = externalRevision }
     }
     return appliedRevision
 }

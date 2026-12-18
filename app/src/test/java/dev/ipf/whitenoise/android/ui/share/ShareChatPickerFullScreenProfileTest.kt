@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.PickerQuery
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -198,8 +199,8 @@ class ShareChatPickerFullScreenProfileTest {
     }
 
     @Test fun npubSearchRequiresFullIdentityThreshold() {
-        assertFalse(looksLikeShareIdentityNeedle("npub1"))
-        assertTrue(looksLikeShareIdentityNeedle("npub1abc"))
+        assertFalse(PickerQuery("npub1").matchesKey(NPUB_PEER_A))
+        assertTrue(PickerQuery("npub1aaa").matchesKey(NPUB_PEER_A))
     }
 
     @Test fun visibleMultiMemberTitleRemainsSearchableWhenMemberProfilesResolve() {
