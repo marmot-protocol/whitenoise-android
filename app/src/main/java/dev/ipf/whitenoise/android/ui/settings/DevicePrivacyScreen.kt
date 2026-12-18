@@ -83,24 +83,7 @@ internal fun DevicePrivacyScreen(
                     destination = SettingsDetail.DevicePrivacy,
                     surface = "device-protection",
                 ) {
-                    switchRow(
-                        "screen_security",
-                        R.string.allow_chat_screenshots,
-                        !appState.allowChatScreenshotsInChats,
-                        { appState.updateAllowChatScreenshotsInChats(!it) },
-                        R.drawable.ic_screenshot_monitor,
-                        R.string.explanation_privacy_screen_security,
-                        R.string.allow_chat_screenshots_subtitle,
-                    )
-                    switchRow(
-                        "incognito_keyboard",
-                        R.string.force_incognito_keyboard,
-                        appState.forceIncognitoKeyboard,
-                        { appState.updateForceIncognitoKeyboard(it) },
-                        R.drawable.ic_keyboard,
-                        R.string.explanation_privacy_incognito_keyboard,
-                        R.string.incognito_keyboard_detail,
-                    )
+                    devicePrivacySwitches(appState)
                     switchRow(
                         "wipe_when_unlinked",
                         R.string.wipe_when_unlinked,
@@ -198,6 +181,36 @@ internal fun DevicePrivacyScreen(
             },
         )
     }
+}
+
+/** Device-wide protections that take effect immediately without a credential challenge. */
+private fun SettingsGroupScope.devicePrivacySwitches(appState: WhiteNoiseAppState) {
+    switchRow(
+        "screen_security",
+        R.string.allow_chat_screenshots,
+        !appState.allowChatScreenshotsInChats,
+        { appState.updateAllowChatScreenshotsInChats(!it) },
+        R.drawable.ic_screenshot_monitor,
+        R.string.explanation_privacy_screen_security,
+        R.string.allow_chat_screenshots_subtitle,
+    )
+    switchRow(
+        "incognito_keyboard",
+        R.string.force_incognito_keyboard,
+        appState.forceIncognitoKeyboard,
+        { appState.updateForceIncognitoKeyboard(it) },
+        R.drawable.ic_keyboard,
+        R.string.explanation_privacy_incognito_keyboard,
+        R.string.incognito_keyboard_detail,
+    )
+    switchRow(
+        "ask_before_opening_files",
+        R.string.ask_before_opening_files,
+        appState.settings.askBeforeOpeningFiles,
+        appState.settings::updateAskBeforeOpeningFiles,
+        R.drawable.ic_open_in_new,
+        R.string.explanation_privacy_external_files,
+    )
 }
 
 /** Updates wipe-when-unlinked; turning it on runs asynchronously until MDK confirms the account list. */
