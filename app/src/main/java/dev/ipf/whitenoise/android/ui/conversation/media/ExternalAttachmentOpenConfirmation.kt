@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +24,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +39,8 @@ import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.AppHostSettings
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
+import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -275,11 +275,10 @@ internal fun ExternalAttachmentOpenDialog(
         } ?: stringResource(R.string.media_external_open_confirm_type, prompt.verifiedMime)
     ConfirmDialog(
         ownerKey = ownerKey,
-        icon = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
         title = stringResource(R.string.media_external_open_confirm_title),
         message = stringResource(R.string.media_external_open_confirm_message),
         identity = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
                 Text(
                     prompt.fileName,
                     style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
@@ -289,23 +288,23 @@ internal fun ExternalAttachmentOpenDialog(
                 )
                 Text(
                     typeLine,
-                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            if (prompt.canRemember) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag(EXTERNAL_OPEN_REMEMBER_TAG)
-                            .toggleable(rememberChoice, role = Role.Checkbox) { rememberChoice = it },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    WhiteNoiseSelectionCheckbox(checked = rememberChoice)
-                    Text(stringResource(R.string.media_external_open_dont_ask_again))
+                if (prompt.canRemember) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag(EXTERNAL_OPEN_REMEMBER_TAG)
+                                .toggleable(rememberChoice, role = Role.Checkbox) { rememberChoice = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
+                    ) {
+                        WhiteNoiseSelectionCheckbox(checked = rememberChoice)
+                        Text(stringResource(R.string.media_external_open_dont_ask_again))
+                    }
                 }
             }
         },
