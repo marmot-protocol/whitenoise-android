@@ -184,8 +184,9 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
                 )
             when {
                 blockedAttempt != null -> blockedSelection = blockedAttempt
-                activated || accountSetup.controller != null -> {
-                    if (!activated) firstRunChats.complete(target)
+                activated -> return
+                accountSetup.controller != null -> {
+                    firstRunChats.complete(target)
                     return
                 }
                 else -> break

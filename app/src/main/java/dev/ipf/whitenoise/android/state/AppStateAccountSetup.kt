@@ -19,7 +19,7 @@ internal suspend fun WhiteNoiseAppState.routePendingAccountSetup(
         withAccountLifetime {
             val runtimeCurrent = marmotOrNull() === native && runtimeGeneration == epoch
             if (runtimeCurrent && accountSwitchHandoff.isCurrent(selectionGeneration)) {
-                if (activeAccountRef == label) activeAccountRef = null
+                clearActiveAccountForPendingSetup(label)
                 if (!request.openPendingSetup ||
                     accountSetup.needsRecovery(label) ||
                     accountSetup.eligibilityState.isReadFailed(label)

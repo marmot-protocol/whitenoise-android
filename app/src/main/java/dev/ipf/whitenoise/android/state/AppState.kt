@@ -924,6 +924,11 @@ class WhiteNoiseAppState private constructor(
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))
         private set
 
+    /** Clears the matching provisional selection after the setup admission check claims the account lifetime. */
+    internal fun clearActiveAccountForPendingSetup(label: String) {
+        if (activeAccountRef == label) activeAccountRef = null
+    }
+
     private val hostPreferenceCommitMutex = Mutex()
 
     // Constructed here so the media auto-download matrix reads `accounts`, `activeAccountRef` and `preferences`
