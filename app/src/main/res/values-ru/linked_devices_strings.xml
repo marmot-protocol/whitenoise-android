@@ -219,7 +219,7 @@
     <string name="link_request_expired_attempt">Устройство пыталось привязаться: %1$s.</string>
     <string name="link_consent_requested_at">Запрос в %1$s</string>
     <string name="link_consent_access">Новое устройство сможет читать ваши сообщения, включая старые, и писать от вашего имени.</string>
-    <string name="link_consent_scam">White Noise никогда не попросит вас связать устройство или сверить эмодзи. Если кто-то просит об этом, это мошенничество.</string>
+    <string name="link_consent_scam">White Noise никогда не свяжется с вами с просьбой связать устройство или проверить эмодзи. Если кто-то попросил об этом, это мошенничество.</string>
     <string name="link_consent_on_call">Вы разговариваете по телефону. Мошенники часто подсказывают жертвам по телефону, как связать устройство.</string>
     <string name="link_consent_with_me">Новое устройство у меня</string>
     <string name="link_consent_did_not_start">Я не отправлял этот запрос</string>

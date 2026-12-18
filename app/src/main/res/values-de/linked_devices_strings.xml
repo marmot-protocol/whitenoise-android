@@ -217,7 +217,7 @@
     <string name="link_request_expired_attempt">Ein Gerät hat um %1$s versucht, sich zu verknüpfen.</string>
     <string name="link_consent_requested_at">Angefragt um %1$s</string>
     <string name="link_consent_access">Das neue Gerät kann auch ältere Nachrichten lesen und in deinem Namen schreiben.</string>
-    <string name="link_consent_scam">White Noise bittet dich nie, ein Gerät zu verknüpfen oder Emojis zu prüfen. Wenn dich jemand darum bittet, ist das Betrug.</string>
+    <string name="link_consent_scam">White Noise wird dich nie kontaktieren und dich bitten, ein Gerät zu verknüpfen oder Emojis zu prüfen. Wenn dich jemand darum gebeten hat, ist es ein Betrugsversuch.</string>
     <string name="link_consent_on_call">Du telefonierst gerade. Betrüger leiten Menschen oft am Telefon durch die Geräteverknüpfung.</string>
     <string name="link_consent_with_me">Ich habe das neue Gerät vor mir</string>
     <string name="link_consent_did_not_start">Ich habe das nicht gestartet</string>
