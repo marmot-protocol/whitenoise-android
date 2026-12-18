@@ -163,6 +163,10 @@ on:
       # The location picker and its map run in LocationPickerDeviceTest.
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerScreen.kt'
       - 'app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/share/PickerMap*.kt'
+      # Erase cleanup recovery reads the native account inventory and displays the saved report on Android.
+      - 'app/src/main/java/dev/ipf/whitenoise/android/state/EraseAllAppData.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/state/PendingEraseCleanup.kt'
+      - 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData*.kt'
       - 'app/src/androidTest/AndroidManifest.xml'
       # Every @PullRequestDeviceSmoke test starts this run when it changes (scripts/test_select_instrumented_lanes.py).
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/amber/SignerCertificatePinDeviceTest.kt'
@@ -180,6 +184,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/share/ShareShortcutSkipDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/notifications/NotificationTapAccountBindingDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/AppLockCredentialAvailabilityDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/EraseCleanupRecoveryDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/NostrEventPreviewProcessRecreationFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/StartupSelfProfilePresentationFfiIntegrationTest.kt'

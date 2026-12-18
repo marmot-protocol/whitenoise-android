@@ -22,6 +22,8 @@ import dev.ipf.whitenoise.android.state.eraseEveryAccount
 import dev.ipf.whitenoise.android.state.finishErasingDevice
 import dev.ipf.whitenoise.android.state.forgetEraseAllFinishing
 import dev.ipf.whitenoise.android.state.markEraseAllFinishing
+import dev.ipf.whitenoise.android.state.readPendingEraseCleanup
+import dev.ipf.whitenoise.android.state.savePendingEraseCleanup
 
 internal const val ERASE_ALL_APP_DATA_TAG = "settings.erase_all_app_data"
 internal const val ERASE_ALL_APP_DATA_CONTINUE_TAG = "settings.erase_all_app_data.continue"
@@ -173,7 +175,8 @@ internal fun launchEraseAllAppData(
                 erase.running = false
             },
         ) {
-            val outcome = eraseEveryAccount()
+            val outcome =
+                eraseEveryAccount()?.includingEarlierFailures(previousOutcome ?: appState.readPendingEraseCleanup())
             // A retry that cannot read the initial list leaves the prior finishing decision and report intact.
             keepMark = outcome?.let { it.accountsRemain != true } ?: hadPendingMark
             when {
@@ -182,20 +185,34 @@ internal fun launchEraseAllAppData(
                     appState.present(R.string.toast_couldnt_erase_all_app_data, copyable = true)
                 }
                 outcome.everyAccountErased && outcome.cleanupUnfinished.isEmpty() -> {
-                    if (!resumeEraseAllAppData(appState, finish = finish)) {
-                        erase.outcome = outcome.copy(accountsRemain = null)
-                    }
+                    val cleared =
+                        resumeEraseAllAppData(appState) {
+                            appState.savePendingEraseCleanup(outcome)
+                            finish()
+                        }
+                    if (!cleared) erase.outcome = outcome.copy(accountsRemain = null)
                 }
-                else -> erase.outcome = outcome
+                else -> {
+                    if (keepMark) appState.savePendingEraseCleanup(outcome)
+                    erase.outcome = outcome
+                }
             }
         }
     }
 }
 
+/** A retry only sees accounts still on the device. Keep earlier cleanup failures visible until Finish. */
+private fun EraseAllOutcome.includingEarlierFailures(previous: EraseAllOutcome?): EraseAllOutcome {
+    val earlier = previous?.cleanupUnfinished.orEmpty()
+    if (earlier.isEmpty()) return this
+    val currentLabels = accounts.mapTo(mutableSetOf()) { it.label }
+    return copy(accounts = accounts + earlier.filterNot { it.label in currentLabels })
+}
+
 /**
  * Decides a pending Android clear using MDK's current account list. A post-wipe failure can leave the phase Ready
  * after its last account was removed; onboarding can still have saved accounts. An unreadable list leaves the mark
- * pending and returns false.
+ * pending and returns false. Idle recovery restores the report unless the recorded wipe was clean.
  */
 internal suspend fun resumeEraseAllAppData(
     appState: WhiteNoiseAppState,
@@ -213,6 +230,8 @@ internal suspend fun resumeEraseAllAppData(
         if (onlyWhenIdle && (erase.running || erase.outcome != null)) return@withAccountLifetime false
         if (accountsRemain) {
             appState.forgetEraseAllFinishing()
+        } else if (onlyWhenIdle && restoreEraseCleanupReport(appState)) {
+            return@withAccountLifetime true
         } else if (finish()) {
             erase.deviceClearRequested = true
         } else {
@@ -220,6 +239,15 @@ internal suspend fun resumeEraseAllAppData(
         }
         true
     }
+}
+
+/** Restores unfinished or unconfirmed cleanup before allowing the user to finish erasing. */
+private fun restoreEraseCleanupReport(appState: WhiteNoiseAppState): Boolean {
+    val pending = appState.readPendingEraseCleanup()
+    if (pending?.accounts?.isEmpty() == true) return false
+    appState.eraseAllAppData.cleanupFinishUnconfirmed = pending == null
+    appState.eraseAllAppData.outcome = pending ?: EraseAllOutcome(emptyList(), accountsRemain = false)
+    return true
 }
 
 /** Rechecks the account list after the cleanup report was read. An inconclusive check leaves Finish available. */
