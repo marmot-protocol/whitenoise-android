@@ -1,0 +1,134 @@
+package dev.ipf.whitenoise.android.ui.common
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePerson
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientPersonRow
+import dev.ipf.whitenoise.android.ui.group.GroupMemberRosterRow
+import dev.ipf.whitenoise.android.ui.group.detailsController
+import dev.ipf.whitenoise.android.ui.group.detailsGroup
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
+import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.share.PEER_A
+import dev.ipf.whitenoise.android.ui.share.PEER_B
+import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
+import dev.ipf.whitenoise.android.ui.share.emptyAppState
+import dev.ipf.whitenoise.android.ui.share.member
+import dev.ipf.whitenoise.android.ui.share.profile
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class LookalikeRowsScreenshotTest : ShotsComposeTest() {
+    @Test fun light() = capture("light")
+
+    @Test fun dark() = capture("dark", dark = true)
+
+    @Test fun amoled() = capture("amoled", dark = true, amoled = true)
+
+    @Test fun largeRtl() = capture("rtl_200", dark = true, amoled = true, large = true)
+
+    /** Render all three warning levels together, then check row selection and pair-specific dismissal. */
+    private fun capture(
+        name: String,
+        dark: Boolean = false,
+        amoled: Boolean = false,
+        large: Boolean = false,
+    ) {
+        val state = emptyAppState()
+        state.setContactNickname(PEER_A, "Alice")
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_B, null, "Alice", null))
+        val follows = FollowedPeople.of(emptyList(), ACCOUNT_HEX, ACCOUNT_REF)
+        var selections = 0
+        composeRule.setContent {
+            ShotsTheme(darkTheme = dark, amoled = amoled, fontScale = if (large) 2f else 1f, rtl = large) {
+                CompositionLocalProvider(LocalFollowedPeople provides follows) {
+                    ProvideLookalikeRows(state) {
+                        Surface(Modifier.fillMaxWidth().testTag("lookalikes")) {
+                            Column(Modifier.padding(vertical = WhiteNoiseSpacing.Related)) {
+                                RosterRow(state)
+                                PickerRows { selections++ }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.awaitTextDisplayed("Similar name")
+        composeRule.awaitTextDisplayed("Possible impersonator")
+        composeRule.awaitTextDisplayed("Unverified account")
+        composeRule.onNodeWithText("Member").assertIsDisplayed()
+        composeRule.onNodeWithTag("lookalikes").captureRoboImage("src/test/snapshots/lookalike_rows_$name.png")
+        composeRule.onNodeWithText("Possible impersonator").performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, selections)
+            state.dismissLookalikeWarning(ACCOUNT_REF, PEER_B, PEER_A)
+        }
+        composeRule.waitUntil(5_000) { composeRule.onAllNodesWithText("Similar name").fetchSemanticsNodes().isEmpty() }
+        composeRule.onNodeWithText("Possible impersonator").assertIsDisplayed()
+    }
+
+    /** Keep the member role visible alongside a neutral first-name match. */
+    @Composable
+    private fun RosterRow(state: WhiteNoiseAppState) {
+        val person = remember { member(PEER_B, local = false) }
+        val controller =
+            remember {
+                detailsController(detailsGroup(), membersOverride = listOf(person), appStateOverride = state).controller
+            }
+        GroupMemberRosterRow(
+            appState = state,
+            controller = controller,
+            member = person,
+            index = 0,
+            count = 1,
+            isSelfRow = false,
+            mutationPending = false,
+            nativeGroup = remember { Any() },
+            suppressChrome = { false },
+        )
+    }
+
+    /** Show a styled name and an unverified brand claim on separate selectable rows. */
+    @Composable
+    private fun PickerRows(onSelect: () -> Unit) {
+        val styled = RecipientSearch.Candidate("c1".repeat(32), "Alice", "", searchProfile = profile("Ａlice"))
+        val brand = RecipientSearch.Candidate("c2".repeat(32), "White Noise", "")
+        RecipientPersonRow(
+            person = NewMessagePerson(styled, "Search result", null),
+            count = 2,
+            selectionState = false,
+            onClick = onSelect,
+        )
+        RecipientPersonRow(
+            person = NewMessagePerson(brand, null, null),
+            secondaryContent = { Text("Selected") },
+            index = 1,
+            count = 2,
+            selectionState = true,
+            onClick = onSelect,
+        )
+    }
+}

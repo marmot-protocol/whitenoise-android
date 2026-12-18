@@ -6,7 +6,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.state.LookalikeMatchRequest
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorCard
 import dev.ipf.whitenoise.android.ui.chats.newchat.StartChatErrorUiState
 import dev.ipf.whitenoise.android.ui.common.LookalikeWarningBanner
@@ -48,7 +47,7 @@ internal fun ProfileSheetStatusBanners(
     }
     val brandTrustHandled =
         isOfficialOrBrandImpersonator(targetHex, target.candidateLabels.firstOrNull(), target.nip05)
-    val lookalikeMatch =
+    val lookalikeNotice =
         if (targetHex != null && !brandTrustHandled) {
             rememberLookalikeMatch(
                 LookalikeMatchRequest(
@@ -62,21 +61,16 @@ internal fun ProfileSheetStatusBanners(
         } else {
             null
         }
-    lookalikeMatch?.let { match ->
+    lookalikeNotice?.let { notice ->
         LookalikeWarningBanner(
-            match = match,
+            match = notice.match,
+            dismissEnabled = notice.dismissEnabled,
             modifier =
                 Modifier.padding(
                     horizontal = WhiteNoiseSpacing.CompactScreenMargin,
                     vertical = WhiteNoiseSpacing.Related,
                 ),
-            onDismiss = {
-                appState.dismissLookalikeWarning(
-                    accountRef = accountRef,
-                    candidateHex = targetHex,
-                    matchedHex = match.matchedAccountIdHex,
-                )
-            },
+            onDismiss = notice::dismiss,
         )
     }
     errors.startChatError?.let { error ->

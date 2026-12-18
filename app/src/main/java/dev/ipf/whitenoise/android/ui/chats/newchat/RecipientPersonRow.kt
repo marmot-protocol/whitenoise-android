@@ -4,9 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.openAccountProfileWith
+import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
 
 /** The picker supplies its actions and status. Only the recipient's account identifies an official profile. */
 @Composable
@@ -55,10 +57,22 @@ internal fun RecipientPersonRow(
         onLongClick = onLongClick,
         wrapPublicKey = wrapPublicKey,
         titleMaxLines = titleMaxLines,
-        secondaryContent = secondaryContent,
+        secondaryContent =
+            lookalikeSecondaryContent(
+                candidate.takeUnless { isFollowed }?.lookalikeCandidate(),
+                secondaryContent,
+            ),
         trailing = trailing,
     )
 }
+
+/** Discovery can have raw labels and an address before a profile reaches the local cache. */
+private fun RecipientSearch.Candidate.lookalikeCandidate() =
+    LookalikeCandidate(
+        accountIdHex,
+        listOfNotNull(displayName, searchProfile?.displayName, searchProfile?.name),
+        searchProfile?.nip05,
+    )
 
 /** Reject callbacks from an old picker even before Compose disposes it. */
 internal fun WhiteNoiseAppState.ownsRecipientPicker(

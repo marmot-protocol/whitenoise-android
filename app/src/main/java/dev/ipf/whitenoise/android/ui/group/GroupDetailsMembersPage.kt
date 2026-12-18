@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
@@ -243,26 +244,29 @@ internal fun GroupDetailsMembersPage(
         val lists = if (rosterReady) memberRoster() else null
         val memberCount = lists?.visible?.size ?: 0
         val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, membersListState, memberCount)
-        GroupMembersScreen(
-            onBack = closeMembers,
-            listState = membersListState,
-            feedback = groupFeedback,
-            roster = roster,
-        ) {
-            if (lists == null) {
-                item(key = "roster-status") { rosterLoadStatus() }
-            } else {
-                val visibleMembers = lists.visible
-                val keys = groupMemberRowKeys(visibleMembers)
-                item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
-                items(
-                    count = visibleMembers.size,
-                    key = { keys[it] },
-                    contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE },
-                ) { index ->
-                    memberRow(index, visibleMembers[index], visibleMembers.size, roster)
+        val appState = inputs.sheets.appState
+        ProvideLookalikeRows(appState, controller.boundAccountRef ?: appState.activeAccountRef) {
+            GroupMembersScreen(
+                onBack = closeMembers,
+                listState = membersListState,
+                feedback = groupFeedback,
+                roster = roster,
+            ) {
+                if (lists == null) {
+                    item(key = "roster-status") { rosterLoadStatus() }
+                } else {
+                    val visibleMembers = lists.visible
+                    val keys = groupMemberRowKeys(visibleMembers)
+                    item(key = "roster-header") { PinnedWhile(memberSearchOpen) { memberHeader(visibleMembers) } }
+                    items(
+                        count = visibleMembers.size,
+                        key = { keys[it] },
+                        contentType = { GROUP_MEMBER_ROW_CONTENT_TYPE },
+                    ) { index ->
+                        memberRow(index, visibleMembers[index], visibleMembers.size, roster)
+                    }
+                    items(groupPendingInvites(controller, inviteDeliveries)) { pendingInviteRow(it) }
                 }
-                items(groupPendingInvites(controller, inviteDeliveries)) { pendingInviteRow(it) }
             }
         }
     }

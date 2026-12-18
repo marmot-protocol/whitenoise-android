@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.core.ImpersonationDetector
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.LookalikeReason
 import dev.ipf.whitenoise.android.core.LookalikeSeverity
+import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,7 +51,7 @@ class AppStateImpersonationTest {
             buildTrustedContactIndex(
                 ownAccountIds = setOf(ownHex.uppercase()),
                 nicknames = mapOf(aliceHex to "Alice Nick", ownHex to "Myself"),
-                chatItems = chats,
+                activeDmPeers = activeDirectMessagePeers(chats, setOf(ownHex)),
                 followedAccountIds = setOf(aliceHex, bobHex, carolHex, ownHex),
                 profileLookup = profiles::get,
             )
@@ -83,6 +84,40 @@ class AppStateImpersonationTest {
         val carol = requireNotNull(byId[carolHex])
         assertEquals(ImpersonationDetector.PRIORITY_FOLLOW, carol.priority)
         assertEquals(listOf("Carol Follow"), carol.labels)
+    }
+
+    /** Official keys and canonical names are available before the first profile fetch. */
+    @Test
+    fun officialIdentitiesAreTrustedAndComparedEvenWithoutCachedProfiles() {
+        val index = buildTrustedContactIndex(emptySet(), emptyMap(), emptySet(), emptySet()) { null }
+        val names = index.references.map { it.labels.single() }.toSet()
+        assertEquals(setOf("White Noise", "White Noise Support", "Marmot Protocol"), names)
+        assertEquals(3, index.accountIds.size)
+        index.accountIds.forEach { id ->
+            assertTrue(OfficialAccounts.isOfficialAccount(id))
+            val candidate = LookalikeCandidate(id.uppercase(), listOf("White Noize"))
+            assertNull(ImpersonationDetector.detect(candidate, index.references, index.accountIds))
+        }
+        val near = LookalikeCandidate(aliceHex, listOf("White Noize"))
+        val match = ImpersonationDetector.detect(near, index.references, index.accountIds)
+        assertEquals("White Noise", match?.matchedDisplayLabel)
+        assertEquals(LookalikeReason.NearMatch, match?.reason)
+    }
+
+    /** A local alias adds a comparison label while preserving one reference per official key. */
+    @Test
+    fun officialIdentityKeepsItsCanonicalNameAndAnySavedAliasesWithoutDuplicateReferences() {
+        val id = requireNotNull(OfficialAccounts.canonicalHexKey(OfficialAccounts.MARMOT_PROTOCOL_NPUB))
+        val index =
+            buildTrustedContactIndex(setOf(ownHex), mapOf(id to "Private"), emptySet(), setOf(id)) {
+                if (it == id) CachedPeerProfile(name = "Public") else null
+            }
+        val reference = index.references.single { it.accountIdHex == id }
+        assertEquals(listOf("Marmot Protocol", "Private", "Public"), reference.labels)
+        assertEquals(ImpersonationDetector.PRIORITY_OFFICIAL, reference.priority)
+        val alias = LookalikeCandidate(bobHex, listOf("Private"))
+        val match = ImpersonationDetector.detect(alias, index.references, index.accountIds)
+        assertEquals(LookalikeSeverity.Caution, match?.severity)
     }
 
     @Test
@@ -140,6 +175,7 @@ class AppStateImpersonationTest {
         assertNull(loaded.idsForAccount("acct-b"))
     }
 
+    /** Compare the original spelling so sanitizing a title cannot create a false warning. */
     @Test
     fun styledFollowWithSanitizedCachedTitleDoesNotEscalateSameStyledUnknownAccount() {
         // Mathematical Bold "𝐀𝐥𝐢𝐜𝐞" whose NFKC-sanitized cached title is plain "Alice".
@@ -154,7 +190,7 @@ class AppStateImpersonationTest {
             buildTrustedContactIndex(
                 ownAccountIds = setOf(ownHex),
                 nicknames = emptyMap(),
-                chatItems = emptyList(),
+                activeDmPeers = emptySet(),
                 followedAccountIds = setOf(aliceHex),
                 profileLookup = profiles::get,
             )
@@ -175,6 +211,7 @@ class AppStateImpersonationTest {
         assertEquals(LookalikeReason.ExactSkeleton, match?.reason)
     }
 
+    /** A cached title supplies a label for a contact whose published names are unavailable. */
     @Test
     fun buildTrustedContactIndexFallsBackToCachedTitleOnlyWhenRawNamesAreAbsent() {
         val profiles =
@@ -185,7 +222,7 @@ class AppStateImpersonationTest {
             buildTrustedContactIndex(
                 ownAccountIds = setOf(ownHex),
                 nicknames = emptyMap(),
-                chatItems = emptyList(),
+                activeDmPeers = emptySet(),
                 followedAccountIds = setOf(aliceHex),
                 profileLookup = profiles::get,
             )
