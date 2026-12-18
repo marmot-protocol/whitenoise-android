@@ -295,6 +295,8 @@
     <string name="accept">Aceitar</string>
     <string name="invited_as_account">Conta convidada: %1$s</string>
     <string name="invited_to_chat_by">Convidado para o chat por %1$s</string>
+    <string name="external_tree_invite_body">Os dados do grupo deste convite estão em %1$s, fora dos servidores habituais do White Noise. Carregá-lo conecta ao servidor. Até lá, o nome do grupo não pode ser verificado.</string>
+    <string name="external_tree_invite_load">Carregar convite</string>
     <string name="someone">Alguém</string>
     <string name="invitation_pending">Convite pendente</string>
     <string name="invited_to_this_group">Você foi convidado para este grupo.</string>

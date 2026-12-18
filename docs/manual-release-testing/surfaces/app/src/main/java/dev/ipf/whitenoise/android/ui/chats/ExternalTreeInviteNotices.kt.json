@@ -1,0 +1,81 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ExternalTreeInviteNotices",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "fun ExternalTreeInviteNotices(",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
+        "surface": "ExternalTreeInviteCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "fun ExternalTreeInviteCard(",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
+        "surface": "External tree invite host note",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "R.string.external_tree_invite_body",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
+        "surface": "External tree invite load action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "R.string.external_tree_invite_load",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
+        "surface": "External tree invite decline action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "R.string.decline",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
+        "surface": "External tree invite sender",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "R.string.invited_to_chat_by",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
+        "surface": "External tree invite default title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "R.string.notification_group_invite",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
+        "surface": "External tree invite load failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "R.string.toast_couldnt_accept_invite",
+        "test_ids": [
+          "GRP-060"
+        ]
+      },
+      {
+        "surface": "External tree invite decline failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ExternalTreeInviteNotices.kt",
+        "anchor": "R.string.toast_couldnt_decline_invite",
+        "test_ids": [
+          "GRP-060"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
