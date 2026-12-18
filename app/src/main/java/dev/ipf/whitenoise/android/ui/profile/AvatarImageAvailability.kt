@@ -62,7 +62,8 @@ internal fun rememberOpenedProfileAvatar(
             if (url == null || PrivateContactAvatarLoader.isPrivate(url)) return@LaunchedEffect
             // The visible avatar can recover after the availability probe failed. Never issue a second request.
             AvatarImageLoader.awaitCached(url, lifetime) ?: return@LaunchedEffect
-            if (owner.canAct() && !blocks.isBlockedOrUnresolved(viewer, peer) &&
+            if (owner.canAct() &&
+                !blocks.isBlockedOrUnresolved(viewer, peer) &&
                 lifetime == AvatarImageLoader.currentCacheLifetime()
             ) {
                 appState.profiles.openedPeerAvatars.put(peer, OpenedPeerAvatar(viewer, url, lifetime))
