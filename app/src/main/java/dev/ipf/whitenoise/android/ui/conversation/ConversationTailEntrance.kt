@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
@@ -30,14 +31,21 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 /** How long a new newest row takes to enter, matched by the rows above sliding to their new slots. */
 internal const val CONVERSATION_TAIL_ENTRANCE_MILLIS = 180
 
 /** Slack after the entrance so the entering id is never released mid-motion. */
 private const val CONVERSATION_TAIL_ENTRANCE_SETTLE_MILLIS = 80L
+
+/** A retired send can keep easing its row shift after the native padding has settled. */
+private val SettledSendPadding: () -> Float = { 0f }
 
 /**
  * The one coordinated motion a new newest row gets while the reader follows
@@ -78,6 +86,9 @@ internal class ConversationTailEntrance internal constructor(
         if (claimedEnteringItemId == itemId) claimedEnteringItemId = null
     }
 
+    internal var sendMotion: ComposerSendMotion? = null
+    private var sendFlight: ComposerSendFlight? by mutableStateOf(null)
+    private var sendPaddingCorrection: (() -> Float)? by mutableStateOf(null)
     private var startedForItemId: String? = null
     private var pendingDistancePx by mutableFloatStateOf(0f)
     private val shift = Animatable(0f)
@@ -87,7 +98,9 @@ internal class ConversationTailEntrance internal constructor(
             field = value
             if (!value) {
                 animation?.cancel()
-                shiftPx = 0f
+                animatedShiftPx = 0f
+                sendFlight = null
+                sendPaddingCorrection = null
                 pendingDistancePx = 0f
                 claimedEnteringItemId = null
             }
@@ -95,7 +108,8 @@ internal class ConversationTailEntrance internal constructor(
 
     /** Suspends until the motion started for [itemId] has finished; returns at once if it never started. */
     internal suspend fun awaitMotionFinished(itemId: String) {
-        if (startedForItemId == itemId) animation?.join()
+        if (startedForItemId != itemId) return
+        animation?.join()
     }
 
     /**
@@ -106,13 +120,25 @@ internal class ConversationTailEntrance internal constructor(
         startedForItemId = enteringItemId
         animation?.cancel()
         animation = null
-        shiftPx = 0f
+        animatedShiftPx = 0f
+        sendFlight = null
+        sendPaddingCorrection = null
         pendingDistancePx = 0f
     }
 
     /** How far below its laid-out slot every row is drawn right now, in pixels. */
-    var shiftPx: Float by mutableFloatStateOf(0f)
-        private set
+    val shiftPx: Float
+        get() =
+            sendFlight?.let { sendMotion?.transcriptShift(it, initialShiftPx) }
+                ?: (animatedShiftPx + (sendPaddingCorrection?.invoke() ?: 0f))
+
+    /** A retired flight can leave an unfinished entrance for the native rows to complete together. */
+    internal val sendFallingBack: Boolean
+        get() =
+            sendPaddingCorrection != null ||
+                sendFlight?.let { sendMotion?.flight !== it && (it.progress.value < 1f || abs(shiftPx) > 1f) } == true
+
+    private var animatedShiftPx by mutableFloatStateOf(0f)
 
     /**
      * Whether the list has scrolled to the entering row. A reversed list lays the inserted row out under the
@@ -194,16 +220,56 @@ internal class ConversationTailEntrance internal constructor(
         // Accumulate any in-flight shift so overlapping tail arrivals keep older rows continuous.
         val startPx = shiftPx + distancePx
         initialShiftPx = startPx
-        shiftPx = startPx
         animation?.cancel()
+        val active = sendMotion?.flight?.takeIf { it.presentationId == itemId }
+        sendFlight = active
+        sendPaddingCorrection = null
+        animatedShiftPx = if (active == null) startPx else 0f
         animation =
             scope.launch {
-                shift.snapTo(startPx)
-                shift.animateTo(0f, tween(CONVERSATION_TAIL_ENTRANCE_MILLIS, easing = FastOutSlowInEasing)) {
-                    shiftPx = value
-                }
-                shiftPx = 0f
+                if (active == null) animateEntrance(startPx) else awaitSendHandoff(active)
             }
+    }
+
+    /** Ease the outstanding row displacement and cancel the native padding change as each measure applies it. */
+    private suspend fun awaitSendHandoff(active: ComposerSendFlight) {
+        snapshotFlow { sendMotion?.flight !== active }.first { it }
+        val fallback = sendFallingBack
+        val motion = sendMotion
+        val target = motion?.transcriptTargetHeight(active)
+        val start = active.source.viewport?.consumedHeight
+        val id = active.presentationId
+        val correction = {
+            val consumed = motion?.transcriptPaddingHeight(id)
+            if (start != null && target != null && consumed != null) consumed - target else 0f
+        }
+        val paddingLag = correction()
+        animatedShiftPx = if (fallback) shiftPx - paddingLag else 0f
+        val paddingUnsettled = abs(paddingLag) > 1f
+        if (fallback) sendPaddingCorrection = if (paddingUnsettled) correction else SettledSendPadding
+        if (fallback && claimedEnteringItemId == active.presentationId) claimedEnteringItemId = null
+        sendFlight = null
+        coroutineScope {
+            if (fallback && paddingUnsettled) {
+                launch {
+                    withTimeoutOrNull(CONVERSATION_TAIL_ENTRANCE_SETTLE_MILLIS) {
+                        snapshotFlow { abs(correction()) <= 1f }.first { it }
+                    }
+                    sendPaddingCorrection = SettledSendPadding
+                }
+            }
+            if (animatedShiftPx != 0f) animateEntrance(animatedShiftPx)
+        }
+        sendPaddingCorrection = null
+    }
+
+    /** Drives arrivals that use the transcript's regular entrance clock. */
+    private suspend fun animateEntrance(startPx: Float) {
+        shift.snapTo(startPx)
+        shift.animateTo(0f, tween(CONVERSATION_TAIL_ENTRANCE_MILLIS, easing = FastOutSlowInEasing)) {
+            animatedShiftPx = value
+        }
+        animatedShiftPx = 0f
     }
 }
 
@@ -291,7 +357,9 @@ internal fun rememberConversationTailEntrance(
 internal fun TailEntranceSendClaim(
     entrance: ConversationTailEntrance,
     claimedPresentationId: () -> String?,
+    sendMotion: ComposerSendMotion? = null,
 ) {
+    entrance.sendMotion = sendMotion
     val claimed = claimedPresentationId()
     val entering = entrance.enteringItemId
     SideEffect { if (entering == entrance.enteringItemId) entrance.claimPresentation(claimed) }
@@ -394,9 +462,9 @@ private fun shiftLayer(
     {
         val currentClaim = claimedPresentationId()
         val entering = entrance.enteringItemId
-        // Once visible accepted ink retires, its neighbours must share its final slots too.
+        // A completed handoff settles at once. A fallback moves the native rows together.
         val claimedEntrance = entering != null && entrance.claimedEnteringItemId == entering
-        val retiredClaim = claimedEntrance && currentClaim != entering
+        val retiredClaim = claimedEntrance && currentClaim != entering && !entrance.sendFallingBack
         val activeEnteringClaim = itemId == entering && claimedEntrance && currentClaim == entering
         translationY =
             if (retiredClaim || activeEnteringClaim) {

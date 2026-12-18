@@ -1716,16 +1716,16 @@ internal fun ConversationScreen(
     val sendMotionRuntime = remember(controller) { appState.runtimeGeneration }
     val composerSendMotion = remember(controller, chat.id) { ComposerSendMotion() }
     // One claim source per owner keeps every row's entrance modifier equal across transcript recompositions.
-    val claimedSendPresentation: () -> String? =
-        remember(composerSendMotion) { { composerSendMotion.activePresentationId } }
-    composerSendMotion.readViewport = { presentationId ->
-        timelineViewport.composerSendProjection(timelinePublication, presentationId)
+    val claimedSendPresentation = remember(composerSendMotion) { { composerSendMotion.activePresentationId } }
+    val tailReached = { listState.firstVisibleItemIndex <= currentTailIndex }
+    composerSendMotion.readViewport = { id ->
+        if (id == null || tailReached()) timelineViewport.composerSendProjection(timelinePublication, id) else null
     }
-    val motionRouteAvailable = !transcriptRoutedAway && !routeTransitionInProgress
-    val motionOwnerCurrent = controller.isCurrentGroupMutationOwner(appState, sendMotionRuntime) && motionRouteAvailable
-    val motionTranscriptVisible = !routePresentationFrozen && transcriptReadyToReveal
+    val routeVisible = !transcriptRoutedAway && !routeTransitionInProgress && !routePresentationFrozen
+    val acceptedSendRouteReady =
+        routeVisible && transcriptReadyToReveal && controller.isCurrentGroupMutationOwner(appState, sendMotionRuntime)
     val surfaceMotionEnabled = rememberConversationMotionEnabled()
-    val conversationMotionEnabled = surfaceMotionEnabled && motionOwnerCurrent && motionTranscriptVisible
+    val conversationMotionEnabled = surfaceMotionEnabled && acceptedSendRouteReady
     val reactionViewport = remember(timelineViewport) { { timelineViewport.readingBoundsInWindow ?: Rect.Zero } }
     val sendMotionEnabled = conversationMotionEnabled && timelineUnderlayEnabled && scrollCoordinator.isFollowingTail
     val tailEntrance =
@@ -1743,9 +1743,9 @@ internal fun ConversationScreen(
             motionEnabled = conversationMotionEnabled,
             ownerKey = controller,
             // Stable-key anchoring keeps the previous newest row first until the follow scrolls to the new one.
-            tailReached = { listState.firstVisibleItemIndex <= currentTailIndex },
+            tailReached = tailReached,
         )
-    TailEntranceSendClaim(tailEntrance, claimedSendPresentation)
+    TailEntranceSendClaim(tailEntrance, claimedSendPresentation, composerSendMotion)
     // The media viewer session is created further down; it reports here so arrivals stay quiet under the viewer.
     var mediaViewerCoversTranscript by remember(controller) { mutableStateOf(false) }
 
@@ -2498,7 +2498,7 @@ internal fun ConversationScreen(
                     unreadJump = unreadJump,
                     currentTailIndexState = currentTailIndexState,
                     scrollCoordinator = scrollCoordinator,
-                    acceptedSendRouteReady = motionOwnerCurrent && motionTranscriptVisible,
+                    acceptedSendRouteReady = acceptedSendRouteReady,
                     rows = rows,
                 ),
         )

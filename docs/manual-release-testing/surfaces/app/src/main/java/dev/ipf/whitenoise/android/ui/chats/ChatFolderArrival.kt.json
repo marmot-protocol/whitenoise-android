@@ -26,6 +26,14 @@
         "test_ids": [
           "CHL-002"
         ]
+      },
+      {
+        "surface": "Speed-matched folder slide retarget: chatFolderRetargetEasing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatFolderArrival.kt",
+        "anchor": "internal fun chatFolderRetargetEasing(",
+        "test_ids": [
+          "CHL-002"
+        ]
       }
     ]
   },
