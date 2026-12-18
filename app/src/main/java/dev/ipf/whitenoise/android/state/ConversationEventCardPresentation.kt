@@ -37,8 +37,11 @@ internal class ConversationEventCardPresentation(
     private val latestInstalledPage: () -> TimelinePageFfi?,
     private val shownRecords: () -> Map<String, TimelineMessageRecordFfi>,
     private val initialPresentationReady: () -> Boolean,
+    val eventCardSnapshots: NostrEventCardSnapshots = NostrEventCardSnapshots(),
 ) {
-    val eventCardSnapshots = NostrEventCardSnapshots()
+    // Main-thread cache of `messageIdHex -> plaintext` verified to name no event-card references.
+    // Card-bearing rows are never memoized here because `eventCardSnapshots` and reference caches can evict.
+    private val verifiedCardFreeRows = HashMap<String, String>()
 
     /**
      * Holds the first page for its cached event cards (#2238) and records how long the read took, so a device run
@@ -146,27 +149,48 @@ internal class ConversationEventCardPresentation(
                 if (!initialPresentationReady()) {
                     emptyList()
                 } else {
+                    val shown = shownRecords()
+                    if (verifiedCardFreeRows.size > MAX_RETAINED_TIMELINE_ROWS) {
+                        verifiedCardFreeRows.keys.retainAll(shown.keys)
+                    }
                     window.messages.filter { record ->
-                        mayRenderNostrEventCard(record) &&
-                            (record.messageIdHex to record.plaintext) !in read &&
-                            needsEventCardRead(record)
+                        isLaterPageCardCandidate(record, shown, read)
                     }
                 }
+            if (candidates.isEmpty()) return@withContext LaterPageCardCandidates(window, emptyList(), NEWEST_FIRST)
             val anchor = anchorMessageId?.let { id -> window.messages.firstOrNull { it.messageIdHex == id } }
             val order = anchor?.let { nearestTo(it.timelineAt, it.timelineAt) } ?: nearestToShownRows()
             LaterPageCardCandidates(window, candidates, order)
         }
 
     /**
-     * Whether [record]'s cards still need a read: it is not on screen with this text, or it is, but names a card no
-     * warm has asked MDK about yet, as a first page cut short by its budget can leave behind.
+     * True when [record] still needs a later-page event-card read. Only rows naming no event-card
+     * references are memoized in [verifiedCardFreeRows]; card-bearing rows always recheck decoder
+     * and [eventCardSnapshots] presence so cache eviction cannot leave a retained row unwarmed.
      */
-    private fun needsEventCardRead(record: TimelineMessageRecordFfi): Boolean {
-        val shown = shownRecords()[record.messageIdHex]?.takeIf { it.plaintext == record.plaintext } ?: return true
-        return hasUncachedNostrEventReference(shown.contentTokens) ||
-            nostrEventReferencesCached(shown.contentTokens)
-                .take(MAX_CARDS_PER_MESSAGE)
-                .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
+    private fun isLaterPageCardCandidate(
+        record: TimelineMessageRecordFfi,
+        shown: Map<String, TimelineMessageRecordFfi>,
+        read: Set<Pair<String, String>>,
+    ): Boolean {
+        val id = record.messageIdHex
+        val plaintext = record.plaintext
+        return when {
+            verifiedCardFreeRows[id] == plaintext -> false
+            !mayRenderNostrEventCard(record) -> {
+                if (!record.deleted) verifiedCardFreeRows[id] = plaintext
+                false
+            }
+            (id to plaintext) in read -> false
+            else -> {
+                val shownMatch = shown[id]?.takeIf { it.plaintext == plaintext }
+                shownMatch == null ||
+                    hasUncachedNostrEventReference(shownMatch.contentTokens) ||
+                    nostrEventReferencesCached(shownMatch.contentTokens)
+                        .take(MAX_CARDS_PER_MESSAGE)
+                        .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
+            }
+        }
     }
 
     /**

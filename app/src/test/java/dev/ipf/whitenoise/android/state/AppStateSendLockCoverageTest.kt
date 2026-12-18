@@ -542,10 +542,15 @@ class AppStateSendLockCoverageTest {
             "viewport.initialAnchorLayout(position.index)" in savedRestore,
         )
         assertTrue("saved restoration retries on a new frame", "withFrameNanos { }" in savedRestore)
+        val views =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineViews.kt",
+            )
         assertTrue(
             "startup materialization and same-row media hydration must not restart durable history anchoring",
             "val renderedTimelineAnchorKeys = remember(renderedTimeline)" in source &&
-                "renderedTimeline.map { it.presentationId to it.record.messageIdHex }" in source &&
+                "timelineAnchorKeyView(renderedTimeline)" in source &&
+                "row.presentationId to row.record.messageIdHex" in views &&
                 "ConversationViewportRestorationEffects(" in source &&
                 "ConversationViewportStructureEffect(" in source &&
                 "coordinator.commitInitialAnchor(" in owner &&

@@ -27,15 +27,29 @@ internal fun ConversationController.currentWindowApplySnapshot(): WindowApplySna
         heldRecords = timelineRecords.values,
         pendingProjectionIds = pendingProjectionsAwaitingBridge.keys,
         heldOrder = authoritativeTimelineOrderByMessageId,
+        unprojectedRecordIds = timelineItemsById.unprojectedRecordIds,
+        indexMutationRevision = timelineIndexRevision.value,
     )
 
 /**
  * Installs the prepared ordinals: a replacement starts from nothing, an extension merges the page's
- * aligned ordinals over the ones retained rows already carry.
+ * aligned ordinals over the ones retained rows already carry. On a clean extension, only rows whose
+ * ordinal actually changed are written.
  */
-internal fun ConversationController.installAuthoritativeOrder(prepared: PreparedWindowApply) {
-    if (prepared.mode == WindowApplyMode.REPLACE) authoritativeTimelineOrderByMessageId.clear()
-    authoritativeTimelineOrderByMessageId.putAll(prepared.authoritativeOrder)
+internal fun ConversationController.installAuthoritativeOrder(
+    prepared: PreparedWindowApply,
+    fastExtend: Boolean = false,
+) {
+    if (prepared.mode == WindowApplyMode.REPLACE) {
+        authoritativeTimelineOrderByMessageId.clear()
+        authoritativeTimelineOrderByMessageId.putAll(prepared.authoritativeOrder)
+    } else if (fastExtend) {
+        if (prepared.changedAuthoritativeOrder.isNotEmpty()) {
+            authoritativeTimelineOrderByMessageId.putAll(prepared.changedAuthoritativeOrder)
+        }
+    } else {
+        authoritativeTimelineOrderByMessageId.putAll(prepared.authoritativeOrder)
+    }
 }
 
 /**

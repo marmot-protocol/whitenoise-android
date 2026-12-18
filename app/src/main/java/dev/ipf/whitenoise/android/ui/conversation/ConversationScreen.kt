@@ -77,6 +77,8 @@ import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.snapshotReply
+import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
+import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
@@ -441,7 +443,7 @@ internal fun ConversationScreen(
         ConversationTranscriptDrawProbe.rowsForComposition(
             controller,
             remember(timelinePublication) {
-                timelinePublication.filter(::conversationTimelineRowVisible)
+                visibleConversationTimeline(timelinePublication, controller.timelineMayContainHiddenRows)
             },
         )
     DisposableEffect(controller) {
@@ -456,7 +458,7 @@ internal fun ConversationScreen(
     val renderedTimelineNewestFirst = remember(renderedTimeline) { renderedTimeline.asReversed() }
     val collectionTimeline = rememberAttachmentCollectionTimeline(controller, renderedTimeline)
     val scrollIndicatorKeys =
-        remember(renderedTimelineNewestFirst) { renderedTimelineNewestFirst.map { it.presentationId } }
+        remember(renderedTimelineNewestFirst) { timelinePresentationKeyView(renderedTimelineNewestFirst) }
     val navigationState =
         rememberConversationNavigationState(
             controller = controller,
@@ -646,13 +648,11 @@ internal fun ConversationScreen(
             myAccountId = conversationSelfAccountIdHex,
         )
     val renderedTimelineAnchorKeys =
-        remember(renderedTimeline) {
-            renderedTimeline.map { it.presentationId to it.record.messageIdHex }
-        }
+        remember(renderedTimeline) { timelineAnchorKeyView(renderedTimeline) }
     val mediaCacheRevisionState = appState.mediaCacheRevision.collectAsState()
     val forwardEligibilityExpiries =
         remember(renderedTimeline) {
-            renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
+            timelineRetentionExpiries(renderedTimeline, controller.timelineMayHaveRetentionExpiries)
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
     // Build the full projection only for a selection or drag. Visible rows check their own eligibility.

@@ -756,12 +756,13 @@ class ConversationController(
     /** Whether [messageIdHex] is an authoritative row of the current window rather than a local optimistic id. */
     internal fun retainsTimelineRecord(messageIdHex: String): Boolean = messageIdHex in timelineRecords
 
-    internal val timelineItemsById = linkedMapOf<String, TimelineMessage>()
+    internal val timelineIndexRevision = TimelineIndexRevision()
+    internal val timelineItemsById = TimelineItemIndex(timelineIndexRevision) { it in timelineRecords }
     internal val timelineOrder = linkedSetOf<String>()
 
     // Last loaded rows and their display order; same immutable rows always sort the same.
     internal var displayOrderMemo: Pair<List<TimelineMessage>, List<TimelineMessage>>? = null
-    internal val authoritativeTimelineOrderByMessageId = linkedMapOf<String, ULong>()
+    internal val authoritativeTimelineOrderByMessageId = RevisionedLinkedHashMap<String, ULong>(timelineIndexRevision)
     internal val optimisticMessages = appState.optimisticMessages(conversationAccountRef, initialGroup.groupIdHex)
     internal val optimisticSendPhases =
         appState.optimisticSendPhases(conversationAccountRef, initialGroup.groupIdHex)
@@ -2751,35 +2752,21 @@ class ConversationController(
         if (!timelineWindowGeneration.isCurrent(preparationGeneration)) return
         assertMainThread { "applyTimelinePage commit" }
         val commitStartedAt = windowApplyNanoTime()
+        val fastExtend = canUseFastExtendCommit(snapshot, prepared)
         val commitPlan =
             prepared.planCommit(
-                snapshot,
-                timelineRecords,
-                timelineItemsById.keys,
-                pendingProjectionsAwaitingBridge.keys,
+                snapshot = snapshot,
+                liveRecords = timelineRecords,
+                projectedItemIds = timelineItemsById.keys,
+                pendingProjectionIds = pendingProjectionsAwaitingBridge.keys,
+                liveIndexMutationRevision = if (fastExtend) timelineIndexRevision.value else null,
             )
+        val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
         commitPlan.departedIds.forEach(::removeProjectedRecord)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
-        installAuthoritativeOrder(prepared)
-        val appliedRecords = ArrayList<TimelineMessageRecordFfi>(prepared.rows.size)
-        prepared.rows.forEach { row ->
-            val record = row.record
-            retirePendingTimelineRemoval(record.messageIdHex)
-            appliedRecords.add(record)
-            val reconcilesOptimistic =
-                row.reconcilesOptimistic || (reconcileNewExtendedRecords && record.messageIdHex !in timelineRecords)
-            if (record.messageIdHex in commitPlan.projectIds) {
-                upsertProjectedRecord(
-                    record,
-                    reconcileOptimistic = reconcilesOptimistic,
-                    allowDelayedProjection = reconcilesOptimistic,
-                    preparedAction = row.actionRecord,
-                )
-            }
-            if (record.deleted) {
-                deletedMessageIds = deletedMessageIds - record.messageIdHex
-            }
-        }
+        installAuthoritativeOrder(prepared, fastExtend = fastExtend)
+        val appliedRecords = prepared.records
+        applyPreparedWindowRows(prepared, commitPlan, fastExtend, reconcileNewExtendedRecords)
         warmPreparedWindowIdentities(prepared)
         if (updatePagination) {
             hasMoreBefore = applied.hasMoreBefore
@@ -2793,10 +2780,7 @@ class ConversationController(
             automaticPaging.older.onWindowApplied(installed?.frame?.revision)
             if (prepared.mode == WindowApplyMode.REPLACE) automaticPaging.newer.reset()
         }
-        // Rows this page kept skip re-projection, so their projected items still carry the ordinal
-        // from where the window used to sit. Display sorts on that ordinal, so re-stamp it before
-        // publishing or a slid window would reorder history the reader is looking at.
-        if (prepared.mode == WindowApplyMode.EXTEND) refreshAuthoritativeOrder(applied)
+        refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
         readAnchoredAtSeconds.retainTimelineWindow()
         pruneConfirmedOptimisticMessages()
         retentionAtSendByMessageId.retainTimelineWindow()
@@ -2810,25 +2794,20 @@ class ConversationController(
         } else {
             reactionState.recomputeReactions(commitPlan.touchedIds + reactionReferenceChanges)
         }
-        // A non-replaceWindow page (older-history load once hasLoadedOlderPages
-        // is set) skips the replaceWindow trim above, so prune messageById to the
-        // current window + optimistic records here too (#373).
-        messageById.retainTimelineWindow()
-        // Edits whose target left the window: the status-based prune in
-        // publishTimelineFromIndexesInternal can't fire once aggregated[target]
-        // goes null, so a never-echoed Pending edit would otherwise leak (#691).
+        if (!messageByIdAlreadyMatchesWindow(fastExtend)) messageById.retainTimelineWindow()
         optimisticEdits.retainTimelineWindow()
-        // The pass above already projected every record into the by-id and
-        // order indexes (and reconciled optimistics), exactly like the live
-        // update paths do — so publish directly. A second full rebuild here
-        // re-projected every held record on each page load. See #74.
         val preparingInitialPresentation = !hasPreparedInitialPresentation
         markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, appliedRecords)
-        // While the first page is prepared, its card warm owns the cache read and reuses this hydration's parse.
         val hydratedRecords =
             publishTimelinePageBeforeMarkdownHydration(
-                appliedRecords,
+                records = appliedRecords,
                 warmEventCards = !preparingInitialPresentation,
+                precomputedPending = prepared.recordsNeedingMarkdownHydration,
+                publish = {
+                    if (!tryPublishTailAppend(commitPlan.projectIds, tailAppendBaseCount)) {
+                        publishTimelineFromIndexes()
+                    }
+                },
             )
         clearRecoveredOlderPageFailure(priorOldestId)
         scheduleProfilePresentationWarm(

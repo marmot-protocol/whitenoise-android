@@ -17,13 +17,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-internal fun ConversationController.pruneConfirmedOptimisticMessages() {
-    confirmedOptimisticMessageKeys(
-        optimisticKeys = optimisticMessages.keys,
-        projectedMessageIds = timelineRecords.keys,
-    ).forEach(optimisticMessages::remove)
-}
-
 /** Only newly delivered live events are timed; initial, paging and refresh rows are excluded. */
 internal fun ConversationController.recordMembershipProjectionArrival(change: TimelineMessageChangeFfi.Upsert) {
     if (change.trigger != TimelineUpdateTriggerFfi.NEW_MESSAGE &&
@@ -346,6 +339,10 @@ private fun ConversationController.logTimelineInversionsForDebug(
     expectedHandoffPreserves: Set<String>,
 ) {
     if (!BuildConfig.DEBUG) return
+    if (timelineItemsById.nonAuthoritativeCount == 0 && optimisticMessages.isEmpty()) {
+        loggedTimelineOrderingInversionPairs = emptySet()
+        return
+    }
     val inversionsByPair =
         adjacentTimelineInversions(rows)
             .filterNot { inversion ->
@@ -543,7 +540,7 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
     // When no row owns a deadline, keep the no-filter-allocation fast path.
     val candidates =
         if (optimisticMessages.isEmpty()) loadedProjectedRows() else optimisticMessages.values + loadedProjectedRows()
-    val hasExpiryCandidate = candidates.any(::hasLocalExpiryDeadline)
+    val hasExpiryCandidate = hasAnyLocalExpiryDeadline()
     val live =
         if (!hasExpiryCandidate) {
             candidates

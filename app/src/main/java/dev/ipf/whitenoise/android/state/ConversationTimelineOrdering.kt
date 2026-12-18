@@ -72,6 +72,9 @@ internal class OptimisticSendPositionPreserves {
 
     operator fun contains(id: String): Boolean = id in ids
 
+    /** True when no confirmed send is currently bridged at an optimistic position. */
+    fun isEmpty(): Boolean = ids.isEmpty()
+
     fun snapshot(): Set<String> = ids.toSet()
 
     fun releaseOrphaned(

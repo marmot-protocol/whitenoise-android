@@ -29,6 +29,7 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isUnreadMention
+import dev.ipf.whitenoise.android.state.timelineIndexOfMessageId
 import dev.ipf.whitenoise.android.state.unreadReceivedMentionIds
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
@@ -66,7 +67,7 @@ internal fun conversationMentionCoverage(
 ): ConversationMentionCoverage =
     when {
         !anchored || readAnchorMessageId == null -> ConversationMentionCoverage.PENDING
-        !hasMoreAfter && timeline.any { it.record.messageIdHex == readAnchorMessageId } ->
+        !hasMoreAfter && timelineIndexOfMessageId(timeline, readAnchorMessageId) >= 0 ->
             ConversationMentionCoverage.COMPLETE
         else -> ConversationMentionCoverage.PARTIAL
     }

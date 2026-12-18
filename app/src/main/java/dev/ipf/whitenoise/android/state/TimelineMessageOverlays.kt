@@ -49,9 +49,22 @@ internal fun retainWindowMessageKeys(
     optimisticMessages: Collection<TimelineMessage>,
 ) {
     if (map.isEmpty()) return
+    if (optimisticMessages.isEmpty() && windowIds is Set<*>) {
+        map.keys.retainAll(windowIds)
+        return
+    }
     val retain = HashSet(windowIds)
     optimisticMessages.forEach { retain.add(it.record.messageIdHex) }
     map.keys.retainAll(retain)
+}
+
+/** Drops optimistic send entries whose confirmed id is already projected in `timelineRecords`. */
+internal fun ConversationController.pruneConfirmedOptimisticMessages() {
+    if (optimisticMessages.isEmpty()) return
+    confirmedOptimisticMessageKeys(
+        optimisticKeys = optimisticMessages.keys,
+        projectedMessageIds = timelineRecords.keys,
+    ).forEach(optimisticMessages::remove)
 }
 
 internal fun retainedMessageOverlayTargets(
