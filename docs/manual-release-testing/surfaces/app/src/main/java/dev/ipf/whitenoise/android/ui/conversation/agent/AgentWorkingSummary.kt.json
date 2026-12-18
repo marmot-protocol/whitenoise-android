@@ -40,7 +40,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
         "anchor": "fun AgentWorkingList(",
         "test_ids": [
-          "CON-081"
+          "CON-081",
+          "CON-059"
         ]
       },
       {
@@ -88,6 +89,15 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
         "anchor": "R.string.onboarding_details_collapsed",
         "test_ids": [
+          "CON-081"
+        ]
+      },
+      {
+        "surface": "AgentWorkingRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentWorkingSummary.kt",
+        "anchor": "fun AgentWorkingRow(",
+        "test_ids": [
+          "CON-059",
           "CON-081"
         ]
       }

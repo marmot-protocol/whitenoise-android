@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.util.Log
+import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -8,6 +9,8 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.agent.AgentItem
+import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEncoder
 import dev.ipf.whitenoise.android.core.agent.AgentRequestEvent
@@ -25,12 +28,13 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.secretAnswersAllowed
  * question is refused, with its own reason, unless the verified roster is still the viewer and the asking
  * agent alone when the lock is held (D-041, D-181).
  */
-@Suppress("TooGenericExceptionCaught")
+@Suppress("TooGenericExceptionCaught", "CyclomaticComplexMethod") // Admission checks share one commit lock.
 internal suspend fun ConversationController.sendAgentRequest(
-    target: AgentRequestTarget,
+    item: AgentItem,
     request: AgentRequest,
     token: String,
 ): AgentRequestAdmission? {
+    val target = AgentRequestTarget(item.rowId, item.agentPubkeyHex, isSession = item.body is AgentItemBody.Session)
     val event = AgentRequestEncoder.encode(target.agent, target.rowId, request)
     // The chat and account are fixed before the first suspension and checked again under the lock.
     val groupId = group.groupIdHex
@@ -59,7 +63,12 @@ internal suspend fun ConversationController.sendAgentRequest(
                     ) {
                         check(history.matchesSetting(outstanding.eventId, request))
                     }
-                    outstanding ?: admitAgentRequest(account, groupId, target, event, token)
+                    outstanding ?: run {
+                        if (request is AgentRequest.Interrupt && item.body is AgentItemBody.Turn) {
+                            check(isCurrentAgentTurn(account, groupId, item))
+                        }
+                        admitAgentRequest(account, groupId, target, event, token)
+                    }
                 }
             }
         Log.i("WNAgents", "event=request_result outcome=accepted action=${request.logName}")
@@ -129,9 +138,34 @@ private fun MarmotInterface.isCurrentAgentSession(
     if (!target.isSession) return true
     val currentSession = latestAgentSession(account, group, target.agent)
     val item = currentSession?.agentItem
-    val open = item?.state == AgentItemStateFfi.RUNNING || item?.state == AgentItemStateFfi.WAITING
-    return currentSession?.messageIdHex == target.rowId && open && !item?.session.isNullOrBlank()
+    return currentSession?.messageIdHex == target.rowId && item?.isOpen == true && !item.session.isNullOrBlank()
 }
+
+/** Checks the exact session and turn the Stop action showed after the admission history has been read. */
+internal fun MarmotInterface.isCurrentAgentTurn(
+    account: String,
+    group: String,
+    shown: AgentItem,
+): Boolean {
+    val session = shown.session?.takeIf(String::isNotBlank)
+    val turn = shown.turn?.takeIf(String::isNotBlank) ?: return false
+    val agent = shown.agentPubkeyHex
+    val read = { query: TimelineMessageQueryFfi -> timelineMessages(account, query) }
+    // Hermes has one session per sender. A session row may be missing from the local history.
+    val currentSession = session?.let { latestAgentRow(group, agent, "session", it, read)?.agentItem }
+    return currentSession?.isOpen != false &&
+        latestAgentRow(group, agent, "turn", session, read)?.let { row ->
+            val item = row.agentItem
+            row.messageIdHex == shown.rowId &&
+                item?.isOpen == true &&
+                item.session == shown.session &&
+                item.turn == turn
+        } == true
+}
+
+/** Running and waiting items still accept their controls. */
+private val AgentItemFfi.isOpen: Boolean
+    get() = state == AgentItemStateFfi.RUNNING || state == AgentItemStateFfi.WAITING
 
 /**
  * Returns the agent's newest usable session row in the group, paging back through the native timeline, or null when it
@@ -148,7 +182,7 @@ internal fun readLatestAgentSession(
     group: String,
     agent: String,
     read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
-): TimelineMessageRecordFfi? = latestAgentRow(group, agent, "session", read)
+): TimelineMessageRecordFfi? = latestAgentRow(group, agent, "session", read = read)
 
 /**
  * Returns the agent's newest usable turn row in the group, paging back through the native timeline, or null when it
@@ -161,11 +195,12 @@ internal fun MarmotInterface.latestAgentTurn(
     agent: String,
 ): TimelineMessageRecordFfi? = latestAgentRow(group, agent, "turn") { timelineMessages(account, it) }
 
-/** The agent's newest usable row of [itemType], read page by page from the latest. */
-internal fun latestAgentRow(
+/** The agent's newest usable row of [itemType] in [session] if specified, read page by page from the latest. */
+private fun latestAgentRow(
     group: String,
     agent: String,
     itemType: String,
+    session: String? = null,
     read: (TimelineMessageQueryFfi) -> TimelinePageFfi,
 ): TimelineMessageRecordFfi? {
     var query =
@@ -174,7 +209,9 @@ internal fun latestAgentRow(
             .copy(sender = agent)
     while (true) {
         val page = read(query)
-        page.messages.lastOrNull { it.isUsableAgentItem(itemType) }?.let { return it }
+        page.messages
+            .lastOrNull { it.isUsableAgentItem(itemType) && (session == null || it.agentItem?.session == session) }
+            ?.let { return it }
         val oldest = page.messages.firstOrNull()
         if (oldest == null || !page.hasMoreBefore || oldest.messageIdHex == query.beforeMessageId) return null
         query = query.copy(before = oldest.timelineAt, beforeMessageId = oldest.messageIdHex)
