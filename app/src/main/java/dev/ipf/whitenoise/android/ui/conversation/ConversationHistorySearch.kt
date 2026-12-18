@@ -73,7 +73,7 @@ internal suspend fun searchConversationHistoryMatches(
     query: String,
     constraints: MessageSearchConstraints? = null,
     readPage: HistoryPageReader = { account, pageQuery ->
-        messageSearchNativeGate.read { appState.marmotIo { timelineMessages(account, pageQuery) } }
+        appState.marmotIo { messageSearchNativeGate.read { timelineMessages(account, pageQuery) } }
     },
 ): List<ConversationSearchMatch>? {
     val needle = query.trim()

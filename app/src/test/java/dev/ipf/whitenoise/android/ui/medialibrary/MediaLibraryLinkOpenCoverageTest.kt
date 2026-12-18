@@ -13,9 +13,13 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
@@ -116,6 +120,40 @@ class MediaLibraryLinkOpenCoverageTest {
         assertEquals("https://xn--bcher-kva.example/path", launchedUrl())
     }
 
+    @Test fun retainedLinkShowsNativeWarningAndTheWholeDestination() {
+        val host = MarkdownLinkDisplayHostFfi("xn--bcher-kva.example", "bücher.example")
+        val destination = "https://${host.ascii}/" + "long-path/".repeat(60) + "last-segment"
+        val verdict =
+            MarkdownLinkVerdictFfi.External(
+                destination,
+                host,
+                listOf(MarkdownLinkConfirmationReasonFfi.INTERNATIONALIZED_HOST),
+            )
+        val entry =
+            MediaInventory.UrlEntry(
+                "task-reply",
+                "agent",
+                10uL,
+                destination,
+                verdict,
+                hasTranscriptDestination = false,
+            )
+        val tiles =
+            emptySharedMediaTiles().copy(
+                urls = listOf(entry),
+                urlSections = listOf(MediaMonthSection(0, listOf(IndexedValue(0, entry)))),
+            )
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("Go to message").assertDoesNotExist()
+        composeRule.onNodeWithText(host.ascii).performClick()
+        composeRule.onNodeWithText(host.unicode).assertIsDisplayed()
+        composeRule.onNodeWithText("A domain uses international characters.").assertIsDisplayed()
+        composeRule.onNodeWithText(destination).assertExists()
+        assertNull(launchedUrl())
+    }
+
     @Test fun cancellingTheConfirmationLaunchesNothing() {
         showTab("https://example.com/page")
         composeRule.onNodeWithText("example.com").performClick()
@@ -124,10 +162,11 @@ class MediaLibraryLinkOpenCoverageTest {
         assertNull(launchedUrl())
     }
 
-    /** A removed row also withdraws the pending confirmation for that exact link. */
-    @Test fun withdrawingALinkRowClosesItsConfirmation() {
+    /** An insertion keeps the dialog open, while removal of the tapped message withdraws it. */
+    @Test fun confirmationSurvivesReorderingAndClosesWhenTheTappedRowIsWithdrawn() {
         val removed = linkMessage("removed", "https://example.com/removed", 1uL)
         val kept = linkMessage("kept", "https://example.net/kept", 2uL)
+        val newer = linkMessage("newer", "https://example.com/removed", 3uL)
         val initial = buildVisibleSharedMediaTiles(listOf(removed, kept), null, emptySet(), emptySet(), 100uL)
         var tiles by mutableStateOf(initial)
         composeRule.setUiOtherContent {
@@ -136,9 +175,14 @@ class MediaLibraryLinkOpenCoverageTest {
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
         composeRule.runOnIdle {
-            tiles = buildVisibleSharedMediaTiles(listOf(kept), null, emptySet(), emptySet(), 100uL)
+            tiles = buildVisibleSharedMediaTiles(listOf(removed, kept, newer), null, emptySet(), emptySet(), 100uL)
+        }
+        composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
+        composeRule.runOnIdle {
+            tiles = buildVisibleSharedMediaTiles(listOf(kept, newer), null, emptySet(), emptySet(), 100uL)
         }
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
+        composeRule.onNodeWithText("example.com").assertIsDisplayed()
         composeRule.onNodeWithText("example.net").assertIsDisplayed()
         assertNull(launchedUrl())
     }
@@ -166,7 +210,7 @@ class MediaLibraryLinkOpenCoverageTest {
         }
         val tab = mainSource("ui/medialibrary/MediaLibraryUrlTab.kt")
         assertTrue("openMarkdownLink(context, url)" in tab)
-        assertTrue("rememberLibraryLinkOpener {" in tab)
+        assertTrue("rememberLibraryLinkOpener(tiles.urls)" in tab)
     }
 
     private fun linkMessage(

@@ -19,9 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,25 +69,25 @@ internal fun UrlLibraryTab(
     }
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
+    val openLink =
+        rememberLibraryLinkOpener(tiles.urls) { url ->
+            runCatchingCancellable { openMarkdownLink(context, url) }.onFailure { error ->
+                appState.presentMediaLaunchFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_URL_OPEN", error)
+            }
+        }
     MonthSectionedColumn(
         sections = tiles.urlSections,
         listState = listState,
         emptyLabel = stringResource(R.string.shared_media_empty_urls),
         keyOf = { "${it.index}#${it.value.messageIdHex}#${it.value.url}" },
-        messageIdOf = { it.value.messageIdHex },
+        messageIdOf = { row -> row.value.messageIdHex.takeIf { row.value.hasTranscriptDestination } },
         onJumpToMessage = onJumpToMessage,
     ) { indexed ->
         val entry = indexed.value
-        val openLink =
-            rememberLibraryLinkOpener { url ->
-                runCatchingCancellable { openMarkdownLink(context, url) }.onFailure { error ->
-                    appState.presentMediaLaunchFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_URL_OPEN", error)
-                }
-            }
         UrlLibraryRow(
             entry = entry,
             appState = appState,
-            onOpen = { openLink(entry.url) },
+            onOpen = { openLink(entry) },
             onCopy = {
                 clipboard.copy(entry.url)
             },
@@ -106,26 +108,42 @@ private fun SharedLinksEmptyState(retry: (() -> Unit)?) {
 }
 
 /**
- * Opens a library link only when the chat would open it, and only after the chat's
- * confirmation. Refused links do nothing; [launch] receives the original URL.
+ * Owns confirmation above the scrolling list and closes it when the tapped message loses that exact link.
  */
 @Composable
-internal fun rememberLibraryLinkOpener(launch: (String) -> Unit): (String) -> Unit {
-    var pendingUrl by remember { mutableStateOf<String?>(null) }
-    pendingUrl?.let { url ->
-        WebLinkConfirmation(
-            url = url,
-            onDismiss = { pendingUrl = null },
-            onConfirm = {
-                pendingUrl = null
-                launch(url)
-            },
-        )
+private fun rememberLibraryLinkOpener(
+    entries: List<MediaInventory.UrlEntry>,
+    launch: (String) -> Unit,
+): (MediaInventory.UrlEntry) -> Unit {
+    var pending by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val currentEntries by rememberUpdatedState(entries)
+    pending?.let { link ->
+        val entry = remember(entries, link) { entries.findLibraryLink(link) }
+        if (entry != null) {
+            WebLinkConfirmation(
+                url = link.second,
+                onDismiss = { if (pending == link) pending = null },
+                onConfirm = {
+                    if (pending == link) {
+                        pending = null
+                        if (currentEntries.findLibraryLink(link) == entry) launch(link.second)
+                    }
+                },
+                showWholeDestination = true,
+                verdict = entry.verdict,
+            )
+        } else {
+            LaunchedEffect(link) { if (pending == link) pending = null }
+        }
     }
     return remember {
-        { url -> if (parsedOpenableMarkdownLink(url) != null) pendingUrl = url }
+        { entry -> if (parsedOpenableMarkdownLink(entry.url) != null) pending = entry.messageIdHex to entry.url }
     }
 }
+
+/** A matching URL on another message does not keep a withdrawn row's confirmation open. */
+private fun List<MediaInventory.UrlEntry>.findLibraryLink(link: Pair<String, String>): MediaInventory.UrlEntry? =
+    firstOrNull { it.messageIdHex == link.first && it.url == link.second }
 
 /** One link row. */
 @OptIn(ExperimentalFoundationApi::class)

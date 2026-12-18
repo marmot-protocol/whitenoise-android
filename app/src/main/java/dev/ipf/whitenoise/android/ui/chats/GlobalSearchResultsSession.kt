@@ -53,9 +53,11 @@ internal fun rememberGlobalSearchResults(
     val create: (CoroutineScope) -> GlobalSearchResultsController = { scope ->
         GlobalSearchResultsController(
             reader = { pageQuery ->
-                messageSearchNativeGate.read {
-                    appState.measureHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEARCH) {
-                        appState.marmotIo(MarmotTraceSection.MESSAGE_SEARCH) { timelineMessages(active, pageQuery) }
+                appState.marmotIo(MarmotTraceSection.MESSAGE_SEARCH) {
+                    messageSearchNativeGate.read {
+                        appState.measureHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEARCH) {
+                            timelineMessages(active, pageQuery)
+                        }
                     }
                 }
             },

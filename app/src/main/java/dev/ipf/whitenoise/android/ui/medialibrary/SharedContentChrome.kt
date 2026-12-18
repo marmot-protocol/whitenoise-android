@@ -155,7 +155,11 @@ internal fun rememberSharedContentHub(
     tiles: SharedMediaTiles,
     history: Set<AttachmentCategoryFfi>?,
 ): SharedContentHub? {
-    val category = tiles.sharedCategories(history).firstOrNull()
+    val categories = tiles.sharedCategories(history)
+    // Let the attachment probe settle before using the Links retry as the only destination.
+    val category =
+        categories.firstOrNull { it != SharedContentCategory.Links || tiles.urls.isNotEmpty() }
+            ?: categories.firstOrNull().takeIf { history != null }
     var presented by remember(owner) { mutableStateOf(category != null) }
     if (category == null) return null
 

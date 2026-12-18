@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.inventoryWebLinks
 
@@ -46,6 +47,8 @@ object MediaInventory {
         val sender: String,
         val recordedAt: ULong,
         val url: String,
+        val verdict: MarkdownLinkVerdictFfi.External? = null,
+        val hasTranscriptDestination: Boolean = true,
     )
 
     private data class RecordCacheKey(

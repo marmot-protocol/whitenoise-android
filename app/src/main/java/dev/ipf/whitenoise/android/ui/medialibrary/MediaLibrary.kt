@@ -534,7 +534,7 @@ internal fun <T> MonthSectionedColumn(
     listState: androidx.compose.foundation.lazy.LazyListState,
     emptyLabel: String,
     keyOf: (T) -> Any,
-    messageIdOf: (T) -> String,
+    messageIdOf: (T) -> String?,
     onJumpToMessage: (String) -> Unit,
     row: @Composable (T) -> Unit,
 ) {
@@ -560,11 +560,11 @@ internal fun <T> MonthSectionedColumn(
                 items(section.items, key = { keyOf(it) }) { item ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                         row(item)
-                        TextButton(
-                            onClick = { onJumpToMessage(messageIdOf(item)) },
-                            modifier = Modifier.testTag("shared.message.${keyOf(item)}"),
-                        ) {
-                            Text(stringResource(R.string.shared_content_go_to_message))
+                        messageIdOf(item)?.let { messageId ->
+                            TextButton(
+                                onClick = { onJumpToMessage(messageId) },
+                                modifier = Modifier.testTag("shared.message.${keyOf(item)}"),
+                            ) { Text(stringResource(R.string.shared_content_go_to_message)) }
                         }
                     }
                 }

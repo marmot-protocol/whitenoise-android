@@ -6,7 +6,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -19,6 +18,8 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
+import dev.ipf.whitenoise.android.core.agent.isAgentOwnThreadMessage
+import dev.ipf.whitenoise.android.core.discoverableWebLinkTargets
 import dev.ipf.whitenoise.android.core.discoverableWebLinks
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -92,7 +93,7 @@ private fun rememberSharedLinks(
     val invalidations = remember(owner) { MutableStateFlow(SharedLinkInvalidation()) }
     val invalidation by invalidations.collectAsState()
     val wakeups = rememberSharedLinkWakeups(readOwner, appState, account, group, invalidations)
-    var links by remember(owner) { mutableStateOf(emptyList<SharedHistoryLink>()) }
+    var history by remember(owner) { mutableStateOf(SharedLinkRows()) }
     var pendingInitialRead by remember(readOwner) { mutableStateOf(true) }
     var failed by remember(readOwner) { mutableStateOf(false) }
     LaunchedEffect(readOwner) {
@@ -108,19 +109,19 @@ private fun rememberSharedLinks(
                 break
             }
             if (invalidations.compareAndSet(before, SharedLinkInvalidation())) {
-                links = read.getOrDefault(emptyList())
+                history = read.getOrDefault(SharedLinkRows())
                 failed = read.isFailure
                 pendingInitialRead = false
             }
         }
     }
-    val rows = rememberSharedLinkRows(links)
+    val rows = rememberUnexpiredSharedLinkRows(history)
     // The presence probe needs a new page if its last visible link expires while Details is open.
-    LaunchedEffect(readOwner, rows?.urls?.isEmpty()) {
-        if (!fullHistory && links.isNotEmpty() && rows?.urls?.isEmpty() == true) wakeups.trySend(Unit)
+    LaunchedEffect(readOwner, rows.urls.isEmpty()) {
+        if (!fullHistory && history.urls.isNotEmpty() && rows.urls.isEmpty()) wakeups.trySend(Unit)
     }
     val retry: (() -> Unit)? = if (failed) ({ wakeups.trySend(Unit) }) else null
-    val visible = remember(rows, invalidation) { rows?.excluding(invalidation) }
+    val visible = remember(rows, invalidation) { invalidation.visibleRows(rows) }
     val status = SharedLinkStatus(invalidation.isLoading(visible, pendingInitialRead), retry)
     return (visible ?: SharedLinkRows()) to status
 }
@@ -137,6 +138,9 @@ private data class SharedLinkInvalidation(
             ids = ids + changed,
             all = all || changed.isEmpty(),
         )
+
+    /** Keep unaffected rows visible until the replacement scan completes. */
+    fun visibleRows(rows: SharedLinkRows): SharedLinkRows? = if (all) null else rows.excluding(ids)
 
     /** A temporarily empty projection is still loading until the read settles. */
     fun isLoading(
@@ -158,8 +162,9 @@ private fun rememberSharedLinkWakeups(
     invalidations: MutableStateFlow<SharedLinkInvalidation>,
 ): Channel<Unit> {
     val wakeups = remember(owner) { Channel<Unit>(Channel.CONFLATED) }
-    val runtime = appState.marmotOrNull()
-    LaunchedEffect(wakeups, runtime) {
+    val runtimeKey = appState.marmotOrNull()?.let(::SameInstanceKey)
+    LaunchedEffect(wakeups, runtimeKey) {
+        val runtime = runtimeKey?.value
         if (runtime == null) {
             wakeups.send(Unit)
         } else {
@@ -215,40 +220,31 @@ private fun TimelineMessageChangeFfi.changedLinkMessage(): String? =
 private data class SharedLinkRows(
     val urls: List<MediaInventory.UrlEntry> = emptyList(),
     val sections: List<MediaMonthSection<IndexedValue<MediaInventory.UrlEntry>>> = emptyList(),
+    val expiries: Map<String, ULong> = emptyMap(),
 )
 
-/** Retain the checked rows of unaffected messages while an update is being read. */
-private fun SharedLinkRows.excluding(invalidation: SharedLinkInvalidation): SharedLinkRows? =
-    when {
-        invalidation.all -> null
-        invalidation.ids.isEmpty() -> this
-        else ->
-            SharedLinkRows(
-                urls = urls.filterNot { it.messageIdHex in invalidation.ids },
-                sections =
-                    sections.mapNotNull { section ->
-                        val items = section.items.filterNot { it.value.messageIdHex in invalidation.ids }
-                        section.copy(items = items).takeIf { items.isNotEmpty() }
-                    },
-            )
+/** Withdraw rows by message ID while retaining the other rows in their existing sections. */
+private fun SharedLinkRows.excluding(ids: Set<String>): SharedLinkRows =
+    if (ids.isEmpty()) {
+        this
+    } else {
+        SharedLinkRows(
+            urls = urls.filterNot { it.messageIdHex in ids },
+            sections =
+                sections.mapNotNull { section ->
+                    val items = section.items.filterNot { it.value.messageIdHex in ids }
+                    section.copy(items = items).takeIf { items.isNotEmpty() }
+                },
+        )
     }
 
-/** Rebuild the grouped rows off the main thread as links expire. */
+/** Remove expired rows without clearing unrelated links during a refresh. */
 @Composable
-private fun rememberSharedLinkRows(links: List<SharedHistoryLink>): SharedLinkRows? {
-    if (links.isEmpty()) return SharedLinkRows()
-    val expiries = remember(SameInstanceKey(links)) { links.mapNotNull(SharedHistoryLink::expiresAt) }
+private fun rememberUnexpiredSharedLinkRows(rows: SharedLinkRows): SharedLinkRows {
+    val instance = SameInstanceKey(rows)
+    val expiries = remember(instance) { rows.expiries.values.toList() }
     val now = rememberForwardEligibilityNowSeconds(expiries)
-    return key(SameInstanceKey(links), now) {
-        val rows by produceState<SharedLinkRows?>(null) {
-            value =
-                withContext(Dispatchers.Default) {
-                    val urls = links.filter { link -> link.expiresAt?.let { it > now } != false }.map { it.entry }
-                    SharedLinkRows(urls, groupIntoMonthSections(urls.withIndex().toList()) { it.value.recordedAt })
-                }
-        }
-        rows
-    }
+    return remember(instance, now) { rows.excluding(rows.expiries.filterValues { it <= now }.keys) }
 }
 
 private const val LINK_HISTORY_PAGE_SIZE = 200u
@@ -261,19 +257,26 @@ private suspend fun readChatLinkHistory(
     group: String,
     suppressed: Set<String>,
     fullHistory: Boolean,
-): List<SharedHistoryLink> =
+): SharedLinkRows =
     withContext(Dispatchers.Default) {
         val hidden = withContext(Dispatchers.IO) { appState.hiddenMessageIdsInGroup(account, group) }
-        readSharedLinkHistory(
-            group,
-            hidden + suppressed,
-            stopAfterFirstMatch = !fullHistory,
-            readCanonicalHides = { canonical ->
-                withContext(Dispatchers.IO) { appState.hiddenMessageIdsInGroup(account, canonical) }
-            },
-        ) { query ->
-            messageSearchNativeGate.read { appState.marmotIo { timelineMessages(account, query) } }
-        }
+        val links =
+            readSharedLinkHistory(
+                group,
+                hidden + suppressed,
+                stopAfterFirstMatch = !fullHistory,
+                readCanonicalHides = { canonical ->
+                    withContext(Dispatchers.IO) { appState.hiddenMessageIdsInGroup(account, canonical) }
+                },
+            ) { query ->
+                appState.marmotIo { messageSearchNativeGate.read { timelineMessages(account, query) } }
+            }
+        val urls = links.map(SharedHistoryLink::entry)
+        val expiries =
+            buildMap {
+                for (link in links) link.expiresAt?.let { put(link.entry.messageIdHex, it) }
+            }
+        SharedLinkRows(urls, groupIntoMonthSections(urls.withIndex().toList()) { it.value.recordedAt }, expiries)
     }
 
 /** Walks authoritative local pages in wall-clock order, including rows older than the transcript window. */
@@ -336,11 +339,22 @@ private fun TimelineMessageRecordFfi.sharedLinks(
     val visible = messageIdHex.lowercase(Locale.ROOT) !in hidden
     val searchable = ChatListMessageSearch.isSearchableKind(kind, thread != null)
     if (invalid || !visible || !searchable) return emptyList()
-    return discoverableWebLinks(contentTokens).mapNotNull { url ->
-        if (parsedOpenableMarkdownLink(url) == null) {
-            null
-        } else {
-            SharedHistoryLink(MediaInventory.UrlEntry(messageIdHex, sender, timelineAt, url), expiry)
+    val hasTranscriptDestination = !isAgentOwnThreadMessage()
+    return discoverableWebLinkTargets(contentTokens)
+        .groupBy { it.url }
+        .mapNotNull { (url, links) ->
+            if (parsedOpenableMarkdownLink(url) == null) return@mapNotNull null
+            val verdict = links.firstNotNullOfOrNull { it.verdict }
+            val reasons = links.flatMap { it.verdict?.confirmationReasons.orEmpty() }.distinct()
+            val entry =
+                MediaInventory.UrlEntry(
+                    messageIdHex,
+                    sender,
+                    timelineAt,
+                    url,
+                    verdict?.copy(confirmationReasons = reasons),
+                    hasTranscriptDestination,
+                )
+            SharedHistoryLink(entry, expiry)
         }
-    }
 }

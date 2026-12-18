@@ -141,6 +141,29 @@ class ConversationHistorySearchAccountTest {
             assertEquals(listOf(ConversationSearchMatch("long", 30uL)), result)
         }
 
+    /** A successor group ID does not change the scoped cursor, even for messages in the same second. */
+    @Test
+    fun singleChatSearchAdvancesPastTheBoundaryFromASuccessorGroup() =
+        runTest {
+            val requested = "f".repeat(64)
+            val successor = "0".repeat(64)
+            val cursors = mutableListOf<String?>()
+            val result =
+                searchConversationHistoryMatches(testAppState(), PINNED_ACCOUNT, requested, "needle") { _, query ->
+                    assertEquals(requested, query.groupIdHex)
+                    if (query.search == null) {
+                        TimelinePageFfi(emptyList(), false, false)
+                    } else {
+                        cursors += query.beforeMessageId
+                        val ids = if (query.beforeMessageId == null) listOf("b", "c") else listOf("a")
+                        val rows = ids.map { record(successor, it, at = 30uL, text = "needle") }
+                        TimelinePageFfi(rows, query.beforeMessageId == null, false)
+                    }
+                }
+            assertEquals(listOf(null, "b"), cursors)
+            assertEquals(listOf("a", "b", "c"), result?.map { it.messageIdHex })
+        }
+
     /** A later native page finds filename-only messages and respects local hides and the bound account. */
     @Test
     fun olderFilenamesUseTheBoundChatAndRespectLocalHides() =

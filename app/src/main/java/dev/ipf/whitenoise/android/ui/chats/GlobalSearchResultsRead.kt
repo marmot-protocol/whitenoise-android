@@ -58,7 +58,7 @@ private fun batchSource(
 ): GlobalSearchBatchSource<TimelineMessageRecordFfi> {
     val hidden = HashMap<String, Set<String>>()
     return GlobalSearchBatchSource(
-        readPage = searchTimelinePages(reader, current),
+        readPage = searchTimelinePages(reader, current, includeBodyReadAhead = true),
         cursorOf = { it.globalSearchCursor() },
         admit = { record ->
             current.admit(
@@ -74,9 +74,10 @@ private fun batchSource(
 internal fun searchTimelinePages(
     reader: GlobalSearchTimelineReader,
     current: GlobalSearchResultsQuery,
+    includeBodyReadAhead: Boolean = false,
 ): suspend (GlobalSearchCursor?, UInt) -> GlobalSearchRawPage<TimelineMessageRecordFfi> =
     if (current.fanOutGroups != null || current.searchesAttachmentNames) {
-        MergedSearchTimelinePages(reader, current)::read
+        MergedSearchTimelinePages(reader, current, includeBodyReadAhead)::read
     } else {
         { cursor, limit ->
             val page = reader.page(current.toFfi(cursor, limit))
@@ -92,6 +93,7 @@ internal fun searchTimelinePages(
 private class MergedSearchTimelinePages(
     private val reader: GlobalSearchTimelineReader,
     private val query: GlobalSearchResultsQuery,
+    private val includeBodyReadAhead: Boolean,
 ) {
     private class Lane(
         val group: String?,
@@ -107,7 +109,7 @@ private class MergedSearchTimelinePages(
             }
         }
 
-    private val fanOut = query.fanOutGroups != null
+    private val perChat = lanes.all { it.group != null }
 
     /**
      * Only consume through the newest end of the lanes with more history. When reading separate chats, native
@@ -118,7 +120,7 @@ private class MergedSearchTimelinePages(
         limit: UInt,
     ): GlobalSearchRawPage<TimelineMessageRecordFfi> {
         val perRead = (limit / lanes.size.toUInt()).coerceAtLeast(1u)
-        val before = if (fanOut) cursor?.copy(groupIdHex = "") else cursor
+        val before = if (perChat) cursor?.copy(groupIdHex = "") else cursor
         var rowsRead = 0
         val pages =
             lanes.map { lane ->
@@ -137,13 +139,25 @@ private class MergedSearchTimelinePages(
         val frontier = pages.filter { it.hasMoreBefore }.maxOfOrNull { it.messages.minOf(::pageCursor) }
         val available = pages.flatMap { it.messages }
         val consumed = if (frontier == null) available else available.filter { pageCursor(it) >= frontier }
-        val unique = consumed.distinctBy { it.globalSearchCursor() }
-        return GlobalSearchRawPage(unique, hasMoreBefore = frontier != null, rowsRead = rowsRead)
+        val bodyReadAhead =
+            if (includeBodyReadAhead && query.searchesAttachmentNames && frontier != null) {
+                pages
+                    .filterIndexed { index, _ -> !lanes[index].filenames }
+                    .flatMap { page -> page.messages.filter { pageCursor(it) < frontier } }
+            } else {
+                emptyList()
+            }
+        return GlobalSearchRawPage(
+            rows = consumed.distinctBy { it.globalSearchCursor() },
+            hasMoreBefore = frontier != null,
+            rowsRead = rowsRead,
+            bodyReadAhead = bodyReadAhead,
+        )
     }
 
     /** A single-chat cursor omits the group tie-breaker that MDK uses for an account-wide read. */
     private fun pageCursor(record: TimelineMessageRecordFfi): GlobalSearchCursor =
-        if (fanOut) record.globalSearchCursor().copy(groupIdHex = "") else record.globalSearchCursor()
+        if (perChat) record.globalSearchCursor().copy(groupIdHex = "") else record.globalSearchCursor()
 }
 
 /**

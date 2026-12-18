@@ -88,6 +88,34 @@ class SearchSharedContentCoverageTest {
             assertEquals(GlobalSearchResultAttachmentKind.FILE, results[3].attachment?.kind)
         }
 
+    /** Newer filename candidates must not delay an already verified message match. */
+    @Test
+    fun showsABodyMatchBeforeTheFilenameScanCrossesItsAutomaticLimit() =
+        runTest {
+            val noise =
+                List(750) { index ->
+                    record("g1", "noise-$index", 10uL + index.toULong(), text = "")
+                        .copy(media = listOf(searchAttachment("unrelated.pdf", "application/pdf")))
+                }
+            val filename =
+                record("g1", "filename", 5uL, text = "")
+                    .copy(media = listOf(searchAttachment("report.pdf", "application/pdf")))
+            val store = StoreReader(noise + filename + record("g1", "body", 1uL, text = "report"))
+            val search = controller(store)
+            search.search(GlobalSearchResultsQuery("report"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("body"), search.state.results.map { it.messageIdHex })
+            assertTrue(store.rowsReturned <= GLOBAL_SEARCH_BATCH_ROWS)
+            assertTrue(!search.state.endReached)
+            repeat(10) {
+                search.loadMore()
+                advanceUntilIdle()
+            }
+            assertTrue(search.state.endReached)
+            assertEquals(listOf("filename", "body"), search.state.results.map { it.messageIdHex })
+        }
+
     /** A canonical www query finds the link but excludes identical text inside a code span. */
     @Test
     fun linksFilterUsesTypedDestinationsAndAcceptsCanonicalSearchForBareWww() =

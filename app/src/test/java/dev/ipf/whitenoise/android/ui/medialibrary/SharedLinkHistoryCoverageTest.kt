@@ -6,13 +6,17 @@ import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
 import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import dev.ipf.marmotkit.TimelineThreadRefFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.update
 import dev.ipf.whitenoise.android.ui.linkFixture
@@ -83,6 +87,13 @@ class SharedLinkHistoryCoverageTest {
                 links.map { it.entry.url },
             )
             assertTrue(links.all { it.entry.messageIdHex == "03" })
+            assertEquals(
+                listOf(MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL),
+                links
+                    .first()
+                    .entry.verdict
+                    ?.confirmationReasons,
+            )
         }
 
     /** Hidden and invalid rows stay out even when history is returned under its canonical successor ID. */
@@ -112,6 +123,30 @@ class SharedLinkHistoryCoverageTest {
 
             assertEquals(listOf("08"), links.map { it.entry.messageIdHex })
             assertEquals(101uL, links.single().expiresAt)
+        }
+
+    /** Agent-authored task replies can share links without a jump into the main transcript. */
+    @Test
+    fun keepsAgentThreadLinksWithoutAChatTranscriptDestination() =
+        runTest {
+            val tokens = mdParagraphDoc(mdAutolink("https://example.com/page"))
+            val reply =
+                record(GROUP, "01", 1uL, kind = THREAD_MESSAGE_KIND).copy(
+                    thread = TimelineThreadRefFfi("task", "task"),
+                    tags = listOf(MessageTagFfi(listOf("K", AgentItemReader.ITEM_KIND.toString()))),
+                    contentTokens = tokens,
+                )
+            val agentReply =
+                reply.copy(
+                    messageIdHex = "02",
+                    timelineAt = 2uL,
+                    tags = reply.tags + MessageTagFfi(listOf("P", reply.sender)),
+                )
+            val links = readSharedLinkHistory(GROUP, emptySet(), nowSeconds = { 100uL }) { page(reply, agentReply) }
+            assertEquals(
+                listOf("02" to false, "01" to true),
+                links.map { it.entry.messageIdHex to it.entry.hasTranscriptDestination },
+            )
         }
 
     /** A malformed continuing native page reports failure instead of entering a loop. */
