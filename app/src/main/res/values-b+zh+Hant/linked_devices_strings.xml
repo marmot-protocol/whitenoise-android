@@ -213,7 +213,7 @@
     </plurals>
     <string name="link_request_expired_attempt">%1$s 有裝置嘗試連結。</string>
     <string name="link_consent_requested_at">要求時間：%1$s</string>
-    <string name="link_consent_access">已連結的裝置可以讀取你的聊天、取得聊天記錄，也能以你的名義傳送訊息。</string>
+    <string name="link_consent_access">新裝置可以讀取新舊訊息，並以你的名義傳送訊息。</string>
     <string name="link_consent_scam">White Noise 不會聯絡你要求連結裝置或核對表情符號。如果有人要求你這麼做，那是詐騙。</string>
     <string name="link_consent_on_call">你正在通話。詐騙者常在電話中指導受害者連結裝置。</string>
     <string name="link_consent_with_me">新裝置就在我手邊</string>
