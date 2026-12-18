@@ -45,7 +45,7 @@ class EraseCleanupRecoveryDeviceTest {
 
     /** A recorded relay failure is shown before the app can ask Android to clear its storage. */
     @Test
-    fun savedRelayFailureKeepsFinishAvailable() =
+    fun savedRelayFailureKeepsFinishAvailable() {
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             val name = "erase-cleanup-${UUID.randomUUID()}"
@@ -70,8 +70,10 @@ class EraseCleanupRecoveryDeviceTest {
                             context = context,
                             draftStore = DraftStore(ConversationTimelineTestDraftPersistence()),
                             accountIdHexResolver = { null },
-                            preferences = preferences,
+                            accounts = emptyList(),
+                            activeAccountRef = null,
                             marmotRuntimeFactory = { runtime },
+                            preferences = preferences,
                         )
                     try {
                         val report = failedRelayOutcome()
@@ -99,6 +101,7 @@ class EraseCleanupRecoveryDeviceTest {
                 check(root.deleteRecursively())
             }
         }
+    }
 }
 
 /** Synthetic relay error in the format returned by the native wipe adapter. */
