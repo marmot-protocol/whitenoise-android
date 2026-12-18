@@ -1,10 +1,16 @@
 package dev.ipf.whitenoise.android.ui.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.state.OpenedPeerAvatar
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarPresentation
 
 /** Keep the editor's availability probe on the same source as the group image and its viewer. */
@@ -34,3 +40,33 @@ internal fun rememberAvatarImageAvailable(
     }
     return available
 }
+
+/**
+ * Record the actual profile image only after it loads. A chat row can still have an older URL or be
+ * waiting for its first acquisition result. Key the availability state so neither can inherit a prior success.
+ */
+@Composable
+internal fun rememberOpenedProfileAvatar(
+    appState: WhiteNoiseAppState,
+    owner: PersonProfileOwner,
+    peer: String?,
+    url: String?,
+): Boolean =
+    key(owner, peer, url) {
+        val viewer = appState.activeAccountRef
+        val lifetime = remember { AvatarImageLoader.currentCacheLifetime() }
+        val blocks = appState.runtimeMirrors.blocks
+        val withheld = blocks.isBlockedOrUnresolved(viewer, peer)
+        LaunchedEffect(viewer, withheld) {
+            if (withheld || viewer == null || peer == null) return@LaunchedEffect
+            if (url == null || PrivateContactAvatarLoader.isPrivate(url)) return@LaunchedEffect
+            // The visible avatar can recover after the availability probe failed. Never issue a second request.
+            AvatarImageLoader.awaitCached(url, lifetime) ?: return@LaunchedEffect
+            if (owner.canAct() && !blocks.isBlockedOrUnresolved(viewer, peer) &&
+                lifetime == AvatarImageLoader.currentCacheLifetime()
+            ) {
+                appState.profiles.openedPeerAvatars.put(peer, OpenedPeerAvatar(viewer, url, lifetime))
+            }
+        }
+        rememberAvatarImageAvailable(url, AvatarImageLoader.publicProfiles(), peer)
+    }
