@@ -22,8 +22,6 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.openAccountProfileWith
-import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
@@ -67,16 +65,7 @@ private fun NewGroupRecipientAccountScreen(
     val resultLabel = stringResource(R.string.user_search_result)
     val account = appState.activeAccountRef
     val runtime = remember { appState.runtimeGeneration }
-    val owner =
-        remember {
-            GroupCreationSession {
-                account != null &&
-                    appState.activeAccountRef == account &&
-                    appState.runtimeGeneration == runtime &&
-                    !appState.signOutInProgress &&
-                    !appState.wipeInProgress
-            }
-        }
+    val owner = remember { GroupCreationSession { appState.ownsRecipientPicker(account, runtime) } }
     DisposableEffect(owner) { onDispose { owner.dispose() } }
     val listState = rememberLazyListState()
     val queryState = rememberTextFieldState()
@@ -178,7 +167,7 @@ private fun NewGroupRecipientAccountScreen(
                 retry = { if (owner.isCurrent()) retry++ },
                 toggle = ::toggle,
                 profile = { candidate, origin ->
-                    if (owner.isCurrent()) presentCandidateProfile(appState, candidate, origin)
+                    appState.presentCandidateProfile(candidate, origin, owner::isCurrent)
                 },
             ),
         isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },
@@ -195,27 +184,6 @@ private fun NewGroupRecipientAccountScreen(
                 }
             }
         }
-    }
-}
-
-/** Opens [candidate]'s profile sheet without crossing the FFI synchronously on Main. */
-private fun presentCandidateProfile(
-    appState: WhiteNoiseAppState,
-    candidate: RecipientSearch.Candidate,
-    origin: androidx.compose.ui.geometry.Rect?,
-) {
-    if (candidate.searchProfile != null) {
-        if (candidate.npub.isNotBlank()) {
-            appState.presentDiscoveredProfile(candidate.npub, candidate.searchProfile, origin = origin)
-        } else {
-            appState.openAccountProfileWith(candidate.accountIdHex) { npub ->
-                appState.presentDiscoveredProfile(npub, candidate.searchProfile, origin = origin)
-            }
-        }
-    } else if (candidate.npub.isNotBlank()) {
-        appState.presentProfile(candidate.npub, origin = origin)
-    } else {
-        appState.presentAccountProfileAsync(candidate.accountIdHex, origin = origin)
     }
 }
 

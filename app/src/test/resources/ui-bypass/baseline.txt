@@ -9,7 +9,6 @@ dev/ipf/whitenoise/android/ui/common/IdentityImageCropDialog.kt|DIALOG=1,TOP_BAR
 dev/ipf/whitenoise/android/ui/common/WhiteNoiseDialogs.kt|CHECKBOX=3
 dev/ipf/whitenoise/android/ui/conversation/ConversationTopBar.kt|TOP_BAR=1
 dev/ipf/whitenoise/android/ui/conversation/MessageSelectionBar.kt|TOP_BAR=1
-dev/ipf/whitenoise/android/ui/conversation/PollCreateDialog.kt|TEXT_FIELD=1
 dev/ipf/whitenoise/android/ui/conversation/StreamDebug.kt|RAW_COLOR=5
 dev/ipf/whitenoise/android/ui/conversation/agent/AgentQuestionCard.kt|CHECKBOX=1
 dev/ipf/whitenoise/android/ui/conversation/composer/ComposerToolbarEditor.kt|CHECKBOX=2
@@ -30,15 +29,12 @@ dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/devices/DeviceLinkSteps.kt|FONT_SIZE=2
-dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt|TEXT_FIELD=2
 dev/ipf/whitenoise/android/ui/onboarding/WelcomeScreen.kt|SCAFFOLD=1
 dev/ipf/whitenoise/android/ui/profile/ContactPrivateDetailsFrame.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/qr/QrScannerChrome.kt|RAW_COLOR=1,TOP_BAR=1
 dev/ipf/whitenoise/android/ui/search/GlobalSearchContentFilterChips.kt|CHECKBOX=1
-dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt|DIALOG=1,TEXT_FIELD=1
-dev/ipf/whitenoise/android/ui/settings/FullSpectrumColorPicker.kt|TEXT_FIELD=1
+dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/settings/NotificationProfileEmojiButton.kt|FONT_SIZE=1
 dev/ipf/whitenoise/android/ui/settings/NotificationProfilesScreen.kt|FONT_SIZE=1
 dev/ipf/whitenoise/android/ui/settings/RemoteSignerAccountSection.kt|DIALOG=1
 dev/ipf/whitenoise/android/ui/settings/SettingsComponents.kt|CHECKBOX=1
-dev/ipf/whitenoise/android/ui/settings/TtsRatePicker.kt|TEXT_FIELD=1

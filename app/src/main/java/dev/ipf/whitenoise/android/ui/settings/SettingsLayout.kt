@@ -361,7 +361,10 @@ internal fun SettingsGroupPanel(
         shape = context.shapes.shape,
         modifier = modifier.fillMaxWidth().settingsRowBorder(context),
     ) {
-        Column(Modifier.fillMaxWidth(), content = content)
+        // The scaffold's field fill is the panel surface. Restore the shared field's own fill here.
+        CompositionLocalProvider(LocalWhiteNoiseTextFieldContainerColor provides Color.Unspecified) {
+            Column(Modifier.fillMaxWidth(), content = content)
+        }
     }
 }
 

@@ -342,44 +342,12 @@ internal fun SmartFolderConditionDialog(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    TextButton(
-                        onClick = { optionsExpanded = !optionsExpanded },
-                        modifier =
-                            Modifier
-                                .testTag("folder.conditionOptions")
-                                .explainOnLongPress(
-                                    Explanation(
-                                        stringResource(R.string.more_options),
-                                        stringResource(R.string.explanation_organize_cond_options),
-                                    ),
-                                ),
-                    ) {
-                        FolderButtonLabel(
-                            stringResource(R.string.more_options),
-                            R.drawable.ic_expand_more,
-                            optionsExpanded,
-                        )
-                    }
-                    if (optionsExpanded) {
-                        val negateLabel =
-                            if (not) {
-                                stringResource(R.string.smart_folder_negate_condition)
-                            } else {
-                                stringResource(R.string.smart_folder_include_match)
-                            }
-                        FolderChoice(
-                            negateLabel,
-                            listOf(
-                                false to stringResource(R.string.smart_folder_include_match),
-                                true to stringResource(R.string.smart_folder_negate_condition),
-                            ),
-                            "folder.conditionNot",
-                            Explanation(negateLabel, stringResource(R.string.explanation_organize_cond_not)),
-                        ) {
-                            not =
-                                it
-                        }
-                    }
+                    FolderConditionOptions(
+                        expanded = optionsExpanded,
+                        onToggle = { optionsExpanded = !optionsExpanded },
+                        negated = not,
+                        onNegatedChange = { not = it },
+                    )
                     onRemove?.let { remove ->
                         TextButton(
                             onClick = remove,

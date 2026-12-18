@@ -26,8 +26,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,6 +81,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.settings.subtitleRes
@@ -306,7 +307,7 @@ internal fun ImageSearchSheet(
     // A picker session owns its draft. Parent mutation must not replace the outgoing preview.
     val draftState = remember(terminal) { ImageSearchUrlDraftState(initialUrl) }
     val presentedHasCurrentImage = remember(terminal) { hasCurrentImage }
-    var queryDraft by remember { mutableStateOf("") }
+    val queryDraft = remember { TextFieldState() }
     var results by remember { mutableStateOf<List<ImageSearchResult>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var searchErrorRes by remember { mutableStateOf<Int?>(null) }
@@ -333,7 +334,7 @@ internal fun ImageSearchSheet(
     fun launchSearch() {
         if (inputBlocked) return
         searchJob?.cancel()
-        val q = queryDraft.trim()
+        val q = queryDraft.text.toString().trim()
         if (q.isEmpty()) {
             searchErrorRes = emptyQueryRes
             results = emptyList()
@@ -450,12 +451,12 @@ internal fun ImageSearchSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                OutlinedTextField(
-                    value = draftState.urlDraft,
-                    onValueChange = { if (!inputBlocked) draftState.updateUrl(it) },
+                WhiteNoiseTextField(
+                    state = draftState.urlDraft,
+                    enabled = !inputBlocked,
                     label = { Text(urlLabel) },
                     placeholder = { Text("https://example.com/image.jpg") },
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth().testTag("image_search.url"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
@@ -463,23 +464,19 @@ internal fun ImageSearchSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
-                        value = queryDraft,
-                        onValueChange = { if (!inputBlocked) queryDraft = it },
+                    WhiteNoiseTextField(
+                        state = queryDraft,
+                        enabled = !inputBlocked,
                         label = { Text(stringResource(R.string.group_image_search_query_label)) },
                         placeholder = { Text(stringResource(R.string.group_image_search_query_hint)) },
-                        singleLine = true,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.weight(1f),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Search,
-                                keyboardType = KeyboardType.Text,
-                            ),
-                        keyboardActions = KeyboardActions(onSearch = { launchSearch() }),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        onKeyboardAction = { launchSearch() },
                     )
                     IconButton(
                         onClick = { launchSearch() },
-                        enabled = !inputBlocked && !isSearching && queryDraft.trim().isNotEmpty(),
+                        enabled = !inputBlocked && !isSearching && queryDraft.text.isNotBlank(),
                     ) {
                         if (isSearching) {
                             CircularProgressIndicator(

@@ -100,3 +100,34 @@ internal fun FolderButtonLabel(
         }
     }
 }
+
+/** Both condition editors expose the same disclosure and match polarity. */
+@Composable
+internal fun FolderConditionOptions(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    negated: Boolean,
+    onNegatedChange: (Boolean) -> Unit,
+) {
+    val more = stringResource(R.string.more_options)
+    TextButton(
+        onClick = onToggle,
+        modifier =
+            Modifier
+                .testTag("folder.conditionOptions")
+                .explainOnLongPress(Explanation(more, stringResource(R.string.explanation_organize_cond_options))),
+    ) {
+        FolderButtonLabel(more, R.drawable.ic_expand_more, expanded)
+    }
+    if (!expanded) return
+    val include = stringResource(R.string.smart_folder_include_match)
+    val exclude = stringResource(R.string.smart_folder_negate_condition)
+    val label = if (negated) exclude else include
+    FolderChoice(
+        label,
+        listOf(false to include, true to exclude),
+        "folder.conditionNot",
+        Explanation(label, stringResource(R.string.explanation_organize_cond_not)),
+        onNegatedChange,
+    )
+}

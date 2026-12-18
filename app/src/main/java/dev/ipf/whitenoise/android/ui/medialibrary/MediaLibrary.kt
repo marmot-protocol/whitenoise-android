@@ -556,7 +556,7 @@ internal fun <T> MonthSectionedColumn(
             sections.forEach { section ->
                 item(key = "header-${section.sectionKey}") {
                     Text(
-                        monthLabel(section.monthKey),
+                        monthLabel(section.monthKey, LocalConfiguration.current.locales[0]),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(16.dp).semantics { heading() },
                     )
