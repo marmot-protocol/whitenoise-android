@@ -93,7 +93,7 @@ class ProfileLaunchMotionDeviceTest {
                 profileGroupForegroundState = foreground,
                 secureWindowEnabled = null,
                 profileSecurePolicy = SecureFlagPolicy.Inherit,
-                onOpenConversation = { _, _ -> error("No conversation requested") },
+                onOpenConversation = { _, _, _ -> error("No conversation requested") },
                 onGroupCreateSubmitted = { error("Do not create a group") },
                 onDismissProfile = { app.clearPresentedProfile() },
                 onClosePicker = {},
