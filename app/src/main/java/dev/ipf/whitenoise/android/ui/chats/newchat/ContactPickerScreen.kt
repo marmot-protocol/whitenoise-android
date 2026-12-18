@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -38,6 +39,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
@@ -280,11 +282,7 @@ internal fun ContactPickerScreen(
                 tagPrefix = "contact_picker.filter",
             )
             // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
-            WhiteNoiseLazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth().trackWhiteNoiseHeader(listState),
-                state = listState,
-                contentPadding = PaddingValues(bottom = Dimens.spaceXl),
-            ) {
+            ContactPickerList(appState, listState, Modifier.weight(1f)) {
                 val pinSelection = query.isBlank() && selectedHexes.isNotEmpty()
                 val matches = if (pinSelection) directory.withoutPickedMembers(selectedHexes) else directory
                 if (showingSelected || pinSelection) {
@@ -292,7 +290,7 @@ internal fun ContactPickerScreen(
                         item { SectionHeader(stringResource(R.string.selected)) }
                     }
                     contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)
-                    if (showingSelected || matches.isEmpty()) return@WhiteNoiseLazyColumn
+                    if (showingSelected || matches.isEmpty()) return@ContactPickerList
                 }
                 if (recipientAddressLookupFailed(query, resolution.state)) {
                     item { RecipientAddressLookupFeedback(busy) { searchRetry++ } }
@@ -402,6 +400,25 @@ internal fun ContactPickerScreen(
     }
 
     ContactPickerQrScanner(showScanner, appState, queryState) { showScanner = false }
+}
+
+/** Keep the same lazy list and selection while its account's trusted references refresh. */
+@Composable
+@Suppress("FunctionNaming")
+private fun ContactPickerList(
+    appState: WhiteNoiseAppState,
+    listState: LazyListState,
+    modifier: Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    ProvideLookalikeRows(appState) {
+        WhiteNoiseLazyColumn(
+            modifier = modifier.fillMaxWidth().trackWhiteNoiseHeader(listState),
+            state = listState,
+            contentPadding = PaddingValues(bottom = Dimens.spaceXl),
+            content = content,
+        )
+    }
 }
 
 /** Hosts the contact picker's QR scanner with lifecycle, account, and latest-scan guards. */

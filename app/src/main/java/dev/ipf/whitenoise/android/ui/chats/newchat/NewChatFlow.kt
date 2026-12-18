@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.state.createProfileChatGroup
 import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.ui.account.startingAccount
+import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
@@ -125,7 +126,9 @@ internal fun NewMessageScreen(
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
-        NewMessageAccountScreen(appState, onBack, onNewGroup, onOpenConversation, scannerContent)
+        ProvideLookalikeRows(appState) {
+            NewMessageAccountScreen(appState, onBack, onNewGroup, onOpenConversation, scannerContent)
+        }
     }
 }
 
