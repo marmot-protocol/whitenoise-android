@@ -425,6 +425,14 @@ class MeasuredControlHandoffTest {
             runCurrent()
             val partial = state.renderedContentAlpha
             assertTrue("Early close shows partly faded content, not $partial", partial > 0f && partial < 1f)
+            val firstPen = state.renderedDecorationAlpha
+            assertTrue("The pen appears on the first moving frame", firstPen > 0f)
+            closeFrames.sendFrame(64_000_000L)
+            runCurrent()
+            val wide = checkNotNull(state.renderedBounds)
+            val pen = state.renderedDecorationAlpha
+            assertTrue(wide.width > 320f)
+            assertTrue(pen > firstPen && pen < 1f)
             val reopening = state.prepare("editor", true)
             close.cancelAndJoin()
             assertEquals("The remounted editor starts hidden", 0f, state.renderedContentAlpha, 0f)
@@ -435,7 +443,55 @@ class MeasuredControlHandoffTest {
             runCurrent()
             frames.sendFrame(16_000_000L)
             runCurrent()
-            assertEquals("Content stays hidden while the container is compact", 0f, state.renderedContentAlpha, 0f)
+            assertEquals(wide, state.renderedBounds)
+            assertEquals(pen, state.renderedDecorationAlpha, 0f)
+            assertEquals("The first animation sample stays hidden", 0f, state.renderedContentAlpha, 0f)
+            repeat(6) { index ->
+                frames.sendFrame((index + 2) * 16_000_000L)
+                runCurrent()
+                val filled = state.renderedDecorationAlpha > 0f || state.renderedContentAlpha > 0f
+                assertTrue("A reversal never leaves an empty outline", filled)
+            }
+            assertTrue(state.renderedContentAlpha > 0f)
+            reopen.cancelAndJoin()
+            state.finish()
+        }
+
+    /** An interruption before the close moves has no pen to fade out and no compact phase. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun reversingBeforeTheFirstCloseStepRevealsContentWithTheFirstMovement() =
+        runTest {
+            val state =
+                MeasuredControlHandoff(
+                    "editor",
+                    morphSurface = true,
+                    closeDestination = "pen",
+                    separateContentFade = true,
+                )
+            state.report("editor", Any(), Rect(12f, 550f, 348f, 656f))
+            state.reportSurface("editor", ControlMorphSurface(Color.Black, Color.White, 24f, 1f, 0f))
+            state.prepare("pen", true)
+            state.report("pen", Any(), Rect(280f, 600f, 336f, 656f))
+            state.reportSurface("pen", ControlMorphSurface(Color.Black, Color.White, 16f, 1f, 1f))
+            val reopening = state.prepare("editor", true)
+            val frames = BroadcastFrameClock()
+            val reopen = launch(frames) { state.animatePrepared(reopening) }
+            runCurrent()
+            frames.sendFrame(0L)
+            runCurrent()
+            frames.sendFrame(16_000_000L)
+            runCurrent()
+            assertEquals(0f, state.renderedContentAlpha, 0f)
+            assertEquals(0f, state.renderedDecorationAlpha, 0f)
+            frames.sendFrame(32_000_000L)
+            runCurrent()
+            val first = state.renderedContentAlpha
+            assertTrue(first > 0f && first < 1f)
+            assertEquals(0f, state.renderedDecorationAlpha, 0f)
+            frames.sendFrame(48_000_000L)
+            runCurrent()
+            assertTrue(state.renderedContentAlpha > first && state.renderedContentAlpha < 1f)
             reopen.cancelAndJoin()
             state.finish()
         }

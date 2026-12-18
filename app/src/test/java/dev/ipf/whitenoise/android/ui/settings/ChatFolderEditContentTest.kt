@@ -280,8 +280,7 @@ class ChatFolderEditContentTest {
             Surface {
                 ChatFolderEditContent(
                     state = state,
-                    people = emptyList(),
-                    resolveKey = { null },
+                    people = FolderPeople(emptyList()) { null },
                     onRulesChange = {},
                     onUnreadOnlyChange = {},
                     onIncludeMutedChange = {},

@@ -53,7 +53,10 @@ internal fun editTextChange(
 internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier =
     testTag(tag)
         .then(EditSurfaceAnchorElement)
-        .then(EditSurfaceHandoffElement)
+        .then(EditSurfaceHandoffElement(action = false))
+
+/** The action rows and resize grip sit outside the pill and share its pivot and opacity. */
+internal fun Modifier.composerEditActionHandoff(): Modifier = then(EditSurfaceHandoffElement(action = true))
 
 /**
  * Tags the editor viewport and suppresses native editor text drawing purely in the draw phase
@@ -100,18 +103,25 @@ private class ComposerEditSurfaceAnchorNode :
     }
 }
 
-private data object EditSurfaceHandoffElement : ModifierNodeElement<ComposerEditSurfaceHandoffNode>() {
-    override fun create(): ComposerEditSurfaceHandoffNode = ComposerEditSurfaceHandoffNode()
+private data class EditSurfaceHandoffElement(
+    val action: Boolean,
+) : ModifierNodeElement<ComposerEditSurfaceHandoffNode>() {
+    /** Bind the new layer to either the pill or its adjacent action row. */
+    override fun create(): ComposerEditSurfaceHandoffNode = ComposerEditSurfaceHandoffNode(action)
 
-    override fun update(node: ComposerEditSurfaceHandoffNode) = Unit
+    /** Reused layers must follow the pivot of their current role. */
+    override fun update(node: ComposerEditSurfaceHandoffNode) {
+        node.action = action
+    }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "composerEditSurfaceHandoff"
     }
 }
 
-private class ComposerEditSurfaceHandoffNode :
-    Modifier.Node(),
+private class ComposerEditSurfaceHandoffNode(
+    var action: Boolean,
+) : Modifier.Node(),
     LayoutModifierNode,
     CompositionLocalConsumerModifierNode {
     override fun MeasureScope.measure(
@@ -120,8 +130,14 @@ private class ComposerEditSurfaceHandoffNode :
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
+            val motion = currentValueOf(LocalComposerEditMotion)
+            if (action && motion?.flight == null) {
+                placeable.place(0, 0)
+                return@layout
+            }
+            val row = if (action) coordinates else null
             placeable.placeWithLayer(0, 0) {
-                val transform = currentValueOf(LocalComposerEditMotion)?.composerSurfaceTransform()
+                val transform = motion?.composerSurfaceTransform(row)
                 if (transform != null) {
                     alpha = transform.alpha
                     translationX = transform.translationX
@@ -135,8 +151,10 @@ private class ComposerEditSurfaceHandoffNode :
 }
 
 private data object ComposerEditTextHandoffElement : ModifierNodeElement<ComposerEditTextHandoffNode>() {
+    /** Install a draw-only filter without replacing the input session. */
     override fun create(): ComposerEditTextHandoffNode = ComposerEditTextHandoffNode()
 
+    /** All state comes from the current host at draw time. */
     override fun update(node: ComposerEditTextHandoffNode) = Unit
 
     override fun InspectorInfo.inspectableProperties() {

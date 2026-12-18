@@ -95,8 +95,8 @@ private suspend fun WhiteNoiseAppState.wipeAccountForErase(account: AccountSumma
 
 /**
  * Whether an erase run started and has not yet ended with an account kept, so a process that died once every account
- * was gone, before Android cleared the app's data, finishes on the next launch. Android's clear removes this flag
- * with everything else.
+ * was gone, before Android cleared the app's data, can resume on the next launch. Android's clear removes the
+ * mark and cleanup report with everything else.
  */
 internal val WhiteNoiseAppState.eraseAllFinishing: Boolean
     get() = preferences.getBoolean(ERASE_ALL_FINISHING_KEY, false)
@@ -110,7 +110,7 @@ internal fun WhiteNoiseAppState.markEraseAllFinishing(): Boolean = preferences.c
  * the last account, would save the mark and the next launch would clear Android's data.
  */
 internal fun SharedPreferences.commitEraseAllFinishingMark(): Boolean {
-    if (edit().putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()) return true
+    if (edit().remove(PENDING_ERASE_CLEANUP_KEY).putBoolean(ERASE_ALL_FINISHING_KEY, true).commit()) return true
     edit().remove(ERASE_ALL_FINISHING_KEY).commit()
     return false
 }
@@ -124,9 +124,13 @@ internal suspend fun WhiteNoiseAppState.accountsLeftAfterErase(): Boolean? {
     return accounts.isNotEmpty()
 }
 
-/** Drops a stale finishing mark once an account exists again, so a later launch never clears that account's data. */
+/** Drops the recovery record once an account exists again, so a later launch never clears that account's data. */
 internal fun WhiteNoiseAppState.forgetEraseAllFinishing() {
-    preferences.edit().remove(ERASE_ALL_FINISHING_KEY).commit()
+    preferences
+        .edit()
+        .remove(ERASE_ALL_FINISHING_KEY)
+        .remove(PENDING_ERASE_CLEANUP_KEY)
+        .commit()
 }
 
 /**

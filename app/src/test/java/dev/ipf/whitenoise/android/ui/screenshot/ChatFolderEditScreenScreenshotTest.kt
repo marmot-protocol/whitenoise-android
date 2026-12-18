@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.ui.settings.CHAT_FOLDER_EDIT_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderDeleteDialog
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditContent
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderEditFormState
+import dev.ipf.whitenoise.android.ui.settings.FolderPeople
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -88,8 +89,7 @@ class ChatFolderEditScreenScreenshotTest : ShotsComposeTest() {
                             canDelete = !unavailable,
                             error = if (unavailable) context.getString(R.string.folder_unavailable) else null,
                         ),
-                    people = emptyList(),
-                    resolveKey = { null },
+                    people = FolderPeople(emptyList()) { null },
                     onRulesChange = {},
                     onUnreadOnlyChange = {},
                     onIncludeMutedChange = {},

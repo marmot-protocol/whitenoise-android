@@ -27,9 +27,17 @@
       {
         "surface": "The inline emoji panel measures to the current input-pane height",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPicker.kt",
-        "anchor": "composerMeasuredHeight",
+        "anchor": "emojiRevealViewport",
         "test_ids": [
           "CON-013"
+        ]
+      },
+      {
+        "surface": "Closing the inline emoji pane retires its controls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPicker.kt",
+        "anchor": "emojiInputGate(acceptsInput)",
+        "test_ids": [
+          "CON-010"
         ]
       }
     ]

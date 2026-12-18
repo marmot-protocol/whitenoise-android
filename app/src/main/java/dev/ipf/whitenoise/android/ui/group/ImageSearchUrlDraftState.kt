@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,21 +18,15 @@ import dev.ipf.whitenoise.android.media.sanitizeHttpsAvatarUrl
 internal class ImageSearchUrlDraftState(
     initialUrl: String,
 ) {
-    var urlDraft by mutableStateOf(initialUrl)
-        private set
+    val urlDraft = TextFieldState(initialUrl)
     private var selectedThumbnailPair by mutableStateOf<Pair<String, String>?>(null)
 
-    val trimmedUrl: String get() = urlDraft.trim()
+    val trimmedUrl: String get() = urlDraft.text.toString().trim()
     val previewUrl: String? get() = sanitizeHttpsAvatarUrl(trimmedUrl)
-
-    /** Updates the URL draft from manual text input. */
-    fun updateUrl(value: String) {
-        urlDraft = value
-    }
 
     /** Selects a search result, retaining its thumbnail for the preview while staging its full URL. */
     fun selectHit(hit: ImageSearchResult) {
-        urlDraft = hit.imageUrl
+        urlDraft.setTextAndPlaceCursorAtEnd(hit.imageUrl)
         selectedThumbnailPair = hit.thumbnailUrl?.let { hit.imageUrl to it }
     }
 

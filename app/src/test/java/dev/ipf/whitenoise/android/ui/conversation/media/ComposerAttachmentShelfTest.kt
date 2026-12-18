@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
@@ -52,6 +54,7 @@ class ComposerAttachmentShelfTest {
     @get:Rule val composeRule = createComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    /** The photo tile opens the preview. Its separately named Remove action removes only that slot. */
     @Test
     fun visualShelfUsesPrototypeCardGeometryAndIndependentActions() {
         val image = createLandscapePhoto("shelf-landscape.png")
@@ -88,10 +91,34 @@ class ComposerAttachmentShelfTest {
         assertEquals(0, preview)
         composeRule
             .onNodeWithContentDescription(
-                context.getString(R.string.media_attachment_remove_named, image.name),
+                context.getString(R.string.media_attachment_remove_named, "Photo"),
             ).performClick()
         assertEquals(slot, removed)
         assertEquals(0, preview)
+    }
+
+    /** A private share can have only a generated ID, even when its preview is unreadable. */
+    @Test
+    fun unreadableSharedPhotoUsesItsTypeForTheCardAndRemoveAction() {
+        val id = "3f9c2a51-8e0b-4d7e-9a61-2b4c5d6e7f80"
+        val slot = PendingMediaSlot("shared", Uri.parse("content://expired-share/$id"))
+        composeRule.setThemed {
+            ComposerAttachmentShelf(
+                listOf(slot),
+                emptyList(),
+                emptyMap(),
+                onPreview = {},
+                onRemoveMedia = {},
+                onRemoveDocument = {},
+            )
+        }
+        composeRule.onNodeWithTag("conversation.composer.attachment.0").assertContentDescriptionEquals("Photo")
+        composeRule.onNodeWithText("Photo").assertExists()
+        composeRule.onNodeWithText(id).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Remove attachment: Photo").assertHasClickAction()
+        composeRule
+            .onNodeWithTag("conversation.composer.attachments")
+            .captureRoboImage("src/test/snapshots/composer_attachment_shelf_unreadable.png")
     }
 
     @Test

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.input.TextFieldState
@@ -50,7 +49,10 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
+import dev.ipf.whitenoise.android.ui.common.formViewport
+import dev.ipf.whitenoise.android.ui.common.rememberFocusedFieldScroll
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
+import dev.ipf.whitenoise.android.ui.common.trackedField
 
 internal const val REPORT_SHEET_TEST_TAG = "message.report"
 internal const val REPORT_BODY_TEST_TAG = "message.report.body"
@@ -238,11 +240,16 @@ private fun ReportMessageBody(
     @StringRes error: Int?,
 ) {
     val teamOnly = !team.reachesGroup
-    val scroll = rememberScrollState()
+    val scroll = rememberFocusedFieldScroll()
     // The failure sits at the end of the scrolling body, so it never squeezes Send, and is scrolled into view.
-    LaunchedEffect(error) { if (error != null) scroll.animateScrollTo(scroll.maxValue) }
+    LaunchedEffect(error) { if (error != null) scroll.state.animateScrollTo(scroll.state.maxValue) }
     Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(scroll).testTag(REPORT_BODY_TEST_TAG),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .formViewport(scroll)
+                .verticalScroll(scroll.state)
+                .testTag(REPORT_BODY_TEST_TAG),
     ) {
         val profile = team.audience == ReportAudience.TeamProfile
         val title = if (profile) R.string.report_team_action else R.string.report_message_title
@@ -276,7 +283,7 @@ private fun ReportMessageBody(
                         }
                     Text(stringResource(hint))
                 },
-                modifier = Modifier.fillMaxWidth().testTag("message.report.explanation"),
+                modifier = Modifier.trackedField(scroll).testTag("message.report.explanation"),
                 singleLine = false,
                 minLines = 2,
             )

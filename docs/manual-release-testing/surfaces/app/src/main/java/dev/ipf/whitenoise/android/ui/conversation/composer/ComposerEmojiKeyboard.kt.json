@@ -10,6 +10,30 @@
         "test_ids": [
           "CON-010"
         ]
+      },
+      {
+        "surface": "EmojiSearchFrame",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEmojiKeyboard.kt",
+        "anchor": "fun EmojiSearchFrame(",
+        "test_ids": [
+          "CON-010"
+        ]
+      },
+      {
+        "surface": "ComposerSearchOverlay",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEmojiKeyboard.kt",
+        "anchor": "fun ComposerSearchOverlay(",
+        "test_ids": [
+          "CON-010"
+        ]
+      },
+      {
+        "surface": "Modifier.emojiInputGate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEmojiKeyboard.kt",
+        "anchor": "fun Modifier.emojiInputGate(",
+        "test_ids": [
+          "CON-010"
+        ]
       }
     ]
   },

@@ -35,21 +35,34 @@ internal suspend fun WhiteNoiseAppState.startBootstrapWithNotificationSetup(run:
  * Starts the notification runtime and drains pending push-wake message catch-up before
  * non-urgent push-token sync and settings refreshes, while still completing both before returning.
  */
-internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): Boolean {
-    if (!bootstrapCompleted) {
-        bootstrap()
-        val receiverReady = bootstrapCompleted && notificationReceiverActive.value
-        if (!receiverReady) throw receiverUnavailable()
-        return drainPushWakeCatchUpBeforeSync()
+internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): Boolean =
+    withMaintenanceWakeLease {
+        if (!bootstrapCompleted) {
+            bootstrap()
+            val receiverReady = bootstrapCompleted && notificationReceiverActive.value
+            if (!receiverReady) throw receiverUnavailable()
+            return@withMaintenanceWakeLease drainPushWakeCatchUpBeforeSync()
+        }
+        refreshLocalNotificationPermission()
+        if (!awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())) throw receiverUnavailable()
+        if (accounts.isEmpty()) refreshAccounts()
+        val catchUpSucceeded = pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded()
+        refreshLocalNotificationSettings()
+        pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
+        catchUpSucceeded
     }
-    refreshLocalNotificationPermission()
-    if (!awaitNotificationReceiverForStartupWithin(notificationReceiverTimeoutMillis())) throw receiverUnavailable()
-    if (accounts.isEmpty()) refreshAccounts()
-    val catchUpSucceeded = pushWakeRecovery.drainPendingPushWakeCatchUpIfNeeded()
-    refreshLocalNotificationSettings()
-    pushWakeRecovery.drainPendingNativePushRegistrationSyncIfNeeded()
-    return catchUpSucceeded
-}
+
+/** Starts push catch-up with the drain waiter armed while holding a maintenance wake lease. */
+internal suspend fun WhiteNoiseAppState.ensureNotificationPushDrainImpl(timeoutMs: Long): Boolean =
+    withMaintenanceWakeLease {
+        awaitNotificationPushDrain(
+            sequenceBeforeStart = notificationDrainSequence.get(),
+            notificationDrainSignals = notificationDrainSignals,
+            timeoutMs = timeoutMs,
+            startRuntime = ::ensureNotificationRuntimeStarted,
+            keepConnected = { backgroundConnectionEnabled },
+        )
+    }
 
 /** Drains pending push-wake catch-up before native push registration sync and returns the catch-up result. */
 private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpBeforeSync(): Boolean {
@@ -92,6 +105,7 @@ internal suspend fun WhiteNoiseAppState.runStartupPreActivationPhases(refreshedA
         voiceDraftCleanup.await().resume()
         draftReconciliation.await()
         externalSignerRegistration?.await()
+        syncMaintenanceAccounts(accounts)
     }
 }
 

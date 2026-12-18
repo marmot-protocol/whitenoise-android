@@ -294,7 +294,7 @@ class PushWakeMainThreadOffloadCoverageTest {
             withPushTokenStoreLockHeld { held ->
                 h.dispatchOnMain { h.controller.schedulePendingPushWakeCatchUpDrain() }
                 h.assertMainResponsive(held)
-                h.dispatchOnMain { h.host.activeAccountRef = "account-b" }
+                h.changeOwnerOnMain { h.host.activeAccountRef = "account-b" }
             }
             h.awaitSettled()
             assertEquals(0, h.scheduleCalls.get())
@@ -304,7 +304,7 @@ class PushWakeMainThreadOffloadCoverageTest {
             withPushTokenStoreLockHeld { held ->
                 h.dispatchOnMain { h.controller.resumePushWakeEpisodeFromLifecycle() }
                 h.assertMainResponsive(held)
-                h.dispatchOnMain { h.host.runtimeGeneration += 1 }
+                h.changeOwnerOnMain { h.host.runtimeGeneration += 1 }
             }
             h.awaitSettled()
             assertEquals(0, h.scheduleCalls.get())
@@ -314,7 +314,7 @@ class PushWakeMainThreadOffloadCoverageTest {
             withPushTokenStoreLockHeld { held ->
                 h.dispatchOnMain { h.controller.schedulePendingPushWakeCatchUpDrain() }
                 h.assertMainResponsive(held)
-                h.dispatchOnMain { h.host.recoveryGeneration += 1 }
+                h.changeOwnerOnMain { h.host.recoveryGeneration += 1 }
             }
             h.awaitSettled()
             assertEquals(0, h.scheduleCalls.get())
@@ -566,6 +566,11 @@ private class Harness(
 
     /** Dispatches [action] asynchronously onto the simulated Main thread. */
     fun dispatchOnMain(action: () -> Unit) = mainExec.execute(action)
+
+    /** Finish the owner change before releasing storage. A fast read can resume inline on Main. */
+    fun changeOwnerOnMain(change: () -> Unit) {
+        mainExec.submit { change() }.get(PING_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    }
 
     /** Verifies Main responds promptly while [lockStillHeld] stays true. */
     fun assertMainResponsive(lockStillHeld: () -> Boolean) {

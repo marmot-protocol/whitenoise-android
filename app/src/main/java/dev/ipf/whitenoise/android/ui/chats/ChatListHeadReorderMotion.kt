@@ -290,7 +290,7 @@ internal fun ChatListActiveHeadScrollEffect(
                 resumeEpoch = resumeBaseline.epoch,
             ),
         )
-    chatListResumeHeadSnap(listState, activeHeadId, pinnedOrder, datasetKey, isActiveList, resumeBaseline.active)
+    chatListHeadAnchorForMeasure(listState, activeHeadId, pinnedOrder, datasetKey, isActiveList, resumeBaseline.active)
     val liveProgressCallback by rememberUpdatedState(onHeadReorderInProgressChange)
     val runningCorrection = remember(listState, datasetKey, isActiveList) { ChatListHeadCorrectionRef() }
     SideEffect {
@@ -332,7 +332,7 @@ internal fun ChatListActiveHeadScrollEffect(
                 val resumed = current.resumeBaseline || previous?.resumeEpoch?.let { it != current.resumeEpoch } == true
                 if (resumed) {
                     // Finish a correction the stop froze; its cleanup releases the gate. Hidden
-                    // promotions never animate: chatListResumeHeadSnap places them before layout (#3780).
+                    // promotions never animate: chatListHeadAnchorForMeasure places them before layout (#3780).
                     correctionJob?.takeIf { it.isActive }?.let { frozen ->
                         frozen.cancel()
                         listState.requestScrollToItem(0)

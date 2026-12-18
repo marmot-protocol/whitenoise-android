@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
 import dev.ipf.whitenoise.android.state.foundOtherInstallation
+import dev.ipf.whitenoise.android.state.markRemoteSignerPairingEndedIfPresent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.whiteNoiseInboxRelays
 import dev.ipf.whitenoise.android.state.whiteNoiseNip65Relays
@@ -211,6 +212,7 @@ internal class AccountSetupCoordinator(
                 owner.runtime.recoverOnboarding(account, acknowledgeLatestOnlyEvidence = true)
             }
         }
+        app.markRemoteSignerPairingEndedIfPresent(owner.runtime, account)
         return true
     }
 
@@ -239,6 +241,7 @@ internal class AccountSetupCoordinator(
     }
 
     private inner class Commands {
+        /** Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount]. */
         suspend fun open(
             snapshot: OnboardingSnapshotFfi,
             owner: SetupRuntimeOwner,
@@ -289,11 +292,18 @@ internal class AccountSetupCoordinator(
                         scope,
                         isCurrent = isMountCurrent,
                         onReady = { finish(token, owner, client, account, isMountCurrent) },
-                        onCancelled = { app.launchMutation { if (generation == token) later() } },
+                        onCancelled = {
+                            app.launchMutation {
+                                if (generation == token) {
+                                    app.markRemoteSignerPairingEndedIfPresent(owner.runtime, account)
+                                    later()
+                                }
+                            }
+                        },
                         // Only new recoveries count; the current generation is the network this screen opened on.
                         connectivityRestored = app.validatedConnectivityRecoveryGeneration.drop(1),
                         automaticRetryAllowed = { app.appLock.foregroundWorkAllowed },
-                    )
+                    ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
                 if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
             }
             controller?.reconnect()

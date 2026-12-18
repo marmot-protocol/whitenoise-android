@@ -11,4 +11,9 @@
     <string name="peer_key_verify_missing">Contatta %1$s in un altro modo. Continua solo se conferma di non avere più una chiave a sicurezza quantistica. Accetti di perdere tale protezione.</string>
     <string name="peer_key_verify">Contatta %1$s in un altro modo. Accetta solo se conferma questa nuova impronta della chiave.\n\n%2$s</string>
     <string name="peer_key_contact_blocked">Verifica il cambio di chiave nel profilo del contatto prima di invitarlo.</string>
+    <string name="peer_key_changed_named">La chiave a sicurezza quantistica di %1$s è cambiata</string>
+    <string name="peer_key_missing_named">Manca la chiave a sicurezza quantistica di %1$s</string>
+    <string name="key_refresh_open_devices">Apri Dispositivi</string>
+    <string name="key_refresh_overdue_title">Rinnovo della chiave di invito in ritardo</string>
+    <string name="key_refresh_overdue_detail">Presto potrebbe non essere più possibile aggiungere questo dispositivo a nuove chat.</string>
 </resources>

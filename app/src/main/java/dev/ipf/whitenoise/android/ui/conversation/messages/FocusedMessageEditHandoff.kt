@@ -2,24 +2,29 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import dev.ipf.whitenoise.android.ui.common.withTransitionClock
+import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditPreviewCapture
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditSource
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
@@ -27,7 +32,11 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditPreviewCaptur
 import dev.ipf.whitenoise.android.ui.conversation.resolveEditParagraphDirection
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
+private const val EDIT_CONTROLS_EXIT_MILLIS = 96
 private val FallbackBubbleCornerRadius = 16.dp
 private val FallbackBubbleHorizontalInset = 12.dp
 private val FallbackBubbleVerticalInset = 8.dp
@@ -109,41 +118,9 @@ internal fun Modifier.captureFocusedEditText(layout: TextLayoutResult?): Modifie
     }
 }
 
-/** Records reaction rail or action menu into host-owned layers so popup teardown never interrupts edit motion. */
-@Composable
-internal fun Modifier.captureFocusedEditChrome(
-    isReaction: Boolean,
-    active: Boolean,
-): Modifier {
-    val editMotion = LocalComposerEditMotion.current
-    val layer = editMotion?.let { if (isReaction) it.reactionChromeLayer else it.menuChromeLayer }
-    if (editMotion == null || layer == null) return this
-    return onGloballyPositioned { coords ->
-        if (!active) return@onGloballyPositioned
-        val origin = coords.positionOnScreen()
-        val size = coords.size.toSize()
-        if (!size.isEmpty() && origin.x.isFinite() && origin.y.isFinite()) {
-            val rect = Rect(origin, size)
-            if (isReaction) editMotion.reactionChromeBounds = rect else editMotion.menuChromeBounds = rect
-        }
-    }.drawWithContent {
-        val canRecord = active && !layer.isReleased
-        if (!canRecord || size.isEmpty()) {
-            drawContent()
-        } else {
-            layer.alpha = 1f
-            layer.scaleX = 1f
-            layer.scaleY = 1f
-            layer.record { this@drawWithContent.drawContent() }
-            drawLayer(layer)
-        }
-    }
-}
-
 /**
- * Returns the edit handoff callback for [FocusedMessageActions]: transfers the lifted bubble,
- * backdrop scrim, and recorded chrome layers to [LocalComposerEditMotion] and unmounts the popup
- * window immediately so WindowManager teardown finishes well before Gboard rises.
+ * Keep drawing the popup until the host has actually submitted the replacement bubble.
+ * The waiting job belongs to this popup and cannot dismiss a replacement after disposal.
  */
 @Composable
 internal fun rememberFocusedEditHandoff(
@@ -153,12 +130,33 @@ internal fun rememberFocusedEditHandoff(
 ): () -> Unit {
     val editMotion = LocalComposerEditMotion.current
     val scrimColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    val scope = rememberCoroutineScope()
+    val dismiss = rememberUpdatedState(onDismiss)
     return {
-        lift.handoffToOverlay()
-        if (editMotion != null) {
+        val flight = editMotion?.flight
+        if (editMotion != null && flight != null) {
+            flight.fromPopup = true
+            lift.handoffStarted = true
             editMotion.attachHandoffScrim(scrimColor)
-            onDismiss()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                // A slow first editor layout can otherwise consume the entire fade between two popup draws.
+                withTransitionClock {
+                    lift.editControlsAlpha.animateTo(0f, tween(EDIT_CONTROLS_EXIT_MILLIS, easing = LinearEasing))
+                }
+            }
+            scope.launch {
+                flight.preview.awaitRelease()
+                lift.handoffToOverlay()
+                // Retire this window as soon as both the picture and its commands have cleared.
+                snapshotFlow {
+                    editMotion.flight !== flight ||
+                        lift.editControlsAlpha.value <= 0f ||
+                        editMotion.popupChromeAlpha() <= 0f
+                }.first { it }
+                dismiss.value()
+            }
         } else {
+            lift.handoffToOverlay()
             popupMotion.close(onDismiss)
         }
     }
@@ -199,9 +197,15 @@ internal fun rememberMessageEditHandoff(
                     fallbackHorizontalPx = fallbackHorizontalPx,
                     fallbackVerticalPx = fallbackVerticalPx,
                 )
-            if (editMotion == null || source == null || messageActions.isEditingThisMessage) {
+            if (editMotion == null || messageActions.isEditingThisMessage) {
                 false
-            } else if (editMotion.start(source) && messageActions.beginEdit(closeMenu = false)) {
+            } else if (!editMotion.enabled && editMotion.onEditStarted != null) {
+                // Commit the selected draft and Edit controls together, before the popup uncovers them.
+                messageActions.beginEdit(closeMenu = false).also { accepted ->
+                    if (accepted) editMotion.onEditStarted?.invoke()
+                }
+            } else if (source != null && editMotion.start(source) && messageActions.beginEdit(closeMenu = false)) {
+                editMotion.onEditStarted?.invoke()
                 true
             } else {
                 editMotion.clear()
@@ -227,6 +231,9 @@ internal fun editChromeAlpha(
     }
 
 internal const val EDIT_CHROME_EXIT_END = 0.48f
+
+/** The commands leave with the message, even when the keyboard takes longer to start. */
+internal fun ComposerEditMotion.popupChromeAlpha(): Float = editChromeAlpha(1f, true, handoffProgress)
 
 /** Resolves optional origin-aware click handlers for message actions without inflating [MessageActionMenu]. */
 internal fun messageActionClickAt(

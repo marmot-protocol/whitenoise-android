@@ -9,11 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
@@ -23,13 +23,14 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 /** Choosing the agent the viewer's group messages go to: the menu rows, the button and TalkBack. */
 @Config(qualifiers = "w360dp-h800dp-xhdpi")
 class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
-    /** The targeted agent's checked row leads the menu by name, and each agent's drill-in offers the row first. */
+    /** The targeted agent's row is highlighted and says the viewer's messages mention it. */
     @Test fun menuLight() = recordMenu(dark = false, LayoutDirection.Ltr, fontScale = 1f, "light")
 
     /** The same menu in the AMOLED theme. */
@@ -45,8 +46,8 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
     @Test fun buttonsDark() = recordButtons(dark = true, "dark")
 
     /**
-     * Choosing the row sends the agent through the selector and closes the menu; the button then shows that agent
-     * ahead of a more urgent one and TalkBack says the viewer's messages mention it.
+     * Tapping an agent's row sends it through the selector, highlights that row and keeps the menu open; the button
+     * then shows that agent ahead of a more urgent one, and the row's arrow opens its page without changing the target.
      */
     @Test fun choosingAnAgentMovesTheButtonToIt() {
         val chosen = mutableListOf<String>()
@@ -65,23 +66,25 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-        composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${claude.pubkeyHex}").performClick()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsOff().performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(agentRow(claude)).assertIsOff().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
         assertEquals(listOf("Claude Code"), chosen)
+        composeRule.onNodeWithTag(agentRow(claude)).assertIsSelected().assertIsOn()
+        composeRule.onNodeWithTag(agentRow(gemini)).assertIsOff()
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals(
                 "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
             )
-        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-        composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${claude.pubkeyHex}").performClick()
+        composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${claude.pubkeyHex}").performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertIsSelected().assertIsOn()
+        assertEquals(listOf("Claude Code"), chosen)
     }
 
-    /** With a target set, the menu opens on a checked row naming it, and tapping that row clears the target. */
-    @Test fun theNamedTargetRowClearsTheTarget() {
+    /** With a target set, the menu opens with that agent's row highlighted, and tapping it again clears the target. */
+    @Test fun tappingTheTargetedRowClearsTheTarget() {
         val chosen = mutableListOf<String>()
         var targeted by mutableStateOf<String?>(claude.pubkeyHex)
         setThemed(dark = false) {
@@ -103,14 +106,14 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
                 "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
             )
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
-        composeRule
-            .onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG)
-            .assertTextEquals("Mention Claude Code in my messages")
-            .assertIsOn()
-            .performClick()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
+        val row = composeRule.onNodeWithTag(agentRow(claude)).assertIsOn()
+        assertNull(row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        row.performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
+        row.assertIsOff()
+        assertEquals("Mention in my messages", row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         assertEquals(listOf("Claude Code"), chosen)
         assertEquals(null, targeted)
         composeRule
@@ -138,6 +141,7 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
                     onSetting = { _, _ -> },
                     onDetails = {},
                     onTarget = {},
+                    onPickTarget = {},
                 )
             }
         }
@@ -173,6 +177,8 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         rtl = direction == LayoutDirection.Rtl,
         content = content,
     )
+
+    private fun agentRow(entry: AgentSelectorEntry) = "$AGENT_SELECTOR_AGENT_ROW_TAG_PREFIX.${entry.pubkeyHex}"
 
     private companion object {
         const val TAG = "agent-target"

@@ -89,6 +89,32 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         verifyAppend(AppendCase(bodyLines = 1, expectReadingStart = false))
     }
 
+    /** A placement can race the first measure, or interrupt a shift already moving the previous rows. */
+    @Test
+    fun readingStartRetiresTheActiveOrPendingShiftAndLeavesTheNextAppendArmed() =
+        runTest {
+            val entrance = ConversationTailEntrance(this, rowSpacingPx = 2f)
+            val queue = ConversationIncomingAppendLandingQueue(entrance::snap)
+            val coordinator = ConversationScrollCoordinator(IncomingAppendTestList(600, listOf(80)))
+            for (alreadyMeasured in listOf(false, true)) {
+                val id = if (alreadyMeasured) "measured" else "pending"
+                queue.admit(listOf(row(id)), coordinator.intentToken)
+                entrance.enteringItemId = id
+                if (alreadyMeasured) {
+                    entrance.onEnteringRowMeasured(id, 900)
+                    assertEquals(902f, entrance.shiftPx, 0f)
+                }
+                queue.markOversized()
+                entrance.onEnteringRowMeasured(id, 900)
+                assertEquals("a remeasure cannot restart a retired entrance", 0f, entrance.shiftPx, 0f)
+                queue.retire()
+            }
+            entrance.enteringItemId = "short"
+            entrance.onEnteringRowMeasured("short", 80)
+            assertEquals("a later short row still slides in", 82f, entrance.shiftPx, 0f)
+            entrance.motionEnabled = false
+        }
+
     /** Rows just below, equal to and just above the measured space are told apart by rendered height alone. */
     @Test
     fun measuredHeightAtTheReadingViewportBoundaryDecidesTheLanding() =
@@ -336,7 +362,8 @@ class IncomingLongMessageReadingStartCoverageTest : NotificationRouteTimelinePre
         assertTrue(append.contains("scrollCoordinator.followAppendOrRevealIncomingStart("))
         assertTrue(append.contains("viewportRestorationOwner.adoptIncomingReadingStart(outcome)"))
         assertFalse("an append must not bypass the landing decision", append.contains("followTailIfAllowed("))
-        assertTrue(source.contains("remember(controller){ConversationIncomingAppendLandingQueue()}"))
+        val queue = "remember(controller){ConversationIncomingAppendLandingQueue(tailEntrance::snap)}"
+        assertTrue(source.contains(queue))
     }
 
     /** Reads a production source file from either the module or the repository root. */

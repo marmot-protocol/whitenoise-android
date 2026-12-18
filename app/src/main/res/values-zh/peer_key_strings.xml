@@ -11,4 +11,9 @@
     <string name="peer_key_verify_missing">请通过其他方式联系 %1$s。仅在对方确认不再持有抗量子安全密钥后继续。这表示你同意失去此项保护。</string>
     <string name="peer_key_verify">请通过其他方式联系 %1$s。仅在对方确认以下新密钥指纹后接受。\n\n%2$s</string>
     <string name="peer_key_contact_blocked">请先在联系人资料中核实密钥变更，再发出邀请。</string>
+    <string name="peer_key_changed_named">%1$s 的抗量子安全密钥已更改</string>
+    <string name="peer_key_missing_named">%1$s 缺少抗量子安全密钥</string>
+    <string name="key_refresh_open_devices">打开设备</string>
+    <string name="key_refresh_overdue_title">邀请密钥更新已逾期</string>
+    <string name="key_refresh_overdue_detail">其他人可能很快就无法将此设备添加到新聊天中。</string>
 </resources>

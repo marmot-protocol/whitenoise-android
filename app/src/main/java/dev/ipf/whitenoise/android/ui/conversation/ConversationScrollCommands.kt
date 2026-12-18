@@ -1,8 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.NonRestartableComposable
@@ -18,6 +20,26 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.CancellationException
+
+/**
+ * Keep a short drag's worth of measured rows for the reverse trip to the newest message.
+ * Use a distance budget so tall media rows do not multiply memory use. Do no extra work on chat entry.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberConversationListState(
+    initialFirstVisibleItemIndex: Int,
+    initialFirstVisibleItemScrollOffset: Int,
+): Pair<LazyListState, ConversationListCacheWindow> {
+    val cache = remember { ConversationListCacheWindow() }
+    val state =
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = initialFirstVisibleItemIndex,
+            initialFirstVisibleItemScrollOffset = initialFirstVisibleItemScrollOffset,
+            cacheWindow = cache,
+        )
+    return remember(state, cache) { state to cache }
+}
 
 /** Performs the explicit newest-message action without bypassing coordinator ownership. */
 internal suspend fun ConversationScrollCoordinator.jumpToNewest(

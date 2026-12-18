@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "Linked devices: R.string.link_device_signer_approves",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkApproval.kt",
+        "anchor": "R.string.link_device_signer_approves",
+        "test_ids": [
+          "SET-061"
+        ]
+      },
+      {
         "surface": "Linked devices: R.string.link_request_add_to_chats",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkApproval.kt",
         "anchor": "R.string.link_request_add_to_chats",
@@ -202,6 +210,14 @@
         "anchor": "fun DeviceLinkReportButton(",
         "test_ids": [
           "SET-079"
+        ]
+      },
+      {
+        "surface": "DeviceLinkSignerNote",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkApproval.kt",
+        "anchor": "fun DeviceLinkSignerNote(",
+        "test_ids": [
+          "SET-061"
         ]
       },
       {

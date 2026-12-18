@@ -30,6 +30,14 @@
     ],
     "settings_controls": [
       {
+        "surface": "Resume the pending erase and restore the cleanup report",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
+        "anchor": "fun resumeEraseAllAppData(",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
         "surface": "setting:erase_all_app_data",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppData.kt",
         "anchor": "R.string.erase_all_app_data",

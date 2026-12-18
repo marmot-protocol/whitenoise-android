@@ -73,7 +73,6 @@ import java.util.concurrent.atomic.AtomicLong
  */
 @ManualDeviceFixture
 @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
-@RequiresApi(Build.VERSION_CODES.S)
 @RunWith(AndroidJUnit4::class)
 class EdgeFadeRenderDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

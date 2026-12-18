@@ -446,17 +446,36 @@ class DeviceLinkFlowTest {
         assertTrue(NewDeviceLinkStateFfi.Joining.inProgress())
     }
 
-    /** An account that signs through an external signer app is told linking is unavailable and offered no action. */
-    @Test fun anExternalSignerAccountIsOfferedNoLinkAction() {
-        val onlySelf = LinkedDeviceRoster(fixtureDevice("self", isThisDevice = true), emptyList(), emptyList())
-        roster(
-            LinkedDeviceRosterState(roster = onlySelf),
-            LinkedDevicesLinking(availability = DeviceLinkAvailability.ExternalSigner),
-        )
-        compose.onNodeWithTag(LINKED_DEVICES_EXTERNAL_SIGNER_TAG).assertExists()
-        compose.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(LINKED_DEVICES_LINK_THIS_TAG).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.link_device_add_steps)).assertDoesNotExist()
+    /** An external-signer account answers a request like any other, told only that its signer app will ask. */
+    @Test fun theRequestComparisonSaysAnExternalSignerAppWillAsk() {
+        val external = mutableStateOf(true)
+        compose.setContent {
+            WhiteNoiseTheme {
+                DeviceLinkRequestContent(
+                    DeviceLinkPromptStateFfi.Comparing(CODE),
+                    null,
+                    {},
+                    {},
+                    {},
+                    externalSigner = external.value,
+                )
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.link_device_signer_approves)).assertExists()
+        compose.onNodeWithTag(DEVICE_LINK_PRIMARY_TAG).assertExists()
+        compose.runOnIdle { external.value = false }
+        compose.onNodeWithTag(DEVICE_LINK_SIGNER_NOTE_TAG).assertDoesNotExist()
+    }
+
+    /** The new device of an external-signer account says the signer app will ask only while the code is compared. */
+    @Test fun theNewDeviceComparisonSaysAnExternalSignerAppWillAsk() {
+        val state = mutableStateOf<NewDeviceLinkStateFfi>(NewDeviceLinkStateFfi.Comparing(CODE))
+        compose.setUiOtherContent {
+            LinkThisDeviceContent(newDeviceLinkStep(state.value), null, {}, {}, externalSigner = true)
+        }
+        compose.onNodeWithTag(DEVICE_LINK_SIGNER_NOTE_TAG).assertExists()
+        compose.runOnIdle { state.value = NewDeviceLinkStateFfi.Linked }
+        compose.onNodeWithTag(DEVICE_LINK_SIGNER_NOTE_TAG).assertDoesNotExist()
     }
 
     /** A request on another profile is announced with that profile's name; Review and Not now are distinct. */

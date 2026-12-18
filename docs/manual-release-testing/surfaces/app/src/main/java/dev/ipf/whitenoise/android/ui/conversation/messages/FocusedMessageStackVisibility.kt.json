@@ -1,0 +1,27 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageStackVisibility.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Modifier.focusedStackAlpha",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageStackVisibility.kt",
+        "anchor": "fun Modifier.focusedStackAlpha(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-007"
+        ]
+      },
+      {
+        "surface": "Modifier.focusedChromeMotion",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageStackVisibility.kt",
+        "anchor": "fun Modifier.focusedChromeMotion(",
+        "test_ids": [
+          "MSG-004",
+          "MSG-007"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

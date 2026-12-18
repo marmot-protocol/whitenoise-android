@@ -103,8 +103,8 @@ internal class MeasuredControlHandoff(
         get() {
             if (!active) return 1f
             val targetDecoration = surfaces[previous]?.decorationAlpha ?: originDecorationAlpha
-            val targetContent = 1f - targetDecoration
-            return morphContentAlpha(originContentAlpha, targetContent, fraction, separateContentFade)
+            val phased = separateContentFade && (originDecorationAlpha > 0f || targetDecoration > 0f)
+            return morphContentAlpha(originContentAlpha, 1f - targetDecoration, fraction, phased)
         }
 
     val destination: Any? get() = previous
@@ -188,8 +188,9 @@ internal class MeasuredControlHandoff(
         if (active) {
             originSurface = renderedSurface
             originRadius = renderedRadius
-            originDecorationAlpha = renderedDecorationAlpha
+            // Read the outgoing content phase before replacing the pen opacity that selects it.
             originContentAlpha = if (reopensFromClose(source, destination)) 0f else renderedContentAlpha
+            originDecorationAlpha = renderedDecorationAlpha
         } else {
             val settled = surfaces[source]
             val sourceDecoration = settled?.decorationAlpha ?: 0f

@@ -74,6 +74,23 @@ class EntityPickerSheetScreenshotTest : ShotsComposeV2Test() {
             .assertExists()
     }
 
+    /** A local rename invalidates matching even when the sheet retains its original choices. */
+    @Test fun privateAliasRefreshesAHeldQueryWithoutReplacingTheSelectedChat() {
+        val state = setChatChoices()
+        val bob = composeRule.onNodeWithTag("entity.choice.$GROUP_B")
+        val alice = composeRule.onNodeWithTag("entity.choice.$GROUP_A")
+        composeRule.onNodeWithTag("entity.search").performTextInput("orchard")
+        bob.assertDoesNotExist()
+        try {
+            composeRule.runOnIdle { state.setContactNickname(PEER_B, "Orchard") }
+            bob.assertIsOn()
+            alice.assertDoesNotExist()
+        } finally {
+            composeRule.runOnIdle { state.setContactNickname(PEER_B, "") }
+        }
+        bob.assertDoesNotExist()
+    }
+
     /** An unavailable choice is dimmed and announced as disabled; its neighbours stay enabled. */
     @Test fun unavailableChatChoiceIsDisabled() {
         setChatChoices(unavailable = setOf(GROUP_A))

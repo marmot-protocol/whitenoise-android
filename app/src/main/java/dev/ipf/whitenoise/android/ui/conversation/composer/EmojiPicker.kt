@@ -113,7 +113,7 @@ internal fun EmojiPickerSheet(
 @Composable
 internal fun ComposerEmojiPickerPane(
     height: () -> Dp,
-    alpha: Float,
+    alpha: Float = 1f,
     recentEmojis: List<String>,
     onEmojiUsed: (String) -> Unit,
     onEmojiPicked: (String) -> Unit,
@@ -123,23 +123,34 @@ internal fun ComposerEmojiPickerPane(
     onSearchContentHeightChange: (Dp) -> Unit = {},
     onBrowseSets: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
+    acceptsInput: () -> Boolean = { true },
+    browseHeight: Dp = 0.dp,
 ) {
+    // Match the two independent pixel roundings of the surface and its top padding at fractional densities.
+    val browseContentHeight =
+        with(LocalDensity.current) {
+            if (browseHeight > 0.dp) {
+                (browseHeight.roundToPx() - ComposerEmojiPaneTopInset.roundToPx()).coerceAtLeast(0).toDp()
+            } else {
+                Dp.Infinity
+            }
+        }
     // The panel shape clips the animated height, so content never draws past the rounded corners.
     BottomPanelSurface(
-        modifier = modifier.composerMeasuredHeight(exact = true) { height() }.alpha(alpha),
+        modifier = modifier.emojiRevealViewport(browseHeight, height).alpha(alpha).emojiInputGate(acceptsInput),
         horizontalPadding = ComposerEmojiPaneHorizontalPadding,
     ) {
         EmojiPickerContent(
-            onEmojiPicked = onEmojiPicked,
+            onEmojiPicked = { if (acceptsInput()) onEmojiPicked(it) },
             purpose = EmojiPickerPurpose.USE,
             recentEmojis = recentEmojis,
-            onEmojiUsed = onEmojiUsed,
-            onBackspace = onBackspace,
+            onEmojiUsed = { if (acceptsInput()) onEmojiUsed(it) },
+            onBackspace = { if (acceptsInput()) onBackspace() },
             onSearchActiveChange = onSearchActiveChange,
-            searchBehindIcon = true,
+            composerBrowseHeight = browseContentHeight,
             onSearchContentHeightChange = { onSearchContentHeightChange(it + ComposerEmojiPaneTopInset) },
-            onBrowseSets = onBrowseSets,
-            onOpenSettings = onOpenSettings,
+            onBrowseSets = onBrowseSets?.let { action -> { if (acceptsInput()) action() } },
+            onOpenSettings = onOpenSettings?.let { action -> { if (acceptsInput()) action() } },
             modifier = Modifier.fillMaxSize().padding(top = ComposerEmojiPaneTopInset),
         )
     }

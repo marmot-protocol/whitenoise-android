@@ -69,7 +69,7 @@ internal class ComposerActionRowAlignment(
 
 /** A configured slot already owns its horizontal clearance; ordinary trailing controls retain their end gutter. */
 internal fun Modifier.expandedComposerActionRow(reserveEndInset: Boolean = true): Modifier =
-    layout { measurable, constraints ->
+    composerEditActionHandoff().layout { measurable, constraints ->
         val rowHeight = ComposerActionRowHeight.roundToPx().coerceAtMost(constraints.maxHeight)
         val endInset = if (reserveEndInset) 4.dp.roundToPx() else 0
         val placeable =

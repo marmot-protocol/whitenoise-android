@@ -91,9 +91,9 @@ class ComposerFabPenMotionTest {
         val pen = rule.runOnIdle { requireNotNull(handoff?.targetBounds) }
         assertTrue("The causal fixture must have unequal endpoint heights", abs(pen.center.y - composer.center.y) > 64f)
         assertNull("A pen fades in from an editor, without drawing a second editor", penPixelsNear(composer.center))
-        // The 230 ms close curve is still below the pixel detector near its first 80 ms.
-        // Sample native geometry while the decoration is visible and the handoff remains active.
-        advance(128)
+        advance(80)
+        assertMovingPen()
+        advance(48)
         assertMovingPen()
         settle()
         assertPenAt(pen)
@@ -105,6 +105,23 @@ class ComposerFabPenMotionTest {
         settle()
         assertNull("The pen disappears smoothly into the one live editor", penPixelsNear(composer.center))
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+    }
+
+    @Test fun earlyReturnKeepsThePenOverTheWideShellWhileTheEditorRemounts() {
+        render()
+        commit(ComposerFabEndpoint.NewMessage)
+        advance(80)
+        assertMovingPen()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        commit(ComposerFabEndpoint.Composer)
+        assertMovingPen()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        rule.runOnIdle { assertEquals(0f, requireNotNull(handoff).renderedContentAlpha, 0f) }
+        advance(48)
+        assertMovingPen()
+        settle()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        rule.runOnIdle { assertEquals(1f, requireNotNull(handoff).renderedContentAlpha, 0f) }
     }
 
     @Test fun reversingKeepsTheCurrentlyPaintedPenInsteadOfJumpingToTheFab() {

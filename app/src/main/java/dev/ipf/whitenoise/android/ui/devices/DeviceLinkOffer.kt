@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkOfferStage
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 
@@ -33,11 +34,11 @@ internal const val DEVICE_LINK_REMINDER_LINK_TAG = "device_link.reminder.link"
 internal const val DEVICE_LINK_REMINDER_DISMISS_TAG = "device_link.reminder.dismiss"
 
 /**
- * The account this device may offer to link: the active one, signed in, signing with a key held here. Linking is
- * not offered yet for accounts that sign through an external signer app.
+ * The account this device may offer to link: the active one, signed in, signing with a key held here or through an
+ * external signer app.
  */
 private fun WhiteNoiseAppState.linkOfferAccount(): String? {
-    val account = activeAccount?.takeIf { it.localSigning && !it.signedOut }
+    val account = activeAccount?.takeIf { it.isSignedInSigningAccount() }
     return account?.accountIdHex
 }
 
@@ -106,6 +107,7 @@ private fun DeviceLinkOfferSteps(
                 controller = controller,
                 onClose = offers::closeLinking,
                 failureMessage = failureMessage,
+                externalSigner = appState.signsExternally(controller.accountRef),
                 onStartNewLink = { authorizeDeviceLinkStart(scope, controller, auth) },
             )
         }

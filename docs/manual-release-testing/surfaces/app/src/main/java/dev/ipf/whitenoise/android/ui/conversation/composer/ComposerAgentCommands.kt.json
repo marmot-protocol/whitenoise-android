@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-074"
         ]
+      },
+      {
+        "surface": "Agent commands shortcut",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAgentCommands.kt",
+        "anchor": "internal fun rememberComposerCommandsShortcut(",
+        "test_ids": [
+          "CON-074"
+        ]
       }
     ]
   },

@@ -1540,6 +1540,25 @@
       "remaining": "CON-081 covers live Stop delivery and closing the popup when a working agent leaves or the chat changes."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerEmojiKeyboard.kt",
+      "symbol": "ComposerSearchOverlay",
+      "bindings": [
+        {
+          "case": "conversation-emoji-cancel",
+          "selector": {
+            "id": "emoji.picker.search_row"
+          },
+          "scope": "Open inline emoji search, check the field and results row, then close search and return to the grid.",
+          "entry_assertion": {
+            "id": "emoji.picker.search"
+          },
+          "opened_by": {
+            "id": "emoji.picker.search_open"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/EmojiPickerContent.kt",
       "symbol": "EmojiPickerContent",
       "bindings": [
@@ -7870,7 +7889,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
-      "symbol": "SignInKeyDecision",
+      "symbol": "SignInReviewDialog",
       "bindings": [
         {
           "case": "presentation-modal-trust-signin",
@@ -7879,20 +7898,12 @@
           },
           "scope": "Review a simulated different-key sign-in, cancel rejection and return to review before confirming. No real sign-in response is sent.",
           "entry_assertion": {
-            "id": "sign_in.reject.confirm"
-          },
-          "opened_by": {
             "id": "sign_in.reject"
-          }
+          },
+          "visible_on_entry": true
         }
-      ]
-    },
-    {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
-      "symbol": "SignInReviewDialog",
-      "bindings": [],
-      "remaining": "This surface opens only for an account with a second installation or linked device, which the single-emulator runner cannot provide. Its states and actions are covered by JVM tests and the linked-devices manual scenarios; add a direct assertion when the runner can seed a second device.",
-      "second_device": ["SET-065"]
+      ],
+      "remaining": "SET-065 covers a real sign-in on a second installation and delivery of the response to the other device."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupAccountDevicesControls.kt",

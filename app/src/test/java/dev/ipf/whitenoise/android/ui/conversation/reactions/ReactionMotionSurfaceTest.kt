@@ -22,6 +22,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.MessageReactionSummar
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -71,7 +73,7 @@ class ReactionMotionSurfaceTest {
         }
     }
 
-    /** The first summary measures its glyph target while entering, and an empty viewport hides the flight. */
+    /** The first summary measures a real glyph. Clipping it hands off to the chip for the rest of the effect. */
     @Test fun firstRealSummaryGetsATargetDuringItsEntranceAndRespectsClearViewport() {
         var tallies by mutableStateOf(emptyList<ReactionTally>())
         var viewport by mutableStateOf<Rect?>(null)
@@ -100,9 +102,61 @@ class ReactionMotionSurfaceTest {
         rule.waitForIdle()
         assertTargetMeasuredDuringEntrance(visibility, motion)
         rule.onNodeWithTag("conversation.reaction.motion.active").assertExists()
+        val accepted = rule.runOnIdle { checkNotNull(motion.effect) }
         rule.runOnIdle { viewport = Rect.Zero }
         rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithTag("conversation.reaction.motion.active").assertDoesNotExist()
+        rule.runOnIdle { viewport = null }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertSame("The accepted chip still has its pulse", accepted, motion.effect)
+            assertTrue(motion.progress.value < 1f)
+            assertTrue(motion.targets["👍"]?.glyph == true)
+            assertNull("A restored viewport cannot revive a partial flight", motion.flightTarget("👍"))
+        }
+        rule.onNodeWithTag("conversation.reaction.motion.active").assertDoesNotExist()
+    }
+
+    /** An initially clipped source stays on the chip. Only a fresh add can fly, until its target disappears. */
+    @Test fun restoredSourceAndReplacedTargetNeverStartPartialFlights() {
+        lateinit var motion: LocalReactionMotion
+        val source = Rect(10f, 20f, 40f, 50f)
+        val target = ReactionMotionTarget(Rect(100f, 300f, 114f, 314f))
+        rule.mainClock.autoAdvance = false
+        rule.setContent { motion = rememberLocalReactionMotion("message", enabled = true) }
+        // Publish each change before the paused clock advances the effect and its visibility watcher.
+        val clippedAdd =
+            rule.runOnIdle {
+                motion.viewport = Rect(0f, 80f, 360f, 520f)
+                motion.targets["👍"] = target
+                motion.accept("👍", true, source)
+                Snapshot.sendApplyNotifications()
+                checkNotNull(motion.effect)
+            }
+        rule.mainClock.advanceTimeUntil(timeoutMillis = 1_000L) { motion.progress.value > 0f }
+        val visibleAdd =
+            rule.runOnIdle {
+                motion.viewport = Rect(0f, 0f, 360f, 520f)
+                assertSame(clippedAdd, motion.effect)
+                assertTrue(motion.progress.value < 1f)
+                assertNull(motion.flightTarget("👍"))
+                motion.accept("👍", true, source)
+                Snapshot.sendApplyNotifications()
+                checkNotNull(motion.effect)
+            }
+        rule.mainClock.advanceTimeUntil(timeoutMillis = 1_000L) { motion.progress.value > 0f }
+        rule.runOnIdle {
+            assertEquals(target, motion.flightTarget("👍"))
+            motion.targets.remove("👍")
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            motion.targets["👍"] = target
+            assertSame(visibleAdd, motion.effect)
+            assertTrue(motion.progress.value < 1f)
+            assertNull(motion.flightTarget("👍"))
+        }
     }
 
     /** Steps up to ten frames until the summary is mid-entrance with a measured thumbs-up target, else fails. */

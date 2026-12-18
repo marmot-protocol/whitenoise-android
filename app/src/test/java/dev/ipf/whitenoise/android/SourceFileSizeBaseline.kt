@@ -55,8 +55,8 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt" to 620,
         "dev/ipf/whitenoise/android/ui/conversation/media/editor/PhotoEditorScreen.kt" to 894,
         "dev/ipf/whitenoise/android/ui/conversation/messages/BubbleContentBlocks.kt" to 937,
-        "dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt" to 734,
-        "dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt" to 2324,
+        "dev/ipf/whitenoise/android/ui/conversation/messages/ForwardMessagePicker.kt" to 726,
+        "dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt" to 2290,
         "dev/ipf/whitenoise/android/ui/group/GroupDetailsScreen.kt" to 883,
         "dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt" to 797,
         "dev/ipf/whitenoise/android/ui/group/GroupImageSearch.kt" to 615,
@@ -66,5 +66,5 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
         "dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt" to 998,
         "dev/ipf/whitenoise/android/ui/settings/DiagnosticsScreen.kt" to 612,
         "dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt" to 910,
-        "dev/ipf/whitenoise/android/ui/share/ShareChatPickerFullScreen.kt" to 644,
+        "dev/ipf/whitenoise/android/ui/share/ShareChatPickerFullScreen.kt" to 620,
     )

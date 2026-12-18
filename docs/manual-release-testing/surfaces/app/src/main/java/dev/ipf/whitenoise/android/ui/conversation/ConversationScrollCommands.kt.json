@@ -10,6 +10,14 @@
         "test_ids": [
           "CON-003"
         ]
+      },
+      {
+        "surface": "rememberConversationListState",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScrollCommands.kt",
+        "anchor": "fun rememberConversationListState(",
+        "test_ids": [
+          "CON-003"
+        ]
       }
     ],
     "source_coverage": [

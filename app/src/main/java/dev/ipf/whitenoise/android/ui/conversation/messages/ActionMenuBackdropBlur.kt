@@ -2,8 +2,10 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,8 +26,10 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
+import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
+import dev.ipf.whitenoise.android.ui.conversation.EDIT_HANDOFF_SCRIM_ALPHA
+import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 
-private const val FOCUSED_BACKDROP_ALPHA = 0.88f
 internal val ActionMenuBackdropBlurRadius = 24.dp
 internal val LocalFocusedMessageBackdrop = compositionLocalOf<FocusedMessageBackdrop?> { null }
 
@@ -33,6 +37,9 @@ internal val LocalFocusedMessageBackdrop = compositionLocalOf<FocusedMessageBack
 @Stable
 internal class FocusedMessageBackdrop {
     var owner by mutableStateOf<State<Float>?>(null)
+
+    /** A static popup owns its dim layer while the activity supplies the blur. */
+    var popupScrimOwner by mutableStateOf<State<Float>?>(null)
     val presence: Float get() = owner?.value ?: 0f
 }
 
@@ -76,18 +83,55 @@ internal fun FocusedMessageBackdropLease(
     progress: State<Float>,
 ) {
     val backdrop = LocalFocusedMessageBackdrop.current ?: return
-    val presence = remember(lift, progress) { derivedStateOf { if (lift.ready) progress.value else 0f } }
+    val presence =
+        remember(lift, progress) {
+            derivedStateOf { if (lift.backdropReady) maxOf(progress.value, lift.returnBackdropPresence) else 0f }
+        }
     DisposableEffect(backdrop, presence) {
         backdrop.owner = presence
-        onDispose { if (backdrop.owner === presence) backdrop.owner = null }
+        if (!lift.motionEnabled) backdrop.popupScrimOwner = presence
+        onDispose {
+            if (backdrop.owner === presence) backdrop.owner = null
+            if (backdrop.popupScrimOwner === presence) backdrop.popupScrimOwner = null
+        }
     }
 }
 
-/** Keeps the popup's existing scrim window transparent until its source drawing can take over. */
+/** One dim layer covers the chat even while the menu and edit overlay are both visible. */
+@Composable
+internal fun ConversationScrim(
+    backdrop: FocusedMessageBackdrop,
+    editMotion: ComposerEditMotion,
+) {
+    if (backdrop.owner == null || backdrop.owner === backdrop.popupScrimOwner) return
+    val fallback = MaterialTheme.colorScheme.surfaceContainerLowest
+    Canvas(Modifier.fillMaxSize()) {
+        val color = editMotion.flight?.scrimColor?.takeIf { it.alpha > 0f } ?: fallback
+        drawRect(color, alpha = backdrop.presence * EDIT_HANDOFF_SCRIM_ALPHA)
+    }
+}
+
+/** An animated popup outside a composer host uses the separate dim layer. */
 @Composable
 internal fun focusedMessageScrim(lift: FocusedMessageLift): Modifier {
+    if (!lift.motionEnabled || LocalComposerEditMotion.current != null) return Modifier
     val color = MaterialTheme.colorScheme.surfaceContainerLowest
     return Modifier.drawBehind {
-        if (lift.ready && !lift.handedOff) drawRect(color, alpha = FOCUSED_BACKDROP_ALPHA)
+        // The scrim window already follows the popup animation's presence.
+        if (lift.ready && !lift.handedOff) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
+    }
+}
+
+/** Draw the static dim layer in the controls' window so the two appear and disappear in the same frame. */
+@Composable
+internal fun focusedMessageFrame(
+    lift: FocusedMessageLift,
+    presence: State<Float>,
+): Modifier {
+    val frame = Modifier.fillMaxSize()
+    if (lift.motionEnabled || !lift.ready) return frame
+    val color = MaterialTheme.colorScheme.surfaceContainerLowest
+    return frame.drawBehind {
+        if (!lift.handedOff && presence.value > 0f) drawRect(color, alpha = EDIT_HANDOFF_SCRIM_ALPHA)
     }
 }

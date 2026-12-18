@@ -3,17 +3,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -39,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -49,11 +44,12 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
-import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.outgoingPageGuard
+import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.surfacePageAcceptsInput
+import dev.ipf.whitenoise.android.ui.common.surfacePageTransition
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentMenuPositionProvider
 import dev.ipf.whitenoise.android.ui.design.KeyboardSafePopup
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
@@ -118,6 +114,7 @@ internal fun AgentSelectorPopup(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 @Suppress("LongParameterList")
 private fun AgentSelectorPopupBody(
@@ -133,49 +130,62 @@ private fun AgentSelectorPopupBody(
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
     val motion = rememberSystemAnimationsEnabled()
-    val retained = remember { arrayOf(shown) }
-    val effectiveShown = if (popup.acceptsInput) shown else retained[0]
-    SideEffect { if (popup.acceptsInput) retained[0] = shown }
+    // Clearing a mention changes the root rows immediately. Keep the closing menu at its last open height.
+    val page = shown to entries
+    val retained = remember { arrayOf(page) }
+    val (effectiveShown, visibleEntries) = if (popup.acceptsInput) page else retained[0]
+    SideEffect { if (popup.acceptsInput) retained[0] = page }
     val currentShownKey by rememberUpdatedState(effectiveShown.key)
     val currentPopup by rememberUpdatedState(popup)
     val pageOrder = remember { IntArray(1) }
-    AnimatedContent(
-        targetState = effectiveShown,
+    val pages = updateTransition(targetState = effectiveShown, label = "agent-selector-page")
+    // Each page owns its menu groups. Keep a single opaque surface beneath their staggered fades,
+    // then restore the gaps between groups when the new page settles.
+    val backdrop =
+        if (motion && (pages.currentState.key != pages.targetState.key || pages.isRunning)) {
+            val shape = MenuDefaults.groupShapes().shape
+            val fill = Modifier.clip(shape).background(MenuDefaults.groupStandardContainerColor)
+            amoledOutlineBorder()?.let { fill.border(it, shape) } ?: fill
+        } else {
+            Modifier
+        }
+    pages.AnimatedContent(
+        modifier = backdrop,
         contentKey = { it.key },
         transitionSpec = {
-            agentSelectorPageTransition(
+            surfacePageTransition(
                 motion = motion,
-                enteringForward = targetState.key.depth >= initialState.key.depth,
+                forward = targetState.key.depth >= initialState.key.depth,
                 targetZIndex = (++pageOrder[0]).toFloat(),
             )
         },
-        label = "agent-selector-page",
     ) { target ->
-        agentSelectorPageContent(
-            entries = entries,
-            target = target,
-            isCurrentPage = target.key == effectiveShown.key,
-            scrollModifier = scrollModifier,
-            currentPopup = { currentPopup },
-            isPageLive = { currentShownKey == target.key },
-            onDismiss = onDismiss,
-            onNavigate = onNavigate,
-            resolveSetting = resolveSetting,
-            onSet = onSet,
-            onDetails = onDetails,
-            onTarget = onTarget,
-        )
+        val active by rememberUpdatedState(surfacePageAcceptsInput(motion, target.key == effectiveShown.key))
+        Box(Modifier.pageInputGuard(active), propagateMinConstraints = true) {
+            agentSelectorPageContent(
+                entries = visibleEntries,
+                target = target,
+                pageModifier = scrollModifier,
+                currentPopup = { currentPopup },
+                isPageLive = { active && currentShownKey == target.key },
+                onDismiss = onDismiss,
+                onNavigate = onNavigate,
+                resolveSetting = resolveSetting,
+                onSet = onSet,
+                onDetails = onDetails,
+                onTarget = onTarget,
+            )
+        }
     }
 }
 
-/** Renders one page inside [AgentSelectorPopupBody], guarding outgoing pages against late input and a11y focus. */
+/** Renders one page inside [AgentSelectorPopupBody], checking its current eligibility again in callbacks. */
 @Composable
 @Suppress("LongParameterList")
 private fun agentSelectorPageContent(
     entries: List<AgentSelectorEntry>,
     target: ResolvedAgentPage,
-    isCurrentPage: Boolean,
-    scrollModifier: Modifier,
+    pageModifier: Modifier,
     currentPopup: () -> PopupSurfaceMotion,
     isPageLive: () -> Boolean,
     onDismiss: () -> Unit,
@@ -185,7 +195,6 @@ private fun agentSelectorPageContent(
     onDetails: (String?) -> Unit,
     onTarget: ((AgentSelectorEntry) -> Unit)?,
 ) {
-    val pageModifier = scrollModifier.outgoingPageGuard(isCurrentPage)
     val goFromPage: (AgentSelectorPage) -> Unit = { next ->
         if (currentPopup().acceptsInput && isPageLive()) onNavigate(next)
     }
@@ -204,6 +213,10 @@ private fun agentSelectorPageContent(
                 onDetails = { closeDetailsFromPage(entries.singleOrNull()?.pubkeyHex) },
                 modifier = pageModifier,
                 onTarget = currentPopup().closingTarget(onDismiss, onTarget, isPageLive),
+                onPickTarget =
+                    onTarget?.let { target ->
+                        { entry -> if (currentPopup().acceptsInput && isPageLive()) target(entry) }
+                    },
             )
         is ResolvedAgentPage.Agent ->
             AgentSelectorAgentPageContent(
@@ -256,34 +269,6 @@ private fun chooseAgentOption(
     }
 }
 
-private fun AnimatedContentTransitionScope<*>.agentSelectorPageTransition(
-    motion: Boolean,
-    enteringForward: Boolean,
-    targetZIndex: Float,
-): ContentTransform =
-    if (!motion) {
-        ContentTransform(
-            EnterTransition.None,
-            ExitTransition.None,
-            targetContentZIndex = targetZIndex,
-            sizeTransform = SizeTransform(clip = true) { _, _ -> snap() },
-        )
-    } else {
-        val sign = if (enteringForward) 1 else -1
-        val enter =
-            slideInHorizontally(SurfaceMotion.Open.spec()) { width -> sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
-                fadeIn(SurfaceMotion.Open.spec())
-        val exit =
-            slideOutHorizontally(SurfaceMotion.Close.spec()) { width -> -sign * width / AGENT_PAGE_SLIDE_DIVISOR } +
-                fadeOut(SurfaceMotion.Close.spec())
-        ContentTransform(
-            enter,
-            exit,
-            targetContentZIndex = targetZIndex,
-            sizeTransform = SizeTransform(clip = true) { _, _ -> SurfaceMotion.Open.spec() },
-        )
-    }
-
 private fun PopupSurfaceMotion.closeIfAccepting(
     onDismiss: () -> Unit,
     action: () -> Unit,
@@ -306,8 +291,10 @@ private fun PopupSurfaceMotion.closingTarget(
 
 /**
  * Root popup content: for a single agent, shows its compact header, optional group target toggle, a changeable Model
- * and Reasoning effort, and More settings for the rest; for several agents, a compact one-row-per-agent list that
- * drills into any agent on tap, then Agent details for the general overview.
+ * and Reasoning effort, and More settings for the rest; for several agents, a compact one-row-per-agent list, then
+ * Agent details for the general overview. With [onPickTarget], tapping a row picks or clears the agent the viewer's
+ * messages mention and keeps the menu open, and each row's arrow drills into that agent; otherwise tapping a row
+ * drills in.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -319,6 +306,7 @@ internal fun AgentSelectorMenuContent(
     modifier: Modifier = Modifier,
     onTarget: ((AgentSelectorEntry) -> Unit)? = null,
     onOpenAgent: (AgentSelectorEntry) -> Unit = {},
+    onPickTarget: ((AgentSelectorEntry) -> Unit)? = null,
 ) {
     if (entries.size == 1) {
         val entry = entries.single()
@@ -340,9 +328,7 @@ internal fun AgentSelectorMenuContent(
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
     ) {
-        val target = entries.firstOrNull { it.targeted }?.takeIf { onTarget != null }
-        val groupCount = listOfNotNull(target, entries.firstOrNull()).size + 1
-        target?.let { AgentSelectorTargetGroup(it, groupCount) { onTarget?.invoke(it) } }
+        val groupCount = listOfNotNull(entries.firstOrNull()).size + 1
         if (entries.isNotEmpty()) {
             DropdownMenuGroup(
                 shapes = MenuDefaults.groupShape(groupCount - 2, groupCount),
@@ -354,6 +340,7 @@ internal fun AgentSelectorMenuContent(
                         entry = entry,
                         position = index to entries.size,
                         onClick = { onOpenAgent(entry) },
+                        onTarget = onPickTarget?.let { pick -> { pick(entry) } },
                     )
                 }
             }
@@ -525,4 +512,3 @@ internal const val AGENT_SELECTOR_OPTIONS_TAG = "composer.agent.options"
 internal const val AGENT_SELECTOR_TARGET_ROW_TAG = "composer.agent.menu.target"
 private val AgentMenuMinWidth = 248.dp
 private val AgentMenuMaxWidth = 320.dp
-private const val AGENT_PAGE_SLIDE_DIVISOR = 4

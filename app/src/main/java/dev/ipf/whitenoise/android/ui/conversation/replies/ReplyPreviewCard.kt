@@ -179,6 +179,46 @@ internal fun replyQuoteAccessibilityText(
     return stringResource(R.string.message_reply_quote_description, title, excerpt)
 }
 
+/** The timeline and its focused previews share the same quote. Only the timeline handles taps. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun TimelineReplyPreviewCard(
+    preview: dev.ipf.whitenoise.android.core.TimelineReplyDisplay,
+    mine: Boolean,
+    appState: WhiteNoiseAppState,
+    receivedEmoji: ReceivedEmoji,
+    onClick: (() -> Unit)?,
+    mentionDisplayName: (String) -> String?,
+    containerColor: Color?,
+    contentColor: Color?,
+    accentColor: Color?,
+    secondaryColor: Color? = null,
+    warningColor: Color? = null,
+) {
+    ReplyPreviewCard(
+        appState = appState,
+        receivedEmoji = receivedEmoji,
+        senderTitle = if (preview.originalUnavailable) "" else senderTitleForReply(preview.sender, appState),
+        isOwn = if (preview.originalUnavailable) mine else isOwnReplySender(preview.sender, appState),
+        body = preview.body,
+        mediaKind = preview.mediaKind,
+        mediaFileName = preview.mediaFileName,
+        mediaType = preview.mediaType,
+        originalUnavailable = preview.originalUnavailable,
+        warning = preview.warning,
+        onClick = onClick,
+        onDismiss = null,
+        // The parent constrains the quote to the width of the text bubble or the media above it.
+        fillWidth = true,
+        mentionDisplayName = mentionDisplayName,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        accentColor = accentColor,
+        secondaryColor = secondaryColor,
+        warningColor = warningColor,
+    )
+}
+
 /** Renders a compact reply quote with truthful unavailable and typed-attachment states. */
 @Composable
 @Suppress("CyclomaticComplexMethod", "FunctionNaming", "LongMethod")

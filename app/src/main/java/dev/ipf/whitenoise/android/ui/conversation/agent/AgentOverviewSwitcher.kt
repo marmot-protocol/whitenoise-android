@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -26,11 +25,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilterChip
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -81,14 +79,15 @@ internal fun AgentOverviewSwitcher(
         ) {
             items(chips, key = { it.pubkeyHex }) { chip ->
                 val spokenLabel = emojiPlainText(chip.label)
-                FilterChip(
+                WhiteNoiseFilterChip(
                     selected = chip.pubkeyHex.equals(selectedHex, ignoreCase = true),
                     onClick = { onSelect(chip.pubkeyHex) },
                     modifier =
                         Modifier
                             .widthIn(max = usableWidth)
-                            .testTag("$AGENT_OVERVIEW_CHIP_TAG_PREFIX.${chip.pubkeyHex}")
-                            .semantics { contentDescription = spokenLabel },
+                            .testTag("$AGENT_OVERVIEW_CHIP_TAG_PREFIX.${chip.pubkeyHex}"),
+                    showCheck = false,
+                    contentDescription = spokenLabel,
                     label = {
                         EmojiLabel(
                             text = chip.label,

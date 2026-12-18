@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,6 +35,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyVerticalGrid
 import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
+import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaImageGridTile
 import dev.ipf.whitenoise.android.ui.conversation.media.MediaVideoGridTile
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
@@ -70,7 +72,7 @@ internal fun MediaTileGrid(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         backdrop = rememberSurfaceContainerLowBackdrop(),
-        modifier = Modifier.fillMaxSize().trackSharedContentHeader(gridState).testTag("shared.media.grid"),
+        modifier = Modifier.fillMaxSize().trackWhiteNoiseHeader(gridState).testTag("shared.media.grid"),
     ) {
         sections.forEach { section ->
             item(
@@ -79,7 +81,7 @@ internal fun MediaTileGrid(
                 contentType = SharedMediaGridContentType.MonthHeader,
             ) {
                 Text(
-                    monthLabel(section.monthKey),
+                    monthLabel(section.monthKey, LocalConfiguration.current.locales[0]),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(16.dp).semantics { heading() },
                 )

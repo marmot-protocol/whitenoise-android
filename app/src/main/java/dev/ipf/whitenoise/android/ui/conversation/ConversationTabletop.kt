@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.translation.ConversationTranslationSession
 import dev.ipf.whitenoise.android.translation.LocalConversationTranslation
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.WindowFold
+import dev.ipf.whitenoise.android.ui.conversation.composer.LocalComposerResumeImeBottom
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
 
@@ -57,6 +58,7 @@ internal fun ConversationBottomBarFrame(
     routeMorph: SettingsCardMorph?,
     bottomPadding: (() -> Dp)? = null,
     translation: ConversationTranslationSession,
+    resumeImeBottom: Int = 0,
     content: @Composable () -> Unit,
 ) {
     val windowHeight = LocalWindowInfo.current.containerDpSize.height
@@ -69,6 +71,7 @@ internal fun ConversationBottomBarFrame(
         LocalSettingsCardMorph provides routeMorph,
         LocalConversationTranslation provides translation,
         LocalConversationHeldImeBottom provides bottomPadding,
+        LocalComposerResumeImeBottom provides resumeImeBottom,
     ) {
         Box(
             Modifier.fillMaxWidth().heightIn(min = reserve.minHeight).padding(top = reserve.hingeGap),

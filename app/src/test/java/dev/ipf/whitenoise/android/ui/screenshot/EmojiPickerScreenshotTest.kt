@@ -315,9 +315,8 @@ class EmojiPickerScreenshotTest : ShotsComposeTest() {
         repeat(100) {
             composeRule.waitForIdle()
             runCatching {
-                composeRule
-                    .onNodeWithTag(emojiPickerHeaderTestTag(EmojiCategory.Recent), useUnmergedTree = true)
-                    .assertDoesNotExist()
+                // Search retains the measured browser outside the accessible tree.
+                composeRule.onNodeWithTag(emojiPickerHeaderTestTag(EmojiCategory.Recent)).assertDoesNotExist()
                 composeRule.onNodeWithText(FIRST_SEARCH_EMOJI).assertIsDisplayed()
             }.onSuccess {
                 // The field keeps focus: losing it ends the composer's search row.
@@ -362,10 +361,10 @@ class EmojiPickerScreenshotTest : ShotsComposeTest() {
     /** Matches sit on one row of 48dp cells below the field, in reading order, with no section headers. */
     private fun assertSearchRowLayout(rtl: Boolean) {
         composeRule
-            .onNodeWithTag(emojiPickerHeaderTestTag(EmojiCategory.SmileysAndPeople), useUnmergedTree = true)
+            .onNodeWithTag(emojiPickerHeaderTestTag(EmojiCategory.SmileysAndPeople))
             .assertDoesNotExist()
         composeRule
-            .onNodeWithTag(emojiPickerHeaderTestTag(EmojiCategory.Recent), useUnmergedTree = true)
+            .onNodeWithTag(emojiPickerHeaderTestTag(EmojiCategory.Recent))
             .assertDoesNotExist()
         val row = boundsOfTag(EMOJI_PICKER_SEARCH_ROW_TEST_TAG)
         val field = boundsOfTag(EMOJI_PICKER_SEARCH_TEST_TAG)
@@ -376,7 +375,7 @@ class EmojiPickerScreenshotTest : ShotsComposeTest() {
         )
         val cells =
             (0 until EXPECTED_COLUMN_COUNT).map {
-                boundsOfTag(emojiPickerItemTestTag(EmojiCategory.SmileysAndPeople, it))
+                boundsOfTag(emojiPickerItemTestTag(EmojiCategory.SmileysAndPeople, it), useUnmergedTree = false)
             }
         cells.forEach { cell ->
             assertEquals("Cell height", EXPECTED_CELL_SIZE.value, cell.height, CELL_SIZE_TOLERANCE_PX)
@@ -486,10 +485,14 @@ class EmojiPickerScreenshotTest : ShotsComposeTest() {
         return Rect(bounds.left.value, bounds.top.value, bounds.right.value, bounds.bottom.value)
     }
 
-    private fun boundsOfTag(tag: String): Rect {
+    /** Scope geometry to the intended layer when search and browse are both composed. */
+    private fun boundsOfTag(
+        tag: String,
+        useUnmergedTree: Boolean = true,
+    ): Rect {
         val bounds =
             composeRule
-                .onNodeWithTag(tag, useUnmergedTree = true)
+                .onNodeWithTag(tag, useUnmergedTree = useUnmergedTree)
                 .getUnclippedBoundsInRoot()
         return Rect(bounds.left.value, bounds.top.value, bounds.right.value, bounds.bottom.value)
     }

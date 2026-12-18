@@ -9,6 +9,7 @@
         "anchor": "fun TimelineRow(",
         "test_ids": [
           "CON-002",
+          "CON-077",
           "MSG-001",
           "MSG-040"
         ]

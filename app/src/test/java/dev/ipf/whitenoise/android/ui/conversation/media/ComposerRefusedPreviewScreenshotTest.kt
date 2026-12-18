@@ -27,7 +27,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** The staged preview of a GIF that content admission refuses: a filename card with a working include checkbox. */
+/** The staged preview of a GIF that content admission refuses: a photo label with a working include checkbox. */
 @OptIn(ExperimentalFoundationApi::class)
 @Config(qualifiers = "en-w360dp-h640dp-mdpi")
 class ComposerRefusedPreviewScreenshotTest : ShotsComposeV2Test() {
@@ -69,14 +69,14 @@ class ComposerRefusedPreviewScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithText(file.name).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Photo").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/$name.png")
     }
 
     private fun captureLargeTextRtl(name: String) = capture(name, fontScale = 2f, direction = LayoutDirection.Rtl)
 
-    /** Light theme: the refused source shows its filename card where a spinner used to stay forever. */
+    /** Light theme: the refused source shows the photo label where a spinner used to stay forever. */
     @Test fun refusedGifPreviewLight() = capture("composer_refused_preview_light")
 
     /** Dark theme keeps the card and the include checkbox legible. */

@@ -80,6 +80,46 @@ class FolderDragStateTest {
         )
     }
 
+    /** A tall target leaves its lower edge as the landing point for a shorter first row. */
+    @Test fun movingTheFirstRowDownPreservesTheViewport() = verifyFirstRowSwap("a", "b")
+
+    /** Inserting above the first visible key must leave the new first row at the original top. */
+    @Test fun movingATallerRowUpPreservesTheViewport() = verifyFirstRowSwap("b", "a")
+
+    /** Leave enough rows below the drop for an incorrect key anchor to scroll the list. */
+    private fun verifyFirstRowSwap(
+        source: String,
+        target: String,
+    ) {
+        val ids = mutableStateOf(('a'..'j').map { it.toString() })
+        lateinit var drag: FolderDragState
+        renderFolders(ids) { drag = it }
+
+        fun bounds(id: String) = composeRule.onNodeWithTag(id).fetchSemanticsNode().boundsInRoot
+        val a = bounds("a")
+        val b = bounds("b")
+        val c = bounds("c")
+        val distance = bounds(target).center.y - bounds(source).center.y
+        composeRule.mainClock.autoAdvance = false
+        publishChange {
+            drag.start(source)
+            drag.drag(distance)
+        }
+        composeRule.mainClock.advanceTimeBy(160)
+        composeRule.waitForIdle()
+        publishChange {
+            drag.drop(ids.value) { id, delta ->
+                ids.value = ids.value.toMutableList().apply { add(indexOf(id) + delta, removeAt(indexOf(id))) }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(240)
+        composeRule.waitForIdle()
+        assertNull(drag.folderId)
+        assertEquals(a.top, bounds("b").top, 1f)
+        assertEquals(b.bottom, bounds("a").bottom, 1f)
+        assertEquals(c.top, bounds("c").top, 1f)
+    }
+
     /** A rejected synchronous save settles back to the real order rather than retaining a fictional insertion. */
     @Test fun rejectedSaveRetainsOrderAndReturnsToTheOriginalSlot() {
         val ids = mutableStateOf(listOf("a", "b", "c"))

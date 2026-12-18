@@ -232,8 +232,9 @@ internal fun composerAgentCommandShortcuts(
     }
 
 /**
- * The Commands toolbar action. It keeps one identity per draft, so the toolbar bindings stay equal across keystrokes,
- * and reads the draft when tapped. Opening leaves the keyboard as it is: [onBeforeOpen] closes competing input such as
+ * The Commands toolbar action. It keeps one identity per command state, so the toolbar bindings stay equal across
+ * keystrokes, and reads the current draft when it runs, even if the Plus menu queued it before a new draft replaced
+ * the old one. Opening leaves the keyboard as it is: [onBeforeOpen] closes competing input such as
  * the emoji pane and returns the composer to automatic sizing so the list is visible, then an empty draft gets `/` and
  * the list opens. Picking a command focuses the field for its arguments. Closing is never gated by [canOpen].
  */
@@ -245,12 +246,13 @@ internal fun rememberComposerCommandsShortcut(
     onBeforeOpen: () -> Unit = {},
     apply: (TextFieldValue) -> Unit,
 ): () -> Unit {
+    val latestTextState by rememberUpdatedState(textState)
     val latestApply by rememberUpdatedState(apply)
     val latestCanOpen by rememberUpdatedState(canOpen)
     val latestBeforeOpen by rememberUpdatedState(onBeforeOpen)
-    return remember(state, textState) {
+    return remember(state) {
         {
-            val current = textState.valueState.value
+            val current = latestTextState.valueState.value
             val opening = state.opensOnShortcut(current)
             if (!opening || latestCanOpen()) {
                 if (opening) latestBeforeOpen()

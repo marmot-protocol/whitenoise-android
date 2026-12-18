@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.ReferenceContextFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -11,6 +12,8 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.EditState
+import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
+import dev.ipf.whitenoise.android.core.nostrEventReferenceTokens
 import dev.ipf.whitenoise.android.core.withAuthoritativeEdits
 import dev.ipf.whitenoise.android.ui.conversation.nostr.mayRenderNostrEventCard
 import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
@@ -228,6 +231,9 @@ internal fun ConversationController.warmPreparedWindowIdentities(prepared: Prepa
     appState.requestProfiles(prepared.profileIds)
     appState.preWarmNpubs(prepared.profileIds)
     appState.preWarmNostrEntityAccountIds(prepared.mentionBech32s)
+    if (prepared.eventReferenceTokens.isNotEmpty()) {
+        MdkReferenceDecoder.preWarm(prepared.eventReferenceTokens, ReferenceContextFfi.PROSE)
+    }
 }
 
 /** Requests profiles and schedules off-main identity warms for one live upserted timeline row. */
@@ -242,6 +248,8 @@ private fun ConversationController.warmUpsertedRecordIdentities(record: Timeline
     appState.preWarmNpubs(profileIds)
     val mentions = markdownDocumentProfileReferenceBech32s(record.contentTokens)
     if (mentions.isNotEmpty()) appState.preWarmNostrEntityAccountIds(mentions)
+    val eventTokens = nostrEventReferenceTokens(record.contentTokens)
+    if (eventTokens.isNotEmpty()) MdkReferenceDecoder.preWarm(eventTokens, ReferenceContextFfi.PROSE)
 }
 
 /** Applies live timeline changes and invalidates suspended whole-window refreshes. */
@@ -326,6 +334,15 @@ private suspend fun ConversationController.hydrateTimelineMarkdown(records: List
         }
     if (mentions.isNotEmpty()) {
         appState.warmNostrEntityAccountIdsBlocking(mentions)
+    }
+    val eventTokens =
+        buildSet {
+            hydrated.forEach { record ->
+                addAll(nostrEventReferenceTokens(record.contentTokens))
+            }
+        }
+    if (eventTokens.isNotEmpty()) {
+        MdkReferenceDecoder.warmBlocking(eventTokens, ReferenceContextFfi.PROSE)
     }
     return hydrated
 }

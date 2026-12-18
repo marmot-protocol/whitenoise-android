@@ -68,7 +68,7 @@
         ]
       },
       {
-        "surface": "Device linking consent: R.string.link_consent_did_not_start",
+        "surface": "Device linking consent: outlined button with a block icon for an unexpected request",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
         "anchor": "R.string.link_consent_did_not_start",
         "test_ids": [
@@ -100,7 +100,7 @@
         ]
       },
       {
-        "surface": "Device linking consent: R.string.link_consent_someone_asked",
+        "surface": "Device linking consent: outlined button with a person speaking for a possible scam",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
         "anchor": "R.string.link_consent_someone_asked",
         "test_ids": [

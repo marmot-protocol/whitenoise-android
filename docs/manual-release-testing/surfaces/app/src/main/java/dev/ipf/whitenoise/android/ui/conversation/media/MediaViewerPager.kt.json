@@ -9,7 +9,8 @@
         "anchor": "fun StableMediaViewerPager(",
         "test_ids": [
           "MED-001",
-          "MED-033"
+          "MED-033",
+          "MED-044"
         ]
       }
     ]

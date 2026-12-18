@@ -14,8 +14,6 @@ import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.appModuleSource
-import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementController
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementNative
 import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
@@ -42,7 +40,7 @@ import org.robolectric.annotation.Config
 /**
  * Every account type that receives sign-in review alerts, including external signers, can clear a recognized sign-in
  * non-destructively (Mine, don't link, Not now, or Dismiss) through the production review route without forcing
- * Reject (#5217).
+ * Reject (#5217). External signers see the same review as local keys, linking included (#4114).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-rUS-w360dp-h2400dp-mdpi")
@@ -51,6 +49,7 @@ class SignInReviewExternalSignerCoverageTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    /** An external-signer account can answer Mine and Not now, which clears its sign-in alerts. */
     @Test
     fun externalSignerRouteAllowsMineAndNotNowAndClearsAlerts() {
         val externalAccount =
@@ -65,8 +64,7 @@ class SignInReviewExternalSignerCoverageTest {
         val fixture = mountExternalSignerDialogs(listOf(signIn("slot-mine"), signIn("slot-not-now")), "slot-mine")
         assertEquals(SignInAlertTier.Review, fixture.alerts.snapshot(ACCOUNT_REF)?.tier)
 
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_new)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_new_external_signer)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.sign_in_detail_new)).assertExists()
         compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
         compose.waitForIdle()
         fixture.publish()
@@ -86,6 +84,7 @@ class SignInReviewExternalSignerCoverageTest {
         )
     }
 
+    /** An external-signer account can dismiss a sign-in and put off one from an earlier device. */
     @Test
     fun externalSignerRouteAllowsDismissAndEarlierDeviceNotNow() {
         val fixture =
@@ -103,8 +102,7 @@ class SignInReviewExternalSignerCoverageTest {
 
         fixture.reviewingSlot.value = "slot-before"
         compose.waitForIdle()
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_before)).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(R.string.sign_in_detail_before_external_signer)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.sign_in_detail_before)).assertExists()
         compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).performClick()
         compose.waitForIdle()
         assertEquals(
@@ -113,13 +111,13 @@ class SignInReviewExternalSignerCoverageTest {
         )
     }
 
-    /** A changed key adds a pairing action only for local signers. Recognition must still work without it. */
+    /** A changed key offers linking to external signers too, and recognizing it still works without linking. */
     @Test
-    fun externalSignerCanRecognizeAnotherKeyWithoutPairing() {
+    fun externalSignerIsOfferedLinkingAndCanRecognizeAnotherKey() {
         val slot = "slot-changed"
         val fixture = mountExternalSignerDialogs(listOf(signIn(slot).copy(otherPqKey = true)), slot)
 
-        compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertExists()
         compose.onNodeWithTag(SIGN_IN_NOT_NOW_TAG).assertExists()
         compose.onNodeWithTag(SIGN_IN_REJECT_TAG).assertExists()
         compose.onNodeWithTag(SIGN_IN_MINE_TAG).performClick()
@@ -129,30 +127,7 @@ class SignInReviewExternalSignerCoverageTest {
         assertEquals(listOf(slot to SignInResponseFfi.NOT_NOW), fixture.native.sent)
     }
 
-    @Test
-    fun routePassesCanLinkIntoDialogWithoutBlockingLocalReviewAnswers() {
-        val routeSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt")
-        val pagesBody = routeSource.functionBody("LinkedDevicesPages")
-        val dialogsBody = routeSource.functionBody("LinkedDevicesDialogs")
-        val dialogSource = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt")
-        val dismissals = dialogSource.functionBody("SignInReviewDismissals")
-
-        assertTrue(
-            "LinkedDevicesPages must forward controller.canLink to LinkedDevicesDialogs",
-            "LinkedDevicesDialogs(management, auth, mine, controller.canLink," in pagesBody,
-        )
-        assertTrue(
-            "LinkedDevicesDialogs must forward canLink to SignInReviewDialog",
-            "canLink = canLink," in dialogsBody,
-        )
-        assertFalse("LinkedDevicesRoute must not pass readOnlyReview", "readOnlyReview" in routeSource)
-        assertFalse("SignInReviewDialog must not gate local answers on readOnly", "readOnly" in dialogSource)
-        assertFalse(
-            "Local review answers must not depend on the separate pairing permission",
-            "canLink" in dismissals,
-        )
-    }
-
+    /** Shows the Devices dialogs for an external-signer account with [initialSignIns] under review. */
     private fun mountExternalSignerDialogs(
         initialSignIns: List<UnrecognizedSignInFfi>,
         initialSlot: String,
@@ -179,7 +154,6 @@ class SignInReviewExternalSignerCoverageTest {
                     management = management,
                     auth = DeviceLinkActionAuth { _, _ -> },
                     mine = alerts.mine(ACCOUNT_ID),
-                    canLink = false,
                     reviewingSlot = reviewingSlot.value,
                     repairing = false,
                     onRepaired = {},

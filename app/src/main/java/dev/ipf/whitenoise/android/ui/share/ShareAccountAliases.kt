@@ -3,10 +3,8 @@ package dev.ipf.whitenoise.android.ui.share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import dev.ipf.whitenoise.android.core.GROUP_ID_SEARCH_MIN_LENGTH
-import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.looksLikeGroupIdNeedle
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.common.pickerNames
 
 internal data class ShareAccountAliases(
     val displayName: String,
@@ -27,15 +25,7 @@ internal fun rememberShareAccountAliases(
                 put(
                     accountIdHex,
                     remember(appState, ownerAccountRef, accountIdHex, revision) {
-                        val profile = appState.userProfileCached(accountIdHex)
-                        val human =
-                            listOfNotNull(
-                                appState.contactDisplayNameCachedOrNull(ownerAccountRef, accountIdHex),
-                                profile?.displayName,
-                                profile?.name,
-                                profile?.nip05,
-                            ).mapNotNull(ProfileSanitizer::displayName)
-                                .distinct()
+                        val human = appState.pickerNames(ownerAccountRef, accountIdHex)
                         ShareAccountAliases(
                             displayName = human.firstOrNull() ?: appState.shortNpub(accountIdHex),
                             human = human,
@@ -50,7 +40,3 @@ internal fun rememberShareAccountAliases(
             }
         }
     }
-
-internal fun looksLikeShareIdentityNeedle(foldedNeedle: String): Boolean =
-    looksLikeGroupIdNeedle(foldedNeedle) ||
-        (foldedNeedle.length >= GROUP_ID_SEARCH_MIN_LENGTH && foldedNeedle.startsWith("npub1"))
