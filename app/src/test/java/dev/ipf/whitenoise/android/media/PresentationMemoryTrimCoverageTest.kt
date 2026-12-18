@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.media
 
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.test.core.app.ApplicationProvider
@@ -13,6 +14,7 @@ import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -31,6 +33,7 @@ class PresentationMemoryTrimCoverageTest {
     fun clearPixels() {
         AvatarImageLoader.clear()
         GroupAvatarImageLoader.clear()
+        Thumbhash.trimMemory(PresentationMemoryTrim.EMPTY)
         MediaWorkerResidency.showUiForTest()
     }
 
@@ -44,12 +47,15 @@ class PresentationMemoryTrimCoverageTest {
         val rowKey = "${dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX}trim:row@1"
         val rows = ChatRowAvatarPixels
         rows.put(rowKey, ChatRowAvatarPixels.Entry(image, 4), rows.epoch())
+        val thumbhash = requireNotNull(Thumbhash.encodeBase64(image.asAndroidBitmap()))
+        assertTrue(Thumbhash.decodeToImageBitmapCached(thumbhash) != null)
         assertNull(application.initializedAppState())
         val published = AvatarCacheChanges.revision.value
         application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertNull(AvatarImageLoader.peek("trim-profile"))
         assertNull(GroupAvatarImageLoader.peek("trim-group"))
         assertNull("row-sized chat pixels follow the shared avatar trim", rows.get(rowKey, 4))
+        assertNull("decoded thumbhash placeholders follow background trim", Thumbhash.cachedImageBitmap(thumbhash))
         assertFalse(image.asAndroidBitmap().isRecycled)
         org.junit.Assert.assertSame(
             "cache-only eviction must not rewrite launcher icons",
@@ -75,6 +81,7 @@ class PresentationMemoryTrimCoverageTest {
             "AvatarImageLoader.trimMemory",
             "GroupAvatarImageLoader.trimMemory",
             "trimRemoteGiphyMemory",
+            "Thumbhash.trimMemory",
             "IsolatedMediaDecoder.trimMemory",
         ).forEach {
             val call = Regex("(?<![A-Za-z0-9_])${Regex.escape(it)}")
@@ -94,7 +101,8 @@ class PresentationMemoryTrimCoverageTest {
         val trimBodies =
             callback + state +
                 source("core/AvatarImageLoader.kt").functionBody("trimMemory") +
-                source("core/GroupAvatarImageLoader.kt").functionBody("trimMemory")
+                source("core/GroupAvatarImageLoader.kt").functionBody("trimMemory") +
+                source("media/Thumbhash.kt").functionBody("trimMemory")
         val destructiveCalls =
             listOf(
                 ".clear(",
@@ -120,10 +128,13 @@ class PresentationMemoryTrimCoverageTest {
         val image = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).asImageBitmap()
         AvatarImageLoader.putCached("low-profile", image)
         GroupAvatarImageLoader.putCached("low-group", image)
+        val thumbhash = requireNotNull(Thumbhash.encodeBase64(image.asAndroidBitmap()))
+        assertTrue(Thumbhash.decodeToImageBitmapCached(thumbhash) != null)
         @Suppress("DEPRECATION")
         application.onLowMemory()
         assertNull(AvatarImageLoader.peek("low-profile"))
         assertNull(GroupAvatarImageLoader.peek("low-group"))
+        assertNull(Thumbhash.cachedImageBitmap(thumbhash))
         assertFalse(MediaWorkerResidency.uiHidden)
         application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
         @Suppress("DEPRECATION")
@@ -159,6 +170,37 @@ class PresentationMemoryTrimCoverageTest {
         (residency + idlePool).let { body ->
             revocations.forEach { assertFalse("trim must not revoke active media work: $it", body.contains(it)) }
         }
+    }
+
+    /** A warm trim halves the 256-entry thumbhash cache to 128 entries and stays idempotent on duplicate trims. */
+    @Test
+    fun warmTrimHalvesThumbhashCacheAndIsIdempotent() {
+        val hashes =
+            (0 until 256)
+                .map { index ->
+                    val red = (index and 7) * 36
+                    val green = ((index shr 3) and 7) * 36
+                    val blue = ((index shr 6) and 3) * 85
+                    val bitmap =
+                        Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply {
+                            eraseColor(Color.rgb(red, green, blue))
+                        }
+                    try {
+                        requireNotNull(Thumbhash.encodeBase64(bitmap))
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }.distinct()
+        assertEquals(256, hashes.size)
+        hashes.forEach { assertTrue(Thumbhash.decodeToImageBitmapCached(it) != null) }
+
+        Thumbhash.trimMemory(PresentationMemoryTrim.WARM)
+        assertEquals(128, hashes.count { Thumbhash.cachedImageBitmap(it) != null })
+        assertTrue(hashes.take(128).all { Thumbhash.cachedImageBitmap(it) == null })
+        assertTrue(hashes.drop(128).all { Thumbhash.cachedImageBitmap(it) != null })
+
+        Thumbhash.trimMemory(PresentationMemoryTrim.WARM)
+        assertEquals(128, hashes.count { Thumbhash.cachedImageBitmap(it) != null })
     }
 
     /** Source lookup works from either the repository root or the Gradle app project directory. */

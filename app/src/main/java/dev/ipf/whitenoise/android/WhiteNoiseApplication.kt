@@ -330,6 +330,8 @@ open class WhiteNoiseApplication :
             .trimMemory(trim)
         dev.ipf.whitenoise.android.ui.conversation.media
             .trimRemoteGiphyMemory(trim)
+        dev.ipf.whitenoise.android.media.Thumbhash
+            .trimMemory(trim)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .trimMemory(uiHidden = uiHidden)
         initializedAppState()?.trimPresentationMemory(trim)
