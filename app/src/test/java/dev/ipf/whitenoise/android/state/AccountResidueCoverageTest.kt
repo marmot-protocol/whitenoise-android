@@ -170,7 +170,6 @@ class AccountResidueCoverageTest {
             "hidden_messages:" to Decision.Registry("removeHiddenMessagesForAccounts("),
             "known_agent_accounts." to Decision.OwnFile("whitenoise.known_agent_accounts"),
             "lock_started_at_" to Decision.OwnFile("whitenoise.notification_action_retries"),
-            "marmot-avatar:" to Decision.Device("in-memory image cache key"),
             "media_auto_download_matrix:" to Decision.MainKey,
             "notification_action_account_" to Decision.Registry("cancelAccountNotificationActions("),
             // The account digest each action record and tap token carries, removed with its record.
