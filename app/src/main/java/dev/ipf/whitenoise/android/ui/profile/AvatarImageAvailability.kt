@@ -54,19 +54,20 @@ internal fun rememberOpenedProfileAvatar(
 ): Boolean =
     key(owner, peer, url) {
         val viewer = appState.activeAccountRef
-        val lifetime = remember { AvatarImageLoader.currentCacheLifetime() }
+        val publicLifetime = remember { AvatarImageLoader.currentPublicProfileLifetime() }
+        val lifetime = AvatarImageLoader.currentCacheLifetime()
         val blocks = appState.runtimeMirrors.blocks
         val withheld = blocks.isBlockedOrUnresolved(viewer, peer)
-        LaunchedEffect(viewer, withheld) {
+        LaunchedEffect(viewer, withheld, lifetime) {
             if (withheld || viewer == null || peer == null) return@LaunchedEffect
             if (url == null || PrivateContactAvatarLoader.isPrivate(url)) return@LaunchedEffect
             // The visible avatar can recover after the availability probe failed. Never issue a second request.
             AvatarImageLoader.awaitCached(url, lifetime) ?: return@LaunchedEffect
             if (owner.canAct() &&
                 !blocks.isBlockedOrUnresolved(viewer, peer) &&
-                lifetime == AvatarImageLoader.currentCacheLifetime()
+                publicLifetime == AvatarImageLoader.currentPublicProfileLifetime()
             ) {
-                appState.profiles.openedPeerAvatars.put(peer, OpenedPeerAvatar(viewer, url, lifetime))
+                appState.profiles.openedPeerAvatars.put(peer, OpenedPeerAvatar(viewer, url, publicLifetime))
             }
         }
         rememberAvatarImageAvailable(url, AvatarImageLoader.publicProfiles(), peer)

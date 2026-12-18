@@ -29,7 +29,7 @@ internal fun WhiteNoiseAppState.openedPeerPicture(
     val peer = item.heldPeer() ?: return null
     val matches = viewer != null && viewer == activeAccountRef && fallback == item.selectedAvatarUrl
     return if (matches && fallback != null) {
-        val expected = OpenedPeerAvatar(viewer, fallback, AvatarImageLoader.currentCacheLifetime())
+        val expected = OpenedPeerAvatar(viewer, fallback, AvatarImageLoader.currentPublicProfileLifetime())
         if (profiles.openedPeerAvatars[peer] == expected) AvatarImageLoader.peek(fallback) else null
     } else {
         null

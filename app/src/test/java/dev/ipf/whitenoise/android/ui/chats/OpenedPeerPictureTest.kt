@@ -24,7 +24,9 @@ import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ContactPictureReference
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.profile.PersonProfileOwner
 import dev.ipf.whitenoise.android.ui.profile.rememberOpenedProfileAvatar
@@ -142,9 +144,12 @@ class OpenedPeerPictureTest {
         assertTrue("The stale row must not reveal unrelated cached pixels", !showsPhoto())
         composeRule.runOnIdle { row.value = heldDm() }
         assertTrue("The profile's picture should replace the monogram", showsPhoto())
-        composeRule.runOnIdle { row.value = null }
+        composeRule.runOnIdle {
+            row.value = null
+            AvatarImageLoader.clearStoredAvatarsWithPrefix(ContactPictureReference.cacheKeyPrefix("owner", "other"))
+        }
         composeRule.runOnIdle { row.value = heldDm() }
-        assertTrue("A remounted row should reuse the same picture", showsPhoto())
+        assertTrue("Changing another contact's private photo must preserve the opened photo", showsPhoto())
         composeRule.runOnIdle { row.value = heldDm(url = "https://profiles.example/replacement.png") }
         assertTrue("A changed photo must not inherit the reveal", !showsPhoto())
         composeRule.runOnIdle { row.value = heldDm(acquisition = AvatarAcquisitionStateFfi.HELD_FOR_BLOCKED_ACCOUNT) }
@@ -168,6 +173,33 @@ class OpenedPeerPictureTest {
         assertNotNull(AvatarImageLoader.decodeAndCache(PHOTO_URL, TINY_PNG, nextLifetime))
         assertTrue(!showsPhoto())
         assertEquals(listOf(PHOTO_URL), fetchedUrls.toList())
+    }
+
+    /** A runtime reset preserves public bytes but revokes permission to reuse them on a held row. */
+    @Test
+    fun runtimeChangeRetiresTheOpenedPhoto() = assertHandoffRetired { AvatarImageLoader.clearStoredAvatars() }
+
+    /** Manage Storage clears this viewer’s stored avatars using an account prefix. */
+    @Test
+    fun accountCacheClearRetiresTheOpenedPhoto() =
+        assertHandoffRetired {
+            AvatarImageLoader.clearStoredAvatarsWithPrefix("$STORED_AVATAR_KEY_PREFIX$ACCOUNT_REF:")
+        }
+
+    /** Check that the public image is still warm so a cache miss cannot mask a stale handoff. */
+    private fun assertHandoffRetired(clear: () -> Unit) {
+        val state = viewerWithSyntheticProfile()
+        val owner = PersonProfileOwner { true }
+        composeRule.setContent { rememberOpenedProfileAvatar(state, owner, PEER, PHOTO_URL) }
+        composeRule.waitUntil(5_000) { state.profiles.openedPeerAvatars[PEER] != null }
+        composeRule.runOnIdle {
+            assertNotNull(state.openedPeerPicture(heldDm(), ACCOUNT_REF, PHOTO_URL))
+            clear()
+        }
+        composeRule.runOnIdle {
+            assertNotNull(AvatarImageLoader.peek(PHOTO_URL))
+            assertNull(state.openedPeerPicture(heldDm(), ACCOUNT_REF, PHOTO_URL))
+        }
     }
 
     /** An accepted peer whose profile picture was withheld by the native acquisition policy. */
