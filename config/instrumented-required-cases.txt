@@ -33,8 +33,8 @@ dev.ipf.whitenoise.android.ui.settings.HistoryBackupsRecoveryWordsHostAndroidTes
 # #3310: a DM abandoned after a refused handover stays forgotten through real old-group delivery and restart.
 dev.ipf.whitenoise.android.state.DmAbandonmentAndroidTest#newlyStartedDm_abandonedAfterHandoverAttempt_staysForgottenThroughDeliveryAndRestart
 
-# #4790: Mark read asks Android to unlock and the receiver refuses it while the device is locked.
-dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#markReadActionOnThePlatformNotificationRequiresUnlock
+# #4790, #5553: Mark read uses a background broadcast that the receiver refuses while the device is locked.
+dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#markReadActionOnThePlatformNotificationUsesBackgroundBroadcast
 dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#lockedDeviceRefusesMarkReadBroadcast
 dev.ipf.whitenoise.android.notifications.NotificationActionDeviceLockDeviceTest#unlockedDeviceQueuesMarkReadBroadcast
 

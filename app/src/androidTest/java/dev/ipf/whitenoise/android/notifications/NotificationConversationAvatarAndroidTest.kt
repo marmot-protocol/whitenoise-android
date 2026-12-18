@@ -18,6 +18,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -29,6 +30,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.regex.Pattern
 import kotlin.math.abs
 
 /**
@@ -84,6 +86,24 @@ class NotificationConversationAvatarAndroidTest {
         manager.notificationChannels
             .filter { it.conversationId in ids }
             .forEach { manager.deleteNotificationChannel(it.id) }
+    }
+
+    /** #5553: even after SystemUI finishes handling Mark read, the other chat stays visible in the shade. */
+    @Test
+    fun markReadKeepsTheNextConversationInTheShade() {
+        postGroupBesideADirectChat(presenter(), GROUP, "unread")
+        openExpandedBundle(GROUP_NAME)
+        expandCard(GROUP_NAME)
+        val label = context.getString(R.string.chat_row_action_mark_read)
+        val markRead = By.text(Pattern.compile(Pattern.quote(label), Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE))
+        val action = checkNotNull(actionRow(GROUP_NAME)?.findObject(markRead)) { "Mark read must be visible" }
+        assertNotNull("the other chat starts in the shade", row(DM_NAME))
+
+        action.click()
+        device.waitForIdle()
+        Thread.sleep(SETTLE_MS)
+
+        assertNotNull("the other chat stays in the shade after Mark read", row(DM_NAME))
     }
 
     /**
