@@ -119,6 +119,16 @@ internal class AppProfilePresentations(
         maxEntries: Int,
     ): ScopedCache<String, V> = ScopedCache(registry, name, maxEntries, lock)
 
+    // Store no pixels or trust decisions. Cleared alongside the other account-scoped presentations.
+    internal val openedPeerAvatars =
+        ScopedCache<String, OpenedPeerAvatar>(
+            registry,
+            "opened-peer-avatars",
+            MAX_OPENED_AVATARS,
+            lock,
+            observable = true,
+        )
+
     private val profilePresentations =
         profileCache<ProfilePresentation>(registry, "profile-presentations", MAX_PROFILE_PRESENTATION_CACHE_ENTRIES)
 
@@ -536,6 +546,7 @@ internal class AppProfilePresentations(
     internal fun notifyProfilesChanged() {
         assertMainThread { "notifyProfilesChanged" }
         synchronized(lock) {
+            openedPeerAvatars.clear()
             profilePresentations.clear()
             userProfiles.clear()
             pendingAvatarPreWarms.clear()
@@ -545,8 +556,16 @@ internal class AppProfilePresentations(
     }
 }
 
+/** Identifies one profile picture loaded by the profile sheet during this viewer's current cache lifetime. */
+internal data class OpenedPeerAvatar(
+    val viewer: String,
+    val url: String,
+    val lifetime: Long,
+)
+
 private const val PROFILE_REFRESH_FANOUT = 6
 internal const val PROFILE_MATERIALIZATION_FANOUT = 4
+private const val MAX_OPENED_AVATARS = 64
 private const val MAX_PROFILE_PRESENTATION_CACHE_ENTRIES = 4096
 private const val MAX_USER_PROFILE_CACHE_ENTRIES = 4096
 private const val MAX_PENDING_AVATAR_PREWARMS = 64

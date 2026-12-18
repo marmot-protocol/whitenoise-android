@@ -3,8 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import dev.ipf.whitenoise.android.core.PRIVATE_CONTACT_KEY_PREFIX
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX
 import dev.ipf.whitenoise.android.core.nostr.toHex
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.PRIVATE_CONTACT_PICTURE_EDGE
@@ -27,7 +27,7 @@ internal data class ContactPictureReference(
         fun cacheKeyPrefix(
             owner: String,
             contact: String,
-        ): String = "${STORED_AVATAR_KEY_PREFIX}private:$owner:$contact:"
+        ): String = "${PRIVATE_CONTACT_KEY_PREFIX}$owner:$contact:"
     }
 }
 
