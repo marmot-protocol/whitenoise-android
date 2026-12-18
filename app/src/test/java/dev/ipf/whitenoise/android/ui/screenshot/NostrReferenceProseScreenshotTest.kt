@@ -15,9 +15,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import dev.ipf.marmotkit.ReferenceContextFfi
+import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.core.hexString
 import dev.ipf.whitenoise.android.core.nip19
 import dev.ipf.whitenoise.android.core.nip19Tlv
+import dev.ipf.whitenoise.android.core.nostrEventReferenceTokens
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.conversation.messages.colorFromArgb
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubblePresentation
@@ -30,6 +33,7 @@ import dev.ipf.whitenoise.android.ui.mdLink
 import dev.ipf.whitenoise.android.ui.mdNostrUri
 import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.mdText
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -56,6 +60,8 @@ class NostrReferenceProseScreenshotTest : ShotsComposeTest() {
         fontScale: Float = 1f,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
     ) {
+        // Match the timeline's preloaded references before capturing the message with its card.
+        runBlocking { MdkReferenceDecoder.warmBlocking(nostrEventReferenceTokens(DOCUMENT), ReferenceContextFfi.PROSE) }
         composeRule.setContent {
             ShotsScaledTheme(darkTheme = darkTheme, fontScale = fontScale, layoutDirection = layoutDirection) {
                 val presentation = messageBubblePresentation(deleted = false, mine = false)
