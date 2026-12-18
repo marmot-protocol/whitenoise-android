@@ -2,6 +2,4 @@
 <resources>
     <string name="agent_selector_target">Mention in my messages</string>
     <string name="agent_selector_description_with_target">%1$s. Your messages mention %2$s</string>
-    <!-- Checked row at the top of the agent menu while the viewer's messages mention an agent; tapping it stops. %1$s is the agent's name. -->
-    <string name="agent_selector_target_named">Mention %1$s in my messages</string>
 </resources>

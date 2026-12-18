@@ -2,5 +2,4 @@
 <resources>
     <string name="agent_selector_target">Упоминать в моих сообщениях</string>
     <string name="agent_selector_description_with_target">%1$s. Ваши сообщения упоминают %2$s</string>
-    <string name="agent_selector_target_named">Упоминать %1$s в моих сообщениях</string>
 </resources>

@@ -213,6 +213,10 @@ private fun agentSelectorPageContent(
                 onDetails = { closeDetailsFromPage(entries.singleOrNull()?.pubkeyHex) },
                 modifier = pageModifier,
                 onTarget = currentPopup().closingTarget(onDismiss, onTarget, isPageLive),
+                onPickTarget =
+                    onTarget?.let { target ->
+                        { entry -> if (currentPopup().acceptsInput && isPageLive()) target(entry) }
+                    },
             )
         is ResolvedAgentPage.Agent ->
             AgentSelectorAgentPageContent(
@@ -287,8 +291,10 @@ private fun PopupSurfaceMotion.closingTarget(
 
 /**
  * Root popup content: for a single agent, shows its compact header, optional group target toggle, a changeable Model
- * and Reasoning effort, and More settings for the rest; for several agents, a compact one-row-per-agent list that
- * drills into any agent on tap, then Agent details for the general overview.
+ * and Reasoning effort, and More settings for the rest; for several agents, a compact one-row-per-agent list, then
+ * Agent details for the general overview. With [onPickTarget], tapping a row picks or clears the agent the viewer's
+ * messages mention and keeps the menu open, and each row's arrow drills into that agent; otherwise tapping a row
+ * drills in.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -300,6 +306,7 @@ internal fun AgentSelectorMenuContent(
     modifier: Modifier = Modifier,
     onTarget: ((AgentSelectorEntry) -> Unit)? = null,
     onOpenAgent: (AgentSelectorEntry) -> Unit = {},
+    onPickTarget: ((AgentSelectorEntry) -> Unit)? = null,
 ) {
     if (entries.size == 1) {
         val entry = entries.single()
@@ -321,9 +328,7 @@ internal fun AgentSelectorMenuContent(
             .testTag(AGENT_SELECTOR_MENU_TAG),
         verticalArrangement = Arrangement.spacedBy(MenuDefaults.GroupSpacing),
     ) {
-        val target = entries.firstOrNull { it.targeted }?.takeIf { onTarget != null }
-        val groupCount = listOfNotNull(target, entries.firstOrNull()).size + 1
-        target?.let { AgentSelectorTargetGroup(it, groupCount) { onTarget?.invoke(it) } }
+        val groupCount = listOfNotNull(entries.firstOrNull()).size + 1
         if (entries.isNotEmpty()) {
             DropdownMenuGroup(
                 shapes = MenuDefaults.groupShape(groupCount - 2, groupCount),
@@ -335,6 +340,7 @@ internal fun AgentSelectorMenuContent(
                         entry = entry,
                         position = index to entries.size,
                         onClick = { onOpenAgent(entry) },
+                        onTarget = onPickTarget?.let { pick -> { pick(entry) } },
                     )
                 }
             }
