@@ -80,8 +80,10 @@ internal class AgentRequestProgress(
     /** Only widen for requests that could have fallen out of the opening snapshot before we subscribed. */
     fun recoverMissingRequests(ids: Set<String>) {
         val missing = modelChanges.values.filter { it.eventId in ids && it.status == AgentModelChangeStatus.Pending }
-        // After EOF the first recovery may have finished before a reply arrived during backoff.
-        if (missing.any { !isRecentModel(it) }) recoveryRevision += 1L
+        val missingModelIds = missing.mapNotNullTo(mutableSetOf()) { it.eventId }
+        val missingOtherRequest = pending.values.any { it.trackedId in ids && it.trackedId !in missingModelIds }
+        // The last recovery may have finished before a reply arrived during backoff.
+        if (missingOtherRequest || missing.any { !isRecentModel(it) }) recoveryRevision += 1L
         missing.forEach { recentModelTokens.remove(it.target.agent.lowercase()) }
     }
 

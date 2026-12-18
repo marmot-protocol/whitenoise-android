@@ -92,9 +92,8 @@ internal fun rememberWorkingAgentTurns(
 }
 
 /**
- * Stop for the composer while exactly one agent works. With several, [AgentRunningBar] names each and offers its own
- * Stop, so the disc does not guess. It sends the turn line's interrupt through the same retained request progress, so
- * the turn line and the composer read Stopping together.
+ * Stop for the direct-chat composer while exactly one agent works. It uses the turn line's retained request
+ * progress, so the turn line and the composer read Stopping together.
  */
 @Composable
 internal fun rememberComposerStopAction(

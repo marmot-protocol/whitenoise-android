@@ -162,8 +162,8 @@ internal data class AgentWorkingTurn(
 
 /**
  * Sits above the composer and keeps what needs the viewer in reach: a Review row that jumps to the oldest waiting
- * approval or question the viewer may answer among the loaded rows, and, while several agents work, one row naming
- * them that opens each one's Stop. A single working agent keeps the composer's Stop.
+ * approval or question the viewer may answer among the loaded rows. In groups, the working row names a lone worker
+ * beside its Stop, or opens the Stop list when several agents work.
  */
 @Composable
 internal fun AgentRunningBar(
@@ -180,7 +180,7 @@ internal fun AgentRunningBar(
     val allowedWaiting = waiting.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val allowedWorking = working.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
     val subagents = rememberSubagentBar(controller, allowedWaiting)
-    val named = allowedWorking.size > 1
+    val named = allowedWorking.size > 1 || (!controller.isDirectConversation && allowedWorking.isNotEmpty())
     // Same gate as the composer's Stop and selector: no answers to review while sending is unavailable.
     val canSend = controller.canSendMessages && !controller.group.pendingConfirmation
     // Requests inside a subagent thread are answered from the subagent row, which opens that thread.
@@ -260,7 +260,20 @@ internal fun AgentRunningBarContent(
             )
         }
         subagents?.let { AgentSubagentRow(it, onOpenSubagent) }
-        if (working.size > 1) AgentWorkingSummary(working)
+        when (working.size) {
+            0 -> Unit
+            1 -> {
+                val worker = working.single()
+                Surface(
+                    shape = RoundedCornerShape(Radii.md),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                    AgentWorkingRow(worker, title = stringResource(R.string.agent_working_description, worker.name))
+                }
+            }
+            else -> AgentWorkingSummary(working)
+        }
     }
 }
 

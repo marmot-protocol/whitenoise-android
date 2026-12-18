@@ -3,13 +3,18 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.MessageUpdateFfi
 import dev.ipf.marmotkit.MessagesSubscription
 import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
+import dev.ipf.whitenoise.android.state.AgentRequestAdmission
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
+import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.fileBackedController
+import dev.ipf.whitenoise.android.state.nativeBoundary
 import dev.ipf.whitenoise.android.state.prepareMountedAgentModelPrompt
 import dev.ipf.whitenoise.android.state.scriptedMediaSendAppState
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRequestProgressTest.ModelChat
@@ -57,6 +62,39 @@ class AgentSettlementEffectTest {
         val native = Receipts(disconnect = true)
         observe(native)
         assertEquals(listOf(32u, 32u), native.subscriptions)
+    }
+
+    /** A Stop receipt can arrive during reconnect even when there is no model change. */
+    @Test
+    fun reconnectsWhenOnlyStopIsPending() {
+        val turn = AgentRecordingFixtures.load("codex_approval_allowed", events = 3).last().record
+        val progress = AgentRequestProgress()
+        progress.begin(turn.messageIdHex, turn.sender)
+        progress.completeAdmission(turn.messageIdHex, AgentRequestAdmission("stop"))
+        val receipt = turn.copy(kind = 9uL, tags = listOf(MessageTagFfi(listOf("settles", "stop"))))
+        val subscriptions = CopyOnWriteArrayList<UInt>()
+        val engine =
+            nativeBoundary { name, args ->
+                when (name) {
+                    "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                    "messages" -> emptyList<AppMessageRecordFfi>()
+                    "subscribeMessages" -> {
+                        subscriptions.add(args[2] as UInt)
+                        val eof = subscriptions.size == 1
+                        ScriptedStream.create(eof) { if (eof) emptyList() else listOf(receipt) }
+                    }
+                    else -> error("Unexpected call $name")
+                }
+            }
+        val app = scriptedMediaSendAppState(Dispatchers.IO, engine)
+        val controller = fileBackedController(app) { _, _ -> error("unused") }
+        try {
+            rule.setContent { ObserveAgentSettlementEvents(controller, progress) }
+            rule.waitUntil(10_000) { progress.status(turn.messageIdHex) == AgentRequestStatus.Idle }
+            assertEquals(listOf(32u, 32u), subscriptions)
+        } finally {
+            controller.onCleared()
+        }
     }
 
     /** A burst before registration displaces both the request and its reply from the full snapshot. */
