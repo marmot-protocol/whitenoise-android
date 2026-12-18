@@ -6,12 +6,18 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -341,6 +347,149 @@ class MarmotMaintenanceLifecycleTest {
             }
         }
 
+    /** Joining and receiving overlap, and only the account with unfinished work stays resumed. */
+    @Test
+    fun postLinkWakeEndsOnlyAfterBothSignalsSettle() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingMaintenanceMarmot()
+            withLifecycleScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice", "bob"))
+                lifecycle.setAppInForeground(true)
+                val staleJoining = checkNotNull(lifecycle.postLinkRead("alice", PostLinkWork.ChatJoining))
+                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = true)
+                staleJoining(false)
+                lifecycle.setAppInForeground(false)
+                runCurrent()
+                assertEquals(listOf("pause:bob"), marmot.calls)
+
+                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = false)
+                runCurrent()
+                assertEquals(listOf("pause:bob"), marmot.calls)
+
+                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = false)
+                runCurrent()
+                assertEquals(listOf("pause:bob", "pause:alice"), marmot.calls)
+
+                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                runCurrent()
+                assertEquals(listOf("pause:bob", "pause:alice", "resume:alice"), marmot.calls)
+            }
+        }
+
+    /** Progress while already active cannot renew the budget, but a separate operation can start a new wake. */
+    @Test
+    fun continuousPostLinkWorkCannotRenewTheWakeBudget() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingMaintenanceMarmot()
+            withLifecycleScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = true)
+                runCurrent()
+                advanceTimeBy(9 * 60_000L)
+                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                advanceTimeBy(60_000L)
+                runCurrent()
+                assertEquals(listOf("pause:alice"), marmot.calls)
+
+                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = false)
+                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                runCurrent()
+                assertEquals(listOf("pause:alice"), marmot.calls)
+
+                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = false)
+                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                runCurrent()
+                assertEquals(listOf("pause:alice", "resume:alice"), marmot.calls)
+            }
+        }
+
+    /** A retired runtime, generation or account cannot transfer its wake or an outstanding result. */
+    @Test
+    fun retiredPostLinkReadsCannotWakeTheirSuccessors() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val original = RecordingMaintenanceMarmot()
+            val replacement = RecordingMaintenanceMarmot()
+            withLifecycleScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, original, listOf("alice"))
+                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = true)
+                val beforeRemove = checkNotNull(lifecycle.postLinkRead("alice", PostLinkWork.HistoryReceiving))
+                lifecycle.onAccountsChanged(emptyList())
+                lifecycle.onAccountsChanged(listOf("alice"))
+                beforeRemove(true)
+                runCurrent()
+                assertEquals(listOf("pause:alice"), original.calls)
+
+                val beforeBump = checkNotNull(lifecycle.postLinkRead("alice", PostLinkWork.HistoryReceiving))
+                lifecycle.onRuntimeGenerationChanged(generation = 2, runtime = original, started = true)
+                beforeBump(true)
+                runCurrent()
+                assertEquals(listOf("pause:alice", "pause:alice"), original.calls)
+
+                val beforeReplace = checkNotNull(lifecycle.postLinkRead("alice", PostLinkWork.HistoryReceiving))
+                lifecycle.onRuntimeCleared(original)
+                lifecycle.onRuntimeStarted(replacement, generation = 3, accounts = listOf("alice"))
+                beforeReplace(true)
+                runCurrent()
+                assertEquals(listOf("pause:alice"), replacement.calls)
+            }
+        }
+
+    /** The due pass waits for native resume, keeps its own account awake and releases on cancellation. */
+    @Test
+    fun dueOperationWaitsForItsAccountResumeAndReleasesOnCancellation() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val resumeAllowed = CompletableDeferred<Unit>()
+            val marmot = RecordingMaintenanceMarmot(onResume = { resumeAllowed.await() })
+            withLifecycleScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice", "bob"))
+                lifecycle.setAppInForeground(false)
+                runCurrent()
+
+                val passEntered = CompletableDeferred<Unit>()
+                val pass =
+                    async {
+                        lifecycle.withResumedAccount(marmot, "alice") {
+                            passEntered.complete(Unit)
+                            CompletableDeferred<Unit>().await()
+                        }
+                    }
+                runCurrent()
+                assertEquals(listOf("pause:alice", "pause:bob", "resume:alice"), marmot.calls)
+                assertFalse(passEntered.isCompleted)
+
+                resumeAllowed.complete(Unit)
+                runCurrent()
+                assertTrue(passEntered.isCompleted)
+                assertEquals(listOf("pause:alice", "pause:bob", "resume:alice"), marmot.calls)
+
+                pass.cancelAndJoin()
+                runCurrent()
+                assertEquals(listOf("pause:alice", "pause:bob", "resume:alice", "pause:alice"), marmot.calls)
+            }
+        }
+
+    /** A failed resume skips native admission and still permits idle reconciliation. */
+    @Test
+    fun dueOperationIsNotAdmittedAfterResumeFailure() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingMaintenanceMarmot(onResume = { error("worker restarting") })
+            withLifecycleScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                lifecycle.setAppInForeground(false)
+                runCurrent()
+                val visit = async { lifecycle.withResumedAccount(marmot, "alice") { true } }
+                assertNull(visit.await())
+                runCurrent()
+                assertEquals(listOf("pause:alice", "resume:alice", "pause:alice"), marmot.calls)
+            }
+        }
+
     /** Verifies `WhiteNoiseAppState` wires foreground, background, task removal, and wake catch-up to MDK. */
     @Test
     fun appStateWiresForegroundBackgroundTaskRemovedAndCatchUpToMaintenanceLifecycle() =
@@ -384,6 +533,14 @@ class MarmotMaintenanceLifecycleTest {
             advanceUntilIdle()
             assertEquals(listOf("pause:alice", "pause:bob"), marmot.calls.sorted())
         }
+
+    /** Publishes a fresh MDK read for the fixture's active linking account. */
+    private fun MarmotMaintenanceLifecycle.reportPostLinkWork(
+        work: PostLinkWork,
+        active: Boolean,
+    ) {
+        checkNotNull(postLinkRead("alice", work))(active)
+    }
 
     /** Runs [block] with a supervised scope matching `WhiteNoiseAppState.notificationScope`. */
     private inline fun withLifecycleScope(

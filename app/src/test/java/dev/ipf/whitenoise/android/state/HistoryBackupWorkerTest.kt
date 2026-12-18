@@ -364,6 +364,33 @@ class HistoryBackupWorkerTest {
             )
         }
 
+    /** A failed maintenance admission requires retry and still gives eligible siblings a pass. */
+    @Test
+    fun runtimeVisitRetriesWhenAnAccountCouldNotResume() =
+        runBlocking {
+            val fake =
+                FakeBackupMarmot(
+                    accounts = listOf(account("alice"), account("bob")),
+                    enabledByAccount = mapOf("alice" to true, "bob" to true),
+                )
+            val attempted = mutableListOf<String>()
+            val outcome =
+                runDueHistoryBackupsForRuntime(
+                    marmot = fake.marmot,
+                    accounts = fake.accounts,
+                    setupEligibility = { true },
+                    budgetMillis = 60_000L,
+                    reportConditions = { true },
+                    runPass = { account ->
+                        attempted += account
+                        account != "alice"
+                    },
+                )
+
+            assertEquals(HistoryBackupVisitOutcome.Retry, outcome)
+            assertEquals(listOf("alice", "bob"), attempted)
+        }
+
     /** Budget expiry returns Retry while cancellation propagates cleanly. */
     @Test
     fun runtimeVisitRetriesOnBudgetExpiryAndPropagatesCancellation() =

@@ -49,6 +49,9 @@ internal fun WhiteNoiseAppState.presentEventNotices(
     if (event is MarmotEventFfi.DeviceLinkChanged) {
         scope.launch(Dispatchers.Main) { refreshMissedDeviceLinkAttempts(event.accountLabel) }
     }
+    if (event is MarmotEventFfi.ChatHistoryImportsChanged) {
+        scope.launch(Dispatchers.Main) { refreshPostLinkHistory(event.accountLabel) }
+    }
 }
 
 /** A new-message receipt can carry media from a peer or another device signed in to this account. */

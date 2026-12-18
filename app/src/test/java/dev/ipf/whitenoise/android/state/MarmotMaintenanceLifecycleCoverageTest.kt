@@ -75,4 +75,24 @@ class MarmotMaintenanceLifecycleCoverageTest {
         assertTrue(drainBody.contains("step.runtime.pauseMaintenance(accountRef)"))
         assertTrue(drainBody.contains("step.runtime.resumeMaintenance(accountRef)"))
     }
+
+    /** MDK events and reconnects refresh post-link work without a screen, and backup passes await resume. */
+    @Test
+    fun processOwnedHistoryWorkWakesMaintenance() {
+        val root = "src/main/java/dev/ipf/whitenoise/android/state"
+        val notices = appModuleSource("$root/NotificationEventNotices.kt").functionBody("presentEventNotices")
+        val link = appModuleSource("$root/DeviceLinkAttemptHistory.kt")
+        val receiptLoop =
+            appModuleSource("$root/AppStateNotificationContent.kt").functionBody("runMutedChatReceiptLoop")
+        val backup = appModuleSource("$root/AppStateHistoryBackups.kt")
+
+        assertTrue(notices.contains("refreshMissedDeviceLinkAttempts(event.accountLabel)"))
+        assertTrue(notices.contains("refreshPostLinkHistory(event.accountLabel)"))
+        assertTrue(receiptLoop.contains("refreshAllMissedDeviceLinkAttempts()"))
+        assertTrue(link.functionBody("refreshAllMissedDeviceLinkAttempts").contains("refreshPostLinkHistory(it.label)"))
+        assertTrue(link.functionBody("refreshMissedDeviceLinkAttempts").contains("it.isJoiningChats()"))
+        assertTrue(binding.contains("it.state is ChatHistoryImportStateFfi.Receiving"))
+        assertTrue(backup.functionBody("runDueHistoryBackups").contains("runResumedHistoryBackupPass"))
+        assertTrue(backup.contains("maintenanceLifecycle.withResumedAccount(marmot, account)"))
+    }
 }
