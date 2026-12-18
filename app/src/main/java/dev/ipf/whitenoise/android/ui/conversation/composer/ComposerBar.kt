@@ -4,8 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,6 +65,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.R
@@ -107,7 +106,6 @@ import dev.ipf.whitenoise.android.ui.rememberInstalledEmojiPicker
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 
 // One measured editor line, dedicated grip, bottom tools, and outer padding.
 private val ComposerManualChromeHeight = 72.dp
@@ -854,7 +852,6 @@ internal fun ComposerBar(
             composerHeightTransitionEpoch != completedComposerHeightTransitionEpoch
         val sizingEstimateNeeded =
             composerExpansion.mode != ComposerExpansionMode.Automatic || composerHeightTransitionActive
-        // Only layout and active transitions need the measured height, which can change on pane frames.
         val resolvedAutomaticHeightPx = {
             val estimate =
                 automaticLayoutEstimate?.takeIf { sizingEstimateNeeded && it.first == textState.valueState.value }
@@ -866,7 +863,6 @@ internal fun ComposerBar(
                 }
             (height.takeIf { it > 0f } ?: with(density) { 44.dp.toPx() }).coerceAtMost(maximumComposerHeightPx)
         }
-        // A live drag can cross the gap between the compact row and the manual tool layout continuously.
         val minimumRenderedComposerHeightPx = {
             if (composerHeightDragActive) {
                 minOf(minimumManualComposerHeightPx, resolvedAutomaticHeightPx())
@@ -884,8 +880,8 @@ internal fun ComposerBar(
         }
         val expandedControlLayout =
             composerUsesMultilineControls || composerExpansion.mode != ComposerExpansionMode.Automatic
-        val animatedSendCollapse = textState.animatesAcceptedCollapse(sendMotion?.flight)
-        val forceAcceptedGeometrySnap = textState.collapsedBySend && !animatedSendCollapse
+        val collapseFlight = sendMotion?.flight?.takeIf(textState::animatesAcceptedCollapse)
+        val forceAcceptedGeometrySnap = textState.collapsedBySend && collapseFlight == null
         val transitionTargetHeightPx =
             rememberComposerTransitionHeight(composerHeightTransitionActive || forceAcceptedGeometrySnap) {
                 requestedComposerHeightPx(maximumComposerHeightPx)
@@ -904,7 +900,11 @@ internal fun ComposerBar(
                 when {
                     automaticViewport -> maximum
                     composerHeightTransitionActive && !composerHeightDragActive ->
-                        composerHeightAnimation.value.toDp().coerceAtMost(maximum)
+                        (
+                            collapseFlight?.let {
+                                lerp(composerHeightTransitionStartPx, transitionTargetHeightPx, it.progress.value)
+                            } ?: composerHeightAnimation.value
+                        ).toDp().coerceAtMost(maximum)
                     else -> requestedComposerHeightPx(maximum.toPx()).toDp()
                 }
             }
@@ -912,26 +912,18 @@ internal fun ComposerBar(
             composerHeightTransitionEpoch,
             transitionTargetHeightPx,
             forceAcceptedGeometrySnap,
+            collapseFlight,
         ) {
             if (forceAcceptedGeometrySnap) {
                 composerHeightAnimation.snapTo(transitionTargetHeightPx)
                 completedComposerHeightTransitionEpoch = composerHeightTransitionEpoch
             } else if (composerHeightTransitionActive) {
-                composerHeightAnimation.animateTo(
+                awaitComposerHeightTransition(
+                    composerHeightAnimation,
                     transitionTargetHeightPx,
-                    tween(
-                        durationMillis =
-                            if (animatedSendCollapse) {
-                                dev.ipf.whitenoise.android.ui.conversation.COMPOSER_SEND_MOTION_MILLIS
-                            } else {
-                                composerHeightAnimationDurationMillis(
-                                    mode = composerExpansion.mode,
-                                    dragActive = composerHeightDragActive,
-                                    discreteTransitionActive = composerHeightTransitionActive,
-                                )
-                            },
-                        easing = FastOutSlowInEasing,
-                    ),
+                    collapseFlight,
+                    composerExpansion.mode,
+                    composerHeightDragActive,
                 )
                 completedComposerHeightTransitionEpoch = composerHeightTransitionEpoch
             }
@@ -1673,7 +1665,7 @@ internal fun ComposerBar(
                             multilineControlsSuppressed = compactControlLayout,
                             dismissInProgress = composerDismissInProgress,
                             collapsedBySend = textState.collapsedBySend,
-                            animatedSendCollapse = animatedSendCollapse,
+                            animatedSendCollapse = collapseFlight != null,
                             onSendCollapseApplied = textState::consumeSendCollapse,
                             modifier =
                                 Modifier

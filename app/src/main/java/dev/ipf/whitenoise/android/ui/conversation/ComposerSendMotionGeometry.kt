@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.conversation
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import kotlin.math.abs
 
 /** An actual empty-editor measurement, bound to the generation cleared by acceptance. */
@@ -38,6 +40,7 @@ internal data class ComposerSendFlightGeometry(
     val progress: Float,
     val fill: Color,
     val consumedHeight: Float,
+    val paintedTextBaseline: Float? = null,
 ) {
     val settled: Boolean
         get() {
@@ -227,3 +230,47 @@ internal fun resolveComposerSendLanding(
         progress,
         observer?.let { sink -> { diagnostic -> sink(callKind, diagnostic) } },
     )
+
+/**
+ * Window bounds of [layout]'s used lines where the flight draws them inside [editor]: start-anchored, top-aligned.
+ * An expanded editor's empty space is not part of the message, so it never flies.
+ */
+internal fun composerSendTextBounds(
+    layout: TextLayoutResult,
+    editor: Rect,
+): Rect {
+    val rtl = layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl
+    val left = if (rtl) editor.right - layout.size.width else editor.left
+    val lines = 0 until layout.lineCount
+    return Rect(
+        left + lines.minOf(layout::getLineLeft),
+        editor.top + layout.getLineTop(0),
+        left + lines.maxOf(layout::getLineRight),
+        editor.top + layout.getLineBottom(layout.lineCount - 1),
+    )
+}
+
+/** Renders neighbours on the shared curve even when the native list still uses an earlier composer height. */
+internal fun ComposerSendMotion.transcriptShift(
+    active: ComposerSendFlight,
+    insertionPx: Float,
+): Float {
+    val remaining = 1f - active.progress.value
+    val start = active.source.viewport?.consumedHeight
+    val current = start?.let { readViewport?.invoke(active.presentationId)?.consumedHeight }
+    return if (start != null && current != null) {
+        val target = composerTarget?.takeIf { it.inputGeneration == active.inputGeneration }?.height ?: start
+        composerSendTranscriptShift(insertionPx, start, target, current, remaining)
+    } else {
+        insertionPx * remaining
+    }
+}
+
+/** Projects the shared curve into the native list's current padding. */
+internal fun composerSendTranscriptShift(
+    insertionPx: Float,
+    startHeight: Float,
+    targetHeight: Float,
+    consumedHeight: Float,
+    remainingProgress: Float,
+): Float = (insertionPx - (startHeight - targetHeight)) * remainingProgress + (consumedHeight - targetHeight)
