@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Works with names every supported harness",
+        "surface": "Works with names every supported harness with marks of one visual size",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AgentHarness.kt",
         "anchor": "val agentHarnesses",
         "test_ids": [
