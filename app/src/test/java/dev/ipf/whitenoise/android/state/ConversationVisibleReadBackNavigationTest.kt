@@ -371,7 +371,11 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
                 observerJob.join()
 
                 // Bump runtimeGeneration (as sign-out/wipe/runtime replacement does) before the list renders.
-                advanceRuntimeGeneration(fixture.appState)
+                val genField =
+                    WhiteNoiseAppState::class.java
+                        .getDeclaredField("runtimeGeneration\$delegate")
+                        .apply { isAccessible = true }
+                (genField.get(fixture.appState) as MutableIntState).intValue++
                 chats.setChatListVisible(true)
                 chats.recompute()
 
@@ -514,14 +518,65 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
             lastReadTimelineAt = 1uL,
         )
 
-    /** Simulates runtime replacement by incrementing [WhiteNoiseAppState.runtimeGeneration]. */
-    private fun advanceRuntimeGeneration(state: WhiteNoiseAppState) {
-        val field =
-            WhiteNoiseAppState::class.java
-                .getDeclaredField("runtimeGeneration\$delegate")
-                .apply { isAccessible = true }
-        (field.get(state) as MutableIntState).intValue++
-    }
+    /** Later-epoch unread and mention state with an earlier timestamp survives Back mark-read completion. */
+    @Test
+    fun laterEpochEarlierTimestampUnreadSurvivesBackMarkReadCompletion() =
+        runBlocking {
+            val started = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            val laterEpochId = "dd".repeat(32)
+            val base = unreadTailRow(unreadCount = 1uL)
+            val epochSevenRow =
+                base.copy(
+                    lastMessage = base.lastMessage!!.copy(messageIdHex = MESSAGE_ID, timelineAt = 200uL),
+                    activitySortAt = 200uL,
+                    updatedAt = 200uL,
+                )
+            val mdkSettledWithEpochEight =
+                epochSevenRow.copy(
+                    lastMessage = epochSevenRow.lastMessage!!.copy(messageIdHex = laterEpochId, timelineAt = 150uL),
+                    unreadCount = 1uL,
+                    hasUnread = true,
+                    firstUnreadMessageIdHex = laterEpochId,
+                    unreadMentionCount = 1uL,
+                    unreadMention = true,
+                    lastReadMessageIdHex = MESSAGE_ID,
+                    lastReadTimelineAt = 200uL,
+                )
+            val fixture =
+                fixture(epochSevenRow) {
+                    started.complete(Unit)
+                    check(release.await(15, TimeUnit.SECONDS))
+                    mdkSettledWithEpochEight
+                }
+            try {
+                fixture.bootstrap()
+                val chats = attachChats(fixture.appState, epochSevenRow).also { it.setChatListVisible(false) }
+                val controller = controller(fixture.appState, epochSevenRow)
+                val observerJob = launch { controller.markReadUpTo(MESSAGE_ID) }
+                started.await()
+                observerJob.cancel(CancellationException("back navigation"))
+                observerJob.join()
+                controller.onCleared()
+                chats.setChatListVisible(true)
+                val optimistic = chats.items.single().projection!!
+                assertEquals(0uL, optimistic.unreadCount)
+                release.countDown()
+                awaitOptimisticReadsSettled(fixture.appState)
+                chats.recompute()
+                val settled = chats.items.single().projection!!
+                assertEquals(laterEpochId, settled.lastMessage?.messageIdHex)
+                assertEquals(1uL, settled.unreadCount)
+                assertTrue(settled.hasUnread)
+                assertEquals(laterEpochId, settled.firstUnreadMessageIdHex)
+                assertEquals(1uL, settled.unreadMentionCount)
+                assertTrue(settled.unreadMention)
+                assertEquals(1uL, fixture.appState.unreadCountForAccount(ConversationTimelineTestIds.ACCOUNT_REF))
+            } finally {
+                release.countDown()
+                closeFixture(fixture)
+            }
+        }
 
     /** Polls until every detached optimistic read intent on [state] has retired. */
     private suspend fun awaitOptimisticReadsSettled(state: WhiteNoiseAppState) {

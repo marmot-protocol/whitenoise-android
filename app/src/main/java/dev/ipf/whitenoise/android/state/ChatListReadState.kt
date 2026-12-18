@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 
@@ -61,6 +62,29 @@ internal fun mergeMarkReadChatListRow(
     return mergeMarkReadWithAcceptedCursor(current, incoming)
 }
 
+/**
+ * Whether [incoming] carries MarmotKit unread state for a message from a later MLS epoch whose
+ * wall-clock timestamp sorts earlier than [currentLast].
+ */
+private fun incomingReportsCrossEpochUnread(
+    current: ChatListRowFfi,
+    currentLast: ChatListMessagePreviewFfi,
+    incoming: ChatListRowFfi,
+    incomingLast: ChatListMessagePreviewFfi,
+): Boolean =
+    when {
+        !hasReadDerivedUnread(incoming) -> false
+        incoming.lastReadMessageIdHex?.equals(currentLast.messageIdHex, ignoreCase = true) == true -> true
+        compareOptionalTimelineAtMessageIdHex(
+            incoming.lastReadTimelineAt,
+            incoming.lastReadMessageIdHex,
+            incomingLast.timelineAt,
+            incomingLast.messageIdHex,
+        )?.let { it > 0 } == true -> true
+        incoming.unreadCount > current.unreadCount -> true
+        else -> incoming.unreadMentionCount > current.unreadMentionCount
+    }
+
 /** Merges an accepted read cursor without allowing an older preview to replace a newer one. */
 private fun mergeMarkReadWithAcceptedCursor(
     current: ChatListRowFfi,
@@ -76,7 +100,7 @@ private fun mergeMarkReadWithAcceptedCursor(
                 currentLast.timelineAt,
                 currentLast.messageIdHex,
             )
-        if (lastCompare < 0) {
+        if (lastCompare < 0 && !incomingReportsCrossEpochUnread(current, currentLast, incoming, incomingLast)) {
             val (readTimelineAt, readMessageIdHex) = mergeMarkReadReadWatermark(current, incoming)
             return reconcileReadDerivedUnread(
                 current.copy(
@@ -87,24 +111,26 @@ private fun mergeMarkReadWithAcceptedCursor(
         }
     }
     val (readTimelineAt, readMessageIdHex) = mergeMarkReadReadWatermark(current, incoming)
-    return reconcileReadDerivedUnread(
-        incoming.copy(
-            lastMessage = incoming.lastMessage ?: current.lastMessage,
-            lastReadMessageIdHex = readMessageIdHex,
-            lastReadTimelineAt = readTimelineAt,
-        ),
+    return incoming.copy(
+        lastMessage = incoming.lastMessage ?: current.lastMessage,
+        lastReadMessageIdHex = readMessageIdHex,
+        lastReadTimelineAt = readTimelineAt,
     )
 }
 
-/** Whether the row's complete read cursor reaches its latest projected message. */
+/**
+ * Whether the row's read cursor matches its latest projected message by exact message ID.
+ *
+ * Restricting normalization to an exact ID match preserves MDK's authoritative unread and mention
+ * fields when a message from a later MLS epoch carries an earlier wall-clock timestamp than the
+ * read cursor (#5602).
+ */
 private fun readWatermarkCoversLastMessage(row: ChatListRowFfi): Boolean {
     val last = row.lastMessage
-    val readAt = row.lastReadTimelineAt
     val readId = row.lastReadMessageIdHex
     return last != null &&
-        readAt != null &&
         readId != null &&
-        compareTimelineAtMessageIdHex(readAt, readId, last.timelineAt, last.messageIdHex) >= 0
+        readId.equals(last.messageIdHex, ignoreCase = true)
 }
 
 /** Whether any unread field still claims unread state. */
