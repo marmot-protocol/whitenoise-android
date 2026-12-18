@@ -214,6 +214,7 @@ internal fun ChatsController.foldChatRow(
             }
         }
     appState.attachedChatList.noteIncomingManualUnread(accountRef, current, effectivePublicationRow, trigger)
+    reconcileCachedReadRowActions(key, current, effectivePublicationRow)
     appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
     if (membershipChanged) noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
     settleInvitationFromMdk(effectivePublicationRow)

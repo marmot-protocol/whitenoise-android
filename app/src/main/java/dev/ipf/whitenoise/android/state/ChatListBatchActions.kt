@@ -346,7 +346,7 @@ internal class ChatListBatchActions(
         owner: ChatListActionOwner,
     ): AdmittedChatListAction<PresentedChatRowFfi?>? {
         if (command == ChatListBatchCommand.UNREAD) {
-            controller.appState.attachedChatList.awaitInFlightVisibleReads(owner.accountRef, id)
+            controller.appState.attachedChatList.awaitInFlightVisibleReads(owner.accountRef)
         }
         val row =
             if (controller.chatListActionIsCurrent(owner)) {

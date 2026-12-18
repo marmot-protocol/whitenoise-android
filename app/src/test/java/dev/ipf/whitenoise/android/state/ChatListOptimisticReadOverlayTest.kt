@@ -144,17 +144,18 @@ class ChatListOptimisticReadOverlayTest {
 
     @Test
     fun projectOptimisticReadActionsFlipsEligibleReadCapabilitiesOnly() {
-        val before = unreadRow(lastId = MSG_B, lastAt = 200uL, unreadCount = 2uL)
-        val after = before.copy(unreadCount = 0uL, hasUnread = false, firstUnreadMessageIdHex = null)
+        val unread = unreadRow(lastId = MSG_B, lastAt = 200uL, unreadCount = 2uL)
+        val read = unread.copy(unreadCount = 0uL, hasUnread = false, firstUnreadMessageIdHex = null)
         val eligible = baseActions(canMarkRead = true, canMarkUnread = false)
         val ineligible = baseActions(canMarkRead = false, canMarkUnread = false)
 
-        val flipped = requireNotNull(projectOptimisticReadActions(before, after, eligible))
+        val flipped = requireNotNull(projectOptimisticReadActions(unread, read, eligible))
         assertFalse(flipped.canMarkRead)
         assertTrue(flipped.canMarkUnread)
 
-        assertSame(ineligible, projectOptimisticReadActions(before, after, ineligible))
-        assertSame(eligible, projectOptimisticReadActions(before, before, eligible))
+        assertSame(eligible, projectOptimisticReadActions(unread, read, eligible, removed = true))
+        assertSame(ineligible, projectOptimisticReadActions(unread, read, ineligible))
+        assertSame(eligible, projectOptimisticReadActions(read, read, eligible))
     }
 
     private fun baseActions(

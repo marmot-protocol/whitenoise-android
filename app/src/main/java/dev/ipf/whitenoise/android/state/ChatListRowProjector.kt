@@ -69,19 +69,20 @@ internal class ChatListRowProjector(
     ): ChatListItem {
         val archivedRow = archiveActions.projectRow(authoritativeRow)
         val row = projectReadRow(archivedRow)
+        val isRemoved = row.groupIdHex in removed
         return chatListItemFromProjection(
             row = row,
             selectedPresentation = presentation,
             selectedAvatarAsset = avatar,
             selectedPreview = preview,
-            actions = projectOptimisticReadActions(archivedRow, row, actions),
+            actions = projectOptimisticReadActions(archivedRow, row, actions, removed = isRemoved),
             group = archiveActions.projectGroup(row.groupIdHex, groups[row.groupIdHex]),
             activeAccountIdHex = activeAccountIdHex,
             members = members[row.groupIdHex],
             presentationMembers = presentationMembers(row.groupIdHex),
             previewTokens = chatRowPreviewTokens(row, tokens),
             resolvedMediaPreviewFallback = row.lastMessage?.messageIdHex?.let { mediaFallbacks[it] },
-            removed = row.groupIdHex in removed,
+            removed = isRemoved,
             activitySequence = activitySequences[row.groupIdHex.lowercase()] ?: 0uL,
             awaitingSendPreview = optimistic?.awaitingSendPreview() == true,
             hasOptimisticSendPreview = optimistic?.hasOptimisticSendPreview() == true,

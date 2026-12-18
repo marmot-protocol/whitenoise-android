@@ -101,14 +101,19 @@ internal class ChatListOptimisticReadOverlay {
         }
     }
 
-    /** Snapshots active detached read-commit jobs for [accountRef] and [groupIdHex]. */
-    fun inFlightJobs(
-        accountRef: String,
-        groupIdHex: String,
-    ): List<Job> {
-        val key = key(accountRef, groupIdHex)
+    /**
+     * Snapshots active detached read-commit jobs for [accountRef].
+     *
+     * Matching by account (rather than one group ID) ensures upgraded conversations whose
+     * predecessor and successor share an account still serialize Mark unread behind a departing
+     * visible read.
+     */
+    fun inFlightJobs(accountRef: String): List<Job> {
+        val prefix = "$accountRef\u0000"
         return synchronized(lock) {
-            intentsByKey[key]?.mapNotNull { it.commitJob }.orEmpty()
+            intentsByKey.entries
+                .filter { (key, _) -> key.startsWith(prefix) }
+                .flatMap { (_, intents) -> intents.mapNotNull { it.commitJob } }
         }
     }
 
@@ -184,13 +189,11 @@ internal fun projectOptimisticReadActions(
     beforeReadOverlay: ChatListRowFfi,
     afterReadOverlay: ChatListRowFfi,
     actions: ChatListRowActionsFfi?,
+    removed: Boolean = false,
 ): ChatListRowActionsFfi? {
-    if (actions == null || beforeReadOverlay === afterReadOverlay || !actions.canMarkRead) return actions
+    val eligible = actions != null && actions.canMarkRead && !removed
+    if (!eligible || beforeReadOverlay === afterReadOverlay) return actions
     val wasUnread = beforeReadOverlay.hasUnread || beforeReadOverlay.manuallyMarkedUnread
     val nowRead = !afterReadOverlay.hasUnread && !afterReadOverlay.manuallyMarkedUnread
-    return if (wasUnread && nowRead) {
-        actions.copy(canMarkRead = false, canMarkUnread = true)
-    } else {
-        actions
-    }
+    return if (wasUnread && nowRead) actions.copy(canMarkRead = false, canMarkUnread = true) else actions
 }

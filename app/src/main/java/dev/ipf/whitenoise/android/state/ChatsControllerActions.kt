@@ -80,7 +80,7 @@ internal suspend fun ChatsController.commitMarkUnread(
     if (item.removedFromGroup(appState.activeAccount?.accountIdHex)) return false
     val account = owner.accountRef
     val gid = item.group.groupIdHex
-    appState.attachedChatList.awaitInFlightVisibleReads(account, gid)
+    appState.attachedChatList.awaitInFlightVisibleReads(account)
     if (!chatListActionIsCurrent(owner)) return false
     return runAdmittedChatListAction(
         owner,

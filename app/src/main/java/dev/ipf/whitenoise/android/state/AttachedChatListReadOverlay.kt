@@ -37,22 +37,33 @@ internal fun AttachedChatList.beginVisibleReadIntent(
     return intent
 }
 
-/** Retires [intent] once its native mark-read commit settles or fails. */
-internal fun AttachedChatList.finishVisibleReadIntent(intent: OptimisticReadIntent) {
-    if (optimisticReads.finish(intent)) {
-        forAccount(intent.accountRef)?.takeIf { it.containsGroup(intent.groupIdHex) }?.recompute()
+/**
+ * Retires [intent] once its native mark-read commit settles or fails. If the originating account's
+ * chat-list controller was already detached by an account switch before a failure, schedules an
+ * authoritative unread refresh for that account so its switcher badge cannot stay optimistically zero.
+ */
+internal fun AttachedChatList.finishVisibleReadIntent(
+    intent: OptimisticReadIntent,
+    appState: WhiteNoiseAppState,
+    settled: Boolean,
+) {
+    if (!optimisticReads.finish(intent)) return
+    val bound = forAccount(intent.accountRef)
+    when {
+        bound != null -> if (bound.containsGroup(intent.groupIdHex)) bound.recompute()
+        !settled &&
+            appState.runtimeGeneration == intent.runtimeGeneration &&
+            !appState.networkNotificationRecoverySuppressed ->
+            appState.unreadRefreshScheduler.schedule(intent.accountRef)
     }
 }
 
-/** Waits for any in-flight visible mark-read commits on [accountRef]/[groupIdHex] before setting manual unread. */
-internal suspend fun AttachedChatList.awaitInFlightVisibleReads(
-    accountRef: String,
-    groupIdHex: String,
-) {
-    var pending = optimisticReads.inFlightJobs(accountRef, groupIdHex)
+/** Waits for any in-flight visible mark-read commits on [accountRef] before setting manual unread. */
+internal suspend fun AttachedChatList.awaitInFlightVisibleReads(accountRef: String) {
+    var pending = optimisticReads.inFlightJobs(accountRef)
     while (pending.isNotEmpty()) {
         pending.forEach { it.join() }
-        pending = optimisticReads.inFlightJobs(accountRef, groupIdHex)
+        pending = optimisticReads.inFlightJobs(accountRef)
     }
 }
 
@@ -80,6 +91,32 @@ internal fun AttachedChatList.projectOptimisticReadRow(
     runtimeGeneration: Int,
     row: ChatListRowFfi,
 ): ChatListRowFfi = optimisticReads.projectRow(accountRef, runtimeGeneration, row)
+
+/**
+ * Reconciles cached MDK row actions after a direct mark-read fold clears unread state, so Mark
+ * unread stays available until the next presented-row window refreshes [ChatsController.selectedActionsByGroup].
+ */
+internal fun ChatsController.reconcileCachedReadRowActions(
+    key: String,
+    previous: ChatListRowFfi?,
+    accepted: ChatListRowFfi,
+) {
+    val currentActions = selectedActionsByGroup[key] ?: return
+    val updated =
+        if (previous == null) {
+            currentActions
+        } else {
+            projectOptimisticReadActions(
+                beforeReadOverlay = previous,
+                afterReadOverlay = accepted,
+                actions = currentActions,
+                removed = accepted.groupIdHex in removedGroupIds,
+            )
+        }
+    if (updated != null && updated !== currentActions) {
+        selectedActionsByGroup = selectedActionsByGroup + (key to updated)
+    }
+}
 
 /**
  * Selects the dispatcher for detached visible-read commits: retains Main/test event loops while

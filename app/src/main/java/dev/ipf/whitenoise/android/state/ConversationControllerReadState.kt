@@ -129,21 +129,22 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
     val commit =
         appState.mutationsScope.async(visibleReadCommitContext(coroutineContext), start = CoroutineStart.UNDISPATCHED) {
             optimisticIntent.commitJob = coroutineContext[Job]
-            val settled =
-                try {
-                    val markReadResult =
-                        runCatching {
-                            appState.marmotIo {
-                                val runtimeCurrent =
-                                    appState.runtimeGeneration == runtimeGeneration &&
-                                        (capturedRuntime == null || this === capturedRuntime)
-                                if (runtimeCurrent) {
-                                    markTimelineMessageRead(account, group.groupIdHex, trimmed)
-                                } else {
-                                    null
-                                }
+            var settled = false
+            try {
+                val markReadResult =
+                    runCatching {
+                        appState.marmotIo {
+                            val runtimeCurrent =
+                                appState.runtimeGeneration == runtimeGeneration &&
+                                    (capturedRuntime == null || this === capturedRuntime)
+                            if (runtimeCurrent) {
+                                markTimelineMessageRead(account, group.groupIdHex, trimmed)
+                            } else {
+                                null
                             }
                         }
+                    }
+                settled =
                     settleVisibleReadCommit(
                         account = account,
                         runtimeGeneration = runtimeGeneration,
@@ -153,9 +154,9 @@ internal suspend fun ConversationController.submitVisibleReadUpTo(
                         consumeManualReminder = consumeManualReminder,
                         markReadResult = markReadResult,
                     )
-                } finally {
-                    appState.attachedChatList.finishVisibleReadIntent(optimisticIntent)
-                }
+            } finally {
+                appState.attachedChatList.finishVisibleReadIntent(optimisticIntent, appState, settled)
+            }
             if (settled) appState.dismissCapturedVisibleReadNotifications(dismissal, runtimeGeneration)
         }
     commit.await()
