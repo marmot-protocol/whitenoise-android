@@ -1,0 +1,37 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeRows.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProvideLookalikeRows",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeRows.kt",
+        "anchor": "fun ProvideLookalikeRows(",
+        "test_ids": [
+          "SEC-028"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.brand_impersonation_warning_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeRows.kt",
+        "anchor": "R.string.brand_impersonation_warning_title",
+        "test_ids": [
+          "SEC-028",
+          "PRO-014"
+        ]
+      },
+      {
+        "surface": "Matched contact belongs to the current request",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/LookalikeRows.kt",
+        "anchor": "it.request == request",
+        "test_ids": [
+          "SEC-024",
+          "SEC-028"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
