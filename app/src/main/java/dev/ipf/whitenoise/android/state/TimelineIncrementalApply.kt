@@ -133,15 +133,29 @@ internal fun ConversationController.tryPublishTailAppend(
     val nextTimeline = ArrayList<TimelineMessage>(timeline.size + appendedItems.size)
     nextTimeline.addAll(timeline)
     nextTimeline.addAll(appendedItems)
-    timeline = nextTimeline
+    publishTimelineSnapshot(
+        nextTimeline = nextTimeline,
+        mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
+        mayHaveRetentionExpiries = false,
+    )
     if (loggedTimelineOrderingInversionPairs.isNotEmpty()) {
         loggedTimelineOrderingInversionPairs = emptySet()
     }
     if (appendedItems.any { it.projected?.edit != null }) {
         editsByTarget = aggregateTimelineEdits()
     }
-    signalForegroundSweepScheduleChanged()
     return true
+}
+
+/** Publishes [nextTimeline] together with its publication-coupled scan guards. */
+internal fun ConversationController.publishTimelineSnapshot(
+    nextTimeline: List<TimelineMessage>,
+    mayContainHiddenRows: Boolean,
+    mayHaveRetentionExpiries: Boolean,
+) {
+    publishedTimelineMayContainHiddenRows = mayContainHiddenRows
+    publishedTimelineMayHaveRetentionExpiries = mayHaveRetentionExpiries
+    timeline = nextTimeline
 }
 
 /** Validates post-commit invariants and returns ordered new tail items, or null to fall back. */
@@ -160,25 +174,20 @@ private fun ConversationController.resolveTailAppendItems(
 }
 
 /** Checks that the controller holds a steady, overlay-free authoritative timeline ready for tail append. */
-private fun ConversationController.hasSteadyAuthoritativeTailState(): Boolean =
+internal fun ConversationController.hasSteadyAuthoritativeTailState(): Boolean =
     !isHoldingInitialPageForEventCards &&
         hasPublishedAuthoritativeTimeline &&
         !initialTimelineSeedActive &&
         timelinePositionSettlementJob?.isActive != true &&
         publishSuppressionDepth == 0 &&
-        hasNoTimelineOverlays() &&
-        timelineItemsById.localExpiryDeadlineCount == 0 &&
-        timelineItemsById.nonAuthoritativeCount == 0 &&
-        timeline.isNotEmpty()
-
-/** True when no optimistic sends, edits, display bridges, or presentation aliases are active. */
-private fun ConversationController.hasNoTimelineOverlays(): Boolean =
-    optimisticMessages.isEmpty() &&
+        optimisticMessages.isEmpty() &&
         optimisticEdits.isEmpty() &&
         optimisticSendPositionPreserves.isEmpty() &&
         localTimelineOrderOverrides.isEmpty() &&
         localTimelineTimestampOverrides.isEmpty() &&
-        timelinePresentationIds.isEmpty()
+        timelineItemsById.localExpiryDeadlineCount == 0 &&
+        timelineItemsById.nonAuthoritativeCount == 0 &&
+        timeline.isNotEmpty()
 
 /** Resolves and orders the newly projected tail items strictly after [prevTailOrder], or null on mismatch. */
 private fun ConversationController.collectSortedTailItems(
@@ -207,13 +216,13 @@ private fun ConversationController.collectSortedTailItems(
 internal fun ConversationController.hasAnyLocalExpiryDeadline(): Boolean =
     timelineItemsById.localExpiryDeadlineCount > 0 || optimisticMessages.values.any(::hasLocalExpiryDeadline)
 
-/** True when the published timeline may hold edit or agent rows that must be filtered before display. */
+/** True when the currently published timeline may hold edit or agent rows that must be filtered before display. */
 internal val ConversationController.timelineMayContainHiddenRows: Boolean
-    get() = initialTimelineSeedActive || timelineItemsById.maybeHiddenRowCount > 0
+    get() = publishedTimelineMayContainHiddenRows
 
-/** True when the published timeline may hold rows with positive retention expiries. */
+/** True when the currently published timeline may hold rows with positive retention expiries. */
 internal val ConversationController.timelineMayHaveRetentionExpiries: Boolean
-    get() = initialTimelineSeedActive || hasAnyLocalExpiryDeadline()
+    get() = publishedTimelineMayHaveRetentionExpiries
 
 /** True when `messageById` can skip its full retain scan because its keys already equal `timelineRecords.keys`. */
 internal fun ConversationController.messageByIdAlreadyMatchesWindow(fastExtend: Boolean): Boolean =

@@ -569,7 +569,11 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         }
     val aggregated = aggregateTimelineEdits()
     pruneConfirmedOptimisticEdits(aggregated)
-    timeline = orderTimelineMessagesForDisplay(withOptimisticEditOverlays(visible))
+    publishTimelineSnapshot(
+        nextTimeline = orderTimelineMessagesForDisplay(withOptimisticEditOverlays(visible)),
+        mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
+        mayHaveRetentionExpiries = hasExpiryCandidate,
+    )
     if (timelinePresentationIds.isNotEmpty()) {
         timelinePresentationIds.keys.retainAll(timeline.mapTo(HashSet()) { it.record.messageIdHex })
     }

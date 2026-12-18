@@ -304,11 +304,11 @@ class MdkReferenceDecoderCoverageTest {
         val needsReadBody = cardPresentation.functionBody("isLaterPageCardCandidate")
         assertFalse(
             "isLaterPageCardCandidate must not call sync nostrEventReferences",
-            "nostrEventReferences(" in needsReadBody,
+            Regex("""\bnostrEventReferences\s*\(""").containsMatchIn(needsReadBody),
         )
         assertTrue(
             "isLaterPageCardCandidate must check uncached tokens",
-            "hasUncachedNostrEventReference(" in needsReadBody,
+            Regex("""\bhasUncachedNostrEventReference\s*\(""").containsMatchIn(needsReadBody),
         )
     }
 

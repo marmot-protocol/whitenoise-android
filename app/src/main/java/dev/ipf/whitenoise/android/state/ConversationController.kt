@@ -781,6 +781,10 @@ class ConversationController(
     var timeline by mutableStateOf(initialTimeline)
         internal set
 
+    /** Publication-coupled timeline scan guards updated atomically with [timeline]. */
+    internal var publishedTimelineMayContainHiddenRows: Boolean = hadInitialTimelineSeed
+    internal var publishedTimelineMayHaveRetentionExpiries: Boolean = hadInitialTimelineSeed
+
     /** UI identity aliases only, bounded to this controller's retained timeline window. */
     internal val timelinePresentationIds = mutableMapOf<String, String>()
 

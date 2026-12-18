@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.agent.isAgentOwnThreadMessage
+import java.util.function.BiFunction
 
 /**
  * Monotonic mutation counter for a controller's main-thread timeline indexes.
@@ -60,11 +61,21 @@ internal class RevisionedLinkedHashMap<K, V>(
     override val values: MutableCollection<V>
         get() = RevisionedMutableCollection(delegate.values, onRemoved = { revision.bump() }, onCleared = ::clear)
 
+    /** Replaces every value via [put] so [revision] reflects the mutation. */
+    override fun replaceAll(function: BiFunction<in K, in V, out V>) {
+        if (delegate.isEmpty()) return
+        delegate.keys.toList().forEach { key ->
+            @Suppress("UNCHECKED_CAST")
+            put(key, function.apply(key, delegate[key] as V))
+        }
+    }
+
     override val entries: MutableSet<MutableMap.MutableEntry<K, V>>
         get() =
-            RevisionedMutableSet(
+            RevisionedEntrySet(
                 delegate.entries,
                 onRemoved = { revision.bump() },
+                onValueReplaced = { _, _, _ -> revision.bump() },
                 onCleared = ::clear,
             )
 }
@@ -158,12 +169,26 @@ internal class TimelineItemIndex(
                 onCleared = ::clear,
             )
 
+    /** Replaces every value via [put] so counters and [revision] stay exact. */
+    override fun replaceAll(function: BiFunction<in String, in TimelineMessage, out TimelineMessage>) {
+        if (delegate.isEmpty()) return
+        delegate.keys.toList().forEach { key ->
+            val current = delegate[key] ?: return@forEach
+            put(key, function.apply(key, current))
+        }
+    }
+
     override val entries: MutableSet<MutableMap.MutableEntry<String, TimelineMessage>>
         get() =
-            RevisionedMutableSet(
+            RevisionedEntrySet(
                 delegate.entries,
                 onRemoved = { entry ->
                     trackRemoved(entry.key, entry.value, stillPresent = false)
+                    revision.bump()
+                },
+                onValueReplaced = { key, oldValue, newValue ->
+                    trackRemoved(key, oldValue, stillPresent = true)
+                    trackInserted(key, newValue)
                     revision.bump()
                 },
                 onCleared = ::clear,
@@ -329,3 +354,43 @@ private class RevisionedMutableSet<T>(
     onCleared: () -> Unit,
 ) : RevisionedMutableCollection<T>(delegate, onRemoved, onCleared),
     MutableSet<T>
+
+/** Entry wrapper that notifies [onValueReplaced] when [MutableMap.MutableEntry.setValue] runs. */
+private class RevisionedMutableEntry<K, V>(
+    private val delegate: MutableMap.MutableEntry<K, V>,
+    private val onValueReplaced: (K, V, V) -> Unit,
+) : MutableMap.MutableEntry<K, V> by delegate {
+    /** Replaces the entry value and notifies [onValueReplaced]. */
+    override fun setValue(newValue: V): V {
+        val previous = delegate.setValue(newValue)
+        onValueReplaced(delegate.key, previous, newValue)
+        return previous
+    }
+
+    /** Preserves standard [Map.Entry] structural equality against unwrapped map entries. */
+    override fun equals(other: Any?): Boolean = delegate == other
+
+    /** Preserves standard [Map.Entry] hash code semantics. */
+    override fun hashCode(): Int = delegate.hashCode()
+}
+
+/** Entry-set wrapper that intercepts both removals and [MutableMap.MutableEntry.setValue]. */
+private class RevisionedEntrySet<K, V>(
+    private val delegate: MutableSet<MutableMap.MutableEntry<K, V>>,
+    private val onRemoved: (MutableMap.MutableEntry<K, V>) -> Unit,
+    private val onValueReplaced: (K, V, V) -> Unit,
+    onCleared: () -> Unit,
+) : RevisionedMutableCollection<MutableMap.MutableEntry<K, V>>(delegate, onRemoved, onCleared),
+    MutableSet<MutableMap.MutableEntry<K, V>> {
+    /** Returns a wrapped iterator whose entries intercept [MutableMap.MutableEntry.setValue]. */
+    override fun iterator(): MutableIterator<MutableMap.MutableEntry<K, V>> =
+        object : MutableIterator<MutableMap.MutableEntry<K, V>> {
+            private val inner = RevisionedMutableIterator(delegate.iterator(), onRemoved)
+
+            override fun hasNext(): Boolean = inner.hasNext()
+
+            override fun next(): MutableMap.MutableEntry<K, V> = RevisionedMutableEntry(inner.next(), onValueReplaced)
+
+            override fun remove() = inner.remove()
+        }
+}

@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.ui.conversation.timelineRetentionExpiries
 import dev.ipf.whitenoise.android.ui.conversation.visibleConversationTimeline
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -252,11 +253,11 @@ class TimelineIncrementalApplyTest {
         }
 
     /**
-     * Tail-first read anchor and unread counting match across empty, head, middle, tail, and
-     * missing-anchor positions.
+     * Head-first read anchor and unread counting match across empty, head, middle, tail, and
+     * missing-anchor positions while preserving first-occurrence binding.
      */
     @Test
-    fun tailFirstReadAnchorAndUnreadCountingMatchAcrossPositions() {
+    fun readAnchorAndUnreadCountingMatchAcrossPositions() {
         val rows =
             (0 until 10).map { index ->
                 projectedMessage(
@@ -286,40 +287,119 @@ class TimelineIncrementalApplyTest {
     }
 
     /**
-     * `warmLaterPageEventCards` skips rescanning unchanged card-free rows across arrivals while
-     * still re-scanning an edited message whose new plaintext introduces a Nostr event reference.
+     * `TimelineItemIndex` intercepts `entries.setValue` and `replaceAll` so counters and revision
+     * stay exact across every mutable map view.
      */
     @Test
-    fun laterPageEventCardWarmSkipsUnchangedRowsAndRescansEditedEventCard() =
-        runBlocking {
-            val plain = hydratedRecord(hexId(1), 10uL, "plain message without cards")
-            val shown = linkedMapOf(plain.messageIdHex to plain)
-            var currentPage = TimelinePageFfi(listOf(plain), hasMoreBefore = false, hasMoreAfter = false)
-            withSeededController(listOf(plain)) { controller ->
-                val presentation =
-                    ConversationEventCardPresentation(
-                        appState = controller.appState,
-                        conversationAccountRef = controller.boundAccountRef,
-                        currentScope = { controller.conversationScope },
-                        latestInstalledPage = { currentPage },
-                        shownRecords = { shown },
-                        initialPresentationReady = { true },
-                    )
-                // First pass caches the plain row as card-free; second pass stays a fast no-op.
-                assertSame(currentPage, presentation.warmLaterPageEventCards(currentPage))
-                assertSame(currentPage, presentation.warmLaterPageEventCards(currentPage))
+    fun timelineItemIndexTracksEntrySetValueAndReplaceAll() {
+        val revision = TimelineIndexRevision()
+        val idA = hexId(1)
+        val recA = timelineRecord(idA, 10uL, "a")
+        val records = linkedMapOf(idA to recA)
+        val index = TimelineItemIndex(revision) { it in records }
+        val plain = projectedMessage(recA, authoritativeOrder = 1uL)
+        val expiring = projectedMessage(recA.copy(retentionExpiresAt = 999uL), authoritativeOrder = 1uL)
+        index[plain.id] = plain
+        assertEquals(0, index.localExpiryDeadlineCount)
 
-                // Editing the same message id to introduce a nostr event reference must bypass the cache.
-                val editedWithCard =
-                    timelineRecord(
-                        plain.messageIdHex,
-                        10uL,
-                        "check nostr:nevent1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq8p8q0q",
-                    )
-                val editedPage = TimelinePageFfi(listOf(editedWithCard), hasMoreBefore = false, hasMoreAfter = false)
-                currentPage = editedPage
-                val warmed = presentation.warmLaterPageEventCards(editedPage)
-                assertEquals(plain.messageIdHex, warmed.messages.single().messageIdHex)
+        val revBeforeSetValue = revision.value
+        val entry = index.entries.first()
+        entry.setValue(expiring)
+        assertTrue(revision.value > revBeforeSetValue)
+        assertEquals(1, index.localExpiryDeadlineCount)
+
+        val revBeforeReplaceAll = revision.value
+        index.replaceAll { _, _ -> plain }
+        assertTrue(revision.value > revBeforeReplaceAll)
+        assertEquals(0, index.localExpiryDeadlineCount)
+    }
+
+    /**
+     * Settled `timelinePresentationIds` after a confirmed send still allow O(delta) tail-append
+     * publication, and zero-deadline wakes short-circuit `foregroundSweepExpiryRows`.
+     */
+    @Test
+    fun settledPresentationAliasKeepsTailAppendFastPathAndZeroDeadlineSweepEmpty() =
+        runBlocking {
+            val first = hydratedRecord(hexId(1), 10uL, "sent-and-settled")
+            val second = hydratedRecord(hexId(2), 20uL, "later-arrival")
+            withSeededController(listOf(first)) { controller ->
+                controller.timelinePresentationIds[first.messageIdHex] = "optimistic-alias-1"
+                controller.applyTimelinePage(
+                    TimelinePageFfi(listOf(first, second), hasMoreBefore = false, hasMoreAfter = false),
+                    replaceWindow = false,
+                    updatePagination = true,
+                )
+                assertEquals(
+                    listOf(first.messageIdHex, second.messageIdHex),
+                    controller.timeline.map { it.record.messageIdHex },
+                )
+                assertEquals("optimistic-alias-1", controller.timelinePresentationIds[first.messageIdHex])
+                assertTrue(controller.foregroundSweepExpiryRows().isEmpty())
+                assertFalse(controller.shouldRunForegroundSweepAfterWake(wakeSignalReceived = true))
+            }
+        }
+
+    /**
+     * Metadata-only edits (such as an updated `TimelineEditSummaryFfi` with unchanged plaintext)
+     * trigger projection on `EXTEND` and match a full `REPLACE`.
+     */
+    @Test
+    fun metadataOnlyEditTriggersProjectionOnExtend() {
+        val base = hydratedRecord(hexId(1), 10uL, "same text")
+        val edited =
+            base.copy(
+                edit =
+                    TimelineEditSummaryFfi(
+                        latestEditMessageIdHex = hexId(99),
+                        editedAt = 25uL,
+                        editCount = 2uL,
+                    ),
+            )
+        val snapshot =
+            currentWindowApplySnapshot(
+                heldRecords = listOf(base),
+                pendingProjectionIds = emptySet(),
+                heldOrder = mapOf(base.messageIdHex to 1uL),
+            )
+        val prepared =
+            prepareWindowApply(
+                page = TimelinePageFfi(listOf(edited), hasMoreBefore = false, hasMoreAfter = false),
+                snapshot = snapshot,
+                replaceWindow = false,
+            )
+        assertEquals(WindowApplyMode.EXTEND, prepared.mode)
+        assertEquals(setOf(base.messageIdHex), prepared.projectedRowIds)
+        val projectedRow = prepared.rowsNeedingProjection.single()
+        assertEquals(2uL, projectedRow.record.edit?.editCount)
+    }
+
+    /**
+     * Mutating `timelineItemsById` while publication is suppressed must not flip the scan guards
+     * for the still-published `timeline` snapshot.
+     */
+    @Test
+    fun publishedScanGuardsStayCoupledToPublishedTimelineWhileSuppressed() =
+        runBlocking {
+            val plain = hydratedRecord(hexId(1), 10uL, "plain")
+            val hiddenEdit = hydratedRecord(hexId(2), 20uL, "edit").copy(kind = 1009uL)
+            val expiring = hydratedRecord(hexId(3), 30uL, "exp").copy(retentionExpiresAt = 999_999_999_999uL)
+            withSeededController(listOf(plain, hiddenEdit, expiring)) { controller ->
+                assertTrue(controller.timelineMayContainHiddenRows)
+                assertTrue(controller.timelineMayHaveRetentionExpiries)
+                controller.coalesceTimelinePublishes {
+                    controller.timelineItemsById.remove("msg:${hiddenEdit.messageIdHex}")
+                    controller.timelineItemsById.remove("msg:${expiring.messageIdHex}")
+                    controller.publishTimelineFromIndexes()
+                    assertEquals(0, controller.timelineItemsById.maybeHiddenRowCount)
+                    assertEquals(0, controller.timelineItemsById.localExpiryDeadlineCount)
+                    // Still-published snapshot must keep both guards true until republish.
+                    assertTrue(controller.timelineMayContainHiddenRows)
+                    assertTrue(controller.timelineMayHaveRetentionExpiries)
+                }
+                // After suppression exits and republishes, both guards reflect the new snapshot.
+                assertFalse(controller.timelineMayContainHiddenRows)
+                assertFalse(controller.timelineMayHaveRetentionExpiries)
             }
         }
 

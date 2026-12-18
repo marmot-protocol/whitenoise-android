@@ -39,9 +39,10 @@ internal class ConversationEventCardPresentation(
     private val initialPresentationReady: () -> Boolean,
     val eventCardSnapshots: NostrEventCardSnapshots = NostrEventCardSnapshots(),
 ) {
-    // Main-thread cache of `messageIdHex -> plaintext` verified to name no event-card references.
+    // Main-thread set of retained message ids verified to name no event-card references.
+    // Never duplicates decrypted plaintext; hits require an unchanged non-deleted row in `shown`.
     // Card-bearing rows are never memoized here because `eventCardSnapshots` and reference caches can evict.
-    private val verifiedCardFreeRows = HashMap<String, String>()
+    private val verifiedCardFreeIds = HashSet<String>()
 
     /**
      * Holds the first page for its cached event cards (#2238) and records how long the read took, so a device run
@@ -150,8 +151,10 @@ internal class ConversationEventCardPresentation(
                     emptyList()
                 } else {
                     val shown = shownRecords()
-                    if (verifiedCardFreeRows.size > MAX_RETAINED_TIMELINE_ROWS) {
-                        verifiedCardFreeRows.keys.retainAll(shown.keys)
+                    if (shown.isEmpty()) {
+                        verifiedCardFreeIds.clear()
+                    } else if (verifiedCardFreeIds.size > shown.size) {
+                        verifiedCardFreeIds.retainAll(shown.keys)
                     }
                     window.messages.filter { record ->
                         isLaterPageCardCandidate(record, shown, read)
@@ -164,9 +167,10 @@ internal class ConversationEventCardPresentation(
         }
 
     /**
-     * True when [record] still needs a later-page event-card read. Only rows naming no event-card
-     * references are memoized in [verifiedCardFreeRows]; card-bearing rows always recheck decoder
-     * and [eventCardSnapshots] presence so cache eviction cannot leave a retained row unwarmed.
+     * True when [record] still needs a later-page event-card read. Only retained non-deleted rows
+     * naming no event-card references are memoized by id in [verifiedCardFreeIds] (never storing
+     * plaintext); card-bearing rows always recheck decoder and [eventCardSnapshots] presence so
+     * cache eviction cannot leave a retained row unwarmed.
      */
     private fun isLaterPageCardCandidate(
         record: TimelineMessageRecordFfi,
@@ -175,20 +179,24 @@ internal class ConversationEventCardPresentation(
     ): Boolean {
         val id = record.messageIdHex
         val plaintext = record.plaintext
+        val shownMatch = shown[id]?.takeIf { !it.deleted && it.plaintext == plaintext }
         return when {
-            verifiedCardFreeRows[id] == plaintext -> false
+            shownMatch != null && id in verifiedCardFreeIds -> false
             !mayRenderNostrEventCard(record) -> {
-                if (!record.deleted) verifiedCardFreeRows[id] = plaintext
+                if (shownMatch != null) verifiedCardFreeIds.add(id) else verifiedCardFreeIds.remove(id)
                 false
             }
-            (id to plaintext) in read -> false
             else -> {
-                val shownMatch = shown[id]?.takeIf { it.plaintext == plaintext }
-                shownMatch == null ||
-                    hasUncachedNostrEventReference(shownMatch.contentTokens) ||
-                    nostrEventReferencesCached(shownMatch.contentTokens)
-                        .take(MAX_CARDS_PER_MESSAGE)
-                        .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
+                verifiedCardFreeIds.remove(id)
+                if ((id to plaintext) in read) {
+                    false
+                } else {
+                    shownMatch == null ||
+                        hasUncachedNostrEventReference(shownMatch.contentTokens) ||
+                        nostrEventReferencesCached(shownMatch.contentTokens)
+                            .take(MAX_CARDS_PER_MESSAGE)
+                            .any { !eventCardSnapshots.isKnown(it.reference.stableId) }
+                }
             }
         }
     }

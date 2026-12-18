@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
+import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeyView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -562,6 +564,25 @@ class AppStateSendLockCoverageTest {
                 "LaunchedEffect(controller, renderedTimeline, olderHeaderCount" !in source &&
                 "LaunchedEffect(controller, renderedTimeline, olderHeaderCount" !in effects,
         )
+    }
+
+    /** Verifies `timelineAnchorKeyView` emits `presentationId` before `messageIdHex` (not reversed). */
+    @Test
+    fun timelineAnchorKeyViewEmitsPresentationIdBeforeMessageId() {
+        val messageId = "ab".repeat(32)
+        val record = timelineRecord(messageId, 10uL, "hello")
+        val row =
+            TimelineMessage(
+                id = "msg:$messageId",
+                presentationId = "optimistic-alias-1",
+                record = TimelineProjector.toAppMessageRecord(record),
+                status = MessageStatus.Sent,
+                timelineOrder = 10uL,
+                authoritativeOrder = 1uL,
+                projected = record,
+            )
+        val keys = timelineAnchorKeyView(listOf(row))
+        assertEquals(listOf("optimistic-alias-1" to messageId), keys)
     }
 
     /** Voice autoplay skips hidden agent and edit rows and group system rows when chaining to the next message. */

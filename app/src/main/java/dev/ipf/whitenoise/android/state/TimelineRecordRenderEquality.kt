@@ -10,7 +10,10 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 internal fun timelineRecordsRenderEqual(
     a: TimelineMessageRecordFfi,
     b: TimelineMessageRecordFfi,
-): Boolean = timelineRecordEnvelopeEqual(a, b) && timelineRecordContentEqual(a, b)
+): Boolean =
+    timelineRecordEnvelopeEqual(a, b) &&
+        timelineRecordBodyEqual(a, b) &&
+        timelineRecordMetadataEqual(a, b)
 
 /** Compares identity and routing fields that can change a bubble's ownership or reconciliation. */
 private fun timelineRecordEnvelopeEqual(
@@ -26,12 +29,8 @@ private fun timelineRecordEnvelopeEqual(
         a.sender == b.sender &&
         a.kind == b.kind
 
-/**
- * Compares the projected content and state that determine the bubble's visible presentation.
- * `importedFrom` and `historyImportProvenance` are left out because no bubble shows them yet;
- * add them here when one does.
- */
-private fun timelineRecordContentEqual(
+/** Compares primary message body, attachments, replies, polls, and stickers. */
+private fun timelineRecordBodyEqual(
     a: TimelineMessageRecordFfi,
     b: TimelineMessageRecordFfi,
 ): Boolean =
@@ -43,12 +42,30 @@ private fun timelineRecordContentEqual(
         a.mediaJson == b.mediaJson &&
         a.media == b.media &&
         a.poll == b.poll &&
-        a.deleted == b.deleted &&
+        a.sticker == b.sticker
+
+/**
+ * Compares projection-relevant status, edit, thread, agent, and retention metadata.
+ * `importedFrom` and `historyImportProvenance` are left out because no bubble shows them yet;
+ * add them here when one does.
+ */
+private fun timelineRecordMetadataEqual(
+    a: TimelineMessageRecordFfi,
+    b: TimelineMessageRecordFfi,
+): Boolean =
+    a.deleted == b.deleted &&
+        a.deletionSource == b.deletionSource &&
         a.deletedByMessageIdHex == b.deletedByMessageIdHex &&
         a.invalidationStatus == b.invalidationStatus &&
         a.retentionSeconds == b.retentionSeconds &&
         a.retentionExpiresAt == b.retentionExpiresAt &&
-        a.reactions == b.reactions
+        a.reactions == b.reactions &&
+        a.edit == b.edit &&
+        a.agentItem == b.agentItem &&
+        a.agentItemFirstEventMissing == b.agentItemFirstEventMissing &&
+        a.thread == b.thread &&
+        a.groupSystem == b.groupSystem &&
+        a.hasReports == b.hasReports
 
 /** Compares parsed Markdown while preserving byte-array content semantics for blank-line metadata. */
 private fun markdownDocumentsRenderEqual(

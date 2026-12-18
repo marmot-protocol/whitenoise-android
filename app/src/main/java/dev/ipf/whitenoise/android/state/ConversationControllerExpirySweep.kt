@@ -109,6 +109,7 @@ private suspend fun ConversationController.awaitForegroundDisappearingSweepSched
  * deadline, because rows without one never resolve a local expiry.
  */
 internal fun ConversationController.foregroundSweepExpiryRows(): List<DisappearingMessageSweep.LocalExpiryRow> {
+    if (!hasAnyLocalExpiryDeadline()) return emptyList()
     val projected = loadedProjectedRows()
     val (candidates, messageOrder) =
         if (optimisticMessages.values.none(::hasLocalExpiryDeadline) && projected.none(::hasLocalExpiryDeadline)) {

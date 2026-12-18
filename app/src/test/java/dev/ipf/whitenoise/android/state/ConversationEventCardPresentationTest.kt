@@ -185,6 +185,53 @@ class ConversationEventCardPresentationTest {
         }
     }
 
+    /**
+     * A card-free row memoized by id skips rescanning while unchanged, but editing it to introduce
+     * a valid Nostr event reference invalidates the id entry and triggers parsing + cache warming.
+     */
+    @Test
+    fun editedCardFreeRowInvalidatesMemoAndWarmsEventCard() {
+        val fixture = fixture {}
+        try {
+            val plain = timelineRecord(FIRST_ID, 1uL, plaintext = "plain text without references")
+            val shown = linkedMapOf(FIRST_ID to plain)
+            var installed = timelinePage(plain)
+            val owner =
+                ConversationEventCardPresentation(
+                    appState = fixture.appState,
+                    conversationAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
+                    currentScope = { scope },
+                    latestInstalledPage = { installed },
+                    shownRecords = { shown },
+                    initialPresentationReady = { true },
+                )
+
+            fun warm(page: TimelinePageFfi): TimelinePageFfi {
+                installed = page
+                var result: TimelinePageFfi? = null
+                scope.launch { result = owner.warmLaterPageEventCards(page) }
+                fixture.awaitIdleCondition { result != null }
+                return checkNotNull(result)
+            }
+
+            // First two passes record FIRST_ID as card-free without parsing or reading cache.
+            assertSame(installed, warm(installed))
+            assertSame(installed, warm(installed))
+            assertEquals(0, fixture.cardParses.get())
+            assertEquals(0, fixture.cacheReads.get())
+
+            // Editing FIRST_ID to introduce a valid Nostr note reference must bypass the id cache.
+            val editedWithCard = timelineRecord(FIRST_ID, 1uL, plaintext = "check nostr:$NOTE")
+            val warmed = warm(timelinePage(editedWithCard))
+            val noteRef = nostrEventReferences(warmed.messages.single().contentTokens).single().reference.stableId
+            assertEquals(1, fixture.cardParses.get())
+            assertEquals(1, fixture.cacheReads.get())
+            assertTrue(owner.eventCardSnapshots.isKnown(noteRef))
+        } finally {
+            fixture.close()
+        }
+    }
+
     private fun fixture(cacheRead: () -> Unit) =
         EventCardConversationFixture(
             composeRule = composeRule,
