@@ -25,11 +25,11 @@ internal suspend fun ConversationController.returnParkedWindowToLatest(
     }
 
 /**
- * Prepares the newest edge for a send's reveal (#4805). Under the active-call guard, so a park already in flight
- * finishes first; a window that then does not follow the latest returns to it, and a return MDK did not answer is not
- * success. True when the window follows the latest, or when there is no window to prepare.
+ * Prepares the window for a send reveal or Jump to newest. A park already admitted by the active-call guard
+ * finishes first. Once the guard is held, only a parked window needs a native return. True when the window follows
+ * the latest, or when there is no window to prepare.
  */
-internal suspend fun ConversationController.followLatestForSend(): Boolean {
+internal suspend fun ConversationController.ensureWindowFollowsLatest(): Boolean {
     val subscription = timelineSubscription ?: return true
     return timelineSubscriptionActiveCallMutex.withLock {
         window.followsLatest || (returnToLatestOn(subscription) && window.followsLatest)
