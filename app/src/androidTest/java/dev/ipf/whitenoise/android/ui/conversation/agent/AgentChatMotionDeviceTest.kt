@@ -54,14 +54,14 @@ class AgentChatMotionDeviceTest {
     private val back = By.desc(context.getString(R.string.back))
     private val model = By.textContains("Model")
     private val deep = By.text("Deep")
-    private val atlas = By.textContains("Atlas")
+    private val atlasOpen = By.desc(context.getString(R.string.agent_selector_description_unknown, "Atlas"))
 
     /** Drill in and out through both headers, then revoke the setting synchronously on selection. */
     @Test
     fun reverseAgentAndOptionPagesThenChooseModel() =
         record("agent_pages") { fixture, mark ->
             tap(groupButton, "open", mark)
-            tap(atlas, "agent", mark)
+            tap(atlasOpen, "agent", mark)
             tap(model, "options", mark)
             node(deep)
             tap(back, "back_to_agent", mark)
@@ -69,7 +69,7 @@ class AgentChatMotionDeviceTest {
             node(model)
             tap(back, "back_to_agents", mark)
             node(By.textContains("River"))
-            tap(atlas, "agent_again", mark)
+            tap(atlasOpen, "agent_again", mark)
             tap(model, "options_again", mark)
             tap(deep, "choose", mark)
             gone(deep)
@@ -218,20 +218,27 @@ class AgentChatMotionDeviceTest {
             node(groupButton)
         }
 
-    /** Target the second agent and clear the checked root row, preserving the composer anchor. */
+    /** Target the second agent and clear it from the multi-agent list, preserving the composer anchor. */
     @Test
     fun targetAndClearTheMentionRing() =
         record("agent_target") { fixture, mark ->
             val initial = node(groupButton).visibleBounds
+            val mentionLine = By.text(context.getString(R.string.agent_selector_target))
             tap(groupButton, "open", mark)
-            tap(By.textContains("River"), "river", mark)
-            tap(By.text(context.getString(R.string.agent_selector_target)), "target", mark)
+            tap(By.textContains("River"), "target", mark)
+            node(mentionLine)
+            mark("dismiss_targeted")
+            device.pressBack()
             gone(details)
             val ready = context.getString(R.string.agent_selector_description_ready, "River")
             val targeted = By.desc(context.getString(R.string.agent_selector_description_with_target, ready, "River"))
             assertEquals(initial, node(targeted).visibleBounds)
             tap(targeted, "targeted_menu", mark)
-            tap(By.text(context.getString(R.string.agent_selector_target_named, "River")), "clear", mark)
+            node(mentionLine)
+            tap(By.textContains("River"), "clear", mark)
+            gone(mentionLine)
+            mark("dismiss_cleared")
+            device.pressBack()
             gone(details)
             assertEquals(initial, node(groupButton).visibleBounds)
             scenario.scenario.onActivity { assertEquals(listOf("River", "River"), fixture.targets) }

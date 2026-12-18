@@ -298,6 +298,17 @@ class NotificationMarkReadAccountUnreadReconciliationTest {
             }
         }
 
+    /** Background maintenance pause and resume calls succeed on the shared notification test double. */
+    @Test
+    fun fixtureRuntimeAcceptsMaintenancePauseAndResume() =
+        runTest {
+            withFixture(emitStartupNotification = false) { fixture ->
+                fixture.bootstrapAndRefresh()
+                fixture.marmot.pauseMaintenance(BACKGROUND_ACCOUNT)
+                fixture.marmot.resumeMaintenance(BACKGROUND_ACCOUNT)
+            }
+        }
+
     /** Closes each fixture even when an assertion or awaited production callback fails. */
     private suspend fun withFixture(
         emitStartupNotification: Boolean = true,
