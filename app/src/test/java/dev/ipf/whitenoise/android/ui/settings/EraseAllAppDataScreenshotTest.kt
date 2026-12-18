@@ -7,11 +7,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -24,6 +27,8 @@ import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.wipeReport
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -48,6 +53,34 @@ class EraseAllAppDataScreenshotTest : ShotsComposeTest() {
     @Test fun confirmationLight() = captureConfirmation("confirm_light", Look.Light)
 
     @Test fun confirmationAmoledLargeRtl() = captureConfirmation("confirm_amoled_large_rtl", Look.AmoledLargeRtl)
+
+    /** The shared keyword field must forget a valid answer when the user cancels or confirms. */
+    @Test fun cancellingAndReopeningRequiresTheKeywordAgain() {
+        val ui = EraseAllAppDataUiState().apply { confirm = true }
+        val context = RuntimeEnvironment.getApplication()
+        val keyword = context.getString(R.string.erase_all_app_data_confirm_keyword)
+        var confirmations = 0
+        show(Look.Light) { EraseAllAppDataFlow(ui) { confirmations++ } }
+        val field = composeRule.onNode(hasSetTextAction())
+        val confirm = composeRule.onNodeWithTag(ERASE_ALL_APP_DATA_CONFIRM_TAG)
+        field.performTextReplacement("$keyword extra")
+        confirm.assertIsNotEnabled()
+        field.performTextReplacement("  ${keyword.lowercase()}  ")
+        confirm.assertIsEnabled()
+        composeRule.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        composeRule.runOnIdle {
+            assertEquals(0, confirmations)
+            assertFalse(ui.confirm)
+            ui.confirm = true
+        }
+        confirm.assertIsNotEnabled()
+        field.performTextReplacement(keyword)
+        confirm.assertIsEnabled().performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, confirmations)
+            assertEquals("", ui.input.text.toString())
+        }
+    }
 
     /** A kept account is named as still on this device, with a retry. */
     @Test fun keptAccountsLight() =

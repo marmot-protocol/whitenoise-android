@@ -11,4 +11,9 @@
     <string name="peer_key_verify_missing">Fale com %1$s por outro meio. Só continue se o contato confirmar que não tem mais uma chave com segurança quântica. Você aceita perder essa proteção.</string>
     <string name="peer_key_verify">Fale com %1$s por outro meio. Só aceite se o contato confirmar esta nova impressão digital da chave.\n\n%2$s</string>
     <string name="peer_key_contact_blocked">Confira a mudança de chave no perfil do contato antes de convidá-lo.</string>
+    <string name="peer_key_changed_named">A chave com segurança quântica de %1$s mudou</string>
+    <string name="peer_key_missing_named">A chave com segurança quântica de %1$s está ausente</string>
+    <string name="key_refresh_open_devices">Abrir Dispositivos</string>
+    <string name="key_refresh_overdue_title">Atualização da chave de convite em atraso</string>
+    <string name="key_refresh_overdue_detail">Em breve, talvez não seja possível adicionar este dispositivo a novas conversas.</string>
 </resources>

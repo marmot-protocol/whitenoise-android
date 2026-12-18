@@ -77,7 +77,7 @@ class ComposerEditOverlayTailTouchTest {
             Snapshot.sendApplyNotifications()
         }
         // The main flight completes and the scrim has faded while the stalled keyboard holds the settle tail open.
-        composeRule.mainClock.advanceTimeBy(EDIT_IME_SYNC_FLIGHT_MILLIS + 32L)
+        composeRule.mainClock.advanceTimeBy(COMPOSER_EDIT_MOTION_MILLIS + 32L)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(COMPOSER_EDIT_OVERLAY_TAG).assertExists()
 

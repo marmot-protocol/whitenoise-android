@@ -103,7 +103,8 @@ internal class PopupSurfaceMotion(
  * removes it in the same callback that acts, so its terminal action waits for the exit; a menu stays composed through
  * its exit and acts at once through [PopupSurfaceMotion.closeNow]. [onCloseStart] receives the current presence
  * of the surface once a close has been accepted, including an interrupted entry. [awaitExitFrame] may keep
- * the window mounted on the last frame while an underlying destination is being drawn.
+ * the window mounted on the last frame while an underlying destination is being drawn. A new [closeKey] cancels
+ * a pending action while keeping the same window and reversing its exit from the current presence.
  */
 @Composable
 @Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod")
@@ -117,11 +118,12 @@ internal fun rememberPopupSurfaceMotion(
     onDismissStart: () -> Unit = {},
     presentationReady: Boolean = true,
     inputDuringEntry: Boolean = false,
+    closeKey: Any? = Unit,
     onCloseStart: (Float) -> Unit = {},
     awaitExitFrame: (suspend () -> Unit)? = null,
 ): PopupSurfaceMotion {
     val motion = rememberSystemAnimationsEnabled() && animate
-    var completion by remember(ownerKey, expanded) { mutableStateOf<PopupCloseRequest?>(null) }
+    var completion by remember(ownerKey, expanded, closeKey) { mutableStateOf<PopupCloseRequest?>(null) }
     val visibility = remember(ownerKey) { MutableTransitionState(if (motion) false else expanded) }
     visibility.targetState = expanded && completion == null && (!motion || presentationReady)
     val transition = updateTransition(visibility, label = "popup visibility")
@@ -144,7 +146,7 @@ internal fun rememberPopupSurfaceMotion(
     val entryInput = rememberUpdatedState(inputDuringEntry)
     val grown = remember(presence) { derivedStateOf { presence.value >= POPUP_INPUT_PRESENCE } }
     val inputAllowed =
-        remember(ownerKey, expanded, motion) {
+        remember(ownerKey, expanded, motion, closeKey) {
             {
                 val presented = if (entryInput.value) grown.value else visibility.isIdle && visibility.currentState
                 expanded && completion == null && (!motion || (ready.value && visibility.targetState && presented))

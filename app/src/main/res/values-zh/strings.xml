@@ -802,6 +802,8 @@
     <string name="notification_channel_agent_replies">代理回复</string>
     <string name="notification_channel_agent_replies_default">代理回复 · 所有聊天的默认设置</string>
     <string name="notification_channel_agent_replies_default_description">聊天中 AI 代理回复的默认 Android 提醒方式</string>
+    <string name="notification_channel_agent_completions">代理完成通知</string>
+    <string name="notification_channel_agent_completions_description">AI 代理对你的请求给出的最终回复</string>
     <string name="notification_channel_invites_default">邀请 · 所有聊天的默认设置</string>
     <string name="notification_channel_invites_default_description">群组邀请和欢迎的默认 Android 提醒方式</string>
     <string name="notification_channel_group_membership">群组成员变更</string>

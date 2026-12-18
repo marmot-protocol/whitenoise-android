@@ -50,6 +50,7 @@
         "anchor": "fun markReadNotificationAction(",
         "test_ids": [
           "CHL-008",
+          "NTF-030",
           "NTF-042"
         ]
       },
@@ -58,11 +59,12 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationInteractionFactory.kt",
         "anchor": "private fun reactionChipAction(",
         "test_ids": [
+          "NTF-030",
           "NTF-034"
         ]
       },
       {
-        "surface": "Mark read requires unlock on a locked device",
+        "surface": "Direct reply and picture reaction chips require authentication on a locked device",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationInteractionFactory.kt",
         "anchor": ".setAuthenticationRequired(true)",
         "test_ids": [

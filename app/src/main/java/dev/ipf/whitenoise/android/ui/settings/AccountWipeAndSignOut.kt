@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +53,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -72,7 +74,7 @@ internal fun AccountWipeFlow(
         SignOutAndWipeSheet(
             onConfirm = {
                 ui.wipeSheet = false
-                ui.wipeConfirmInput = ""
+                ui.wipeConfirmInput = TextFieldState()
                 ui.wipeConfirm = true
             },
             onDismiss = { ui.wipeSheet = false },
@@ -89,14 +91,13 @@ internal fun AccountWipeFlow(
         // entry, and relay key packages, so a single tap must not be enough.
         ProfileKeyWipeConfirmationDialog(
             input = ui.wipeConfirmInput,
-            onInputChange = { ui.wipeConfirmInput = it },
             onDismiss = {
                 ui.wipeConfirm = false
-                ui.wipeConfirmInput = ""
+                ui.wipeConfirmInput = TextFieldState()
             },
             onConfirm = {
                 ui.wipeConfirm = false
-                ui.wipeConfirmInput = ""
+                ui.wipeConfirmInput = TextFieldState()
                 // Run on the process-lifetime mutation scope, not this
                 // screen's rememberCoroutineScope. signOutAndWipeActiveAccount
                 // flips activeAccountRef partway through and keeps suspending
@@ -165,8 +166,7 @@ private fun launchAccountWipe(
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun ProfileKeyWipeConfirmationDialog(
-    input: String,
-    onInputChange: (String) -> Unit,
+    input: TextFieldState,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     title: String = stringResource(R.string.sign_out_and_wipe_confirm_title),
@@ -175,12 +175,16 @@ internal fun ProfileKeyWipeConfirmationDialog(
     confirmLabel: String = stringResource(R.string.wipe),
     confirmTag: String = "profile_keys.wipe_confirm",
 ) {
-    val wipeConfirmed = input.trim().equals(confirmKeyword, ignoreCase = true)
+    val wipeConfirmed =
+        input.text
+            .toString()
+            .trim()
+            .equals(confirmKeyword, ignoreCase = true)
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(decorFitsSystemWindows = false),
         modifier = Modifier.systemBarsPadding().imePadding(),
-        text = { ProfileKeyWipeConfirmationBody(title, body, confirmKeyword, input, onInputChange) },
+        text = { ProfileKeyWipeConfirmationBody(title, body, confirmKeyword, input) },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
@@ -223,8 +227,7 @@ private fun ProfileKeyWipeConfirmationBody(
     title: String,
     body: String,
     confirmKeyword: String,
-    input: String,
-    onInputChange: (String) -> Unit,
+    input: TextFieldState,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
@@ -242,11 +245,10 @@ private fun ProfileKeyWipeConfirmationBody(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedTextField(
-            value = input,
-            onValueChange = onInputChange,
+        WhiteNoiseTextField(
+            state = input,
             label = { Text(stringResource(R.string.sign_out_and_wipe_confirm_field_label)) },
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions =
                 KeyboardOptions(

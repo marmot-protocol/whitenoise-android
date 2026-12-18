@@ -76,7 +76,7 @@ class ComposerEditMotionTest {
         )
 
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(140)
+        composeRule.mainClock.advanceTimeBy(COMPOSER_EDIT_MOTION_MILLIS * 3L / 4)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
         val mid = observed.lastOrNull()
@@ -132,7 +132,7 @@ class ComposerEditMotionTest {
         assertFalse("Cancelling edit mode must immediately clear active flight", editMotion.hidesEditorText)
     }
 
-    /** Proves a no-IME edit falls back after wake timeout, fades blur/scrim smoothly, and releases backdrop. */
+    /** Proves a no-IME edit starts immediately, fades the scrim and releases the backdrop. */
     @Test
     fun editFlightFallsBackCleanlyWithoutImeAndReleasesBackdrop() {
         val sendMotion = ComposerSendMotion()
@@ -154,41 +154,28 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(110)
+        composeRule.mainClock.advanceTimeBy(48)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
 
-        val waitingFrame = checkNotNull(observed.lastOrNull()) { "Flight should hold frame 0 while IME wakes" }
-        assertEquals("Vertical bubble flight holds until keyboard starts rising", 0f, waitingFrame.progress, 0.001f)
-        assertTrue(
-            "Popup chrome starts dismissing immediately on frame 0 without waiting for IME",
-            editMotion.chromeDismissProgress > 0.5f,
-        )
-        assertTrue(
-            "Backdrop blur softens immediately on frame 0 without freezing",
-            backdrop.presence in 0.70f..0.95f,
-        )
-        assertTrue(
-            "Handoff scrim softens immediately on frame 0 without freezing",
-            waitingFrame.scrimAlpha < EDIT_HANDOFF_SCRIM_ALPHA,
-        )
-
-        // Advance past wake timeout into fallback flight.
-        composeRule.mainClock.advanceTimeBy(760)
-        composeRule.waitForIdle()
+        val early = observed.last()
+        assertTrue("Start moving before an IME reports insets", early.progress > 0f)
+        assertTrue("Backdrop softens on the same clock", backdrop.presence in 0.01f..0.99f)
+        composeRule.mainClock.advanceTimeBy(96)
         composeRule.onRoot().captureToImage()
-        val midFallback = checkNotNull(observed.lastOrNull())
-        assertTrue("Fallback flight should advance smoothly after wake timeout", midFallback.progress > 0.15f)
-        assertTrue("Shared backdrop blur should fade continuously with flight progress", backdrop.presence < 0.70f)
-        assertTrue(
-            "Handoff scrim should fade continuously with flight progress",
-            midFallback.scrimAlpha < waitingFrame.scrimAlpha,
-        )
-
-        composeRule.mainClock.advanceTimeBy(400)
-        composeRule.waitForIdle()
+        val late = observed.last()
+        assertTrue(late.progress > early.progress)
+        assertTrue(late.scrimAlpha < early.scrimAlpha)
+        assertEquals(0f, backdrop.presence, 0.001f)
+        composeRule.mainClock.advanceTimeBy(80)
+        composeRule.onRoot().captureToImage()
+        assertEquals("No second flight after keyboard startup", 1f, editMotion.handoffProgress, 0.001f)
+        stepUntilFlightClears(editMotion, maxSteps = 3)
         assertFalse("Flight must clear once animation finishes", editMotion.hidesEditorText)
         assertEquals("Shared backdrop blur must release to zero once flight ends", 0f, backdrop.presence, 0.001f)
+        // Clearing the flight schedules removal. Compose disposes its backdrop lease on the next composition.
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag(COMPOSER_EDIT_OVERLAY_TAG).assertDoesNotExist()
         assertNull("Shared backdrop owner must clear once flight ends", backdrop.owner)
     }
 
@@ -210,10 +197,12 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(760)
-        stepUntilFlightClears(editMotion, maxSteps = 40)
+        // One large clock advance can remove the overlay without a single Android draw.
+        stepUntilFlightClears(editMotion, maxSteps = 18)
 
         val landing = checkNotNull(observed.lastOrNull())
+        assertTrue("The renderer must draw during travel", observed.any { it.progress > 0f && it.progress < 1f })
+        assertEquals("The renderer must reach the endpoint", 1f, landing.progress, 0.001f)
         assertTrue(
             "Final landing frame must match live composer top ($expectedSurfaceTop), got ${landing.bounds.top}",
             abs(landing.bounds.top - expectedSurfaceTop) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX,
@@ -230,7 +219,7 @@ class ComposerEditMotionTest {
         val sendMotion = ComposerSendMotion()
         val editingId = mutableStateOf<String?>(null)
         val imeBottom = mutableIntStateOf(0)
-        val imeTarget = mutableIntStateOf(0)
+        val imeTarget = mutableIntStateOf(220)
         val observed = mutableListOf<ComposerEditFlightGeometry>()
         var sharedBackdrop: FocusedMessageBackdrop? = null
         val (editMotion, layout) =
@@ -239,7 +228,7 @@ class ComposerEditMotionTest {
             }
         val backdrop = checkNotNull(sharedBackdrop)
         editMotion.imeMetricsProvider = {
-            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, heldImeBottomPx = null)
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, 0, null)
         }
         configureComposerDestination(sendMotion)
         val restingBottomTop = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
@@ -255,8 +244,8 @@ class ComposerEditMotionTest {
         composeRule.mainClock.advanceTimeBy(64)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
-        assertEquals("Hold bubble vertical descent until IME starts rising", 0f, editMotion.handoffProgress, 0.001f)
-        assertTrue("Chrome begins parting immediately on frame 0", editMotion.chromeDismissProgress > 0.25f)
+        editMotion.assertDescentInProgress()
+        assertTrue(observed.last().bounds.top > source.frameBoundsOnScreen.top)
         assertTrue("Backdrop begins softening immediately on frame 0", backdrop.presence < 0.96f)
         assertEquals("Composer pill stays hidden before reveal window", 0f, editMotion.composerSurfaceAlpha, 0.001f)
 
@@ -289,7 +278,7 @@ class ComposerEditMotionTest {
         val observed = mutableListOf<ComposerEditFlightGeometry>()
         val (editMotion, layout) = mountEditMotionHost(sendMotion, editingId, mutableStateOf(true), observed, imeBottom)
         editMotion.imeMetricsProvider = {
-            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, navBottomPx = 0, heldImeBottomPx = null)
+            EditImeMetrics(imeBottom.intValue, imeTarget.intValue, 0, null)
         }
         configureComposerDestination(sendMotion)
         val restingTop = checkNotNull(sendMotion.sourceSurface?.boundsInWindow()).top
@@ -305,10 +294,12 @@ class ComposerEditMotionTest {
             imeTarget.intValue = 220
             imeBottom.intValue = 110
         }
-        // Complete the 230 ms main flight while IME stays stalled halfway (remainingLiftPx = 110).
-        composeRule.mainClock.advanceTimeBy(EDIT_IME_SYNC_FLIGHT_MILLIS + 32L)
+        // Complete the main flight while IME stays stalled halfway (remainingLiftPx = 110).
+        composeRule.mainClock.advanceTimeBy(COMPOSER_EDIT_MOTION_MILLIS + 32L)
         composeRule.waitForIdle()
         composeRule.onRoot().captureToImage()
+        assertTrue("Keyboard projection is still needed", editMotion.flight != null)
+        assertFalse("The native editor must already own the text", editMotion.hidesEditorText)
         val releaseStartIndex = observed.size - 1
         // Step frame-by-frame across the 350 ms tail wait + 110 ms smooth release until clear.
         stepUntilFlightClears(editMotion, maxSteps = 50)
@@ -333,7 +324,7 @@ class ComposerEditMotionTest {
         )
     }
 
-    /** Proves taps during the scrim wake wait cannot fall through to transcript rows underneath. */
+    /** Proves taps during the scrim fade cannot fall through to transcript rows underneath. */
     @Test
     fun editOverlayConsumesTouchesWhileScrimVisible() {
         val sendMotion = ComposerSendMotion()
@@ -382,12 +373,12 @@ class ComposerEditMotionTest {
     ) {
         repeat(maxSteps) {
             composeRule.waitForIdle()
-            if (!editMotion.hidesEditorText) return
+            if (editMotion.flight == null) return
             composeRule.onRoot().captureToImage()
             composeRule.mainClock.advanceTimeBy(16)
         }
         composeRule.waitForIdle()
-        assertFalse("Flight must clear within stepped budget", editMotion.hidesEditorText)
+        assertTrue("Flight must clear within stepped budget", editMotion.flight == null)
     }
 
     /** Lands the keyboard and asserts the last drawn frame matches the raised composer within alignment tolerance. */
@@ -401,13 +392,21 @@ class ComposerEditMotionTest {
         raisedTop: Float,
         raisedEditorTop: Float,
     ) {
+        val beforeFinalInset = observed.size
         composeRule.runOnIdle {
             imeBottom.value = targetPx
             Snapshot.sendApplyNotifications()
         }
         stepUntilFlightClears(editMotion, maxSteps = 20)
 
-        val landing = checkNotNull(observed.lastOrNull())
+        val settlingFrames = observed.drop(beforeFinalInset)
+        assertTrue("The renderer must draw after the final inset changes", settlingFrames.isNotEmpty())
+        assertTrue(
+            "The flight must not drop while the final inset reaches layout",
+            settlingFrames.all { it.bounds.top <= raisedTop + EDIT_SURFACE_ALIGN_TOLERANCE_PX },
+        )
+        val landing = settlingFrames.last()
+        assertEquals("The final draw must see the settled inset", targetPx, landing.ime.imeBottomPx)
         assertTrue(
             "Final landing frame must match raised composer top ($raisedTop), got ${landing.bounds.top}",
             abs(landing.bounds.top - raisedTop) <= EDIT_SURFACE_ALIGN_TOLERANCE_PX,
@@ -437,15 +436,19 @@ class ComposerEditMotionTest {
                 imeTarget.value = targetPx
                 imeBottom.value = step
             }
-            composeRule.mainClock.advanceTimeBy(48)
+            composeRule.mainClock.advanceTimeBy(32)
             composeRule.waitForIdle()
             composeRule.onRoot().captureToImage()
             val progress = editMotion.handoffProgress
-            assertTrue("Flight advances smoothly ($progress <= $previousProgress)", progress > previousProgress)
+            if (previousProgress == 1f) {
+                assertEquals("The landed bubble stays put while the keyboard finishes", 1f, progress, 0f)
+            } else {
+                assertTrue("Flight advances smoothly ($progress <= $previousProgress)", progress > previousProgress)
+            }
             previousProgress = progress
-            val expectedBackdrop = editBackdropPresence(progress, editMotion.chromeDismissProgress)
+            val expectedBackdrop = editBackdropPresence(progress)
             assertEquals(
-                "Backdrop blur follows combined lead-in + flight progress",
+                "Backdrop blur follows flight progress",
                 expectedBackdrop,
                 backdrop.presence,
                 0.03f,
@@ -473,7 +476,7 @@ class ComposerEditMotionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(60)
+        composeRule.mainClock.advanceTimeBy(32)
         composeRule.waitForIdle()
         assertTrue(editMotion.hidesEditorText)
         assertEquals(0f, editMotion.composerSurfaceAlpha, 0.001f)
@@ -494,25 +497,32 @@ class ComposerEditMotionTest {
         assertNull("User typing must immediately release backdrop blur ownership", backdrop.owner)
     }
 
-    /** Multi-line reflow cross-dissolve must never drop combined text coverage near zero mid-flight. */
+    /** Checks for a single change in line wrapping before the editor controls appear. */
     @Test
-    fun multilineReflowCrossfadePreservesMinimumTextCoverage() {
-        val (startSrc, startDst) = editTextCrossfadeAlphas(0f)
-        assertEquals(1f, startSrc, 0.001f)
-        assertEquals(0f, startDst, 0.001f)
+    fun multilineReflowChangesLayoutOnlyOnceBeforeControlsAppear() {
+        val frames = (0..100).map { useEditorWrapping(sameWrap = false, progress = it / 100f) }
+        assertFalse(frames.first())
+        assertTrue(frames.last())
+        assertEquals(1, frames.zipWithNext().count { (before, after) -> before != after })
+        assertTrue(useEditorWrapping(false, EDIT_COMPOSER_REVEAL_START))
+        assertFalse(useEditorWrapping(true, 1f))
+    }
 
-        val (endSrc, endDst) = editTextCrossfadeAlphas(1f)
-        assertEquals(0f, endSrc, 0.001f)
-        assertEquals(1f, endDst, 0.001f)
-
-        for (step in 0..100) {
-            val p = step / 100f
-            val (src, dst) = editTextCrossfadeAlphas(p)
-            assertTrue(
-                "Combined text coverage dipped too low at p=$p (src=$src, dst=$dst)",
-                src + dst >= 0.45f,
-            )
-        }
+    /** Checks that either text anchor keeps the original bubble padding until the keyboard rises. */
+    @Test
+    fun keyboardWakeIgnoresThePlaceholderInsetOnBothEdges() {
+        val bubble = Rect(120f, 20f, 320f, 80f)
+        val text = Rect(130f, 30f, 310f, 70f)
+        val target = Rect(10f, 100f, 350f, 180f)
+        val draft = Rect(105f, 110f, 250f, 160f)
+        val moving = editFlightBounds(bubble, target, 0.25f, 0f)
+        assertEquals(moving, editTextViewport(moving, target, draft, 0f))
+        assertEquals(draft, editTextViewport(target, target, draft, 1f))
+        assertEquals(moving.top + 5f, editTextViewport(moving, target, draft, 0.5f).top, 0.01f)
+        assertEquals(moving.left + 10f, editTextAnchorX(bubble, text, target, draft, moving, false, 0f), 0.01f)
+        assertEquals(moving.right - 10f, editTextAnchorX(bubble, text, target, draft, moving, true, 0f), 0.01f)
+        assertEquals(draft.left, editTextAnchorX(bubble, text, target, draft, target, false, 1f), 0.01f)
+        assertEquals(draft.right, editTextAnchorX(bubble, text, target, draft, target, true, 1f), 0.01f)
     }
 
     private fun mountEditMotionHost(
@@ -550,6 +560,7 @@ class ComposerEditMotionTest {
                                     .fillMaxWidth()
                                     .height(72.dp)
                                     .onGloballyPositioned {
+                                        editMotionRef?.surfaceAnchor = it
                                         sendMotion.sourceSurface = it
                                         sendMotion.sourceEditor = it
                                     },

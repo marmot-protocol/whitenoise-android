@@ -41,9 +41,9 @@
         ]
       },
       {
-        "surface": "Common long-press actions lead; More actions is the last cell, and Back returns to the first level",
+        "surface": "More actions follows the common commands and the measured panel keeps their slots fixed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/FocusedMessageActionGrid.kt",
-        "anchor": "if (disclosure != null && disclosureWidth != null) {",
+        "anchor": "reveal.Grid(grid, firstLevelCount, disclosureWidth)",
         "test_ids": [
           "MSG-050"
         ]

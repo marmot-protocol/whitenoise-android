@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
@@ -16,11 +19,63 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
 import dev.ipf.whitenoise.android.ui.conversation.ComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
+
+/** Non-reactive one-shot marker ensuring edit-start focus runs at most once per edit session. */
+private class EditFocusAttempt {
+    var done = false
+}
+
+/**
+ * Applies edit prefill and requests focus as soon as the prefilled text commits to the editor,
+ * avoiding a full-frame wait before waking a cold keyboard while keeping the first input
+ * connection bound to the edited message.
+ */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun ComposerEditFocusEffect(
+    textState: ComposerTextState,
+    editingMessageId: String?,
+    editingInitialText: String?,
+    composerFocus: FocusRequester,
+    softwareKeyboardController: SoftwareKeyboardController?,
+    onBottomInputChanged: () -> Unit,
+) {
+    val composerTextEditOwnerId = textState.editOwnerId
+    // Also observe a tap cancelled before the first composition of the edit.
+    val cancelledBeforeDraw = editingMessageId == null && composerTextEditOwnerId != null
+    val focusAttempt = remember(textState, editingMessageId) { EditFocusAttempt() }
+    val prefilledReady = editingMessageId != null && composerTextEditOwnerId == editingMessageId
+    SideEffect {
+        if (prefilledReady && !textState.focusRequestedForEdit && !focusAttempt.done) {
+            focusAttempt.done = true
+            if (runCatching { composerFocus.requestFocus() }.getOrDefault(false)) {
+                softwareKeyboardController?.show()
+                textState.focusRequestedForEdit = true
+            }
+        }
+    }
+    LaunchedEffect(textState, editingMessageId, cancelledBeforeDraw) {
+        if (editingMessageId != null) {
+            textState.beginEdit(editingMessageId, editingInitialText.orEmpty())
+            onBottomInputChanged()
+            if (!textState.focusRequestedForEdit && !focusAttempt.done) {
+                focusAttempt.done = true
+                if (runCatching { composerFocus.requestFocus() }.getOrDefault(false)) {
+                    textState.focusRequestedForEdit = true
+                }
+                softwareKeyboardController?.show()
+            }
+        } else {
+            textState.finishEdit()
+        }
+    }
+}
 
 /**
  * Wraps the composer's `BasicTextField` change callback so the first genuine user edit immediately
@@ -53,7 +108,10 @@ internal fun editTextChange(
 internal fun Modifier.composerEditSurfaceHandoff(tag: String): Modifier =
     testTag(tag)
         .then(EditSurfaceAnchorElement)
-        .then(EditSurfaceHandoffElement)
+        .then(EditSurfaceHandoffElement(action = false))
+
+/** The action rows and resize grip sit outside the pill and share its pivot and opacity. */
+internal fun Modifier.composerEditActionHandoff(): Modifier = then(EditSurfaceHandoffElement(action = true))
 
 /**
  * Tags the editor viewport and suppresses native editor text drawing purely in the draw phase
@@ -100,18 +158,25 @@ private class ComposerEditSurfaceAnchorNode :
     }
 }
 
-private data object EditSurfaceHandoffElement : ModifierNodeElement<ComposerEditSurfaceHandoffNode>() {
-    override fun create(): ComposerEditSurfaceHandoffNode = ComposerEditSurfaceHandoffNode()
+private data class EditSurfaceHandoffElement(
+    val action: Boolean,
+) : ModifierNodeElement<ComposerEditSurfaceHandoffNode>() {
+    /** Bind the new layer to either the pill or its adjacent action row. */
+    override fun create(): ComposerEditSurfaceHandoffNode = ComposerEditSurfaceHandoffNode(action)
 
-    override fun update(node: ComposerEditSurfaceHandoffNode) = Unit
+    /** Reused layers must follow the pivot of their current role. */
+    override fun update(node: ComposerEditSurfaceHandoffNode) {
+        node.action = action
+    }
 
     override fun InspectorInfo.inspectableProperties() {
         name = "composerEditSurfaceHandoff"
     }
 }
 
-private class ComposerEditSurfaceHandoffNode :
-    Modifier.Node(),
+private class ComposerEditSurfaceHandoffNode(
+    var action: Boolean,
+) : Modifier.Node(),
     LayoutModifierNode,
     CompositionLocalConsumerModifierNode {
     override fun MeasureScope.measure(
@@ -120,8 +185,14 @@ private class ComposerEditSurfaceHandoffNode :
     ): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
+            val motion = currentValueOf(LocalComposerEditMotion)
+            if (action && motion?.flight == null) {
+                placeable.place(0, 0)
+                return@layout
+            }
+            val row = if (action) coordinates else null
             placeable.placeWithLayer(0, 0) {
-                val transform = currentValueOf(LocalComposerEditMotion)?.composerSurfaceTransform()
+                val transform = motion?.composerSurfaceTransform(row)
                 if (transform != null) {
                     alpha = transform.alpha
                     translationX = transform.translationX
@@ -135,8 +206,10 @@ private class ComposerEditSurfaceHandoffNode :
 }
 
 private data object ComposerEditTextHandoffElement : ModifierNodeElement<ComposerEditTextHandoffNode>() {
+    /** Install a draw-only filter without replacing the input session. */
     override fun create(): ComposerEditTextHandoffNode = ComposerEditTextHandoffNode()
 
+    /** All state comes from the current host at draw time. */
     override fun update(node: ComposerEditTextHandoffNode) = Unit
 
     override fun InspectorInfo.inspectableProperties() {

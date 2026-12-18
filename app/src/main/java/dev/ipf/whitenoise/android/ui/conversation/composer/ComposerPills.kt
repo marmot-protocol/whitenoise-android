@@ -8,7 +8,6 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -27,7 +26,6 @@ import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -123,6 +121,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.state.ComposerShortcut
@@ -141,6 +140,7 @@ import dev.ipf.whitenoise.android.ui.common.withPrimaryClipForPaste
 import dev.ipf.whitenoise.android.ui.conversation.ComposerPreImeBackAction
 import dev.ipf.whitenoise.android.ui.conversation.ComposerResizeHandleThickness
 import dev.ipf.whitenoise.android.ui.conversation.ComposerResizeHandleWidth
+import dev.ipf.whitenoise.android.ui.conversation.LocalComposerEditMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalConversationSettingsMotion
 import dev.ipf.whitenoise.android.ui.conversation.composerPreImeBackAction
 import dev.ipf.whitenoise.android.ui.conversation.conversationSettingsGrip
@@ -177,8 +177,6 @@ private val ComposerOutlineThickness = 1.dp
 // The drag strip's visible grip: Material's drag-handle proportions, drawn in the outline colour so it
 // reads as chrome rather than content.
 private val ExpandedEditorBottomInset = 48.dp
-
-private const val COMPOSER_PLACEHOLDER_FADE_MILLIS = 150
 
 /**
  * Renders the editable composer pill and coordinates its compact, multiline,
@@ -257,7 +255,7 @@ internal fun ComposerPill(
     // Sits in the bottom action row directly before the trailing Send slot.
     sendAccessoryContent: (@Composable () -> Unit)? = null,
     voiceReviewContent: (@Composable (Dp) -> Unit)? = null,
-    recordingContent: (@Composable BoxScope.() -> Unit)? = null,
+    recordingContent: VoiceRecordingSlot? = null,
     inputContentVisible: Boolean = true,
     inputFocusEnabled: Boolean = true,
     onMultilineControlsChanged: (Boolean) -> Unit = {},
@@ -266,7 +264,7 @@ internal fun ComposerPill(
     onAutomaticTextMeasured: (Int, Boolean) -> Unit = { _, _ -> },
     scrollOwnerKey: Any? = null,
     // Replaced edit sessions must retire pending trusted-system Paste callbacks too.
-    pasteTargetKey: Any? = null,
+    editingMessageId: String? = null,
     // Compact-height viewports cannot afford the expanded control layout, whose
     // fixed header and action-row overhead consumes the whole compact composer
     // ceiling and squeezes the editor viewport to zero, so they pin the inline
@@ -481,12 +479,9 @@ internal fun ComposerPill(
                     .toDp()
             } * 6,
         )
-    val inputContentAlpha =
-        animateFloatAsState(
-            targetValue = if (inputContentVisible) 1f else 0f,
-            animationSpec = voiceTween(open = inputContentVisible),
-            label = "composer input visibility",
-        )
+    val voiceLayers =
+        rememberVoiceInputLayers(inputContentVisible, voiceReviewContent != null, recordingContent?.inputAlpha)
+    val inputContentAlpha = voiceLayers.inputAlpha
     val inputAlphaModifier = Modifier.graphicsLayer { alpha = inputContentAlpha.value }
     // While recording hides input, end shortcuts fade in the draw layer and clear semantics at once.
     val hiddenWithInput =
@@ -593,12 +588,12 @@ internal fun ComposerPill(
             onDictation != null && toolbar == null -> ComposerToolbarSlotWidth
             else -> 0.dp
         }
-    val dictationMotionEnabled = rememberSystemAnimationsEnabled()
+    val animationsEnabled = rememberSystemAnimationsEnabled()
     val dictationControlWidthState =
         animateDpAsState(
             targetValue = targetDictationControlWidth,
             // Same clock as the commands' own resize, so the bubble edge and the buttons land together.
-            animationSpec = if (dictationMotionEnabled) tween(DICTATION_ACTIONS_RESIZE_MILLIS) else snap(),
+            animationSpec = if (animationsEnabled) tween(DICTATION_ACTIONS_RESIZE_MILLIS) else snap(),
             label = "composer dictation control morph",
         )
     // What the compact trailing reserve leaves over once the control row has taken its share: the 4dp
@@ -680,34 +675,26 @@ internal fun ComposerPill(
     // The crossover is decided by the width the draft is leaving, even when the height targets the
     // width it is arriving at: the destination's own count can be lower and would suppress the change.
     val compactLineCount = compactDraftMeasurement?.crossoverLineCount
-    // The prototype animates the measured text row independently of discrete full-screen resizing.
     // Read frames in measurement so the field and its selection owner are never replaced.
     //
-    // The height shares the editing row's clock deliberately. On its own shorter one it settled first,
-    // and for the ~60ms the insets kept animating it asserted a height the narrower editor could not
-    // honour yet — a draft that wraps to three compact lines but two editing ones sat in a two-line box
-    // with a third still in it. Finishing together, the height only claims to be final once the width is.
+    // The editor height and width settle together so wrapped lines stay visible.
     // Tween the visible destination, not the overflowing draft: clamping an unbounded tween only
     // after interpolation reaches the ceiling early while the controls are still moving.
     val renderedTextHeightTarget =
-        (compactTextLayout?.size?.height ?: 0).let { naturalHeight ->
-            automaticTextHeightCeilingPx?.let { naturalHeight.coerceAtMost(it) } ?: naturalHeight
-        }
-    // Replacing only these animation owners retires an in-flight tween even when its target is unchanged.
-    val forceSendGeometrySnap = collapsedBySend && !animatedSendCollapse
+        (compactTextLayout?.size?.height ?: 0).coerceAtMost(automaticTextHeightCeilingPx ?: Int.MAX_VALUE)
+    // Without a flight, even snap() updates too late. Start at the measured edit bounds.
+    val editGeometryKey: Any? = if (animationsEnabled) LocalComposerEditMotion.current?.flight else editingMessageId
+    val collapseFlight = sendMotion?.flight?.takeIf { animatedSendCollapse }
+    val forceSendGeometrySnap = collapsedBySend && collapseFlight == null
     val animatedTextHeight =
-        key(forceSendGeometrySnap) {
-            animateIntAsState(
-                targetValue = renderedTextHeightTarget,
-                animationSpec =
-                    rememberComposerGeometrySpec(
-                        collapsedBySend = collapsedBySend,
-                        animatedSendCollapse = animatedSendCollapse,
-                        durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
-                        easing = FastOutSlowInEasing,
-                    ),
-                label = "composer text height",
-            )
+        key(forceSendGeometrySnap, editGeometryKey) {
+            val normal =
+                animateIntAsState(
+                    targetValue = renderedTextHeightTarget,
+                    animationSpec = rememberComposerGeometrySpec(collapsedBySend),
+                    label = "composer text height",
+                )
+            rememberSendCollapseGeometry(collapseFlight, normal, renderedTextHeightTarget, ::lerp)
         }
     // While the row tweens toward a height that holds the whole draft, the scroll viewport is briefly
     // shorter than the text. Following the caret there scrolls the first line away and flashes the
@@ -773,18 +760,14 @@ internal fun ComposerPill(
         !multilineControlsSuppressed &&
             (editingRequested || expandedLayout)
     val editingProgress =
-        key(forceSendGeometrySnap) {
-            animateFloatAsState(
-                targetValue = if (editingLayout) 1f else 0f,
-                animationSpec =
-                    rememberComposerGeometrySpec(
-                        collapsedBySend = collapsedBySend,
-                        animatedSendCollapse = animatedSendCollapse,
-                        durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
-                        easing = FastOutSlowInEasing,
-                    ),
-                label = "composer editing row",
-            )
+        key(forceSendGeometrySnap, editGeometryKey) {
+            val normal =
+                animateFloatAsState(
+                    targetValue = if (editingLayout) 1f else 0f,
+                    animationSpec = rememberComposerGeometrySpec(collapsedBySend),
+                    label = "composer editing row",
+                )
+            rememberSendCollapseGeometry(collapseFlight, normal, if (editingLayout) 1f else 0f, ::lerp)
         }
     SideEffect { onEditingProgress(editingProgress) }
     // The resting one-line row centers its inline actions with the text, whatever the font scale; as the
@@ -801,20 +784,15 @@ internal fun ComposerPill(
         } else {
             remember(editingProgress) { ComposerActionRowAlignment(Alignment.End) { editingProgress.value } }
         }
-    // The editor and action edges animate without reserving space above the surface.
     val expansionProgress =
-        key(forceSendGeometrySnap) {
-            animateFloatAsState(
-                targetValue = if (expandedLayout) 1f else 0f,
-                animationSpec =
-                    rememberComposerGeometrySpec(
-                        collapsedBySend = collapsedBySend,
-                        animatedSendCollapse = animatedSendCollapse,
-                        durationMillis = COMPOSER_EXPANSION_ANIMATION_MILLIS,
-                        easing = FastOutSlowInEasing,
-                    ),
-                label = "composer layout progress",
-            )
+        key(forceSendGeometrySnap, editGeometryKey) {
+            val normal =
+                animateFloatAsState(
+                    targetValue = if (expandedLayout) 1f else 0f,
+                    animationSpec = rememberComposerGeometrySpec(collapsedBySend),
+                    label = "composer layout progress",
+                )
+            rememberSendCollapseGeometry(collapseFlight, normal, if (expandedLayout) 1f else 0f, ::lerp)
         }
     // Release the one-shot send collapse once every piece of geometry has
     // reached its target, so a later dismiss or refocus of the
@@ -941,10 +919,11 @@ internal fun ComposerPill(
             firstLineHeightPx = firstLineHeightPx,
             onHeightBounds = { textHeightBounds.value = it },
         )
-    LaunchedEffect(collapsedBySend, forceSendGeometrySnap) {
+    LaunchedEffect(collapsedBySend, forceSendGeometrySnap, collapseFlight) {
         if (!collapsedBySend) return@LaunchedEffect
         snapshotFlow {
-            animatedTextHeight.value == textHeightTarget &&
+            (collapseFlight == null || collapseFlight.progress.value == 1f) &&
+                animatedTextHeight.value == textHeightTarget &&
                 editingProgress.value == editingTarget &&
                 expansionProgress.value == expansionTarget
         }.first { settled -> settled }
@@ -1302,6 +1281,10 @@ internal fun ComposerPill(
                                     .then(if (inputContentVisible) Modifier else Modifier.clearAndSetSemantics {}),
                         ) {
                             val editorOverflowColor = composerOverflowIndicatorColor()
+                            // The departing text still covers the empty editor. Keep the next draft live.
+                            val empty = textFieldValue.text.isEmpty()
+                            val departing = empty && sendMotion?.flight != null
+                            val cursorColor = if (departing) Color.Transparent else MaterialTheme.colorScheme.primary
                             ComposerEditorInputHost(allowKeyboardInput, imeSelection) {
                                 BasicTextField(
                                     value = textFieldValue,
@@ -1495,7 +1478,7 @@ internal fun ComposerPill(
                                                 textLayoutSnapshot?.result
                                             },
                                     textStyle = composerTextStyle,
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    cursorBrush = SolidColor(cursorColor),
                                     visualTransformation = mentionVisualTransformation,
                                     // #404: in SendMessage mode the soft-keyboard action sends;
                                     // in NewLine mode the IME shows an Enter/newline key that
@@ -1526,16 +1509,8 @@ internal fun ComposerPill(
                                     },
                                 )
                             }
-                            // The hint leaves with the first character so it never overlaps typed text,
-                            // and returns with a short fade once a cleared or sent draft empties the row.
-                            val placeholderShown = textFieldValue.text.isEmpty()
-                            val placeholderAlpha by
-                                animateFloatAsState(
-                                    targetValue = if (placeholderShown) 1f else 0f,
-                                    animationSpec =
-                                        if (placeholderShown) tween(COMPOSER_PLACEHOLDER_FADE_MILLIS) else snap(),
-                                    label = "composer placeholder",
-                                )
+                            val placeholderShown = empty && !departing
+                            val placeholderAlpha by composerPlaceholderAlpha(placeholderShown)
                             if (placeholderShown) {
                                 Text(
                                     composerPlaceholder(),
@@ -1567,7 +1542,7 @@ internal fun ComposerPill(
                                     pasteKey =
                                         listOf(
                                             scrollOwnerKey,
-                                            pasteTargetKey,
+                                            editingMessageId,
                                             inputContentVisible,
                                             inputFocusEnabled,
                                         ),
@@ -1691,7 +1666,7 @@ internal fun ComposerPill(
                                             emojiIcon = painterResource(R.drawable.ic_emoji_smileys),
                                         )
                                     }
-                                    key(scrollOwnerKey, pasteTargetKey, inputContentVisible, inputFocusEnabled) {
+                                    key(scrollOwnerKey, editingMessageId, inputContentVisible, inputFocusEnabled) {
                                         ComposerToolbarTargets {
                                             SystemPasteIconButton(
                                                 onPaste = tryPasteFromClipboard,
@@ -1814,7 +1789,9 @@ internal fun ComposerPill(
                         if (voiceReviewContent != null) {
                             val settledHeight =
                                 resolveVoiceReviewSettledHeight(settledPillMaxHeight.value, geometryAvailableHeight)
-                            Box(Modifier.matchParentSize()) { voiceReviewContent(settledHeight) }
+                            Box(Modifier.matchParentSize().then(voiceLayers.reviewModifier)) {
+                                voiceReviewContent(settledHeight)
+                            }
                         }
                         if (topOnSeparateRow) {
                             Box(
@@ -1827,14 +1804,14 @@ internal fun ComposerPill(
                     }
                 }
                 // The Surface paints its complete outline above the recording background.
-                recordingContent?.invoke(this)
+                recordingContent?.content?.invoke(this)
             }
         }
 
         if (inputContentVisible) {
             // Visual chrome has no pointer interceptor: the parent observes border drags.
             ComposerResizeGestureStrip(
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter).composerEditActionHandoff(),
             )
         }
     }

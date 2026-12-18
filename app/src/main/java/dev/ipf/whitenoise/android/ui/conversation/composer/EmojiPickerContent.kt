@@ -86,11 +86,18 @@ private fun emojiSectionRanges(sections: List<EmojiSection>): List<EmojiSectionR
 }
 
 private class EmojiPickerModel(
+    val browsing: List<EmojiSection>,
     val sections: List<EmojiSection>,
     val searching: Boolean,
     val searchedQuery: String,
 ) {
-    val sectionRanges = emojiSectionRanges(sections)
+    private val sectionRanges = emojiSectionRanges(sections)
+
+    /** The section containing the first visible grid cell, including its header. */
+    fun categoryAt(index: Int): EmojiPickerTab? {
+        val section = sectionRanges.lastOrNull { it.firstItemIndex <= index }
+        return section?.category ?: sections.firstOrNull()?.category
+    }
 
     /** Grid index of [category]'s section header, or null when the category is not shown. */
     fun firstItemIndex(category: EmojiPickerTab): Int? {
@@ -137,6 +144,7 @@ private fun rememberEmojiPickerModel(
     val searching = query.isNotBlank()
     return remember(browseSections, searchSections, searching, searchedQuery, pickerSets) {
         EmojiPickerModel(
+            browsing = browseSections,
             sections =
                 if (searching) {
                     emojiSearchLayout(
@@ -158,7 +166,7 @@ private fun rememberEmojiPickerModel(
  * (while not searching) a divider plus the category bar. Shared by the reaction sheet, the
  * composer pane and the group image picker.
  *
- * [searchBehindIcon] selects the composer layout ([ComposerEmojiKeyboard]): the search field stays hidden
+ * [composerBrowseHeight] selects the composer layout ([ComposerEmojiKeyboard]): the search field stays hidden
  * until the rail's search action opens it, and closing the field or moving focus away
  * returns to browsing. Its search shows one row of matches under the field, and
  * [onSearchContentHeightChange] reports their height so the composer can make room above the keyboard.
@@ -175,12 +183,12 @@ internal fun EmojiPickerContent(
     onConfigure: (() -> Unit)? = null,
     onSearchActiveChange: (Boolean) -> Unit = {},
     selectionEnabled: Boolean = true,
-    searchBehindIcon: Boolean = false,
+    composerBrowseHeight: Dp? = null,
     onSearchContentHeightChange: (Dp) -> Unit = {},
     onBrowseSets: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
 ) {
-    val search = rememberEmojiSearchState(searchBehindIcon)
+    val search = rememberEmojiSearchState(composerBrowseHeight != null)
     val query = search.query
     val model = rememberEmojiPickerModel(query, recentEmojis, purpose)
     val gridState = rememberLazyGridState()
@@ -188,15 +196,12 @@ internal fun EmojiPickerContent(
     val categoryState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val activeCategory by remember(gridState, model) {
-        derivedStateOf {
-            model.sectionRanges.lastOrNull { it.firstItemIndex <= gridState.firstVisibleItemIndex }?.category
-                ?: model.sections.firstOrNull()?.category
-        }
+        derivedStateOf { model.categoryAt(gridState.firstVisibleItemIndex) }
     }
     EmojiPickerScrollSync(
         model,
         activeCategory,
-        if (searchBehindIcon) rowState else null,
+        if (composerBrowseHeight != null) rowState else null,
         gridState,
         categoryState,
     )
@@ -215,12 +220,13 @@ internal fun EmojiPickerContent(
         }
     }
     val noResults = model.searching && model.searchedQuery == query && model.sections.isEmpty()
-    val categories = model.sections.map { it.category }
     val onCategory: (EmojiPickerTab) -> Unit = { category ->
         model.firstItemIndex(category)?.let { scope.launch { gridState.animateScrollToItem(it) } }
     }
-    if (searchBehindIcon) {
+    if (composerBrowseHeight != null) {
         ComposerEmojiKeyboard(
+            browseHeight = composerBrowseHeight,
+            browsing = model.browsing,
             search = search,
             sections = model.sections,
             searching = model.searching,
@@ -254,7 +260,7 @@ internal fun EmojiPickerContent(
         if (!model.searching) {
             AppDivider()
             EmojiCategoryBar(
-                categories = categories,
+                categories = model.sections.map { it.category },
                 selected = activeCategory,
                 state = categoryState,
                 onSearch = null,

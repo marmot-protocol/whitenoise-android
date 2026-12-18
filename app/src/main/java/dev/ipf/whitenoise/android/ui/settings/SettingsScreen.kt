@@ -855,7 +855,7 @@ private fun SettingsProfileRow(
                             role = Role.Button
                         },
             )
-            if (keyExpanded) SettingsExpandedProfileKey(account.npub)
+            SettingsExpandedProfileKey(account.npub, expanded = keyExpanded)
         }
     }
 }

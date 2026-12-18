@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -33,6 +34,7 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_PILL_SURFACE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.EMOJI_PICKER_GRID_TEST_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.composerImePaneHeightMemory
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Job
 import org.junit.After
@@ -114,6 +116,57 @@ class ConversationImeMotionRecompositionTest {
         val countedInsets = IME_FRAMES.subList(1, IME_FRAMES.lastIndex)
         assertTrue("Layout missed inset frames: $observedImeBottoms", observedImeBottoms.containsAll(countedInsets))
         assertEquals("Keyboard animation frames recomposed the composer or transcript host: $traceCounts", 0, runs)
+    }
+
+    /** Opening and closing the keyboard should only invalidate the scopes that consume its visibility. */
+    @Test
+    fun keyboardVisibilityChangesDoNotRecomposeTheScreenBody() {
+        val mountCounts = mutableMapOf<String, Int>()
+        lateinit var view: View
+        countCompositions(mountCounts) { view = mountScreen() }
+        val screen = "dev.ipf.whitenoise.android.ui.conversation.ConversationScreen"
+        assertTrue("Missing screen trace on mount", mountCounts.keys.any { it.substringBefore(" (") == screen })
+        composeRule.mainClock.autoAdvance = false
+        dispatchStaticIme(view, bottomPx = 0)
+        settleCompositions()
+
+        val traceCounts = mutableMapOf<String, Int>()
+        countCompositions(traceCounts) {
+            for (bottom in listOf(IME_FRAMES.last(), 0)) {
+                observedImeBottoms.clear()
+                dispatchStaticIme(view, bottom)
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+                assertEquals("Expected a layout at $bottom", bottom, observedImeBottoms.lastOrNull())
+            }
+        }
+        assertTrue(
+            "Keyboard visibility recomposed the screen body: $traceCounts",
+            traceCounts.keys.none { it.substringBefore(" (") == screen },
+        )
+    }
+
+    /** Saving a changed target as the emoji pane fallback must not add another composer pass. */
+    @Test
+    fun newKeyboardHeightIsRememberedInOneComposerPass() {
+        val view = mountScreen()
+        composeRule.mainClock.autoAdvance = false
+        dispatchStaticIme(view, bottomPx = 210)
+        settleCompositions()
+        assertTrue("Missing initial keyboard height", 210.dp in composerImePaneHeightMemory.values)
+
+        val traceCounts = mutableMapOf<String, Int>()
+        countCompositions(traceCounts) {
+            dispatchStaticIme(view, bottomPx = 300)
+            repeat(QUIET_FRAMES) {
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+            }
+        }
+        assertTrue("Missing updated keyboard height", 300.dp in composerImePaneHeightMemory.values)
+        val composer = "dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar"
+        val runs = traceCounts.filterKeys { it.substringBefore(" (") == composer }.values.sum()
+        assertEquals("Composer passes while recording the target: $traceCounts", 1, runs)
     }
 
     /** Exercises both glides through the real emoji control and the composer's Back handler. */

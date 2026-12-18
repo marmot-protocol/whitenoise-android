@@ -37,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 
 /** The calendar offers the filtered grid's loaded days and only moves that grid. */
@@ -181,6 +182,11 @@ class SharedMediaDateJumpTest {
 
     /** Month and year follow the locale's own order and stay Gregorian. */
     @Test fun monthLabelFollowsLocaleOrder() {
+        val november = YearMonth.of(2023, 11)
+        for (tag in listOf("ja-JP", "en-US", "zh-CN-u-ca-chinese", "ar-EG-u-nu-latn")) {
+            val locale = Locale.forLanguageTag(tag)
+            assertEquals(tag, monthLabel(NOV_KEY, locale), monthLabel(november, locale))
+        }
         assertEquals("November 2023", monthLabel(NOV_KEY, Locale.US))
         assertEquals("2023年11月", monthLabel(NOV_KEY, Locale.JAPAN))
         assertTrue(monthLabel(NOV_KEY, Locale.forLanguageTag("zh-CN-u-ca-chinese")).startsWith("2023年"))

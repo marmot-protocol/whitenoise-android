@@ -1,10 +1,9 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
@@ -20,7 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -33,7 +32,9 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.chats.newchat.FlowSearchField
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
@@ -88,34 +89,30 @@ internal fun GroupMemberListHeader(
     GroupMemberSearchStatus(inputs, roleFiltered, visibleMembers)
 }
 
-/** The search field under the heading; the slot keeps its height while the closed field shrinks into the icon. */
+/** Move the roster with the search reveal. Clip the closing picture to the space still above the first row. */
 @Suppress("FunctionNaming")
 @Composable
 private fun GroupMemberSearchFieldSlot(inputs: GroupDetailsMembersInputs) {
     val memberSearchOpen by inputs.searchOpenState
     var memberQuery by inputs.queryState
     val memberSearchCollapse = rememberSearchCollapse(memberSearchOpen)
-    if (memberSearchOpen || memberSearchCollapse.closing) {
-        Box(Modifier.fillMaxWidth().searchCollapseHost(memberSearchCollapse)) {
-            if (memberSearchOpen) {
-                CompositionLocalProvider(LocalSearchCollapse provides memberSearchCollapse) {
-                    FlowSearchField(
-                        value = memberQuery,
-                        onValueChange = { memberQuery = it },
-                        placeholder = stringResource(R.string.search_members),
-                        clipboardInput = GroupMemberIdentitySearch::clipboardInput,
-                        modifier =
-                            Modifier
-                                .testTag("chat_info.member_search")
-                                .padding(horizontal = Dimens.spaceLg)
-                                .padding(bottom = Dimens.spaceSm)
-                                .searchExpandReveal(memberQuery),
-                    )
-                }
-            } else {
-                val heightDp =
-                    with(LocalDensity.current) { memberSearchCollapse.hostHeightPx.toDp() }
-                Spacer(Modifier.fillMaxWidth().height(heightDp))
+    val slot = Modifier.fillMaxWidth().clipToBounds().searchCollapseHost(memberSearchCollapse)
+    val motion = if (memberSearchOpen) SurfaceMotion.Open else SurfaceMotion.Close
+    Box(if (rememberSystemAnimationsEnabled()) slot.animateContentSize(motion.spec()) else slot) {
+        if (memberSearchOpen) {
+            CompositionLocalProvider(LocalSearchCollapse provides memberSearchCollapse) {
+                FlowSearchField(
+                    value = memberQuery,
+                    onValueChange = { memberQuery = it },
+                    placeholder = stringResource(R.string.search_members),
+                    clipboardInput = GroupMemberIdentitySearch::clipboardInput,
+                    modifier =
+                        Modifier
+                            .testTag("chat_info.member_search")
+                            .padding(horizontal = Dimens.spaceLg)
+                            .padding(bottom = Dimens.spaceSm)
+                            .searchExpandReveal(memberQuery),
+                )
             }
         }
     }

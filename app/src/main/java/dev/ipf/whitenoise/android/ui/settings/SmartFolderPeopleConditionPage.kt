@@ -124,42 +124,13 @@ internal fun SmartFolderPeopleConditionPage(
                             "folder.mode",
                             Explanation(modeLabel, stringResource(R.string.explanation_organize_cond_mode)),
                         ) { mode = it }
-                        TextButton(
-                            onClick = { optionsExpanded = !optionsExpanded },
-                            modifier =
-                                Modifier
-                                    .testTag("folder.conditionOptions")
-                                    .explainOnLongPress(
-                                        Explanation(
-                                            stringResource(R.string.more_options),
-                                            stringResource(R.string.explanation_organize_cond_options),
-                                        ),
-                                    ),
-                        ) {
-                            FolderButtonLabel(
-                                stringResource(R.string.more_options),
-                                R.drawable.ic_expand_more,
-                                optionsExpanded,
-                            )
-                        }
+                        FolderConditionOptions(
+                            expanded = optionsExpanded,
+                            onToggle = { optionsExpanded = !optionsExpanded },
+                            negated = not,
+                            onNegatedChange = { not = it },
+                        )
                         if (optionsExpanded) {
-                            val negateLabel =
-                                stringResource(
-                                    if (not) {
-                                        R.string.smart_folder_negate_condition
-                                    } else {
-                                        R.string.smart_folder_include_match
-                                    },
-                                )
-                            FolderChoice(
-                                negateLabel,
-                                listOf(
-                                    false to stringResource(R.string.smart_folder_include_match),
-                                    true to stringResource(R.string.smart_folder_negate_condition),
-                                ),
-                                "folder.conditionNot",
-                                Explanation(negateLabel, stringResource(R.string.explanation_organize_cond_not)),
-                            ) { not = it }
                             WhiteNoiseTextField(
                                 state = publicKey,
                                 label = { Text(stringResource(R.string.smart_folder_key)) },

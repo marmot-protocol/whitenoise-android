@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -33,22 +34,29 @@ import dev.ipf.whitenoise.android.ui.conversation.reactions.localReactionTarget
 import dev.ipf.whitenoise.android.ui.conversation.reactions.reactionSourceBounds
 import dev.ipf.whitenoise.android.ui.conversation.reactions.rememberLocalReactionMotion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** Controlled acceptance with real measured endpoints; tags prove active ownership, not rendered pixels or timing. */
 @Composable
 @Suppress("FunctionNaming")
-internal fun MaestroMotionPresentation(fixture: MaestroPresentationFixture) {
+internal fun MaestroMotionPresentation(
+    fixture: MaestroPresentationFixture,
+    onSettled: () -> Unit = {},
+) {
     if (fixture.scenario == "surface-motion-send") {
-        SendMotionPresentation(fixture)
+        SendMotionPresentation(fixture, onSettled)
     } else {
-        ReactionMotionPresentation(fixture)
+        ReactionMotionPresentation(fixture, onSettled)
     }
 }
 
 /** After Start, accepts 16 real send flights 500 ms apart, from the lower measured text to the upper one. */
 @Composable
 @Suppress("FunctionNaming")
-private fun SendMotionPresentation(fixture: MaestroPresentationFixture) {
+private fun SendMotionPresentation(
+    fixture: MaestroPresentationFixture,
+    onSettled: () -> Unit,
+) {
     val motion = remember { ComposerSendMotion().apply { enabled = true } }
     motion.bindMeasuredStaticViewport()
     var started by remember { mutableStateOf(false) }
@@ -68,6 +76,8 @@ private fun SendMotionPresentation(fixture: MaestroPresentationFixture) {
                 motion.accept(source, "fixture-$iteration", iteration.toLong())
                 delay(500)
             }
+            snapshotFlow { motion.activePresentationId }.first { it == null }
+            onSettled()
         }
     }
     ComposerSendMotionHost(motion) {
@@ -105,7 +115,10 @@ private fun SendMotionPresentation(fixture: MaestroPresentationFixture) {
 /** After Start, accepts 16 local thumbs-up flights 500 ms apart, from the measured source glyph to the chip. */
 @Composable
 @Suppress("FunctionNaming")
-private fun ReactionMotionPresentation(fixture: MaestroPresentationFixture) {
+private fun ReactionMotionPresentation(
+    fixture: MaestroPresentationFixture,
+    onSettled: () -> Unit,
+) {
     val motion = rememberLocalReactionMotion(fixture, enabled = true)
     var source by remember { mutableStateOf(Rect.Zero) }
     var started by remember { mutableStateOf(false) }
@@ -118,6 +131,8 @@ private fun ReactionMotionPresentation(fixture: MaestroPresentationFixture) {
                 motion.accept("👍", true, motion.takeOrigin("👍"))
                 delay(500)
             }
+            snapshotFlow { motion.effect }.first { it == null }
+            onSettled()
         }
     }
     Box(Modifier.fillMaxSize().localReactionOverlay(motion)) {

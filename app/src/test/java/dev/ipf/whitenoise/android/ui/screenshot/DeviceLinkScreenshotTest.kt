@@ -26,7 +26,6 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
 import dev.ipf.whitenoise.android.ui.chats.ChatsArriving
 import dev.ipf.whitenoise.android.ui.chats.ChatsArrivingBanner
 import dev.ipf.whitenoise.android.ui.chats.EmptyChats
-import dev.ipf.whitenoise.android.ui.devices.DeviceLinkAvailability
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkCode
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkOfferDialog
 import dev.ipf.whitenoise.android.ui.devices.DeviceLinkOtherProfileDialog
@@ -216,12 +215,16 @@ class DeviceLinkScreenshotTest : ShotsRobolectricTest() {
         compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_unlinked_light.png")
     }
 
-    /** The roster of an account that signs through an external signer app. */
-    @Test fun rosterExternalSignerDark() {
-        val linking =
-            LinkedDevicesLinking(availability = DeviceLinkAvailability.ExternalSigner, externalSignerCanReview = true)
-        compose.setScaledContent(ShotsLook.Dark) { LinkedDevicesContent(onlyThisDevice(), {}, linking) }
-        compose.onRoot().captureRoboImage("src/test/snapshots/linked_devices_external_signer_dark.png")
+    /** The approving device's comparison for an account that signs through an external signer app. */
+    @Test fun requestComparingExternalSignerDark() {
+        val comparing = DeviceLinkPromptStateFfi.Comparing(fixtureCode())
+        request("device_link_request_comparing_external_signer_dark", comparing, ShotsLook.Dark, externalSigner = true)
+    }
+
+    /** The new device's comparison for an account that signs through an external signer app. */
+    @Test fun newDeviceComparingExternalSignerLight() {
+        val comparing = NewDeviceLinkStateFfi.Comparing(fixtureCode())
+        newDevice("device_link_new_comparing_external_signer_light", comparing, externalSigner = true)
     }
 
     /** A finished move with a reminder about a device left behind and a note about rejections it overrode. */
@@ -249,25 +252,29 @@ class DeviceLinkScreenshotTest : ShotsRobolectricTest() {
         return LinkedDeviceRosterState(roster = LinkedDeviceRoster(self, emptyList(), emptyList()))
     }
 
+    /** Captures the new device's link step for [state] as [name]. */
     private fun newDevice(
         name: String,
         state: NewDeviceLinkStateFfi,
         look: ShotsLook = ShotsLook.Light,
+        externalSigner: Boolean = false,
     ) {
         compose.setScaledContent(look) {
-            LinkThisDeviceContent(newDeviceLinkStep(state), running = null, onBack = {}, onAction = {})
+            LinkThisDeviceContent(newDeviceLinkStep(state), null, {}, {}, externalSigner = externalSigner)
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Captures the approving device's link request for [state] as [name]. */
     private fun request(
         name: String,
         state: DeviceLinkPromptStateFfi,
         look: ShotsLook = ShotsLook.Light,
         running: DeviceLinkCommand? = null,
+        externalSigner: Boolean = false,
     ) {
         compose.setScaledContent(look) {
-            DeviceLinkRequestContent(state, running, onLink = {}, onDecline = {}, onClose = {})
+            DeviceLinkRequestContent(state, running, {}, {}, {}, externalSigner = externalSigner)
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }

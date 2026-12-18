@@ -39,7 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.EmojiSetFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.emojiSetAddress
+import dev.ipf.whitenoise.android.core.EmojiSetSearchCoordinator
 import dev.ipf.whitenoise.android.state.EmojiSetNotice
 import dev.ipf.whitenoise.android.state.EmojiSetsBackend
 import dev.ipf.whitenoise.android.state.EmojiSetsController
@@ -92,6 +92,7 @@ internal fun EmojiSetsScreen(
         val controller = remember { EmojiSetsController(backend, appState.emojiSetLibrary::invalidate) }
         val images = rememberEmojiSetImages(controller.state.preview, backend)
         val scope = rememberCoroutineScope()
+        val search = remember(scope) { EmojiSetSearchCoordinator(scope) }
         // The browser's last search, kept for the Back that returns from a set's page.
         var lastSearch by rememberSaveable { mutableStateOf<String?>(null) }
         val back = {
@@ -126,23 +127,19 @@ internal fun EmojiSetsScreen(
             state = controller.state,
             onBack = back,
             onSearch = { query ->
-                val address = query.takeIf { it.startsWith("30030:") } ?: emojiSetAddress(query)
-                when {
-                    address == null -> {
+                search.submit(
+                    query = query,
+                    onDiscover = {
                         lastSearch = query.trim().ifBlank { null }
-                        scope.launch { controller.discover(query) }
-                    }
-                    // A pasted address opens the set's own page; on that page it refreshes the set in place.
-                    onOpenPreview != null && previewCoordinate == null -> onOpenPreview(address)
-                    else -> scope.launch { controller.open(address) }
-                }
+                        controller.discover(query)
+                    },
+                    onPreview = onOpenPreview.takeIf { previewCoordinate == null },
+                    onOpen = controller::open,
+                )
             },
             onShow = { set -> if (onOpenPreview != null) onOpenPreview(set.coordinate) else controller.show(set) },
             previewPage = previewCoordinate != null,
-            onRetryPreview =
-                previewCoordinate?.let { coordinate ->
-                    { scope.launch { controller.preview(coordinate) } }
-                },
+            onRetryPreview = previewCoordinate?.let { c -> { scope.launch { controller.preview(c) } } },
             images = images,
             onInstall = { appState.launchMutation { controller.install() } },
             onCancel = controller::cancelInstall,

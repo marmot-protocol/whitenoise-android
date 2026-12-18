@@ -294,7 +294,7 @@ internal class NotificationBootstrapTestFixture(
     val notificationCardKey
         get() = LocalNotificationFormatter.conversationDismissalKey(update.accountRef, update.groupIdHex)
 
-    private val marmot =
+    internal val marmot =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -500,6 +500,8 @@ internal class NotificationBootstrapTestFixture(
                     chatListRowCalls.incrementAndGet()
                     onChatListRow?.invoke(arguments.str(0), arguments.str(1))
                 }
+                "pauseMaintenance" -> Unit
+                "resumeMaintenance" -> Unit
                 "shutdownAndClose" -> Unit
                 "toString" -> "NotificationBootstrapMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)

@@ -228,6 +228,37 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
         assertCommandsOpenedIn(current(), retired)
     }
 
+    /**
+     * A finished dictation replaces the text owner with its transcript. If that lands while the Plus menu is closing
+     * after a Commands tap, the queued action must read the transcript and open the list over it, not type `/` over it.
+     */
+    @Test fun plusMenuCommandsQueuedDuringExitKeepsAReplacingTranscript() {
+        var revision by mutableIntStateOf(0)
+        var owner: ComposerTextState? = null
+        render(listOf(claude), toolbar = ComposerToolbarSettings(), animationsEnabled = true) {
+            val draft = if (revision == 0) "" else TRANSCRIPT
+            rememberComposerTextState(DRAFT_KEY, TextFieldValue(draft, TextRange(draft.length)), revision)
+                .also { owner = it }
+        }
+        composeRule.onNodeWithContentDescription(context.getString(R.string.attach_options)).performClick()
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("conversation.attachment.menu.${ComposerShortcut.Commands.id}").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.runOnIdle {
+            assertEquals("", owner!!.valueState.value.text)
+            revision++
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation.attachment.menu").assertDoesNotExist()
+        assertEquals(TRANSCRIPT, owner!!.valueState.value.text)
+        assertEquals("", observed.text)
+        composeRule.onNodeWithTag(AGENT_COMMAND_SUGGESTIONS_TEST_TAG).assertIsDisplayed()
+    }
+
     /** Renders with a hoisted text owner and replaces it once, as a conversation's draft hydration does. */
     private fun renderAndRehydrate(toolbar: ComposerToolbarSettings): Pair<ComposerTextState, () -> ComposerTextState> {
         var revision by mutableIntStateOf(0)
@@ -425,6 +456,7 @@ class AgentCommandSuggestionsScreenshotTest : ShotsComposeTest() {
     private companion object {
         const val TAG = "agent_commands.snapshot"
         const val DRAFT_KEY = "agent_commands.draft"
+        const val TRANSCRIPT = "Ship it today"
 
         val claude =
             AgentCommandSet(

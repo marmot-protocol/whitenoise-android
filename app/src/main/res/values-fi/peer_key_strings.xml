@@ -11,4 +11,9 @@
     <string name="peer_key_verify_missing">Ota yhteys henkilöön %1$s toisella tavalla. Jatka vain, jos hän vahvistaa, ettei hänellä enää ole kvanttiturvallista avainta. Hyväksyt suojauksen menettämisen.</string>
     <string name="peer_key_verify">Ota yhteys henkilöön %1$s toisella tavalla. Hyväksy vain, jos hän vahvistaa tämän uuden avaimen sormenjäljen.\n\n%2$s</string>
     <string name="peer_key_contact_blocked">Tarkista avaimen muutos yhteystiedon profiilissa ennen kutsua.</string>
+    <string name="peer_key_changed_named">Käyttäjän %1$s kvanttiturvallinen avain muuttui</string>
+    <string name="peer_key_missing_named">Käyttäjän %1$s kvanttiturvallinen avain puuttuu</string>
+    <string name="key_refresh_open_devices">Avaa Laitteet</string>
+    <string name="key_refresh_overdue_title">Kutsuavaimen päivitys on myöhässä</string>
+    <string name="key_refresh_overdue_detail">Tätä laitetta ei ehkä pian voi lisätä uusiin keskusteluihin.</string>
 </resources>

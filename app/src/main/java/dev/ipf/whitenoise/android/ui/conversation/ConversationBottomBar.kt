@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -223,7 +224,7 @@ internal fun ConversationBottomBar(
                         )
                     ComposerGate.COMPOSER ->
                         ProvideConversationAgentSessions(agentActivity) {
-                            val editingRecord = controller.composerEditingRecord()
+                            val editingRecord = bindEditEntry(controller, composerTextState)
                             val agentChrome =
                                 rememberComposerAgentChrome(
                                     controller,
@@ -408,4 +409,25 @@ private fun WhiteNoiseAppState.sendTypedTextWithPresentation(
             onAccepted = { onAccepted(acceptedId) },
         )
     }
+}
+
+/** Prefill on tap so the first editor composition binds its focus and keyboard request to the edited text. */
+@Composable
+private fun bindEditEntry(
+    controller: ConversationController,
+    textState: ComposerTextState,
+): AppMessageRecordFfi? {
+    val motion = LocalComposerEditMotion.current ?: return controller.composerEditingRecord()
+    DisposableEffect(motion, controller, textState) {
+        val enter: () -> Unit = {
+            controller.composerEditingRecord()?.let { record ->
+                textState.beginEdit(record.messageIdHex, controller.displayedText(record))
+            }
+        }
+        motion.onEditStarted = enter
+        onDispose {
+            if (motion.onEditStarted === enter) motion.onEditStarted = null
+        }
+    }
+    return controller.composerEditingRecord()
 }

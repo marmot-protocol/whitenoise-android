@@ -22,6 +22,24 @@ class ComposerTextStateShareRevisionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** Reentering the edit must preserve both immediate keystrokes and the original draft selection. */
+    @Test
+    fun tapPrefillsBeforeCompositionAndFallbackPreservesTypingAndOriginalDraft() {
+        val original = TextFieldValue("old draft", TextRange(1, 4))
+        val state = ComposerTextState(original)
+        state.beginEdit("one", "first")
+        assertEquals(TextFieldValue("first", TextRange(5)), state.valueState.value)
+        val edited = TextFieldValue("first!", TextRange(6))
+        state.updateValueFromUser(edited)
+        state.beginEdit("one", "first")
+        assertEquals(edited, state.valueState.value)
+        state.beginEdit("two", "other")
+        assertEquals(TextFieldValue("other", TextRange(5)), state.valueState.value)
+        state.finishEdit()
+        assertEquals(original, state.valueState.value)
+        assertEquals(null, state.editOwnerId)
+    }
+
     @Test
     fun externalShareRevisionRehydratesMountedComposerFromMergedDraft() {
         var persistedDraft by mutableStateOf(TextFieldValue("existing", TextRange(8)))
@@ -64,7 +82,7 @@ class ComposerTextStateShareRevisionTest {
             val appliedShareRevision =
                 rememberComposerShareRevision(
                     externalRevision = externalShareRevision,
-                    editingMessageId = editingMessageId,
+                    editingMessageId = { editingMessageId },
                 )
             composerState =
                 rememberComposerTextState(

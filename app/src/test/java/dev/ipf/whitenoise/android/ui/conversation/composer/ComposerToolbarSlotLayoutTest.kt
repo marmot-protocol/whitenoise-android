@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,10 +24,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /** The packed toolbar keeps its footprint while slots come and go, and touches follow what is drawn. */
 @RunWith(RobolectricTestRunner::class)
@@ -43,6 +47,75 @@ class ComposerToolbarSlotLayoutTest {
     @get:Rule val composeRule = createComposeRule()
     private var jumpShown by mutableStateOf(false)
     private val clicks = mutableListOf<String>()
+
+    /** Reordering an already mounted toolbar must not replay the entrance on every surviving action. */
+    @Test
+    fun insertingAndRemovingGalleryPreservesTheExistingSlotNodes() {
+        val more = ComposerShortcut.More
+        val camera = ComposerShortcut.Camera
+        val gallery = ComposerShortcut.Gallery
+        var actions by mutableStateOf(listOf(more, camera))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    ExplanationHost {
+                        ComposerConfiguredToolbar(
+                            bindings = ComposerToolbarBindings(ComposerToolbarSettings(actions), actions, emptyMap()),
+                            width = 144.dp,
+                            heightLimit = 48.dp,
+                            motion = rememberComposerAccessoryEntranceGate(),
+                        ) { _, modifier -> Box(modifier) }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val moreNode = composeRule.onNodeWithTag(slotTag(more))
+        val cameraNode = composeRule.onNodeWithTag(slotTag(camera))
+        val moreId = moreNode.fetchSemanticsNode().id
+        val cameraId = cameraNode.fetchSemanticsNode().id
+        for (next in listOf(listOf(camera, gallery, more), listOf(more, camera))) {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.runOnUiThread {
+                actions = next
+                Snapshot.sendApplyNotifications()
+            }
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals(cameraId, cameraNode.fetchSemanticsNode().id)
+            assertEquals(moreId, moreNode.fetchSemanticsNode().id)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            val left = bounds(TOOLBAR).left
+            assertEquals(left + next.indexOf(camera) * SLOT_DP, bounds(slotTag(camera)).left, 0.5f)
+            assertEquals(left + next.indexOf(more) * SLOT_DP, bounds(slotTag(more)).left, 0.5f)
+        }
+    }
+
+    /** Exercise both directions of the two-slot swap with a third icon entering between them. */
+    @Test
+    fun crossingGlyphsHaveClearanceAndTheRowNeverGoesBlank() {
+        for (pitch in listOf(36, 48)) {
+            for (step in 0..pitch) {
+                checkClearance(listOf(pitch - step, pitch, step * 2), listOf(0, 2), pitch)
+                checkClearance(listOf((pitch - step) * 2, step), listOf(0, 1), pitch)
+            }
+        }
+    }
+
+    /** The top glyph stays opaque while lower glyphs have enough room whenever visible. */
+    private fun checkClearance(
+        x: List<Int>,
+        moving: List<Int>,
+        pitch: Int,
+    ) {
+        val offsets = x.map { IntOffset(it, 0) }
+        val alpha = x.indices.map { composerSlotOpacity(it, offsets, moving, pitch, 24) }
+        assertEquals(1f, alpha[moving.first()], 0f)
+        val visible = x.indices.filter { alpha[it] > 0f }
+        for (index in visible) {
+            assertTrue(visible.all { it == index || abs(x[index] - x[it]) > 24 })
+        }
+    }
 
     /** A jump wrapping into a reserved second row keeps the group's bounds and anchors its primary slot at bottom. */
     @Test

@@ -61,7 +61,6 @@ internal class SearchCollapse {
     internal var fieldInRoot: Offset = Offset.Zero
     internal var fieldSize: Size = Size.Zero
     internal var hostInRoot: Offset = Offset.Zero
-    internal var hostHeightPx: Int = 0
     internal var revealProgress: Float = 1f
     internal var revealAlpha: Float = 1f
     internal var closeStartProgress: Float = 1f
@@ -195,7 +194,6 @@ internal fun rememberSearchCollapse(
 internal fun Modifier.searchCollapseHost(collapse: SearchCollapse): Modifier =
     onGloballyPositioned {
         collapse.hostInRoot = it.positionInRoot()
-        collapse.hostHeightPx = it.size.height
     }.drawWithContent {
         drawContent()
         if (!collapse.closing || collapse.wasOpen) return@drawWithContent

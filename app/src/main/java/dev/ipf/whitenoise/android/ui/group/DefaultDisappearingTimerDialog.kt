@@ -1,29 +1,43 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.annotation.PluralsRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.window.DialogWindowProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.ChoiceDialogDefaults
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDialogChoiceRow
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
@@ -65,7 +79,7 @@ internal fun DefaultDisappearingTimerDialog(
         },
         text = {
             Column(
-                Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().defaultTimerViewport(custom),
                 verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
             ) {
                 if (custom) {
@@ -131,6 +145,61 @@ internal fun DefaultDisappearingTimerDialog(
             },
     )
 }
+
+/**
+ * Resize the scroll viewport so the title and actions stay outside the clip. This dialog owns its window.
+ * On Android 14 and newer, let each height change recenter immediately without a second platform animation.
+ */
+@Composable
+private fun Modifier.defaultTimerViewport(custom: Boolean): Modifier {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && window != null) {
+        LaunchedEffect(window) {
+            window.attributes = window.attributes.apply { setCanPlayMoveAnimation(false) }
+        }
+    }
+    val scroll = rememberScrollState()
+    if (!rememberSystemAnimationsEnabled()) return fadingVerticalScroll(scroll)
+    val heights = remember { TimerPageHeights() }
+    val progress by animateFloatAsState(
+        targetValue = if (custom) 1f else 0f,
+        animationSpec = SurfaceMotion.Open.spec(),
+        label = "default timer page",
+    )
+    return animateChoiceViewport(custom, heights) { progress }.fadingVerticalScroll(scroll)
+}
+
+/** The last placed height of each page, retained through a reversal without keeping its controls mounted. */
+private class TimerPageHeights {
+    var presets: Int? = null
+    var editor: Int? = null
+}
+
+/**
+ * The native dialog can probe more than one size in a traversal. Only a page change starts motion.
+ * Take the incoming height from this measure and the outgoing height from its last placement.
+ * Widen the clip for the selection highlight without changing the text width.
+ */
+private fun Modifier.animateChoiceViewport(
+    custom: Boolean,
+    heights: TimerPageHeights,
+    progress: () -> Float,
+): Modifier =
+    layout { measurable, constraints ->
+        val side = ChoiceDialogDefaults.RowOverhang.roundToPx()
+        val child = measurable.measure(constraints.offset(horizontal = 2 * side))
+        layout(child.width - 2 * side, child.height) { child.place(-side, 0) }
+    }.clipToBounds()
+        .layout { measurable, constraints ->
+            val child = measurable.measure(constraints)
+            val from = if (custom) heights.presets else heights.editor
+            val fraction = if (custom) progress() else 1f - progress()
+            val height = lerp(from ?: child.height, child.height, fraction)
+            layout(child.width, constraints.constrainHeight(height)) {
+                if (custom) heights.editor = child.height else heights.presets = child.height
+                child.place(0, 0)
+            }
+        }.padding(horizontal = ChoiceDialogDefaults.RowOverhang)
 
 /** The default's scope, shown above the rows. */
 @Suppress("FunctionNaming")

@@ -39,7 +39,6 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
-import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnabled
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ErrorOutline
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -60,7 +59,7 @@ internal fun AgentTurnLine(
 ) {
     val expandable = agentTurnExpandable(item)
     var expanded by rememberSaveable(item.rowId) { mutableStateOf(false) }
-    val motionEnabled = rememberConversationMotionEnabled()
+    val details = rememberAgentDisclosure(item.rowId, expanded)
     val meta = if (showMeta) agentTurnMeta(item, startedByName) else null
     Column(modifier.fillMaxWidth()) {
         AgentTurnHeader(item, actions, expanded, onToggle = if (expandable) ({ expanded = !expanded }) else null) {
@@ -69,11 +68,13 @@ internal fun AgentTurnLine(
                 if (item.state.isOpen && actions.canRetry) {
                     stringResource(R.string.agent_request_unanswered)
                 } else {
-                    turnLineStatus(item, preview = !expanded)
+                    turnLineStatus(item, preview = !expanded && details?.isIdle != false)
                 }
             AgentTurnSummary(item, status, meta, showCutNotes = showMeta && !expandable)
         }
-        if (expandable) AgentActivityDetailsReveal(item, expanded, motionEnabled)
+        if (expandable) {
+            AgentActivityDetailsReveal(expanded, details) { AgentActivityDetails(item, it.then(AgentDetailsPadding)) }
+        }
     }
 }
 

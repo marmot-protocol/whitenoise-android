@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -87,7 +88,7 @@ private class RecordingStripStatusMemory {
 
 /**
  * The recording strip drawn over the composer pill: status on the leading side, the gesture hint trailing.
- * Its content follows the finger toward the cancel side; [exit] (0 to 1) slides and fades it out after a cancel.
+ * Its content follows the finger toward cancel. The shared [motion] keeps the toolbar clear of its slide and fade.
  * A [settled] (locked) take sits in the pill without a panel; the slot passes it so the look holds while closing.
  */
 @Composable
@@ -95,17 +96,19 @@ private class RecordingStripStatusMemory {
 internal fun RecordingStripLeading(
     controller: VoiceRecordingController,
     modifier: Modifier = Modifier,
-    exit: () -> Float = { 0f },
+    motion: VoiceStripMotion? = null,
     slideOnExit: Boolean = true,
     settled: Boolean = controller.locked || controller.isPaused,
 ) {
-    val enter by rememberVoiceEnterProgress()
-    val settle = rememberStripSettle(controller)
+    val entry = motion?.stripEntry ?: rememberVoiceEnterProgress()
+    val translation = rememberStripTranslation(controller)
     Box(
         modifier =
             modifier
                 .graphicsLayer {
-                    val leaving = exit()
+                    val enter = entry.value
+                    val exit = motion?.exit?.value ?: 0f
+                    val leaving = if (slideOnExit) voiceCancelStripExit(exit) else exit
                     val cancelDir = controller.hold.cancelDirection
                     val micSide = -cancelDir
                     val exitSlide = if (slideOnExit) leaving * cancelDir else 0f
@@ -132,9 +135,7 @@ internal fun RecordingStripLeading(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        translationX = if (controller.isRecording) controller.hold.dragOffsetPx else settle.value
-                    },
+                    .graphicsLayer { translationX = translation() },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
         ) {
@@ -146,21 +147,34 @@ internal fun RecordingStripLeading(
 }
 
 /**
- * After an ordinary release the content eases back from wherever the finger left it; after a cancel it stays put so
- * the exit continues from there. Seeding synchronously on `!isRecording` avoids a 1-frame teleport to zero.
+ * Lock and release clear the controller's drag in the same event. Keep the last drawn position for this strip
+ * so a diagonal swipe can settle from there, including if Stop interrupts the lock. Cancel slides out from there.
  */
 @Composable
-private fun rememberStripSettle(controller: VoiceRecordingController): State<Float> {
-    val isRecording = controller.isRecording
-    val settle =
-        remember(controller, isRecording) {
-            Animatable(if (isRecording) 0f else controller.hold.lastDragOffsetPx)
-        }
+internal fun rememberStripTranslation(controller: VoiceRecordingController): () -> Float {
+    val tracking = controller.isRecording && !controller.locked
+    val settling = controller.locked || controller.isClosing
+    val motion = rememberSystemAnimationsEnabled()
+    // Spend half the side padding on the drag so the armed trash and timer clear the rounded clip.
+    val travel = with(LocalDensity.current) { Dimens.spaceMd.toPx() / 2f }
+    val lastDrawn = remember(controller) { floatArrayOf(0f) }
+    val settle = remember(controller, tracking) { Animatable(if (tracking) 0f else lastDrawn[0]) }
     val spec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
-    LaunchedEffect(settle, controller.isClosing) {
-        if (!isRecording && controller.isClosing) settle.animateTo(0f, spec)
+    LaunchedEffect(settle, settling) {
+        if (!tracking && settling && settle.value != 0f) settle.animateTo(0f, spec)
     }
-    return settle.asState()
+    return {
+        when {
+            tracking -> {
+                if (controller.isRecording && !controller.locked) {
+                    lastDrawn[0] = controller.hold.cancelDirection * controller.hold.cancelProgress * travel
+                }
+                lastDrawn[0]
+            }
+            motion -> settle.value
+            else -> 0f
+        }
+    }
 }
 
 @Composable
@@ -203,16 +217,18 @@ private fun RecordingStripStatus(controller: VoiceRecordingController) {
     val trashFadeSpec = voiceTween<Float>(open = false, easing = AppMotionOpenEasing)
     val trashSizeSpec = voiceTween<IntSize>(open = false, easing = AppMotionOpenEasing)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        // A locked take has a real trash button on the trailing row, so the decorative one collapses smoothly.
+        // Delete appears on the first locked frame. Shrink the empty space so the timer can still glide.
         AnimatedVisibility(
             visible = status.showTrash,
             enter = fadeIn(trashFadeSpec) + expandHorizontally(trashSizeSpec),
-            exit = fadeOut(trashFadeSpec) + shrinkHorizontally(trashSizeSpec),
+            exit = shrinkHorizontally(trashSizeSpec),
         ) {
-            RecordingStripTrash(
-                armed = status.canceling,
-                modifier = Modifier.padding(end = WhiteNoiseSpacing.Related),
-            )
+            val slot = Modifier.padding(end = WhiteNoiseSpacing.Related).size(24.dp)
+            if (status.showTrash) {
+                RecordingStripTrash(armed = status.canceling, modifier = slot)
+            } else {
+                Spacer(slot)
+            }
         }
         RecordingStripDot(controller)
     }
@@ -238,7 +254,7 @@ private fun RecordingStripStatus(controller: VoiceRecordingController) {
 @Suppress("FunctionNaming")
 private fun RecordingStripTrash(
     armed: Boolean,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
     val animate = rememberSystemAnimationsEnabled()
     val tint by animateColorAsState(
@@ -257,7 +273,6 @@ private fun RecordingStripTrash(
         tint = tint,
         modifier =
             modifier
-                .size(24.dp)
                 .testTag("composer.voice.trash")
                 .graphicsLayer {
                     scaleX = scale
@@ -350,16 +365,34 @@ private fun RecordingStripTrailing(controller: VoiceRecordingController) {
     }
 }
 
+/** Freeze the drag hint on release, but clear it immediately when Pause takes its place. */
+internal class RecordingHintOpacity {
+    private var last = 1f
+
+    /** A quick stop after locking must not restore the hint while its exit is still running. */
+    fun read(controller: VoiceRecordingController): Float {
+        if (controller.isRecording) {
+            last = if (controller.locked || controller.isPaused) 0f else 1f - controller.hold.cancelProgress
+        }
+        return last
+    }
+}
+
 /** The cancel hint fades as the finger slides toward the cancel threshold. */
 @Composable
 @Suppress("FunctionNaming")
 private fun RecordingStripHint(controller: VoiceRecordingController) {
     val hint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VOICE_HINT_ALPHA)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // AnimatedContent keeps the hint for its fade. Resetting the gesture must not make it flash back on.
+    val opacity = remember(controller) { RecordingHintOpacity() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),
-        modifier = Modifier.graphicsLayer { alpha = 1f - controller.hold.cancelProgress },
+        modifier =
+            Modifier.graphicsLayer {
+                alpha = opacity.read(controller)
+            },
     ) {
         Icon(
             painterResource(R.drawable.ic_arrow_back),

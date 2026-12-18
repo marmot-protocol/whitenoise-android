@@ -250,7 +250,7 @@ internal fun MessageBubbleActionMenuHost(
             },
         previewReady = focused.previewReady,
         liftSource = focused.liftSource,
-        liftContainerStyle = focusedLiftContainerStyle(focused, mine),
+        liftContainerStyle = focusedLiftContainerStyle(focused, mine, editPreviewCapture::lastLineDepth),
         preview = {
             ProvideComposerEditPreviewCapture(editPreviewCapture) {
                 MessageBubbleFocusedPreview(controller, appState, item, mine, displayedBody, pressState, focused)
@@ -281,6 +281,7 @@ private fun focusedPreviewStatusLabel(
 private fun focusedLiftContainerStyle(
     focused: MessageBubbleFocusedContent,
     mine: Boolean,
+    lastLineDepth: () -> Float?,
 ): FocusedLiftContainerStyle? =
     when {
         focused.hasMedia || focused.visiblePoll != null -> null
@@ -300,6 +301,7 @@ private fun focusedLiftContainerStyle(
                 fillColor = colorFromArgb(focused.bubblePresentation.backgroundArgb),
                 borderColor = (border?.brush as? SolidColor)?.value ?: Color.Unspecified,
                 borderWidth = border?.width ?: 0.dp,
+                lastLineDepth = lastLineDepth,
             )
         }
     }

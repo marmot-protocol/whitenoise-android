@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.ui.common.measuredPageBounds
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.nativePageBodyPresence
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.withTransitionClock
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -102,7 +103,9 @@ private class RetainedConversationRoute<T>(
                     ConversationRouteEasing
                 }
             val durationMillis = (baseDuration * scaledFraction).roundToInt().coerceAtLeast(1)
-            progress.animateTo(end, tween(durationMillis = durationMillis, easing = easing))
+            withTransitionClock {
+                progress.animateTo(end, tween(durationMillis = durationMillis, easing = easing))
+            }
         }
         // Cancellation never reaches this point: an interrupted route keeps its live slots.
         val latest = targetState

@@ -558,11 +558,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Retain this job's task outputs instead of relying on the Play test cache.
+      # Retain this job's task outputs instead of relying on the unit test cache.
+      # Tooling runs intentional negative Gradle fixture builds (detekt probes, release
+      # isolation, dependency security), which would otherwise cause setup-gradle's default
+      # on-success cleanup to skip pruning old wrappers, dependencies, and transforms.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
+          cache-cleanup: always
 
       - name: Read MarmotKit artifact pin
         id: marmotkit
@@ -605,15 +609,11 @@ jobs:
       - name: Compile (Kotlin)
         env:
           CI_PRECHECK: ${{ needs.changes.outputs.precheck }}
-          CI_FULL_MATRIX: ${{ needs.changes.outputs.full_matrix }}
         if: matrix.phase == 'tooling'
         run: |
           if [[ "$CI_PRECHECK" == true ]]; then
             ./gradlew :benchmark:compileDevZapstoreBenchmarkReleaseKotlin --build-cache --profile --no-daemon --stacktrace
           else
-            if [[ "$CI_FULL_MATRIX" != true ]]; then
-              ./gradlew :app:compileDevZapstoreDebugAndroidTestKotlin --build-cache --profile --no-daemon --stacktrace
-            fi
             ./gradlew :benchmark:assembleDevZapstoreBenchmarkRelease --build-cache --profile --no-daemon --stacktrace
           fi
 
@@ -959,10 +959,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Compiler reports run with --no-build-cache after merge/nightly; restore shared caches without writing.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
+          cache-read-only: true
 
       - name: Read MarmotKit artifact pin
         id: marmotkit
@@ -1032,10 +1033,10 @@ jobs:
           path: build/reports/dependency-security
           if-no-files-found: ignore
           retention-days: 14
-  # Prechecks compile every test source set here. Full runs compile main and unit-test
-  # sources once per flavor and hand the new build-cache entries to the four unit shards,
-  # which would otherwise each repeat the same 5-7 minute compilation. Prechecks hand
-  # Zapstore's entries to its screenshot shards the same way.
+  # Every lane compiles main, unit-test, and androidTest sources once per flavor on a warm
+  # Kotlin daemon and hands the used build-cache entries to that flavor's unit shards, which
+  # would otherwise repeat the 4-6 minute compilation (or contend with test forks on shard 0).
+  # Prechecks hand Zapstore's entries to its screenshot shards the same way.
   compile-tests:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none'
@@ -1088,39 +1089,70 @@ jobs:
 
       # Four heavy Kotlin test compilations previously shared one compiler JVM.
       # Each runner owns one flavor and one active compiler task. Give the Kotlin
-      # daemon room for test bytecode generation. Shard 0 still compiles
-      # androidTest sources when running the full suites.
+      # daemon room for test bytecode generation. Compiling androidTest here on the
+      # warm daemon takes ~15-30 s instead of contending with Robolectric forks on shard 0.
       - name: Compile main and test source sets
         timeout-minutes: 25
-        env:
-          CI_PRECHECK: ${{ needs.changes.outputs.precheck }}
-          CI_COMPILE_PR: ${{ needs.changes.outputs.ci_mode == 'compile-pr' }}
         run: |
           tasks=(
             :app:compileDev${{ matrix.flavor }}DebugKotlin
             :app:compileDev${{ matrix.flavor }}DebugJavaWithJavac
             :app:compileDev${{ matrix.flavor }}DebugUnitTestKotlin
             :app:compileDev${{ matrix.flavor }}DebugUnitTestJavaWithJavac
+            :app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin
+            :app:compileDev${{ matrix.flavor }}DebugAndroidTestJavaWithJavac
           )
-          if [[ "$CI_PRECHECK" == true || "$CI_COMPILE_PR" == true ]]; then
-            tasks+=(
-              :app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin
-              :app:compileDev${{ matrix.flavor }}DebugAndroidTestJavaWithJavac
-            )
+          cache_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/build-cache-1"
+          if [[ -d "$cache_dir" ]]; then
+            # Reset access times on restored entries so relatime records FROM-CACHE reads too.
+            find "$cache_dir" -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' \
+              -exec touch -a -t 200001010000 {} +
           fi
           touch "$RUNNER_TEMP/compile-started"
           ./gradlew "${tasks[@]}" --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
             -Pkotlin.daemon.jvmargs=-Xmx5g
 
-      # Only entries written by this compilation; the shards already restore the master cache.
+      # Package entries written OR read (FROM-CACHE) by this compilation: compile-tests and
+      # the unit shards can restore different shared build-cache entries, so a FROM-CACHE hit
+      # here (such as generate*RFile or main Kotlin on test-only PRs) must still reach shards.
       - name: Package new build-cache entries
         if: success() && needs.changes.outputs.ci_mode != 'compile-pr' && (needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')
         shell: bash
         run: |
-          cd ~/.gradle/caches/build-cache-1
-          find . -type f -newer "$RUNNER_TEMP/compile-started" -print0 |
-            tar --null -T - -cf "$RUNNER_TEMP/unit-compile-cache.tar"
-          tar -tf "$RUNNER_TEMP/unit-compile-cache.tar" | wc -l
+          cache_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/build-cache-1"
+          tar_path="$RUNNER_TEMP/unit-compile-cache.tar"
+          list_file="$RUNNER_TEMP/unit-compile-cache.files"
+          mkdir -p "$cache_dir"
+          cd "$cache_dir"
+          probe=".atime-probe.$$"
+          printf x > "$probe"
+          touch -a -t 200001010000 "$probe"
+          cat "$probe" > /dev/null
+          atime_tracked=false
+          if [[ -f "$RUNNER_TEMP/compile-started" && -n "$(find "$probe" -anewer "$RUNNER_TEMP/compile-started")" ]]; then
+            atime_tracked=true
+          fi
+          rm -f "$probe"
+          if [[ "$atime_tracked" == true ]]; then
+            find . -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' ! -name '.atime-probe.*' \
+              \( -newer "$RUNNER_TEMP/compile-started" -o -anewer "$RUNNER_TEMP/compile-started" \) -print0 > "$list_file"
+            if [[ ! -s "$list_file" ]]; then
+              echo "::warning::No build-cache entries matched compile-started timestamp; packaging all build-cache entries"
+              find . -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' ! -name '.atime-probe.*' -print0 > "$list_file"
+            fi
+          else
+            echo "::warning::Filesystem did not track access times; packaging all build-cache entries"
+            find . -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' ! -name '.atime-probe.*' -print0 > "$list_file"
+          fi
+          if [[ -s "$list_file" ]]; then
+            tar --null -T "$list_file" -cf "$tar_path"
+          else
+            echo "::warning::Build cache directory $cache_dir has no entries to package"
+            dd if=/dev/zero bs=1024 count=1 of="$tar_path" status=none
+          fi
+          entry_count="$(tar -tf "$tar_path" | wc -l | tr -d ' ')"
+          tar_size="$(du -h "$tar_path" | awk '{print $1}')"
+          echo "Packaged $entry_count build-cache entries ($tar_size)"
 
       - name: Share compiled outputs with the unit shards
         if: success() && needs.changes.outputs.ci_mode != 'compile-pr' && (needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')
@@ -1229,7 +1261,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Retain this job's task outputs instead of relying on the Play test cache.
+      # Retain this job's lint cache outputs for each flavor.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -1249,10 +1281,14 @@ jobs:
           path: ${{ runner.temp }}/marmotkit-cache
           key: marmotkit-${{ runner.os }}-${{ steps.marmotkit.outputs.sha }}
 
-      # Test-source lint takes most of a cold analysis (about 24 of 25 minutes) and rarely
-      # finds anything that ships. PRs, the queue and push lint main sources only; push keeps
-      # the same inputs as PRs so their lint cache entries match. The nightly schedule and
-      # manual runs lint test sources too.
+      # Test-source lint takes most of a cold analysis and rarely finds anything that ships. PRs,
+      # the queue and push lint main sources only; push keeps the same inputs as PRs so their lint
+      # cache entries match. The nightly schedule and manual runs lint test sources too.
+      # K2 UAST lint analysis of app/src/test peaks above 6 GiB live heap (exceeding ParallelGC's
+      # 4 GiB ParOldGen cap in gradle.properties) and AGP runs AndroidTest and UnitTest lint
+      # concurrently in-process by default, causing Stop-The-World Full GC thrashing. Serialize
+      # lint tasks, switch to G1GC with a 10 GiB heap and 512 MiB CodeCache, and keep cold-cache
+      # Kotlin compilation in-process so no 4 GiB Kotlin daemon coexists on the 16 GiB runner.
       - name: Android lint
         env:
           LINT_TEST_SOURCES: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -1262,7 +1298,10 @@ jobs:
             lint_scope+=(-Pwhitenoise.lintMainSourcesOnly=true)
           fi
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
-            ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" --build-cache --profile --no-daemon --stacktrace
+            ./gradlew :app:lintDev${{ matrix.flavor }}Debug "${lint_scope[@]}" \
+              --max-workers=1 --build-cache --profile --no-daemon --stacktrace \
+              -Pkotlin.compiler.execution.strategy=in-process \
+              -Dorg.gradle.jvmargs="-Xmx10g -XX:MaxMetaspaceSize=1g -XX:+UseG1GC -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8 -Didea.max.intellisense.filesize=8192"
 
       # Preserve failure diagnostics with a unique artifact name per job.
       - name: Upload reports
@@ -1357,13 +1396,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Shard 0 retains each flavor's compilation outputs; the other shards restore the
-      # same entry. One writer per flavor keeps four shards from quadrupling cache use.
+      # Zapstore shard 0 is the single unit-shard Gradle cache writer; all other shards
+      # (including Play) restore the shared cache and receive their compiled outputs from
+      # compile-tests, avoiding duplicate ~600 MB transforms/build-cache writes per push.
       # Fork PRs remain read-only.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ matrix.shard != 0 || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
+          cache-read-only: ${{ matrix.flavor != 'Zapstore' || matrix.shard != 0 || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
 
       # A shard re-run after the one-day artifact expires compiles from source instead.
       - name: Download compiled outputs
@@ -1378,8 +1418,9 @@ jobs:
         if: steps.compiled-outputs.outcome == 'success'
         shell: bash
         run: |
-          mkdir -p ~/.gradle/caches/build-cache-1
-          tar -xf "$RUNNER_TEMP/unit-compile-cache/unit-compile-cache.tar" -C ~/.gradle/caches/build-cache-1
+          cache_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/build-cache-1"
+          mkdir -p "$cache_dir"
+          tar -xf "$RUNNER_TEMP/unit-compile-cache/unit-compile-cache.tar" -C "$cache_dir"
 
       - name: Read MarmotKit artifact pin
         id: marmotkit
@@ -1403,8 +1444,9 @@ jobs:
         shell: bash
         run: ./scripts/prefetch-robolectric-android-all.sh
 
-      # Shard 0 also compiles androidTest sources on full runs and, for Zapstore, writes
-      # the Kover artifact that names the class directories the coverage job needs.
+      # compile-tests already compiled androidTest sources on its warm Kotlin daemon, so
+      # shard 0 runs only the unit suite plus, for Zapstore on full runs, the lightweight
+      # Kover artifact task that names the class directories the coverage job needs.
       # Prechecks select only the registered golden owners and skip Kover. Shard 0 then runs
       # whole each mixed-purpose class the PR touched, outside the shard split, so a capture
       # added beside its registered methods fails while its golden is missing. The registry
@@ -1414,19 +1456,12 @@ jobs:
         timeout-minutes: 30
         id: unit_tests
         env:
-          CI_FULL_MATRIX: ${{ needs.changes.outputs.full_matrix }}
           CI_PRECHECK: ${{ needs.changes.outputs.precheck }}
           PR_BASE_SHA: ${{ needs.changes.outputs.pr_base }}
         run: |
           extra_tasks=()
           test_filters=()
           touched_filters=()
-          if [[ "$ORG_GRADLE_PROJECT_ciTestShard" == 0 && "$CI_FULL_MATRIX" == true ]]; then
-            extra_tasks+=(
-              :app:compileDev${{ matrix.flavor }}DebugAndroidTestKotlin
-              :app:compileDev${{ matrix.flavor }}DebugAndroidTestJavaWithJavac
-            )
-          fi
           if [[ "$CI_PRECHECK" == true ]]; then
             mapfile -t test_filters < <(python3 scripts/check_screenshot_baseline_owners.py --gradle-test-args)
             (( ${#test_filters[@]} > 0 )) || { echo "The screenshot owner registry selected no tests" >&2; exit 1; }
@@ -1724,10 +1759,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Legacy pull-request lane only; restore shared caches without writing.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
+          cache-read-only: true
 
       - name: Read MarmotKit artifact pin
         id: marmotkit

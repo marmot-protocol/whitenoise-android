@@ -64,6 +64,15 @@
         "test_ids": [
           "ONB-027"
         ]
+      },
+      {
+        "surface": "RemoteSignerApprovalPromptBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",
+        "anchor": "fun RemoteSignerApprovalPromptBody(",
+        "test_ids": [
+          "ONB-027",
+          "ONB-028"
+        ]
       }
     ],
     "settings_controls": [
@@ -174,6 +183,14 @@
         "test_ids": [
           "ONB-027",
           "ONB-028"
+        ]
+      },
+      {
+        "surface": "R.string.remote_signer_status_approval_unsupported",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/remotesigner/RemoteSignerScreen.kt",
+        "anchor": "R.string.remote_signer_status_approval_unsupported",
+        "test_ids": [
+          "ONB-027"
         ]
       },
       {

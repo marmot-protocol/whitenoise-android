@@ -21,6 +21,14 @@
         ]
       },
       {
+        "surface": "Modifier.defaultTimerViewport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
+        "anchor": "fun Modifier.defaultTimerViewport(",
+        "test_ids": [
+          "SET-087"
+        ]
+      },
+      {
         "surface": "DefaultDisappearingIntro",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DefaultDisappearingTimerDialog.kt",
         "anchor": "fun DefaultDisappearingIntro(",

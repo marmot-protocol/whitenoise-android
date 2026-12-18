@@ -415,8 +415,7 @@ internal fun PersonProfileBottomAction(
             .rememberSettingsRouteClick(onClick)
     val amoled = isAmoledSurfaceTheme()
     val buttonColors = personProfileBottomActionColors(busy = busy)
-    Column(modifier) {
-        if (scrolled) AppDivider()
+    Box(modifier) {
         SettingsBottomAction(Modifier.drawBehind { drawRect(color.value) }, Color.Transparent, elevated = false) {
             Button(
                 onClick = routeClick,
@@ -455,6 +454,8 @@ internal fun PersonProfileBottomAction(
                 Text(label)
             }
         }
+        // Keep the viewport height fixed when a returning profile restores its scroll offset.
+        if (scrolled) AppDivider()
     }
 }
 

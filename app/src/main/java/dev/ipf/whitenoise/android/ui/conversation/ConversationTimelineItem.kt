@@ -1,10 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -69,12 +73,12 @@ internal fun ConversationTimelineItem(
     val actions = rows.actions
     val barActions = rows.barActions
 
-    fun canWave(): Boolean =
-        controller.canSendMessages &&
-            controller.editingMessageId == null &&
-            controller.replyingTo == null
     val messageId = item.record.messageIdHex
     val presentationId = item.presentationId
+    // A menu transfer invalidates only its previous and next rows, even during the edit handoff.
+    val ownsMenu by remember(rows.openActionMenuIdState, presentationId) {
+        derivedStateOf(structuralEqualityPolicy()) { openActionMenuId == presentationId }
+    }
     val membershipFrameModifier =
         if (
             item.projected?.groupSystem?.systemType in MEMBERSHIP_FRAME_EVENT_TYPES
@@ -88,11 +92,7 @@ internal fun ConversationTimelineItem(
     MediaViewerThumbnailHost(
         mediaViewerSessionState.thumbnails,
         readingViewport = { timelineViewport.readingBoundsInWindow },
-        enabled =
-            controller.isCurrentGroupMutationOwner(
-                appState,
-                sendMotionRuntime,
-            ),
+        enabled = controller.isCurrentGroupMutationOwner(appState, sendMotionRuntime),
     ) {
         TimelineRow(
             modifier =
@@ -104,6 +104,7 @@ internal fun ConversationTimelineItem(
                         claimedSendPresentation,
                     ).then(membershipFrameModifier),
             item = item,
+            tailEntrance = tailEntrance,
             reactionViewport = reactionViewport,
             senderGapMeasurements = timelineViewport.senderGapMeasurements,
             older = older,
@@ -188,7 +189,7 @@ internal fun ConversationTimelineItem(
             quickReactionEmojis = quickReactionEmojis,
             recentEmojis = recentEmojiRecentsOwner.recents,
             onEmojiUsed = { recentEmojiRecentsOwner.onEmojiUsed(it) },
-            isActionMenuOpen = openActionMenuId == presentationId,
+            isActionMenuOpen = ownsMenu,
             onActionMenuOpenChange = { open ->
                 if (open) actions.clearSelectedText()
                 if (open) {
@@ -235,12 +236,17 @@ internal fun ConversationTimelineItem(
             onQuickReactionsSave = { actions.saveQuickReactions(it) },
             onReplyPreviewClick = { messageNavigator.navigateToReplyTarget(it) },
             composerGate = rows.composerGate,
+            // Only group events offer Wave. Plain rows need no edit or reply subscription.
             onWave =
-                if (rows.composerGate == ComposerGate.COMPOSER && canWave()) {
+                if (
+                    rows.composerGate == ComposerGate.COMPOSER &&
+                    MessageProjector.isGroupSystem(item.record) &&
+                    controller.canWave()
+                ) {
                     wave@{ accountIdHex, onAccepted ->
-                        if (!canWave()) return@wave
+                        if (!controller.canWave()) return@wave
                         val npub = appState.resolveNpubForDisplay(accountIdHex)
-                        if (!canWave()) return@wave
+                        if (!controller.canWave()) return@wave
                         if (npub.isBlank()) {
                             appState.present(R.string.send_failed)
                             return@wave
@@ -267,3 +273,6 @@ internal fun ConversationTimelineItem(
         )
     }
 }
+
+/** Check again when a previously enabled Wave is tapped after a change to the draft. */
+private fun ConversationController.canWave() = canSendMessages && editingMessageId == null && replyingTo == null

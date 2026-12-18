@@ -82,13 +82,13 @@ private class ChatListResumeBaselineState(
 }
 
 /**
- * Places a head promoted while the user could not watch at the top before the
- * layout that shows it, so the first drawn frame is the one that takes a tap
- * (#3780). Live promotions keep the animated correction in
- * [ChatListActiveHeadScrollEffect], under the same top-of-list rules.
+ * While stopped or resuming, place the new head before the first interactive frame (#3780).
+ * For a visible live promotion at the very top, request the unchanged scroll coordinate.
+ * This drops the old head's key anchor while preserving keyed placement. Otherwise the list
+ * follows the former head down a slot and scrolls back during the row animation.
  */
 @Composable
-internal fun chatListResumeHeadSnap(
+internal fun chatListHeadAnchorForMeasure(
     listState: LazyListState,
     activeHeadId: String?,
     pinnedOrder: List<String>,
@@ -104,18 +104,20 @@ internal fun chatListResumeHeadSnap(
         composed.pinnedOrder = pinnedOrder
         // Runs after apply and before this frame's measure, so the list state
         // still describes the viewport the user last saw.
-        if (resumeBaselineActive &&
+        val followsHead =
             previousPinnedOrder == pinnedOrder &&
-            shouldSnapChatListForHeadReorder(
-                previousHeadId = previousHeadId,
-                currentHeadId = activeHeadId,
-                preReorderFirstVisibleItemIndex = listState.firstVisibleItemIndex,
-                isScrollInProgress = listState.isScrollInProgress,
-                isActiveList = isActiveList,
-            )
-        ) {
-            listState.requestScrollToItem(0)
-        }
+                shouldSnapChatListForHeadReorder(
+                    previousHeadId = previousHeadId,
+                    currentHeadId = activeHeadId,
+                    preReorderFirstVisibleItemIndex = listState.firstVisibleItemIndex,
+                    isScrollInProgress = listState.isScrollInProgress,
+                    isActiveList = isActiveList,
+                )
+        if (!followsHead) return@SideEffect
+        val visiblePromotionAtTop =
+            listState.firstVisibleItemScrollOffset == 0 &&
+                listState.layoutInfo.visibleItemsInfo.any { it.key == activeHeadId }
+        if (resumeBaselineActive || visiblePromotionAtTop) listState.requestScrollToItem(0)
     }
 }
 

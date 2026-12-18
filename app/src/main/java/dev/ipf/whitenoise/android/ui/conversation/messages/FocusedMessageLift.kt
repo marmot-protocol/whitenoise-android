@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -32,12 +34,13 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
-import kotlinx.coroutines.flow.filterNotNull
+import dev.ipf.whitenoise.android.ui.conversation.BubbleFrameHandoff
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+private const val POPUP_FRAME_LIMIT = 2
 private const val FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS = 180L
 private const val FOCUSED_SIZE_MATCH_TOLERANCE_PX = 2f
 private const val FOCUSED_COMPACT_TRAVEL_END = 0.90f
@@ -59,6 +62,7 @@ internal data class FocusedLiftContainerStyle(
     val borderWidth: Dp = 1.dp,
     val cornerRadius: Dp = DefaultFocusedBubbleCornerRadius,
     val lockSourceWidth: Boolean = true,
+    val lastLineDepth: () -> Float? = { null },
 )
 
 /** Matches the preview to the actual source drawing across the host and popup windows. */
@@ -71,35 +75,62 @@ internal class FocusedMessageLift(
     var target by mutableStateOf<Rect?>(null)
     var ready by mutableStateOf(false)
         private set
+
+    /** The activity may dim the transcript once the popup has drawn its first visible preview. */
+    var backdropReady by mutableStateOf(false)
+        private set
+
+    val firstFrame = BubbleFrameHandoff()
     var motionStarted by mutableStateOf(false)
         private set
     private var origin by mutableStateOf<FocusedMessageSourceBounds?>(null)
     private var exit by mutableStateOf<FocusedLiftExit?>(null)
+
+    /** Keep the chat at least as blurred and dim as the return frame still visible in the popup. */
+    var returnBackdropPresence by mutableFloatStateOf(0f)
+        private set
+
     var clearLandingPicture by mutableStateOf(false)
         private set
+
+    /** The commands can fade on tap while the popup still owns the message picture. */
+    val editControlsAlpha = Animatable(1f)
+
+    /** Retire input once on tap. Only drawing should observe the later change in picture ownership. */
+    var handoffStarted by mutableStateOf(false)
     var handedOff by mutableStateOf(false)
         private set
     private var landingPictureCleared by mutableStateOf(false)
 
     /** Hands the lifted bubble over to an overlay (e.g. edit flight) without returning it to the transcript. */
     fun handoffToOverlay() {
+        handoffStarted = true
         handedOff = true
         source?.routeDrawingToOverlay(false)
     }
 
     /** Latch the entry point after the destination and IME settle, while the source is still visible. */
-    fun present() {
+    fun present(hasPreview: Boolean = source != null) {
         if (ready) return
         origin = source?.takeIf { motionEnabled && it.canTravel }?.bounds()
         ready = true
+        backdropReady = !hasPreview
         if (!motionEnabled) motionStarted = true
     }
 
     /** Starts the shared transition clock once the popup's first resting frame has committed. */
-    suspend fun startMotionAfterFirstDraw() {
+    suspend fun startMotionAfterFirstDraw(hardware: Boolean) {
         if (motionStarted) return
-        if (motionEnabled) {
-            // Let the popup window draw and commit frame 0 (surface + fonts) before the clock ticks.
+        if (hardware) {
+            // A hardware window can skip a commit callback. Keep requesting frames so the
+            // popup cannot stall at zero opacity when no other animation is running.
+            var remaining = POPUP_FRAME_LIMIT
+            while (!firstFrame.isReleased && remaining > 0) {
+                withFrameNanos {}
+                remaining--
+            }
+        } else {
+            // Software hosts have no window commit callbacks.
             withFrameNanos {}
             withFrameNanos {}
         }
@@ -110,10 +141,12 @@ internal class FocusedMessageLift(
     fun dismiss(progress: Float) {
         val destination = target?.takeIf { canStartDismiss(progress) } ?: return
         val drawnSource = source?.takeIf { it.drawingWidth > 0 }
+        val landing = drawnSource?.bounds()?.takeIf { !motionEnabled || origin != null }
+        if (motionEnabled && landing != null) returnBackdropPresence = progress
         exit =
             FocusedLiftExit(
                 start = frame(destination, progress),
-                landing = drawnSource?.bounds()?.takeIf { !motionEnabled || origin != null },
+                landing = landing,
                 progress = progress,
             )
     }
@@ -134,31 +167,44 @@ internal class FocusedMessageLift(
     /** Wait for the transcript and clear the popup picture before dismissal can move the row. */
     suspend fun awaitTranscriptDraw() {
         val transcript = source?.takeIf { !handedOff && exit?.landing != null } ?: return
-        val liveBounds = transcript.bounds() ?: return
-        val landing = transcript.prepareLanding(liveBounds)
-        withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
-            awaitAlignedTranscriptDraw(transcript, landing)
-            // Once the row has drawn, let it follow any reflow while the popup clears its last picture.
-            transcript.routeDrawingToOverlay(false)
-            clearLandingPicture = true
-            snapshotFlow { landingPictureCleared }.first { it }
-            withFrameNanos {}
+        try {
+            val liveBounds = transcript.bounds() ?: return
+            val landing = transcript.prepareLanding(liveBounds)
+            withTimeoutOrNull(FOCUSED_LANDING_DRAW_TIMEOUT_MILLIS) {
+                if (!awaitAlignedTranscriptDraw(transcript, landing)) return@withTimeoutOrNull
+                // Once the row has drawn, let it follow any reflow while the popup clears its last picture.
+                transcript.routeDrawingToOverlay(false)
+                clearLandingPicture = true
+                snapshotFlow { landingPictureCleared }.first { it }
+                withFrameNanos {}
+            }
+        } finally {
+            // A detached source or a missed landing draw must also clear the popup and its backdrop.
+            if (!clearLandingPicture) {
+                transcript.routeDrawingToOverlay(false)
+                clearLandingPicture = true
+            }
+            returnBackdropPresence = 0f
         }
-        if (!clearLandingPicture) transcript.routeDrawingToOverlay(false)
     }
 
     /** Wait a frame after the popup draws at the current bounds before offering the row back. */
     private suspend fun awaitAlignedTranscriptDraw(
         transcript: FocusedMessageSource,
         landing: FocusedMessageLanding,
-    ) {
-        do {
-            val drawn = snapshotFlow { landing.drawnBounds?.takeIf { it == landing.bounds } }.filterNotNull().first()
+    ): Boolean {
+        while (transcript.awaitAttachedFrameUntil { landing.drawnBounds == landing.bounds }) {
+            val drawn = landing.bounds
             withFrameNanos {}
+            if (transcript.bounds() == null) break
             landing.present(drawn)
-            snapshotFlow { transcript.drawnInTranscript || drawn != landing.bounds }.first { it }
+            returnBackdropPresence = 0f
+            val sourceUpdated =
+                transcript.awaitAttachedFrameUntil { transcript.drawnInTranscript || drawn != landing.bounds }
             withFrameNanos {}
-        } while (!landing.canReveal(transcript.bounds()) || !transcript.drawnInTranscript)
+            if (sourceUpdated && landing.canReveal(transcript.bounds()) && transcript.drawnInTranscript) return true
+        }
+        return false
     }
 
     /** A completed overlay draw lets the close callback change the surrounding layout. */
@@ -166,14 +212,25 @@ internal class FocusedMessageLift(
         landingPictureCleared = true
     }
 
-    /** Keep ownership through the aligned return, or until the bubble fades when the row is gone. */
-    fun ownsSource(
+    /**
+     * The activity can reach zero while the popup still shows the previous bubble and rail.
+     * Follow the picture just drawn, keeping the last nonzero value until the landing is presented.
+     */
+    fun onPreviewDrawn(
         frame: FocusedLiftFrame,
         presence: Float,
-    ): Boolean {
+    ) {
         val returning = exit
-        if (returning != null) return returning.landing != null || presence > 0f
-        return origin != null || !frame.showPreview || presence >= 1f
+        // Reduced motion and a fast clock can reach full presence before the popup draws.
+        if (returning == null && frame.opacity > 0f) backdropReady = true
+        if (motionEnabled && returning?.landing != null && presence > 0f) returnBackdropPresence = presence
+        val ownsSource =
+            if (returning != null) {
+                returning.landing != null || presence > 0f
+            } else {
+                origin != null || !frame.showPreview || presence >= 1f
+            }
+        source?.routeDrawingToOverlay(ownsSource)
     }
 
     /** Drawable geometry and picture for one value of the overlay's shared transition clock. */
@@ -193,6 +250,15 @@ internal class FocusedMessageLift(
             else -> openingFrame(start, destination, progress, isMedia = source?.isMedia == true)
         }
     }
+}
+
+/** Layout coordinate detachment can happen without a snapshot state write. */
+private suspend fun FocusedMessageSource.awaitAttachedFrameUntil(ready: () -> Boolean): Boolean {
+    while (bounds() != null) {
+        if (ready()) return true
+        withFrameNanos {}
+    }
+    return false
 }
 
 /** Computes one opening frame: compact text travels inside one rounded shell, then blends at exact target size. */
@@ -342,9 +408,7 @@ internal fun Modifier.focusedLiftPreview(
         drawFocusedPicture(source, destination, frame, lift.containerStyle)
         if (landing != null && landingBounds != null) landing.acknowledge(landingBounds)
         // The recorded drawing has now reached the popup. Keep the layout footprint but suppress its second copy.
-        if (source != null) {
-            source.routeDrawingToOverlay(lift.ownsSource(frame, progress))
-        }
+        lift.onPreviewDrawn(frame, progress)
     }
 
 /** Draw the frame's chosen picture inside the part that was visible in the transcript. */
@@ -382,7 +446,7 @@ private fun ContentDrawScope.drawCompactingRoundedBubble(
         drawPath(shapePath, containerStyle.fillColor)
     }
     clipPath(shapePath) {
-        this@drawCompactingRoundedBubble.drawLiftContent(source, bounds, frame, containerStyle?.fillColor)
+        this@drawCompactingRoundedBubble.drawLiftContent(source, bounds, frame, containerStyle)
     }
     if (containerStyle != null && containerStyle.borderColor.isSpecified && containerStyle.borderWidth > 0.dp) {
         val strokePx = containerStyle.borderWidth.toPx()
@@ -403,18 +467,18 @@ private fun ContentDrawScope.drawLiftContent(
     source: FocusedMessageSource?,
     bounds: Rect,
     frame: FocusedLiftFrame,
-    featherColor: Color? = null,
+    style: FocusedLiftContainerStyle? = null,
 ) {
     drawLiftLayer(bounds, frame.opacity) {
         val hasSource = source != null && source.drawingWidth > 0
         when {
             hasSource && !frame.showPreview && frame.previewBlend <= 0f -> {
                 source.drawTravelPicture(this, bounds)
-                drawCompactBottomFeather(bounds, frame.compactTravel, featherColor)
+                drawCompactBottomFeather(bounds, frame.compactTravel, style)
             }
             hasSource && !frame.showPreview && frame.previewBlend < 1f -> {
                 source.drawTravelPicture(this, bounds)
-                drawCompactBottomFeather(bounds, frame.compactTravel, featherColor)
+                drawCompactBottomFeather(bounds, frame.compactTravel, style)
                 drawLiftLayer(bounds, frame.previewBlend) {
                     withTransform({ translate(bounds.left, bounds.top) }) {
                         this@drawLiftContent.drawContent()
@@ -433,16 +497,16 @@ private fun ContentDrawScope.drawLiftContent(
 }
 
 /**
- * Feathers the bottom edge of a compacting text bubble into [featherColor] so outgoing lines dissolve
+ * Feathers the bottom edge of a compacting text bubble into the bubble fill so outgoing lines dissolve
  * softly instead of clipping mid-glyph and the source's bottom line clears before the ellipsized footer fades in.
  */
-private fun DrawScope.drawCompactBottomFeather(
+internal fun DrawScope.drawCompactBottomFeather(
     bounds: Rect,
     compactTravel: Float,
-    featherColor: Color?,
+    style: FocusedLiftContainerStyle?,
 ) {
-    val color = featherColor?.takeIf { it.isSpecified }
-    if (color == null || compactTravel <= 0f || bounds.height <= 0f) return
+    if (style == null || !style.fillColor.isSpecified || compactTravel <= 0f) return
+    val color = style.fillColor
     val baseHeightPx = FocusedCompactFeatherTravelHeight.toPx()
     val handoffHeightPx = FocusedCompactFeatherHandoffHeight.toPx()
     val handoffRamp = focusedRamp(compactTravel, FOCUSED_COMPACT_FEATHER_SETTLE_START, 1f)
@@ -450,8 +514,16 @@ private fun DrawScope.drawCompactBottomFeather(
     val featherHeight =
         ((baseHeightPx + (handoffHeightPx - baseHeightPx) * handoffRamp) * entryRamp)
             .coerceAtMost(bounds.height * FOCUSED_COMPACT_FEATHER_MAX_RATIO)
-    if (featherHeight <= 0f) return
-    val top = bounds.bottom - featherHeight
+    // Finish covering the old line before the ellipsis appears. Leave all earlier lines intact.
+    val depth = style.lastLineDepth()?.coerceIn(0f, bounds.height) ?: 0f
+    val coverRamp = if (depth > 0f) handoffRamp else 0f
+    val covered = depth * coverRamp
+    val end = bounds.bottom - covered
+    val top = (end - featherHeight * (1f - coverRamp * 0.9f)).coerceAtLeast(bounds.top)
+    if (end <= top) {
+        drawRect(color, bounds.topLeft, bounds.size)
+        return
+    }
     drawRect(
         brush =
             Brush.verticalGradient(
@@ -459,10 +531,10 @@ private fun DrawScope.drawCompactBottomFeather(
                 FOCUSED_COMPACT_FEATHER_MID_STOP to color.copy(alpha = FOCUSED_COMPACT_FEATHER_MID_ALPHA),
                 1f to color,
                 startY = top,
-                endY = bounds.bottom,
+                endY = end,
             ),
         topLeft = Offset(bounds.left, top),
-        size = Size(bounds.width, featherHeight),
+        size = Size(bounds.width, bounds.bottom - top),
     )
 }
 

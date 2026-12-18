@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,16 +19,16 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Mark read must not run from a locked device: Android is asked to unlock first and the receiver refuses. */
+/** The receiver refuses Mark read while the device is locked. */
 @RunWith(AndroidJUnit4::class)
 @PullRequestDeviceSmoke
 class NotificationActionDeviceLockDeviceTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
 
-    /** The platform Notification built from the real factory carries the unlock requirement on Mark read. */
+    /** Mark read stays in the shade without asking SystemUI to unlock the phone. */
     @Test
     @SdkSuppress(minSdkVersion = 31)
-    fun markReadActionOnThePlatformNotificationRequiresUnlock() {
+    fun markReadActionOnThePlatformNotificationUsesBackgroundBroadcast() {
         val action = markReadAction()
         val compatAction =
             NotificationInteractionFactory(context, NotificationTapTokens.create(context))
@@ -41,7 +42,10 @@ class NotificationActionDeviceLockDeviceTest {
                 .addAction(compatAction)
                 .build()
 
-        assertTrue(notification.actions.single().isAuthenticationRequired)
+        val posted = notification.actions.single()
+        assertTrue(posted.actionIntent.isBroadcast)
+        assertFalse(posted.isAuthenticationRequired)
+        assertFalse(compatAction.showsUserInterface)
     }
 
     /** A real broadcast intent delivered while the device is locked queues no Mark read work. */

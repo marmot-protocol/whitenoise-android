@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,7 +71,10 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.pageInputGuard
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.common.surfacePageAcceptsInput
+import dev.ipf.whitenoise.android.ui.common.surfacePageTransition
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -187,15 +189,15 @@ internal fun DisappearingMessagesPickerSheet(
         modifier = Modifier.testTag(DISAPPEARING_PICKER_TAG),
         sheetState = sheetState,
     ) {
-        BackHandler(enabled = page == DisappearingSheetPage.Custom && !closing) {
-            page = DisappearingSheetPage.Presets
-        }
+        BackHandler(page == DisappearingSheetPage.Custom && !closing) { page = DisappearingSheetPage.Presets }
         AnimatedContent(
             targetState = page,
-            transitionSpec = { disappearingPageTransition(motion, targetState == DisappearingSheetPage.Custom) },
+            transitionSpec = { surfacePageTransition(motion, targetState == DisappearingSheetPage.Custom) },
             label = "disappearing-sheet-page",
         ) { shown ->
-            Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
+            val active = surfacePageAcceptsInput(motion, shown == page)
+            // Guard the complete subtree, including the page's own scroll semantics and pointer handler.
+            Box(Modifier.pageInputGuard(active)) {
                 when (shown) {
                     DisappearingSheetPage.Presets ->
                         DisappearingPresetsPage(
@@ -205,9 +207,10 @@ internal fun DisappearingMessagesPickerSheet(
                             confirmOpen = confirmOpen,
                             confirmIdentity = confirmIdentity,
                             confirmEnabled = confirmEnabled && !closing,
-                            onChoose = ::choose,
-                            onCustom = { if (!closing) page = DisappearingSheetPage.Custom },
+                            onChoose = { if (page == shown) choose(it) },
+                            onCustom = { if (!closing && page == shown) page = DisappearingSheetPage.Custom },
                             onConfirm = { secs ->
+                                if (page != shown || !confirmOpen || closing) return@DisappearingPresetsPage
                                 selected = secs
                                 close(secs)
                             },
@@ -217,7 +220,7 @@ internal fun DisappearingMessagesPickerSheet(
                         DisappearingCustomPage(
                             initialSecs = selected.takeIf { it > 0L } ?: 60L,
                             onBack = { page = DisappearingSheetPage.Presets },
-                            onSet = ::choose,
+                            onSet = { if (page == shown) choose(it) },
                         )
                 }
             }
@@ -241,7 +244,7 @@ private fun DisappearingPresetsPage(
     onCancelConfirm: () -> Unit,
 ) {
     val motion = rememberSystemAnimationsEnabled()
-    Column(Modifier.fillMaxWidth().padding(bottom = WhiteNoiseSheetInset)) {
+    Column(Modifier.fillMaxWidth().fadingVerticalScroll().padding(bottom = WhiteNoiseSheetInset)) {
         WhiteNoiseSheetHeader(stringResource(R.string.disappearing_messages))
         Column(Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSheetInset)) {
             Text(
@@ -529,6 +532,7 @@ private fun DisappearingCustomPage(
     Column(
         Modifier
             .fillMaxWidth()
+            .fadingVerticalScroll()
             .padding(bottom = WhiteNoiseSpacing.Section)
             .testTag(DISAPPEARING_CUSTOM_PAGE_TAG),
         verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related),

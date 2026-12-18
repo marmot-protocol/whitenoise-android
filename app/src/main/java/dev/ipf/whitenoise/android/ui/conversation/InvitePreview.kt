@@ -159,6 +159,8 @@ internal fun ConversationInviteActions(
             inviterName = inviterName,
             receivingAccount = inviteReceivingAccount(appState, controller),
             mutationInFlight = controller.mutationInFlight,
+            keyCheck = rememberInviteKeyCheck(appState, controller),
+            retryKeys = appState.peerKeyChanges::invalidate,
             inviterAccountId = inviterAccount,
             inviterPublishedName = inviterPublishedName,
             inviterNip05 = inviterNip05,
@@ -193,6 +195,8 @@ internal fun InvitationActions(
     inviterPublishedName: String? = null,
     inviterNip05: String? = null,
     warningBanner: (@Composable () -> Unit)? = null,
+    keyCheck: InviteKeyCheck = InviteKeyCheck.CLEAR,
+    retryKeys: () -> Unit = {},
 ) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Box(
@@ -218,7 +222,9 @@ internal fun InvitationActions(
                 if (receivingAccount != null) {
                     InvitationReceivingAccountRow(receivingAccount)
                 }
+                InviteKeyExplanation(keyCheck, retryKeys)
                 InvitationActionButtons(
+                    canAccept = keyCheck == InviteKeyCheck.CLEAR,
                     mutationInFlight = mutationInFlight,
                     onAccept = onAccept,
                     onDecline = onDecline,
@@ -232,6 +238,7 @@ internal fun InvitationActions(
 @Suppress("FunctionNaming")
 @Composable
 private fun InvitationActionButtons(
+    canAccept: Boolean,
     mutationInFlight: Boolean,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
@@ -250,6 +257,7 @@ private fun InvitationActionButtons(
         }
         WhiteNoiseButton(
             onClick = onAccept,
+            enabled = canAccept,
             modifier = Modifier.weight(1f).performanceTestTag(PerformanceTestTags.JOIN_INVITE),
             loading = mutationInFlight,
             loadingLabel = acceptLabel,

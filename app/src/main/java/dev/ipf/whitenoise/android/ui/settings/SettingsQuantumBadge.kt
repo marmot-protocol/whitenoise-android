@@ -3,14 +3,10 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -38,6 +33,7 @@ import dev.ipf.whitenoise.android.state.affectsDeviceSecurityStatus
 import dev.ipf.whitenoise.android.state.fetchDeviceSecurityStatus
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.HoldClaim
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.claimsHold
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
@@ -49,9 +45,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 internal const val SETTINGS_QUANTUM_READY_BADGE_TAG = "settings.quantum_ready_badge"
-private const val QUANTUM_BADGE_SURFACE_ALPHA = 0.14f
-private val QUANTUM_BADGE_SIZE = 28.dp
-private val QUANTUM_BADGE_ICON_SIZE = 18.dp
+private val QUANTUM_BADGE_SIZE = 20.dp
 
 /**
  * Observes MDK's [DeviceSecurityStatusFfi] for the active account while started, serializing all signal
@@ -169,31 +163,23 @@ internal fun QuantumSafeReadyBadge(
                 .testTag(SETTINGS_QUANTUM_READY_BADGE_TAG)
                 .explainOnLongPress(Explanation(readyLabel, explanation)),
     ) {
-        Surface(
-            color = accent.copy(alpha = QUANTUM_BADGE_SURFACE_ALPHA),
-            shape = CircleShape,
+        Icon(
+            painter = painterResource(R.drawable.ic_quantum_safe_lock),
+            contentDescription = readyLabel,
+            tint = accent,
             modifier = Modifier.size(QUANTUM_BADGE_SIZE),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_verified_user),
-                    contentDescription = readyLabel,
-                    tint = accent,
-                    modifier = Modifier.size(QUANTUM_BADGE_ICON_SIZE),
-                )
-            }
-        }
+        )
     }
 }
 
 /** Explains the profile row's quantum-safe readiness indicator when tapped. */
 @Composable
 internal fun QuantumSafeReadyDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                painter = painterResource(R.drawable.ic_verified_user),
+                painter = painterResource(R.drawable.ic_quantum_safe_lock),
                 contentDescription = null,
                 tint = MaterialTheme.statusColors.success,
             )
@@ -201,7 +187,7 @@ internal fun QuantumSafeReadyDialog(onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.quantum_safe_ready)) },
         text = { Text(stringResource(R.string.quantum_safe_ready_details)) },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = dismiss, enabled = acceptsInput) {
                 Text(stringResource(R.string.ok))
             }
         },

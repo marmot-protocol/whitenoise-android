@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.emptyTimelinePage
+import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -70,34 +71,43 @@ class ComposerSlashCommandMotionDeviceTest {
         val slash = checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS))
         SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        slash.click()
-        assertNotNull(device.wait(Until.findObject(By.textContains("/compact")), TIMEOUT_MS))
-        assertFalse("the slash command palette must leave the keyboard closed", waitForIme(visible = true))
-        SystemClock.sleep(INSPECTION_PAUSE_MS)
+        scenario.scenario.traceMotionFrames("slash") { mark ->
+            mark("open")
+            slash.click()
+            assertNotNull(device.wait(Until.findObject(By.textContains("/compact")), TIMEOUT_MS))
+            assertFalse("the slash command palette must leave the keyboard closed", waitForIme(visible = true))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        device.pressBack()
-        assertTrue("Back closes the palette", device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
-        assertFalse(waitForIme(visible = true))
-        SystemClock.sleep(INSPECTION_PAUSE_MS)
+            mark("back")
+            device.pressBack()
+            assertTrue("Back closes the palette", device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
+            assertFalse(waitForIme(visible = true))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
-        val compact = checkNotNull(device.wait(Until.findObject(By.textContains("/compact")), TIMEOUT_MS))
-        compact.click()
-        assertTrue(device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
-        assertTrue("picking a command raises the keyboard for its arguments", waitForIme(visible = true))
-        SystemClock.sleep(INSPECTION_PAUSE_MS)
+            mark("reopen")
+            checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
+            val compact = checkNotNull(device.wait(Until.findObject(By.textContains("/compact")), TIMEOUT_MS))
+            mark("pick")
+            compact.click()
+            assertTrue(device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
+            assertTrue("picking a command raises the keyboard for its arguments", waitForIme(visible = true))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        device.pressBack()
-        assertTrue("Back should dismiss the keyboard", waitForIme(visible = false))
-        SystemClock.sleep(INSPECTION_PAUSE_MS)
+            mark("hide_ime")
+            device.pressBack()
+            assertTrue("Back should dismiss the keyboard", waitForIme(visible = false))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
-        assertNotNull(device.wait(Until.findObject(By.textContains("/autocompact")), TIMEOUT_MS))
-        SystemClock.sleep(INSPECTION_PAUSE_MS)
+            mark("open_with_draft")
+            checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
+            assertNotNull(device.wait(Until.findObject(By.textContains("/autocompact")), TIMEOUT_MS))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
 
-        checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
-        assertTrue(device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
-        SystemClock.sleep(INSPECTION_PAUSE_MS)
+            mark("close_with_draft")
+            checkNotNull(device.wait(Until.findObject(By.res(shortcutRes)), TIMEOUT_MS)).click()
+            assertTrue(device.wait(Until.gone(By.textContains("/autocompact")), TIMEOUT_MS))
+            SystemClock.sleep(INSPECTION_PAUSE_MS)
+        }
     }
 
     @OptIn(ExperimentalComposeUiApi::class)

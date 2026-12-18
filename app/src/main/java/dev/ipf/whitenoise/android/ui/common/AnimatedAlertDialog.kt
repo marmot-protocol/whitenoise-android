@@ -79,6 +79,8 @@ internal fun AnimatedAlertDialog(
     source: PopupSourceActivation? = null,
     border: BorderStroke? = null,
     presentationReady: Boolean = true,
+    closeKey: Any? = Unit,
+    onDismissStep: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val appWindowWidth = LocalWindowInfo.current.containerDpSize.width
@@ -88,7 +90,8 @@ internal fun AnimatedAlertDialog(
     var dialogView by remember(source) { mutableStateOf<View?>(null) }
     var windowReady by remember(source) { mutableStateOf(false) }
     var sourceCurrent by remember(source) { mutableStateOf(true) }
-    val ready = (!measured || !sourceCurrent || windowReady) && presentationReady
+    val sourceEligible = measured && sourceCurrent
+    val ready = (!sourceEligible || windowReady) && presentationReady
     val surface =
         rememberPopupSurfaceMotion(
             true,
@@ -98,6 +101,7 @@ internal fun AnimatedAlertDialog(
             onDismissStart = onDismissStart,
             presentationReady = ready,
             inputDuringEntry = !measured,
+            closeKey = closeKey,
         )
     if (!surface.visible) return
     // Frames read presence in layout and draw; composition only needs the moment the morph ends.
@@ -124,7 +128,7 @@ internal fun AnimatedAlertDialog(
         }
     }
     AlertDialog(
-        onDismissRequest = surface.dismiss,
+        onDismissRequest = { surface.dismissOrReturn(onDismissStep) },
         confirmButton = {
             val view = LocalView.current
             androidx.compose.runtime.SideEffect { dialogView = view }
@@ -132,7 +136,6 @@ internal fun AnimatedAlertDialog(
             val window = (view.parent as? DialogWindowProvider)?.window
             val nativeWindowSize = remember(window) { window?.attributes?.let { it.width to it.height } }
             LaunchedEffect(window, nativeWidth, measured, sourceCurrent) {
-                val sourceEligible = measured && sourceCurrent
                 if (sourceEligible && window != null && nativeWidth != null) {
                     // Retain Material's ordinary measured width; only its native drawing window expands.
                     destination = Rect.Zero
@@ -145,7 +148,7 @@ internal fun AnimatedAlertDialog(
                         sourceCurrent = false
                         surface.invalidateSource()
                     }
-                } else if ((!measured || !sourceCurrent) && nativeWindowSize != null) {
+                } else if (!sourceEligible && nativeWindowSize != null) {
                     window?.setLayout(nativeWindowSize.first, nativeWindowSize.second)
                 }
             }
@@ -155,19 +158,14 @@ internal fun AnimatedAlertDialog(
             Modifier
                 .dialogWidthBounds(appWindowWidth)
                 .then(
-                    if (measured && sourceCurrent) {
+                    if (sourceEligible) {
                         Modifier.graphicsLayer { alpha = if (ready) 1f else 0f }
                     } else {
                         surface.modifier()
                     },
                 ).then(surface.inputModifier())
-                .then(
-                    if (measured && sourceCurrent && nativeWidth != null) {
-                        Modifier.requiredWidth(nativeWidth!!)
-                    } else {
-                        Modifier
-                    },
-                ).onGloballyPositioned { coordinates ->
+                .then(if (sourceEligible && nativeWidth != null) Modifier.requiredWidth(nativeWidth!!) else Modifier)
+                .onGloballyPositioned { coordinates ->
                     if (measured) {
                         if (nativeWidth == null) nativeWidth = with(density) { coordinates.size.width.toDp() }
                         dialogView?.let { destination = coordinates.motionBoundsOnScreen(it) }
@@ -196,6 +194,15 @@ internal fun AnimatedAlertDialog(
         tonalElevation = if (morphing) WhiteNoiseElevation.None else tonalElevation,
         properties = properties,
     )
+}
+
+/** Back and outside taps may leave a nested step, but must never replace a terminal action during exit. */
+private fun PopupSurfaceMotion.dismissOrReturn(onDismissStep: (() -> Unit)?) {
+    if (onDismissStep == null) {
+        dismiss()
+    } else if (acceptsInput) {
+        onDismissStep()
+    }
 }
 
 /**
