@@ -426,7 +426,37 @@ class MarmotMaintenanceLifecycleTest {
             }
         }
 
-    /** A retired runtime, generation or account cannot transfer its wake or an outstanding result. */
+    /** A sibling wipe fences old reads while the surviving account keeps only its remaining wake time. */
+    @Test
+    fun siblingWipePreservesTheCurrentPostLinkDeadline() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingMaintenanceMarmot()
+            withLifecycleScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice", "bob"))
+                lifecycle.reportPostLinkWork(joining = false, receiving = true)
+                runCurrent()
+                assertEquals(listOf("pause:bob"), marmot.calls)
+                advanceTimeBy(9 * 60_000L)
+
+                val beforeWipe = checkNotNull(lifecycle.postLinkRead("alice"))
+                lifecycle.onRuntimeGenerationChanged(generation = 2, runtime = marmot, started = true)
+                lifecycle.onAccountsChanged(listOf("alice"))
+                beforeWipe(false, false)
+                runCurrent()
+                assertEquals(listOf("pause:bob", "resume:alice"), marmot.calls)
+
+                advanceTimeBy(60_000L)
+                runCurrent()
+                assertEquals(listOf("pause:bob", "resume:alice", "pause:alice"), marmot.calls)
+
+                lifecycle.reportPostLinkWork(joining = false, receiving = true)
+                runCurrent()
+                assertEquals(listOf("pause:bob", "resume:alice", "pause:alice"), marmot.calls)
+            }
+        }
+
+    /** Retired accounts and runtimes cannot transfer wakes, and old generations cannot transfer outstanding reads. */
     @Test
     fun retiredPostLinkReadsCannotWakeTheirSuccessors() =
         runTest {

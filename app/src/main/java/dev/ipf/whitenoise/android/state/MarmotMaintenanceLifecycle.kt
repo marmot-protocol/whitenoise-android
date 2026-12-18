@@ -45,7 +45,7 @@ internal class MarmotMaintenanceLifecycle(
         var applied: AppliedState = AppliedState.RESUMED
         var job: Job? = null
         var operationWakes = 0
-        var postLink = PostLinkWake()
+        val postLink = PostLinkWake()
     }
 
     private class PostLinkWake {
@@ -136,9 +136,8 @@ internal class MarmotMaintenanceLifecycle(
                 } else {
                     slots.values.forEach { slot ->
                         slot.applied = AppliedState.UNCERTAIN
-                        // Admitted work on a surviving account still owns its wake on this engine.
-                        slot.postLink.expiry?.cancel()
-                        slot.postLink = PostLinkWake()
+                        // Keep the original deadline for surviving work and discard outstanding activity reads.
+                        slot.postLink.appliedSequence = slot.postLink.readSequence
                     }
                 }
                 currentRuntime = runtime
