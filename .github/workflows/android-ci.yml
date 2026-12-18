@@ -1120,25 +1120,39 @@ jobs:
         shell: bash
         run: |
           cache_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/build-cache-1"
+          tar_path="$RUNNER_TEMP/unit-compile-cache.tar"
+          list_file="$RUNNER_TEMP/unit-compile-cache.files"
+          mkdir -p "$cache_dir"
           cd "$cache_dir"
           probe=".atime-probe.$$"
           printf x > "$probe"
           touch -a -t 200001010000 "$probe"
           cat "$probe" > /dev/null
           atime_tracked=false
-          if [[ -n "$(find "$probe" -anewer "$RUNNER_TEMP/compile-started")" ]]; then
+          if [[ -f "$RUNNER_TEMP/compile-started" && -n "$(find "$probe" -anewer "$RUNNER_TEMP/compile-started")" ]]; then
             atime_tracked=true
           fi
           rm -f "$probe"
           if [[ "$atime_tracked" == true ]]; then
-            find . -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' \
-              \( -newer "$RUNNER_TEMP/compile-started" -o -anewer "$RUNNER_TEMP/compile-started" \) -print0 |
-              tar --null -T - -cf "$RUNNER_TEMP/unit-compile-cache.tar"
+            find . -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' ! -name '.atime-probe.*' \
+              \( -newer "$RUNNER_TEMP/compile-started" -o -anewer "$RUNNER_TEMP/compile-started" \) -print0 > "$list_file"
+            if [[ ! -s "$list_file" ]]; then
+              echo "::warning::No build-cache entries matched compile-started timestamp; packaging all build-cache entries"
+              find . -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' ! -name '.atime-probe.*' -print0 > "$list_file"
+            fi
           else
-            find . -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' -print0 |
-              tar --null -T - -cf "$RUNNER_TEMP/unit-compile-cache.tar"
+            echo "::warning::Filesystem did not track access times; packaging all build-cache entries"
+            find . -maxdepth 1 -type f ! -name '*.lock' ! -name 'gc.properties' ! -name '.atime-probe.*' -print0 > "$list_file"
           fi
-          tar -tf "$RUNNER_TEMP/unit-compile-cache.tar" | wc -l
+          if [[ -s "$list_file" ]]; then
+            tar --null -T "$list_file" -cf "$tar_path"
+          else
+            echo "::warning::Build cache directory $cache_dir has no entries to package"
+            dd if=/dev/zero bs=1024 count=1 of="$tar_path" status=none
+          fi
+          entry_count="$(tar -tf "$tar_path" | wc -l | tr -d ' ')"
+          tar_size="$(du -h "$tar_path" | awk '{print $1}')"
+          echo "Packaged $entry_count build-cache entries ($tar_size)"
 
       - name: Share compiled outputs with the unit shards
         if: success() && needs.changes.outputs.ci_mode != 'compile-pr' && (needs.changes.outputs.precheck != 'true' || matrix.flavor == 'Zapstore')

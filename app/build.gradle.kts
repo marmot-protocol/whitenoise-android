@@ -1492,6 +1492,8 @@ tasks.configureEach {
     // fingerprint different javaSources and miss compile*Kotlin / compile*JavaWithJavac.
     // Normalize that volatile comment before Gradle packs AidlCompile outputs into the cache.
     if (name.startsWith("compile") && name.endsWith("Aidl")) {
+        // Explicit cache-key input invalidates pre-fix AidlCompile cache entries once.
+        inputs.property("aidlHeaderNormalized", "v1")
         doLast {
             val usingHeader = Regex("(?m)^ \\* Using: .*$")
             outputs.files.files.forEach { root ->

@@ -216,12 +216,16 @@ the loopback ZSP v2 publisher, ktlint/detekt and Kotlin/Java compilation of Zaps
 Play main, unit-test and Android-test sources. Separate per-flavor runners use
 one active Gradle worker and a 5 GiB Kotlin daemon heap. Tooling owns benchmark
 source compilation in prechecks and benchmark assembly in full runs.
-In every lane, the isolated compile matrix compiles all three source sets (main,
-unit-test, and Android-test) once per flavor on a warm Kotlin daemon instead of
-contending with Robolectric forks on shard 0. It passes the build-cache entries
-written or read (`FROM-CACHE`) during compilation to that flavor's unit shards,
-which reuse them instead of recompiling; prechecks pass only Zapstore's. Legacy
-PR lanes retain Play Android-test Kotlin compilation in `secondary-variant`. In addition to targeted tests in the `develop` compile
+In `precheck`, `full`, and `compile-pr` lanes, the isolated compile matrix
+(`compile-tests`) compiles all three source sets (main, unit-test, and
+Android-test) for both Zapstore and Play on a warm Kotlin daemon instead of
+contending with Robolectric forks on shard 0. In `legacy-pr`, `compile-tests`
+compiles all three source sets for Zapstore only, while `secondary-variant`
+compiles and runs the Play flavor-sensitive path
+(`:app:compileDevPlayDebugAndroidTestKotlin` and Play flavor-sensitive unit
+tests). `compile-tests` passes the build-cache entries written or read
+(`FROM-CACHE`) during compilation to that flavor's unit shards, which reuse them
+instead of recompiling; prechecks pass only Zapstore's. In addition to targeted tests in the `develop` compile
 jobs, PR prechecks, including drafts, run the four Zapstore unit shards with the golden-owning tests from
 `config/screenshot-baseline-owners.txt`, along with
 `InvariantGateRegistryTest` and `SourceFileSizeRatchetTest`.
