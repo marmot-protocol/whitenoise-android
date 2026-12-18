@@ -10,6 +10,14 @@
         "test_ids": [
           "GRP-001"
         ]
+      },
+      {
+        "surface": "rememberOpenedProfileAvatar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/AvatarImageAvailability.kt",
+        "anchor": "fun rememberOpenedProfileAvatar(",
+        "test_ids": [
+          "CHL-017"
+        ]
       }
     ]
   }
