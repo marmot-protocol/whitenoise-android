@@ -167,9 +167,9 @@ class MountedAgentRecipientPrecedenceTest {
             }
         }
 
-    /** Requires membership evidence before applying a saved target to a seeded composer. */
+    /** A cached roster can omit a newly joined agent mentioned by the draft. */
     @Test
-    fun aSeededMemberCanSendWithoutATargetButCannotGuessRecipientsBeforeTheRosterLoads() =
+    fun aSeededMemberCanSendWithoutATargetButCannotGuessRecipientsFromACachedRoster() =
         runTest {
             val savedAgent = "a0".repeat(32)
             val otherAgent = "b0".repeat(32)
@@ -189,12 +189,25 @@ class MountedAgentRecipientPrecedenceTest {
                 val app = scriptedMediaSendAppState(dispatcher, native)
                 app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), ACCOUNT_REF)
                 app.knownAgentAccountsStore.rememberAll(ACCOUNT_REF, listOf(savedAgent, otherAgent))
-                val controller = mountedController(app, emptyList(), sent).apply { membersVerified = false }
+                val cachedRoster =
+                    listOf(
+                        AppGroupMemberRecordFfi(ACCOUNT_ID, ACCOUNT_REF, true),
+                        AppGroupMemberRecordFfi(savedAgent, null, false),
+                    )
+                val controller = mountedController(app, cachedRoster, sent).apply { membersVerified = false }
                 try {
+                    assertTrue(controller.membersLoaded)
                     assertTrue(app.sendConversationText(controller, text))
                     app.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, savedAgent)
+                    val cachedRoute = app.captureAgentPromptRoute(controller, hasRecipientPreview = true)
                     assertFalse(app.sendConversationText(controller, text))
                     assertEquals(listOf(text), sent)
+
+                    controller.membersVerified = true
+                    assertFalse(cachedRoute())
+                    controller.members = cachedRoster + AppGroupMemberRecordFfi(otherAgent, null, false)
+                    assertTrue(app.sendConversationText(controller, text))
+                    assertEquals(listOf(text, text), sent)
                 } finally {
                     finishMediaFixture(controller, app)
                 }

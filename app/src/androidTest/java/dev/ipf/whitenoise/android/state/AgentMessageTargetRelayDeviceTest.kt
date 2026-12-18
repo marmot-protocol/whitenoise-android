@@ -94,7 +94,7 @@ class AgentMessageTargetRelayDeviceTest {
                 state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), viewer.label)
                 state.knownAgentAccountsStore.rememberAll(viewer.label, peers.map { it.id })
                 state.agentMessageTargetPreferences.updateTarget(viewer.label, group, saved.id)
-                while (!controller.canSendMessages || !controller.membersLoaded) delay(100L)
+                while (!controller.canSendMessages || !controller.hasVerifiedRoster()) delay(100L)
                 assertEquals(saved.id, state.currentControllerTargetHex(controller))
                 val cases =
                     listOf(

@@ -23,7 +23,7 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
 ): String? {
     val targetHex = currentControllerTargetHex(controller) ?: return text
     if (text.isBlank()) return text
-    if (!controller.hasAgentAddressingRoster()) return null
+    if (!controller.hasVerifiedRoster()) return null
     val account = controller.conversationAccountRef ?: return null
     val members = controller.members
     val replySender = controller.replyingTo?.sender
@@ -36,8 +36,8 @@ internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
         ?.let { prependAgentMention(text, it) }
 }
 
-/** Group addressing waits for a loaded roster so explicit recipients can be checked. */
-private fun ConversationController.hasAgentAddressingRoster(): Boolean = membersLoaded && members.isNotEmpty()
+/** A cached roster can omit a newly joined agent or still include an agent that left. */
+internal fun ConversationController.hasVerifiedRoster() = membersVerified && membersLoaded && members.isNotEmpty()
 
 /** Captures the send route before a prompt can wait for address resolution, model admission or attachment consent. */
 internal fun WhiteNoiseAppState.captureAgentPromptRoute(
@@ -52,7 +52,7 @@ internal fun WhiteNoiseAppState.captureAgentPromptRoute(
     val activeAccount = activeAccountRef
     val target = currentControllerTargetHex(controller)
     val members = controller.members
-    val membersLoaded = controller.membersLoaded
+    val addressingRosterReady = controller.hasVerifiedRoster()
     val blocks = runtimeMirrors.blocks
     val blockRevision = blocks.revision
     val blockAccount = blocks.accountRef
@@ -71,7 +71,7 @@ internal fun WhiteNoiseAppState.captureAgentPromptRoute(
             (!hasRecipientPreview && target == null) ||
                 (
                     members == controller.members &&
-                        membersLoaded == controller.membersLoaded &&
+                        addressingRosterReady == controller.hasVerifiedRoster() &&
                         blockRevision == blocks.revision &&
                         blockAccount == blocks.accountRef &&
                         knownAgentsRevision == knownAgentAccountsStore.revision.value
@@ -91,7 +91,7 @@ internal suspend fun WhiteNoiseAppState.prepareAgentAddressedComposerPrompt(
     val sameRoute = captureAgentPromptRoute(controller)
     val addressed = addressGroupTextForAgent(controller, text)
     if (addressed == null) {
-        if (!controller.hasAgentAddressingRoster()) present(R.string.toast_send_membership_verifying)
+        if (!controller.hasVerifiedRoster()) present(R.string.toast_send_membership_verifying)
         return null
     }
     val models =
@@ -190,7 +190,7 @@ internal fun eligibleControllerTargetHex(
         isGroupMemberTarget(
             targetHex = storedHex,
             isDirect = false,
-            membersLoaded = controller.membersLoaded,
+            membersLoaded = controller.hasVerifiedRoster(),
             members = controller.members,
         )
     return storedHex.takeIf { !isSelf && !blockedOrUnresolved && validMember }

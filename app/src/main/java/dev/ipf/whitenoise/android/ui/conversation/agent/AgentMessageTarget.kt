@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentMessageTargetPreferences
 import dev.ipf.whitenoise.android.state.agentShortcutPinned
 import dev.ipf.whitenoise.android.state.eligibleControllerTargetHex
+import dev.ipf.whitenoise.android.state.hasVerifiedRoster
 
 /**
  * The default mention for group messages, picked in the composer's agent menu. An explicit agent mention takes
@@ -100,7 +101,7 @@ internal fun rememberAgentMessageTarget(
         val current = prefs.targetPubkeyHex(account, group)
         target.restore(eligibleControllerTargetHex(controller, pinned, current, includeWhileEditing = true))
     }
-    if (shouldClearDepartedTarget(stored, controller.membersLoaded, memberIds)) {
+    if (shouldClearDepartedTarget(stored, controller.hasVerifiedRoster(), memberIds)) {
         SideEffect { target.clearDeparted(stored, prefs, account, group) }
     }
     return target

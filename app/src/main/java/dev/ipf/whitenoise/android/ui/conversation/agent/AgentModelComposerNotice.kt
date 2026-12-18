@@ -84,6 +84,7 @@ internal fun rememberComposerAgentMentions(
         targetHex,
         controller.members,
         controller.membersLoaded,
+        controller.membersVerified,
         controller.replySelectionVersion,
         controller.editingMessageId,
         appState.activeAccountRef,
