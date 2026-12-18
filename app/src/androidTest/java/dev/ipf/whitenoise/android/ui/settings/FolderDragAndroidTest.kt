@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,9 +13,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -179,6 +183,10 @@ class FolderDragAndroidTest {
         )
         val targetIndex = ids.indexOf(drag.targetId)
         assertTrue("release must target a later, actually visible slot", targetIndex > 1)
+        val targetId = ids[targetIndex]
+        val siblingTop = bounds(targetId).top
+        val slot = list.layoutInfo.visibleItemsInfo.first { it.key == targetId }
+        val slotTop = viewport.top + list.layoutInfo.beforeContentPadding + slot.offset
         val expected = ids.toMutableList().apply { add(targetIndex, removeAt(0)) }
         rule.onNodeWithTag("folders.viewport").performTouchInput { up() }
         rule.mainClock.advanceTimeByFrame()
@@ -192,6 +200,8 @@ class FolderDragAndroidTest {
         assertEquals(listOf("folder-0" to targetIndex), moves)
         assertEquals(expected, ids)
         assertNull(drag.folderId)
+        assertEquals("the row lands in the measured gap", slotTop, bounds("folder-0").top, 2f)
+        assertEquals("the shifted neighbor stays in place", siblingTop, bounds(targetId).top, 2f)
     }
 
     /** A rejected edge-scroll drop retains its pinned row through settlement without saving the preview order. */
@@ -242,8 +252,11 @@ class FolderDragAndroidTest {
 
     /** Variable-height rows use the same pointer handle and placement modifiers as ChatFoldersScreen. */
     private fun render(acceptSave: Boolean = true) {
+        // Every gesture starts on the first folder. Keep its contrast after a successful reorder.
+        val sourceId = ids.first()
         rule.setContent {
             WhiteNoiseTheme {
+                val colors = MaterialTheme.colorScheme
                 list = rememberLazyListState()
                 drag = rememberFolderDrag(list, ids)
                 LazyColumn(
@@ -253,11 +266,14 @@ class FolderDragAndroidTest {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(ids, key = { it }) { id ->
+                        val source = id == sourceId
+                        val rowColor = if (source) colors.primary else colors.surfaceContainerHighest
                         Box(
                             Modifier
                                 .fillMaxWidth()
                                 .height(if (id == "b") 80.dp else 48.dp)
                                 .then(folderDragRowModifier(id, drag))
+                                .background(rowColor, MaterialTheme.shapes.medium)
                                 .folderDragHandle(id, drag, ids) { moved, delta ->
                                     moves += moved to delta
                                     if (acceptSave) {
@@ -268,7 +284,15 @@ class FolderDragAndroidTest {
                                             }
                                     }
                                 }.testTag(id),
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = id.uppercase(),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (source) colors.onPrimary else colors.onSurface,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }

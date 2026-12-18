@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -433,26 +432,19 @@ internal fun ComposerBar(
             dictationGroupIdHex != null &&
             dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true
     val dictationPendingElsewhere = dictationController?.blocksNewRequest == true && !dictationOwnedByComposer
-    // Snapshot the in-flight composer state (full TextFieldValue — text +
-    // caret) when entering edit mode so cancelling restores both. Keyed on
-    // the message id so a tap-Edit on a different message snapshots a fresh
-    // baseline.
-    var preEditFieldValue by textState.preEditState
-    var composerTextEditOwnerId by remember(draftKey) { mutableStateOf<String?>(null) }
-    LaunchedEffect(editingMessageId) {
+    val composerTextEditOwnerId = textState.editOwnerId
+    // Also observe a tap cancelled before the first composition of the edit.
+    val cancelledBeforeDraw = editingMessageId == null && composerTextEditOwnerId != null
+    LaunchedEffect(textState, editingMessageId, cancelledBeforeDraw) {
         if (editingMessageId != null) {
-            if (preEditFieldValue == null) preEditFieldValue = textState.valueState.value
-            val prefill = editingInitialText.orEmpty()
-            textState.updateValue(TextFieldValue(text = prefill, selection = TextRange(prefill.length)))
-            composerTextEditOwnerId = editingMessageId
+            textState.beginEdit(editingMessageId, editingInitialText.orEmpty())
             onBottomInputChanged()
-            runCatching { composerFocus.requestFocus() }
-            softwareKeyboardController?.show()
+            if (!textState.focusRequestedForEdit) {
+                runCatching { composerFocus.requestFocus() }
+                softwareKeyboardController?.show()
+            }
         } else {
-            // Edit cancelled or submitted: restore the draft the user had before tapping Edit.
-            preEditFieldValue?.let(textState::updateValue)
-            preEditFieldValue = null
-            composerTextEditOwnerId = null
+            textState.finishEdit()
         }
     }
     // #321: a just-created conversation opens directly with the composer ready.
@@ -518,7 +510,7 @@ internal fun ComposerBar(
             composerImePaneHeightMemory[windowLayout] = rememberedImePaneHeight
         }
     }
-    val composerKeyboardHeight by remember(targetImePaneHeight, rememberedImePaneHeight, currentImePaneHeight) {
+    val composerKeyboardHeight by remember(targetImePaneHeight, windowLayout, currentImePaneHeight) {
         derivedStateOf {
             composerEmojiPaneTargetHeight(currentImePaneHeight(), targetImePaneHeight, rememberedImePaneHeight)
         }
@@ -1401,6 +1393,14 @@ internal fun ComposerBar(
                     // stays open and a closed IME is never raised implicitly.
                     val openComposerOverlay = composerEmojiPickerOpen || attachmentSheetState.isOpen
                     val closeExplanation = composerExplanationClose()
+                    val recordingSlot =
+                        rememberVoiceRecordingSlot(
+                            voiceRecordingController,
+                            voicePhase,
+                            primaryTrailingActionWidth,
+                            recordingActionAlignment,
+                            expandedControlLayout,
+                        )
                     ComposerDraftEditor(textState, installedEmoji, conversationEmojiForSend, sendMotion) {
                         renderedMotionValue,
                         renderedMotionGeneration,
@@ -1433,14 +1433,7 @@ internal fun ComposerBar(
                             accessoryContent = accessoryContent.takeIf { !voiceReviewActive },
                             accessoryTopInset = accessoryTopInset,
                             voiceReviewContent = voiceReviewSlot,
-                            recordingContent =
-                                rememberVoiceRecordingSlot(
-                                    voiceRecordingController,
-                                    voicePhase,
-                                    primaryTrailingActionWidth,
-                                    recordingActionAlignment,
-                                    expandedControlLayout,
-                                ),
+                            recordingContent = recordingSlot,
                             textFieldValue = renderedMotionValue,
                             emojiPainters = composerEmoji.painters,
                             readAcceptedValue = { textState.valueState.value },
@@ -1626,7 +1619,7 @@ internal fun ComposerBar(
                                     preserveComposerEditingLayout,
                             sendAccessoryContent =
                                 if (editingMessageId != null) {
-                                    { ComposerEditPill(onCancelEdit = onCancelEdit) }
+                                    { ComposerEditPill({ textState.cancelEdit(editingMessageId, onCancelEdit) }) }
                                 } else {
                                     null
                                 },
@@ -1676,7 +1669,7 @@ internal fun ComposerBar(
                                 }
                             },
                             scrollOwnerKey = Triple(draftKey, draftAccountRef, draftGroupIdHex),
-                            pasteTargetKey = editingMessageId,
+                            editingMessageId = editingMessageId,
                             multilineControlsSuppressed = compactControlLayout,
                             dismissInProgress = composerDismissInProgress,
                             collapsedBySend = textState.collapsedBySend,
@@ -1733,14 +1726,13 @@ internal fun ComposerBar(
                         if (showPrimaryTrailingAction && showMicButton && voiceRecordingController.locked) {
                             VoiceLockedActions(voiceRecordingController, actionTargetWidth, actionColors)
                         } else if (showPrimaryTrailingAction && showConfiguredMic) {
-                            Box(contentAlignment = Alignment.BottomCenter) {
+                            VoiceLauncher(recordingSlot) {
                                 LockHintAbove(controller = voiceRecordingController)
                                 val voiceExplainable = !isRecordingVoice && !transactionActive
-                                val micPitch =
-                                    if (configuredVoiceUsesSlot) toolbarSlotPitch.value else actionTargetWidth
+                                val pitch = if (configuredVoiceUsesSlot) toolbarSlotPitch.value else actionTargetWidth
                                 MicHoldButton(
                                     controller = voiceRecordingController,
-                                    slotWidth = micPitch,
+                                    slotWidth = pitch,
                                     onHoldStart = { heldVoiceBounds = voiceSlotBounds },
                                     canStart = canAcquireVoice,
                                     // Holding records; TalkBack still gets Explain and Customize composer.
@@ -1779,18 +1771,16 @@ internal fun ComposerBar(
                 ComposerEmojiLibrary(installedEmoji, conversationEmojiForSend) {
                     ComposerEmojiPickerPane(
                         height = renderedEmojiPaneHeight,
+                        browseHeight = lockedComposerEmojiPaneHeight,
                         modifier = Modifier.fillMaxWidth(),
-                        alpha = 1f,
+                        acceptsInput = { composerEmojiPickerRequested && draftOverlays.isCurrent },
                         recentEmojis = recentEmojis,
                         onEmojiUsed = onEmojiUsed,
                         onEmojiPicked = { emoji ->
                             applyComposerFieldValue(insertEmojiAtSelection(textState.valueState.value, emoji))
                         },
                         onBackspace = { deleteComposerDraft(textState, repairAndApply) },
-                        onSearchActiveChange = {
-                            composerEmojiSearchActive = it
-                            if (draftOverlays.isCurrent) onBottomInputChanged()
-                        },
+                        onSearchActiveChange = { draftOverlays.updateEmojiSearch(it, onBottomInputChanged) },
                         onSearchContentHeightChange = { measured ->
                             if (measured > 0.dp) composerEmojiSearchRowHeight = measured
                         },

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.state.AgentAnswerWrites
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -39,6 +40,30 @@ internal class ComposerTextState(
         private set
     val valueState: MutableState<TextFieldValue> = mutableStateOf(initial)
     val preEditState: MutableState<TextFieldValue?> = mutableStateOf(null)
+
+    var editOwnerId by mutableStateOf<String?>(null)
+        private set
+    var focusRequestedForEdit = false
+
+    /** The tap and the composition fallback can both enter. Never overwrite typing between them. */
+    fun beginEdit(
+        id: String,
+        text: String,
+    ) {
+        if (editOwnerId == id) return
+        if (preEditState.value == null) preEditState.value = valueState.value
+        updateValue(TextFieldValue(text, TextRange(text.length)))
+        editOwnerId = id
+        focusRequestedForEdit = false
+    }
+
+    /** Restore the original selection even after switching directly between two edits. */
+    fun finishEdit() {
+        preEditState.value?.let(::updateValue)
+        preEditState.value = null
+        editOwnerId = null
+        focusRequestedForEdit = false
+    }
 
     /**
      * True from the moment an accepted send empties the field until the pill has applied that
@@ -145,4 +170,17 @@ internal fun ConversationController.rememberConversationComposerTextState(
     return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
         ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft)
     }
+}
+
+/**
+ * Restore the draft on the Cancel tap so the first frame without the Edit pill already shows it.
+ * An outgoing pill cannot cancel a different message that has taken over the editor.
+ */
+internal fun ComposerTextState.cancelEdit(
+    id: String,
+    onCancelEdit: () -> Unit,
+) {
+    if (editOwnerId != id) return
+    finishEdit()
+    onCancelEdit()
 }

@@ -1,17 +1,19 @@
 package dev.ipf.whitenoise.android.ui.chats
 
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
@@ -49,6 +51,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -248,11 +251,6 @@ class ChatListContinuityAndroidTest {
     fun actualFolderAndSearchKeysRetainEligibleFadePixels() {
         val folders = prepareFadeFolders()
         selectedFolder = folders[0]
-        val originalImeFlag =
-            rule.runOnIdle {
-                rule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-            }
-        rule.runOnUiThread { rule.activity.window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) }
         try {
             render(fadeProbe = true)
             rule.onNodeWithTag(chatListFilterChipTag(folders[0])).assertIsSelected()
@@ -298,9 +296,6 @@ class ChatListContinuityAndroidTest {
             probe.assertEdges("return-from-empty", top = true, bottom = true)
         } finally {
             rule.mainClock.autoAdvance = true
-            rule.runOnUiThread {
-                rule.activity.window.setFlags(originalImeFlag, WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            }
         }
     }
 
@@ -308,11 +303,6 @@ class ChatListContinuityAndroidTest {
     @Test
     fun actualArchivedFolderSwitchRetainsEligibleFadePixels() {
         prepareArchivedFadeRows()
-        val originalImeFlag =
-            rule.runOnIdle {
-                rule.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-            }
-        rule.runOnUiThread { rule.activity.window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) }
         try {
             render(fadeProbe = true)
             val probe = ChatFolderFadeFrameProbe(rule)
@@ -339,9 +329,6 @@ class ChatListContinuityAndroidTest {
             probe.assertEdges("archive-return-settled", top = false, bottom = true)
         } finally {
             rule.mainClock.autoAdvance = true
-            rule.runOnUiThread {
-                rule.activity.window.setFlags(originalImeFlag, WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            }
         }
     }
 
@@ -432,8 +419,9 @@ class ChatListContinuityAndroidTest {
     }
 
     /** Composes the same screen and state callbacks used by MainShell, without creating a native account. */
+    @OptIn(ExperimentalComposeUiApi::class)
     private fun render(fadeProbe: Boolean = false) {
-        rule.setContent {
+        val screen: @Composable () -> Unit = {
             WhiteNoiseTheme {
                 val scheme = MaterialTheme.colorScheme
                 val colors = if (fadeProbe) scheme.copy(surface = Color.Green, background = Color.Black) else scheme
@@ -453,6 +441,14 @@ class ChatListContinuityAndroidTest {
                         }
                     }
                 }
+            }
+        }
+        rule.setContent {
+            if (fadeProbe) {
+                // Keep editor focus but stop the OS keyboard from disabling the fade masks during capture.
+                InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) { screen() }
+            } else {
+                screen()
             }
         }
         rule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + CHAT_LIST_ROW_PLACEMENT_MAX_MILLIS)

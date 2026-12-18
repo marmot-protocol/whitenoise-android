@@ -16,10 +16,12 @@ import androidx.compose.runtime.tooling.ObservableComposition
 import androidx.compose.runtime.tooling.setObserver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -130,6 +132,38 @@ class ConversationSendRecompositionTest {
         assertTrue("bubbles re-run: $counts", counts.of("messages.MessageBubble") <= 2)
     }
 
+    /** A visible recovery card keeps its distance from the oldest message throughout a live tail arrival. */
+    @Test
+    fun recoveryHeaderTravelsWithTheTranscriptOnIncomingAppend() {
+        val context = mountAtLiveTail(historySize = 2)
+        val recovery = context.getString(R.string.group_recovery_check_failed)
+
+        /** Read the painted position inside each row's layer, including the entrance translation. */
+        fun top(label: String): Float =
+            composeRule
+                .onNodeWithText(label, useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .positionInRoot.y
+
+        val start = top("History 0")
+        val gap = start - top(recovery)
+        assertTrue("the recovery card is above the first message", gap > 0f)
+        receive(1)
+        val positions =
+            List(20) { frame ->
+                if (frame > 0) settle(1)
+                val message = top("History 0")
+                assertEquals("recovery card drifted on frame $frame", gap, message - top(recovery), 1f)
+                message
+            }
+        val end = positions.last()
+        assertTrue("the arrival must move the transcript", end < start - 1f)
+        assertTrue(
+            "the rows must travel through intermediate positions",
+            positions.any { it < start - 1f && it > end + 1f },
+        )
+    }
+
     /**
      * Scrolling moves only the list. Leaving the live tail flips the near-bottom flag, which only the jump control and
      * the unread tracking read, so neither the screen body nor the composer runs; on device their passes were a third
@@ -197,17 +231,41 @@ class ConversationSendRecompositionTest {
         assertEquals("bubbles re-run: $counts", 0, counts.of("messages.MessageBubble"))
     }
 
-    /** Starting a reply rebuilds row callbacks that compare equal, so no unchanged bubble recomposes (#4626). */
+    /** Edit and cancel switch the field between the message and draft without rebuilding the conversation. */
     @Test
-    fun reRunningEveryRowHostRecomposesNoUnchangedBubble() {
+    fun editingAndCancellingRecomposeTheComposerWithoutRecomposingTheScreen() {
         mountAtLiveTail()
+        val conversation = checkNotNull(controller)
+        val message = conversation.timeline.last().record
+        val editor = composeRule.onNode(hasSetTextAction())
+        editor.assertTextContains("First send")
+        val counts =
+            countCompositions {
+                composeRule.runOnIdle { conversation.beginMessageEdit(message.messageIdHex) }
+                settle(12)
+                editor.assertTextContains(message.plaintext)
+                composeRule.runOnIdle { conversation.cancelMessageEdit() }
+                settle(12)
+                editor.assertTextContains("First send")
+            }
+        assertTrue("composer did not run: $counts", counts.of("composer.ComposerBar") > 0)
+        assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
+    }
+
+    /** Beginning a reply updates the composer without rebuilding unchanged transcript content. */
+    @Test
+    fun replyingUpdatesTheComposerWithoutRecomposingUnchangedRows() {
+        val context = mountAtLiveTail()
         val conversation = checkNotNull(controller)
         val counts =
             countCompositions {
                 composeRule.runOnIdle { conversation.replyingTo = conversation.timeline.first().record }
                 settle(10)
+                composeRule.onNodeWithContentDescription(context.getString(R.string.cancel_reply)).assertExists()
             }
-        assertTrue("row hosts must re-run for the bubble count to mean anything: $counts", counts.of("TimelineRow") > 0)
+        assertTrue("composer did not run: $counts", counts.of("composer.ComposerBar") > 0)
+        assertEquals("screen re-run: $counts", 0, counts.exactly(CONVERSATION_SCREEN))
+        assertEquals("rows re-run: $counts", 0, counts.of("TimelineRow"))
         assertEquals("bubbles re-run: $counts", 0, counts.of("messages.MessageBubble"))
     }
 
@@ -231,10 +289,10 @@ class ConversationSendRecompositionTest {
     }
 
     /** Mounts the live route with motion on, waits for it to follow the tail and settles it frame by frame. */
-    private fun mountAtLiveTail(): Context {
+    private fun mountAtLiveTail(historySize: Int = 60): Context {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        val conversation = createConversation()
+        val conversation = createConversation(historySize)
         val evidence = TailEvidence()
         mount(conversation, evidence)
         composeRule.waitForIdle()
@@ -323,11 +381,11 @@ class ConversationSendRecompositionTest {
         return counts
     }
 
-    /** Builds a 60-message live-tail conversation whose publisher accepts every send as pending. */
-    private fun createConversation(): ConversationController {
+    /** Builds a live-tail conversation whose publisher accepts every send as pending. */
+    private fun createConversation(historySize: Int): ConversationController {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         val records =
-            List(60) { index ->
+            List(historySize) { index ->
                 timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong(), "History $index")
             }
         val timeline = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
@@ -346,6 +404,7 @@ class ConversationSendRecompositionTest {
                 initialGroup = conversationTimelineTestGroup(),
                 initialMemberSnapshot = conversationTimelineMemberSnapshot(),
                 groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+                groupRecoveryStatusReader = { _, _ -> error("Recovery unavailable") },
                 startOnConstruction = true,
                 markdownParser = { text -> plainParagraph(text) },
                 clockMillis = { 1_672_531_260_000L },
@@ -360,7 +419,11 @@ class ConversationSendRecompositionTest {
                 },
             )
         controller = conversation
-        awaitConversationCondition { conversation.timeline.size == records.size }
+        awaitConversationCondition {
+            conversation.timeline.size == records.size &&
+                conversation.membersVerified &&
+                conversation.groupRecoveryReadFailed
+        }
         return conversation
     }
 

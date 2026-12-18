@@ -20,8 +20,11 @@ import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineReactionEmojiFfi
+import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.ManualDeviceFixture
+import dev.ipf.whitenoise.android.state.reservesTranscriptSenderAvatarSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,53 +99,107 @@ class ConversationUpdateCostDeviceTest {
 
     /** Each arrival costs the main thread the CPU it adds over an idle window of the same length. */
     @Test
-    fun arrivalCost() =
-        withConversation { fixture ->
-            var published = emptyList<TimelineMessageRecordFfi>()
-            val idle = mutableListOf<Long>()
-            val busy = mutableListOf<Pair<Long, Long>>()
-            profiled("arrival") {
-                repeat(arrivals) { arrival ->
-                    SystemClock.sleep(SETTLE_MS)
-                    idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
-                    val index = fixture.records.size + arrival
-                    val text = richText(index)
-                    val id = fixture.messageIdFor(index)
-                    val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), id)
-                    published = published + record
-                    var started = 0L
-                    val cpu =
-                        mainCpuOver {
-                            started = SystemClock.uptimeMillis()
-                            fixture.subscription.emit(
-                                TimelinePageFfi(
-                                    messages = fixture.records + published,
-                                    hasMoreBefore = false,
-                                    hasMoreAfter = false,
-                                ),
-                            )
-                            awaitTimelineSize(fixture, fixture.records.size + published.size)
-                            SystemClock.sleep((started + WINDOW_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
-                        }
-                    busy += cpu to (SystemClock.uptimeMillis() - started).coerceAtLeast(WINDOW_MS)
+    fun arrivalCost() = measureArrivals(arrivals, "arrival")
+
+    /** Leave time for a cold launch when recording the same arrivals in a bounded device session. */
+    @Test
+    fun arrivalMotionSample() = measureArrivals(8, "arrival_motion")
+
+    /** Record a reacted tail, a plain reply and a second reply interrupting the first handoff. */
+    @Test
+    fun reactedTailAvatarMotionSample() =
+        withConversation { fixture, scenario ->
+            check(fixture.controller.reservesTranscriptSenderAvatarSlot(fixture.appState, mine = false))
+            val reacted = plainReply(fixture, 0, "Which trail should we take?")
+            val summary =
+                TimelineReactionSummaryFfi(
+                    byEmoji = listOf(TimelineReactionEmojiFfi("👍", 1u, listOf(reacted.sender))),
+                    userReactions = emptyList(),
+                )
+            val messages =
+                listOf(
+                    reacted.copy(reactions = summary),
+                    plainReply(fixture, 1, "Let's take the north trail."),
+                    plainReply(fixture, 2, "Meet at the bridge."),
+                )
+            scenario.traceMotionFrames("tail_avatar") { mark ->
+                messages.forEachIndexed { index, record ->
+                    mark("append_$index")
+                    val page = fixture.records + messages.take(index + 1)
+                    fixture.subscription.emit(
+                        TimelinePageFfi(messages = page, hasMoreBefore = false, hasMoreAfter = false),
+                    )
+                    awaitTimelineSize(fixture, page.size)
+                    val latest = fixture.controller.timeline.last()
+                    check(latest.record.messageIdHex == record.messageIdHex)
+                    SystemClock.sleep(if (index == 1) INTERRUPT_MS else WINDOW_MS)
+                    if (index == 0) check(!fixture.controller.reactions[record.messageIdHex].isNullOrEmpty())
                 }
+                mark("settled")
             }
-            val idleMedian = idle.median()
-            // A slow arrival can overrun the window, so the idle baseline scales to the time each one took.
-            val added = busy.map { (cpu, elapsed) -> cpu - idleMedian * elapsed / WINDOW_MS }
-            report(
-                "arrival",
-                "messages=$messageCount arrivals=$arrivals window_ms=$WINDOW_MS " +
-                    "added_main_cpu_ms_median=${added.median().ms()} p25=${added.percentile(25).ms()} " +
-                    "p75=${added.percentile(75).ms()} min=${added.min().ms()} idle_ms_median=${idleMedian.ms()} " +
-                    "samples=${added.joinToString(",") { it.ms() }}",
-            )
         }
+
+    /** Keep both replies in the original sender's run with distinct presentation IDs and rendered text. */
+    private fun plainReply(
+        fixture: InstrumentedConversationFixture,
+        offset: Int,
+        text: String,
+    ): TimelineMessageRecordFfi {
+        val index = fixture.records.size + offset
+        val id = fixture.messageIdFor(index)
+        return instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), id)
+    }
+
+    /** Keep the recording sample and the longer benchmark on the same arrival path. */
+    private fun measureArrivals(
+        count: Int,
+        case: String,
+    ) = withConversation { fixture, _ ->
+        var published = emptyList<TimelineMessageRecordFfi>()
+        val idle = mutableListOf<Long>()
+        val busy = mutableListOf<Pair<Long, Long>>()
+        profiled(case) {
+            repeat(count) { arrival ->
+                SystemClock.sleep(SETTLE_MS)
+                idle += mainCpuOver { SystemClock.sleep(WINDOW_MS) }
+                val index = fixture.records.size + arrival
+                val text = richText(index)
+                val id = fixture.messageIdFor(index)
+                val record = instrumentedTimelineRecord(index, fixture.idOffset, text, null, tokens(text), id)
+                published = published + record
+                var started = 0L
+                val cpu =
+                    mainCpuOver {
+                        started = SystemClock.uptimeMillis()
+                        fixture.subscription.emit(
+                            TimelinePageFfi(
+                                messages = fixture.records + published,
+                                hasMoreBefore = false,
+                                hasMoreAfter = false,
+                            ),
+                        )
+                        awaitTimelineSize(fixture, fixture.records.size + published.size)
+                        SystemClock.sleep((started + WINDOW_MS - SystemClock.uptimeMillis()).coerceAtLeast(0))
+                    }
+                busy += cpu to (SystemClock.uptimeMillis() - started).coerceAtLeast(WINDOW_MS)
+            }
+        }
+        val idleMedian = idle.median()
+        // A slow arrival can overrun the window, so the idle baseline scales to the time each one took.
+        val added = busy.map { (cpu, elapsed) -> cpu - idleMedian * elapsed / WINDOW_MS }
+        report(
+            case,
+            "messages=$messageCount arrivals=$count window_ms=$WINDOW_MS " +
+                "added_main_cpu_ms_median=${added.median().ms()} p25=${added.percentile(25).ms()} " +
+                "p75=${added.percentile(75).ms()} min=${added.min().ms()} idle_ms_median=${idleMedian.ms()} " +
+                "samples=${added.joinToString(",") { it.ms() }}",
+        )
+    }
 
     /** Identical swipes through the transcript; main-thread CPU per rendered frame and frame timing. */
     @Test
     fun scrollCost() =
-        withConversation { fixture ->
+        withConversation { fixture, _ ->
             val bounds = transcriptWindowBounds()
             val idle = mainCpuOver { SystemClock.sleep(WINDOW_MS) }
             val probe = FrameProbe(activity.window)
@@ -182,7 +239,8 @@ class ConversationUpdateCostDeviceTest {
             )
         }
 
-    private fun withConversation(block: (InstrumentedConversationFixture) -> Unit) {
+    /** Mount the production conversation on the Android frame clock and expose its window for optional tracing. */
+    private fun withConversation(test: (InstrumentedConversationFixture, ActivityScenario<ComponentActivity>) -> Unit) {
         val fixture =
             instrumentedConversationFixture(
                 voiceIndices = emptySet(),
@@ -211,7 +269,7 @@ class ConversationUpdateCostDeviceTest {
                     }
                 }
                 SystemClock.sleep(WARMUP_MS)
-                block(fixture)
+                test(fixture, scenario)
             }
         } finally {
             fixture.controller.onCleared()
@@ -312,7 +370,9 @@ class ConversationUpdateCostDeviceTest {
         line: String,
     ) {
         Log.i(TAG, "$case $line")
-        instrumentation.sendStatus(0, Bundle().apply { putString("update_cost_$case", line) })
+        // Preserve streaming for profiler dumps. A summary belongs to the single test's result.
+        val result = Bundle().apply { putString("update_cost_$case", line) }
+        if (profile) instrumentation.sendStatus(0, result) else instrumentation.addResults(result)
     }
 
     /** Collects FrameMetrics for every frame the window renders while open. */
@@ -397,6 +457,7 @@ private const val TIMEOUT_MS = 10_000L
 private const val WARMUP_MS = 3_000L
 private const val SETTLE_MS = 300L
 private const val WINDOW_MS = 700L
+private const val INTERRUPT_MS = 80L
 private const val POLL_MS = 2L
 private const val SWIPE_MS = 240L
 private const val SWIPE_STEP_MS = 8L

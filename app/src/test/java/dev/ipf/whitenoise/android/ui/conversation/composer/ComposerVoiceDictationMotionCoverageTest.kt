@@ -302,6 +302,47 @@ class ComposerVoiceDictationMotionCoverageTest {
         )
     }
 
+    /** A discarded take must clear the timer and recording dot before showing the underlying shortcuts. */
+    @Test fun cancellingRecordingHandsOffToComposerWithoutOverlappingControls() {
+        var previousStripAlpha = 1f
+        var previousInputAlpha = 0f
+        var sawFadingStrip = false
+        var sawReturningInput = false
+        for (frame in 0..100) {
+            val progress = frame / 100f
+            val stripAlpha = 1f - voiceCancelStripExit(progress)
+            val inputAlpha = voiceCancelInputAlpha(progress)
+            assertTrue("strip brightened at $progress", stripAlpha in 0f..previousStripAlpha)
+            assertTrue("input dimmed at $progress", inputAlpha in previousInputAlpha..1f)
+            assertTrue("controls overlap at $progress", stripAlpha == 0f || inputAlpha == 0f)
+            if (stripAlpha in 0.1f..0.9f) sawFadingStrip = true
+            if (inputAlpha in 0.1f..0.9f) sawReturningInput = true
+            previousStripAlpha = stripAlpha
+            previousInputAlpha = inputAlpha
+        }
+        assertTrue(sawFadingStrip && sawReturningInput)
+        assertEquals(0f, voiceCancelStripExit(0f), 0f)
+        assertEquals(1f, voiceCancelInputAlpha(1f), 0f)
+    }
+
+    /** Send, rejection and retry must never paint the remaining time through the status label. */
+    @Test fun voiceReviewTimeAndSendingFadeWithoutDrawingOverEachOther() {
+        var timerFaded = false
+        var statusFaded = false
+        for (frame in 0..100) {
+            val progress = frame / 100f
+            val timer = voiceReviewLabelAlpha(progress, sendingLabel = false)
+            val status = voiceReviewLabelAlpha(progress, sendingLabel = true)
+            assertTrue("overlaid glyphs at $progress", timer == 0f || status == 0f)
+            assertTrue("wrong label at $progress", if (progress < 0.5f) status == 0f else timer == 0f)
+            if (timer in 0.1f..0.9f) timerFaded = true
+            if (status in 0.1f..0.9f) statusFaded = true
+        }
+        assertTrue(timerFaded && statusFaded)
+        assertEquals(1f, voiceReviewLabelAlpha(0f, sendingLabel = false), 0f)
+        assertEquals(1f, voiceReviewLabelAlpha(1f, sendingLabel = true), 0f)
+    }
+
     /** Discarding voice clip A then starting and cancelling clip B must never resurrect clip A. */
     @Test fun discardedVoiceReviewNeverResurrectsAfterSubsequentRecordingCancel() {
         val clipA = VoiceReviewClip(File("clip-a.m4a"), durationMs = 1_500L, key = "clip-a")

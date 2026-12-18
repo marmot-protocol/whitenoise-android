@@ -102,13 +102,29 @@ class ChatPinFollowToTopCoverageTest {
         assertFollowIsConsumed(model, target)
     }
 
-    /** Pinning from the row's context menu follows the same way. */
+    /** Menu pin follows after row placement, while the longer head tap guard is still closed. */
     @Test fun rowMenuPinReturnsDeepListToTopOnce() {
         val model = mount()
         val target = scrollDeep()
+        val deep = scrollPosition()
         openMenu(target)
-        rule.onNodeWithTag("chat.action.Pin").performClick()
-        awaitProgress { "pin:true:$target" in model.calls }
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag("chat.action.Pin").performClick()
+            awaitProgress {
+                rule.mainClock.advanceTimeByFrame()
+                model.controller.items
+                    .firstOrNull()
+                    ?.let { it.id == target && it.pinned() } == true
+            }
+            assertTrue("the menu must commit the pin", "pin:true:$target" in model.calls)
+            rule.mainClock.advanceTimeBy(CHAT_LIST_ROW_PLACEMENT_MILLIS / 2L)
+            assertTrue("the viewport moved during placement", scrollPosition() >= deep)
+            rule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS / 2)
+            assertTrue("the follow waited for the tap guard", scrollPosition() < deep)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
         assertFollowedToTop(target)
         assertFollowIsConsumed(model, target)
     }

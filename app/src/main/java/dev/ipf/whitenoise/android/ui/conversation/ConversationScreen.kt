@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -318,9 +316,9 @@ internal fun ConversationScreen(
                 notificationOpenRequestId = notificationOpenRequestId,
             )
         }
-    val listState =
+    val (listState, listCache) =
         key(controller) {
-            rememberLazyListState(
+            rememberConversationListState(
                 initialFirstVisibleItemIndex =
                     positionalScrollRestore?.firstVisibleItemIndex ?: firstFrameSeed.initialListIndex,
                 initialFirstVisibleItemScrollOffset = positionalScrollRestore?.firstVisibleItemScrollOffset ?: 0,
@@ -345,7 +343,7 @@ internal fun ConversationScreen(
             scrollEvidenceSink,
         ) {
             ConversationScrollCoordinator(
-                writer = LazyListConversationScrollWriter(listState, scrollEvidenceSink),
+                writer = LazyListConversationScrollWriter(listState, scrollEvidenceSink, listCache),
                 initialMode =
                     if (scrollRestore != null) {
                         ConversationScrollMode.ReadingHistory(
@@ -1029,7 +1027,7 @@ internal fun ConversationScreen(
     val exitConversationRoute =
         rememberConversationExitHandler(
             identity = chat.id,
-            imeIsOpen = imeIsOpen,
+            imeIsOpen = { imeIsOpen },
             routeToChatList = onBack,
         )
 
@@ -1491,9 +1489,8 @@ internal fun ConversationScreen(
     }
 
     /** Owns the search filter picker, Back handling, search and keyboard effects, and the paging collectors. */
-    @Composable
     @Suppress("LongMethod", "CyclomaticComplexMethod")
-    fun searchBackAndPagingEffects() {
+    val searchBackAndPagingEffects: @Composable () -> Unit = {
         // Back exits partial text selection, then batch selection, then search,
         // then dismisses the composer before leaving the conversation.
         GlobalSearchFilterPicker(
@@ -1591,8 +1588,7 @@ internal fun ConversationScreen(
     var unreadDivergenceLogged by remember(controller) { mutableStateOf(false) }
 
     /** Reports unread-count divergence once per controller and re-anchors the transcript across keyboard changes. */
-    @Composable
-    fun unreadReportAndImeReanchorEffects() {
+    val unreadReportAndImeReanchorEffects: @Composable () -> Unit = {
         LaunchedEffect(controller, initialTimelineAnchored, controller.timeline.size) {
             if (!initialTimelineAnchored || unreadDivergenceLogged || controller.timeline.isEmpty()) {
                 return@LaunchedEffect
@@ -1637,8 +1633,7 @@ internal fun ConversationScreen(
     val resumeLifecycleOwner = context.lifecycleOwner()
 
     /** Restores the reading position when the conversation returns to the foreground. */
-    @Composable
-    fun foregroundRestoreEffects() {
+    val foregroundRestoreEffects: @Composable () -> Unit = {
         ConversationForegroundRestoreEffects(
             controller = controller,
             scrollCoordinator = scrollCoordinator,
@@ -1660,8 +1655,7 @@ internal fun ConversationScreen(
     foregroundRestoreEffects()
 
     /** Binds viewport restoration to its owner and the transcript geometry. */
-    @Composable
-    fun viewportRestorationEffects() {
+    val viewportRestorationEffects: @Composable () -> Unit = {
         ConversationViewportRestorationEffects(
             controller = controller,
             viewport = timelineViewport,
@@ -1774,7 +1768,7 @@ internal fun ConversationScreen(
             }
         }
         // Survives the follow effect's restart within a burst, never a chat, account or runtime change.
-        val incomingAppendLanding = remember(controller) { ConversationIncomingAppendLandingQueue() }
+        val incomingAppendLanding = remember(controller) { ConversationIncomingAppendLandingQueue(tailEntrance::snap) }
         val arrivalView = LocalView.current
         val arrivalResources = LocalResources.current
         val arrivalBaseline = remember(controller) { ConversationArrivalBaseline() }
@@ -2065,7 +2059,7 @@ internal fun ConversationScreen(
     val composerShareRevision =
         rememberComposerShareRevision(
             externalRevision = appState.inboundShareRevision,
-            editingMessageId = controller.editingMessageId,
+            editingMessageId = { controller.editingMessageId },
         )
     val composerDictationRevision =
         draftAccountRef?.let {
@@ -2191,9 +2185,7 @@ internal fun ConversationScreen(
             }
         }
     }
-    LaunchedEffect(controller, controller.editingMessageId, controller.replyingTo, navigationState.searchOpen) {
-        scrollCoordinator.cancelForegroundRestoreForUserIntent()
-    }
+    CancelRestoreOnInputChange(controller, { navigationState.searchOpen }, scrollCoordinator)
 
     // Hoisted from ComposerBar so a tap on the transcript can dismiss the
     // attachment sheet — the composer itself stays interactive while it's open.
@@ -2511,7 +2503,8 @@ internal fun ConversationScreen(
                 ),
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
-    ComposerMotionHost(composerSendMotion, controller.editingMessageId, surfaceMotionEnabled, settingsMotion, chrome) {
+
+    ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
         FocusedMessageScaffold(
             modifier =
                 Modifier
@@ -2520,7 +2513,7 @@ internal fun ConversationScreen(
                         if (presentedImeBottom != null) {
                             Modifier
                                 .heldImeBottomPadding(presentedImeBottom)
-                                .consumeWindowInsets(WindowInsets.ime)
+                                .consumeHeldImeInsets()
                         } else {
                             Modifier
                         },

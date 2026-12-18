@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.constrainHeight
@@ -20,9 +21,13 @@ import androidx.compose.ui.unit.constrainWidth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 internal const val COMPOSER_SLOT_MOTION_MILLIS = 200
 private const val COMPOSER_SLOT_ENTRANCE_SCALE = 0.6f
+
+/** The projected hole reports final geometry while its neighbours are still moving. */
+internal object ComposerLiftedSlot
 
 /**
  * Where slot [index] of [count] packed slots sits in a group [columns] wide. Rows stack from the bottom up so
@@ -157,33 +162,67 @@ internal fun ComposerToolbarSlotLayout(
                 // Track vertical coordinates relative to the bottom edge so growing from 1 to 2 rows inside
                 // a bottom-aligned container never causes stationary bottom-row actions to jump upward.
                 val bottomRelativeTarget = IntOffset(targetX, (rows - 1 - row).coerceAtLeast(0) * rowHeight)
-                if (motion) {
+                if (motion && ids[index] !== ComposerLiftedSlot) {
                     placements.position(ids[index], bottomRelativeTarget, glide)
                 } else {
                     placements.snap(ids[index], bottomRelativeTarget)
                     bottomRelativeTarget
                 }
             }
-        val glidingBottom =
-            if (motion) {
-                positions.indices
-                    .filter { placements.moving(ids[it]) }
-                    .maxOfOrNull { positions[it].y + placeables[it].height }
-                    ?: 0
-            } else {
-                0
-            }
+        val moving = positions.indices.filter { placements.moving(ids[it]) }
+        val glidingBottom = moving.maxOfOrNull { positions[it].y + placeables[it].height } ?: 0
+        val icon = ComposerShortcutIconSize.roundToPx()
         val height = constraints.constrainHeight(maxOf(rows * rowHeight, glidingBottom))
         val bottomRowY = (height - rowHeight).coerceAtLeast(0)
         layout(width, height) {
             placeables.forEachIndexed { index, placeable ->
                 val animated = positions[index]
                 val drawn = IntOffset(animated.x, bottomRowY - animated.y)
-                val zIndex = if (motion && placements.moving(ids[index])) 1f else 0f
-                placeable.placeRelative(drawn, zIndex = zIndex)
+                val z = if (index in moving) (positions.size - index).toFloat() else 0f
+                val opacity =
+                    if (ids[index] === ComposerLiftedSlot) {
+                        1f
+                    } else {
+                        composerSlotOpacity(index, positions, moving, pitch, icon)
+                    }
+                placeSlot(placeable, drawn, z, opacity)
             }
         }
     }
+}
+
+/** Fully obscured controls cannot intercept taps intended for the visible glyph. */
+private fun Placeable.PlacementScope.placeSlot(
+    slot: Placeable,
+    drawn: IntOffset,
+    z: Float,
+    opacity: Float,
+) {
+    if (opacity == 1f) {
+        slot.placeRelative(drawn, zIndex = z)
+    } else if (opacity > 0f) {
+        slot.placeRelativeWithLayer(drawn.x, drawn.y, zIndex = z) { alpha = opacity }
+    }
+}
+
+/**
+ * Give gliding icons priority over a new neighbour and break ties in display order, just like hit testing.
+ * The lower icon fades through the gap between slots and stays hidden while the two glyphs would intersect.
+ */
+internal fun composerSlotOpacity(
+    index: Int,
+    positions: List<IntOffset>,
+    moving: List<Int>,
+    pitch: Int,
+    icon: Int,
+): Float {
+    var gap = pitch
+    for (other in moving) {
+        if (other == index) break
+        val delta = positions[index] - positions[other]
+        gap = minOf(gap, maxOf(abs(delta.x), abs(delta.y)))
+    }
+    return if (gap >= pitch) 1f else (gap - icon).coerceAtLeast(0).toFloat() / (pitch - icon).coerceAtLeast(1)
 }
 
 /** A slot that joins an already drawn composer grows in from its centre; slots present at first draw do not. */

@@ -45,11 +45,11 @@ import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.ui.chats.ChatListUnreadPullSurface
 import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
-import dev.ipf.whitenoise.android.ui.common.animatePublicKeyExpansion
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
 import dev.ipf.whitenoise.android.ui.common.searchExpandReveal
-import dev.ipf.whitenoise.android.ui.settings.rememberRouteMotionModifier
+import dev.ipf.whitenoise.android.ui.settings.SettingsExpandedProfileKey
+import dev.ipf.whitenoise.android.ui.settings.SettingsRouteMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -133,16 +133,14 @@ private fun NavigationSettingsShowcaseContent() {
     var searchOpen by remember { mutableStateOf(false) }
     var unreadOnly by remember { mutableStateOf(false) }
     var keyExpanded by remember { mutableStateOf(false) }
-    val routeMotion =
-        rememberRouteMotionModifier(
-            target = depth,
-            depth = depth,
-            ownerKey = Unit,
-            animationsEnabled = true,
-            topLevelBubble = true,
-        )
-    Box(Modifier.fillMaxSize().then(routeMotion).background(MaterialTheme.colorScheme.background)) {
-        if (depth == 0) {
+    SettingsRouteMotion(
+        target = depth,
+        depth = depth,
+        ownerKey = Unit,
+        animationsEnabled = true,
+        topLevelBubble = true,
+    ) { page ->
+        if (page == 0) {
             ChatsHomeShowcase(
                 searchOpen = searchOpen,
                 unreadOnly = unreadOnly,
@@ -196,16 +194,14 @@ private fun ChatsHomeShowcase(
             }
         }
         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-            Text(
-                text =
-                    if (keyExpanded) {
-                        "npub1demokey00000000000000000000000000000000000000000000000000"
-                    } else {
-                        "npub1demokey...0000"
-                    },
-                modifier = Modifier.fillMaxWidth().padding(14.dp).animatePublicKeyExpansion(keyExpanded),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    "npub1demokey...0000",
+                    modifier = Modifier.padding(14.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                SettingsExpandedProfileKey("npub1" + "q".repeat(58), keyExpanded)
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ChatsUnreadPullList(unreadOnly = unreadOnly, onUnreadChange = onUnreadChange)

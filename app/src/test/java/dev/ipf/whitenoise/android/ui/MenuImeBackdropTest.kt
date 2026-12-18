@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.ui.conversation.animatedMenuImeBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.awaitMenuImeRestore
 import dev.ipf.whitenoise.android.ui.conversation.captureMenuImeBackdrop
 import dev.ipf.whitenoise.android.ui.conversation.heldImeBottomPadding
+import dev.ipf.whitenoise.android.ui.conversation.menuInsetReader
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -141,6 +142,25 @@ class MenuImeBackdropTest {
         assertEquals(0, captureMenuImeBackdrop(displayedBottom = 0, liveBottom = 300))
     }
 
+    /** A fast return cannot cover the editor, including during a timeout spring and immediate reopen. */
+    @Test fun keyboardOvertakingTheHoldIsAppliedBeforeSettlement() {
+        val menu = mutableStateOf<String?>("first")
+        var hold = 120
+        var keyboard = 300
+        val displayed = menuInsetReader({ hold }, menu) { keyboard }
+        assertEquals(120, displayed())
+        menu.value = null
+        assertEquals(300, displayed())
+        hold = 60
+        assertEquals(300, displayed())
+        hold = checkNotNull(captureMenuImeBackdrop(displayed, keyboard))
+        menu.value = "second"
+        keyboard = 0
+        assertEquals(300, displayed())
+        menu.value = null
+        assertEquals(300, displayed())
+    }
+
     /** Checks that a partial inset stays frozen until a continuous restore handoff begins. */
     @Test fun partialSnapshotStaysFrozenThenMovesContinuouslyToFullKeyboard() {
         content(120)
@@ -161,6 +181,34 @@ class MenuImeBackdropTest {
         assertEquals(320, frame())
         finishAt(180)
     }
+
+    /** A quick Back can arrive while the previous hide still reports a nonzero inset. */
+    @Test fun finishingHideCannotReleaseTheHoldBeforeTheKeyboardReturns() =
+        runTest {
+            var current = 180 to 0
+            val frames = ArrayDeque(listOf(0 to 0, 0 to 0, 0 to 0, 120 to 300, 240 to 240, 300 to 300, 300 to 300))
+            awaitMenuImeRestore(
+                readInset = { current.first },
+                readTargetInset = { current.second },
+                awaitFrame = { current = frames.removeFirst() },
+            )
+            assertEquals(0, frames.size)
+            assertEquals(300 to 300, current)
+        }
+
+    /** Back during a returning keyboard must hand off as soon as the closed inset settles. */
+    @Test fun dismissingDuringRestoreReleasesTheHoldAtZero() =
+        runTest {
+            var current = 120 to 300
+            val frames = ArrayDeque(listOf(160 to 300, 80 to 0, 0 to 0, 0 to 0))
+            awaitMenuImeRestore(
+                readInset = { current.first },
+                readTargetInset = { current.second },
+                awaitFrame = { current = frames.removeFirst() },
+            )
+            assertEquals(0, frames.size)
+            assertEquals(0L, testScheduler.currentTime)
+        }
 
     /** Checks the restore wait deadline and a continuous release to a closed keyboard. */
     @Test fun failedRestorationWaitIsBoundedAndZeroEndpointReleasesContinuously() =

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.unit.IntSize
 
 /** The durable reading intent behind the conversation's transient list geometry. */
 internal sealed interface ConversationScrollMode {
@@ -127,7 +128,11 @@ internal data class ConversationForegroundSnapshot(
     val scrollBookmark: ConversationScrollBookmark,
     val geometry: ConversationForegroundGeometry,
     val timelineStructure: ConversationTimelineStructure = ConversationTimelineStructure(emptyList(), 0),
-)
+    val focusedComposerWindow: IntSize? = null,
+) {
+    /** A keyboard from a different owner or window size cannot reserve space in the current layout. */
+    fun composerImeBottom(window: IntSize): Int = if (focusedComposerWindow == window) geometry.imeBottomPx else 0
+}
 
 internal class ConversationForegroundRestoreToken internal constructor(
     internal val revision: Long,

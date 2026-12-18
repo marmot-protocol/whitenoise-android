@@ -80,6 +80,7 @@ internal fun ObserveRetainedFixtureDraws(
             android.view.ViewTreeObserver.OnDrawListener {
                 val completed = ConversationTranscriptDrawProbe.beginRootDraw()
                 val live = lifecycle.currentState == Lifecycle.State.RESUMED
+                if (live) fixture.observeRootPosition(view)
                 val expectedOwner = fixture.controller
                 view.post {
                     if (live) {
@@ -213,6 +214,26 @@ internal class RetainedFixture(
     var lastDraw: ConversationTranscriptDraw? = null
     val hasB: Boolean
         get() = controller.timeline.any { it.record.messageIdHex == ConversationTimelineTestIds.MESSAGE_B }
+
+    private val rootPosition = IntArray(2)
+    private var originalTop: Int? = null
+    private var maxDisplacement = -1
+
+    /** The in-window origin includes platform panning and excludes launcher surface transitions. */
+    fun observeRootPosition(view: android.view.View) {
+        view.getLocationInWindow(rootPosition)
+        if (!recording.get()) {
+            originalTop = rootPosition[1]
+        } else {
+            val top = originalTop ?: return
+            maxDisplacement = maxOf(maxDisplacement, kotlin.math.abs(rootPosition[1] - top))
+        }
+    }
+
+    /** Require actual resumed draws and reject a transient pan even when the editor finally docks. */
+    fun checkStationaryRoot() {
+        check(maxDisplacement in 0..2) { "Maximum resumed root displacement was $maxDisplacement px" }
+    }
 
     /** Times actual production pre-draw decisions, separate from lifecycle and first-content draw. */
     fun observeGate(

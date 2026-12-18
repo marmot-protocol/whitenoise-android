@@ -1,11 +1,11 @@
-@file:Suppress("MatchingDeclarationName") // The screen owns its small presentation state declaration.
-
 package dev.ipf.whitenoise.android.ui.profile
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,12 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -33,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -57,50 +53,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.ui.common.AnimatedProfileAvatarOverlay
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityMonogram
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
+import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.common.formViewport
+import dev.ipf.whitenoise.android.ui.common.rememberFocusedFieldScroll
 import dev.ipf.whitenoise.android.ui.common.rememberRecoverableAvatar
+import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
+import dev.ipf.whitenoise.android.ui.common.trackedField
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.settings.SettingsBottomAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
-
-/** Native text states stay with the account-scoped owner across read/edit presentation changes. */
-@Stable
-internal class ProfileEditFields(
-    initial: ProfileEditDraft,
-) {
-    val name = TextFieldState(initial.displayName)
-    val address = TextFieldState(initial.nip05)
-    val lightning = TextFieldState(initial.lud16)
-    val about = TextFieldState(initial.about)
-
-    /** Use the original field for editing. Read mode exposes only the domain of a root address. */
-    @Composable
-    fun displayAddress(editing: Boolean): TextFieldState {
-        if (editing) return address
-        val raw = address.text.toString()
-        val shown = Nip05Address.forDisplay(raw)
-        return if (shown == raw) address else remember(shown) { TextFieldState(shown) }
-    }
-
-    /** Applies an explicit load, cancellation or accepted-save baseline; typing never passes through this method. */
-    fun restore(draft: ProfileEditDraft) {
-        if (name.text.toString() != draft.displayName) name.setTextAndPlaceCursorAtEnd(draft.displayName)
-        if (address.text.toString() != draft.nip05) address.setTextAndPlaceCursorAtEnd(draft.nip05)
-        if (lightning.text.toString() != draft.lud16) lightning.setTextAndPlaceCursorAtEnd(draft.lud16)
-        if (about.text.toString() != draft.about) about.setTextAndPlaceCursorAtEnd(draft.about)
-    }
-}
 
 /** Profile form uses the prototype's read-first layout; application state owns publication, validation and images. */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList", "CyclomaticComplexMethod")
@@ -172,10 +144,12 @@ internal fun ProfileEditContent(
             }
         },
     ) {
+        val form = rememberFocusedFieldScroll()
         Column(
             Modifier
                 .fillMaxSize()
-                .whiteNoiseVerticalScroll(rememberScrollState(), fadeEnabled = false)
+                .formViewport(form)
+                .whiteNoiseVerticalScroll(form.state, fadeEnabled = false)
                 .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Section)
                 .testTag("profile.form"),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -186,6 +160,13 @@ internal fun ProfileEditContent(
                 return@Column
             }
             IdentityHeader(
+                // Reveal a late banner above the avatar while moving the form by the same measured distance.
+                modifier =
+                    if (!editing && rememberSystemAnimationsEnabled()) {
+                        Modifier.animateContentSize(SurfaceMotion.Open.spec(), alignment = Alignment.BottomCenter)
+                    } else {
+                        Modifier
+                    },
                 outerInset = WhiteNoiseSpacing.CompactScreenMargin,
                 top = {
                     if (bannerUrl != null) {
@@ -202,12 +183,7 @@ internal fun ProfileEditContent(
                             onEditBanner,
                             onRemoveImage,
                         )
-                        if (!bannerValid) {
-                            Text(
-                                stringResource(R.string.profile_banner_invalid),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                        if (!bannerValid) ProfileEditError(R.string.profile_banner_invalid)
                     }
                 },
                 avatar = { avatarSize ->
@@ -254,12 +230,7 @@ internal fun ProfileEditContent(
                         expandOnEntry = openPictureActionsOnEntry,
                         onEntryExpanded = onPictureActionsOpened,
                     )
-                    if (!pictureValid) {
-                        Text(
-                            stringResource(R.string.profile_picture_invalid),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    if (!pictureValid) ProfileEditError(R.string.profile_picture_invalid)
                 }
             }
             if (editing) {
@@ -272,7 +243,7 @@ internal fun ProfileEditContent(
             WhiteNoiseTextField(
                 state = fields.name,
                 emojiAction = true,
-                modifier = Modifier.fillMaxWidth().testTag("profile.name_field"),
+                modifier = Modifier.trackedField(form).testTag("profile.name_field"),
                 enabled = !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.name)) },
@@ -307,7 +278,7 @@ internal fun ProfileEditContent(
             }
             WhiteNoiseTextField(
                 state = fields.displayAddress(editing),
-                modifier = Modifier.fillMaxWidth().testTag("profile.address_field"),
+                modifier = Modifier.trackedField(form).testTag("profile.address_field"),
                 enabled = !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.nip_05)) },
@@ -349,7 +320,7 @@ internal fun ProfileEditContent(
                 state = fields.lightning,
                 modifier =
                     Modifier
-                        .fillMaxWidth()
+                        .trackedField(form)
                         .focusRequester(lightningFocusRequester)
                         .testTag("profile.lightning_field"),
                 enabled = !busy,
@@ -373,20 +344,24 @@ internal fun ProfileEditContent(
             WhiteNoiseTextField(
                 state = fields.about,
                 emojiAction = true,
-                modifier = Modifier.fillMaxWidth().testTag("profile.about_field"),
+                modifier = Modifier.trackedField(form).testTag("profile.about_field"),
                 enabled = !busy,
                 readOnly = !editing,
                 label = { Text(stringResource(R.string.about)) },
                 lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 6),
             )
-            if (saveFailed) {
-                Text(
-                    stringResource(R.string.profile_publish_failed),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+            if (saveFailed) ProfileEditError(R.string.profile_publish_failed)
         }
     }
+}
+
+/** Inline failures for the profile images and publication. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ProfileEditError(
+    @StringRes message: Int,
+) {
+    Text(stringResource(message), color = MaterialTheme.colorScheme.error)
 }
 
 /**

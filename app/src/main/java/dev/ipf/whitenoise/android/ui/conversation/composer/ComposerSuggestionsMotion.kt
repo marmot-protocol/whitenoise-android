@@ -4,6 +4,8 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -42,6 +44,13 @@ private const val COMPOSER_SUGGESTION_START_SCALE = 0.97f
 private const val CENTER_PIVOT_FRACTION = 0.5f
 
 private val SuggestionRevealOrigin = TransformOrigin(CENTER_PIVOT_FRACTION, 1f)
+private val SuggestionOpenEasing = CubicBezierEasing(0.08f, 0f, 0.92f, 1f)
+
+/** Spread the tall list's travel across the reveal to limit jumps when early frames are missed. */
+internal fun composerSuggestionOpenTween(remaining: Float): TweenSpec<Float> {
+    val duration = (COMPOSER_SUGGESTION_OPEN_MILLIS * remaining).roundToInt().coerceAtLeast(1)
+    return tween(durationMillis = duration, easing = SuggestionOpenEasing)
+}
 
 /** Smoothly resizes suggestion lists as typed filters change their row count, snapping under reduced motion. */
 internal fun Modifier.composerSuggestionFilterSize(motionEnabled: Boolean): Modifier =
@@ -146,8 +155,7 @@ internal fun rememberComposerSuggestionRevealState(
     LaunchedEffect(state, enterAnim) {
         if (enterAnim != null && enterAnim.value < 1f) {
             val remaining = (1f - enterAnim.value).coerceIn(0f, 1f)
-            val duration = (COMPOSER_SUGGESTION_OPEN_MILLIS * remaining).roundToInt().coerceAtLeast(1)
-            enterAnim.animateTo(1f, tween(durationMillis = duration, easing = AppMotionOpenEasing))
+            enterAnim.animateTo(1f, composerSuggestionOpenTween(remaining))
         }
     }
     LaunchedEffect(state, exitSession) {

@@ -2,6 +2,12 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.animation.core.FloatSpringSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
@@ -15,6 +21,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
@@ -52,10 +59,24 @@ internal fun captureMenuImeBackdrop(
  * else the menu hand-back's reader. A reader, not a value, because the hand-back animates it on every
  * frame and only layout reads it.
  */
+@Composable
 internal fun presentedMenuImeBottom(
     outgoingBottom: Int?,
     displayedBottom: (() -> Int)?,
-): (() -> Int)? = outgoingBottom?.let { held -> { held } } ?: displayedBottom
+): (() -> Int)? {
+    val navigation = WindowInsets.navigationBars
+    val density = LocalDensity.current
+    return remember(outgoingBottom, displayedBottom, navigation, density) {
+        val held = outgoingBottom?.let { value -> { value } } ?: displayedBottom
+        held?.let { read -> { maxOf(read(), navigation.getBottom(density)) } }
+    }
+}
+
+/** A held keyboard includes the gesture bar even while the live IME hides. Leave side insets alone. */
+@Composable
+internal fun Modifier.consumeHeldImeInsets(): Modifier =
+    consumeWindowInsets(WindowInsets.ime)
+        .consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
 
 /** Converts the held inset to dp when the bottom bar reads it. */
 @Composable
@@ -166,6 +187,7 @@ internal suspend fun awaitMenuImeRestore(
     withTimeoutOrNull(MENU_IME_RESTORE_TIMEOUT_MILLIS) {
         snapshotFlow { readInset() > 0 || readTargetInset() > 0 }.first { it }
         awaitImeInsetAtTarget(
+            requireOpen = true,
             readInset = readInset,
             readTargetInset = readTargetInset,
             awaitFrame = awaitFrame,

@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -34,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
@@ -49,8 +52,11 @@ import androidx.test.uiautomator.Until
 import dev.ipf.whitenoise.android.BackOptInFixtureActivity
 import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.state.SystemFolderKind
+import dev.ipf.whitenoise.android.ui.conversation.traceMotionFrames
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,7 +65,7 @@ import org.junit.runner.RunWith
  * Clockless real-device verification of Wave 8 chat folder switching: exercises production
  * [ChatFolderPills] gliding selection capsule and [rememberChatFolderTransition] edge-to-edge
  * directional horizontal slide across populated folders, empty folders, backward switches, and
- * rapid mid-flight reversals on AMOLED.
+ * rapid reversals and third-folder selections on AMOLED.
  */
 @ManualDeviceFixture
 @RunWith(AndroidJUnit4::class)
@@ -67,11 +73,21 @@ class ChatFolderSwitchMotionDeviceTest {
     @get:Rule
     val scenario = ActivityScenarioRule(BackOptInFixtureActivity::class.java)
 
-    /** Exercises forward, empty-folder, backward, and rapid-reversal folder switches at real speed. */
+    private val selections = mutableListOf<Pair<String?, Long>>()
+
+    /** Exercises forward, empty-folder, backward and interrupted folder switches at real speed. */
     @Test
     fun chatFolderSwitchesAnimateSmoothlyOnDevice() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        mountShowcase()
+        scenario.scenario.traceMotionFrames("chat_folders") { mark ->
+            mark("mount")
+            mountShowcase(mark)
+            exerciseSwitches(device)
+        }
+    }
+
+    /** Compare uninterrupted switches with a reversal and a change to a third folder. */
+    private fun exerciseSwitches(device: UiDevice) {
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
@@ -95,14 +111,40 @@ class ChatFolderSwitchMotionDeviceTest {
         assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
         SystemClock.sleep(HOLD_MS)
 
-        // Rapid mid-flight reversal: Chats -> Work -> Chats before the first glide settles.
-        tapFolder(device, chatListFilterChipTag("work"))
-        SystemClock.sleep(REVERSAL_DELAY_MS)
-        tapFolder(device, CHAT_LIST_FILTER_CHIP_ALL_TAG)
-        assertNotNull(device.wait(Until.findObject(By.text("Design sync")), TIMEOUT_MS))
+        interruptSlide(device, "work", "home", REVERSAL_DELAY_MS, "Design sync")
+        interruptSlide(device, "groups", "work", RETARGET_DELAY_MS, "Design review")
+    }
+
+    /** Resolve both tap positions before starting the slide, including the return to Chats. */
+    private fun interruptSlide(
+        device: UiDevice,
+        firstId: String,
+        lastId: String,
+        delayMillis: Long,
+        finalTitle: String,
+    ) {
+        /** The home chip has a dedicated accessibility tag. */
+        fun center(folder: String): android.graphics.Point {
+            val tag = if (folder == "home") CHAT_LIST_FILTER_CHIP_ALL_TAG else chatListFilterChipTag(folder)
+            return checkNotNull(device.wait(Until.findObject(By.res(tag)), TIMEOUT_MS)).visibleCenter
+        }
+        val start = center(firstId)
+        val end = center(lastId)
+        assertTrue(device.click(start.x, start.y))
+        SystemClock.sleep(delayMillis)
+        assertTrue(device.click(end.x, end.y))
+        assertNotNull(device.wait(Until.findObject(By.text(finalTitle)), TIMEOUT_MS))
+        scenario.scenario.onActivity {
+            val (first, last) = selections.takeLast(2)
+            assertEquals(firstId, first.first)
+            assertEquals(lastId, last.first)
+            val interval = last.second - first.second
+            assertTrue("The $lastId tap must interrupt the $firstId slide", interval < CHAT_FOLDER_TRANSITION_MILLIS)
+        }
         SystemClock.sleep(HOLD_MS)
     }
 
+    /** Tap a settled folder by its current accessibility bounds. */
     private fun tapFolder(
         device: UiDevice,
         testTag: String,
@@ -111,17 +153,22 @@ class ChatFolderSwitchMotionDeviceTest {
         chip.click()
     }
 
+    /** Keep gesture, selection and draw markers on the UI thread after the initial mount marker. */
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun mountShowcase() {
+    private fun mountShowcase(mark: (String) -> Unit) {
         scenario.scenario.onActivity { activity ->
             activity.enableEdgeToEdge()
             activity.setContent {
                 WhiteNoiseTheme(darkTheme = true, amoled = true) {
                     Surface(
-                        modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .semantics { testTagsAsResourceId = true }
+                                .motionEventSpy { event -> recordFolderTouch(event, mark) },
                         color = MaterialTheme.colorScheme.background,
                     ) {
-                        ChatFolderSwitchShowcase()
+                        ChatFolderSwitchShowcase(mark) { selections.add(it to SystemClock.uptimeMillis()) }
                     }
                 }
             }
@@ -132,7 +179,23 @@ class ChatFolderSwitchMotionDeviceTest {
         const val TIMEOUT_MS = 5_000L
         const val HOLD_MS = 550L
         const val REVERSAL_DELAY_MS = 125L
+        const val RETARGET_DELAY_MS = 80L
     }
+}
+
+/** Observe app delivery without consuming the gesture. Event age uses the same uptime base as MotionEvent. */
+private fun recordFolderTouch(
+    event: MotionEvent,
+    mark: (String) -> Unit,
+) {
+    val action =
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> "down"
+            MotionEvent.ACTION_UP -> "up"
+            MotionEvent.ACTION_CANCEL -> "cancel"
+            else -> return
+        }
+    mark("${action}_${SystemClock.uptimeMillis() - event.eventTime}ms")
 }
 
 private data class DemoChatRow(
@@ -144,8 +207,12 @@ private data class DemoChatRow(
     val unread: Int = 0,
 )
 
+/** Reports each folder selection as it retargets the transition between sample chat lists. */
 @Composable
-private fun ChatFolderSwitchShowcase() {
+private fun ChatFolderSwitchShowcase(
+    mark: (String) -> Unit,
+    record: (String?) -> Unit,
+) {
     val chips =
         remember {
             listOf(
@@ -157,7 +224,19 @@ private fun ChatFolderSwitchShowcase() {
             )
         }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
-    val folderTransition = rememberChatFolderTransition("demo-account", selectedFolderId, chips, allowed = true)
+    val destination = selectedFolderId
+    val folderTransition = rememberChatFolderTransition("demo-account", destination, chips, allowed = true)
+    val firstDraw =
+        remember(destination, mark) {
+            var pending = true
+            Modifier.drawWithContent {
+                drawContent()
+                if (pending) {
+                    pending = false
+                    mark("draw_$destination")
+                }
+            }
+        }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
@@ -169,12 +248,16 @@ private fun ChatFolderSwitchShowcase() {
         ChatFolderPills(
             chips = chips,
             selectedFolderId = selectedFolderId,
-            onSelect = { selectedFolderId = it },
+            onSelect = {
+                record(it)
+                mark("select_$it")
+                selectedFolderId = it
+            },
             onEditFolder = {},
             onFolders = {},
             chatsUnreadCount = 6uL,
         )
-        Box(Modifier.fillMaxSize().then(folderTransition)) {
+        Box(Modifier.fillMaxSize().then(firstDraw).then(folderTransition)) {
             key(selectedFolderId) {
                 DemoFolderListContent(selectedFolderId)
             }

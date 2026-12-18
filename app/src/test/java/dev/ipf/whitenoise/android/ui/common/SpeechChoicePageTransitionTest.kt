@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,12 +33,26 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Outgoing AnimatedContent pages in SpeechChoiceDialog must reject taps, drop scroll actions, and keep visuals. */
+/** Fading speech pages keep their visuals while only the visible destination can accept input. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class SpeechChoicePageTransitionTest {
     @get:Rule val rule = createComposeRule()
+
+    /** Samples both fade curves every millisecond to catch even a brief overlap. */
+    @Test
+    fun pageHeadingsNeverDrawOverEachOther() {
+        val leaving = TargetBasedAnimation(PageExitFade, Float.VectorConverter, 1f, 0f)
+        val entering = TargetBasedAnimation(PageEntryFade, Float.VectorConverter, 0f, 1f)
+        for (millis in 0..APP_MOTION_OPEN_MILLIS) {
+            val nanos = millis * 1_000_000L
+            val overlap = leaving.getValueFromNanos(nanos) * entering.getValueFromNanos(nanos)
+            assertEquals("Headings overlap at $millis ms", 0f, overlap, 0.001f)
+        }
+        assertEquals(1f, leaving.getValueFromNanos(0L), 0.001f)
+        assertEquals(1f, entering.getValueFromNanos(APP_MOTION_OPEN_MILLIS * 1_000_000L), 0.001f)
+    }
 
     @Test
     fun outgoingChoiceListAndEditorPagesIgnoreClicksAndClearSemantics() {
@@ -68,6 +84,7 @@ class SpeechChoicePageTransitionTest {
                 firstTransitionPixels[sampleX, selectedY],
             )
             rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("speech.editor.body").assertDoesNotExist()
             rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
             rule.onNodeWithTag("speech.choice.list").assertDoesNotExist()
             rule.onNode(hasScrollAction()).assertDoesNotExist()
@@ -81,6 +98,8 @@ class SpeechChoicePageTransitionTest {
             rule.onNodeWithTag("speech.editor.back").performClick()
             rule.mainClock.advanceTimeBy(48)
             rule.onNodeWithTag("speech.editor.body").assertDoesNotExist()
+            rule.onNodeWithTag("speech.choice.0").assertDoesNotExist()
+            rule.onNode(hasScrollAction()).assertDoesNotExist()
             rule.mainClock.advanceTimeBy(320)
             rule.waitForIdle()
             rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
@@ -90,14 +109,32 @@ class SpeechChoicePageTransitionTest {
         }
     }
 
+    /** A disabled transition must make the new page accessible on its first frame. */
+    @Test
+    fun motionDisabledExposesTheDestinationWithoutWaitingForTheFade() {
+        mountDialog(mutableStateOf(false), onPreset = {}, onDismiss = {}, motion = false)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag("speech.choice.1").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("speech.editor.body").assertIsDisplayed()
+            rule.onNodeWithTag("speech.editor.back").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithTag("speech.choice.0").assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     private fun mountDialog(
         showingEditor: MutableState<Boolean>,
         onPreset: () -> Unit,
         onDismiss: () -> Unit,
+        motion: Boolean = true,
     ) {
         rule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides motion) {
                     val editor =
                         if (showingEditor.value) {
                             SpeechChoiceEditor(

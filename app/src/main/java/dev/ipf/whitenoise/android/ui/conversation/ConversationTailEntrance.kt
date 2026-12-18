@@ -7,14 +7,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -70,10 +74,12 @@ internal class ConversationTailEntrance internal constructor(
     internal fun release(itemId: String) {
         if (enteringItemId != itemId) return
         enteringItemId = null
+        pendingDistancePx = 0f
         if (claimedEnteringItemId == itemId) claimedEnteringItemId = null
     }
 
     private var startedForItemId: String? = null
+    private var pendingDistancePx by mutableFloatStateOf(0f)
     private val shift = Animatable(0f)
     private var animation: Job? = null
     var motionEnabled: Boolean = true
@@ -82,6 +88,7 @@ internal class ConversationTailEntrance internal constructor(
             if (!value) {
                 animation?.cancel()
                 shiftPx = 0f
+                pendingDistancePx = 0f
                 claimedEnteringItemId = null
             }
         }
@@ -89,6 +96,18 @@ internal class ConversationTailEntrance internal constructor(
     /** Suspends until the motion started for [itemId] has finished; returns at once if it never started. */
     internal suspend fun awaitMotionFinished(itemId: String) {
         if (startedForItemId == itemId) animation?.join()
+    }
+
+    /**
+     * The reading-start placement owns a tall arrival. Its full-height shift would put every laid-out row below
+     * the viewport. Retire even a pending start so the placement's remeasure cannot restart that shift.
+     */
+    internal fun snap() {
+        startedForItemId = enteringItemId
+        animation?.cancel()
+        animation = null
+        shiftPx = 0f
+        pendingDistancePx = 0f
     }
 
     /** How far below its laid-out slot every row is drawn right now, in pixels. */
@@ -102,18 +121,79 @@ internal class ConversationTailEntrance internal constructor(
      */
     internal var tailReached: () -> Boolean = { true }
 
+    private var avatarOwner: String? = null
+    private var inheritedAvatar = false
+    private var previousInsetPx = 0f
+    private var avatarInsetPx by mutableFloatStateOf(0f)
+    private var initialShiftPx by mutableFloatStateOf(0f)
+
+    /**
+     * The reversed list can expose a bubble in its bottom padding before the tail pins and again at zero travel.
+     * Release it on the first step or the reading-start snap. A send flight owns its destination throughout.
+     */
+    internal val waitingForTravelId: String? by derivedStateOf(structuralEqualityPolicy()) {
+        enteringItemId?.takeIf {
+            it != claimedEnteringItemId && (pendingDistancePx > 0f || (shiftPx > 0f && shiftPx == initialShiftPx))
+        }
+    }
+
+    /** Transfer the visible avatar position once, even if a second arrival interrupts the first entrance. */
+    internal fun onTailAvatarMeasured(
+        itemId: String,
+        continuesRun: Boolean,
+        insetPx: Int,
+    ) {
+        if (avatarOwner != itemId) {
+            // Sample the old layer without subscribing measurement to its animation frames.
+            previousInsetPx =
+                Snapshot.withoutReadObservation {
+                    avatarInsetPx - if (inheritedAvatar) avatarCorrectionPx() else shiftPx
+                }
+            avatarOwner = itemId
+        }
+        inheritedAvatar = continuesRun
+        avatarInsetPx = insetPx.toFloat()
+    }
+
+    /** Hold the old edge until pinning, then release the difference on the row's own curve. */
+    private fun avatarCorrectionPx(): Float {
+        val remaining =
+            when {
+                pendingDistancePx > 0f -> 1f
+                initialShiftPx > 0f -> shiftPx / initialShiftPx
+                else -> 0f
+            }
+        return (avatarInsetPx - previousInsetPx) * remaining
+    }
+
+    /** Cancel the shared row translation while the avatar travels between the two bubble edges. */
+    internal fun senderAvatarTranslationY(itemId: String): Float =
+        if (itemId == enteringItemId && itemId != claimedEnteringItemId) {
+            avatarCorrectionPx() - pendingDistancePx - shiftPx
+        } else {
+            0f
+        }
+
     /** Starts the motion from the entering row's first measure at the tail, once per row. */
     fun onEnteringRowMeasured(
         itemId: String,
         heightPx: Int,
     ) {
         val pendingStart = motionEnabled && itemId == enteringItemId && startedForItemId != itemId
-        if (!pendingStart || !tailReached()) return
+        if (!pendingStart) return
+        val distancePx = heightPx + rowSpacingPx
+        if (!tailReached()) {
+            // The new row already owns the avatar, but is still below the old row in the composer padding.
+            pendingDistancePx = distancePx
+            return
+        }
+        pendingDistancePx = 0f
         startedForItemId = itemId
         // Written during layout and read only while drawing, so the very frame
         // that lays the row out already draws everything shifted, with no jump.
         // Accumulate any in-flight shift so overlapping tail arrivals keep older rows continuous.
-        val startPx = shiftPx + heightPx + rowSpacingPx
+        val startPx = shiftPx + distancePx
+        initialShiftPx = startPx
         shiftPx = startPx
         animation?.cancel()
         animation =
@@ -299,10 +379,16 @@ private class ConversationTailEntranceNode(
     }
 }
 
+/** Older headers follow the messages but cannot start an entrance or be claimed as a send destination. */
+internal fun Modifier.conversationTailHeaderMotion(
+    entrance: ConversationTailEntrance,
+    claimedPresentationId: () -> String?,
+): Modifier = graphicsLayer(block = shiftLayer(entrance, itemId = null, claimedPresentationId = claimedPresentationId))
+
 /** Draws one row at the entrance shift, or in its own slot while its send flight claims or has just released it. */
 private fun shiftLayer(
     entrance: ConversationTailEntrance,
-    itemId: String,
+    itemId: String?,
     claimedPresentationId: () -> String?,
 ): GraphicsLayerScope.() -> Unit =
     {

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
+import kotlin.math.sqrt
 
 /**
  * The morph's hairline edge for outer [bounds] with corner [radius]. Material's border is wholly
@@ -51,13 +52,12 @@ internal fun DrawScope.drawControlMorphPen(
 }
 
 private const val MORPH_DECORATION_EXIT_END = 0.80f
-private const val MORPH_DECORATION_ENTER_START = 0.05f
-private const val MORPH_DECORATION_ENTER_SPAN = 0.65f
+private const val MORPH_DECORATION_ENTER_END = 0.70f
 private const val MORPH_CONTENT_ENTER_START = 0.50f
 private const val MORPH_CONTENT_ENTER_SPAN = 0.42f
 private const val MORPH_CONTENT_EXIT_END = 0.22f
 
-/** Outgoing decoration fades before destination content enters; incoming decoration follows content exit. */
+/** The outgoing pen fades as the field expands. On Back only the pen can fill the vacated editor. */
 internal fun morphDecorationAlpha(
     origin: Float,
     target: Float,
@@ -68,7 +68,9 @@ internal fun morphDecorationAlpha(
         when {
             !separatePhases -> fraction
             target < origin -> (fraction / MORPH_DECORATION_EXIT_END).coerceIn(0f, 1f)
-            else -> ((fraction - MORPH_DECORATION_ENTER_START) / MORPH_DECORATION_ENTER_SPAN).coerceIn(0f, 1f)
+            // Close displacement starts quadratically. Its square root lets the pen fade in
+            // from the first moving frame on the same clock, without carrying editor pixels.
+            else -> sqrt((fraction / MORPH_DECORATION_ENTER_END).coerceIn(0f, 1f))
         }
     return origin + (target - origin) * t
 }

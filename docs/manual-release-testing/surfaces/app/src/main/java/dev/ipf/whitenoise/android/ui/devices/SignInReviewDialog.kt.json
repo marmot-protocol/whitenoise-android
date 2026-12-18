@@ -168,6 +168,22 @@
         ]
       },
       {
+        "surface": "SignInStepDismissals",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "fun SignInStepDismissals(",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Cancel the sign-in rejection and return to the review",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
         "surface": "Confirmation before rejecting a different security key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
         "anchor": "R.string.sign_in_reject_warning",

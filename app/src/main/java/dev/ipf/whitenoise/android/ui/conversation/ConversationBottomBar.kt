@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -223,7 +225,7 @@ internal fun ConversationBottomBar(
                         )
                     ComposerGate.COMPOSER ->
                         ProvideConversationAgentSessions(agentActivity) {
-                            val editingRecord = controller.composerEditingRecord()
+                            val editingRecord = bindEditEntry(controller, composerTextState, composerFocus)
                             val agentChrome =
                                 rememberComposerAgentChrome(
                                     controller,
@@ -408,4 +410,34 @@ private fun WhiteNoiseAppState.sendTypedTextWithPresentation(
             onAccepted = { onAccepted(acceptedId) },
         )
     }
+}
+
+/** Prefill on tap. Only a keyboard held by the menu needs an immediate restore request. */
+@Composable
+private fun bindEditEntry(
+    controller: ConversationController,
+    textState: ComposerTextState,
+    focus: FocusRequester,
+): AppMessageRecordFfi? {
+    val motion = LocalComposerEditMotion.current ?: return controller.composerEditingRecord()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val keyboardHeld = LocalConversationHeldImeBottom.current != null
+    DisposableEffect(motion, controller, textState, focus, keyboard, keyboardHeld) {
+        val enter: () -> Unit = {
+            controller.composerEditingRecord()?.let { record ->
+                textState.beginEdit(record.messageIdHex, controller.displayedText(record))
+                // Without a hold, ComposerBar requests focus as soon as the prefill is applied.
+                // Focusing here starts an input connection against the old draft, then restarts it.
+                if (keyboardHeld && runCatching { focus.requestFocus() }.getOrDefault(false)) {
+                    keyboard?.show()
+                    textState.focusRequestedForEdit = true
+                }
+            }
+        }
+        motion.onEditStarted = enter
+        onDispose {
+            if (motion.onEditStarted === enter) motion.onEditStarted = null
+        }
+    }
+    return controller.composerEditingRecord()
 }

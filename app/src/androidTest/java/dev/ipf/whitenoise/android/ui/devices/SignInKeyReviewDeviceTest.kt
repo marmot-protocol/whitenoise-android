@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.devices
 
+import android.view.View
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -10,6 +11,7 @@ import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,8 +43,10 @@ class SignInKeyReviewDeviceTest {
             WhiteNoiseTheme { SignInReviewDialog(signIn.value, onAnswer = { answers += it }, onClose = {}) }
         }
         compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertIsDisplayed()
+        val window = dialogWindow(SIGN_IN_LINK_TAG)
         compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
         compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).assertIsDisplayed()
+        assertSame(window, dialogWindow(SIGN_IN_REJECT_CONFIRM_TAG))
         compose.runOnIdle {
             assertTrue(answers.isEmpty())
             signIn.value =
@@ -54,7 +58,14 @@ class SignInKeyReviewDeviceTest {
         }
         compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).assertDoesNotExist()
         compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertDoesNotExist()
+        assertSame(window, dialogWindow(SIGN_IN_DISMISS_TAG))
         compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).performClick()
         compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.DISMISS), answers) }
+    }
+
+    /** Follow the native window across steps even when the displayed controls change. */
+    private fun dialogWindow(tag: String): View {
+        val root = compose.onNodeWithTag(tag).fetchSemanticsNode().root as View
+        return compose.runOnIdle { root.rootView }
     }
 }

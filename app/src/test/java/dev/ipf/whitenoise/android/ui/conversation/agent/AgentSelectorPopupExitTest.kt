@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +37,35 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class AgentSelectorPopupExitTest {
     @get:Rule val rule = createComposeRule()
+
+    /** A page change must never expose the conversation behind the menu, even between the two heading fades. */
+    @Test fun optionsAndBackKeepThePopupOpaqueBetweenPages() {
+        renderPopup(mutableStateOf(true), mutableStateOf(true)) {}
+        val popup = rule.onAllNodes(isPopup()).onLast()
+        rule.mainClock.autoAdvance = false
+        try {
+            for (row in listOf("Model", "Atlas · Model")) {
+                rule.onNodeWithText(row).performClick()
+                repeat(20) { frame ->
+                    rule.mainClock.advanceTimeByFrame()
+                    val root = popup.fetchSemanticsNode().root as View
+                    rule.runOnIdle {
+                        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                        try {
+                            root.draw(Canvas(bitmap))
+                            val pixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 4)
+                            assertEquals("Menu exposed the chat after $row on frame $frame", 255, Color.alpha(pixel))
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }
+                }
+            }
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
 
     /** Disabling the setting inside onSet must not flash back to the agents list before exit ends. */
     @Test fun pickingAnOptionRetainsOptionsThroughExitAndReopensOnAgentsList() {
@@ -69,6 +102,32 @@ class AgentSelectorPopupExitTest {
         rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** A second tap during page entry must not activate a still invisible setting. */
+    @Test fun incomingOptionIgnoresTapsUntilItsFadeRevealsIt() {
+        val expanded = mutableStateOf(true)
+        var chosen: String? = null
+        renderPopup(expanded, mutableStateOf(true)) { chosen = it }
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithText("Model").performClick()
+            rule.mainClock.advanceTimeBy(48)
+            // Use the physical position of the composed but transparent row, bypassing accessibility lookup.
+            val option = rule.onNodeWithText("deep", useUnmergedTree = true)
+            option.performTouchInput { click() }
+            rule.onNodeWithText("deep").assertDoesNotExist()
+            rule.mainClock.advanceTimeBy(160)
+            assertEquals(null, chosen)
+            assertTrue(expanded.value)
+            rule.onNodeWithText("deep").assertIsDisplayed()
+            option.performTouchInput { click() }
+            rule.mainClock.advanceTimeBy(320)
+            assertEquals("deep", chosen)
+            assertEquals(false, expanded.value)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     /** Outgoing menu page clears accessibility actions and ignores taps outside the entering options page. */
     @Test fun outgoingMenuPageClearsSemanticsAndIgnoresTapsDuringTransition() {
         val expanded = mutableStateOf(true)
@@ -91,7 +150,7 @@ class AgentSelectorPopupExitTest {
         try {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(48)
-            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
             rule.onNodeWithText("More settings").assertDoesNotExist()
             val popupBounds = menuPopup.fetchSemanticsNode().boundsInRoot
             val enteringBounds =
@@ -140,7 +199,7 @@ class AgentSelectorPopupExitTest {
         try {
             rule.onNodeWithText("Atlas · Model").performClick()
             rule.mainClock.advanceTimeBy(48)
-            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
             rule.onNodeWithText("ultra").assertDoesNotExist()
             val popupBounds = optionsPopup.fetchSemanticsNode().boundsInRoot
             val enteringBounds =
@@ -159,6 +218,41 @@ class AgentSelectorPopupExitTest {
         } finally {
             rule.mainClock.autoAdvance = true
         }
+    }
+
+    /** Clearing the mention updates the composer immediately and keeps the outgoing menu rows in place. */
+    @Test fun clearingMentionKeepsTheCheckedRowThroughExitOnly() {
+        val expanded = mutableStateOf(true)
+        val targeted = mutableStateOf(true)
+        renderMultiAgentPopup(
+            expanded = expanded,
+            onTarget = { targeted.value = false },
+            onDetails = {},
+            onChoose = {},
+            targeted = targeted,
+        )
+        val target = rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG, useUnmergedTree = true)
+        val menu = rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true)
+        val height = menu.fetchSemanticsNode().size.height
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
+            rule.mainClock.advanceTimeBy(80)
+            assertEquals(false, targeted.value)
+            assertEquals(false, expanded.value)
+            target.assertExists()
+            assertEquals(height, menu.fetchSemanticsNode().size.height)
+            rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
+            rule.mainClock.advanceTimeBy(360)
+            target.assertDoesNotExist()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        rule.runOnIdle { expanded.value = true }
+        rule.waitForIdle()
+        menu.assertIsDisplayed()
+        target.assertDoesNotExist()
+        assertTrue(menu.fetchSemanticsNode().size.height < height)
     }
 
     /** Multi-agent drill-in guards the intermediate agent page's mention row and clears departing options on Back. */
@@ -187,7 +281,7 @@ class AgentSelectorPopupExitTest {
             rule.onNodeWithText("Model").performClick()
             rule.mainClock.advanceTimeBy(16)
             rule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
-            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertDoesNotExist()
             rule.onNodeWithText("More settings").assertDoesNotExist()
             val midPopupBounds = popup.fetchSemanticsNode().boundsInRoot
             val enteringOptionsBounds =
@@ -207,7 +301,7 @@ class AgentSelectorPopupExitTest {
 
             rule.onNodeWithText("Atlas · Model").performClick()
             rule.mainClock.advanceTimeBy(48)
-            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(AGENT_SELECTOR_OPTIONS_TAG).assertDoesNotExist()
             rule.onNodeWithText("deep").assertDoesNotExist()
             rule.mainClock.advanceTimeBy(320)
             rule.waitForIdle()
@@ -297,6 +391,7 @@ class AgentSelectorPopupExitTest {
         onTarget: (AgentSelectorEntry) -> Unit,
         onDetails: (String?) -> Unit,
         onChoose: (String) -> Unit,
+        targeted: MutableState<Boolean>? = null,
     ) {
         rule.setContent {
             val atlasSettings =
@@ -334,6 +429,7 @@ class AgentSelectorPopupExitTest {
                         lab = null,
                         settings = emptyList(),
                         session = "sess-2",
+                        targeted = targeted?.value == true,
                     ),
                 )
             WhiteNoiseTheme(darkTheme = true, amoled = true) {

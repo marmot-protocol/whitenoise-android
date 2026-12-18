@@ -52,8 +52,6 @@ internal fun ComposerToolbarPreview(
             }
     val displayedSettings = editState?.previewSettings ?: settings
     val visibleShortcuts = composerToolbarPreviewShortcuts(displayedSettings, gifSearchAvailable)
-    // Send always keeps its place; the voice launcher shares it only with Send placement.
-    val protectedWidth = ComposerShortcutTarget
     var editingProgress by remember { mutableStateOf<State<Float>?>(null) }
     val primaryAlignment = remember { ComposerActionRowAlignment(Alignment.End) { editingProgress?.value ?: 0f } }
     BoxWithConstraints(
@@ -90,12 +88,14 @@ internal fun ComposerToolbarPreview(
                     emptyMap(),
                     enabled = false,
                     scrollEnabled = editState?.dragging == null,
+                    liftedShortcut = editState?.projectedShortcut,
                     slotModifier = { shortcut ->
                         if (editState != null) composerPreviewDragModifier(shortcut, editState) else Modifier
                     },
                 ),
             compactMeasurementWidth = maxWidth,
-            expandedTrailingActionInset = protectedWidth,
+            // Send always keeps its place. The voice launcher shares it only with Send placement.
+            expandedTrailingActionInset = ComposerShortcutTarget,
             onEditingProgress = { editingProgress = it },
             modifier = Modifier.fillMaxWidth(),
             toolbarPreview = true,

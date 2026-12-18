@@ -17,7 +17,8 @@
         "anchor": "fun PersonProfileBottomAction(",
         "test_ids": [
           "PRO-001",
-          "ACC-001"
+          "ACC-001",
+          "ACC-022"
         ]
       },
       {

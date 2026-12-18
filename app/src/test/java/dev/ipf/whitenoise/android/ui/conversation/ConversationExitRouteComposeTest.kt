@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -109,6 +110,31 @@ class ConversationExitRouteComposeTest {
         }
     }
 
+    /** A show and hide between snapshot reads must still complete an exit requested while the IME was open. */
+    @Test
+    fun exitCompletesWhenTheImeClosesBeforeTheObserverSeesItOpen() {
+        var imeIsOpen by mutableStateOf(false)
+        val routeCount = AtomicInteger()
+        lateinit var exit: () -> Unit
+        composeRule.setContent {
+            exit =
+                rememberConversationExitHandler(
+                    imeIsOpen = { imeIsOpen },
+                    routeToChatList = { routeCount.incrementAndGet() },
+                )
+        }
+
+        composeRule.runOnIdle {
+            Snapshot.withMutableSnapshot {
+                imeIsOpen = true
+                exit()
+                assertEquals(0, routeCount.get())
+                imeIsOpen = false
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { routeCount.get() == 1 }
+    }
+
     private fun setConversationRouteContent(
         conversationOpen: () -> Boolean,
         imeIsOpen: () -> Boolean,
@@ -129,7 +155,7 @@ class ConversationExitRouteComposeTest {
                             val exit =
                                 rememberConversationExitHandler(
                                     identity = CHAT_ID,
-                                    imeIsOpen = imeIsOpen(),
+                                    imeIsOpen = imeIsOpen,
                                     routeToChatList = onRouteToChatList,
                                 )
                             Box {

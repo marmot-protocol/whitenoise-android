@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,12 +24,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsRobolectricTest
 import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -118,6 +122,65 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertDoesNotExist()
         assertNull(picked)
         assertTrue(!dismissed)
+    }
+
+    /** Each direction must hide actions while the other timer page is still visible. */
+    @Test fun customAndPresetActionsStayHiddenUntilTheirPageAppears() {
+        var picked: Long? = null
+        composeRule.setContent {
+            Themed(dark = true, amoled = false) {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    DisappearingMessagesPickerSheet(currentSecs = 0L, onDismiss = {}, onPick = { picked = it })
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        try {
+            // Start the transition directly, then send a real touch to the composed but invisible destination.
+            composeRule
+                .onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG)
+                .performSemanticsAction(SemanticsActions.OnClick)
+            assertTimerPagesInert()
+            val days = disappearingUnitTag(unitIndex(DAY_SECONDS))
+            composeRule.onNodeWithTag(days, useUnmergedTree = true).performTouchInput { click() }
+            composeRule.mainClock.advanceTimeBy(320)
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertIsDisplayed()
+            composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(60L))).assertIsSelected()
+            assertNull(picked)
+
+            // Keep the original hit path across Back. Releasing Set must not commit a stale duration.
+            val heldSet = composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG, useUnmergedTree = true)
+            heldSet.performTouchInput { down(center) }
+            composeRule
+                .onNodeWithContentDescription(context.getString(R.string.back))
+                .performSemanticsAction(SemanticsActions.OnClick)
+            assertTimerPagesInert()
+            heldSet.performTouchInput { up() }
+            composeRule.onNodeWithTag(disappearingPresetTag(300L), useUnmergedTree = true).performTouchInput { click() }
+            composeRule.mainClock.advanceTimeBy(320)
+            composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertIsDisplayed()
+            composeRule.onNodeWithTag(disappearingPresetTag(0L)).assertIsSelected()
+            assertNull(picked)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+    }
+
+    /** Both pages still draw, but neither may expose a preset, slider or commit action during the fade. */
+    private fun assertTimerPagesInert() {
+        // Publish the page change before advancing the paused clock. The sheet has its own window.
+        composeRule.runOnIdle { Snapshot.sendApplyNotifications() }
+        repeat(3) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG, useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG, useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertDoesNotExist()
+        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SLIDER_TAG).assertDoesNotExist()
     }
 
     /** Custom opens a second page in the same sheet; unit, stepper and Set produce the exact duration. */

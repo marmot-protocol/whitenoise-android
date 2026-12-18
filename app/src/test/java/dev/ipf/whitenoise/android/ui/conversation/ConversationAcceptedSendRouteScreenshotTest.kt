@@ -221,10 +221,9 @@ class ConversationAcceptedSendRouteScreenshotTest : ShotsComposeV2Test() {
         frames: LiveTailFrames,
     ) {
         if (index != 6) return
-        assertTrue(
-            "retirement must follow a genuinely painted flight",
-            frames.painted.any { it.progress > 0f && it.progress < 1f },
-        )
+        assertTrue("Retire after a painted flight", frames.painted.any { it.progress > 0f && it.progress < 1f })
+        assertTrue(frames.motionOwner?.flight != null)
+        composeRule.onNodeWithText("Message").assertDoesNotExist()
         composeRule.runOnIdle { checkNotNull(frames.motionOwner).clear("test-destination-retired") }
         assertTrue("this fallback must not depend on disabling motion", frames.motionOwner?.enabled == true)
     }
@@ -373,6 +372,7 @@ class ConversationAcceptedSendRouteScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText(expectedText).assertIsDisplayed()
         composeRule.onNodeWithTag("conversation.send.motion.active").assertDoesNotExist()
         if (retireDuringFlight) {
+            composeRule.onNodeWithText("Message").assertIsDisplayed()
             val editor = composeRule.onNode(hasSetTextAction())
             editor.performTextInput("Next draft")
             composeRule.mainClock.autoAdvance = true

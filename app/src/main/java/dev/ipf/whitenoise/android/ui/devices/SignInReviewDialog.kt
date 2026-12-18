@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.devices
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,7 +20,6 @@ import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
 import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -43,26 +43,32 @@ internal fun SignInReviewDialog(
     canLink: Boolean = true,
 ) {
     val choice = signInAnswerChoice(signIn)
-    val question = if (signIn.beforeThisDevice) R.string.sign_in_question_before else R.string.sign_in_question_new
     val rejectLabel = if (signIn.beforeThisDevice) R.string.sign_in_dont_recognize else R.string.sign_in_reject
     val link = canLink && signIn.otherPqKey && choice != SignInAnswerChoice.DismissOnly
-    var step by remember(signIn, canLink) { mutableStateOf(SignInStep.Review) }
-    if (step != SignInStep.Review) {
-        SignInKeyDecision(step, rejectLabel, onClose, onBack = { step = SignInStep.Review }) {
-            onAnswer(SignInResponseFfi.REJECT)
-        }
-        return
-    }
+    val review = signIn to canLink
+    var step by remember(review) { mutableStateOf(SignInStep.Review) }
+    val back = { step = SignInStep.Review }
     val reject = {
         if (signIn.otherPqKey) step = SignInStep.ConfirmRejection else onAnswer(SignInResponseFfi.REJECT)
     }
     val canDefer = signIn.state == UnrecognizedSignInStateFfi.PROMPT
     WhiteNoiseAlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(question)) },
-        text = { SignInReviewText(signIn, choice, mine, canLink) },
+        closeKey = review,
+        onDismissStep = if (step == SignInStep.Review) null else back,
+        title = { Text(stringResource(step.title(signIn.beforeThisDevice, rejectLabel))) },
+        text = {
+            val message = step.message
+            if (message == null) {
+                SignInReviewText(signIn, choice, mine, canLink)
+            } else {
+                Text(stringResource(message), Modifier.fadingVerticalScroll())
+            }
+        },
         confirmButton = {
             when {
+                step != SignInStep.Review ->
+                    SignInKeyDecision(step, rejectLabel, onClose) { close { onAnswer(SignInResponseFfi.REJECT) } }
                 choice == SignInAnswerChoice.DismissOnly ->
                     TextButton(
                         onClick = { onAnswer(SignInResponseFfi.DISMISS) },
@@ -77,8 +83,10 @@ internal fun SignInReviewDialog(
             }
         },
         dismissButton = {
-            if (link) RejectButton(rejectLabel, reject)
-            SignInReviewDismissals(choice, canDefer, onAnswer, onClose, if (mine) null else onMine)
+            SignInStepDismissals(step, back) {
+                if (link) RejectButton(rejectLabel, reject)
+                SignInReviewDismissals(choice, canDefer, onAnswer, onClose, if (mine) null else onMine)
+            }
         },
     )
 }
@@ -110,10 +118,41 @@ private fun SignInReviewDismissals(
 }
 
 /** A changed key must never turn recognition into approval without comparing both devices. */
-private enum class SignInStep {
-    Review,
-    LinkInstructions,
-    ConfirmRejection,
+private enum class SignInStep(
+    val message: Int?,
+) {
+    Review(null),
+    LinkInstructions(R.string.sign_in_link_instructions),
+    ConfirmRejection(R.string.sign_in_reject_warning),
+    ;
+
+    /** Keep the original warning specific to the device and the pending decision. */
+    fun title(
+        beforeThisDevice: Boolean,
+        rejectLabel: Int,
+    ): Int =
+        when (this) {
+            Review -> if (beforeThisDevice) R.string.sign_in_question_before else R.string.sign_in_question_new
+            LinkInstructions -> R.string.link_request_link
+            ConfirmRejection -> rejectLabel
+        }
+}
+
+/** Cancel returns to the review without answering the sign-in. */
+@Composable
+private fun SignInStepDismissals(
+    step: SignInStep,
+    back: () -> Unit,
+    review: @Composable () -> Unit,
+) {
+    when (step) {
+        SignInStep.Review -> review()
+        SignInStep.ConfirmRejection ->
+            TextButton(onClick = back, modifier = Modifier.testTag("confirmation.cancel")) {
+                Text(stringResource(R.string.cancel))
+            }
+        SignInStep.LinkInstructions -> Unit
+    }
 }
 
 /** Pairing starts on the other device. This one must keep its key and approve the incoming comparison. */
@@ -122,28 +161,17 @@ private fun SignInKeyDecision(
     step: SignInStep,
     rejectLabel: Int,
     onClose: () -> Unit,
-    onBack: () -> Unit,
     onReject: () -> Unit,
 ) {
-    if (step == SignInStep.LinkInstructions) {
-        WhiteNoiseAlertDialog(
-            onDismissRequest = onBack,
-            title = { Text(stringResource(R.string.link_request_link)) },
-            text = { Text(stringResource(R.string.sign_in_link_instructions), Modifier.fadingVerticalScroll()) },
-            confirmButton = {
-                TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-            },
-        )
-    } else {
-        ConfirmDialog(
-            title = stringResource(rejectLabel),
-            message = stringResource(R.string.sign_in_reject_warning),
-            confirmLabel = stringResource(rejectLabel),
-            destructive = true,
-            onConfirm = onReject,
-            onDismiss = onBack,
-            confirmTag = SIGN_IN_REJECT_CONFIRM_TAG,
-        )
+    when (step) {
+        SignInStep.LinkInstructions -> TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+        SignInStep.ConfirmRejection ->
+            TextButton(
+                onClick = onReject,
+                modifier = Modifier.testTag(SIGN_IN_REJECT_CONFIRM_TAG),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(rejectLabel)) }
+        SignInStep.Review -> Unit
     }
 }
 

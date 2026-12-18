@@ -231,7 +231,8 @@ internal fun FullScreenMediaViewer(
     val currentPage = pagerSelection.currentPage
     val actionOwner = rememberMediaViewerActionOwner(controller, appState)
     val actionGate = remember(actionOwner) { MediaViewerActionGate(actionOwner) }
-    var closingMotion by remember(actionOwner) { mutableStateOf(false) }
+    var exitMotion by remember(actionOwner) { mutableStateOf<MediaViewerExitMotion?>(null) }
+    val closingMotion = exitMotion != null
     var afterSourceExit by remember(actionOwner) { mutableStateOf<(() -> Unit)?>(null) }
 
     /** Owner token binding viewer actions to the account and conversation that opened it. */
@@ -421,10 +422,10 @@ internal fun FullScreenMediaViewer(
             )
         }
     val dismissWithMotion: () -> Unit = {
-        if (!closingMotion) {
+        if (exitMotion == null) {
             actionGate.close()
             pictureSession.close()
-            closingMotion = true
+            exitMotion = pagerSelection.exitMotion()
         }
     }
 
@@ -432,13 +433,13 @@ internal fun FullScreenMediaViewer(
         onDismissRequest = dismissWithMotion,
         onSourceDismiss = onDismiss,
         onSourceExit = { next ->
-            if (!closingMotion && exportOwnerIsCurrent()) {
+            if (exitMotion == null && exportOwnerIsCurrent()) {
                 afterSourceExit = next
                 dismissWithMotion()
             }
         },
         rootModifier = {
-            if (!closingMotion) {
+            if (exitMotion == null) {
                 Modifier
             } else {
                 Modifier.clearAndSetSemantics {}.onPreviewKeyEvent { true }.pointerInput(Unit) {
@@ -459,11 +460,7 @@ internal fun FullScreenMediaViewer(
         MediaViewerMotion(
             registry = thumbnails,
             opening = openingMotionAttachment,
-            selected =
-                ConversationMediaViewerAttachmentId(
-                    currentPage.messageIdHex,
-                    currentPage.attachmentIndex,
-                ),
+            selected = currentPage.motionAttachment(),
             closing = closingMotion,
             allowMotion =
                 mediaViewerPlatformMotionAllowed(
@@ -472,14 +469,11 @@ internal fun FullScreenMediaViewer(
                 ) &&
                     scale == 1f &&
                     offset == Offset.Zero &&
-                    (
-                        closingMotion ||
-                            openingMotionAttachment ==
-                            ConversationMediaViewerAttachmentId(
-                                currentPage.messageIdHex,
-                                currentPage.attachmentIndex,
-                            )
-                    ),
+                    when (exitMotion) {
+                        null -> openingMotionAttachment == currentPage.motionAttachment()
+                        MediaViewerExitMotion.Thumbnail -> true
+                        MediaViewerExitMotion.Fade -> false
+                    },
             onClosed = {
                 val next = afterSourceExit
                 afterSourceExit = null
@@ -679,7 +673,7 @@ internal fun FullScreenMediaViewer(
                     // Disable pager swipe while the visible page is zoomed in —
                     // otherwise the pan gesture and the pager's swipe both want
                     // the horizontal drag. At scale 1× the pager wins.
-                    userScrollEnabled = viewerPagerScrollEnabled(scale),
+                    userScrollEnabled = !closingMotion && viewerPagerScrollEnabled(scale),
                 ) { pageDescriptor, isCurrent ->
                     val sourceController = pageController(pageDescriptor)
                     // Retained cross-chat pages can outlive their controller lookup. Reject the opener's
