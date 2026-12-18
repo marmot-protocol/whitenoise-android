@@ -150,6 +150,8 @@ internal fun ChatListItemAvatar(
         // conversation header does. Pending/unresolved invites and blocked DMs never fetch remotely.
         accountRef = accountRef,
         fallbackPictureUrl = fallbackPictureUrl,
+        openedPeerPicture =
+            if (blockRemoteFetch) null else appState.openedPeerPicture(item, accountRef, fallbackPictureUrl),
         firstFrameAvatar = item.firstFrameAvatar.takeUnless { pendingInvite },
         durableAvatar = item.selectedAvatarAsset.takeUnless { pendingInvite },
         durableAvatarIsPersonPicture =
