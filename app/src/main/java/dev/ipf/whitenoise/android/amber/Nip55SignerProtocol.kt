@@ -66,6 +66,7 @@ object Nip55 {
             SignerPermission(SignerOp.SignEvent, 444), // mlsWelcome
             SignerPermission(SignerOp.SignEvent, 445), // mlsGroupMessage
             SignerPermission(SignerOp.SignEvent, 1059), // giftWrap
+            SignerPermission(SignerOp.SignEvent, 13), // seal, as on device-link messages
             SignerPermission(SignerOp.SignEvent, 10002), // relayListMetadata
             SignerPermission(SignerOp.SignEvent, 10050), // inboxRelays
             SignerPermission(SignerOp.SignEvent, 10051), // mlsKeyPackageRelays

@@ -28,27 +28,11 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.sign_in_detail_before_external_signer",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
-        "anchor": "R.string.sign_in_detail_before_external_signer",
-        "test_ids": [
-          "SET-080"
-        ]
-      },
-      {
         "surface": "Linked devices: R.string.sign_in_detail_new",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
         "anchor": "R.string.sign_in_detail_new",
         "test_ids": [
           "SET-065"
-        ]
-      },
-      {
-        "surface": "Linked devices: R.string.sign_in_detail_new_external_signer",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewDialog.kt",
-        "anchor": "R.string.sign_in_detail_new_external_signer",
-        "test_ids": [
-          "SET-080"
         ]
       },
       {

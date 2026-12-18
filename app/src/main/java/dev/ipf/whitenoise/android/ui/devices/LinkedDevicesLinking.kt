@@ -22,23 +22,15 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 
-/** Whether this profile can start or approve links here, and if not, why the actions are withheld. */
-internal enum class DeviceLinkAvailability {
-    Available,
-    ExternalSigner,
-}
-
 /**
  * What the roster screen needs beyond the rows: whether linking is offered, how far this device's link is, the
  * moves MDK reports for it, whether a device this one approved is still joining and whether a command is running.
  */
 internal data class LinkedDevicesLinking(
-    val availability: DeviceLinkAvailability = DeviceLinkAvailability.Available,
     val newDevice: NewDeviceLinkStateFfi? = null,
     val moves: List<DeviceGroupMoveViewFfi> = emptyList(),
     val approvedLinkJoining: Boolean = false,
     val busy: Boolean = false,
-    val externalSignerCanReview: Boolean = false,
 )
 
 /** What the roster screen can ask its owner to do. */
@@ -147,24 +139,14 @@ private fun deviceMoveSiblingReminder(label: String): String =
     }
 
 /**
- * The linking section. An account that signs through an external signer app is told linking is not available yet.
- * Otherwise Link this device shows once the roster is read and lists no sibling, or while this device's link is
- * under way, and the steps for adding another device follow.
+ * The linking section. Link this device shows once the roster is read and lists no sibling, or while this device's
+ * link is under way, and the steps for adding another device follow.
  */
 internal fun LazyListScope.linkedDevicesLinking(
     state: LinkedDeviceRosterState,
     linking: LinkedDevicesLinking,
     onLinkThisDevice: () -> Unit,
 ) {
-    if (linking.availability == DeviceLinkAvailability.ExternalSigner) {
-        item(key = "external-signer") {
-            SettingsCallout(
-                stringResource(R.string.link_device_external_signer),
-                Modifier.testTag(LINKED_DEVICES_EXTERNAL_SIGNER_TAG),
-            )
-        }
-        return
-    }
     val underWay = linking.newDevice.inProgress()
     // Nothing is offered before the roster is read, except the way back into a link already under way.
     val unlinked = state.roster?.hasOtherDevices == false
@@ -188,7 +170,7 @@ internal fun LazyListScope.linkedDevicesMoveAction(
     linking: LinkedDevicesLinking,
     onMoveThisDevice: () -> Unit,
 ) {
-    val available = linking.availability == DeviceLinkAvailability.Available && !linking.newDevice.inProgress()
+    val available = !linking.newDevice.inProgress()
     val linked = state.roster?.hasOtherDevices == true
     if (!available || !linked || linking.moves.any { it.pending() }) return
     item(key = "section.advanced") { SettingsSection(stringResource(R.string.device_move_advanced)) }

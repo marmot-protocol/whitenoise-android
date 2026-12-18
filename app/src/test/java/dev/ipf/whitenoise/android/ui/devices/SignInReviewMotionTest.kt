@@ -33,7 +33,6 @@ import org.robolectric.shadows.ShadowDialog
 class SignInReviewMotionTest {
     @get:Rule val compose = createComposeRule()
     private val prompt = mutableStateOf(signIn("a").copy(otherPqKey = true))
-    private val canLink = mutableStateOf(true)
     private val answers = mutableListOf<SignInResponseFfi>()
     private var closes = 0
 
@@ -41,7 +40,7 @@ class SignInReviewMotionTest {
     private fun show(): ComponentDialog {
         compose.setUiOtherContent {
             CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
-                SignInReviewDialog(prompt.value, { answers += it }, { closes++ }, canLink = canLink.value)
+                SignInReviewDialog(prompt.value, { answers += it }, { closes++ })
             }
         }
         compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertExists()
@@ -90,15 +89,6 @@ class SignInReviewMotionTest {
         }
         compose.onNodeWithTag(SIGN_IN_DISMISS_TAG).performClick()
         compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.DISMISS), answers) }
-    }
-
-    /** Removing linking access invalidates a decision made with the previous permissions. */
-    @Test fun losingPairingAccessDuringExitRequiresANewDecision() {
-        interruptRejection { canLink.value = false }
-        compose.onNodeWithTag(SIGN_IN_LINK_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(SIGN_IN_REJECT_TAG).performClick()
-        compose.onNodeWithTag(SIGN_IN_REJECT_CONFIRM_TAG).performClick()
-        compose.runOnIdle { assertEquals(listOf(SignInResponseFfi.REJECT), answers) }
     }
 
     /** Replace the prompt during the exit and check the same window returns to full visibility. */

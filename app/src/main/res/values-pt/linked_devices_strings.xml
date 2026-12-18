@@ -51,7 +51,7 @@
     <string name="link_device_this_detail">Junte-se aos dispositivos já vinculados a esta conta.</string>
     <string name="link_device_add_title">Adicionar um novo dispositivo</string>
     <string name="link_device_add_steps">No novo dispositivo, entre nesta conta e escolha Vincular este dispositivo quando for perguntado. Depois confirme os emojis aqui. Mantenha o White Noise aberto nos dois dispositivos até a vinculação terminar.</string>
-    <string name="link_device_external_signer">A vinculação ainda não está disponível para contas que assinam com um app de assinatura externo.</string>
+    <string name="link_device_signer_approves">Seu app de assinatura vai pedir sua aprovação.</string>
     <string name="link_device_waiting_title">Abra o White Noise em outro dispositivo</string>
     <string name="link_device_waiting_detail">Abra o White Noise em outro dispositivo conectado a esta conta. Procure o pedido de vínculo nele e mantenha os dois aplicativos abertos.</string>
     <string name="link_device_compare_title">Compare os emoji</string>
@@ -138,9 +138,7 @@
     <string name="sign_in_question_new">Foi você?</string>
     <string name="sign_in_question_before">Você ainda tem este dispositivo?</string>
     <string name="sign_in_detail_new">Alguém entrou em outro dispositivo. Se foi você, pode vinculá-lo. Se for um app seu que você não quer vincular, toque em “É meu, não vincular”. Se não foi você, toque em “Não fui eu”.</string>
-    <string name="sign_in_detail_new_external_signer">Alguém entrou em outro dispositivo. Se for seu, toque em “É meu, não vincular”. Se não foi você, toque em “Não fui eu”.</string>
     <string name="sign_in_detail_before">Este dispositivo já estava conectado à conta antes deste. Se você ainda o tem, vincule este dispositivo a partir dele ou comece do zero. Se não o reconhece, toque em “Não reconheço”.</string>
-    <string name="sign_in_detail_before_external_signer">Este dispositivo já estava conectado à conta antes deste. Se não o reconhece, toque em “Não reconheço”.</string>
     <string name="sign_in_previously_linked">Um dispositivo vinculado aqui anteriormente não está na lista atual deste dispositivo. Abra os dois dispositivos para verificar o vínculo.</string>
     <string name="sign_in_reject">Não fui eu</string>
     <string name="sign_in_reject_confirm">Todos os seus dispositivos vão registrar que esse acesso não foi seu e exibir um alerta de segurança. O dispositivo continuará conectado à conta e sua chave continuará a mesma.</string>

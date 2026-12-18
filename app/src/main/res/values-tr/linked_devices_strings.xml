@@ -51,7 +51,7 @@
     <string name="link_device_this_detail">Bu hesaba zaten bağlı cihazlara katılın.</string>
     <string name="link_device_add_title">Yeni cihaz ekle</string>
     <string name="link_device_add_steps">Yeni cihazda bu hesapta oturum açın ve sorulduğunda Bu cihazı bağla seçeneğini seçin. Ardından emojileri burada onaylayın. Bağlama bitene kadar White Noise uygulamasını iki cihazda da açık tutun.</string>
-    <string name="link_device_external_signer">Harici bir imzalama uygulamasıyla imzalayan hesaplar için bağlama henüz kullanılamıyor.</string>
+    <string name="link_device_signer_approves">İmzalama uygulaman onaylamanı isteyecek.</string>
     <string name="link_device_waiting_title">White Noise uygulamasını başka bir cihazda açın</string>
     <string name="link_device_waiting_detail">Bu hesapta oturum açtığınız başka bir cihazda White Noise’u açın. Bağlama isteğini o cihazda bulun ve her iki uygulamayı da açık tutun.</string>
     <string name="link_device_compare_title">Emojileri karşılaştırın</string>
@@ -138,9 +138,7 @@
     <string name="sign_in_question_new">Bu siz miydiniz?</string>
     <string name="sign_in_question_before">Bu cihaz hâlâ sizde mi?</string>
     <string name="sign_in_detail_new">Birisi başka bir cihazda oturum açtı. Sizseniz o cihazı bağlayabilirsiniz. Bağlamak istemediğiniz kendi uygulamanızsa “Benim, bağlama” seçeneğine dokunun. Siz değilseniz “Bu ben değildim” seçeneğine dokunun.</string>
-    <string name="sign_in_detail_new_external_signer">Birisi başka bir cihazda oturum açtı. Sizinse “Benim, bağlama” seçeneğine dokunun. Siz değilseniz “Bu ben değildim” seçeneğine dokunun.</string>
     <string name="sign_in_detail_before">Bu cihaz, hesapta bundan önce oturum açmıştı. Hâlâ sizdeyse bu cihazı oradan bağlayın ya da sıfırdan başlayın. Tanımıyorsanız “Bunu tanımıyorum” seçeneğine dokunun.</string>
-    <string name="sign_in_detail_before_external_signer">Bu cihaz, hesapta bundan önce oturum açmıştı. Tanımıyorsanız “Bunu tanımıyorum” seçeneğine dokunun.</string>
     <string name="sign_in_previously_linked">Daha önce burada bağlanan bir cihaz, bu cihazın geçerli listesinde yok. Bağlantıyı denetlemek için iki cihazı da açın.</string>
     <string name="sign_in_reject">Bu ben değildim</string>
     <string name="sign_in_reject_confirm">Bu oturum açma işlemi tüm cihazlarınızda size ait değil olarak işaretlenir ve bir güvenlik uyarısı gösterilir. Cihazın oturumu açık kalır ve anahtarınız değişmez.</string>
