@@ -5,8 +5,8 @@ import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
-import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MarkdownNostrHrpFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
@@ -32,6 +32,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DetachedDictationAgentTargetTest {
+    /** A retry with no native acceptance leaves the transcript pending if the target leaves. */
     @Test
     fun unownedRetryHoldsTheTranscriptIfTheSavedAgentDeparted() =
         runTest {
@@ -79,7 +80,9 @@ class DetachedDictationAgentTargetTest {
             assertEquals(1, rejected)
         }
 
+    /** Uses native profile references to distinguish addressed agents from people and code. */
     @Test
+    @Suppress("LongMethod") // All reference cases use the same persistent target and native send fixture.
     fun explicitAgentRecipientsOverrideTheSavedTargetButCodeAndHumanReferencesDoNot() =
         runTest {
             val savedAgent = "a0".repeat(32)
@@ -137,13 +140,17 @@ class DetachedDictationAgentTargetTest {
                 BlockListSnapshotFfi(2uL, listOf(BlockedUserFfi(otherAgent, isPrivate = false, createdAtMs = 1L))),
                 ACCOUNT_REF,
             )
-            onSelectedDraftRead = { app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(3uL, emptyList()), ACCOUNT_REF) }
+            onSelectedDraftRead = {
+                app.runtimeMirrors.blocks.install(BlockListSnapshotFfi(3uL, emptyList()), ACCOUNT_REF)
+            }
             assertFalse(app.sendDetachedDictationText(dictation(toOther) { refused += 1 }))
             assertEquals(1, refused)
             assertEquals(listOf(toOther, toBoth, "@$savedNpub $toPerson", "@$savedNpub $withCode"), sent)
         }
 
+    /** Exercises roster, saved target and block changes at different stages of the same native send. */
     @Test
+    @Suppress("LongMethod")
     fun changedTargetOrUnavailableRosterLeavesDictationUnsent() =
         runTest {
             val first = "a0".repeat(32)
@@ -213,6 +220,7 @@ class DetachedDictationAgentTargetTest {
             assertEquals(listOf("spoken prompt"), sent)
         }
 
+    /** Keeps an agent reply directed to its author and allows a human reply to use the default. */
     @Test
     fun aReplyToAnAgentDoesNotAlsoAddressTheSavedAgent() =
         runTest {
@@ -221,7 +229,8 @@ class DetachedDictationAgentTargetTest {
             val person = "c0".repeat(32)
             val agentReply = StateRecords.messageRecord("b1".repeat(32), groupIdHex = GROUP_ID, sender = otherAgent)
             val humanReply = StateRecords.messageRecord("c1".repeat(32), groupIdHex = GROUP_ID, sender = person)
-            val roster = listOf(ACCOUNT_ID, savedAgent, otherAgent, person).map { AppGroupMemberRecordFfi(it, null, false) }
+            val roster =
+                listOf(ACCOUNT_ID, savedAgent, otherAgent, person).map { AppGroupMemberRecordFfi(it, null, false) }
             val sent = mutableListOf<Pair<String, String>>()
             val native =
                 nativeBoundary { name, args ->
@@ -245,12 +254,14 @@ class DetachedDictationAgentTargetTest {
             app.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, savedAgent)
             val text = "Thanks for the answer"
             for (reply in listOf(agentReply, humanReply)) {
-                assertTrue(app.sendDetachedDictationText(dictation(text).copy(replyToMessageIdHex = reply.messageIdHex)))
+                val request = dictation(text).copy(replyToMessageIdHex = reply.messageIdHex)
+                assertTrue(app.sendDetachedDictationText(request))
             }
             assertFalse(app.sendDetachedDictationText(dictation(text).copy(replyToMessageIdHex = "d1".repeat(32))))
             assertEquals(listOf(agentReply.messageIdHex to text, humanReply.messageIdHex to "@npub1saved $text"), sent)
         }
 
+    /** Supplies the native group identity used by the detached admission path. */
     private fun groupRow() =
         StateRecords.chatListRow(
             groupIdHex = GROUP_ID,
@@ -258,13 +269,16 @@ class DetachedDictationAgentTargetTest {
             conversationKind = ChatConversationKindFfi.GROUP,
         )
 
-    private fun dictation(text: String, onRejected: () -> Unit = {}) =
-        ConversationDictationSendRequest(
-            accountRef = ACCOUNT_REF,
-            groupIdHex = GROUP_ID,
-            expectedDraftRevision = 0L,
-            expectedDraftText = "",
-            payload = text,
-            onDispatchRejectedBeforeTransport = onRejected,
-        )
+    /** Builds a completed transcript linked to the fixture draft. */
+    private fun dictation(
+        text: String,
+        onRejected: () -> Unit = {},
+    ) = ConversationDictationSendRequest(
+        accountRef = ACCOUNT_REF,
+        groupIdHex = GROUP_ID,
+        expectedDraftRevision = 0L,
+        expectedDraftText = "",
+        payload = text,
+        onDispatchRejectedBeforeTransport = onRejected,
+    )
 }

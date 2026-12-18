@@ -62,6 +62,7 @@ class ComposerModelHeldSendTest {
         assertEquals(1L, held.releases)
     }
 
+    /** Holds the released prompt until the recipient preview is current. */
     @Test
     fun aReleasedDraftWaitsForItsRecipientPreview() {
         showComposer()

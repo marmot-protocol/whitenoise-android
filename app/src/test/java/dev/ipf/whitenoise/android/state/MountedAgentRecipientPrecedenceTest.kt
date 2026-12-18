@@ -35,7 +35,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 @OptIn(ExperimentalCoroutinesApi::class)
 class MountedAgentRecipientPrecedenceTest {
+    /** Compares text and captions on the same controller, then changes that route during admission. */
     @Test
+    @Suppress("LongMethod")
     fun explicitRecipientsReachTextAndCaptionsWithoutAddingTheDefault() =
         runTest {
             val savedAgent = "a0".repeat(32)
@@ -61,7 +63,12 @@ class MountedAgentRecipientPrecedenceTest {
                     pickedCommand to mdDoc(mdParagraph(mdMention(otherNpub))),
                 )
             val ids =
-                mapOf(savedNpub to savedAgent, otherProfile to otherAgent, otherNpub to otherAgent, personNpub to person)
+                mapOf(
+                    savedNpub to savedAgent,
+                    otherProfile to otherAgent,
+                    otherNpub to otherAgent,
+                    personNpub to person,
+                )
             val roster =
                 listOf(AppGroupMemberRecordFfi(ACCOUNT_ID, ACCOUNT_REF, true)) +
                     listOf(savedAgent, otherAgent, person).map { AppGroupMemberRecordFfi(it, null, false) }
@@ -121,7 +128,12 @@ class MountedAgentRecipientPrecedenceTest {
                     val replyText = "Thanks for the answer"
                     assertTrue(app.sendConversationText(controller, replyText))
                     controller.replyingTo = reply
-                    app.sendAgentAddressedCaption(controller, ComposerAgentPrompt(replyText), captionRefusals::add, captions::add)
+                    app.sendAgentAddressedCaption(
+                        controller,
+                        ComposerAgentPrompt(replyText),
+                        captionRefusals::add,
+                        captions::add,
+                    )
                     runCurrent()
                     assertEquals(expected + toOther + replyText, sent)
                     assertEquals(expected + replyText, captions)
@@ -129,7 +141,12 @@ class MountedAgentRecipientPrecedenceTest {
                     controller.replyingTo = null
 
                     onParse = { app.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, otherAgent) }
-                    app.sendAgentAddressedCaption(controller, ComposerAgentPrompt(toOther), captionRefusals::add, captions::add)
+                    app.sendAgentAddressedCaption(
+                        controller,
+                        ComposerAgentPrompt(toOther),
+                        captionRefusals::add,
+                        captions::add,
+                    )
                     runCurrent()
                     assertEquals(listOf(false), captionRefusals)
                     assertEquals(expected + replyText, captions)
@@ -150,6 +167,7 @@ class MountedAgentRecipientPrecedenceTest {
             }
         }
 
+    /** Requires membership evidence before applying a saved target to a seeded composer. */
     @Test
     fun aSeededMemberCanSendWithoutATargetButCannotGuessRecipientsBeforeTheRosterLoads() =
         runTest {
@@ -160,7 +178,11 @@ class MountedAgentRecipientPrecedenceTest {
             val text = "Please answer @$otherNpub"
             val sent = mutableListOf<String>()
             val native =
-                parsedProfiles(savedNpub, mapOf(text to mdDoc(mdParagraph(mdMention(otherNpub)))), mapOf(otherNpub to otherAgent)) {}
+                parsedProfiles(
+                    savedNpub,
+                    mapOf(text to mdDoc(mdParagraph(mdMention(otherNpub)))),
+                    mapOf(otherNpub to otherAgent),
+                ) {}
             val dispatcher = StandardTestDispatcher(testScheduler)
             Dispatchers.setMain(dispatcher)
             try {
@@ -181,6 +203,7 @@ class MountedAgentRecipientPrecedenceTest {
             }
         }
 
+    /** Supplies native Markdown and public-key resolution for each assembled draft. */
     private fun parsedProfiles(
         savedNpub: String,
         documents: Map<String, MarkdownDocumentFfi>,
@@ -200,6 +223,7 @@ class MountedAgentRecipientPrecedenceTest {
         }
     }
 
+    /** Pins the loaded roster and records the text admitted by the mounted controller. */
     private fun mountedController(
         app: WhiteNoiseAppState,
         roster: List<AppGroupMemberRecordFfi>,

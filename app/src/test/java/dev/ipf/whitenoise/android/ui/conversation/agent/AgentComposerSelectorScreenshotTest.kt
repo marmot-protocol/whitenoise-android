@@ -117,8 +117,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
     }
 
     /**
-     * TalkBack names the working agent, any other worker, and the agent the viewer's messages mention. When the shown
-     * agent stops, its face stays for a moment before the target takes over.
+     * TalkBack names the mention target before the other worker, which disappears from the button when it stops.
      */
     @Test fun multiAgentTalkBackNamesTheWorkerAndTarget() {
         var entries by mutableStateOf(listOf(codex, claude.copy(targeted = true)))
@@ -129,7 +128,9 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         }
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-            .assertContentDescriptionEquals("Codex, working. Agent options. Your messages mention Claude Code")
+            .assertContentDescriptionEquals(
+                "Claude Code, ready. Agent options. Also working: Codex. Your messages mention Claude Code",
+            )
 
         entries = listOf(codex, claude.copy(status = AgentStatus.Working))
         composeRule.waitForIdle()
@@ -143,11 +144,6 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         val codexStopped = listOf(codex.copy(status = AgentStatus.Idle), claude.copy(targeted = true))
         Snapshot.withMutableSnapshot { entries = codexStopped }
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule
-            .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
-            .assertContentDescriptionEquals("Codex, ready. Agent options. Your messages mention Claude Code")
-
-        composeRule.mainClock.advanceTimeBy(AFTER_FACE_HOLD_MILLIS)
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals("Claude Code, ready. Agent options. Your messages mention Claude Code")
@@ -175,7 +171,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_single_menu_light.png")
     }
 
-    /** Multi-agent drill-in page: Back header, Mention toggle, Model and Reasoning effort, and More settings. */
+    /** Multi-agent drill-in page: Back header, Model, Reasoning effort and More settings. */
     @Test fun agentDrillInLight() {
         setThemed(dark = false) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
@@ -184,7 +180,6 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
                     onBack = {},
                     onSetting = {},
                     onDetails = {},
-                    onTarget = {},
                 )
             }
         }
@@ -387,7 +382,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
     @Test fun changingSecondAgentModelPreservesTargetUntilHandoff() {
         val changes = mutableListOf<Triple<String, String, String>>()
         val target = AgentMessageTarget()
-        target.toggle(codex.pubkeyHex, "npub1first")
+        target.toggle(codex.pubkeyHex)
         var second by mutableStateOf(claude.copy(settings = listOf(setting("model", "Model", "a"))))
         setThemed(dark = false) {
             Box(Modifier.padding(top = 600.dp, start = 16.dp)) {
@@ -395,7 +390,7 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
                     entries = listOf(codex, second).map { it.copy(targeted = target.targets(it.pubkeyHex)) },
                     onSet = { entry, setting, value -> changes += Triple(entry.pubkeyHex, setting.id, value) },
                     onDetails = {},
-                    onTarget = { target.toggle(it.pubkeyHex, "npub1second") },
+                    onTarget = { target.toggle(it.pubkeyHex) },
                 )
             }
         }
@@ -423,10 +418,10 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("gpt-5.1").assertDoesNotExist()
         composeRule.onNodeWithText("c").performClick()
         assertEquals(listOf(Triple(claude.pubkeyHex, "model", "c")), changes)
-        assertEquals("npub1first", target.agent?.npub)
-        openSecond()
-        composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).performClick()
-        assertEquals("npub1second", target.agent?.npub)
+        assertEquals(codex.pubkeyHex, target.pubkeyHex)
+        composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
+        composeRule.onNodeWithTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.${claude.pubkeyHex}").performClick()
+        assertEquals(claude.pubkeyHex, target.pubkeyHex)
     }
 
     private fun menuOrder(): List<String> =
@@ -465,7 +460,12 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
     ) {
         setThemed(dark, direction, fontScale) {
             Box(Modifier.padding(16.dp).testTag(TAG)) {
-                AgentSelectorMenuContent(listOf(codex, claude, gemini, local), onSetting = { _, _ -> }, onDetails = {})
+                AgentSelectorMenuContent(
+                    listOf(codex, claude.copy(targeted = true), gemini, local),
+                    onSetting = { _, _ -> },
+                    onDetails = {},
+                    onPickTarget = {},
+                )
             }
         }
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_selector_menu_$suffix.png")
@@ -486,9 +486,6 @@ class AgentComposerSelectorScreenshotTest : ShotsComposeV2Test() {
 
     private companion object {
         const val TAG = "agent-selector"
-
-        /** Past the 1.5 s the button keeps a stopped agent's face. */
-        const val AFTER_FACE_HOLD_MILLIS = 2_000L
 
         /** The entry as the composer shows it before the first read of the agent's session lands. */
         fun AgentSelectorEntry.loading() = AgentSelectorEntry(pubkeyHex, name, null, null, null, emptyList(), true)

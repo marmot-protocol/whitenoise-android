@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun rememberComposerModelMentions(
     controller: ConversationController,
-    target: TargetAgent?,
+    target: String?,
     text: String,
 ): Set<String>? = rememberComposerAgentMentions(controller, target, text).mentions
 
@@ -60,14 +60,15 @@ internal data class ComposerAgentMentions(
 @Composable
 internal fun rememberComposerAgentMentions(
     controller: ConversationController,
-    target: TargetAgent?,
+    target: String?,
     text: String,
     previewAttempt: Int? = null,
 ): ComposerAgentMentions {
     val appState = controller.appState
     val targetHex = appState.currentControllerTargetHex(controller)
     val needsParse =
-        !controller.isDirectConversation && controller.editingMessageId == null &&
+        !controller.isDirectConversation &&
+            controller.editingMessageId == null &&
             (text.mayMentionAgent() || (targetHex != null && text.isNotBlank()))
     if (!needsParse && previewAttempt == null) return ComposerAgentMentions(emptySet()) { true }
     val blocks = appState.runtimeMirrors.blocks
@@ -92,12 +93,17 @@ internal fun rememberComposerAgentMentions(
     ) {
         val isCurrent =
             remember {
-                if (previewAttempt == null) ({ true }) else appState.captureAgentPromptRoute(controller, hasRecipientPreview = true)
+                if (previewAttempt == null) {
+                    { true }
+                } else {
+                    appState.captureAgentPromptRoute(controller, hasRecipientPreview = true)
+                }
             }
         var mentions by remember { mutableStateOf<Set<String>?>(if (needsParse) null else emptySet()) }
         if (needsParse) {
             LaunchedEffect(Unit) {
-                mentions = appState.addressGroupTextForAgent(controller, text)?.let { appState.readAgentPromptMentions(it.trim()) }
+                val addressed = appState.addressGroupTextForAgent(controller, text)
+                mentions = addressed?.let { appState.readAgentPromptMentions(it.trim()) }
             }
         }
         ComposerAgentMentions(mentions, isCurrent)
@@ -174,7 +180,7 @@ private fun trackedDraftText(
 @Suppress("ReturnCount") // Editing and the absence of a local choice both omit the notice.
 internal fun ComposerAgentModelStatus(
     controller: ConversationController,
-    target: TargetAgent?,
+    target: String?,
     textState: ComposerTextState,
     sessions: Map<String, AgentSelectorRead>,
     canFollowUp: Boolean,

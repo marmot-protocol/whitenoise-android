@@ -1077,7 +1077,13 @@ internal fun ComposerBar(
                     ComposerTranslationNotice(it)
                 }
                 val accessoryContent =
-                    sendAccessoryContent(baseAccessoryContent, activeTranslation, textState, modelCheck, dictationInComposer)
+                    sendAccessoryContent(
+                        baseAccessoryContent,
+                        activeTranslation,
+                        textState,
+                        modelCheck,
+                        dictationInComposer,
+                    )
                 val commandsSuppressed = {
                     composerCommandsSuppressed(
                         editing = editingMessageId != null,
@@ -1290,7 +1296,7 @@ internal fun ComposerBar(
                         onVoiceBounds = { if (!isRecordingVoice) voiceSlotBounds = it },
                         voiceLauncherVisible = showConfiguredMic && configuredVoiceUsesSlot,
                         translate = translation?.let { ComposerTranslateToggle(it.active, it::toggle) },
-                        agent = agentSelector,
+                        agent = rememberComposerAgentMentionSlot(agentSelector, modelCheck),
                         commandsActive = commandsActive,
                     )
                 // Keeps Send's space reserved while the microphone occupies a configured slot.

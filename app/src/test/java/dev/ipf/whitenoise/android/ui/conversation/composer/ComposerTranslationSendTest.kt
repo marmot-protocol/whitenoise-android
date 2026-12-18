@@ -158,6 +158,7 @@ class ComposerTranslationSendTest {
         composeRule.runOnIdle { assertEquals(listOf("de:Hello"), sent) }
     }
 
+    /** Both Send entry points require the recipient preview for the outgoing translation. */
     @Test
     fun agentPreviewMustSettleForTheCurrentTranslationBeforeEitherSendAction() {
         val translation = translateMode()

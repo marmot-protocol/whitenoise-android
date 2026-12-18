@@ -211,6 +211,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             assertEquals(2, fixture.calls.localSendStatusReads.get())
         }
 
+    /** Releases native retry ownership without sending to a newly selected agent. */
     @Test
     fun detachedDictationRetryDoesNotReadmitAfterTheTargetChanges() =
         runBlocking {

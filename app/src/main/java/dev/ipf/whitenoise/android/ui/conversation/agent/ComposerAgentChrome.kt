@@ -65,7 +65,7 @@ internal fun rememberComposerAgentChrome(
     DisposableEffect(progress, textState) {
         onDispose { progress.heldSend.clearComposer(textState) }
     }
-    val target = activity?.messageTarget?.agent
+    val target = activity?.messageTarget?.pubkeyHex
     val tracksModelChange = progress.trackedModelAgents.isNotEmpty()
     val canFollowUp = !hasPendingAttachments
     val status: @Composable () -> Unit =
@@ -108,25 +108,17 @@ internal fun rememberComposerAgentChrome(
         } else {
             null
         }
-    val recipientPreview: @Composable (String) -> ComposerAgentRecipientPreview? =
-        remember(controller, target, hasAttachmentCollection) {
-            { outgoing ->
-                rememberComposerAgentRecipientPreview(
-                    controller,
-                    target,
-                    outgoing,
-                    hasCaptionedCollection = outgoing.isNotBlank() && controller.replyingTo == null && hasAttachmentCollection,
-                )
-            }
-        }
-    return remember(status, stop, modelGate, recipientPreview) { ComposerAgentChrome(status, stop, modelGate, recipientPreview) }
+    val recipientPreview = rememberComposerAgentRecipientPreviewSlot(controller, target, hasAttachmentCollection)
+    return remember(status, stop, modelGate, recipientPreview) {
+        ComposerAgentChrome(status, stop, modelGate, recipientPreview)
+    }
 }
 
 /** Builds a draft-free model gate so keystrokes re-evaluate only inside [ComposerModelSendObserver]. */
 @Suppress("LongParameterList")
 private fun buildComposerModelGate(
     controller: ConversationController,
-    target: TargetAgent?,
+    target: String?,
     progress: AgentRequestProgress,
     sessions: Map<String, AgentSelectorRead>,
     canFollowUp: Boolean,
@@ -150,7 +142,7 @@ private fun buildComposerModelGate(
             composer = textState,
             readChoices = {
                 val current = controller.modelSendOwner(textState)
-                val ownsPreview = owner == current && current?.target == target?.pubkeyHex?.lowercase()
+                val ownsPreview = owner == current && current?.target == target?.lowercase()
                 if (ownsPreview && sameAttachments()) {
                     mentions?.let {
                         AgentModelPromptChoices(it, controller.modelChangesForPrompt(progress, it))

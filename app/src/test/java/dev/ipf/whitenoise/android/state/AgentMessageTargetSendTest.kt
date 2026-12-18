@@ -103,6 +103,7 @@ class AgentMessageTargetSendTest {
         )
     }
 
+    /** Requires native chat and roster data before adding the saved target. */
     @Test
     fun detachedDictationFailsClosedOnMissingRowOrEmptyRoster() {
         assertNull(
@@ -362,6 +363,7 @@ class AgentMessageTargetSendTest {
             }
         }
 
+    /** Keeps text typed while the transcript resolves its agent address. */
     @Test
     fun sendDetachedDictationPreservesDraftTypedDuringAgentLookup() =
         runTest {
@@ -530,6 +532,8 @@ class AgentMessageTargetSendTest {
         val modelSessionReads = AtomicInteger()
         private val draftRevision = draftRevisionStub()
 
+        /** Stands in for the native calls used across the addressed send and draft fixtures. */
+        @Suppress("CyclomaticComplexMethod")
         fun proxy(): MarmotInterface =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,

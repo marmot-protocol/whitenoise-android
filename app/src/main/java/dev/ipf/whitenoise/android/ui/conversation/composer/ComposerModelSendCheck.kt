@@ -79,14 +79,21 @@ internal class ComposerModelSendHolder {
     var recipientPreview by mutableStateOf<ComposerAgentRecipientPreview?>(null)
         private set
     val hasRecipientPreview by derivedStateOf(structuralEqualityPolicy()) { recipientPreview != null }
+    val agentMention by derivedStateOf(structuralEqualityPolicy()) { recipientPreview?.mention }
 
     /** Seeds the initial gate state before first read so a blocked draft never flashes Send enabled for one frame. */
-    fun seedInitial(check: ComposerModelSendCheck?, recipients: ComposerAgentRecipientPreview?) {
+    fun seedInitial(
+        check: ComposerModelSendCheck?,
+        recipients: ComposerAgentRecipientPreview?,
+    ) {
         if (!seeded) commit(check, recipients)
     }
 
     /** Commits the latest draft checks after composition and keeps preview reads scoped to their label. */
-    fun commit(check: ComposerModelSendCheck?, recipients: ComposerAgentRecipientPreview?) {
+    fun commit(
+        check: ComposerModelSendCheck?,
+        recipients: ComposerAgentRecipientPreview?,
+    ) {
         seeded = true
         current = check
         recipientPreview = recipients
@@ -139,7 +146,10 @@ internal fun ComposerTranslationState?.outgoingForSubmission(
  * the model again, so a choice that still blocks holds the draft again.
  */
 @Composable
-internal fun ComposerModelSendCheck.SendReleasedDraft(recipientsReady: () -> Boolean, submit: (HeldAgentModelPrompt) -> Unit) {
+internal fun ComposerModelSendCheck.SendReleasedDraft(
+    recipientsReady: () -> Boolean,
+    submit: (HeldAgentModelPrompt) -> Unit,
+) {
     val releases = held.releases
     // A composer that opens later must not send a draft released before it was there.
     val opened = remember(held) { releases }

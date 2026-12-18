@@ -107,7 +107,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_multi_light.png")
     }
 
-    /** Multi-agent group (targeted): the button keeps the working Codex; drill-in shows Mention + Model. */
+    /** Multi-agent group (targeted): the button badges Claude beside the working Codex; drill-in shows Model. */
     @Test fun multiAgentTargetedDrillInLight() {
         val targetedClaude = claude.copy(targeted = true)
         renderConversation(
@@ -120,7 +120,6 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
                     onBack = {},
                     onSetting = {},
                     onDetails = {},
-                    onTarget = {},
                 )
             },
         )
@@ -153,7 +152,7 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
     /** The same targeted first menu view in the AMOLED theme. */
     @Test fun multiAgentTargetedRootDark() = recordTargetedRoot(dark = true, "dark")
 
-    /** A group with one agent the viewer's messages mention: the button marks the choice without a corner badge. */
+    /** A group with one agent the viewer's messages mention shows its badge and checked menu action. */
     @Test fun singleAgentGroupTargetedLight() {
         val entries = listOf(claude.copy(targeted = true))
         renderConversation(
@@ -179,10 +178,11 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
     /** The mention hint in the AMOLED theme. */
     @Test fun mentionHintDark() = recordMentionHint(true, "dark", listOf(claude), requiredVisiblePrefix = "@ to ask")
 
+    /** Records the recipient names and split-caption cue in the light theme. */
     @Test fun recipientPreviewLight() = recordRecipientPreview(dark = false, fontScale = 1f, suffix = "light")
 
-    @Test fun recipientPreviewAmoledRtlLargeFont() =
-        recordRecipientPreview(dark = true, fontScale = 1.8f, suffix = "amoled_rtl_large", rtl = true)
+    /** Checks recipient names and Send at large font scale in RTL AMOLED. */
+    @Test fun recipientPreviewAmoledRtl() = recordRecipientPreview(true, 1.8f, "amoled_rtl_large", rtl = true)
 
     /** A group with several mention-only agents keeps the full instruction visible at 360 dp. */
     @Test fun mentionHintMultiAgentLight() =
@@ -357,7 +357,13 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
         )
     }
 
-    private fun recordRecipientPreview(dark: Boolean, fontScale: Float, suffix: String, rtl: Boolean = false) {
+    /** Captures the recipient cue, attachment preview, composer and Send together. */
+    private fun recordRecipientPreview(
+        dark: Boolean,
+        fontScale: Float,
+        suffix: String,
+        rtl: Boolean = false,
+    ) {
         renderConversation(
             title = "Agent group",
             subtitle = "3 members",
@@ -370,18 +376,26 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
             captionedCollection = rtl,
         )
         rule.onNodeWithText("Addressed to", substring = true, useUnmergedTree = true).assertIsDisplayed()
-        val captionScope = rule.onNodeWithText(context.getString(R.string.composer_agent_split_caption), useUnmergedTree = true)
+        val splitCaption = context.getString(R.string.composer_agent_split_caption)
+        val captionScope = rule.onNodeWithText(splitCaption, useUnmergedTree = true)
         if (rtl) {
             captionScope.assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
-            assertTrue(captionScope.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
+            assertTrue(
+                captionScope
+                    .fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult]
+                    .action
+                    ?.invoke(layouts) == true,
+            )
             assertEquals(ResolvedTextDirection.Ltr, layouts.single().getParagraphDirection(0))
         } else {
             captionScope.assertDoesNotExist()
         }
         val root = rule.onNodeWithTag(ROOT_TAG).fetchSemanticsNode().boundsInRoot
         val send = rule.onNodeWithContentDescription(context.getString(R.string.send)).fetchSemanticsNode().boundsInRoot
-        assertTrue("Send should be on the trailing edge", if (rtl) send.center.x < root.center.x else send.center.x > root.center.x)
+        val sendAtTrailingEdge = if (rtl) send.center.x < root.center.x else send.center.x > root.center.x
+        assertTrue("Send should be on the trailing edge", sendAtTrailingEdge)
         rule.onNodeWithTag(ROOT_TAG).captureRoboImage("src/test/snapshots/agent_chrome_recipients_$suffix.png")
     }
 
@@ -455,12 +469,17 @@ class AgentConversationChromeScreenshotTest : ShotsRobolectricTest() {
                     messageTextCopy = MessageTextCopy.Default,
                     onCancelReply = {},
                     onSend = { _, _ -> },
-                    initialDraft = TextFieldValue(if (recipientNames.isEmpty()) "" else "Please review the latest results"),
+                    initialDraft =
+                        TextFieldValue(if (recipientNames.isEmpty()) "" else "Please review the latest results"),
                     appState = appState,
                     onPickFromGallery = {},
                     agentSelector = slot,
                     agentRecipientPreview = { text ->
-                        if (recipientNames.isEmpty()) null else ComposerAgentRecipientPreview(text, recipientNames, captionedCollection) { true }
+                        if (recipientNames.isEmpty()) {
+                            null
+                        } else {
+                            ComposerAgentRecipientPreview(text, recipientNames, captionedCollection) { true }
+                        }
                     },
                 )
             },

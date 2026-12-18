@@ -44,8 +44,11 @@ internal suspend fun WhiteNoiseAppState.nativeAgentModelChoicesForPrompt(
 }
 
 /** Reads the sender of the exact reply event. A missing event cannot establish who the reply addresses. */
-internal fun MarmotInterface.agentPromptReplySender(account: String, group: String, replyTarget: String): String =
-    checkNotNull(messages(account, group, null, null).validRawMessage(replyTarget)).sender
+internal fun MarmotInterface.agentPromptReplySender(
+    account: String,
+    group: String,
+    replyTarget: String,
+): String = checkNotNull(messages(account, group, null, null).validRawMessage(replyTarget)).sender
 
 /** Rejects an automatic release if any of its current recipients or model identities changed. */
 internal fun WhiteNoiseAppState.requireMatchingAgentModelChoices(

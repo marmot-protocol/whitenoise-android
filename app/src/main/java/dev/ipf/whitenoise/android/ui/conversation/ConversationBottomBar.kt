@@ -293,7 +293,7 @@ internal fun ConversationBottomBar(
                                         attachmentsPreparing = attachmentsPreparing,
                                         onSendAttachments = secretGuard.wrapSendAttachments(onSendAttachments),
                                         editingMessageId = controller.editingMessageId,
-                                        editingInitialText = controller.composerEditingRecord()?.let { controller.displayedText(it) },
+                                        editingInitialText = editingRecord?.let { controller.displayedText(it) },
                                         onCancelEdit = controller::cancelMessageEdit,
                                         onAfterSend = onAfterSend,
                                         onPickFromGallery = onPickFromGallery,
@@ -336,12 +336,7 @@ internal fun ConversationBottomBar(
                                         onKeyboardRestoreFromCustomInputFailed = onKeyboardRestoreFromCustomInputFailed,
                                         recentEmojis = recentEmojis,
                                         onEmojiUsed = onEmojiUsed,
-                                        topInteractionClearance =
-                                            if (compactHeight) {
-                                                compactTopClearanceFor(LocalDensity.current.fontScale)
-                                            } else {
-                                                ConversationTopInteractionClearance
-                                            },
+                                        topInteractionClearance = composerTopInteractionClearance(compactHeight),
                                     )
                                 }
                             }
@@ -350,6 +345,11 @@ internal fun ConversationBottomBar(
         }
     }
 }
+
+/** Matches the full-screen composer's top clearance to the conversation header. */
+@Composable
+private fun composerTopInteractionClearance(compactHeight: Boolean) =
+    if (compactHeight) compactTopClearanceFor(LocalDensity.current.fontScale) else ConversationTopInteractionClearance
 
 /** Renders the pending-group bottom slot (invite resolution, blocked leave, or reserved clearance). */
 @Composable

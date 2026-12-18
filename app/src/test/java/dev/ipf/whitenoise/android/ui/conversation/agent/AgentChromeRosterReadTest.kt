@@ -96,7 +96,7 @@ class AgentChromeRosterReadTest {
                 logOpen = mutableStateOf(false),
                 threadPath = mutableStateOf(emptyList()),
                 requestProgress = AgentRequestProgress(),
-                messageTarget = AgentMessageTarget(TargetAgent(target, "npub-target")),
+                messageTarget = AgentMessageTarget(target),
             )
 
         assertEquals(listOf(seen, AGENT_ID, target), activity.knownAgents)

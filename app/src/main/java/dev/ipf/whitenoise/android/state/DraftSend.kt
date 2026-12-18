@@ -54,9 +54,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
     val pendingClear = captureDraftForSend(request.accountRef, request.groupIdHex)
     val target = savedAgentMessageTarget(request.accountRef, request.groupIdHex)
     val targetStillCurrent = { savedAgentMessageTarget(request.accountRef, request.groupIdHex) == target }
-    val resolveAddress = suspend {
-        addressDetachedDictationForAgent(request.accountRef, request.groupIdHex, request.payload, target, replyTarget)
-    }
+    val resolveAddress = suspend { addressDetachedDictationForAgent(request, target, replyTarget) }
     val addressed = resolveAddress()
     if (addressed == null || !targetStillCurrent()) return request.rejectDetachedSend()
     if (exceedsOutgoingMessageLimit(addressed.trim())) {
@@ -94,8 +92,7 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
                     }
                     marmotIo(MarmotTraceSection.TEXT_SEND) {
                         admitDetachedDictationText(request, addressed, clientToken, attempt > 1) {
-                            targetStillCurrent() &&
-                                (target == null || (resolveAddress() == addressed && targetStillCurrent()))
+                            detachedAgentAddressIsCurrent(target, targetStillCurrent, resolveAddress, addressed)
                         }
                     }
                 }
@@ -103,11 +100,6 @@ internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(request: Conve
         } ?: return request.rejectDetachedSend()
     consumedModels.forEach(progress::finishModelPrompt)
     return settleDetachedDictationSend(request, summary, pendingClear)
-}
-
-private fun ConversationDictationSendRequest.rejectDetachedSend(): Boolean {
-    onDispatchRejectedBeforeTransport()
-    return false
 }
 
 /** Keeps unprojected native ownership recoverable and clears only accepted text for this send. */
