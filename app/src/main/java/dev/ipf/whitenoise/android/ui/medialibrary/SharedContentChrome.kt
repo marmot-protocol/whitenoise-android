@@ -56,7 +56,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.math.roundToInt
 
-/** Four per-chat destinations, retaining the exact loaded native source rather than claiming a full account index. */
+/** Four per-chat destinations backed by the chat's retained local history. */
 internal enum class SharedContentCategory(
     val titleRes: Int,
 ) {
@@ -83,7 +83,7 @@ internal fun SharedMediaTiles.visualsFor(filter: SharedVisualFilter): List<Share
         SharedVisualFilter.Videos -> videos
     }
 
-/** Whether [category] has at least one item in the loaded window or in MDK's attachment [history]. */
+/** Whether [category] has content or the Links read needs another attempt. */
 internal fun SharedMediaTiles.hasShared(
     category: SharedContentCategory,
     history: Set<AttachmentCategoryFfi>?,
@@ -92,7 +92,7 @@ internal fun SharedMediaTiles.hasShared(
     return when (category) {
         SharedContentCategory.Media ->
             visuals.isNotEmpty() || AttachmentCategoryFfi.IMAGE in indexed || AttachmentCategoryFfi.VIDEO in indexed
-        SharedContentCategory.Links -> urls.isNotEmpty()
+        SharedContentCategory.Links -> urls.isNotEmpty() || linkStatus?.retry != null
         SharedContentCategory.Documents -> files.isNotEmpty() || AttachmentCategoryFfi.FILE in indexed
         SharedContentCategory.Voice -> voice.isNotEmpty() || AttachmentCategoryFfi.AUDIO in indexed
     }
@@ -155,7 +155,11 @@ internal fun rememberSharedContentHub(
     tiles: SharedMediaTiles,
     history: Set<AttachmentCategoryFfi>?,
 ): SharedContentHub? {
-    val category = tiles.sharedCategories(history).firstOrNull()
+    val categories = tiles.sharedCategories(history)
+    // Let the attachment probe settle before using the Links retry as the only destination.
+    val category =
+        categories.firstOrNull { it != SharedContentCategory.Links || tiles.urls.isNotEmpty() }
+            ?: categories.firstOrNull().takeIf { history != null }
     var presented by remember(owner) { mutableStateOf(category != null) }
     if (category == null) return null
 
@@ -206,7 +210,11 @@ internal fun SharedContentDestination(
     onBack: () -> Unit,
     onJumpToMessage: (String) -> Unit,
 ) {
-    val categories = tiles.sharedCategories(history)
+    val categories =
+        SharedContentCategory.entries.filter {
+            tiles.hasShared(it, history) ||
+                (it == SharedContentCategory.Links && selectedCategory == it && tiles.linkStatus?.loading == true)
+        }
     val active = if (selectedCategory in categories) selectedCategory else categories.firstOrNull() ?: selectedCategory
     val title = if (categories.size > 1) stringResource(R.string.shared_content_in_chat) else null
     val tabBar: (@Composable () -> Unit)? =

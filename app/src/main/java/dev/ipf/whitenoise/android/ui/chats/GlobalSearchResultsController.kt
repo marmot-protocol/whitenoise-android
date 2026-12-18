@@ -37,7 +37,7 @@ internal class GlobalSearchResultsEnvironment(
  * Owns one account's global message-search session (#1944). There is exactly one request generation: a new query
  * cancels the batch in flight and restarts the reducer, and a late completion from the old generation, or from a
  * previous account or runtime ([GlobalSearchResultsEnvironment.isCurrent]), never reaches [state]. Each batch reads
- * at most four MDK pages / 200 rows and returns its last continuation. Nothing outlives the session.
+ * at most four page rounds / 200 MDK rows and returns its last continuation. Nothing outlives the session.
  */
 @Suppress("TooManyFunctions") // One main-thread state owner; reportChanged is its only cross-thread entry.
 internal class GlobalSearchResultsController(

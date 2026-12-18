@@ -173,9 +173,11 @@ class GlobalSearchLookupTest {
     private val gates = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val reader =
         GlobalSearchTimelineReader { query ->
-            val needle = query.search.orEmpty()
-            asked += needle
-            gates.computeIfAbsent(needle) { CompletableDeferred() }.await()
+            if (query.search != null) {
+                val needle = requireNotNull(query.search)
+                asked += needle
+                gates.computeIfAbsent(needle) { CompletableDeferred() }.await()
+            }
             store.page(query)
         }
     private val frames = mutableListOf<GlobalSearchResultsState?>()
