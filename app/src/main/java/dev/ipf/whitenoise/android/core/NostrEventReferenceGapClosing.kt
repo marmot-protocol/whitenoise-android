@@ -7,14 +7,17 @@ import dev.ipf.marmotkit.MarkdownInlineFfi
  * reads as if the reference had never been typed: brackets or quotes left empty go, one space stays between words and
  * a line left empty loses its break. Without a repeat the list is returned as it is.
  */
-internal fun List<MarkdownInlineFfi>.withoutRepeatsOf(represented: Set<String>): List<MarkdownInlineFfi> {
-    if (none { it.repeatsRepresentedEvent(represented) }) return this
+internal fun List<MarkdownInlineFfi>.withoutRepeatsOf(
+    represented: Set<String>,
+    stableIdLookup: (String) -> String? = ::nostrEventStableId,
+): List<MarkdownInlineFfi> {
+    if (none { it.repeatsRepresentedEvent(represented, stableIdLookup) }) return this
     val kept = ArrayList<MarkdownInlineFfi>(size)
     var afterRepeat = false
     var gap = false
     for (inline in this) {
         when {
-            inline.repeatsRepresentedEvent(represented) -> {
+            inline.repeatsRepresentedEvent(represented, stableIdLookup) -> {
                 gap = kept.trimTrailingSpace() || gap
                 afterRepeat = true
             }

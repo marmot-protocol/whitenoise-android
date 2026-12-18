@@ -85,8 +85,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ChatLink
 import dev.ipf.whitenoise.android.core.ChatLinkParse
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
-import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEvents
-import dev.ipf.whitenoise.android.core.withoutRepeatsOf
+import dev.ipf.whitenoise.android.core.nostrEventRepeatRevision
+import dev.ipf.whitenoise.android.core.onlyRepeatsRepresentedEventsCached
+import dev.ipf.whitenoise.android.core.withoutRepeatsOfCached
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicHeight
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardTextActionsToMessageRow
@@ -186,15 +187,14 @@ internal fun MarkdownMessageBody(
             }
         }
     val bodyContext =
-        remember(linkListener, mentionDisplayName, useDecorativeBackgrounds, hiddenEventIds, inAppLinks) {
-            MarkdownBodyContext(
-                linkListener,
-                mentionDisplayName,
-                useDecorativeBackgrounds,
-                hiddenEventIds,
-                inAppLinks?.chatTitle,
-            )
-        }
+        rememberMarkdownBodyContext(
+            document,
+            linkListener,
+            mentionDisplayName,
+            useDecorativeBackgrounds,
+            hiddenEventIds,
+            inAppLinks,
+        )
     CompositionLocalProvider(
         LocalSelectableTextLayoutReporter provides onSelectableTextLayoutChanged,
         LocalMarkdownLinkTextLayoutReporter provides onLinkTextLayoutChanged,
@@ -239,15 +239,6 @@ internal val MARKDOWN_BLANK_LINE_HEIGHT = Dimens.spaceMd
  * tall (#1719).
  */
 internal const val MARKDOWN_MAX_EXTRA_BLANK_LINES = 6
-
-/** Per-document inputs threaded through every block view. */
-private data class MarkdownBodyContext(
-    val linkListener: LinkInteractionListener,
-    val mentionDisplayName: ((String) -> String?)?,
-    val useDecorativeBackgrounds: Boolean,
-    val hiddenEventIds: Set<String> = emptySet(),
-    val chatLinkTitle: ((String) -> String?)? = null,
-)
 
 internal typealias SelectableTextLayoutReporter =
     (key: Any, layoutResult: TextLayoutResult?, coordinates: LayoutCoordinates?) -> Unit
@@ -601,10 +592,9 @@ private fun MarkdownBlockList(
     // line up with the document's per-block blankLinesBefore entries.
     val grouped = remember(visibleBlocks) { groupMarkdownDetailsBlocksWithSource(visibleBlocks) }
     val groups = grouped.groups
-    // A top-level paragraph that only repeats events the cards show is not
-    // drawn at all, so it leaves no empty line or gap (#3317).
+    // Omit top-level paragraphs that only repeat represented event cards (#3317).
     val skipped =
-        remember(groups, ctx.hiddenEventIds, depth) {
+        remember(groups, ctx.hiddenEventIds, depth, nostrEventRepeatRevision(ctx.hiddenEventIds)) {
             groups.map { group -> depth == 0 && group.onlyRepeatsRepresentedEvents(ctx.hiddenEventIds) }
         }
     val lastDrawnIndex = skipped.lastIndexOf(false)
@@ -928,7 +918,7 @@ private fun MarkdownCodeBlockView(
 private fun MarkdownRenderGroup.onlyRepeatsRepresentedEvents(represented: Set<String>): Boolean =
     this is MarkdownRenderGroup.Plain &&
         block is MarkdownBlockFfi.Paragraph &&
-        block.inlines.onlyRepeatsRepresentedEvents(represented)
+        block.inlines.onlyRepeatsRepresentedEventsCached(represented)
 
 private val DETAILS_CONTENT_INDENT = Dimens.spaceXl + Dimens.spaceXs
 
@@ -1218,16 +1208,13 @@ private fun rememberMarkdownInlineText(
     val chatLinkIds = remember(inlines) { markdownInlineChatLinkGroupIds(inlines) }
     val chatLinkTitles = ctx.chatLinkTitle?.let { resolve -> chatLinkIds.associateWith(resolve) }.orEmpty()
     val timestampRevision = rememberTimestampRevision(remember(inlines) { markdownInlineTimestamps(inlines) })
-    // A leaf that would be left empty keeps its references: only a top-level
-    // paragraph may disappear, a heading, list item or cell stays readable.
+    // Only top-level paragraphs may disappear; non-empty leaves keep their references.
+    val repeatRev = nostrEventRepeatRevision(ctx.hiddenEventIds)
     val hiddenEventIds =
-        remember(inlines, ctx.hiddenEventIds) {
-            ctx.hiddenEventIds.takeUnless { inlines.onlyRepeatsRepresentedEvents(it) }.orEmpty()
+        remember(inlines, ctx.hiddenEventIds, repeatRev) {
+            ctx.hiddenEventIds.takeUnless { inlines.onlyRepeatsRepresentedEventsCached(it) }.orEmpty()
         }
-    // Links must derive from the content color like every other accent:
-    // colorScheme.primary disappears on the outgoing bubble, whose container
-    // IS primary. Underline alone carries the affordance on both surfaces.
-    return remember(inlines, contentColor, ctx, profileNames, chatLinkTitles, timestampRevision) {
+    return remember(inlines, contentColor, ctx, profileNames, chatLinkTitles, timestampRevision, repeatRev) {
         markdownInlinesToAnnotatedString(
             inlines = inlines,
             codeStyle =
@@ -1389,7 +1376,7 @@ private fun AnnotatedString.Builder.appendMarkdownInlines(
     // Bound inline recursion (nested emphasis/strong/link/image) against a
     // peer-crafted deep tree, mirroring the block-depth cap. See #156.
     if (markdownInlineDepthExceeded(depth)) return
-    markdownVisibleSiblings(inlines).withoutRepeatsOf(ctx.hiddenEventIds).forEach { inline ->
+    markdownVisibleSiblings(inlines).withoutRepeatsOfCached(ctx.hiddenEventIds).forEach { inline ->
         when (inline) {
             is MarkdownInlineFfi.Text -> {
                 val content = markdownSafeDisplayText(inline.content, Int.MAX_VALUE)
