@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.ShellNavEvent
 import dev.ipf.whitenoise.android.ui.navigation.dispatchShellNav
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.setFeatureShotContent
 import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -57,6 +58,23 @@ import java.util.concurrent.TimeUnit
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class DevicePrivacyScreenScreenshotTest : ShotsComposeV2Test() {
+    /** The device switch restores confirmation without a restart, even with large RTL type. */
+    @Test fun externalFileConfirmationOffAmoledLargeRtl() {
+        val state = refreshedState(UsageDiagnosticsDecisionFfi.DECLINED)
+        state.settings.updateAskBeforeOpeningFiles(false)
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f, rtl = true) {
+                DevicePrivacyScreen(appState = state, onBack = {}, credentialAvailableOverride = true)
+            }
+        }
+        val row = composeRule.onNodeWithText("Ask before opening files in other apps")
+        row.performScrollTo().assertIsDisplayed().assertIsOff()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/privacy_external_files_off_amoled_large_rtl.png")
+        row.performClick().assertIsOn()
+        assertTrue(state.settings.askBeforeOpeningFiles)
+    }
+
     /** Tests protected composition disposal; actual credential verification stays in Maestro. */
     @Test fun appLockDisposesPrivacyScreenAndRestoresItsDestinationAfterUnlock() {
         val state = refreshedState(UsageDiagnosticsDecisionFfi.DECLINED)

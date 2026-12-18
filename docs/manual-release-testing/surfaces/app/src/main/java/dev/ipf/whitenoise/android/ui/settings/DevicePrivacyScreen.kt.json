@@ -335,6 +335,14 @@
         "test_ids": [
           "SET-090"
         ]
+      },
+      {
+        "surface": "setting:ask_before_opening_files",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.ask_before_opening_files",
+        "test_ids": [
+          "SEC-027"
+        ]
       }
     ],
     "source_coverage": [
@@ -427,6 +435,14 @@
         "anchor": "R.string.toast_app_lock_screen_lock_required",
         "test_ids": [
           "SEC-002"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_external_files",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.explanation_privacy_external_files",
+        "test_ids": [
+          "SEC-027"
         ]
       }
     ]

@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.marmotkit.DeletionSourceFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
@@ -11,6 +12,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
+import dev.ipf.whitenoise.android.state.StateRecords
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -92,14 +94,15 @@ internal object GlobalSearchTestFixtures {
     )
 
     /**
-     * An in-memory MDK store: filters by chat, text and sender, orders account-wide by (time, message id, group)
-     * or within one chat by (time, message id), applies the strict cursor, and returns pages oldest first.
+     * An in-memory MDK store. Orders account-wide by (time, message ID, group) or within one chat by (time,
+     * message ID), applies typed filters and the strict cursor, and returns pages oldest first.
      */
     class StoreReader(
         records: List<TimelineMessageRecordFfi>,
     ) : GlobalSearchTimelineReader {
         private val rows = records.toMutableList()
         val queries = mutableListOf<TimelineMessageQueryFfi>()
+        val filenameCandidateQueries = mutableListOf<TimelineMessageQueryFfi>()
         var rowsReturned = 0
 
         /** Changes the stored row with [id]. */
@@ -121,7 +124,7 @@ internal object GlobalSearchTestFixtures {
 
         /** Answers one typed query the way MDK's account-wide or single-chat wall-clock search does. */
         override suspend fun page(query: TimelineMessageQueryFfi): TimelinePageFfi {
-            queries += query
+            if (query.isAttachmentCandidateRead()) filenameCandidateQueries += query else queries += query
             val needle = query.search?.trim()?.lowercase()
             val cursor =
                 query.before?.let { at ->
@@ -132,6 +135,9 @@ internal object GlobalSearchTestFixtures {
                     .filter { query.groupIdHex == null || it.groupIdHex == query.groupIdHex }
                     .filter { needle == null || it.plaintext.lowercase().contains(needle) }
                     .filter { query.sender == null || it.sender == query.sender }
+                    .filter { row ->
+                        row.timelineAt >= (query.since ?: 0uL) && row.timelineAt < (query.until ?: ULong.MAX_VALUE)
+                    }.filter { it.matchesAttachmentType(query.attachmentType) }
                     .filter { cursor == null || it.isOlderThan(cursor, sameChat = query.groupIdHex != null) }
                     .sortedWith(ACCOUNT_ORDER)
             val limit = query.limit!!.toInt()
@@ -139,6 +145,20 @@ internal object GlobalSearchTestFixtures {
             rowsReturned += page.size
             return TimelinePageFfi(page.reversed(), hasMoreBefore = matching.size > limit, hasMoreAfter = false)
         }
+
+        /** Mirror native attachment filtering for the accepted fixture references. */
+        private fun TimelineMessageRecordFfi.matchesAttachmentType(type: UInt): Boolean =
+            type == 0u ||
+                media.any {
+                    val mime = (it as? MediaAttachmentOutcomeFfi.Accepted)?.reference?.mediaType.orEmpty()
+                    when (type) {
+                        1u -> mime.startsWith("image/")
+                        2u -> mime.startsWith("video/")
+                        3u -> mime.startsWith("audio/")
+                        4u -> mime.substringBefore('/') !in setOf("image", "video", "audio")
+                        else -> true
+                    }
+                }
 
         /** MDK's strict cursor predicate: by time and id in one chat, by time, id and group account-wide. */
         private fun TimelineMessageRecordFfi.isOlderThan(
@@ -162,11 +182,25 @@ internal object GlobalSearchTestFixtures {
         private val scripted = ArrayDeque(pages.toList())
         val queries = mutableListOf<TimelineMessageQueryFfi>()
 
-        /** Answers with the next scripted page. */
+        /** The scripted pages model primary reads. Use [StoreReader] to exercise the attachment branch. */
         override suspend fun page(query: TimelineMessageQueryFfi): TimelinePageFfi {
+            if (query.isAttachmentCandidateRead()) return page()
             queries += query
             return scripted.removeFirst().invoke()
         }
+    }
+
+    /** A filename candidate read has an attachment constraint and no body needle. */
+    fun TimelineMessageQueryFfi.isAttachmentCandidateRead(): Boolean = search == null && attachmentType != 0u
+
+    /** Build an accepted attachment with a fixture name and MIME type. */
+    fun searchAttachment(
+        name: String,
+        mimeType: String,
+        index: UInt = 0u,
+    ): MediaAttachmentOutcomeFfi.Accepted {
+        val reference = StateRecords.attachmentReference(name, mimeType)
+        return MediaAttachmentOutcomeFfi.Accepted(index, reference)
     }
 
     const val NOW_MILLIS = 1_000_000L

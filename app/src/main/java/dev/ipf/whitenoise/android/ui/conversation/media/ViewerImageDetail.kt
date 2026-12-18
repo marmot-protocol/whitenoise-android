@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.decodeOwnedMedia
 import dev.ipf.whitenoise.android.media.sandbox.ImageInspection
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
@@ -252,7 +253,7 @@ internal suspend fun decodeViewerDetail(
                                 region.edge,
                             )
                     }
-                decoded?.let { ViewerImageDetail(it, region) }
+                decoded?.let(DisplayBitmaps::toHardwareForDisplay)?.let { ViewerImageDetail(it, region) }
             }
         },
         discard = { it.bitmap.recycle() },
@@ -266,11 +267,14 @@ private suspend fun decodeViewerFallback(source: ViewerOriginalImage): ViewerIma
         decode = {
             dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope.within(source.domain) {
                 IsolatedMediaDecoder.decode(source.bytes, edge)?.let { bitmap ->
-                    if (bitmap.allocationByteCount > VIEWER_FALLBACK_BYTES) {
+                    if (DisplayBitmaps.byteCount(bitmap) > VIEWER_FALLBACK_BYTES) {
                         bitmap.recycle()
                         null
                     } else {
-                        ViewerImageDetail(bitmap, MediaImageRegion(0, 0, source.width, source.height))
+                        ViewerImageDetail(
+                            DisplayBitmaps.toHardwareForDisplay(bitmap),
+                            MediaImageRegion(0, 0, source.width, source.height),
+                        )
                     }
                 }
             }

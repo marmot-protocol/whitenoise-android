@@ -86,7 +86,7 @@ class MarkdownLinkClassificationCoverageTest {
                 "ui/conversation/messages/PublicJpegMessagePreviews.kt",
                 "ui/conversation/nostr/NostrEventBodyImages.kt",
                 "core/NostrEventReferenceOccurrence.kt",
-                "media/MediaInventory.kt",
+                "core/DiscoverableWebLinks.kt",
             )
 
         val NOT_ACTIONABLE =

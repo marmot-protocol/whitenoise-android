@@ -83,16 +83,31 @@ class ConversationHistorySearchTest {
         }
 
     @Test
-    fun runawayCapReturnsNullInsteadOfPublishingPartialResults() =
+    fun stalledCursorReturnsNullInsteadOfPublishingPartialResults() =
         runTest {
             var calls = 0
             val result =
-                paginateHistoryMatches(maxPages = 1) { _, _ ->
+                paginateHistoryMatches { _, _ ->
                     calls += 1
                     HistoryScanPage(matches = listOf(2uL to "partial"), oldest = 1uL to "cursor", hasMoreBefore = true)
                 }
-            assertEquals(1, calls)
+            assertEquals(2, calls)
             assertNull(result)
+        }
+
+    @Test
+    fun continuesPastAThousandPagesWhenTheCursorAdvances() =
+        runTest {
+            val result =
+                paginateHistoryMatches { before, _ ->
+                    val at = (before ?: 1_003uL) - 1uL
+                    HistoryScanPage(
+                        matches = if (at == 1uL) listOf(at to "old") else emptyList(),
+                        oldest = at to at.toString(),
+                        hasMoreBefore = at > 1uL,
+                    )
+                }
+            assertEquals(listOf(ConversationSearchMatch("old", 1uL)), result)
         }
 
     /** Loading never reads as final: a pending scan is LOADING and its window matches cannot be stepped (#2873). */

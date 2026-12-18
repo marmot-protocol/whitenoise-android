@@ -303,9 +303,22 @@ internal fun decodeEmojiImage(
         dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
             .current(),
 ): ImageBitmap? =
+    decodeSoftwareEmojiBitmap(bytes, domain)
+        ?.let(dev.ipf.whitenoise.android.media.DisplayBitmaps::toHardwareForDisplay)
+        ?.asImageBitmap()
+
+/**
+ * Software `ARGB_8888` counterpart to [decodeEmojiImage] for CPU-drawn surfaces (notification chips and PNG artwork),
+ * which cannot draw or compress `Bitmap.Config.HARDWARE` bitmaps.
+ */
+internal fun decodeSoftwareEmojiBitmap(
+    bytes: ByteArray,
+    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain =
+        dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+            .current(),
+): android.graphics.Bitmap? =
     dev.ipf.whitenoise.android.media.MediaPipeline
         .decodeSampledBitmap(bytes, EMOJI_DECODE_PX, domain = domain)
-        ?.asImageBitmap()
 
 /**
  * The domain of the device's own custom-emoji files: [dev.ipf.whitenoise.android.media.MediaTrustDomain.Local]

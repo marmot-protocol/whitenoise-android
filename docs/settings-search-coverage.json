@@ -285,6 +285,10 @@
           "represented_by": "DevicePrivacy.incognito_keyboard"
         },
         {
+          "declaration": "\"ask_before_opening_files\"",
+          "represented_by": "DevicePrivacy.ask_before_opening_files"
+        },
+        {
           "declaration": "\"wipe_when_unlinked\"",
           "represented_by": "Privacy.wipe_when_unlinked"
         },

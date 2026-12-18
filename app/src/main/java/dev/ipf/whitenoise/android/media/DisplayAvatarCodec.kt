@@ -28,17 +28,17 @@ internal object DisplayAvatarCodec {
     private const val UNKNOWN = 2
     const val MAX_ENCODED_BYTES = HEADER_BYTES + DISPLAY_AVATAR_MAX_EDGE * DISPLAY_AVATAR_MAX_EDGE * BYTES_PER_PIXEL
 
-    fun encode(pixels: DisplayAvatarPixels): ByteArray? {
-        val source = pixels.bitmap
-        val supportedFormat = !source.isRecycled && source.config == Bitmap.Config.ARGB_8888
-        if (!supportedFormat || (source.hasAlpha() && !source.isPremultiplied)) return null
-        val bitmap = displaySized(source)
-        return try {
-            encodeDisplayPixels(bitmap, pixels.animated)
-        } finally {
-            if (bitmap !== source) bitmap.recycle()
+    fun encode(pixels: DisplayAvatarPixels): ByteArray? =
+        DisplayBitmaps.withSoftwareCopy(pixels.bitmap) { source ->
+            val supportedFormat = !source.isRecycled && source.config == Bitmap.Config.ARGB_8888
+            if (!supportedFormat || (source.hasAlpha() && !source.isPremultiplied)) return@withSoftwareCopy null
+            val bitmap = displaySized(source)
+            try {
+                encodeDisplayPixels(bitmap, pixels.animated)
+            } finally {
+                if (bitmap !== source) bitmap.recycle()
+            }
         }
-    }
 
     private fun displaySized(bitmap: Bitmap): Bitmap {
         val edge = maxOf(bitmap.width, bitmap.height)

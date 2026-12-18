@@ -511,7 +511,7 @@ class WhiteNoiseAppState private constructor(
         dev.ipf.whitenoise.android.media.ByteSizeLruCache<String, dev.ipf.whitenoise.android.media.MediaThumbnail>(
             maxBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
             maxEntryBytes = MEDIA_THUMBNAIL_CACHE_MIN_BYTES,
-            sizeOf = { it.bitmap.allocationByteCount },
+            sizeOf = ::mediaThumbnailByteCount,
         )
 
     internal fun cachedMediaPlaintext(cacheKey: String): ByteArray? {

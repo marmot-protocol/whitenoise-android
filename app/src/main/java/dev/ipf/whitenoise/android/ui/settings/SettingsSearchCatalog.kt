@@ -272,6 +272,7 @@ private fun privacySearchEntries(): List<SettingsSearchEntry> =
             "2",
             summaryRes = R.string.incognito_keyboard_detail,
         ),
+        CatalogRow("ask_before_opening_files", R.string.ask_before_opening_files, "2"),
         CatalogRow("device_authentication", R.string.require_device_authentication, "2"),
         CatalogRow("blocked_users", R.string.blocked_users, "4"),
         CatalogRow(

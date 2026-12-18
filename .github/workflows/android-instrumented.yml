@@ -198,6 +198,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/share/LocationPickerDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/SharedImageViewerPinchDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/DocumentSaveRollbackDeviceTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/ExternalAttachmentOpenDialogDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/PdfPreparationAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentCollectionPdfConsentAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/onboarding/FirstRunTourDeviceTest.kt'

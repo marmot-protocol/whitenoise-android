@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaTransport
 import dev.ipf.whitenoise.android.media.sandbox.PdfPagePolicy
@@ -90,7 +91,7 @@ internal fun PdfDocumentPages(
                     override fun sizeOf(
                         key: Int,
                         value: Bitmap,
-                    ): Int = value.byteCount
+                    ): Int = DisplayBitmaps.byteCount(value)
                 }
             }
         var active by remember { mutableStateOf(true) }
@@ -151,7 +152,7 @@ internal fun PdfDocumentPages(
                                     ensureActive()
                                     if (!active || !actions.isCurrent() || failed) return@withLock null
                                     cache.get(page) ?: withContext(Dispatchers.IO) {
-                                        transport.pdf(file!!, domain, page, PdfPagePolicy.MAX_EDGE, true)?.bitmap
+                                        renderPdfDisplayPage(transport, file!!, domain, page)
                                     }
                                 }
                             }.getOrNull()
@@ -182,6 +183,19 @@ internal fun PdfDocumentPages(
 }
 
 private const val MIN_PAGE_RATIO = 0.25f
+
+/** Renders one PDF page in the isolated document worker and promotes it for display. */
+private fun renderPdfDisplayPage(
+    transport: IsolatedMediaTransport,
+    file: File,
+    domain: MediaTrustDomain.DocumentSession,
+    page: Int,
+): Bitmap? =
+    transport
+        .pdf(file, domain, page, PdfPagePolicy.MAX_EDGE, true)
+        ?.bitmap
+        ?.let(DisplayBitmaps::toHardwareForDisplay)
+
 private const val MAX_PAGE_RATIO = 4f
 private const val DEFAULT_PAGE_ASPECT = 1.414f
 
