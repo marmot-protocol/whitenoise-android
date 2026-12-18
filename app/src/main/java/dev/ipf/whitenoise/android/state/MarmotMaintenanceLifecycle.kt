@@ -240,7 +240,7 @@ internal class MarmotMaintenanceLifecycle(
         }
     }
 
-    /** Applies the two reads together. An unknown signal cannot retire or renew an active wake. */
+    /** Applies the two reads together. An inconclusive pair leaves the last definitive report in effect. */
     private fun recordPostLinkActivity(
         accountRef: String,
         owner: PostLinkWake,
@@ -248,13 +248,14 @@ internal class MarmotMaintenanceLifecycle(
         joining: Boolean?,
         receiving: Boolean?,
     ) {
+        val active = joining == true || receiving == true
+        val settled = joining == false && receiving == false
+        val definitive = active || settled
         val jobsToStart =
             synchronized(stateLock) {
-                if (slots[accountRef]?.postLink !== owner || sequence <= owner.appliedSequence) return
+                if (!definitive || slots[accountRef]?.postLink !== owner || sequence <= owner.appliedSequence) return
                 owner.appliedSequence = sequence
-                val active = joining == true || receiving == true
-                val settled = joining == false && receiving == false
-                if (active == owner.active || (!active && !settled)) return
+                if (active == owner.active) return
                 owner.active = active
                 owner.expiry?.cancel()
                 owner.expiry = if (active) startPostLinkExpiry(accountRef, owner) else null
