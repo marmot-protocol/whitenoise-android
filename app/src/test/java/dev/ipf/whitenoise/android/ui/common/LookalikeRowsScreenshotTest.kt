@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -36,12 +41,17 @@ import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class LookalikeRowsScreenshotTest : ShotsComposeTest() {
+    /** Drop cached picture fixtures between test cases and retries. */
+    @After
+    fun clearPictureFixtures() = AvatarImageLoader.clear()
+
     @Test fun light() = capture("light")
 
     @Test fun dark() = capture("dark", dark = true)
@@ -49,6 +59,65 @@ class LookalikeRowsScreenshotTest : ShotsComposeTest() {
     @Test fun amoled() = capture("amoled", dark = true, amoled = true)
 
     @Test fun largeRtl() = capture("rtl_200", dark = true, amoled = true, large = true)
+
+    /** A copied picture adds a warning. Different striped pictures leave the same row quiet. */
+    @Test
+    fun similarPicture() {
+        val knownUrl = "https://example.test/known-screenshot-picture"
+        val candidateUrl = "https://example.test/candidate-screenshot-picture"
+        val state = emptyAppState()
+        state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_A, null, "Alice", knownUrl))
+        val follows = FollowedPeople.of(listOf(PEER_A), ACCOUNT_HEX, ACCOUNT_REF)
+        val candidate =
+            RecipientSearch.Candidate(
+                PEER_B,
+                "Riley",
+                "",
+                searchProfile = profile("Riley").copy(picture = candidateUrl),
+            )
+        val avatar = cachedFixturePicture()
+        AvatarImageLoader.putCached(knownUrl, avatar)
+        AvatarImageLoader.putCached(candidateUrl, avatar)
+        composeRule.setContent {
+            ShotsTheme {
+                CompositionLocalProvider(LocalFollowedPeople provides follows) {
+                    ProvideLookalikeRows(state) {
+                        Surface(Modifier.fillMaxWidth().testTag("picture-lookalike")) {
+                            RecipientPersonRow(NewMessagePerson(candidate, "Search result", candidateUrl), onClick = {})
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.awaitTextDisplayed("Similar profile picture")
+        composeRule.onNodeWithTag("picture-lookalike").captureRoboImage("src/test/snapshots/lookalike_picture_row.png")
+        composeRule.runOnIdle {
+            AvatarImageLoader.putCached(knownUrl, stripedPicture(Color.BLACK, Color.WHITE, Color.BLACK))
+            AvatarImageLoader.putCached(candidateUrl, stripedPicture(Color.BLUE, Color.YELLOW, Color.RED))
+        }
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Similar profile picture").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithText("Riley").assertIsDisplayed()
+    }
+
+    /** Supplies a deterministic in-memory picture so the screenshot never needs an image fetch. */
+    private fun cachedFixturePicture(): ImageBitmap {
+        val pixels =
+            IntArray(36 * 36) { if ((it / 36 / 4 + it % 36 / 4) % 2 == 0) 0xFFA8BDB0.toInt() else Color.DKGRAY }
+        return Bitmap.createBitmap(pixels, 36, 36, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+
+    /** Creates three identical luminance bands with different colors across the two picture fixtures. */
+    private fun stripedPicture(
+        top: Int,
+        middle: Int,
+        bottom: Int,
+    ): ImageBitmap {
+        val colors = intArrayOf(top, middle, bottom)
+        val pixels = IntArray(36 * 36) { colors[it / 36 / 12] }
+        return Bitmap.createBitmap(pixels, 36, 36, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
 
     /** Render all three warning levels together, then check row selection and pair-specific dismissal. */
     private fun capture(

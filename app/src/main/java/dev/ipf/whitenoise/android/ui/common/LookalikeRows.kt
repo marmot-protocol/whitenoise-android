@@ -12,6 +12,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarCacheChanges
 import dev.ipf.whitenoise.android.core.ImpersonationDetector
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.LookalikeMatch
@@ -24,9 +25,11 @@ import dev.ipf.whitenoise.android.state.activeDirectMessagePeers
 import dev.ipf.whitenoise.android.state.collectTrustedContactIndex
 import dev.ipf.whitenoise.android.state.dismissLookalikeWarning
 import dev.ipf.whitenoise.android.state.lookalikeDismissalPreferences
-import dev.ipf.whitenoise.android.state.withCachedLabels
+import dev.ipf.whitenoise.android.state.withCachedLookalikeProfile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 
 private class LookalikeIndex(
@@ -37,6 +40,8 @@ private class LookalikeIndex(
     val dismissed: Set<Pair<String, String>>,
     val ready: Boolean,
 )
+
+private const val PICTURE_CACHE_SETTLE_MS = 150L
 
 private val LocalLookalikeIndex = compositionLocalOf<LookalikeIndex?> { null }
 
@@ -53,6 +58,7 @@ internal fun ProvideLookalikeRows(
 }
 
 /** Keep the last snapshot for display while new references load. Only the current revision can enable Dismiss. */
+@OptIn(FlowPreview::class)
 @Composable
 private fun rememberLookalikeIndex(
     appState: WhiteNoiseAppState,
@@ -79,8 +85,10 @@ private fun rememberLookalikeIndex(
     val dismissals = appState.lookalikeDismissalPreferences
     val snapshot by dismissals.state.collectAsState()
     val dismissed = remember(accountRef, snapshot) { dismissals.dismissedPairs(accountRef, snapshot) }
+    val pictureChanges = remember { AvatarCacheChanges.publicPictureRevision.debounce(PICTURE_CACHE_SETTLE_MS) }
+    val pictures by pictureChanges.collectAsState(AvatarCacheChanges.publicPictureRevision.value)
     return key(appState, accountRef, active, appState.runtimeGeneration, own) {
-        val revision = remember(follows, peers, appState.profileRevisionForCompose, dispatcher) { Any() }
+        val revision = remember(follows, peers, appState.profileRevisionForCompose, pictures, dispatcher) { Any() }
         val built by produceState<Pair<Any, TrustedContactIndex>?>(null, revision) {
             value =
                 withContext(dispatcher) {
@@ -148,8 +156,9 @@ private fun rememberLookalikeResult(
         value =
             withContext(dispatcher) {
                 val candidate =
-                    request.appState.withCachedLabels(
+                    request.appState.withCachedLookalikeProfile(
                         LookalikeCandidate(hex, request.candidateLabels, request.candidateNip05),
+                        request.candidatePictureUrl,
                     )
                 val brand = checkBrand && candidate.claimsBrand()
                 val match =
@@ -186,6 +195,7 @@ private fun LookalikeCandidate.claimsBrand(): Boolean =
 internal fun lookalikeSecondaryContent(
     candidate: LookalikeCandidate?,
     existing: (@Composable () -> Unit)?,
+    candidatePictureUrl: String? = null,
 ): (@Composable () -> Unit)? {
     val index = LocalLookalikeIndex.current
     val result =
@@ -197,6 +207,7 @@ internal fun lookalikeSecondaryContent(
                     candidate.accountIdHex,
                     candidate.labels,
                     candidate.nip05,
+                    candidatePictureUrl,
                 )
             rememberLookalikeResult(request, index, Dispatchers.Default, checkBrand = true)
         } else {
