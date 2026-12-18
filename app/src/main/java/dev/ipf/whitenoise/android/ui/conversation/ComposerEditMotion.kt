@@ -195,7 +195,7 @@ internal class ComposerEditMotion {
         val metrics = activeMetricsReader?.invoke()
         val effective =
             if (metrics != null && state != null) {
-                state.editWakeSource(original, handoffProgress, metrics)
+                state.editWakeSource(original, live, handoffProgress, metrics)
             } else {
                 original
             }
@@ -420,8 +420,8 @@ private fun DrawScope.drawEditFlightFrame(
     geometryObserver: ((ComposerEditFlightGeometry) -> Unit)?,
 ) {
     val canvasOrigin = imeState.canvasCoordinates?.canvasScreenOrigin() ?: return
-    val source = imeState.editWakeSource(active.source, handoff, metrics, recordDraw = true)
-    val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, source)
+    val resolved = targetCache.resolve(surfaceAnchor, sendMotion, editorViewport, active.source)
+    val source = imeState.editWakeSource(active.source, resolved.surface, handoff, metrics, recordDraw = true)
     val liftPx = imeState.effectiveLiftPx(metrics, resolved.surface.top, recordDraw = true)
     val targetSurface = if (liftPx != 0f) resolved.surface.translate(0f, -liftPx) else resolved.surface
     val targetEditor = if (liftPx != 0f) resolved.editor.translate(0f, -liftPx) else resolved.editor

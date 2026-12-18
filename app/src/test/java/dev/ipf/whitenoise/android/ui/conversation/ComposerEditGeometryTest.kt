@@ -148,7 +148,7 @@ class ComposerEditGeometryTest {
         }
     }
 
-    /** Rising IME clearance and top-of-canvas bounds clamp the wake offset, and only draws record lastWakeOffsetPx. */
+    /** Geometry-derived cold wake moves only when direction is unambiguous, clamps rising IME, and records on draw. */
     @Test
     fun editWakeOffsetClampsAboveRisingImeAndTopOfCanvasAndOnlyRecordsOnDraw() {
         val state =
@@ -156,27 +156,37 @@ class ComposerEditGeometryTest {
                 landingStartProgress = null
                 canvasCoordinates = FakeCanvasCoordinates(Offset.Zero, IntSize(400, 800))
             }
+        val resting = Rect(16f, 700f, 384f, 776f)
+        val cold = EditImeMetrics(imeBottomPx = 0, imeTargetBottomPx = 0, navBottomPx = 24, heldImeBottomPx = null)
+        // Upper bubble strictly above highest possible docked editor (700 - (440 - 24) = 284) glides downward.
+        val upperFrame = Rect(120f, 120f, 340f, 200f)
+        assertEquals(32f, state.editWakeOffsetPx(upperFrame, resting, EDIT_COLD_LEAD_END, cold), 0.01f)
+        // Near the docked ceiling, travel is bounded so neither edge overshoots the highest possible dock.
+        val nearCeiling = Rect(120f, 274f, 340f, 330f)
+        assertEquals(10f, state.editWakeOffsetPx(nearCeiling, resting, EDIT_COLD_LEAD_END, cold), 0.01f)
+        // Bubble strictly below the resting editor glides upward without overshooting resting.top.
+        val belowResting = Rect(120f, 712f, 340f, 792f)
+        assertEquals(-12f, state.editWakeOffsetPx(belowResting, resting, EDIT_COLD_LEAD_END, cold), 0.01f)
+        // Ambiguous lower-half bubble defers vertical wake motion while cold.
         val lowFrame = Rect(120f, 520f, 340f, 600f)
-        val risingIme =
-            EditImeMetrics(imeBottomPx = 240, imeTargetBottomPx = 0, navBottomPx = 24, heldImeBottomPx = null)
-        // Non-draw reads must not mutate lastWakeOffsetPx.
-        val readOnly = state.editWakeOffsetPx(lowFrame, EDIT_COLD_LEAD_END, risingIme, recordDraw = false)
-        assertEquals(-40f, readOnly, 0.01f)
+        assertEquals(0f, state.editWakeOffsetPx(lowFrame, resting, EDIT_COLD_LEAD_END, cold), 0f)
+        // Non-draw reads with a rising IME clamp above the keyboard edge without mutating lastWakeOffsetPx.
+        val risingIme = cold.copy(imeBottomPx = 240)
+        assertEquals(-40f, state.editWakeOffsetPx(lowFrame, resting, EDIT_COLD_LEAD_END, risingIme), 0.01f)
         assertEquals(0f, state.lastWakeOffsetPx, 0f)
         // Draw reads record lastWakeOffsetPx and clamp strictly above the rising IME edge (800 - 240 = 560).
-        val drawn = state.editWakeOffsetPx(lowFrame, EDIT_COLD_LEAD_END, risingIme, recordDraw = true)
+        val drawn = state.editWakeOffsetPx(lowFrame, resting, EDIT_COLD_LEAD_END, risingIme, recordDraw = true)
         assertEquals(-40f, drawn, 0.01f)
         assertEquals(-40f, state.lastWakeOffsetPx, 0.01f)
         // A tall rising IME must never push the bubble top above canvas.top (0f).
         val topFrame = Rect(120f, 20f, 340f, 100f)
-        val extremeIme = risingIme.copy(imeBottomPx = 760)
-        val topClamped = state.editWakeOffsetPx(topFrame, EDIT_COLD_LEAD_END, extremeIme, recordDraw = false)
+        val topClamped = state.editWakeOffsetPx(topFrame, resting, EDIT_COLD_LEAD_END, cold.copy(imeBottomPx = 760))
         assertEquals(-20f, topClamped, 0.01f)
         assertEquals(0f, topFrame.top + topClamped, 0.01f)
         // Latching freezes the last drawn offset once landing starts.
         state.latchWakeOffset()
         state.landingStartProgress = EDIT_COLD_LEAD_END
-        assertEquals(-40f, state.editWakeOffsetPx(lowFrame, 0.8f, risingIme, recordDraw = true), 0.01f)
+        assertEquals(-40f, state.editWakeOffsetPx(lowFrame, resting, 0.8f, risingIme, recordDraw = true), 0.01f)
     }
 
     /** A bubble taller than the canvas skips wake offset instead of crashing coerceIn. */
@@ -187,9 +197,10 @@ class ComposerEditGeometryTest {
                 landingStartProgress = null
                 canvasCoordinates = FakeCanvasCoordinates(Offset.Zero, IntSize(400, 800))
             }
+        val resting = Rect(16f, 700f, 384f, 776f)
         val oversized = Rect(20f, -40f, 380f, 860f)
         val cold = EditImeMetrics(imeBottomPx = 0, imeTargetBottomPx = 0, navBottomPx = 24, heldImeBottomPx = null)
-        assertEquals(0f, state.editWakeOffsetPx(oversized, EDIT_COLD_LEAD_END, cold, recordDraw = true), 0f)
+        assertEquals(0f, state.editWakeOffsetPx(oversized, resting, EDIT_COLD_LEAD_END, cold, recordDraw = true), 0f)
         assertEquals(0f, state.lastWakeOffsetPx, 0f)
     }
 

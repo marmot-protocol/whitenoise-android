@@ -455,10 +455,7 @@ class ComposerEditStartCoverageTest {
         assertFalse(motion.hidesEditorText)
     }
 
-    /**
-     * A hidden keyboard that opens floating stays within bounded wake travel and lands directly
-     * on the resting editor without dock projection or a settle tail.
-     */
+    /** A low bubble must never move up and back down while a floating keyboard opens. */
     @Test
     fun hiddenKeyboardThatOpensFloatingLandsOnTheActualEditorWithoutATail() {
         val send = ComposerSendMotion()
@@ -480,8 +477,7 @@ class ComposerEditStartCoverageTest {
         composeRule.mainClock.advanceTimeBy(48)
         composeRule.onRoot().captureToImage()
         val waited = frames.last().bounds
-        assertWakeSizeSteady(source.frameBoundsOnScreen, waited, with(composeRule.density) { EditWakeTravel.toPx() })
-        val wakeIndex = frames.lastIndex
+        assertEquals(source.frameBoundsOnScreen, waited)
         composeRule.publishEditMotionState { ime.value = ime.value.copy(imeVisible = true) }
         repeat(13) {
             composeRule.mainClock.advanceTimeByFrame()
@@ -490,12 +486,12 @@ class ComposerEditStartCoverageTest {
         val destination = checkNotNull(send.sourceSurface?.screenBounds())
         assertFalse("No wait for a nonexistent dock", motion.hidesEditorText)
         assertTrue(frames.any { it.progress in 0.2f..0.8f })
-        assertTrue(frames.drop(wakeIndex).zipWithNext().all { (a, b) -> b.bounds.top >= a.bounds.top - 0.5f })
+        assertTrue(frames.zipWithNext().all { (a, b) -> b.bounds.top >= a.bounds.top - 0.5f })
         assertEquals(destination.top, frames.last().bounds.top, 1f)
         assertEquals(destination.top, frames.last().textTarget.top, 1f)
     }
 
-    /** A lower bubble glides upward during cold keyboard wake while keeping width, color, and IME clearance steady. */
+    /** An unambiguously above-editor bubble glides downward during cold wake while keeping size and color steady. */
     @Test
     fun coldKeyboardWakeAdvancesVerticalOffsetAndStaysAboveRisingIme() {
         val send = ComposerSendMotion().apply { sourceFill = Color.DarkGray }
@@ -503,7 +499,7 @@ class ComposerEditStartCoverageTest {
         val frames = mutableListOf<ComposerEditFlightGeometry>()
         val (motion, layout) = composeRule.mountEditHost(send, editing, frames)
         val restingBottom = checkNotNull(send.sourceSurface?.screenBounds()).bottom
-        val start = Rect(120f, restingBottom - 200f, 340f, restingBottom - 130f)
+        val start = Rect(120f, 80f, 340f, 150f)
         val source = editSource(start, layout)
         val ime = mutableStateOf(EditImeMetrics(0, 0, navBottomPx = 0, heldImeBottomPx = null))
         motion.imeMetricsProvider = { ime.value }
@@ -523,7 +519,7 @@ class ComposerEditStartCoverageTest {
             composeRule.onRoot().captureToImage()
             val frame = frames.last()
             assertFalse("Keyboard still cold", frame.ime.imeStartedRising)
-            assertTrue("Vertical offset advances upward during cold wake", frame.bounds.top < lastTop)
+            assertTrue("Vertical offset advances downward during cold wake", frame.bounds.top > lastTop)
             assertWakeSizeSteady(start, frame.bounds)
             assertEquals("Color stays steady during cold wake", source.fill, frame.fill)
             lastTop = frame.bounds.top
@@ -537,6 +533,18 @@ class ComposerEditStartCoverageTest {
         )
         composeRule.mainClock.advanceTimeBy(400)
         assertFalse(motion.hidesEditorText)
+    }
+
+    /** A lower-half source with a slow docked editor still below it never moves upward during wake or landing. */
+    @Test
+    fun lowerHalfBubbleWithSlowDockedEditorBelowNeverReverses() {
+        composeRule.verifyLowerHalfEditorBelowNeverReverses(dockedTargetPx = 140)
+    }
+
+    /** A lower-half source that times out to the resting editor never moves upward before descending. */
+    @Test
+    fun lowerHalfBubbleWithRestingEditorTimeoutNeverReverses() {
+        composeRule.verifyLowerHalfEditorBelowNeverReverses(dockedTargetPx = null)
     }
 
     /** Move toward the reserved space on both axes, then adjust smoothly for a taller keyboard. */
@@ -651,20 +659,73 @@ class ComposerEditStartCoverageTest {
     }
 }
 
+/**
+ * Follows a lower-half source from its first cold-wake frame through landing with an editor below
+ * it, verifying the bubble never reverses upward on either a slow docked keyboard or wait timeout.
+ */
+private fun ComposeContentTestRule.verifyLowerHalfEditorBelowNeverReverses(dockedTargetPx: Int?) {
+    val send = ComposerSendMotion().apply { sourceFill = Color.DarkGray }
+    val editing = mutableStateOf<String?>(null)
+    val frames = mutableListOf<ComposerEditFlightGeometry>()
+    val (motion, layout) = mountEditHost(send, editing, frames)
+    val restingTop = checkNotNull(send.sourceSurface?.screenBounds()).top
+    val start = Rect(120f, 360f, 340f, 430f)
+    val source = editSource(start, layout)
+    val ime = mutableStateOf(EditImeMetrics(0, 0, navBottomPx = 0, heldImeBottomPx = null))
+    motion.imeMetricsProvider = { ime.value }
+    publishEditMotionState {
+        editing.value = source.messageIdHex
+        assertTrue(motion.start(source))
+        checkNotNull(motion.flight).apply {
+            fromPopup = true
+            preview.release()
+        }
+    }
+    mainClock.advanceTimeByFrame()
+    runOnIdle { motion.surfaceAnchor = send.sourceSurface }
+    repeat(3) {
+        mainClock.advanceTimeBy(64)
+        onRoot().captureToImage()
+        val wake = frames.last()
+        assertEquals("Ambiguous lower-half source must not move upward during wake", start.top, wake.bounds.top, 0.01f)
+        assertWakeSizeSteady(start, wake.bounds)
+        assertEquals("Color stays steady during cold wake", source.fill, wake.fill)
+    }
+    if (dockedTargetPx != null) {
+        publishEditMotionState { ime.value = EditImeMetrics(0, dockedTargetPx, 0, null) }
+    } else {
+        repeat(8) {
+            mainClock.advanceTimeBy(64)
+            onRoot().captureToImage()
+        }
+    }
+    repeat(16) {
+        mainClock.advanceTimeByFrame()
+        onRoot().captureToImage()
+    }
+    if (dockedTargetPx != null) {
+        publishEditMotionState { ime.value = EditImeMetrics(dockedTargetPx, dockedTargetPx, 0, null) }
+        mainClock.advanceTimeBy(64)
+        onRoot().captureToImage()
+    }
+    val expectedTop = restingTop - (dockedTargetPx ?: 0).toFloat()
+    assertTrue("Expected landing frames after wake", frames.any { it.progress in 0.2f..0.8f })
+    assertTrue("Bubble must never rise above its starting edge", frames.all { it.bounds.top >= start.top - 0.5f })
+    assertTrue(
+        "Bubble must move monotonically downward from first wake frame through landing",
+        frames.zipWithNext().all { (a, b) -> b.bounds.top >= a.bounds.top - 0.5f },
+    )
+    assertEquals(expectedTop, frames.last().bounds.top, 1f)
+    assertFalse("Edit flight must finish cleanly", motion.hidesEditorText)
+}
+
 /** Cold wake drifts vertically without changing bubble width or height before the destination arrives. */
 private fun assertWakeSizeSteady(
     source: Rect,
     current: Rect,
-    maxTravelPx: Float? = null,
 ) {
     assertEquals("Width must stay steady during wake", source.width, current.width, 0.01f)
     assertEquals("Height must stay steady during wake", source.height, current.height, 0.01f)
-    if (maxTravelPx != null) {
-        assertTrue(
-            "Cold wake must stay within bounded travel",
-            kotlin.math.abs(current.top - source.top) <= maxTravelPx + 0.5f,
-        )
-    }
 }
 
 /** Each edge travels independently toward its measured destination at the same progress. */
