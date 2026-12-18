@@ -32,6 +32,21 @@ import java.util.Collections
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MarmotMaintenanceLifecycleTest {
+    /** A prestarted runtime admits work for its initial accounts before any visibility or inventory callback. */
+    @Test
+    fun initialStartedAccountsCanImmediatelyReportAndRunWork() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val marmot = RecordingMaintenanceMarmot()
+            withLifecycleScope(dispatcher) { scope ->
+                val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
+                checkNotNull(lifecycle.postLinkRead("alice"))(false, false)
+                assertEquals(true, lifecycle.withResumedAccount(marmot, "alice") { true })
+                runCurrent()
+                assertEquals(listOf("pause:alice"), marmot.calls)
+            }
+        }
+
     /** Backgrounding pauses every eligible signed-in account and foregrounding resumes them all. */
     @Test
     fun backgroundPausesAllEligibleAccountsAndForegroundResumesThem() =
@@ -356,23 +371,26 @@ class MarmotMaintenanceLifecycleTest {
             withLifecycleScope(dispatcher) { scope ->
                 val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice", "bob"))
                 lifecycle.setAppInForeground(true)
-                val staleJoining = checkNotNull(lifecycle.postLinkRead("alice", PostLinkWork.ChatJoining))
-                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = true)
-                staleJoining(false)
+                val staleJoining = checkNotNull(lifecycle.postLinkRead("alice"))
+                lifecycle.reportPostLinkWork(joining = true, receiving = false)
+                staleJoining(false, false)
                 lifecycle.setAppInForeground(false)
                 runCurrent()
                 assertEquals(listOf("pause:bob"), marmot.calls)
 
-                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
-                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = false)
+                lifecycle.reportPostLinkWork(joining = false, receiving = null)
                 runCurrent()
                 assertEquals(listOf("pause:bob"), marmot.calls)
 
-                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = false)
+                lifecycle.reportPostLinkWork(joining = false, receiving = true)
+                runCurrent()
+                assertEquals(listOf("pause:bob"), marmot.calls)
+
+                lifecycle.reportPostLinkWork(joining = false, receiving = false)
                 runCurrent()
                 assertEquals(listOf("pause:bob", "pause:alice"), marmot.calls)
 
-                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                lifecycle.reportPostLinkWork(joining = false, receiving = true)
                 runCurrent()
                 assertEquals(listOf("pause:bob", "pause:alice", "resume:alice"), marmot.calls)
             }
@@ -386,21 +404,21 @@ class MarmotMaintenanceLifecycleTest {
             val marmot = RecordingMaintenanceMarmot()
             withLifecycleScope(dispatcher) { scope ->
                 val lifecycle = startedLifecycle(scope, dispatcher, marmot, listOf("alice"))
-                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = true)
+                lifecycle.reportPostLinkWork(joining = true, receiving = false)
                 runCurrent()
                 advanceTimeBy(9 * 60_000L)
-                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                lifecycle.reportPostLinkWork(joining = false, receiving = true)
                 advanceTimeBy(60_000L)
                 runCurrent()
                 assertEquals(listOf("pause:alice"), marmot.calls)
 
-                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = false)
-                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                lifecycle.reportPostLinkWork(joining = false, receiving = null)
+                lifecycle.reportPostLinkWork(joining = false, receiving = true)
                 runCurrent()
                 assertEquals(listOf("pause:alice"), marmot.calls)
 
-                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = false)
-                lifecycle.reportPostLinkWork(PostLinkWork.HistoryReceiving, active = true)
+                lifecycle.reportPostLinkWork(joining = false, receiving = false)
+                lifecycle.reportPostLinkWork(joining = false, receiving = true)
                 runCurrent()
                 assertEquals(listOf("pause:alice", "resume:alice"), marmot.calls)
             }
@@ -415,24 +433,24 @@ class MarmotMaintenanceLifecycleTest {
             val replacement = RecordingMaintenanceMarmot()
             withLifecycleScope(dispatcher) { scope ->
                 val lifecycle = startedLifecycle(scope, dispatcher, original, listOf("alice"))
-                lifecycle.reportPostLinkWork(PostLinkWork.ChatJoining, active = true)
-                val beforeRemove = checkNotNull(lifecycle.postLinkRead("alice", PostLinkWork.HistoryReceiving))
+                lifecycle.reportPostLinkWork(joining = true, receiving = false)
+                val beforeRemove = checkNotNull(lifecycle.postLinkRead("alice"))
                 lifecycle.onAccountsChanged(emptyList())
                 lifecycle.onAccountsChanged(listOf("alice"))
-                beforeRemove(true)
+                beforeRemove(false, true)
                 runCurrent()
                 assertEquals(listOf("pause:alice"), original.calls)
 
-                val beforeBump = checkNotNull(lifecycle.postLinkRead("alice", PostLinkWork.HistoryReceiving))
+                val beforeBump = checkNotNull(lifecycle.postLinkRead("alice"))
                 lifecycle.onRuntimeGenerationChanged(generation = 2, runtime = original, started = true)
-                beforeBump(true)
+                beforeBump(false, true)
                 runCurrent()
                 assertEquals(listOf("pause:alice", "pause:alice"), original.calls)
 
-                val beforeReplace = checkNotNull(lifecycle.postLinkRead("alice", PostLinkWork.HistoryReceiving))
+                val beforeReplace = checkNotNull(lifecycle.postLinkRead("alice"))
                 lifecycle.onRuntimeCleared(original)
                 lifecycle.onRuntimeStarted(replacement, generation = 3, accounts = listOf("alice"))
-                beforeReplace(true)
+                beforeReplace(false, true)
                 runCurrent()
                 assertEquals(listOf("pause:alice"), replacement.calls)
             }
@@ -467,9 +485,20 @@ class MarmotMaintenanceLifecycleTest {
                 assertTrue(passEntered.isCompleted)
                 assertEquals(listOf("pause:alice", "pause:bob", "resume:alice"), marmot.calls)
 
+                // A sibling wipe advances the generation on the same engine while Alice's pass is admitted.
+                lifecycle.onRuntimeGenerationChanged(generation = 2, runtime = marmot, started = true)
+                runCurrent()
+                assertEquals(
+                    listOf("pause:alice", "pause:bob", "resume:alice", "resume:alice", "pause:bob"),
+                    marmot.calls,
+                )
+
                 pass.cancelAndJoin()
                 runCurrent()
-                assertEquals(listOf("pause:alice", "pause:bob", "resume:alice", "pause:alice"), marmot.calls)
+                assertEquals(
+                    listOf("pause:alice", "pause:bob", "resume:alice", "resume:alice", "pause:bob", "pause:alice"),
+                    marmot.calls,
+                )
             }
         }
 
@@ -536,10 +565,10 @@ class MarmotMaintenanceLifecycleTest {
 
     /** Publishes a fresh MDK read for the fixture's active linking account. */
     private fun MarmotMaintenanceLifecycle.reportPostLinkWork(
-        work: PostLinkWork,
-        active: Boolean,
+        joining: Boolean?,
+        receiving: Boolean?,
     ) {
-        checkNotNull(postLinkRead("alice", work))(active)
+        checkNotNull(postLinkRead("alice"))(joining, receiving)
     }
 
     /** Runs [block] with a supervised scope matching `WhiteNoiseAppState.notificationScope`. */

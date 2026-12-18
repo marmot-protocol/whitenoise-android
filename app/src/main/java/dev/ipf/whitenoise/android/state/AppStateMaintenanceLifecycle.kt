@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatHistoryImportStateFfi
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 
@@ -76,16 +75,15 @@ internal inline fun <T> WhiteNoiseAppState.withMaintenanceWakeLease(block: () ->
     return lifecycle.withWakeLease(block)
 }
 
-/** Re-reads MDK's import state independently of the active screen or selected account. */
-internal suspend fun WhiteNoiseAppState.refreshPostLinkHistory(accountRef: String) {
-    val owner = captureHostPerformanceRuntimeOwner()?.takeIf { linkedDevicesAvailable() } ?: return
-    val reportReceiving = maintenanceLifecycle.postLinkRead(accountRef, PostLinkWork.HistoryReceiving) ?: return
+/** Reads the native import signal for the same runtime throughout an optional retry. */
+internal suspend fun WhiteNoiseAppState.readPostLinkHistory(accountRef: String): Boolean? {
+    val owner = captureHostPerformanceRuntimeOwner() ?: return null
     val receiving =
         readPostLinkHistory(accountRef, owner.runtime.marmot) ?: run {
             delay(POST_LINK_READ_RETRY_MILLIS)
             if (ownsHostPerformanceRuntimeOwner(owner)) readPostLinkHistory(accountRef, owner.runtime.marmot) else null
         }
-    if (receiving != null && ownsHostPerformanceRuntimeOwner(owner)) reportReceiving(receiving)
+    return receiving.takeIf { ownsHostPerformanceRuntimeOwner(owner) }
 }
 
 /** Returns null on a failed native read so uncertainty cannot retire an active wake. */

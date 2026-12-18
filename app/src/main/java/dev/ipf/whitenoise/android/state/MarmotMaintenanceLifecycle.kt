@@ -12,15 +12,6 @@ import kotlin.coroutines.coroutineContext
 
 private const val POST_LINK_WAKE_MILLIS = 10 * 60 * 1_000L
 
-/** Separate MDK signals can overlap, or one can finish while the other is still active. */
-internal enum class PostLinkWork {
-    /** One or more chats still need their linked device added or joined. */
-    ChatJoining,
-
-    /** This device still has a visible chat history import in progress. */
-    HistoryReceiving,
-}
-
 /**
  * Pairs Marmot's per-account maintenance pause/resume calls with Android foreground, background,
  * and push/notification-wake lifecycle transitions (#3580).
@@ -58,21 +49,10 @@ internal class MarmotMaintenanceLifecycle(
     }
 
     private class PostLinkWake {
-        private val observations = mutableMapOf<PostLinkWork, Pair<Long, Boolean>>()
         var readSequence = 0L
+        var appliedSequence = 0L
+        var active = false
         var expiry: Job? = null
-
-        /** Records a fresh read and returns whether aggregate activity changed. */
-        fun update(
-            work: PostLinkWork,
-            sequence: Long,
-            active: Boolean,
-        ): Boolean {
-            if (sequence <= (observations[work]?.first ?: 0L)) return false
-            val wasActive = observations.values.any { it.second }
-            observations[work] = sequence to active
-            return wasActive != observations.values.any { it.second }
-        }
     }
 
     private val stateLock = Any()
@@ -82,7 +62,12 @@ internal class MarmotMaintenanceLifecycle(
     private var currentRuntimeGeneration: Int = initialRuntimeGeneration
     private var currentRuntimeStarted: Boolean = initialRuntimeStarted
     private var targetAccounts = LinkedHashSet(initialAccounts)
-    private val slots = LinkedHashMap<String, AccountSlot>()
+    private val slots =
+        LinkedHashMap<String, AccountSlot>().apply {
+            if (initialRuntime != null && initialRuntimeStarted) {
+                targetAccounts.forEach { account -> put(account, AccountSlot()) }
+            }
+        }
 
     /** Account-specific work can keep this account awake without changing idle siblings. */
     private fun shouldPause(slot: AccountSlot): Boolean =
@@ -151,7 +136,7 @@ internal class MarmotMaintenanceLifecycle(
                 } else {
                     slots.values.forEach { slot ->
                         slot.applied = AppliedState.UNCERTAIN
-                        slot.operationWakes = 0
+                        // Admitted work on a surviving account still owns its wake on this engine.
                         slot.postLink.expiry?.cancel()
                         slot.postLink = PostLinkWake()
                     }
@@ -199,19 +184,16 @@ internal class MarmotMaintenanceLifecycle(
     }
 
     /**
-     * Binds a read to the current account and runtime. A retired owner or an older result cannot change
+     * Binds a paired join/import read to the current account and runtime. A retired owner or older result cannot change
      * the lease. Repeated progress cannot extend the cap until MDK reports that both signals have settled.
      */
-    fun postLinkRead(
-        accountRef: String,
-        work: PostLinkWork,
-    ): ((Boolean) -> Unit)? {
+    fun postLinkRead(accountRef: String): ((Boolean?, Boolean?) -> Unit)? {
         val (owner, sequence) =
             synchronized(stateLock) {
                 val owner = slots[accountRef]?.postLink ?: return null
                 owner to ++owner.readSequence
             }
-        return { active -> recordPostLinkActivity(accountRef, work, owner, sequence, active) }
+        return { joining, receiving -> recordPostLinkActivity(accountRef, owner, sequence, joining, receiving) }
     }
 
     /**
@@ -247,7 +229,7 @@ internal class MarmotMaintenanceLifecycle(
         } finally {
             val jobsToStart =
                 synchronized(stateLock) {
-                    if (slots[accountRef] !== slot || currentRuntimeGeneration != generation) {
+                    if (slots[accountRef] !== slot) {
                         emptyList()
                     } else {
                         slot.operationWakes--
@@ -258,17 +240,22 @@ internal class MarmotMaintenanceLifecycle(
         }
     }
 
-    /** Applies a fresh post-link result and starts or retires the account's bounded wake. */
+    /** Applies the two reads together. An unknown signal cannot retire or renew an active wake. */
     private fun recordPostLinkActivity(
         accountRef: String,
-        work: PostLinkWork,
         owner: PostLinkWake,
         sequence: Long,
-        active: Boolean,
+        joining: Boolean?,
+        receiving: Boolean?,
     ) {
         val jobsToStart =
             synchronized(stateLock) {
-                if (slots[accountRef]?.postLink !== owner || !owner.update(work, sequence, active)) return
+                if (slots[accountRef]?.postLink !== owner || sequence <= owner.appliedSequence) return
+                owner.appliedSequence = sequence
+                val active = joining == true || receiving == true
+                val settled = joining == false && receiving == false
+                if (active == owner.active || (!active && !settled)) return
+                owner.active = active
                 owner.expiry?.cancel()
                 owner.expiry = if (active) startPostLinkExpiry(accountRef, owner) else null
                 scheduleLocked()

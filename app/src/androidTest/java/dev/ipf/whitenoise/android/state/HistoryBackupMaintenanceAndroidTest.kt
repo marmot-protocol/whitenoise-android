@@ -15,10 +15,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.nio.file.Files
@@ -67,9 +69,11 @@ class HistoryBackupMaintenanceAndroidTest {
         relay: LoopbackNostrRelay,
     ) {
         native.start()
-        val account = native.createIdentity(listOf(relay.url), listOf(relay.url)).label
+        val identity = native.createIdentity(listOf(relay.url), listOf(relay.url))
+        val account = identity.label
         val words = native.beginRecoveryWords(account)
         native.confirmRecoveryWords(account, words.confirmPositions.map { words.words[it.toInt() - 1] })
+        assertTrue(native.backupSettings(account).enabled)
 
         val paused = Channel<Unit>(Channel.CONFLATED)
         val runtime =
@@ -94,21 +98,26 @@ class HistoryBackupMaintenanceAndroidTest {
             native.setRuntimeBackupBackgroundConditions(true, true)
             val before = relay.recordedRequests().size
             assertEquals(BackgroundBackupOutcomeFfi.NOT_STARTED, native.runDueBackupPass(account))
+            assertFalse(relay.recordedRequests().drop(before).any { it.isBackupPointerRead(identity.accountIdHex) })
+            native.setRuntimeBackupBackgroundConditions(false, false)
 
-            lifecycle.withResumedAccount(runtime, account) {
-                native.runDueBackupPass(account)
-                // Resume may already have started the work by the time the explicit pass is admitted.
-                while (relay.recordedRequests().drop(before).none {
-                        it.optJSONArray("kinds")?.optInt(0) == BACKUP_POINTER_KIND
-                    }
-                ) {
-                    delay(50L)
+            val outcome =
+                lifecycle.withResumedAccount(runtime, account) {
+                    native.setRuntimeBackupBackgroundConditions(true, true)
+                    native.runDueBackupPass(account)
                 }
-            }
+            assertEquals(BackgroundBackupOutcomeFfi.FINISHED_ATTEMPT, outcome)
+            assertTrue(relay.recordedRequests().drop(before).any { it.isBackupPointerRead(identity.accountIdHex) })
             paused.receive()
         } finally {
             scope.cancel()
             paused.close()
         }
     }
+
+    /** A pointer lookup addresses the account's backup record by kind, author and identifier. */
+    private fun JSONObject.isBackupPointerRead(accountIdHex: String): Boolean =
+        optJSONArray("kinds")?.optInt(0) == BACKUP_POINTER_KIND &&
+            optJSONArray("authors")?.optString(0) == accountIdHex &&
+            optJSONArray("#d")?.length() == 1
 }

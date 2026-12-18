@@ -227,14 +227,17 @@ internal suspend fun runDueHistoryBackupsForRuntime(
 }
 
 /** Keeps the due pass awake from successful native resume until its waiter settles or is cancelled. */
-private suspend fun WhiteNoiseAppState.runResumedHistoryBackupPass(
+internal suspend fun WhiteNoiseAppState.runResumedHistoryBackupPass(
     marmot: MarmotInterface,
     account: String,
-): Boolean =
-    maintenanceLifecycle.withResumedAccount(marmot, account) {
+): Boolean {
+    // The setup read in this visit can recover eligibility without changing the account inventory.
+    syncMaintenanceAccounts()
+    return maintenanceLifecycle.withResumedAccount(marmot, account) {
         marmot.runDueBackupPass(account)
         true
     } ?: false
+}
 
 /** Collects eligible signed-in accounts with backups enabled and records whether any eligibility read failed. */
 private suspend fun collectEnabledBackupAccounts(

@@ -86,11 +86,17 @@ class MarmotMaintenanceLifecycleCoverageTest {
             appModuleSource("$root/AppStateNotificationContent.kt").functionBody("runMutedChatReceiptLoop")
         val backup = appModuleSource("$root/AppStateHistoryBackups.kt")
 
-        assertTrue(notices.contains("refreshMissedDeviceLinkAttempts(event.accountLabel)"))
-        assertTrue(notices.contains("refreshPostLinkHistory(event.accountLabel)"))
+        assertTrue(notices.contains("is MarmotEventFfi.DeviceLinkChanged -> event.accountLabel"))
+        assertTrue(notices.contains("is MarmotEventFfi.ChatHistoryImportsChanged -> event.accountLabel"))
+        assertTrue(notices.contains("refreshMissedDeviceLinkAttempts(account)"))
         assertTrue(receiptLoop.contains("refreshAllMissedDeviceLinkAttempts()"))
-        assertTrue(link.functionBody("refreshAllMissedDeviceLinkAttempts").contains("refreshPostLinkHistory(it.label)"))
-        assertTrue(link.functionBody("refreshMissedDeviceLinkAttempts").contains("it.isJoiningChats()"))
+        val reconnectRefresh = link.functionBody("refreshAllMissedDeviceLinkAttempts")
+        assertTrue(reconnectRefresh.contains("refreshMissedDeviceLinkAttempts(it.label)"))
+        val refresh = link.functionBody("refreshMissedDeviceLinkAttempts")
+        assertTrue(refresh.contains("readPostLinkHistory(accountRef)"))
+        assertTrue(
+            refresh.contains("reportWork?.invoke(snapshot?.chatProgress?.any { it.isJoiningChats() }, receiving)"),
+        )
         assertTrue(binding.contains("it.state is ChatHistoryImportStateFfi.Receiving"))
         assertTrue(backup.functionBody("runDueHistoryBackups").contains("runResumedHistoryBackupPass"))
         assertTrue(backup.contains("maintenanceLifecycle.withResumedAccount(marmot, account)"))

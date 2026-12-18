@@ -154,27 +154,30 @@ internal class DeviceLinkAttemptHistory(
     }
 }
 
-/** Records terminal snapshots even while the shell is stopped but the native worker is still running. */
+/** Records terminal prompts and refreshes the paired link and import signals while the shell is stopped. */
 internal suspend fun WhiteNoiseAppState.refreshMissedDeviceLinkAttempts(accountRef: String) {
     val watchedAccount = accounts.firstOrNull { it.label == accountRef && signInAlertsApply(it) }
     if (!linkedDevicesAvailable() || watchedAccount == null) return
     val generation = runtimeGeneration
-    val reportJoining = maintenanceLifecycle.postLinkRead(accountRef, PostLinkWork.ChatJoining)
-    val snapshot = readDeviceLinkAttemptsWithRetry(accountRef, generation) ?: return
+    val reportWork = maintenanceLifecycle.postLinkRead(accountRef)
+    val snapshot = readDeviceLinkAttemptsWithRetry(accountRef, generation)
+    val receiving = if (reportWork != null && generation == runtimeGeneration) readPostLinkHistory(accountRef) else null
     val watched = accounts.filter(::signInAlertsApply)
     val stillWatched = watched.any { it.label == accountRef && it.accountIdHex == watchedAccount.accountIdHex }
     if (generation == runtimeGeneration && stillWatched) {
-        reportJoining?.invoke(snapshot.chatProgress.any { it.isJoiningChats() })
-        deviceLinkRequests.attempts?.observe(mapOf(accountRef to snapshot), watched.mapTo(mutableSetOf()) { it.label })
+        reportWork?.invoke(snapshot?.chatProgress?.any { it.isJoiningChats() }, receiving)
+        if (snapshot != null) {
+            deviceLinkRequests.attempts?.observe(
+                mapOf(accountRef to snapshot),
+                watched.mapTo(mutableSetOf()) { it.label },
+            )
+        }
     }
 }
 
 /** Recovers terminal prompts still retained by MDK after account loading or reconnecting the event stream. */
 internal suspend fun WhiteNoiseAppState.refreshAllMissedDeviceLinkAttempts() {
-    accounts.filter(::signInAlertsApply).forEach {
-        refreshMissedDeviceLinkAttempts(it.label)
-        refreshPostLinkHistory(it.label)
-    }
+    accounts.filter(::signInAlertsApply).forEach { refreshMissedDeviceLinkAttempts(it.label) }
 }
 
 private suspend fun WhiteNoiseAppState.readDeviceLinkAttemptsWithRetry(
