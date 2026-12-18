@@ -13,12 +13,6 @@ import androidx.compose.ui.unit.toSize
 /** Bounded vertical travel during a cold keyboard wake so the bubble starts gliding immediately. */
 internal val EditWakeTravel = 16.dp
 
-/** Conservative portrait upper bound on docked IME height relative to canvas height for unambiguous wake direction. */
-private const val EDIT_WAKE_MAX_PORTRAIT_IME_FRACTION = 0.55f
-
-/** Conservative landscape upper bound on docked IME height relative to canvas height for unambiguous wake direction. */
-private const val EDIT_WAKE_MAX_LANDSCAPE_IME_FRACTION = 0.70f
-
 /** Freezes the active cold-wake offset so the main flight continues seamlessly from the last drawn frame. */
 internal fun EditFlightImeState.latchWakeOffset() {
     latchedWakeOffsetPx = lastWakeOffsetPx
@@ -27,8 +21,8 @@ internal fun EditFlightImeState.latchWakeOffset() {
 /**
  * Translates the source bubble and its text together by the active cold-keyboard wake offset while
  * preserving width, height, and color until the destination is known. Derives wake direction from
- * [restingSurface] and defers vertical motion when the landing direction is ambiguous, while still
- * clamping against any live rising keyboard edge so the bubble never dips behind the IME.
+ * [restingSurface] and defers vertical motion whenever a projected dock could still land on the
+ * opposite side, while still clamping against any live rising keyboard edge.
  */
 internal fun EditFlightImeState.editWakeSource(
     source: ComposerEditSource,
@@ -51,9 +45,9 @@ internal fun EditFlightImeState.editWakeSource(
 /**
  * Computes the vertical wake offset for [frame] at [handoff] relative to [restingSurface]. During
  * an unheld cold-keyboard wait ([EditFlightImeState.landingStartProgress] == null), eases smoothly
- * only when every possible landing lies in one direction; once the destination is known, returns
- * the latched offset so the main flight continues without a jump. Only updates
- * [EditFlightImeState.lastWakeOffsetPx] when [recordDraw] is true.
+ * only when every possible landing lies in one direction without assuming a keyboard height cap;
+ * once the destination is known, returns the latched offset so the main flight continues without a
+ * jump. Only updates [EditFlightImeState.lastWakeOffsetPx] when [recordDraw] is true.
  */
 internal fun EditFlightImeState.editWakeOffsetPx(
     frame: Rect,
@@ -68,11 +62,11 @@ internal fun EditFlightImeState.editWakeOffsetPx(
         handoff <= 0f -> 0f
         else -> {
             val canvas = canvasCoordinates?.screenBounds()
-            val minOffset = if (canvas != null) canvas.top - frame.top else 0f
-            val maxOffset = if (canvas != null) canvas.bottom - frame.bottom else 0f
-            if (canvas == null || minOffset >= maxOffset) {
+            if (canvas == null || frame.height >= canvas.height) {
                 0f
             } else {
+                val minOffset = minOf(0f, canvas.top - frame.top)
+                val maxOffset = maxOf(0f, canvas.bottom - frame.bottom)
                 val fraction = (handoff / EDIT_COLD_LEAD_END).coerceIn(0f, 1f)
                 val travel = unambiguousWakeTravelPx(frame, restingSurface, canvas, metrics, wakeTravelPx)
                 val raw = (travel * fraction).coerceIn(minOffset, maxOffset)
@@ -89,9 +83,10 @@ internal fun EditFlightImeState.editWakeOffsetPx(
     }
 
 /**
- * Signed vertical cold-wake travel derived from [restingSurface] and the highest possible docked
- * editor position inside [canvas]. Returns 0 when the landing direction is ambiguous so the bubble
- * never moves away from its eventual editor before reversing.
+ * Signed vertical cold-wake travel derived from [restingSurface] and [canvas]. When
+ * [EditImeMetrics.usesImeProjection] is true, a tall docked keyboard can place the editor as high
+ * as [canvas.top], so downward wake motion is deferred whenever the dock can still land above
+ * [frame]. Returns 0 when the landing direction is ambiguous so the bubble never reverses.
  */
 private fun unambiguousWakeTravelPx(
     frame: Rect,
@@ -100,19 +95,7 @@ private fun unambiguousWakeTravelPx(
     metrics: EditImeMetrics,
     maxTravelPx: Float,
 ): Float {
-    val maxImeFraction =
-        if (canvas.height >= canvas.width) {
-            EDIT_WAKE_MAX_PORTRAIT_IME_FRACTION
-        } else {
-            EDIT_WAKE_MAX_LANDSCAPE_IME_FRACTION
-        }
-    val maxDockedLiftPx =
-        if (metrics.usesImeProjection) {
-            (canvas.height * maxImeFraction - metrics.navBottomPx).coerceAtLeast(0f)
-        } else {
-            0f
-        }
-    val minDockedTop = (restingSurface.top - maxDockedLiftPx).coerceAtLeast(canvas.top)
+    val minDockedTop = if (metrics.usesImeProjection) canvas.top else restingSurface.top
     val minDockedBottom = minDockedTop + restingSurface.height
     return when {
         frame.top < minDockedTop && frame.bottom < minDockedBottom ->

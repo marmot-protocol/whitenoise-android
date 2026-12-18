@@ -148,7 +148,7 @@ class ComposerEditGeometryTest {
         }
     }
 
-    /** Geometry-derived cold wake moves only when direction is unambiguous, clamps rising IME, and records on draw. */
+    /** Cold wake defers ambiguous projection, moves unambiguous edges, clamps IME, and records on draw. */
     @Test
     fun editWakeOffsetClampsAboveRisingImeAndTopOfCanvasAndOnlyRecordsOnDraw() {
         val state =
@@ -158,12 +158,15 @@ class ComposerEditGeometryTest {
             }
         val resting = Rect(16f, 700f, 384f, 776f)
         val cold = EditImeMetrics(imeBottomPx = 0, imeTargetBottomPx = 0, navBottomPx = 24, heldImeBottomPx = null)
-        // Upper bubble strictly above highest possible docked editor (700 - (440 - 24) = 284) glides downward.
-        val upperFrame = Rect(120f, 120f, 340f, 200f)
-        assertEquals(32f, state.editWakeOffsetPx(upperFrame, resting, EDIT_COLD_LEAD_END, cold), 0.01f)
-        // Near the docked ceiling, travel is bounded so neither edge overshoots the highest possible dock.
-        val nearCeiling = Rect(120f, 274f, 340f, 330f)
-        assertEquals(10f, state.editWakeOffsetPx(nearCeiling, resting, EDIT_COLD_LEAD_END, cold), 0.01f)
+        // Any in-canvas bubble above resting.top defers downward wake while a tall projected dock could land above it.
+        val upperInCanvas = Rect(120f, 240f, 340f, 310f)
+        assertEquals(0f, state.editWakeOffsetPx(upperInCanvas, resting, EDIT_COLD_LEAD_END, cold), 0f)
+        // Without IME projection (e.g. tabletop posture), downward direction toward restingSurface is unambiguous.
+        val nonProjected = cold.copy(usesImeProjection = false)
+        assertEquals(32f, state.editWakeOffsetPx(upperInCanvas, resting, EDIT_COLD_LEAD_END, nonProjected), 0.01f)
+        // A bubble starting strictly above canvas.top glides downward without jumping or overshooting canvas.top.
+        val aboveCanvas = Rect(120f, -20f, 340f, 40f)
+        assertEquals(20f, state.editWakeOffsetPx(aboveCanvas, resting, EDIT_COLD_LEAD_END, cold), 0.01f)
         // Bubble strictly below the resting editor glides upward without overshooting resting.top.
         val belowResting = Rect(120f, 712f, 340f, 792f)
         assertEquals(-12f, state.editWakeOffsetPx(belowResting, resting, EDIT_COLD_LEAD_END, cold), 0.01f)
