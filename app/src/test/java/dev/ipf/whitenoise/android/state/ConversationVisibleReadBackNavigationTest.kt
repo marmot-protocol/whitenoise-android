@@ -223,6 +223,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
         runBlocking {
             val started = CompletableDeferred<Unit>()
             val release = CountDownLatch(1)
+            val manualUnreadEntered = CountDownLatch(1)
             val callOrder = mutableListOf<String>()
             val unread = reminderRow()
             val manualUnreadRow = unread.copy(manuallyMarkedUnread = true, hasUnread = true)
@@ -231,6 +232,7 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
                 fixture(
                     row = unread,
                     onManualUnread = { flag ->
+                        if (flag) manualUnreadEntered.countDown()
                         synchronized(callOrder) { callOrder += "manual:$flag" }
                         if (flag) manualUnreadRow else clearedRow
                     },
@@ -259,6 +261,10 @@ internal class ConversationVisibleReadBackNavigationTest : ConversationVisibleRe
                         assertTrue(chats.markUnread(chats.items.single()))
                     }
                 yield()
+                assertFalse(
+                    "Mark unread must wait for the in-flight visible read before invoking MDK",
+                    manualUnreadEntered.await(150, TimeUnit.MILLISECONDS),
+                )
                 assertTrue(callOrder.isEmpty())
                 assertFalse(markUnreadJob.isCompleted)
                 release.countDown()
