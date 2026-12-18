@@ -433,20 +433,6 @@ internal fun ComposerBar(
             dictationController?.isOwnedBy(dictationAccountRef, dictationGroupIdHex) == true
     val dictationPendingElsewhere = dictationController?.blocksNewRequest == true && !dictationOwnedByComposer
     val composerTextEditOwnerId = textState.editOwnerId
-    // Also observe a tap cancelled before the first composition of the edit.
-    val cancelledBeforeDraw = editingMessageId == null && composerTextEditOwnerId != null
-    LaunchedEffect(textState, editingMessageId, cancelledBeforeDraw) {
-        if (editingMessageId != null) {
-            textState.beginEdit(editingMessageId, editingInitialText.orEmpty())
-            onBottomInputChanged()
-            if (!textState.focusRequestedForEdit) {
-                runCatching { composerFocus.requestFocus() }
-                softwareKeyboardController?.show()
-            }
-        } else {
-            textState.finishEdit()
-        }
-    }
     // #321: a just-created conversation opens directly with the composer ready.
     // Request focus and raise the soft keyboard exactly once per draft key,
     // gated by a non-saveable flag so a direct in-place conversation switch
@@ -1791,4 +1777,12 @@ internal fun ComposerBar(
             }
         }
     }
+    ComposerEditFocusEffect(
+        textState = textState,
+        editingMessageId = editingMessageId,
+        editingInitialText = editingInitialText,
+        composerFocus = composerFocus,
+        softwareKeyboardController = softwareKeyboardController,
+        onBottomInputChanged = onBottomInputChanged,
+    )
 }

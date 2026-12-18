@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,9 +29,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
@@ -63,7 +62,7 @@ internal const val EDIT_IME_START_BUDGET_MILLIS = 400L
 internal const val EDIT_COLD_DOCK_LIMIT_MILLIS = 672L
 private const val EDIT_FIRST_STEP = 0.025f
 private const val EDIT_LEAD_END = 0.40f
-private const val EDIT_COLD_LEAD_END = 0.42f
+internal const val EDIT_COLD_LEAD_END = 0.42f
 private val EditColdLead = CubicBezierEasing(0.09f, 0.44f, 0.42f, 0.82f)
 private val EditLead = CubicBezierEasing(0.12f, 0.42f, 0.53f, 0.83f)
 
@@ -197,11 +196,17 @@ internal fun EditFlightImeState.travelProgress(progress: Float): Float {
 /** Keep the shell, text and controls on one path as Android changes the editor's live bounds. */
 internal class EditFlightImeState(
     internal val imeCoupled: Boolean,
+    internal val wakeTravelPx: Float = 0f,
 ) {
     var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
 
     /** Only the backdrop and menu fade before the destination is known. */
     var landingStartProgress by mutableStateOf<Float?>(0f)
+
+    /** Latched vertical wake offset applied once the cold keyboard reports its destination. */
+    internal var latchedWakeOffsetPx by mutableFloatStateOf(0f)
+
+    internal var lastWakeOffsetPx: Float = 0f
 
     private var aligned by mutableStateOf(!imeCoupled)
 
@@ -376,7 +381,10 @@ internal suspend fun BubbleFrameHandoff.awaitEditStart(
         }
     keyboard.join()
     lead.cancelAndJoin()
-    if (reserved == null) state.landingStartProgress = progress.value
+    if (reserved == null) {
+        state.latchWakeOffset()
+        state.landingStartProgress = progress.value
+    }
 }
 
 /** The popup, text and shell share one short flight. The editor takes input throughout settlement. */
@@ -579,17 +587,3 @@ internal class EditDestinationCache {
         return extent
     }
 }
-
-/** Screen origin of these coordinates, falling back to window bounds when the screen position is not finite. */
-internal fun LayoutCoordinates.canvasScreenOrigin(): Offset? =
-    takeIf { it.isAttached }?.let { coords ->
-        val screen = coords.positionOnScreen()
-        if (screen.x.isFinite() && screen.y.isFinite()) screen else coords.boundsInWindow().topLeft
-    }
-
-/** Screen bounds of attached, non-empty coordinates; null otherwise. */
-internal fun LayoutCoordinates.screenBounds(): Rect? =
-    takeIf { it.isAttached && it.size.width > 0 && it.size.height > 0 }?.let { coords ->
-        val origin = coords.canvasScreenOrigin()
-        origin?.let { Rect(it, coords.size.toSize()) }
-    }

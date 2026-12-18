@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -10,7 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.diagnostics.InteractionPerformance
 import dev.ipf.whitenoise.android.diagnostics.PerformanceInteraction
@@ -134,4 +139,73 @@ internal fun rememberConversationNavigationState(
         onDispose(state::cancelJobs)
     }
     return state
+}
+
+/**
+ * Isolates conversation Back handling and post-IME focus clearing in its own restart scope so
+ * focus and dismiss-progress transitions do not recompose the entire conversation screen.
+ */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun ConversationBackHandler(
+    transcriptRoutedAway: Boolean,
+    filterSheetOpen: Boolean,
+    systemBackClosesConversation: Boolean,
+    textSelectionActive: Boolean,
+    messageSelectionActive: Boolean,
+    navigationState: ConversationNavigationState,
+    composerFocusedState: State<Boolean>,
+    imeIsOpenState: State<Boolean>,
+    composerDismissInProgressState: MutableState<Boolean>,
+    scrollCoordinator: ConversationScrollCoordinator,
+    focusManager: FocusManager,
+    keyboardController: SoftwareKeyboardController?,
+    clearTextSelection: () -> Unit,
+    clearMessageSelection: () -> Unit,
+    closeSearch: () -> Unit,
+    exitConversation: () -> Unit,
+) {
+    val composerFocused = composerFocusedState.value
+    val imeIsOpen = imeIsOpenState.value
+    var composerDismissInProgress by composerDismissInProgressState
+
+    fun currentBackAction() =
+        conversationBackAction(
+            textSelectionActive = textSelectionActive,
+            messageSelectionActive = messageSelectionActive,
+            searchOpen = navigationState.searchOpen,
+            composerFocused = composerFocused,
+            imeIsOpen = imeIsOpen,
+            composerDismissInProgress = composerDismissInProgress,
+        )
+
+    BackHandler(
+        enabled =
+            !transcriptRoutedAway &&
+                !filterSheetOpen &&
+                (systemBackClosesConversation || currentBackAction() != ConversationBackAction.NAVIGATE_UP),
+    ) {
+        scrollCoordinator.cancelForegroundRestoreForUserIntent()
+        dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(
+            dev.ipf.whitenoise.android.state.WarmResumeConversationPhase.InputReceived,
+        )
+        when (currentBackAction()) {
+            ConversationBackAction.CLEAR_TEXT_SELECTION -> clearTextSelection()
+            ConversationBackAction.CLEAR_MESSAGE_SELECTION -> clearMessageSelection()
+            ConversationBackAction.CLOSE_SEARCH -> closeSearch()
+            ConversationBackAction.DISMISS_COMPOSER -> {
+                composerDismissInProgress = true
+                keyboardController?.hide()
+            }
+            ConversationBackAction.NAVIGATE_UP -> exitConversation()
+        }
+    }
+
+    // Explicit Back must let the IME finish releasing its inset before focus is cleared.
+    LaunchedEffect(imeIsOpen, composerDismissInProgress) {
+        if (!imeIsOpen && composerDismissInProgress) {
+            focusManager.clearFocus(force = true)
+            composerDismissInProgress = false
+        }
+    }
 }

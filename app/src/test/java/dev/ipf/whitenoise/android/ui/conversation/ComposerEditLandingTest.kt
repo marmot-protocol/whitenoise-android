@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -166,6 +167,46 @@ class ComposerEditLandingTest {
             assertTrue("Every line fits in the editor", editor.height + 1f >= layout.size.height)
             assertTrue("The chip must not cover the last line", editor.bottom <= cancel.top)
         }
+    }
+
+    /** Prefilled edit mode requests focus and shows the keyboard during its first composition without a frame delay. */
+    @Test
+    fun composerEditFocusRequestsFocusAndKeyboardInFirstComposition() {
+        var showCalls = 0
+        val keyboard =
+            object : SoftwareKeyboardController {
+                override fun show() {
+                    showCalls++
+                }
+
+                override fun hide() = Unit
+            }
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true, fontScale = 1f) {
+                ComposerBar(
+                    replyingTo = null,
+                    messageTextCopy = MessageTextCopy.Default,
+                    onCancelReply = {},
+                    onSend = { _, _ -> },
+                    onPickFromGallery = {},
+                    editingMessageId = editingId.value,
+                    editingInitialText = editingId.value?.let { "Edited body" },
+                    composerFocus = focus,
+                    softwareKeyboardController = keyboard,
+                    textState = draft,
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.publishEditMotionState {
+            editingId.value = "ee".repeat(32)
+            draft.beginEdit("ee".repeat(32), "Edited body")
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithTag(COMPOSER_EDITOR_VIEWPORT_TAG).assertIsFocused()
+        assertTrue("Focus must be requested during the first edit composition", draft.focusRequestedForEdit)
+        assertEquals("Keyboard show must be requested during the first edit composition", 1, showCalls)
     }
 
     /** Check the last moving frames as well as the first native frame and the settled editor. */

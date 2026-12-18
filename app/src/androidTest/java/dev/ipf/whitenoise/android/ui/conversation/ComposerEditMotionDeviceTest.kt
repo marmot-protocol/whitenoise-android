@@ -292,8 +292,20 @@ class ComposerEditMotionDeviceTest {
         val source = first.bounds
         val moving = frames.first { it.progress > 0f }
         val waiting = frames.takeWhile { it.progress == 0f }
-        assertTrue("The bubble expanded before travel", waiting.all { it.bounds == source })
+        assertTrue(
+            "The bubble expanded before travel",
+            waiting.all {
+                abs(it.bounds.width - source.width) <= 0.01f &&
+                    abs(it.bounds.height - source.height) <= 0.01f
+            },
+        )
         assertTrue("The bubble changed color before travel", waiting.all { it.fill == first.fill })
+        if (waiting.size > 1) {
+            assertTrue(
+                "Cold keyboard wake held the bubble still",
+                abs(waiting.last().bounds.top - source.top) > 0.5f,
+            )
+        }
         val landing = frames.last()
         assertTrue("Editor never landed", landing.progress == 1f)
         if (scene.mode == AppThemeMode.Dark) {
