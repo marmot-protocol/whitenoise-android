@@ -112,6 +112,8 @@ private suspend fun readSettlementStream(
     val opening = progress.admittedEventIds
     if (opening.isEmpty()) return
     val kinds = AGENT_SETTLEMENT_KINDS + AgentItemReader.REQUEST_KIND
+
+    @Suppress("MissingUseCall") // The following stream.use owns the subscription.
     val stream =
         withContext(NonCancellable) {
             controller.appState.marmotIo {
@@ -144,9 +146,9 @@ private fun AgentRequestProgress.applySettlementSnapshot(
         observeModelSettlements(it.agentModelSettlements())
         confirm(it.sender, it.tags.agentSettlementIds())
     }
-    // A full page without the admitted request may have pushed its receipt out too.
+    // A full page can hide an older receipt for a request that was already pending at registration.
     if (opening.isNotEmpty() && snapshot.size.toUInt() == AGENT_RECENT_SETTLEMENTS) {
-        recoverMissingRequests(opening - snapshot.map { it.messageIdHex }.toSet())
+        recoverUnsettledSnapshotRequests(opening, snapshot.mapTo(mutableSetOf()) { it.messageIdHex })
     }
 }
 
