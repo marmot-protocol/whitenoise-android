@@ -175,6 +175,8 @@ internal class NotificationInteractionFactory(
     /**
      * Mark read without opening the app, drawn with the same open envelope as the in-app Mark read commands
      * (#3566). SystemUI may hide action artwork, and the card's small app icon is unchanged.
+     * Asking SystemUI for authentication closes the shade even when unlocked. [NotificationActionReceiver]
+     * checks the device lock before queueing work.
      */
     fun markReadNotificationAction(actionTarget: NotificationActionTarget): NotificationCompat.Action =
         NotificationCompat
@@ -185,8 +187,6 @@ internal class NotificationInteractionFactory(
                 actionPendingIntent(actionTarget, NotificationActionKind.MARK_READ),
             ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
             .setShowsUserInterface(false)
-            // On Android 12 and later a locked device must unlock before the action runs.
-            .setAuthenticationRequired(true)
             .build()
 
     /** Builds a signed broadcast PendingIntent for Reply or Mark read, keeping only signed Reply mutable. */
