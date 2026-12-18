@@ -278,36 +278,54 @@ class ProfileGroupLastMessageLookupTest {
             assertEquals(4, reads)
         }
 
-    /** An empty page that still claims older history cannot be read as the end. */
+    /**
+     * An empty page that still claims older history cannot be read as the end. The fake counts its
+     * reads: [Unavailable] is also the scan's starting answer, so only a read proves the empty page
+     * was actually examined instead of the scan answering before it looked.
+     */
     @Test
     fun anEmptyPageWithMoreHistoryIsUnavailable() =
         runTest {
+            var reads = 0
             val result =
                 readLatestGroupMemberMessage(
                     groupIdHex = GROUP_ID,
                     senderIdHex = SENDER,
                     hiddenIds = emptySet(),
                     nowMillis = NOW_MILLIS,
-                    readPage = { page(emptyList(), hasMoreBefore = true) },
+                    readPage = {
+                        reads++
+                        page(emptyList(), hasMoreBefore = true)
+                    },
                 )
 
             assertEquals(Unavailable, result)
+            assertEquals(1, reads)
         }
 
-    /** A native failure offers at most a retry; it never becomes exhausted history. */
+    /**
+     * A native failure offers at most a retry; it never becomes exhausted history. The fake counts
+     * its reads: [Unavailable] alone cannot tell "the failing read was caught" from "the scan
+     * refused to read at all", and only the first proves the failure path ran.
+     */
     @Test
     fun aNativeFailureIsUnavailable() =
         runTest {
+            var reads = 0
             val result =
                 readLatestGroupMemberMessage(
                     groupIdHex = GROUP_ID,
                     senderIdHex = SENDER,
                     hiddenIds = emptySet(),
                     nowMillis = NOW_MILLIS,
-                    readPage = { throw IllegalStateException("search unavailable") },
+                    readPage = {
+                        reads++
+                        throw IllegalStateException("search unavailable")
+                    },
                 )
 
             assertEquals(Unavailable, result)
+            assertEquals(1, reads)
         }
 
     /** Dismissal or an account change cancels the lookup through the caller's coroutine. */
@@ -423,13 +441,20 @@ class ProfileGroupLastMessageHostTest {
             assertEquals(TARGET_ID, query.sender)
         }
 
-    /** A member id MDK cannot narrow would force an unbounded scan, so the lookup answers unavailable first. */
+    /**
+     * A member id MDK cannot narrow would force an unbounded scan, so the lookup answers unavailable
+     * first. The fake records every native call: the lookup swallows exceptions into [Unavailable],
+     * so a throwing fake alone cannot tell "the guard refused the read" from "the guard failed, the
+     * read ran and the fake threw" — the recorded calls prove no read started.
+     */
     @Test
     fun aMemberIdMdkCannotFilterStartsNoRead() =
         runBlocking {
+            val nativeCalls = mutableListOf<String>()
             val state =
                 ConversationActionFixtures.appState(
                     ConversationActionFixtures.native { name, _ ->
+                        nativeCalls += name
                         error("No native read expected, but saw $name")
                     },
                 )
@@ -440,6 +465,7 @@ class ProfileGroupLastMessageHostTest {
                 )
 
             assertEquals(Unavailable, result)
+            assertEquals(emptyList<String>(), nativeCalls)
         }
 
     private fun answerRecord(): TimelineMessageRecordFfi =

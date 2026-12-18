@@ -34,8 +34,8 @@ internal class ConversationSurfaceState(
 
     /**
      * One-shot #4892 return: set only together with revealing the transcript for a profile
-     * last-message jump, so Back reopens group details (the Members page if it was open) once.
-     * Invariant: never true while [showDetails] is true.
+     * last-message jump, so Back reopens group details once. Invariant: never true while
+     * [showDetails] is true.
      */
     val returnToGroupDetailsOnBack = mutableStateOf(returnToGroupDetailsInitially)
     val searchOpen = mutableStateOf(searchInitially.isOpen)
@@ -101,8 +101,8 @@ internal fun conversationSurfaceStateSaver(
 
 /**
  * Consumes the one-shot #4892 return: reopening group details instead of navigating up from the
- * revealed transcript. True only when a return was pending; the details page it reopens restores
- * itself (including an expanded Members page) from its own saved state.
+ * revealed transcript. True only when a return was pending. The details page it reopens starts
+ * from its own initial state; only the return to group details itself is preserved.
  */
 internal fun ConversationSurfaceState.consumeDetailsReturn(): Boolean {
     if (!returnToGroupDetailsOnBack.value) return false

@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
 import dev.ipf.whitenoise.android.ui.conversation.canonicalMessageId
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
-import java.util.concurrent.atomic.AtomicLong
 
 internal data class ConversationOpenContext(
     val activationBounds: androidx.compose.ui.geometry.Rect? = null,
@@ -47,22 +46,25 @@ internal data class ConversationOpenContext(
     val pinnedAccountRef: String? = null,
 )
 
-/** Monotonic ids for profile-sheet focus opens, so repeating the same row lands the message again. */
-private val profileFocusRequestIds = AtomicLong(0L)
-
 /**
  * The open context for a conversation opened from the profile sheet. A group-context profile's
  * latest-message row supplies [focusMessageId] (#4892); every other profile action opens plainly.
- * A fresh request id lets the conversation land the same message again when the row is used twice.
+ * The request id continues [previousFocusRequestId], the id series of the currently open context,
+ * exactly like [MainShellStateHolder]'s list opens: a separate counter would collide with search
+ * opens in the same mounted chat, and the focus effect would never rerun. Continuing the series
+ * also lets the conversation land the same message again when the row is used twice.
  */
-internal fun profileConversationOpenContext(focusMessageId: String?): ConversationOpenContext =
+internal fun profileConversationOpenContext(
+    focusMessageId: String?,
+    previousFocusRequestId: Long,
+): ConversationOpenContext =
     if (focusMessageId == null) {
         ConversationOpenContext()
     } else {
         ConversationOpenContext(
             focusMessageId = canonicalMessageId(focusMessageId),
             focusFromSearch = true,
-            focusMessageRequestId = profileFocusRequestIds.incrementAndGet(),
+            focusMessageRequestId = previousFocusRequestId + 1L,
         )
     }
 
@@ -85,7 +87,14 @@ internal fun MainShellStateHolder.profileOpenGroupAction(
         // open-time subtitle hint (#998).
         selectedChatJustCreated.value = justCreated
         selectedChatOpenedAsDmHint.value = justCreated
-        val target = conversationRoute(item, profileConversationOpenContext(focusMessageId))
+        val target =
+            conversationRoute(
+                item,
+                profileConversationOpenContext(
+                    focusMessageId,
+                    selectedChatOpenContext.value.focusMessageRequestId,
+                ),
+            )
         surfaceState.revealForProfileJump(this@profileOpenGroupAction, target, focusMessageId)
         dispatchShellNav(ShellNavEvent.OpenConversation(target))
         clearPresentedProfile()

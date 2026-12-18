@@ -9,12 +9,16 @@ import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.profile.ProfileGroupLastMessageRow
 import dev.ipf.whitenoise.android.ui.profile.ProfileGroupLastMessageUiState
+import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 /** Visual contract for a group member profile's latest-message row (#4892). */
 @Config(qualifiers = "w360dp-h780dp-mdpi")
 class ProfileGroupLastMessageRowScreenshotTest : ShotsComposeTest() {
+    /** The fixture stamp is 2023-11-14 22:13 UTC; an unpinned zone at UTC+2 or later renders the next day. */
+    @get:Rule val clock = ShotsClockRule()
+
     @Test fun foundLight() = capture("profile_last_message_found_light", found())
 
     @Test fun foundDark() = capture("profile_last_message_found_dark", found(), dark = true)
