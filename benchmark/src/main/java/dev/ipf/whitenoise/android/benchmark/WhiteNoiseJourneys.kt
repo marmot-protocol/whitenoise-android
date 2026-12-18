@@ -242,12 +242,11 @@ internal class WhiteNoiseJourneys {
         waitForVisibleTag(PerformanceTags.CONVERSATION_TRANSCRIPT_VISIBLE, STARTUP_TIMEOUT_MS)
     }
 
+    /** Opens the named group's Chat Info overview and navigates into its Members roster. */
     fun openMembers(groupName: String) {
         openGroup(groupName)
         waitForTag(PerformanceTags.OPEN_GROUP_DETAILS).click()
-        if (findTag(PerformanceTags.MEMBER_LIST, NAVIGATION_SETTLE_TIMEOUT_MS) == null) {
-            waitForTag(CHAT_INFO_ALL_MEMBERS_TAG, NETWORK_STATE_TIMEOUT_MS).click()
-        }
+        waitForTag(CHAT_INFO_ALL_MEMBERS_TAG, NETWORK_STATE_TIMEOUT_MS).click()
         waitForTag(PerformanceTags.MEMBER_LIST, NETWORK_STATE_TIMEOUT_MS)
     }
 
