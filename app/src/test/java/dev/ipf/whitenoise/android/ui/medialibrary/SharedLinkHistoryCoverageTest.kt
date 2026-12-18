@@ -1,0 +1,167 @@
+package dev.ipf.whitenoise.android.ui.medialibrary
+
+import dev.ipf.marmotkit.MarkdownAutolinkKindFfi
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
+import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.update
+import dev.ipf.whitenoise.android.ui.linkFixture
+import dev.ipf.whitenoise.android.ui.mdAutolink
+import dev.ipf.whitenoise.android.ui.mdCode
+import dev.ipf.whitenoise.android.ui.mdDoc
+import dev.ipf.whitenoise.android.ui.mdImage
+import dev.ipf.whitenoise.android.ui.mdParagraph
+import dev.ipf.whitenoise.android.ui.mdParagraphDoc
+import dev.ipf.whitenoise.android.ui.mdText
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SharedLinkHistoryCoverageTest {
+    /** A probe traverses pages with no links and recognizes every supported web destination. */
+    @Test
+    fun findsOlderTypedLinksAfterAnEmptyPageAtTheSameTimestamp() =
+        runTest {
+            val link = "https://example.com/older"
+            val image = "https://example.com/photo.jpg"
+            val inlineImage = "https://example.com/embedded.webp"
+            val code = mdCode("https://example.com/code")
+            val labeled =
+                linkFixture(
+                    dest = link,
+                    title = null,
+                    children = listOf(mdText("Read this")),
+                    classification = MarkdownLinkDestinationKindFfi.WEB,
+                    verdict =
+                        MarkdownLinkVerdictFfi.External(
+                            link,
+                            null,
+                            listOf(MarkdownLinkConfirmationReasonFfi.LABEL_NOT_URL),
+                        ),
+                )
+            val old =
+                record(GROUP, "03", 20uL).copy(
+                    contentTokens =
+                        mdDoc(
+                            mdParagraph(labeled, mdAutolink(link), mdAutolink(image), code),
+                            MarkdownBlockFfi.Details(
+                                listOf(mdAutolink("www.example.com/bare", MarkdownAutolinkKindFfi.WWW)),
+                                false,
+                                listOf(mdParagraph(mdImage(inlineImage))),
+                                byteArrayOf(),
+                            ),
+                        ),
+                )
+            val queries = mutableListOf<TimelineMessageQueryFfi>()
+            val links =
+                readSharedLinkHistory(GROUP, emptySet(), nowSeconds = { 100uL }, stopAfterFirstMatch = true) { query ->
+                    queries += query
+                    if (queries.size == 1) {
+                        page(record(GROUP, "04", 20uL), record(GROUP, "05", 30uL), hasMore = true)
+                    } else {
+                        page(old, hasMore = true)
+                    }
+                }
+
+            assertEquals(listOf(null, "04"), queries.map { it.beforeMessageId })
+            assertEquals(listOf(null, 20uL), queries.map { it.before })
+            assertTrue(queries.all { it.groupIdHex == GROUP && it.searchWallClock && it.search == null })
+            assertEquals(
+                listOf(link, image, "https://www.example.com/bare", inlineImage),
+                links.map { it.entry.url },
+            )
+            assertTrue(links.all { it.entry.messageIdHex == "03" })
+        }
+
+    /** Hidden and invalid rows stay out even when history is returned under its canonical successor ID. */
+    @Test
+    fun excludesUnavailableRowsAndRefusedDestinations() =
+        runTest {
+            val tokens = mdParagraphDoc(mdAutolink("https://example.com/page"))
+            val refused = mdParagraphDoc(mdAutolink("https://example.com@evil.example/path"))
+            val links =
+                readSharedLinkHistory(
+                    GROUP,
+                    setOf("FF"),
+                    nowSeconds = { 100uL },
+                    readCanonicalHides = { setOf("06") },
+                ) {
+                    page(
+                        record(GROUP, "01", 1uL).copy(contentTokens = refused),
+                        record(GROUP, "02", 2uL, deleted = true).copy(contentTokens = tokens),
+                        record(GROUP, "03", 3uL, invalidation = "branch").copy(contentTokens = tokens),
+                        record(GROUP, "04", 4uL, expiresAt = 100uL).copy(contentTokens = tokens),
+                        record(GROUP, "05", 5uL, kind = 7uL).copy(contentTokens = tokens),
+                        record("successor", "06", 6uL).copy(contentTokens = tokens),
+                        record(GROUP, "ff", 7uL).copy(contentTokens = tokens),
+                        record("successor", "08", 8uL, expiresAt = 101uL).copy(contentTokens = tokens),
+                    )
+                }
+
+            assertEquals(listOf("08"), links.map { it.entry.messageIdHex })
+            assertEquals(101uL, links.single().expiresAt)
+        }
+
+    /** A malformed continuing native page reports failure instead of entering a loop. */
+    @Test
+    fun repeatedCursorFailsInsteadOfReportingCompleteHistory() =
+        runTest {
+            var reads = 0
+            val failure =
+                runCatching {
+                    readSharedLinkHistory(GROUP, emptySet(), nowSeconds = { 100uL }) {
+                        reads++
+                        page(record(GROUP, "01", 1uL), hasMore = true)
+                    }
+                }
+
+            assertEquals(2, reads)
+            assertTrue(failure.exceptionOrNull() is IllegalStateException)
+        }
+
+    /** A link removed by an edit must be rechecked even when the update no longer has a link. */
+    @Test
+    fun onlyRelevantProjectionEventsWakeTheHistoryRead() {
+        val edited = TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED
+        val link = record(GROUP, "01", 1uL).copy(contentTokens = mdParagraphDoc(mdAutolink("https://example.com")))
+        val text = record(GROUP, "01", 1uL)
+        val removal = TimelineMessageChangeFfi.Remove("02", TimelineRemoveReasonFfi.entries.first())
+        val changes = projection(TimelineMessageChangeFfi.Upsert(edited, text), removal)
+        val posted = projection(TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.NEW_MESSAGE, link))
+        val plain = projection(TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.NEW_MESSAGE, text))
+        val receipt = projection(TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.RECEIPT_CHANGED, link))
+        assertEquals(setOf("01", "02"), invalidatedSharedLinkMessages(changes, "owner", GROUP))
+        assertEquals(setOf("01"), invalidatedSharedLinkMessages(posted, "owner", GROUP))
+        assertEquals(emptySet<String>(), invalidatedSharedLinkMessages(projection(), "owner", GROUP))
+        assertNull(invalidatedSharedLinkMessages(plain, "owner", GROUP))
+        assertNull(invalidatedSharedLinkMessages(receipt, "owner", GROUP))
+        assertNull(invalidatedSharedLinkMessages(changes, "another-account", GROUP))
+        assertNull(invalidatedSharedLinkMessages(changes, "owner", "another-group"))
+    }
+
+    /** Wrap a projected row with the account and chat that own the update. */
+    private fun projection(vararg changes: TimelineMessageChangeFfi) =
+        MarmotEventFfi.ProjectionUpdated(RuntimeProjectionUpdateFfi("ff".repeat(32), "owner", update(GROUP, *changes)))
+
+    /** Present records in native oldest-first order for each history page. */
+    private fun page(
+        vararg rows: TimelineMessageRecordFfi,
+        hasMore: Boolean = false,
+    ) = TimelinePageFfi(rows.toList(), hasMoreBefore = hasMore, hasMoreAfter = false)
+
+    private companion object {
+        const val GROUP = "chat"
+    }
+}

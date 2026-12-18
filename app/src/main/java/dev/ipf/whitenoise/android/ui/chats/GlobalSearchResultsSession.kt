@@ -359,7 +359,6 @@ internal fun GlobalSearchResultsController.isTouchedBy(update: TimelineProjectio
                                 change.message,
                                 environment.hiddenMessageIds,
                                 environment.nowMillis(),
-                                needleMatchedByMdk = false,
                             ) != null
                 }
         }

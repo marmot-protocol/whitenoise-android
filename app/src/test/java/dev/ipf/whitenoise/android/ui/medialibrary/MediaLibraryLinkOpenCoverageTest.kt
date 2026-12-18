@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 
 import android.app.Application
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -119,6 +122,37 @@ class MediaLibraryLinkOpenCoverageTest {
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
         assertNull(launchedUrl())
+    }
+
+    /** A removed row also withdraws the pending confirmation for that exact link. */
+    @Test fun withdrawingALinkRowClosesItsConfirmation() {
+        val removed = linkMessage("removed", "https://example.com/removed", 1uL)
+        val kept = linkMessage("kept", "https://example.net/kept", 2uL)
+        val initial = buildVisibleSharedMediaTiles(listOf(removed, kept), null, emptySet(), emptySet(), 100uL)
+        var tiles by mutableStateOf(initial)
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("example.com").performClick()
+        composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
+        composeRule.runOnIdle {
+            tiles = buildVisibleSharedMediaTiles(listOf(kept), null, emptySet(), emptySet(), 100uL)
+        }
+        composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
+        composeRule.onNodeWithText("example.net").assertIsDisplayed()
+        assertNull(launchedUrl())
+    }
+
+    /** An unavailable history exposes retry and never announces that the chat has no links. */
+    @Test fun failedSharedHistoryExposesRetry() {
+        var retries = 0
+        val tiles = emptySharedMediaTiles().copy(linkStatus = SharedLinkStatus(loading = false, retry = { retries++ }))
+        composeRule.setUiOtherContent {
+            UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
+        }
+        composeRule.onNodeWithText("No links yet").assertDoesNotExist()
+        composeRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
+        assertEquals(1, retries)
     }
 
     /** No library file may launch a message URL itself; the Links tab must use the shared opener. */

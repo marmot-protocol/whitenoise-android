@@ -4,14 +4,17 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
-import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
+import dev.ipf.whitenoise.android.core.searchTextContains
+import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.search.GlobalSearchContentKind
+import dev.ipf.whitenoise.android.state.MDK_ANY_ATTACHMENT
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.messageSearchSnippet
 import dev.ipf.whitenoise.android.state.nativeSenderFilter
 import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
 import dev.ipf.whitenoise.android.state.searchPage
+import dev.ipf.whitenoise.android.state.searchableAttachments
 import dev.ipf.whitenoise.android.state.searchableTimelineRecord
 import dev.ipf.whitenoise.android.ui.markdownDocumentProfileReferenceBech32s
 import java.util.Locale
@@ -22,17 +25,14 @@ private const val MILLIS_PER_SECOND = 1_000L
 private const val MDK_ATTACHMENT_ANY = 0u
 private const val MDK_ATTACHMENT_AUDIO = 3u
 private const val MDK_ATTACHMENT_FILE = 4u
-private const val MDK_ATTACHMENT_ATTACHMENT = 5u
 
 /** The largest chat scope read chat by chat; larger scopes use one account-wide query narrowed on the host. */
 internal const val GLOBAL_SEARCH_FAN_OUT_MAX_CHATS = 10
 
 /**
- * What the global message results list (#1944). MDK filters and pages: the needle as a case-insensitive literal
- * substring, one sender, the time range and an attachment class all go into the typed query. Where Android's
- * filters are wider than one MDK value — several chats, several senders, text or link content — the query asks
- * MDK for the narrowest superset and [admit] keeps the exact rows. [groups] is null for every chat and holds the
- * scoped chats' original ids otherwise; an empty set matches nothing. A small scope of two to
+ * MDK pages through plaintext matches and, for typed searches, attachment candidates whose names [admit] checks.
+ * The typed pages share sender, time and content constraints. [groups] is null for every chat and holds the
+ * scoped chats' original IDs otherwise. An empty set matches nothing. A small scope of two to
  * [GLOBAL_SEARCH_FAN_OUT_MAX_CHATS] chats is read chat by chat ([fanOutGroups]) and merged, so a few scoped chats
  * are never buried under newer matches elsewhere in the account.
  */
@@ -43,6 +43,17 @@ internal data class GlobalSearchResultsQuery(
 ) {
     private val canonicalGroups: Set<String>? = groups?.mapTo(mutableSetOf()) { it.lowercase(Locale.ROOT) }
     private val mdkNeedle: String = needle.trim().lowercase(Locale.ROOT)
+
+    // A copied destination can differ from the stored text (bare www, default ports, or IDN hosts).
+    private val urlNeedle =
+        mdkNeedle.startsWith("https://") || mdkNeedle.startsWith("http://") || mdkNeedle.startsWith("www.")
+    private val urlFragment = ('.' in mdkNeedle && '/' in mdkNeedle) || "xn--" in mdkNeedle
+    private val linksFilter = GlobalSearchContentKind.LINKS in constraints?.contentKinds.orEmpty()
+    private val searchesCanonicalLinks =
+        mdkNeedle.isNotEmpty() && (urlNeedle || urlFragment || linksFilter)
+
+    /** A literal body read plus an attachment-name read is enough for ordinary text queries. */
+    val searchesAttachmentNames: Boolean get() = mdkNeedle.isNotEmpty() && !searchesCanonicalLinks
 
     /** The scoped chats read one by one and merged, or null when one query covers the scope. */
     val fanOutGroups: List<String>? = groups?.sorted()?.takeIf { it.size in 2..GLOBAL_SEARCH_FAN_OUT_MAX_CHATS }
@@ -64,15 +75,19 @@ internal data class GlobalSearchResultsQuery(
         cursor: GlobalSearchCursor?,
         limit: UInt,
         groupIdHex: String? = groups?.singleOrNull(),
+        filenameCandidates: Boolean = false,
     ): TimelineMessageQueryFfi {
         val bounds = constraints?.dateBounds
+        val attachmentType = mdkAttachmentType(constraints?.contentKinds.orEmpty())
+        val candidateType =
+            if (filenameCandidates && attachmentType == MDK_ATTACHMENT_ANY) MDK_ANY_ATTACHMENT else attachmentType
         return TimelineMessageQueryFfi.searchPage(
             groupIdHex = groupIdHex,
-            search = needle.ifEmpty { null },
+            search = needle.takeIf { searchesAttachmentNames && !filenameCandidates },
             sender = nativeSenderFilter(constraints?.senderIds),
             since = bounds?.let { ceilSeconds(it.startEpochMillisInclusive) },
             until = bounds?.let { ceilSeconds(it.endEpochMillisExclusive) },
-            attachmentType = mdkAttachmentType(constraints?.contentKinds.orEmpty()),
+            attachmentType = candidateType,
             cursor = cursor?.let { Triple(it.timelineAt, it.messageIdHex, it.groupIdHex) },
             limit = limit,
         )
@@ -82,34 +97,26 @@ internal data class GlobalSearchResultsQuery(
      * The result row for one MDK record, or null when it must not show: outside the scoped chats, hidden on this
      * device, past its disappearing deadline, not user-authored text (reactions, deletions, system JSON), deleted,
      * invalidated on a losing branch the group never accepted, or failing a filter MDK could only approximate.
-     * [needleMatchedByMdk] is false for a row from a live update, whose needle match is then checked here.
+     * The same predicate applies to records from either native page and from live projection updates.
      */
     fun admit(
         record: TimelineMessageRecordFfi,
         hiddenIds: (groupIdHex: String) -> Set<String>,
         nowMillis: Long,
-        needleMatchedByMdk: Boolean = true,
     ): GlobalSearchResult? {
         val inScope = coversGroup(record.groupIdHex)
-        val searchable = searchableTimelineRecord(record)
-        // A row MDK returned already matched the needle under MDK's own case folding (which can change a string's
-        // length, as for a dotted İ), so only kind, deletion and the filters are checked. A row from a live update
-        // was not searched, so the needle is checked here with the same full Unicode lowercase MDK uses.
-        val needleOk =
-            needleMatchedByMdk || mdkNeedle.isEmpty() || record.plaintext.lowercase(Locale.ROOT).contains(mdkNeedle)
-        val eligible =
-            needleOk && ChatListMessageSearch.isEligibleMatch(searchable, ciNeedle = "", constraints = constraints)
-        val hidden = hiddenIds(record.groupIdHex).any { it.equals(record.messageIdHex, ignoreCase = true) }
-        val accepted = record.invalidationStatus == null
-        val visible = inScope && eligible && accepted && !hidden && !isRetentionExpiredForSearch(record, nowMillis)
+        val media = searchableAttachments(record)
+        val searchable = searchableTimelineRecord(record, media)
+        val eligible = inScope && ChatListMessageSearch.isEligibleMatch(searchable, mdkNeedle, constraints)
+        val visible =
+            eligible &&
+                !isRetentionExpiredForSearch(record, nowMillis) &&
+                hiddenIds(record.groupIdHex).none { it.equals(record.messageIdHex, ignoreCase = true) }
+        if (!visible) return null
+        // A match past the snippet window still gets a leading snippet.
         val snippet =
-            if (visible) {
-                // A hit past the snippet window still shows its leading text rather than vanishing.
-                messageSearchSnippet(searchable, needle)
-                    ?: ChatListMessageSearch.buildFilteredSnippet(searchable.plaintext, searchable.mediaLabels)
-            } else {
-                null
-            }
+            messageSearchSnippet(searchable, needle)
+                ?: ChatListMessageSearch.buildFilteredSnippet(searchable.plaintext, searchable.mediaLabels)
         return snippet?.let {
             val mentionBech32s =
                 record.contentTokens
@@ -125,7 +132,7 @@ internal data class GlobalSearchResultsQuery(
                 senderIdHex = record.sender,
                 timelineAt = record.timelineAt,
                 snippet = it,
-                attachment = globalSearchResultAttachment(MessageAttachments.acceptedReferences(record.media)),
+                attachment = globalSearchResultAttachment(media, mdkNeedle),
                 expiresAt = retentionDeadlineForSearch(record),
                 mentionBech32s = mentionBech32s,
             )
@@ -183,16 +190,21 @@ private fun mdkAttachmentType(kinds: Set<GlobalSearchContentKind>): UInt =
             MDK_ATTACHMENT_ANY
         kinds == setOf(GlobalSearchContentKind.VOICE_AUDIO) -> MDK_ATTACHMENT_AUDIO
         kinds == setOf(GlobalSearchContentKind.FILES_DOCUMENTS) -> MDK_ATTACHMENT_FILE
-        else -> MDK_ATTACHMENT_ATTACHMENT
+        else -> MDK_ANY_ATTACHMENT
     }
 
 /**
- * The first accepted attachment's kind from its MIME type and its own file name, kept apart so a real name that
- * contains a slash is never mistaken for a type. Null for a message without one.
+ * Name the attachment that matched the query, or the first accepted attachment for a body or filter-only match.
  */
-private fun globalSearchResultAttachment(references: List<MediaAttachmentReferenceFfi>): GlobalSearchResultAttachment? {
-    val first = references.firstOrNull() ?: return null
-    val type = first.mediaType
+private fun globalSearchResultAttachment(
+    references: List<MediaAttachmentReferenceFfi>,
+    lowerNeedle: String,
+): GlobalSearchResultAttachment? {
+    val reference =
+        references.firstOrNull { searchTextContains(it.attachmentLabel, lowerNeedle) }
+            ?: references.firstOrNull()
+            ?: return null
+    val type = reference.mediaType
     val kind =
         when {
             type.startsWith("image/", ignoreCase = true) -> GlobalSearchResultAttachmentKind.IMAGE
@@ -200,7 +212,7 @@ private fun globalSearchResultAttachment(references: List<MediaAttachmentReferen
             type.startsWith("audio/", ignoreCase = true) -> GlobalSearchResultAttachmentKind.AUDIO
             else -> GlobalSearchResultAttachmentKind.FILE
         }
-    return GlobalSearchResultAttachment(kind, first.fileName.trim(), references.size)
+    return GlobalSearchResultAttachment(kind, reference.attachmentLabel, references.size)
 }
 
 internal const val CHAT_LIST_SEARCH_GROUPS_HEADER_KEY = "chat-list-search-groups-header"

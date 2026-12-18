@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 
 /** Reads what [request] asks for and returns the transition that applies it to the then-current state. */
 internal suspend fun completeGlobalSearchRequest(
@@ -56,16 +57,8 @@ private fun batchSource(
     current: GlobalSearchResultsQuery,
 ): GlobalSearchBatchSource<TimelineMessageRecordFfi> {
     val hidden = HashMap<String, Set<String>>()
-    val fanOut = current.fanOutGroups
     return GlobalSearchBatchSource(
-        readPage = { cursor, limit ->
-            if (fanOut != null) {
-                readScopedPage(reader, current, fanOut, cursor, limit)
-            } else {
-                val page = reader.page(current.toFfi(cursor, limit))
-                GlobalSearchRawPage(page.messages, page.hasMoreBefore)
-            }
-        },
+        readPage = searchTimelinePages(reader, current),
         cursorOf = { it.globalSearchCursor() },
         admit = { record ->
             current.admit(
@@ -77,35 +70,81 @@ private fun batchSource(
     )
 }
 
-/**
- * One merged page over a small chat scope: each chat is read directly with an equal share of [limit] (at least one
- * row each, so a read of n chats can exceed a [limit] below n by at most n - 1 rows), and the pages are merged into
- * account-search order. A per-chat MDK read pages by (time, message id) alone, so the frontier compares that pair:
- * only rows at or above the newest "last row" among chats that still have older rows are consumed — including its
- * same-second, same-id twins in other chats, which the next per-chat cursor would otherwise skip — and the rest
- * are read again next time. Every fetched row counts against the batch budget.
- */
-private suspend fun readScopedPage(
+/** A reader for one sequential search pass. A new search or refresh gets fresh native reads. */
+internal fun searchTimelinePages(
     reader: GlobalSearchTimelineReader,
     current: GlobalSearchResultsQuery,
-    groups: List<String>,
-    cursor: GlobalSearchCursor?,
-    limit: UInt,
-): GlobalSearchRawPage<TimelineMessageRecordFfi> {
-    val perChat = (limit.toInt() / groups.size).coerceAtLeast(1).toUInt()
-    val pages = groups.map { group -> reader.page(current.toFfi(cursor, perChat, groupIdHex = group)) }
-    val frontier =
-        pages
-            .filter { it.hasMoreBefore && it.messages.isNotEmpty() }
-            .maxOfOrNull { page -> page.messages.minOf { it.chatCursor() } }
-    val fetched = pages.flatMap { it.messages }
-    val consumed = if (frontier == null) fetched else fetched.filter { it.chatCursor() >= frontier }
-    return GlobalSearchRawPage(consumed, hasMoreBefore = frontier != null, rowsRead = fetched.size)
-}
+): suspend (GlobalSearchCursor?, UInt) -> GlobalSearchRawPage<TimelineMessageRecordFfi> =
+    if (current.fanOutGroups != null || current.searchesAttachmentNames) {
+        MergedSearchTimelinePages(reader, current)::read
+    } else {
+        { cursor, limit ->
+            val page = reader.page(current.toFfi(cursor, limit))
+            GlobalSearchRawPage(page.messages, page.hasMoreBefore)
+        }
+    }
 
-/** A row's position in a single-chat MDK read, which orders by time and message id without the group. */
-private fun TimelineMessageRecordFfi.chatCursor(): GlobalSearchCursor =
-    GlobalSearchCursor(timelineAt = timelineAt, messageIdHex = messageIdHex, groupIdHex = "")
+/**
+ * The native text and attachment reads share a continuation and budget, preserving unread rows from each read
+ * as the others advance. Retain exhaustion too: a text query with no body hits must not rescan the history
+ * for each attachment page.
+ */
+private class MergedSearchTimelinePages(
+    private val reader: GlobalSearchTimelineReader,
+    private val query: GlobalSearchResultsQuery,
+) {
+    private class Lane(
+        val group: String?,
+        val filenames: Boolean,
+        var page: TimelinePageFfi? = null,
+    )
+
+    private val lanes =
+        (query.fanOutGroups ?: listOf(query.groups?.singleOrNull())).flatMap { group ->
+            buildList {
+                add(Lane(group, filenames = false))
+                if (query.searchesAttachmentNames) add(Lane(group, filenames = true))
+            }
+        }
+
+    private val fanOut = query.fanOutGroups != null
+
+    /**
+     * Only consume through the newest end of the lanes with more history. When reading separate chats, native
+     * compares only time and message ID, so consume every same-second and same-ID row together.
+     */
+    suspend fun read(
+        cursor: GlobalSearchCursor?,
+        limit: UInt,
+    ): GlobalSearchRawPage<TimelineMessageRecordFfi> {
+        val perRead = (limit / lanes.size.toUInt()).coerceAtLeast(1u)
+        val before = if (fanOut) cursor?.copy(groupIdHex = "") else cursor
+        var rowsRead = 0
+        val pages =
+            lanes.map { lane ->
+                val old = lane.page
+                val remaining = old?.messages.orEmpty().filter { before == null || pageCursor(it) < before }
+                if (old != null && (remaining.isNotEmpty() || !old.hasMoreBefore)) {
+                    old.copy(messages = remaining)
+                } else {
+                    val native = query.toFfi(cursor, perRead, lane.group, lane.filenames)
+                    reader.page(native).also {
+                        check(!it.hasMoreBefore || it.messages.isNotEmpty())
+                        rowsRead += it.messages.size
+                    }
+                }.also { lane.page = it }
+            }
+        val frontier = pages.filter { it.hasMoreBefore }.maxOfOrNull { it.messages.minOf(::pageCursor) }
+        val available = pages.flatMap { it.messages }
+        val consumed = if (frontier == null) available else available.filter { pageCursor(it) >= frontier }
+        val unique = consumed.distinctBy { it.globalSearchCursor() }
+        return GlobalSearchRawPage(unique, hasMoreBefore = frontier != null, rowsRead = rowsRead)
+    }
+
+    /** A single-chat cursor omits the group tie-breaker that MDK uses for an account-wide read. */
+    private fun pageCursor(record: TimelineMessageRecordFfi): GlobalSearchCursor =
+        if (fanOut) record.globalSearchCursor().copy(groupIdHex = "") else record.globalSearchCursor()
+}
 
 /**
  * Whether the rows shown for [previous] stay on screen while [next] reads its first batch: only the typed text changed,

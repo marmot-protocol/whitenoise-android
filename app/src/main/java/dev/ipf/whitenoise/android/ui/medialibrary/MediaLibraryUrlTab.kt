@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +39,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.WebLinkConfirmation
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.media.presentMediaLaunchFailure
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
@@ -58,14 +61,12 @@ internal fun UrlLibraryTab(
     appState: WhiteNoiseAppState,
     onJumpToMessage: (String) -> Unit,
 ) {
+    if (tiles.urlSections.isEmpty()) {
+        SharedLinksEmptyState(tiles.linkStatus?.retry)
+        return
+    }
     val context = LocalContext.current
     val clipboard = rememberClipboardCopier()
-    val openLink =
-        rememberLibraryLinkOpener { url ->
-            runCatchingCancellable { openMarkdownLink(context, url) }.onFailure { error ->
-                appState.presentMediaLaunchFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_URL_OPEN", error)
-            }
-        }
     MonthSectionedColumn(
         sections = tiles.urlSections,
         listState = listState,
@@ -75,6 +76,12 @@ internal fun UrlLibraryTab(
         onJumpToMessage = onJumpToMessage,
     ) { indexed ->
         val entry = indexed.value
+        val openLink =
+            rememberLibraryLinkOpener { url ->
+                runCatchingCancellable { openMarkdownLink(context, url) }.onFailure { error ->
+                    appState.presentMediaLaunchFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_URL_OPEN", error)
+                }
+            }
         UrlLibraryRow(
             entry = entry,
             appState = appState,
@@ -83,6 +90,18 @@ internal fun UrlLibraryTab(
                 clipboard.copy(entry.url)
             },
         )
+    }
+}
+
+/** Reports a failed history read without calling the chat empty. */
+@Composable
+private fun SharedLinksEmptyState(retry: (() -> Unit)?) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val titleRes = if (retry == null) R.string.shared_media_empty_urls else R.string.shared_content_page_failed
+            WhiteNoiseEmptyState(title = stringResource(titleRes))
+            if (retry != null) TextButton(onClick = retry) { Text(stringResource(R.string.retry)) }
+        }
     }
 }
 
