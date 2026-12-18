@@ -46,7 +46,7 @@ class DisplayBitmapsDeviceTest {
     fun hardwareBitmapsDecodePromoteRenderAndRoundTripOnDevice() {
         assertTrue("real Android device must enable HARDWARE display bitmaps", DisplayBitmaps.hardwareEnabled())
         val png = encodedPng(64, 48, Color.rgb(32, 120, 210))
-        val decoded = requireNotNull(DisplayBitmaps.decodeDisplayByteArray(png, 0, png.size))
+        val decoded = requireNotNull(decodePersistentDisplayThumbnail(png, 0, png.size))
         assertEquals(Bitmap.Config.HARDWARE, decoded.config)
         assertFalse(decoded.isMutable)
         val expectedMinBytes = 64 * 48 * 4

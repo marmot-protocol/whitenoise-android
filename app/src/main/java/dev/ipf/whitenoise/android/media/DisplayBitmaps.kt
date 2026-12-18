@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 
 /**
@@ -40,33 +39,6 @@ internal object DisplayBitmaps {
             }
         if (hardware != null && hardware !== bitmap) bitmap.recycle()
         return hardware ?: bitmap
-    }
-
-    /**
-     * Decodes trusted in-process display bytes directly into [Bitmap.Config.HARDWARE] when enabled, falling back to
-     * immutable software `ARGB_8888` if hardware decode is disabled or returns null.
-     */
-    fun decodeDisplayByteArray(
-        bytes: ByteArray,
-        offset: Int,
-        length: Int,
-    ): Bitmap? {
-        if (hardwareEnabled()) {
-            val hardwareOpts =
-                BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.HARDWARE
-                    inMutable = false
-                }
-            val hardware =
-                runCatching { BitmapFactory.decodeByteArray(bytes, offset, length, hardwareOpts) }.getOrNull()
-            if (hardware != null) return hardware
-        }
-        val softwareOpts =
-            BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inMutable = false
-            }
-        return runCatching { BitmapFactory.decodeByteArray(bytes, offset, length, softwareOpts) }.getOrNull()
     }
 
     /**

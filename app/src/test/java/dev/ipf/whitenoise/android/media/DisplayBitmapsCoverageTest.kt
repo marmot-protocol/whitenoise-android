@@ -65,17 +65,17 @@ class DisplayBitmapsCoverageTest {
         assertEquals(promoted, DisplayBitmaps.toHardwareForDisplay(promoted))
     }
 
-    /** In-process display byte decoding requests HARDWARE when enabled and stays ARGB_8888 when disabled. */
+    /** In-process display thumbnail decoding requests HARDWARE when enabled and stays ARGB_8888 when disabled. */
     @Test
-    fun decodeDisplayByteArrayHonorsHardwarePolicy() {
+    fun decodePersistentDisplayThumbnailHonorsHardwarePolicy() {
         val png = encodedPngBytes(12, 12, Color.GREEN)
         DisplayBitmaps.hardwareEnabledOverride = false
-        val software = requireNotNull(DisplayBitmaps.decodeDisplayByteArray(png, 0, png.size))
+        val software = requireNotNull(decodePersistentDisplayThumbnail(png, 0, png.size))
         assertEquals(Bitmap.Config.ARGB_8888, software.config)
         assertFalse(software.isMutable)
 
         DisplayBitmaps.hardwareEnabledOverride = true
-        val hardware = requireNotNull(DisplayBitmaps.decodeDisplayByteArray(png, 0, png.size))
+        val hardware = requireNotNull(decodePersistentDisplayThumbnail(png, 0, png.size))
         assertEquals(Bitmap.Config.HARDWARE, hardware.config)
         assertFalse(hardware.isMutable)
     }
@@ -203,7 +203,8 @@ class DisplayBitmapsCoverageTest {
     fun displayOnlyPathsPromoteThroughDisplayBitmaps() {
         val displayPaths =
             listOf(
-                "media/PersistentDisplayThumbnails.kt" to "DisplayBitmaps::decodeDisplayByteArray",
+                "media/PersistentDisplayThumbnails.kt" to "::decodePersistentDisplayThumbnail",
+                "media/PersistentDisplayThumbnails.kt" to "DisplayBitmaps.hardwareEnabled()",
                 "media/PublicJpegPreviews.kt" to "DisplayBitmaps::toHardwareForDisplay",
                 "media/Thumbhash.kt" to "DisplayBitmaps::toHardwareForDisplay",
                 "core/AvatarImageLoader.kt" to "decodeProfileDisplayBitmap(",
@@ -236,7 +237,7 @@ class DisplayBitmapsCoverageTest {
                 "Bitmap.Config.HARDWARE",
                 "ALLOCATOR_HARDWARE",
                 "toHardwareForDisplay",
-                "decodeDisplayByteArray",
+                "decodePersistentDisplayThumbnail",
             )
         val softwareOnlyPaths =
             listOf(
