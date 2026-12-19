@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
+import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,6 +138,93 @@ class VoicePlaybackControllerCancellationTest {
         assertEquals(VoicePlaybackController.PlaybackStartResult.PrepareFailed, result)
         assertEquals(0, routes.listeners)
         assertEquals(VoicePlaybackController.PlaybackState(), VoicePlaybackController.state.value)
+    }
+
+    /** Deferred autoplay cannot start or displace playback after a newer stop or play advances generation. */
+    @Test
+    fun staleExpectedGenerationDoesNotStartOrDisplaceActivePlayback() {
+        attachWithNoisyRoutes()
+        var prepares = 0
+        setControllerField(
+            "playerFactory",
+            VoicePlaybackPlayer.Factory { _, _ ->
+                prepares += 1
+                PreparedProbePlayer()
+            },
+        )
+        val capturedAtCompletion = VoicePlaybackController.currentPlaybackGeneration()
+        VoicePlaybackController.stop()
+
+        val afterStop =
+            runBlocking {
+                VoicePlaybackController.play(
+                    key = "delayed-autoplay",
+                    file = File("delayed.amr"),
+                    expectedGeneration = capturedAtCompletion,
+                )
+            }
+        assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, afterStop)
+        assertEquals(0, prepares)
+        assertNull(controllerField("player"))
+
+        val explicit = runBlocking { VoicePlaybackController.play("explicit-user-pick", File("explicit.amr")) }
+        assertEquals(VoicePlaybackController.PlaybackStartResult.Started, explicit)
+        assertEquals(1, prepares)
+
+        val staleAfterExplicit =
+            runBlocking {
+                VoicePlaybackController.play(
+                    key = "delayed-autoplay-2",
+                    file = File("delayed2.amr"),
+                    expectedGeneration = capturedAtCompletion,
+                )
+            }
+        assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, staleAfterExplicit)
+        assertEquals(1, prepares)
+        assertEquals("explicit-user-pick", VoicePlaybackController.state.value.key)
+    }
+
+    /** Stale autoplay referencing the same ephemeral file as an active player never retires the active hold. */
+    @Test
+    fun staleExpectedGenerationForActiveEphemeralFilePreservesActiveHold() {
+        attachWithNoisyRoutes()
+        setControllerField("playerFactory", VoicePlaybackPlayer.Factory { _, _ -> PreparedProbePlayer() })
+        val cacheRoot = RuntimeEnvironment.getApplication().cacheDir
+        val slot =
+            EphemeralPlaybackSlot(
+                cacheRoot = cacheRoot,
+                directoryName = "voice_notes",
+                messageIdHex = "a".repeat(64),
+                attachmentIndex = 0,
+                sourceEpoch = 1uL,
+            )
+        val entry = EphemeralPlaybackStore.beginPublication(slot)
+        try {
+            entry.file.parentFile?.mkdirs()
+            entry.file.writeBytes(byteArrayOf(1, 2, 3, 4))
+            assertTrue(EphemeralPlaybackStore.commitPublication(entry))
+
+            val staleGeneration = VoicePlaybackController.currentPlaybackGeneration()
+            val started = runBlocking { VoicePlaybackController.play("active-note", entry.file) }
+            assertEquals(VoicePlaybackController.PlaybackStartResult.Started, started)
+
+            val superseded =
+                runBlocking {
+                    VoicePlaybackController.play(
+                        key = "active-note",
+                        file = entry.file,
+                        expectedGeneration = staleGeneration,
+                    )
+                }
+            assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, superseded)
+            assertEquals("active-note", VoicePlaybackController.state.value.key)
+            assertTrue("active ephemeral file must stay on disk", entry.file.exists())
+            assertEquals(entry.file, EphemeralPlaybackStore.lookup(slot))
+        } finally {
+            VoicePlaybackController.stop()
+            EphemeralPlaybackStore.forgetUnder(cacheRoot)
+            entry.file.delete()
+        }
     }
 }
 

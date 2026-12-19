@@ -10,6 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -336,5 +338,62 @@ class AttachmentCollectionJournalTest {
         registry.discard(operation.id)
         awaitAttachmentCollectionJournal()
         assertTrue(folder.root.walkTopDown().none { it.isFile })
+    }
+
+    /** A transient I/O read failure must preserve both the journal file and its private draft sources. */
+    @Test
+    fun transientReadFailurePreservesJournalRecordAndDraftSourcesAcrossReadAndSweep() {
+        val cacheDir = folder.newFolder("cache")
+        val sources = CollectionDraftSourceFiles(cacheDir)
+        var failReads = false
+        val journal =
+            AttachmentCollectionJournal(
+                folder.root,
+                clock = { now },
+                draftSources = sources,
+                readFileBytes = { file ->
+                    if (failReads) throw IOException("transient storage error")
+                    file.readBytes()
+                },
+            )
+        val planned = operation(id = "transient-op")
+        val written = planned.withChunkToken(planned.chunks[0].id, "tok", now)
+        assertTrue(journal.write(written))
+        val sharedDir = File(cacheDir, "shared_media").apply { mkdirs() }
+        val draftSource =
+            File(sharedDir, "owner-collection-${journalHash(written.id)}-0.bin").apply {
+                writeBytes(byteArrayOf(1, 2, 3))
+                setLastModified(0L)
+            }
+
+        failReads = true
+        assertTrue(journal.read(written.accountRef, written.groupIdHex).isEmpty())
+        journal.sweepExpired()
+        assertTrue("unreadable journal record must not be deleted", folder.root.walkTopDown().any { it.isFile })
+        assertTrue("draft sources for unreadable journal must survive sweep", draftSource.exists())
+
+        failReads = false
+        val restored = journal.read(written.accountRef, written.groupIdHex).single()
+        assertEquals("tok", restored.nextChunk?.clientToken)
+        assertTrue(draftSource.exists())
+    }
+
+    /** Malformed JSON records are still cleaned up on read and sweep. */
+    @Test
+    fun malformedJournalRecordIsRemovedOnReadAndSweep() {
+        val journal = journal()
+        val written = operation(id = "corrupt-op")
+        assertTrue(journal.write(written))
+        val file = folder.root.walkTopDown().single { it.isFile }
+        file.writeText("{not-valid-json")
+
+        assertTrue(journal.read(written.accountRef, written.groupIdHex).isEmpty())
+        assertFalse(file.exists())
+
+        assertTrue(journal.write(written))
+        val second = folder.root.walkTopDown().single { it.isFile }
+        second.writeText("{also-corrupt")
+        journal.sweepExpired()
+        assertFalse(second.exists())
     }
 }
