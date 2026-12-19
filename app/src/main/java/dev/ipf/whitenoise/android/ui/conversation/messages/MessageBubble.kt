@@ -136,7 +136,6 @@ import dev.ipf.whitenoise.android.ui.conversation.share.rememberLocalVCardContac
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerMessageContent
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerPresentation
 import dev.ipf.whitenoise.android.ui.conversation.traceConversationUiSection
-import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import dev.ipf.whitenoise.android.ui.group.isCurrentGroupMutationOwner
 import dev.ipf.whitenoise.android.ui.markdownHasLinkAnnotationAt
 import dev.ipf.whitenoise.android.ui.markdownLinkDestinationAt
@@ -325,11 +324,9 @@ internal fun MessageBubble(
     // profile load re-evaluates. The resolver is the FFI bech32→hex encoding;
     // the detection walk itself is the pure documentMentionsAccount.
     val selfAccountIdHex = appState.activeAccount?.accountIdHex
-    val mentionedSelf =
-        !mine &&
-            !deleted &&
-            !persistedFailure &&
-            documentMentionsAccount(record.contentTokens, selfAccountIdHex, appState::accountIdHexForMention)
+    val mentionedSelf by remember(mine, deleted, persistedFailure, record.contentTokens, selfAccountIdHex, appState) {
+        createMentionedSelfState(mine, deleted, persistedFailure, record.contentTokens, selfAccountIdHex, appState)
+    }
     val mentionedYouLabel = stringResource(R.string.mentioned_you)
     val context = LocalContext.current
     // Per-key state lives in three holders so the bubble stays within ART's compile limit (MessageBubbleState.kt).

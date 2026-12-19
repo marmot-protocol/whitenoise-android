@@ -608,17 +608,12 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
         val maxBodyHeightDp =
             with(density) { (lineHeightPx * MESSAGE_COLLAPSE_LINE_LIMIT).toDp() }
         val maxBodyHeightPx = with(density) { maxBodyHeightDp.roundToPx() }
-        var measuredBodyHeightPx by
-            remember(record.messageIdHex, bodyText) {
-                mutableStateOf<Int?>(null)
-            }
-        val bodyIsCollapsed =
-            ttsBodyIsCollapsed(
-                collapseEnabled = collapsible,
-                measuredBodyHeightPx = measuredBodyHeightPx,
-                maxBodyHeightPx = maxBodyHeightPx,
-            )
-        val bodyCollapsePending = collapsible && measuredBodyHeightPx == null
+        val heightTracker = remember(record.messageIdHex, bodyText) { BubbleBodyHeightTracker() }
+        val ttsActiveForRow =
+            ttsLeafHighlightResolver != null || ttsSentenceLayoutReporter != null || ttsSentenceActions != null
+        val exceedsCollapseLimit = heightTracker.exceedsCollapseLimit
+        val bodyIsCollapsed = collapsible && exceedsCollapseLimit
+        val bodyCollapsePending = heightTracker.isCollapsePending(collapsible, ttsActiveForRow)
         val presentedTtsLeafHighlightResolver =
             activeTtsLeafHighlightResolver(
                 resolver = ttsLeafHighlightResolver,
@@ -630,11 +625,9 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
                 textSelectionMode || bodyIsCollapsed || bodyCollapsePending
             }
         val bodyMeasurementModifier =
-            Modifier.onSizeChanged {
-                measuredBodyHeightPx = it.height
-            }
+            Modifier.onSizeChanged { heightTracker.onHeightMeasured(it.height, maxBodyHeightPx, ttsActiveForRow) }
         androidx.compose.runtime.SideEffect {
-            onCollapseEligibilityChanged(showMessageTextBody && (measuredBodyHeightPx ?: 0) > maxBodyHeightPx)
+            onCollapseEligibilityChanged(showMessageTextBody && exceedsCollapseLimit)
         }
         val highlightStyle =
             rememberTtsReadAloudHighlightStyle(
@@ -672,10 +665,15 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
             remember(searchHighlight?.needle, bodyText) {
                 searchHighlight?.let { messageSearchMatchRanges(bodyText, it.needle) }.orEmpty()
             }
+        // Only read plainLayoutResult in composition when a TTS or search highlight actually needs to draw.
         val plainHighlightModifier =
-            Modifier
-                .ttsReadAloudHighlight(plainLayoutResult, plainHighlight, highlightStyle)
-                .messageSearchHighlight(plainLayoutResult, plainSearchRanges, searchHighlight)
+            if (plainHighlight != null || (searchHighlight != null && plainSearchRanges.isNotEmpty())) {
+                Modifier
+                    .ttsReadAloudHighlight(plainLayoutResult, plainHighlight, highlightStyle)
+                    .messageSearchHighlight(plainLayoutResult, plainSearchRanges, searchHighlight)
+            } else {
+                Modifier
+            }
         val messageTextBody: @Composable () -> Unit = {
             if (renderMarkdownBody) {
                 readAloudMessageSemantics(

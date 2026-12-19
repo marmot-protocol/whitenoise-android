@@ -190,13 +190,26 @@ private fun rememberRelativeTimeCopy(): RelativeTimeCopy = currentCopy(relativeT
  */
 internal fun currentDateTimeDisplay(): DateTimeDisplay = DateTimeFormatState.display
 
+private const val RELATIVE_TIME_CALENDAR_CUTOFF_SECONDS = 8L * 86_400L
+
+/** Formats [epochSeconds] relative to now, subscribing to minute ticks only for recent timestamps. */
 @Composable
 internal fun rememberedRelativeTime(epochSeconds: ULong): String {
     val copy = rememberRelativeTimeCopy()
     val locale = LocalConfiguration.current.locales[0]
-    val currentTime = rememberRelativeTimeNow()
+    val owner = LocalContext.current.lifecycleOwner()
+    val clock = remember(owner) { sharedClockFor(owner) }
+    val clockRevision = DateTimeFormatState.wallClockRevision
+    val settledNow = remember(epochSeconds, clock, clockRevision) { clock.current() }
+    val needsClockTick =
+        epochSeconds != 0uL &&
+            (
+                epochSeconds > Long.MAX_VALUE.toULong() ||
+                    settledNow.epochSecond - epochSeconds.toLong() < RELATIVE_TIME_CALENDAR_CUTOFF_SECONDS
+            )
+    val currentTime = if (needsClockTick) rememberRelativeTimeNow() else settledNow
     val display = currentDateTimeDisplay()
-    return remember(epochSeconds, copy, locale, currentTime, display) {
+    return remember(epochSeconds, copy, locale, currentTime, display, clockRevision) {
         IdentityFormatter.relativeTime(
             epochSeconds = epochSeconds,
             copy = copy,

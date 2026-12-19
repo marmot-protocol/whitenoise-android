@@ -2,8 +2,11 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import dev.ipf.whitenoise.android.notifications.NotificationRouteTrace
 import dev.ipf.whitenoise.android.notifications.NotificationRouteTraceSection
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 
 /**
  * Marks the window in which the root drew a loading surface while a notification route was in flight.
@@ -34,5 +37,53 @@ internal fun NotificationRouteAppLockTrace(
         val waiting = routePending && locked
         if (waiting) NotificationRouteTrace.pauseForAppLock(requestId)
         onDispose { if (waiting) NotificationRouteTrace.resumeAfterAppLock(requestId) }
+    }
+}
+
+/**
+ * Tracks notification-opened conversation phases inside its own restart scope so ordinary chat opens
+ * never subscribe [MainShell] to loading, timeline, error, or roster state flips.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ConversationNotificationRouteTraceEffect(
+    conversationController: ConversationController?,
+    requestId: Long,
+    releaseNotificationFirstFrameGate: (Long) -> Unit,
+) {
+    LaunchedEffect(
+        conversationController,
+        conversationController?.isLoading,
+        conversationController?.hasPublishedAuthoritativeTimeline,
+        conversationController?.error,
+        conversationController?.terminalConversationUnavailable,
+        conversationController?.memberRosterState,
+        requestId,
+    ) {
+        if (
+            conversationController?.error != null ||
+            conversationController?.terminalConversationUnavailable == true ||
+            conversationController?.transcriptPresentationNeedsRetry == true
+        ) {
+            releaseNotificationFirstFrameGate(requestId)
+            NotificationRouteTrace.finishRequest(requestId)
+            return@LaunchedEffect
+        }
+        if (conversationController?.hasPublishedAuthoritativeTimeline == true) {
+            NotificationRouteTrace.endPhase(
+                requestId = requestId,
+                sectionName = NotificationRouteTraceSection.TARGET_TIMELINE,
+            )
+            NotificationRouteTrace.beginPhase(
+                requestId = requestId,
+                sectionName = NotificationRouteTraceSection.INITIAL_ANCHOR,
+            )
+        }
+        if (conversationController != null && !conversationController.isLoading) {
+            NotificationRouteTrace.endPhase(
+                requestId = requestId,
+                sectionName = NotificationRouteTraceSection.CONTROLLER_BIND,
+            )
+        }
     }
 }

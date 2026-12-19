@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
 import android.util.AtomicFile
-import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -155,22 +154,9 @@ internal fun openVersionedAtomicEnvelope(
     spec: VersionedEnvelopeSpec,
     keyProvider: () -> SecretKey,
 ): ByteArray? {
-    val size = file.baseFile.length()
-    val range = (VERSIONED_ENVELOPE_OVERHEAD + 1).toLong()..(VERSIONED_ENVELOPE_OVERHEAD + spec.maxPayload).toLong()
-    if (size !in range) return null
-    return runCatchingEnvelopeFaults {
-        ByteArray(size.toInt())
-            .takeIf { buf ->
-                DataInputStream(file.openRead()).use { input ->
-                    input.readFully(buf)
-                    input.read() == -1
-                }
-            }?.takeIf { stored -> hasVersionedEnvelopeHeader(stored, spec.magic, spec.version) }
-            // The header check precedes the key lookup, so foreign or old-format files never reach decryption.
-            ?.let { stored ->
-                decryptVersionedEnvelope(stored, spec, keyProvider()).also { touchFileIfStale(file.baseFile) }
-            }
-    }
+    // The header check precedes the key lookup, so foreign or old-format files never reach decryption.
+    val stored = readVersionedAtomicEnvelopeBytes(file, spec) ?: return null
+    return decryptVersionedAtomicEnvelopeBytes(stored, file, spec, keyProvider)
 }
 
 /** Encrypts and atomically stores [payload] under [spec], returning written byte count or null on fault. */

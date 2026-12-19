@@ -83,13 +83,17 @@ internal fun envelopeDiskKeys(
 internal fun createDisplayAvatarCache(context: Context): PersistentDisplayAvatars {
     val root = File(context.cacheDir, MediaCacheDirs.DISPLAY_AVATARS)
     val wrappingKey = AndroidKeystoreDiskByteCacheKeyProvider("whitenoise.display_avatars.kek.aes_gcm.v1")
-    return PersistentDisplayAvatars(
-        root,
-        EnvelopeCacheKeyProvider(
-            AtomicFile(File(context.noBackupFilesDir, "display_avatars_dek_v1.bin")),
-            wrappingKey,
-            wrappingKey::delete,
-            root::deleteRecursively,
-        ),
-    )
+    var clearDerivatives: (() -> Boolean)? = null
+    val cache =
+        PersistentDisplayAvatars(
+            root,
+            EnvelopeCacheKeyProvider(
+                AtomicFile(File(context.noBackupFilesDir, "display_avatars_dek_v1.bin")),
+                wrappingKey,
+                wrappingKey::delete,
+                { clearDerivatives?.invoke() ?: root.deleteRecursively() },
+            ),
+        )
+    clearDerivatives = cache::clearDerivativesForKeyRecovery
+    return cache
 }

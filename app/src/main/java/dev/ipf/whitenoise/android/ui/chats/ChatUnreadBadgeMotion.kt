@@ -30,17 +30,22 @@ import kotlinx.coroutines.launch
 
 /** Chat rows opt into motion; account badges keep their existing behavior and authoritative count semantics. */
 @Composable
-@Suppress("FunctionNaming", "LongMethod") // Keep the visual and authoritative semantics in the same badge owner.
+@Suppress("FunctionNaming", "LongMethod", "CyclomaticComplexMethod")
 internal fun ChatUnreadBadgeMotion(
     unread: Boolean,
     count: ULong,
     actionColors: AccountActionColors?,
 ) {
     val current = count.takeIf { unread }
+    // Read rows (~85-95% of the chat list) stay dormant without allocating Animatables or LaunchedEffects.
+    val initiallyUnread = remember { unread }
+    val everUnread = remember { booleanArrayOf(unread) }
+    if (unread) everUnread[0] = true
+    if (!everUnread[0]) return
     val enabled = rememberSystemAnimationsEnabled()
     var retained by remember { mutableStateOf(current) }
-    var previous by remember { mutableStateOf(current) }
-    val visibility = remember { Animatable(if (unread) 1f else 0f) }
+    var previous by remember { mutableStateOf(if (initiallyUnread) current else null) }
+    val visibility = remember { Animatable(if (initiallyUnread) 1f else 0f) }
     val emphasis = remember { Animatable(1f) }
     LaunchedEffect(current, enabled) {
         val changed = current != previous
