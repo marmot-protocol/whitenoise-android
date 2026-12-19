@@ -76,7 +76,7 @@ internal fun SettingsGroupScope.scopedSettingRow(
             explanation = spec.explanation?.let { stringResource(it) },
             onClick = onOpen,
             modifier = Modifier.testTag(tag).semantics { if (!state.setHere) stateDescription = inheritedLabel },
-            leading = null,
+            leading = { SettingsLeadingIcon(spec.icon) },
             value =
                 if (state.setHere) {
                     stringResource(R.string.setting_value_with_detail, state.label, scope)

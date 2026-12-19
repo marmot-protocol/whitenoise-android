@@ -314,6 +314,14 @@ screen tests on both Play and Zapstore. For example, a change to
 `FullSpectrumColorPicker` needs `FullSpectrumColorPickerScreenshotTest`,
 `ActionColorScreenshotTest` and `ChatBubbleColorsPreviewScreenshotTest`.
 
+For settings changes, compare the proposed screenshots with the current
+baselines and check the row controls separately from the value indicators.
+Include dialogs and sheets that show the changed rows behind them.
+Keep leading icons on settings buttons when simplifying the displayed value
+or its source. Cover required affordances with assertions that fail if they
+disappear, even after the screenshots are regenerated. Rerun edited test
+classes after the final test change.
+
 **Re-baseline after an intentional UI change.** When you deliberately change a
 covered composable, regenerate the baselines and commit the updated PNGs:
 

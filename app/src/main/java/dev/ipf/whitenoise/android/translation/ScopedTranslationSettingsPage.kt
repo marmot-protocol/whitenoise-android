@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
 import dev.ipf.whitenoise.android.ui.settings.SettingsChoice
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
@@ -65,7 +66,7 @@ internal fun ScopedTranslationSettingsLink(
         title = stringResource(R.string.chat_translation_settings),
         value = summary,
         onClick = onOpen,
-        leading = null,
+        leading = { SettingsLeadingIcon(TRANSLATION_ENABLED.icon) },
         modifier = Modifier.testTag(tag).semantics { if (!customized) stateDescription = inherited },
     )
 }
@@ -103,7 +104,7 @@ internal fun ScopedTranslationSettingsPage(
                                 title = stringResource(R.string.translation_target_language),
                                 value = TRANSLATION_TARGET.valueLabel(target),
                                 onClick = { chooseLanguage = true },
-                                leading = null,
+                                leading = { SettingsLeadingIcon(TRANSLATION_TARGET.icon) },
                                 modifier = Modifier.testTag(languageTag),
                             )
                         }
