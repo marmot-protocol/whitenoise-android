@@ -128,8 +128,9 @@ internal fun rememberSettingsNativeSurface(
     viewport: Any? = LocalSettingsNativeViewport.current,
 ): Pair<Modifier, () -> Boolean> {
     val amoled = isAmoledSurfaceTheme()
+    val needsBubbleCards = LocalSettingsNeedsBubbleCards.current
     val morph = LocalSettingsCardMorph.current
-    val page = morph?.page?.takeIf { amoled || morph.needsBubbleCards }
+    val page = morph?.page?.takeIf { amoled || needsBubbleCards }
     if (page == null && onMeasured == null) return Modifier to { false }
     val view = LocalView.current
     val density = LocalDensity.current

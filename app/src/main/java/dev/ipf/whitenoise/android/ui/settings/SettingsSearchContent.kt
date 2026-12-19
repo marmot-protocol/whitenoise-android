@@ -35,6 +35,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppThemeMode
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.observedNativePushCapability
+import dev.ipf.whitenoise.android.state.refreshNativePushCapabilityInBackground
 import dev.ipf.whitenoise.android.state.ttsEngineChoice
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
 import dev.ipf.whitenoise.android.ui.common.observeLifecycleEvent
@@ -129,21 +131,21 @@ private fun SettingsSearchEntry.categoryIcon(): Int =
     SettingsHomeRow.entries.firstOrNull { it.titleRes == categoryRes || it.detail == destination }?.iconRes
         ?: R.drawable.ic_search
 
-/** Observes prerequisites and refreshes the device credential only while Settings search is open. */
+/** Observes prerequisites and refreshes device credential and push capability off-main on subsequent resumes. */
 @Composable
 internal fun settingsSearchEligibility(
     appState: WhiteNoiseAppState,
     searchOpen: Boolean,
 ): SettingsSearchEligibility {
     var resumedRevision by remember { mutableIntStateOf(0) }
-    observeLifecycleEvent(Lifecycle.Event.ON_RESUME) { resumedRevision++ }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME, appState, skipInitialReplay = true) {
+        resumedRevision++
+        appState.notificationDelivery.refreshNativePushCapabilityInBackground()
+    }
     LaunchedEffect(appState, searchOpen, resumedRevision) {
         if (searchOpen) appState.appLock.refreshCredentialAvailability()
     }
-    val pushAvailable =
-        remember(appState, appState.activeAccountRef, appState.runtimeGeneration, resumedRevision) {
-            appState.nativePushCapability().isAvailable
-        }
+    val pushAvailable = appState.notificationDelivery.observedNativePushCapability().isAvailable
     val mediaMix by appState.ttsMediaMixPreferences.state.collectAsState()
     val dictation by appState.conversationDictationPreferences.state.collectAsState()
     return settingsSearchEligibilitySnapshot(

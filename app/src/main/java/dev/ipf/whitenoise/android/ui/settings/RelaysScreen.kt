@@ -72,9 +72,7 @@ internal fun RelaysScreen(
         val fresh = appState.toast?.takeIf { it !== previous }
         if (sameOwner && fresh != null) onFeedback(fresh)
     }
-    var lists by remember(account, feedbackRuntime) {
-        mutableStateOf(cachedAccountRelayLists(appState, account, feedbackRuntime))
-    }
+    var lists by remember(account) { mutableStateOf<AccountRelayListsFfi?>(null) }
     var publication by remember(account) { mutableStateOf(RelayPublicationState()) }
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
@@ -86,12 +84,6 @@ internal fun RelaysScreen(
     val relayHealth = rememberAccountRelayHealth(appState, account, lists)
     // One scope per health holder, so a check is cancelled when the account or runtime changes.
     val healthScope = key(relayHealth) { rememberCoroutineScope() }
-
-    /** Applies [updated] to both live screen state and the session cache for instant drill-down. */
-    fun publishLists(updated: AccountRelayListsFfi) {
-        lists = updated
-        cacheAccountRelayLists(appState, account, feedbackRuntime, updated)
-    }
 
     /** Runs a relay list publication with progress and feedback. */
     fun runPublication(
@@ -108,7 +100,7 @@ internal fun RelaysScreen(
             // A multi-kind publish may have partially succeeded. Always expose the authoritative projection.
             val projection = updated ?: account?.let { appState.loadAccountRelayLists(it) }
             if (appState.activeAccountRef != account) return@launch
-            projection?.let(::publishLists)
+            if (projection != null) lists = projection
             publication = RelayPublicationState(failed = operation.takeIf { updated == null })
         }
     }
@@ -120,16 +112,14 @@ internal fun RelaysScreen(
             val result = block()
             deliverFeedback(previousToast)
             val updated = result ?: account?.let { appState.loadAccountRelayLists(it) }
-            if (updated != null && appState.activeAccountRef == account) publishLists(updated)
+            if (updated != null && appState.activeAccountRef == account) lists = updated
         }
     }
 
-    LaunchedEffect(account, operations, selectedUrl) {
+    LaunchedEffect(account, operations) {
         // Reopening this account during a mutation must load its result after the existing operation finishes.
         snapshotFlow { operations.busy }.first { !it }
-        if (selectedUrl == null || lists == null) {
-            runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.loadAccountRelayLists(it) } }
-        }
+        runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.loadAccountRelayLists(it) } }
     }
 
     val relays = lists?.let(::accountRelays).orEmpty()

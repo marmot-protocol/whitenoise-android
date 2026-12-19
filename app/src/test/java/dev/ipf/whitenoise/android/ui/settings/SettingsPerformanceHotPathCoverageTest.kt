@@ -199,6 +199,69 @@ class SettingsPerformanceHotPathCoverageTest {
                 "NotificationsScreen must use refreshNotificationBatteryPolicyInBackground",
                 "refreshNotificationBatteryPolicyInBackground()" in notificationsSource,
             )
+
+            val searchContentSource =
+                appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchContent.kt")
+            assertFalse(
+                "SettingsSearchContent must not call synchronous appState.nativePushCapability() in composition",
+                "appState.nativePushCapability()" in searchContentSource,
+            )
+            assertTrue(
+                "SettingsSearchContent must read observedNativePushCapability()",
+                "observedNativePushCapability()" in searchContentSource,
+            )
+        } finally {
+            appState.mutationsScope.cancel()
+        }
+    }
+
+    /** (c3) Opening Settings Home evaluates settingsSearchEligibility without synchronous Main Play Services IPC. */
+    @Test fun settingsSearchEligibilityNeverRunsPlayServicesIpcOnMain() {
+        val resolverCalls = AtomicInteger(0)
+        val calledOnMain = mutableListOf<Boolean>()
+        val mainThread = Thread.currentThread()
+        var latestPushAvailable = false
+        val appState =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = null,
+                nativePushCapabilityResolver = {
+                    resolverCalls.incrementAndGet()
+                    calledOnMain += (Thread.currentThread() === mainThread)
+                    NativePushCapability.Available
+                },
+            )
+        val owner =
+            object : LifecycleOwner {
+                val registry = LifecycleRegistry.createUnsafe(this)
+                override val lifecycle: Lifecycle get() = registry
+            }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+        try {
+            rule.setContent {
+                WhiteNoiseTheme {
+                    CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                        latestPushAvailable = settingsSearchEligibility(appState, searchOpen = false).pushAvailable
+                    }
+                }
+            }
+            waitForMainCondition {
+                appState.notificationDelivery.nativePushCapabilityCache.capability == NativePushCapability.Available
+            }
+            rule.waitForIdle()
+            assertTrue("settingsSearchEligibility must resolve push capability off Main", calledOnMain.none { it })
+            assertTrue("background capability warm must publish pushAvailable", latestPushAvailable)
+            assertEquals("already-resumed mount should resolve capability once", 1, resolverCalls.get())
+
+            rule.runOnIdle {
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            }
+            waitForMainCondition { resolverCalls.get() == 2 }
+            assertTrue("subsequent ON_RESUME refresh must run off Main", calledOnMain.none { it })
         } finally {
             appState.mutationsScope.cancel()
         }

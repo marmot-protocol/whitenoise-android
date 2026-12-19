@@ -120,6 +120,7 @@ internal fun <T> SettingsRouteMotion(
 ) {
     if (!contentVisible) return
     val parent = LocalSettingsCardMorph.current
+    val needsBubbleCards = (topLevelBubble && depth == 1) || (LocalSettingsNeedsBubbleCards.current && depth == 0)
     val morph = if (cardMorph) remember(ownerKey, parent) { SettingsCardMorph(true, parent) } else null
     val motion = animationsEnabled && !suppressMotion
     val history = remember(ownerKey) { SettingsMotionHistory(target, depth) }
@@ -129,7 +130,7 @@ internal fun <T> SettingsRouteMotion(
     SideEffect {
         history.target = target
         history.depth = depth
-        morph?.updateRoutePolicy(topLevelBubble, depth, animationsEnabled, parent)
+        morph?.recordRouteSnapshot = topLevelBubble && depth == 1 && animationsEnabled
     }
     ObserveSettingsChildBusy(parent, morph, depth)
     // The top-level pair moves only the Home pen into the lowest visible Settings group.
@@ -171,11 +172,7 @@ internal fun <T> SettingsRouteMotion(
             ),
         )
     if (!topLevelBubble) {
-        Box(hostModifier) {
-            CompositionLocalProvider(LocalSettingsCardMorph provides morph) {
-                content(target)
-            }
-        }
+        settingsSingleRouteLayer(hostModifier, morph, needsBubbleCards) { content(target) }
         return
     }
     SettingsTopLevelRouteLayers(
@@ -183,8 +180,28 @@ internal fun <T> SettingsRouteMotion(
         underlay = underlay?.takeUnless { opened.value },
         hostModifier = hostModifier,
         morph = morph,
+        needsBubbleCards = needsBubbleCards,
         content = content,
     )
+}
+
+/** Single-layer route host providing morph and bubble-card policy to its mounted destination. */
+@Composable
+private fun settingsSingleRouteLayer(
+    hostModifier: Modifier,
+    morph: SettingsCardMorph?,
+    needsBubbleCards: Boolean,
+    content: @Composable () -> Unit,
+) {
+    Box(hostModifier) {
+        CompositionLocalProvider(
+            LocalSettingsCardMorph provides morph,
+            LocalSettingsNeedsBubbleCards provides needsBubbleCards,
+        ) {
+            SideEffect { morph?.page?.invalidateSettledCapture() }
+            content()
+        }
+    }
 }
 
 /**
@@ -194,12 +211,13 @@ internal fun <T> SettingsRouteMotion(
  * cannot enter it, and its handlers see an inert dispatcher until it is the [target] again.
  */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 private fun <T> SettingsTopLevelRouteLayers(
     target: T,
     underlay: T?,
     hostModifier: Modifier,
     morph: SettingsCardMorph?,
+    needsBubbleCards: Boolean,
     content: @Composable (T) -> Unit,
 ) {
     val back = LocalOnBackPressedDispatcherOwner.current
@@ -225,9 +243,11 @@ private fun <T> SettingsTopLevelRouteLayers(
                 Box(layerModifier.settingsRouteFocusLayer(live) { focused.value = it }) {
                     CompositionLocalProvider(
                         LocalSettingsCardMorph provides morph,
+                        LocalSettingsNeedsBubbleCards provides (needsBubbleCards && live),
                         LocalSettingsRouteLayerLive provides live,
                         LocalOnBackPressedDispatcherOwner provides (back?.takeIf { live } ?: inertBack),
                     ) {
+                        if (live) SideEffect { morph?.page?.invalidateSettledCapture() }
                         content(layer)
                     }
                 }

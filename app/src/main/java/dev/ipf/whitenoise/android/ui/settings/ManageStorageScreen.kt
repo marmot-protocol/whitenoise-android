@@ -60,12 +60,13 @@ internal fun ManageStorageScreen(
     onOpenList: (String) -> Unit = {},
 ) {
     val isOverview = openList == null
+    val readChats = isOverview || openList != LARGEST_ATTACHMENTS_LIST
     val controller =
         rememberManageStorageController(
             appState = appState,
             readUsage = isOverview,
             readKeepMedia = isOverview,
-            readChats = isOverview || openList != LARGEST_ATTACHMENTS_LIST,
+            readChats = readChats,
         )
     val state by controller.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -87,7 +88,7 @@ internal fun ManageStorageScreen(
                 ManageStorageActions(
                     ownerKey = controller,
                     onRefresh = controller::refresh,
-                    onAction = controller::perform,
+                    onAction = { controller.perform(it) },
                     onOpenList = onOpenList,
                     onLoadMoreChats = controller::loadMoreChats,
                     documentDestination = documentDestination,
@@ -100,7 +101,7 @@ internal fun ManageStorageScreen(
             storage = state,
             groupIdHex = openList.takeUnless { it == LARGEST_ATTACHMENTS_LIST },
             onBack = onBack,
-            onAction = controller::perform,
+            onAction = { controller.perform(it, readKeepMedia = false, readChats = readChats) },
         )
     }
 }

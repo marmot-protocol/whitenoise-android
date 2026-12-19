@@ -80,19 +80,7 @@ internal class SettingsCardMorph(
     private var secureHolds by mutableIntStateOf(0)
     var captureContent by mutableStateOf(true)
     internal var recordRouteSnapshot by mutableStateOf(false)
-    internal var needsBubbleCards by mutableStateOf(false)
     internal var childBusy: (() -> Boolean)? = null
-
-    /** Updates route snapshot and top-level bubble-card eligibility for this host's current depth. */
-    internal fun updateRoutePolicy(
-        topLevelBubble: Boolean,
-        depth: Int,
-        animationsEnabled: Boolean,
-        parent: SettingsCardMorph?,
-    ) {
-        recordRouteSnapshot = topLevelBubble && depth == 1 && animationsEnabled
-        needsBubbleCards = (topLevelBubble && depth == 1) || (parent?.needsBubbleCards == true && depth == 0)
-    }
 
     private val drawScratch = SettingsMorphDrawScratch()
 
@@ -360,6 +348,9 @@ internal fun settingsMorphBubbles(
 
 internal val LocalSettingsCardMorph = compositionLocalOf<SettingsCardMorph?> { null }
 
+/** True while the enclosing route host needs top-level Settings card geometry for the Home bubble motion. */
+internal val LocalSettingsNeedsBubbleCards = compositionLocalOf { false }
+
 /**
  * Marks one Settings card (a row group or panel), or the [anchor] control a route grows from, as a
  * motion block. Fullscreen routes register geometry here and keep their sole permitted
@@ -520,10 +511,7 @@ internal fun <T> rememberSettingsCardMorphHost(
         if (morph != null && morph.time === clock) morph.finish()
     }
     if (morph == null) return false to Modifier
-    androidx.compose.runtime.SideEffect {
-        morph.page?.pendingOrigin = null
-        morph.page?.pendingEndpoint = null
-    }
+    androidx.compose.runtime.SideEffect { morph.page?.onHostComposed() }
     val colors = settingsMorphColors()
     val view = LocalView.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -573,7 +561,15 @@ internal fun Modifier.settingsCardMorphHost(
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (morph.blocksPointerInput) event.changes.forEach { it.consume() }
+                    val page = morph.page
+                    if (morph.blocksPointerInput) {
+                        event.changes.forEach { it.consume() }
+                    } else if (page?.active == true && page.opening && morph.time() < 1f) {
+                        val time = morph.time()
+                        event.changes.forEach { change ->
+                            if (page.blocksOpeningPointer(change.position, morph.hostBounds, time)) change.consume()
+                        }
+                    }
                 }
             }
         }.drawWithContent { with(morph) { drawMorph(colors) } }

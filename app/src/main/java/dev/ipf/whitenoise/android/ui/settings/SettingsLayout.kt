@@ -238,6 +238,7 @@ internal fun SettingsExplainer(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    invalidateSettledPageCaptureOnComposition()
     Column(
         modifier =
             modifier
@@ -307,6 +308,7 @@ internal fun SettingsCallout(
     leading: (@Composable () -> Unit)? = null,
     @DrawableRes icon: Int = if (isError) R.drawable.ic_error else R.drawable.ic_info,
 ) {
+    invalidateSettledPageCaptureOnComposition()
     WhiteNoiseCallout(
         modifier = modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
         text = text,
@@ -377,6 +379,7 @@ internal fun SettingsPanel(
     surface: Any = destination ?: Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    invalidateSettledPageCaptureOnComposition()
     val border = amoledOutlineBorder()
     val native =
         rememberSettingsNativeSurface(
@@ -417,6 +420,7 @@ internal fun SettingsValue(
     supporting: String? = null,
     leading: (@Composable () -> Unit)?,
 ) {
+    invalidateSettledPageCaptureOnComposition()
     SettingsGroupPanel(
         context,
         modifier

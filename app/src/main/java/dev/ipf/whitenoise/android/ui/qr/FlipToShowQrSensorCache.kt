@@ -29,9 +29,15 @@ internal fun SensorManager.flipToShowQrSensors(): FlipToShowQrSensorCache {
     return resolved
 }
 
+/** Resolves the process-scoped [SensorManager] via [Context.getApplicationContext]. */
+internal fun Context.applicationSensorManager(): SensorManager? {
+    val appContext = applicationContext ?: this
+    return appContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+}
+
 /** Returns the cached flip-sensor support for this process without a Binder lookup, or null if cold. */
 internal fun Context.cachedFlipToShowQrSensorSupport(): Boolean? {
-    val sensors = applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
+    val sensors = applicationSensorManager() ?: return false
     return cachedFlipSensors.get()?.takeIf { it.manager === sensors }?.supported
 }
 
@@ -42,6 +48,6 @@ internal fun resetFlipToShowQrSensorCacheForTest() {
 
 /** Reports whether this device exposes a gravity or accelerometer sensor, caching the lookup process-wide. */
 internal fun Context.hasFlipToShowQrSensor(): Boolean {
-    val sensors = applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
+    val sensors = applicationSensorManager() ?: return false
     return sensors.flipToShowQrSensors().supported
 }

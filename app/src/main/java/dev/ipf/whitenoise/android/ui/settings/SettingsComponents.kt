@@ -193,6 +193,7 @@ internal fun SettingsGroup(
     }
     val gap = WhiteNoiseListItemDefaults.segmentedGap
     val page = LocalSettingsCardMorph.current?.page
+    invalidateSettledPageCaptureOnComposition()
     val token = remember(page, destination, surface) { Any() }
     val native =
         rememberSettingsNativeSurface(
@@ -321,6 +322,7 @@ private fun SettingsToggleRow(
     control: @Composable (editable: Boolean) -> Unit,
 ) {
     val editable = enabled && !busy
+    invalidateSettledPageCaptureOnComposition(animatedSelection = checked)
     ListItem(
         checked = checked,
         onCheckedChange = onCheckedChange,
@@ -368,6 +370,7 @@ internal fun SettingsLink(
     supportingContent: (@Composable () -> Unit)? = null,
 ) {
     val (origin, navigate) = rememberSettingsRouteClick(context, routeKey, onClick)
+    invalidateSettledPageCaptureOnComposition()
     val editable = enabled && !busy
     val summary = listOfNotNull(value, subtitle).distinct().joinToString("\n").takeIf { it.isNotEmpty() }
     ListItem(
@@ -423,6 +426,7 @@ internal fun SettingsAction(
     supportingContent: (@Composable () -> Unit)? = null,
 ) {
     val (origin, navigate) = rememberSettingsRouteClick(context, routeKey, onClick)
+    invalidateSettledPageCaptureOnComposition()
     ListItem(
         onClick = if (opensRoute) navigate else onClick,
         shapes = context.shapes,
@@ -481,6 +485,7 @@ internal fun SettingsChoice(
     enabled: Boolean = true,
     highlightSelected: Boolean = true,
 ) {
+    invalidateSettledPageCaptureOnComposition(animatedSelection = selected)
     ListItem(
         selected = selected,
         onClick = onClick,
