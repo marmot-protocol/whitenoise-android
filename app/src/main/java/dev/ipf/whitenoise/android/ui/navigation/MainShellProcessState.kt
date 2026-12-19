@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.adoptActivatedMediaUploadSessionEpoch
 import dev.ipf.whitenoise.android.state.bindBlockListMirror
 import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingCameraCaptureFiles
@@ -82,8 +83,13 @@ internal class MainShellProcessState(
         shellNavigator.dispatch(navEvent)
         val survivingRoute = survivingEarlyOpenConversation(shellNavigator.stack, accountRef)
         clearRetainedRoute(survivingRoute?.let { conversationScrollKey(it.accountRef, it.groupIdHex) })
-        val keepController: ((ConversationControllerKey) -> Boolean)? =
-            survivingRoute?.let { surviving -> { matchesSurvivingConversation(it, surviving, runtimeGeneration) } }
+        val keepController: ConversationControllerKeep? =
+            survivingRoute?.let { surviving ->
+                { key, controller ->
+                    matchesSurvivingConversation(key, surviving, runtimeGeneration) &&
+                        controller.boundAccountRef == surviving.accountRef
+                }
+            }
         clearConversationControllers(keepController)
         pendingActivationMediaEpochPreservation =
             buildActivationMediaEpochPreservation(
@@ -137,6 +143,7 @@ internal class MainShellProcessState(
     ): ConversationController {
         val mediaUploadEpoch = appState.mediaUploadSessionEpoch()
         if (conversationMediaUploadEpoch != mediaUploadEpoch) {
+            val previousMediaUploadEpoch = conversationMediaUploadEpoch
             val pending = pendingActivationMediaEpochPreservation
             pendingActivationMediaEpochPreservation = null
             val survivingRoute =
@@ -150,7 +157,14 @@ internal class MainShellProcessState(
             clearConversationControllers(
                 keep =
                     survivingRoute?.let { surviving ->
-                        { key -> matchesSurvivingConversation(key, surviving, runtimeGeneration) }
+                        { key, controller ->
+                            matchesSurvivingConversation(key, surviving, runtimeGeneration) &&
+                                controller.boundAccountRef == surviving.accountRef &&
+                                controller.adoptActivatedMediaUploadSessionEpoch(
+                                    expectedPreviousEpoch = previousMediaUploadEpoch,
+                                    activatedEpoch = mediaUploadEpoch,
+                                )
+                        }
                     },
             )
             conversationMediaUploadEpoch = mediaUploadEpoch
@@ -254,7 +268,7 @@ internal class MainShellProcessState(
     }
 
     /** Detaches and clears retained conversation controllers, optionally preserving controllers matching [keep]. */
-    private fun clearConversationControllers(keep: ((ConversationControllerKey) -> Boolean)? = null) {
+    private fun clearConversationControllers(keep: ConversationControllerKeep? = null) {
         if (keep == null) {
             pendingCameraCaptureFiles.releaseAll()
             conversationControllers.values.forEach { controller ->
@@ -270,7 +284,7 @@ internal class MainShellProcessState(
         while (iterator.hasNext()) {
             val entry = iterator.next()
             val origin = "${entry.key.accountRef}:${entry.value.group.groupIdHex}"
-            if (keep(entry.key)) {
+            if (keep(entry.key, entry.value)) {
                 keptOrigins += origin
             } else {
                 retiredOrigins += origin
@@ -303,6 +317,8 @@ internal class MainShellProcessState(
         val controller: ChatsController,
     )
 }
+
+private typealias ConversationControllerKeep = (ConversationControllerKey, ConversationController) -> Boolean
 
 private data class ConversationControllerKey(
     val chatId: String,

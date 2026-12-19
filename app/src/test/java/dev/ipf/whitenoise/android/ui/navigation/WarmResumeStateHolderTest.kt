@@ -373,7 +373,13 @@ class WarmResumeStateHolderTest {
             accountRef = accountRef,
             runtimeGeneration = 4,
             presentationKey = 0,
-        ) { ConversationController(appState = state, initialGroup = selected.group) }
+        ) {
+            ConversationController(
+                appState = state,
+                initialGroup = selected.group,
+                accountRefOverride = accountRef.takeIf { it != state.activeAccountRef },
+            )
+        }
 
     /** An ordinary account change cannot carry a selected conversation into the target account. */
     @Test fun sameRuntimeAccountReplacementDropsAnOrdinaryRoute() {

@@ -12,6 +12,7 @@ import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
@@ -24,13 +25,19 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestDraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.StartupNotificationRowPrefetch
 import dev.ipf.whitenoise.android.state.advanceLocalDeleteTestRuntime
+import dev.ipf.whitenoise.android.state.canQueueMediaForAccount
 import dev.ipf.whitenoise.android.state.consumeStartupNotificationRowPrefetch
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.ensureNotificationActionRuntimeReady
+import dev.ipf.whitenoise.android.state.localTimelineMessage
+import dev.ipf.whitenoise.android.state.mediaUploadSessionEpoch
+import dev.ipf.whitenoise.android.state.mediaUploadSessionStillCurrent
 import dev.ipf.whitenoise.android.state.stateBChatRow
+import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScrollSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.conversationScrollKey
@@ -123,6 +130,8 @@ class NotificationOpenAndActionPerfCoverageTest {
                 val groupA = conversationTimelineTestGroup().copy(groupIdHex = GROUP_A)
                 val groupB = conversationTimelineTestGroup().copy(groupIdHex = GROUP_B)
                 val controllerA = getOrCreateController(process, state, ACCOUNT_A, gen, groupA)
+                val priorOptimistic = localTimelineMessage(timelineAppMessage("prior-a"))
+                controllerA.optimisticMessages[priorOptimistic.id] = priorOptimistic
                 val scrollKeyA = conversationScrollKey(ACCOUNT_A, GROUP_A)
                 val scrollKeyB = conversationScrollKey(ACCOUNT_B, GROUP_B)
                 val scrollB = ConversationScrollSnapshot(4, 12, "msg:b", "b".repeat(64))
@@ -136,17 +145,30 @@ class NotificationOpenAndActionPerfCoverageTest {
                     ShellRoute.Conversation(ACCOUNT_B, GROUP_B, earlyOpen, ChatListItem(groupB, null, null, 2, null))
                 process.shellNavigator.dispatch(ShellNavEvent.CommitNotificationRoute(earlyRoute))
                 val earlyControllerB = getOrCreateController(process, state, ACCOUNT_B, gen, groupB)
+                val earlyEpochBeforeActivation = earlyControllerB.mediaUploadSessionEpoch
 
                 state.switchMediaSessionForTest(ACCOUNT_B)
                 process.chatsController(ACCOUNT_B, gen)
 
                 assertSame(earlyControllerB, getOrCreateController(process, state, ACCOUNT_B, gen, groupB))
+                assertEquals(earlyEpochBeforeActivation + 1L, earlyControllerB.mediaUploadSessionEpoch)
+                assertEquals(state.mediaUploadSessionEpoch(), earlyControllerB.mediaUploadSessionEpoch)
+                assertTrue(earlyControllerB.canQueueMediaForAccount(ACCOUNT_B) { true })
+                assertTrue(earlyControllerB.mediaUploadSessionStillCurrent(ACCOUNT_B))
+                assertTrue(controllerA.optimisticMessages.isEmpty())
+                assertNotSame(controllerA.optimisticMessages, state.optimisticMessages(ACCOUNT_A, GROUP_A))
+                assertSame(state.optimisticMessages(ACCOUNT_B, GROUP_B), earlyControllerB.optimisticMessages)
+                assertSame(state.retainedMediaUploads(ACCOUNT_B, GROUP_B), earlyControllerB.retainedMediaUploads)
                 assertEquals(scrollB, process.conversationScrollSnapshots[scrollKeyB])
                 assertNull(process.conversationScrollSnapshots[scrollKeyA])
                 assertNotSame(controllerA, getOrCreateController(process, state, ACCOUNT_A, gen, groupA))
 
-                // A later session bump after the early-open handoff landed must still clear stale controllers.
+                // A later session bump after the early-open handoff landed must still wipe and clear controllers.
+                val targetOptimistic = localTimelineMessage(timelineAppMessage("target-b"))
+                earlyControllerB.optimisticMessages[targetOptimistic.id] = targetOptimistic
                 state.switchMediaSessionForTest(ACCOUNT_B)
+                assertTrue(earlyControllerB.optimisticMessages.isEmpty())
+                assertNotSame(state.optimisticMessages(ACCOUNT_B, GROUP_B), earlyControllerB.optimisticMessages)
                 assertNotSame(earlyControllerB, getOrCreateController(process, state, ACCOUNT_B, gen, groupB))
             } finally {
                 try {
@@ -178,7 +200,16 @@ class NotificationOpenAndActionPerfCoverageTest {
         group: dev.ipf.marmotkit.AppGroupRecordFfi,
     ): ConversationController =
         process.conversationController(group.groupIdHex, accountRef, runtimeGeneration, 0) {
-            ConversationController(state, group)
+            val memberId = state.accounts.first { it.label == accountRef }.accountIdHex
+            ConversationController(
+                state,
+                group,
+                initialMemberSnapshot =
+                    GroupMemberSnapshot(
+                        listOf(AppGroupMemberRecordFfi(memberIdHex = memberId, account = accountRef, local = true)),
+                    ),
+                accountRefOverride = accountRef.takeIf { it != state.activeAccountRef },
+            ).apply { membersVerified = true }
         }
 
     /**

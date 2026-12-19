@@ -107,6 +107,67 @@ class RetainedConversationStatesTest {
     }
 
     @Test
+    fun clearExceptAccountWipesOtherAccountsWhileKeepingTargetLiveCollectionsAndRetention() {
+        val targetHeld = HeldState(states, "target-group", accountRef = OTHER_ACCOUNT).also { it.populate() }
+        val otherHeld = fill("a")
+        states.recordNativeComposerCleanup(OTHER_ACCOUNT, "target-group")
+        states.recordNativeComposerCleanup(ACCOUNT, "a")
+        val targetRevision = states.nativeComposerCleanupRevision(OTHER_ACCOUNT, "target-group")
+
+        states.clearExceptAccount(OTHER_ACCOUNT)
+
+        assertTrue(otherHeld.messages.isEmpty())
+        assertTrue(otherHeld.acceptanceCallbacks.isEmpty())
+        assertTrue(otherHeld.projected.isEmpty())
+        assertTrue(otherHeld.orderOverrides.isEmpty())
+        assertTrue(otherHeld.timestampOverrides.isEmpty())
+        assertTrue(otherHeld.positionPreserves.snapshot().isEmpty())
+        assertTrue(otherHeld.retentionAtSend.isEmpty())
+        assertTrue(otherHeld.acceptedTextIds.isEmpty())
+        assertTrue(otherHeld.phases.isEmpty())
+        assertEquals(0, otherHeld.uploads.size())
+        assertTrue(otherHeld.sourceReleased)
+        assertTrue(otherHeld.activeUploadKeys.isEmpty())
+        assertTrue(otherHeld.projectionsAwaitingBridge.isEmpty())
+        assertEquals(0L, states.nativeComposerCleanupRevision(ACCOUNT, "a"))
+        assertNotSame(otherHeld.messages, states.optimisticMessages(ACCOUNT, "a"))
+
+        assertEquals(1, targetHeld.messages.size)
+        assertFalse(targetHeld.sourceReleased)
+        assertEquals(targetRevision, states.nativeComposerCleanupRevision(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.acceptanceCallbacks, states.durableAcceptanceCallbacks(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.projected, states.projectedMessageIds(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.orderOverrides, states.timelineOrderOverrides(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.timestampOverrides, states.timelineTimestampOverrides(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.positionPreserves, states.optimisticSendPositionPreserves(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.retentionAtSend, states.retentionAtSend(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.acceptedTextIds, states.acceptedPendingTextOptimisticIds(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.phases, states.optimisticSendPhases(OTHER_ACCOUNT, "target-group"))
+        assertSame(
+            targetHeld.cancellationGeneration,
+            states.optimisticCancellationGeneration(OTHER_ACCOUNT, "target-group"),
+        )
+        assertSame(targetHeld.uploads, states.retainedMediaUploads(OTHER_ACCOUNT, "target-group"))
+        assertSame(targetHeld.activeUploadKeys, states.activeUploadKeys(OTHER_ACCOUNT, "target-group"))
+        assertSame(
+            targetHeld.projectionsAwaitingBridge,
+            states.pendingProjectionsAwaitingBridge(OTHER_ACCOUNT, "target-group"),
+        )
+
+        // Adding another target-account chat must not let a wiped old-account key evict the preserved chat.
+        states.clearExceptAccount(OTHER_ACCOUNT)
+        states.projectedMessageIds(OTHER_ACCOUNT, "second-group")
+        assertSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
+
+        // Empty accountRef must fall back to full wipe and never retain null-account entries.
+        val nullAccountMap = states.optimisticMessages(null, "null-group")
+        states.clearExceptAccount("")
+        assertNotSame(nullAccountMap, states.optimisticMessages(null, "null-group"))
+        assertNotSame(targetHeld.messages, states.optimisticMessages(OTHER_ACCOUNT, "target-group"))
+    }
+
+    @Test
     fun activeAndUploadingConversationsSurvivePruningUntilProtectionEnds() {
         activeKey = RetainedConversationStates.key(ACCOUNT, "active")
         protectedKeys += RetainedConversationStates.key(ACCOUNT, "first-upload")
@@ -173,20 +234,21 @@ class RetainedConversationStatesTest {
     private class HeldState(
         states: RetainedConversationStates,
         groupIdHex: String,
+        accountRef: String = ACCOUNT,
     ) {
-        val messages = states.optimisticMessages(ACCOUNT, groupIdHex)
-        val acceptanceCallbacks = states.durableAcceptanceCallbacks(ACCOUNT, groupIdHex)
-        val projected = states.projectedMessageIds(ACCOUNT, groupIdHex)
-        val orderOverrides = states.timelineOrderOverrides(ACCOUNT, groupIdHex)
-        val timestampOverrides = states.timelineTimestampOverrides(ACCOUNT, groupIdHex)
-        val positionPreserves = states.optimisticSendPositionPreserves(ACCOUNT, groupIdHex)
-        val retentionAtSend = states.retentionAtSend(ACCOUNT, groupIdHex)
-        val acceptedTextIds = states.acceptedPendingTextOptimisticIds(ACCOUNT, groupIdHex)
-        val phases = states.optimisticSendPhases(ACCOUNT, groupIdHex)
-        val cancellationGeneration = states.optimisticCancellationGeneration(ACCOUNT, groupIdHex)
-        val uploads = states.retainedMediaUploads(ACCOUNT, groupIdHex)
-        val activeUploadKeys = states.activeUploadKeys(ACCOUNT, groupIdHex)
-        val projectionsAwaitingBridge = states.pendingProjectionsAwaitingBridge(ACCOUNT, groupIdHex)
+        val messages = states.optimisticMessages(accountRef, groupIdHex)
+        val acceptanceCallbacks = states.durableAcceptanceCallbacks(accountRef, groupIdHex)
+        val projected = states.projectedMessageIds(accountRef, groupIdHex)
+        val orderOverrides = states.timelineOrderOverrides(accountRef, groupIdHex)
+        val timestampOverrides = states.timelineTimestampOverrides(accountRef, groupIdHex)
+        val positionPreserves = states.optimisticSendPositionPreserves(accountRef, groupIdHex)
+        val retentionAtSend = states.retentionAtSend(accountRef, groupIdHex)
+        val acceptedTextIds = states.acceptedPendingTextOptimisticIds(accountRef, groupIdHex)
+        val phases = states.optimisticSendPhases(accountRef, groupIdHex)
+        val cancellationGeneration = states.optimisticCancellationGeneration(accountRef, groupIdHex)
+        val uploads = states.retainedMediaUploads(accountRef, groupIdHex)
+        val activeUploadKeys = states.activeUploadKeys(accountRef, groupIdHex)
+        val projectionsAwaitingBridge = states.pendingProjectionsAwaitingBridge(accountRef, groupIdHex)
         var sourceReleased = false
             private set
         private val message = localTimelineMessage(timelineAppMessage("message-$groupIdHex"))
@@ -212,5 +274,6 @@ class RetainedConversationStatesTest {
 
     private companion object {
         const val ACCOUNT = "account"
+        const val OTHER_ACCOUNT = "other-account"
     }
 }

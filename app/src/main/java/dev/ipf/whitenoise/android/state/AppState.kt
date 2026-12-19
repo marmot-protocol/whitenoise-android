@@ -3115,7 +3115,7 @@ class WhiteNoiseAppState private constructor(
         ) {
             val currentStartupProfiles = startupSeeds(prepared.profilePresentation)
             val currentSnapshot = pickerSnapshot(prepared)
-            if (switchingAccounts) clearPreviousAccountState()
+            if (switchingAccounts) clearPreviousAccountState(preserveRetainedAccountRef = label)
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, currentSnapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
@@ -3230,7 +3230,7 @@ class WhiteNoiseAppState private constructor(
      * and profile picture on every switch is gratuitous network + battery
      * cost. The L2 disk cache is also deliberately preserved.
      */
-    internal fun clearInMemoryMediaCaches() {
+    internal fun clearInMemoryMediaCaches(preserveRetainedAccountRef: String? = null) {
         assertMainThread { "clearInMemoryMediaCaches" }
         displayThumbnails.retirePending()
         pendingSendDiagnostics.clear()
@@ -3251,8 +3251,14 @@ class WhiteNoiseAppState private constructor(
         // same call site keeps account-switch and sign-out symmetric with
         // the L1 plaintext clear above; an unwiped retained-upload cache
         // would otherwise let the next signed-in account see the previous
-        // account's outgoing bytes.
-        retainedConversationStates.clearAll()
+        // account's outgoing bytes. During an account switch, keep only the
+        // incoming account's live collections attached for an early-opened
+        // notification controller.
+        if (preserveRetainedAccountRef != null) {
+            retainedConversationStates.clearExceptAccount(preserveRetainedAccountRef)
+        } else {
+            retainedConversationStates.clearAll()
+        }
         // Cancel any in-flight downloads (their Deferred may hold plaintext or
         // a retained-media outcome) and drop both indexes so the next session
         // starts cold.
@@ -3372,7 +3378,8 @@ class WhiteNoiseAppState private constructor(
      * are cleared and the session epoch advances, then [activeAccountRef] moves to [label] when one is given.
      */
     internal fun switchMediaSessionForTest(label: String?) {
-        clearInMemoryMediaCaches()
+        val switchingAccounts = label != null && label != activeAccountRef
+        clearInMemoryMediaCaches(preserveRetainedAccountRef = label.takeIf { switchingAccounts })
         if (label != null) activeAccountRef = label
     }
 

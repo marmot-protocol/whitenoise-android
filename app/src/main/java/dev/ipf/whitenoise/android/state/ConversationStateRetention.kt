@@ -46,6 +46,11 @@ internal class ConversationStateRetention(
     /** Settled uploads return to the ordinary retention window without promoting stale state. */
     fun prune(protectedKey: String? = null): List<String> = evictOverflow(protectedKey)
 
+    /** Drops entries matching [predicate] so wiped accounts cannot occupy retention slots. */
+    fun removeAll(predicate: (String) -> Boolean) {
+        recentKeys.keys.removeAll(predicate)
+    }
+
     private fun promoteProtected(protectedKey: String?) {
         if (protectedKey != null && recentKeys.containsKey(protectedKey)) {
             recentKeys[protectedKey] = Unit
