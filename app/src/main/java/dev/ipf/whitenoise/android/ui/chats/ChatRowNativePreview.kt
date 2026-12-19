@@ -9,6 +9,7 @@ internal data class ChatRowNativePreview(
     val text: String?,
     val attachmentKind: ChatListAttachmentKindFfi?,
     val attachmentCount: UInt,
+    val textTruncated: Boolean = false,
 )
 
 /** Prefers MarmotKit's atomic draft state while retaining old-row compatibility. */
@@ -26,6 +27,7 @@ internal fun chatRowDraftPreview(
                         text = draft.text.takeIf(String::isNotBlank),
                         attachmentKind = draft.attachmentKind,
                         attachmentCount = draft.attachmentCount.toUInt(),
+                        textTruncated = draft.textTruncated,
                     )
                 }
         null ->

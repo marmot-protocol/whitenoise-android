@@ -25,6 +25,16 @@ internal class CommittedContactDetails(
         return key?.let(::get)?.let(ProfileSanitizer::displayName)
     }
 
+    /** Returns the private nickname only when the snapshot is already warm in memory (never locks or reads disk). */
+    fun nicknameIfWarm(
+        account: String?,
+        contact: String,
+    ): String? {
+        val snapshot = slot?.takeIf { it.first == store.snapshotKey }?.second
+        val key = if (snapshot != null) ContactNicknamePreferences.preferenceKey(account, contact) else null
+        return key?.let { snapshot?.get(it) }?.let(ProfileSanitizer::displayName)
+    }
+
     /** All committed private nicknames [account] has saved, keyed by lowercase contact hex. */
     fun allNicknames(account: String?): Map<String, String> {
         val normalizedAccount = account?.trim()?.takeIf(String::isNotEmpty) ?: return emptyMap()

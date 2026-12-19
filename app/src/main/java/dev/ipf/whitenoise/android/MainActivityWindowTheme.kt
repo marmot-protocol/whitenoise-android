@@ -54,6 +54,7 @@ internal fun Activity.applySplashScreenTheme(
     themeMode: AppThemeMode,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
+    if (sdkInt < Build.VERSION_CODES.TIRAMISU) return
     val target = splashScreenThemeFor(themeMode)
     val decor = window?.decorView
     if (decor?.getTag(R.id.applied_splash_screen_theme) == target) return

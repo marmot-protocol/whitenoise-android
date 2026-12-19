@@ -8,9 +8,11 @@ import android.graphics.Color
 import android.os.Build
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
+import android.window.SplashScreen
 import dev.ipf.whitenoise.android.state.AppThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +20,10 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowActivity
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -169,41 +175,92 @@ class WindowBackgroundThemeTest {
         )
     }
 
-    /** Activity pre-Compose window sync applies and deduplicates the API 33+ splash theme on startup and updates. */
+    /** Activity pre-Compose window sync writes, deduplicates, and re-applies API 33+ splash themes on recreation. */
     @Test
+    @Config(sdk = [36], shadows = [RecordingSplashShadowActivity::class])
     fun activityPreComposeWindowThemeSyncsSplashThemeAcrossTransitions() {
+        RecordingSplashShadowActivity.reset()
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val activity = controller.get()
             activity.applyPreComposeWindowTheme(AppThemeMode.Dark, systemDarkTheme = false)
-            assertEquals(
-                R.style.Theme_WhiteNoise_Dark,
-                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
-            )
-
-            // Same theme mode with toggled system mode keeps the same explicit splash override.
+            // Repeating the same theme mode with toggled system mode deduplicates the platform IPC.
             activity.applyPreComposeWindowTheme(AppThemeMode.Dark, systemDarkTheme = true)
-            assertEquals(
-                R.style.Theme_WhiteNoise_Dark,
-                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
-            )
-
             activity.applyPreComposeWindowTheme(AppThemeMode.Amoled, systemDarkTheme = false)
-            assertEquals(
-                R.style.Theme_WhiteNoise_Amoled,
-                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
-            )
-
             activity.applyPreComposeWindowTheme(AppThemeMode.Light, systemDarkTheme = true)
-            assertEquals(
-                R.style.Theme_WhiteNoise_Light,
-                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
-            )
-
             activity.applyPreComposeWindowTheme(AppThemeMode.System, systemDarkTheme = false)
+            activity.applyPreComposeWindowTheme(AppThemeMode.System, systemDarkTheme = true)
+
+            assertEquals(
+                listOf(
+                    R.style.Theme_WhiteNoise_Dark,
+                    R.style.Theme_WhiteNoise_Amoled,
+                    R.style.Theme_WhiteNoise_Light,
+                    Resources.ID_NULL,
+                ),
+                RecordingSplashShadowActivity.writtenSplashThemes,
+            )
             assertEquals(
                 Resources.ID_NULL,
                 activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
             )
+        }
+
+        // A recreated Activity writes once on its fresh decor view.
+        RecordingSplashShadowActivity.reset()
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val recreated = controller.get()
+            recreated.applyPreComposeWindowTheme(AppThemeMode.Dark, systemDarkTheme = false)
+            recreated.applyPreComposeWindowTheme(AppThemeMode.Dark, systemDarkTheme = false)
+            assertEquals(listOf(R.style.Theme_WhiteNoise_Dark), RecordingSplashShadowActivity.writtenSplashThemes)
+        }
+    }
+
+    /** API 30-32 leave the platform splash untouched and do not write a deduplication tag (#5662). */
+    @Test
+    @Config(sdk = [30, 32], shadows = [RecordingSplashShadowActivity::class])
+    fun activityPreComposeWindowThemeSkipsSplashApiBeforeApi33() {
+        RecordingSplashShadowActivity.reset()
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            activity.applyPreComposeWindowTheme(AppThemeMode.Dark, systemDarkTheme = false)
+            activity.applyPreComposeWindowTheme(AppThemeMode.Amoled, systemDarkTheme = false)
+            assertEquals(0, RecordingSplashShadowActivity.splashScreenLookups)
+            assertTrue(RecordingSplashShadowActivity.writtenSplashThemes.isEmpty())
+            assertNull(activity.window.decorView.getTag(R.id.applied_splash_screen_theme))
+        }
+    }
+
+    /** Shadow intercepting final [Activity.getSplashScreen] to record [SplashScreen.setSplashScreenTheme] calls. */
+    @Implements(Activity::class)
+    class RecordingSplashShadowActivity : ShadowActivity() {
+        /** Records splash-screen access and returns the recording proxy on API 31+. */
+        @Implementation
+        override fun getSplashScreen(): SplashScreen {
+            splashScreenLookups++
+            return recordingSplash
+        }
+
+        companion object {
+            var splashScreenLookups: Int = 0
+            val writtenSplashThemes = mutableListOf<Int>()
+
+            private val recordingSplash: SplashScreen by lazy {
+                Proxy.newProxyInstance(
+                    SplashScreen::class.java.classLoader,
+                    arrayOf(SplashScreen::class.java),
+                ) { _, method, args ->
+                    if (method.name == "setSplashScreenTheme") {
+                        writtenSplashThemes += args[0] as Int
+                    }
+                    null
+                } as SplashScreen
+            }
+
+            /** Clears recorded splash invocations between Activity lifecycles. */
+            fun reset() {
+                splashScreenLookups = 0
+                writtenSplashThemes.clear()
+            }
         }
     }
 

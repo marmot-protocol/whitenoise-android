@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.warmDraftMentionDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.warmNostrEntityAccountIdsBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -56,6 +57,35 @@ internal fun chatDraftMentions(
         ChatDraftMention(range, npub, accountIdHex)
     }
 
+/**
+ * Formats one chat-list draft mention label using a valid non-key display name or `@…` so no draft
+ * preview frame (pending, decoded before hydration, permanent miss, cut mention, or identity-shaped
+ * nickname) exposes a raw `@npub1` prefix (#5662).
+ */
+internal fun chatDraftMentionLabel(
+    npub: String,
+    displayName: String?,
+): String {
+    val cleaned = displayName?.trim()?.trimStart('@')?.trim()
+    val isKeyShaped =
+        cleaned.isNullOrBlank() ||
+            cleaned.equals(npub, ignoreCase = true) ||
+            cleaned.startsWith("npub1", ignoreCase = true) ||
+            cleaned.startsWith("nprofile1", ignoreCase = true)
+    return if (isKeyShaped) PENDING_DRAFT_MENTION_PLACEHOLDER else "@$cleaned"
+}
+
+/** Replaces a bare word-boundary trailing `@npub1` left when MDK truncates a long draft preview (#5662). */
+internal fun sanitizeTruncatedDraftMentionText(
+    text: String,
+    textTruncated: Boolean,
+): String {
+    if (!textTruncated || !text.endsWith(PICKER_MENTION_PREFIX)) return text
+    val prefixStart = text.length - PICKER_MENTION_PREFIX.length
+    val hasBoundary = prefixStart == 0 || text[prefixStart - 1].isWhitespace()
+    return if (hasBoundary) text.substring(0, prefixStart) + PENDING_DRAFT_MENTION_PLACEHOLDER else text
+}
+
 /** Changes only the preview labels, preserving punctuation, prose, and the saved source text. */
 internal fun chatDraftMentionText(
     text: String,
@@ -67,7 +97,7 @@ internal fun chatDraftMentionText(
         var offset = 0
         for (mention in mentions) {
             append(text, offset, mention.range.first)
-            append(MentionComposer.chipDisplayLabel(mention.npub, mention.accountIdHex?.let(displayName)))
+            append(chatDraftMentionLabel(mention.npub, mention.accountIdHex?.let(displayName)))
             offset = mention.range.last + 1
         }
         append(text, offset, text.length)
@@ -117,9 +147,9 @@ internal fun rememberDecodedPreviewMentions(
 }
 
 /**
- * Renders a draft preview while off-main mention parsing is still pending: uses any cached
- * contact name immediately and replaces unresolved mention tokens with a neutral `@…` placeholder
- * so no frame exposes a raw `@npub1` prefix (#5662).
+ * Renders a draft preview while off-main mention parsing is still pending: uses any already-warm
+ * contact name immediately and replaces unresolved or key-shaped mention tokens with `@…` so no
+ * frame exposes a raw `@npub1` prefix (#5662).
  */
 internal fun pendingChatDraftMentionText(
     text: String,
@@ -134,11 +164,7 @@ internal fun pendingChatDraftMentionText(
             append(text, offset, range.first)
             val npub = text.substring(range.first + 1, range.last + 1)
             val resolvedName = npub.takeIf(MentionComposer::looksLikeFullNpub)?.let(cachedDisplayName)
-            if (!resolvedName.isNullOrBlank()) {
-                append(MentionComposer.chipDisplayLabel(npub, resolvedName))
-            } else {
-                append(PENDING_DRAFT_MENTION_PLACEHOLDER)
-            }
+            append(chatDraftMentionLabel(npub, resolvedName))
             offset = range.last + 1
         }
         append(text, offset, text.length)
@@ -151,17 +177,19 @@ internal fun rememberChatDraftMentionText(
     text: String?,
     appState: WhiteNoiseAppState,
     accountRef: String?,
+    textTruncated: Boolean = false,
 ): String? {
-    val firstMention = text?.let(::firstPickerMentionStart) ?: -1
-    if (text == null || firstMention < 0) return text
+    val sanitized = text?.let { sanitizeTruncatedDraftMentionText(it, textTruncated) }
+    val firstMention = sanitized?.let(::firstPickerMentionStart) ?: -1
+    if (sanitized == null || firstMention < 0) return sanitized
 
-    val parsed = rememberDecodedPreviewMentions(text, appState, accountRef)
-    return remember(appState, accountRef, text, parsed) {
+    val parsed = rememberDecodedPreviewMentions(sanitized, appState, accountRef)
+    return remember(appState, accountRef, sanitized, parsed) {
         derivedStateOf {
             parsed?.let { mentions ->
-                chatDraftMentionText(text, mentions) { appState.contactDisplayNameCachedOrNull(accountRef, it) }
-            } ?: pendingChatDraftMentionText(text, firstMention) { npub ->
-                appState.accountIdHexForMention(npub)?.let { appState.contactDisplayNameCachedOrNull(accountRef, it) }
+                chatDraftMentionText(sanitized, mentions) { appState.contactDisplayNameCachedOrNull(accountRef, it) }
+            } ?: pendingChatDraftMentionText(sanitized, firstMention) { npub ->
+                appState.warmDraftMentionDisplayNameOrNull(accountRef, npub)
             }
         }
     }.value

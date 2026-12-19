@@ -146,6 +146,20 @@ internal class AppContactDetails(
         return host.profiles.chatMemberNameCached(accountIdHex)
     }
 
+    /**
+     * Reads a contact's display name strictly from already-warm in-memory caches without acquiring the
+     * encrypted nickname store lock or reading disk during pending draft preview composition (#5662).
+     */
+    internal fun contactDisplayNameIfWarmOrNull(
+        accountRef: String?,
+        accountIdHex: String,
+    ): String? {
+        contactNicknameRevision
+        val account = contactNicknameAccountRefForAccess(accountRef, host.accounts, accountIdHex)
+        account?.let { contactPictureStore.records.nicknameIfWarm(it, accountIdHex) }?.let { return it }
+        return host.profiles.chatMemberNameCached(accountIdHex)
+    }
+
     fun contactDisplayNameCached(accountIdHex: String): String {
         val cachedName = contactDisplayNameCachedOrNull(accountIdHex)
         return cachedName ?: host.profiles.cachedShortNpubOrUnknown(accountIdHex)

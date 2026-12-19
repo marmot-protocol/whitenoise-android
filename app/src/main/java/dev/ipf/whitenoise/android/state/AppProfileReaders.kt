@@ -199,6 +199,22 @@ internal fun AppProfilePresentations.nostrEntityAccountIdHex(bech32: String): St
  */
 internal fun AppProfilePresentations.accountIdHexForMention(bech32: String): String? = nostrEntityAccountIdHex(bech32)
 
+/** Pure cache-only bech32 → hex lookup without scheduling background warms or entity subscriptions (#5662). */
+internal fun AppProfilePresentations.cachedNostrEntityAccountIdHexOrNull(bech32: String): String? =
+    (nostrEntityAccountIds.lookup(bech32) as? NostrEntityAccountIdLookup.Hit)?.accountIdHex
+
+/**
+ * Resolves a mention npub's display name strictly from warm in-memory caches without scheduling warms
+ * or opening the encrypted nickname store on the UI thread (#5662).
+ */
+internal fun WhiteNoiseAppState.warmDraftMentionDisplayNameOrNull(
+    accountRef: String?,
+    npub: String,
+): String? {
+    val hex = profiles.cachedNostrEntityAccountIdHexOrNull(npub) ?: return null
+    return contactDetails.contactDisplayNameIfWarmOrNull(accountRef, hex)
+}
+
 /**
  * Cache-only bech32 (npub/nprofile) → hex pubkey reader for profile surfaces (#1432).
  * Returns the cached hex immediately when warm or schedules one off-main decode on a miss;
