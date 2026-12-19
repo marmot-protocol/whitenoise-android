@@ -659,13 +659,19 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertEqual(int(journeys.group(1)), inventory()['case_count'])
 
     def test_long_input_timeout_fits_existing_fixture_and_cleanup_reserves(self):
-        """Measured typing and folder-replacement overruns cannot silently enlarge the host lifetime or shard allowance."""
-        self.assertEqual(set(runtime.UI_TIMEOUTS), {'polls-question-boundary', 'folder-rules-replace-saved-confirm'})
-        for name, seconds in runtime.UI_TIMEOUTS.items():
+        """Long UI journeys must fit the host lifetime and shard cleanup allowance."""
+        expected = {
+            'polls-question-boundary': 240,
+            'folder-rules-replace-saved-confirm': 180,
+            'app-lock-credential-delay-picker-return': 210,
+            'app-lock-credential-warm-resume-disable': 180,
+            'app-lock-no-credential-warm-resume': 180,
+        }
+        self.assertEqual(runtime.UI_TIMEOUTS, expected)
+        for name, seconds in expected.items():
             self.assertIn(name, runtime.CASES)
             self.assertLess(seconds + 30, 300)  # Native host's existing handoff deadline.
             self.assertLess(120 + seconds + 60 + 60 + 30 + 30 + 30 + 20, runtime.CASE_RESERVE_SECONDS)
-        for name, seconds in (('polls-question-boundary', 240), ('folder-rules-replace-saved-confirm', 180)):
             with tempfile.TemporaryDirectory() as temporary, patch.object(runtime.subprocess, 'run') as run:
                 runtime.run_ui(name, Path(temporary))
                 self.assertEqual(run.call_args.kwargs['timeout'], seconds)
@@ -921,6 +927,18 @@ class RuntimeEvidenceTest(unittest.TestCase):
             self.assertEqual(text.count('runFlow: ../fixtures/clear-profile-lightning.yaml'), 2)
             self.assertNotIn('longPressOn', text)
 
+    def test_app_lock_runtime_tracks_real_foreground_edges_until_fixture_close(self):
+        """The isolated app omits production onCreate. A Home trip must reach the lock policy."""
+        root = runtime.ROOT / 'app/src/androidTest/java/dev/ipf/whitenoise/android/maestro'
+        host = (root / 'MaestroRuntimeHostTest.kt').read_text()
+        owner = (root / 'MaestroActivityOwner.kt').read_text()
+        self.assertIn('trackAppLock = appLockFixtureNoCredential || appLockFixtureCredential', host)
+        self.assertIn('AppForegroundActivities(', owner)
+        self.assertIn('fixtureState.setAppInForeground(foreground,', owner)
+        self.assertLess(owner.index('application.registerActivityLifecycleCallbacks'),
+                        owner.index('application.startActivity('))
+        self.assertIn('application.unregisterActivityLifecycleCallbacks', owner[owner.index('suspend fun close'):])
+
     def test_runtime_lifecycle_owner_keeps_actual_activity_identity_and_destroyed_cleanup(self):
         """Consumed share/launcher Intents must not break ownership or weaken cleanup certification."""
         root = runtime.ROOT / 'app/src/androidTest/java/dev/ipf/whitenoise/android/maestro'
@@ -940,7 +958,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertIn('if (invoked) return@withTimeout', read)
         self.assertIn('delay(100L)', read)
         host = (root / 'MaestroRuntimeHostTest.kt').read_text()
-        self.assertLess(host.index('activity = MaestroActivityOwner'), host.index('launchMaestroRuntimeActivity(context'))
+        compact = ' '.join(host.split())
+        self.assertLess(compact.index('activity = MaestroActivityOwner('), compact.index('launchMaestroRuntimeActivity(context'))
         self.assertLess(host.index('activity?.close()'), host.index('"closed.json"'))
         for stage in ('activityClosed', 'listenerStopped', 'nativeClosed'):
             self.assertLess(host.index(f'check({stage}.isSuccess)'), host.index('"closed.json"'))

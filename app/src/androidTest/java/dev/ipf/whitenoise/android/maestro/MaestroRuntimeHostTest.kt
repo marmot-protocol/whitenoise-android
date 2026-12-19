@@ -280,7 +280,11 @@ class MaestroRuntimeHostTest {
                             .put("title", nativeRow.presentation.title.toString())
                             .toString(),
                     )
-                    activity = MaestroActivityOwner(context.applicationContext as MaestroFixtureApplication)
+                    activity =
+                        MaestroActivityOwner(
+                            context.applicationContext as MaestroFixtureApplication,
+                            trackAppLock = appLockFixtureNoCredential || appLockFixtureCredential,
+                        )
                     launchMaestroRuntimeActivity(context, fixture, checkNotNull(activity))
                     checkNotNull(activity).onActivity { originalActivity = it }
                     checkNotNull(activity).onActivity { pollClipboard = maestroPollClipboard(postcondition, it) }
