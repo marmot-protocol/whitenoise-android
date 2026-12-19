@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
+import android.app.Activity
+import android.app.Service
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
@@ -21,41 +23,56 @@ private const val DICTATION_DIAGNOSTICS_DIRECTORY = "dictation-diagnostics"
 
 /** A process-wide diagnostic sink; capture and speech callbacks never perform disk IO. */
 internal object DictationDiagnostics {
+    @Volatile private var storageContext: Context? = null
+
     @Volatile private var recorder: DictationDiagnosticRecorder? = null
 
     @Volatile var activeSession: Long = 0
 
     @Volatile private var enabled = false
 
+    /** Retains the storage context without touching disk; the recorder and directory initialize lazily off-main. */
+    @Synchronized
     fun attach(context: Context) {
         recorder?.close()
+        recorder = null
+        storageContext = if (context is Activity || context is Service) context.applicationContext else context
         activeSession = 0
         enabled = false
-        recorder =
-            DictationDiagnosticRecorder(
-                DictationDiagnosticStore(
-                    File(context.noBackupFilesDir, "dictation-diagnostics"),
-                    AppRevision.SHORT_SHA,
-                ),
-            )
     }
 
+    @Synchronized
     fun setEnabled(enabled: Boolean) {
         this.enabled = enabled
-        recorder?.setEnabled(enabled)
+        if (enabled) {
+            ensureRecorder()?.setEnabled(true)
+        } else {
+            recorder?.setEnabled(false)
+        }
     }
 
     fun record(event: String) {
         val correlated = "$event active_session=$activeSession uptime_ms=${SystemClock.elapsedRealtime()}"
         // Release builds reach Logcat only while the person has local diagnostics turned on.
         if (enabled || BuildConfig.DEBUG) Log.i("WNDictation", correlated)
-        recorder?.record(correlated)
+        if (enabled) recorder?.record(correlated)
     }
 
     /** Called on the export IO dispatcher; a barrier includes accepted events before the snapshot. */
-    fun snapshot(): Map<String, ByteArray> = recorder?.snapshot().orEmpty()
+    fun snapshot(): Map<String, ByteArray> = ensureRecorder()?.snapshot().orEmpty()
 
-    fun clear(): Boolean = recorder?.clear() ?: false
+    fun clear(): Boolean = ensureRecorder()?.clear() ?: false
+
+    @Synchronized
+    private fun ensureRecorder(): DictationDiagnosticRecorder? =
+        recorder ?: storageContext?.let { context ->
+            DictationDiagnosticRecorder(
+                DictationDiagnosticStore(
+                    directoryProvider = { File(context.noBackupFilesDir, DICTATION_DIAGNOSTICS_DIRECTORY) },
+                    buildRevision = AppRevision.SHORT_SHA,
+                ),
+            ).also { recorder = it }
+        }
 
     /**
      * Drains queued dictation diagnostic writes and deletes `noBackupFilesDir/dictation-diagnostics` from disk,

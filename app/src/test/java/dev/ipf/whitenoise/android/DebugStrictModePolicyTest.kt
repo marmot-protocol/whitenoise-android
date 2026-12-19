@@ -64,10 +64,14 @@ class DebugStrictModePolicyTest {
     @Test
     fun deliberateThemeReadAndSynchronousFfiBoundaryUseTheDebugHooks() {
         val activity = source("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt").readText()
+        val application = source("src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt").readText()
         val appState = source("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt").readText()
         val debugManifest = source("src/debug/AndroidManifest.xml").readText()
 
         assertTrue("RuntimePolicyHooks.allowThreadDiskReads(this::readPersistedThemeMode)" in activity)
+        assertTrue(
+            "RuntimePolicyHooks.allowThreadDiskReads { persistedApplicationLanguageTag(this) }" in application,
+        )
         assertTrue("RuntimePolicyHooks.noteSlowCall(\"marmot-ffi-access\")" in appState)
         assertTrue("android:name=\".DebugWhiteNoiseApplication\"" in debugManifest)
     }

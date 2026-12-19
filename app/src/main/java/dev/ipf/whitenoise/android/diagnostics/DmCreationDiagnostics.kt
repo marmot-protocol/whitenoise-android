@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.diagnostics
 
+import android.app.Activity
+import android.app.Service
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
@@ -176,6 +178,8 @@ internal class DmCreationAttempt(
 
 /** Bounded, opt-in local diagnostics share the existing private writer/retention/export controls. */
 internal object DmCreationDiagnostics {
+    @Volatile private var storageContext: Context? = null
+
     @Volatile private var recorder: DictationDiagnosticRecorder? = null
 
     @Volatile private var enabled = false
@@ -185,19 +189,13 @@ internal object DmCreationDiagnostics {
     /** Generation fenced by clears and wipes so pre-wipe interactions cannot recreate deleted logs (#5398). */
     val generation: Long get() = wipeGeneration.get()
 
-    /** Installs an independent no-backup stream; no records enter automatic native telemetry upload. */
+    /** Installs an independent no-backup stream lazily; no disk access runs during startup attach (#5663). */
     @Synchronized
     fun attach(context: Context) {
         enabled = false
         recorder?.close()
-        recorder =
-            DictationDiagnosticRecorder(
-                DictationDiagnosticStore(
-                    File(context.noBackupFilesDir, "dm-create-diagnostics"),
-                    AppRevision.SHORT_SHA,
-                    filePrefix = "dm-create",
-                ),
-            )
+        recorder = null
+        storageContext = if (context is Activity || context is Service) context.applicationContext else context
         synchronized(pendingFrames) { pendingFrames.clear() }
     }
 
@@ -206,9 +204,14 @@ internal object DmCreationDiagnostics {
     fun setEnabled(enabled: Boolean) {
         if (!enabled) this.enabled = false
         synchronized(pendingFrames) {
-            if (!enabled) pendingFrames.clear()
-            recorder?.setEnabled(enabled)
-            this.enabled = enabled && recorder != null
+            if (!enabled) {
+                pendingFrames.clear()
+                recorder?.setEnabled(false)
+            } else {
+                val active = ensureRecorder()
+                active?.setEnabled(true)
+                this.enabled = active != null
+            }
         }
     }
 
@@ -239,14 +242,26 @@ internal object DmCreationDiagnostics {
     }
 
     /** Called by the existing user-approved archive exporter on its IO dispatcher. */
-    fun snapshot(): Map<String, ByteArray> = recorder?.snapshot().orEmpty()
+    fun snapshot(): Map<String, ByteArray> = ensureRecorder()?.snapshot().orEmpty()
 
     /** Clear retires pending frame tickets, fences prior interactions, and removes the bounded history. */
     fun clear(): Boolean {
         wipeGeneration.incrementAndGet()
         synchronized(pendingFrames) { pendingFrames.clear() }
-        return recorder?.clear() ?: false
+        return ensureRecorder()?.clear() ?: false
     }
+
+    @Synchronized
+    private fun ensureRecorder(): DictationDiagnosticRecorder? =
+        recorder ?: storageContext?.let { context ->
+            DictationDiagnosticRecorder(
+                DictationDiagnosticStore(
+                    directoryProvider = { File(context.noBackupFilesDir, DM_CREATION_DIAGNOSTICS_DIRECTORY) },
+                    buildRevision = AppRevision.SHORT_SHA,
+                    filePrefix = "dm-create",
+                ),
+            ).also { recorder = it }
+        }
 
     /**
      * Retires pending frame tickets, fences in-flight interactions, drains queued writes, and deletes
