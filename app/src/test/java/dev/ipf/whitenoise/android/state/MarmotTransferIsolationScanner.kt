@@ -36,6 +36,8 @@ internal object MarmotTransferIsolationScanner {
             "installEmojiSet",
             "syncEmojiSets",
             "fetchEmojiSet",
+            "pauseMaintenance",
+            "resumeMaintenance",
         )
 
     /** Returns every forbidden transfer call found inside direct `marmotIo` blocks or `marmotIo`-wrapping helpers. */

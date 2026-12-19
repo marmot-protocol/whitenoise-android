@@ -1602,7 +1602,7 @@ class WhiteNoiseAppState private constructor(
         )
     }
     internal val maintenanceLifecycle =
-        newMaintenanceLifecycle(marmotIoDispatcher, initialMarmotRuntime, initialAccounts)
+        newMaintenanceLifecycle(marmotTransferDispatcher, initialMarmotRuntime, initialAccounts)
 
     internal val pushWakeRecovery: PushWakeRecoveryController =
         PushWakeRecoveryController(
