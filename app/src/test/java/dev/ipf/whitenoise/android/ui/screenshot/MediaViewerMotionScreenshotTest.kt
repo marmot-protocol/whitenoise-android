@@ -25,9 +25,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.ContentScale
@@ -266,28 +263,33 @@ class MediaViewerMotionScreenshotTest : ShotsComposeTest() {
             override fun DrawScope.onDraw() = drawSharedFixtureImage()
         }
 
-    /** Image owns Crop/Fit; the painter only draws one intrinsic16:9 scene. */
+    /** Image owns Crop/Fit; the painter only draws one intrinsic 16:9 scene without nested inline transforms. */
     private fun DrawScope.drawSharedFixtureImage() {
-        val xScale = size.width / 144f
-        val yScale = size.height / 81f
-        val factor = minOf(xScale, yScale)
-        translate((size.width - 144f * factor) / 2f, (size.height - 81f * factor) / 2f) {
-            scale(factor, factor, pivot = Offset.Zero) {
-                clipRect(0f, 0f, 144f, 81f) {
-                    drawRect(
-                        Color(0xff195563),
-                        size = Size(144f, 81f),
-                    )
-                    drawCircle(Color(0xffffc45d), 22f, Offset(100.8f, 24.3f))
-                    drawLine(Color(0xff5bb89d), Offset.Zero, Offset(144f, 81f), 35f)
-                    drawRect(
-                        Color(0xffffc45d),
-                        topLeft = Offset(79.2f, 16f),
-                        size = Size(43.2f, 24f),
-                    )
-                }
+        val factor = minOf(size.width / 144f, size.height / 81f)
+        val dx = (size.width - 144f * factor) / 2f
+        val dy = (size.height - 81f * factor) / 2f
+        val canvas = drawContext.canvas
+        val previousSize = drawContext.size
+        canvas.save()
+        try {
+            drawContext.transform.apply {
+                translate(dx, dy)
+                scale(factor, factor, pivot = Offset.Zero)
+                clipRect(0f, 0f, 144f, 81f)
             }
+            drawSharedFixtureShapes()
+        } finally {
+            canvas.restore()
+            drawContext.size = previousSize
         }
+    }
+
+    /** Paints the intrinsic 16:9 landmark shapes inside the active transform. */
+    private fun DrawScope.drawSharedFixtureShapes() {
+        drawRect(Color(0xff195563), size = Size(144f, 81f))
+        drawCircle(Color(0xffffc45d), 22f, Offset(100.8f, 24.3f))
+        drawLine(Color(0xff5bb89d), Offset.Zero, Offset(144f, 81f), 35f)
+        drawRect(Color(0xffffc45d), topLeft = Offset(79.2f, 16f), size = Size(43.2f, 24f))
     }
 
     /** Asserts the shared image keeps its alpha and, once [settled], shows its yellow landmark aligned. */
