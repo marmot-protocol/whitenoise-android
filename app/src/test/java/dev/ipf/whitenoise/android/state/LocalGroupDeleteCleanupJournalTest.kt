@@ -341,13 +341,14 @@ class LocalGroupDeleteCleanupJournalTest {
         val allowScanFinish = CountDownLatch(1)
         val pausedDir =
             object : File(realDir.path) {
-                /** Pauses the first empty listing so a concurrent stage can race the startup scan. */
+                /** Captures the empty listing before pausing so an unlocked scan would publish stale `false`. */
                 override fun listFiles(): Array<File>? {
+                    val snapshot = super.listFiles()
                     if (firstScan.compareAndSet(true, false)) {
                         scanEntered.countDown()
                         allowScanFinish.await(5, TimeUnit.SECONDS)
                     }
-                    return super.listFiles()
+                    return snapshot
                 }
             }
         val journal = LocalGroupDeleteCleanupJournal(pausedDir)
@@ -358,27 +359,29 @@ class LocalGroupDeleteCleanupJournalTest {
             }
         assertTrue("initial hasPending scan did not start", scanEntered.await(5, TimeUnit.SECONDS))
 
-        val stageStarted = CountDownLatch(1)
         val stageFinished = CountDownLatch(1)
         val stageThread =
             thread(name = "delete-stage") {
-                stageStarted.countDown()
                 runCatching { journal.stage(pending) }.onFailure { failure.compareAndSet(null, it) }
                 stageFinished.countDown()
             }
-        assertTrue(stageStarted.await(5, TimeUnit.SECONDS))
-        // Allow stage either to finish (lock-free impl) or block on the journal lock before releasing the empty scan.
-        stageFinished.await(150, TimeUnit.MILLISECONDS)
+        // Wait until stage finishes (unlocked/CAS) or blocks on pendingLock before releasing the stale empty scan.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (stageFinished.count > 0 && stageThread.state != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+            Thread.sleep(5L)
+        }
+        assertTrue(
+            "stage must finish or block on journal lock before releasing paused scan",
+            stageFinished.count == 0L || stageThread.state == Thread.State.BLOCKED,
+        )
         allowScanFinish.countDown()
         scanThread.join(5_000)
         stageThread.join(5_000)
-        assertTrue("stage thread did not finish", stageFinished.await(5, TimeUnit.SECONDS))
+        assertFalse("initial hasPending scan thread did not terminate", scanThread.isAlive)
+        assertFalse("stage thread did not terminate", stageThread.isAlive)
         failure.get()?.let { throw AssertionError("unexpected worker failure", it) }
 
-        assertTrue(
-            "delayed initial empty scan must not suppress subsequently staged cleanup",
-            journal.hasPending(),
-        )
+        assertTrue("stale empty scan must not suppress staged cleanup", journal.hasPending())
         assertEquals(listOf(pending), journal.pending())
     }
 }
