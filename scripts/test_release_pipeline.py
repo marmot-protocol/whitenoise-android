@@ -97,6 +97,20 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest/size"):
             self.direct_apk(f"v{VERSION}")
 
+    def test_final_bytes_must_still_match_the_tagged_apk(self):
+        """A valid signature from another build by the same publisher is insufficient."""
+        tag = f"v{VERSION}"
+        reference = self.direct_apk(tag)
+        with patch.object(comparison, "release_apk", return_value=reference), \
+                patch.object(comparison, "check_variant"), patch.object(comparison, "compare") as compare:
+            compare.return_value = "f" * 64
+            with self.assertRaisesRegex(ValueError, "Final APK digest"):
+                comparison.verify_release(tag, self.path, self.path / "unsigned.apk", self.path)
+            reference[0].write_bytes(b"swapped")
+            with self.assertRaisesRegex(ValueError, "changed before comparison"):
+                comparison.verify_release(tag, self.path, self.path / "unsigned.apk", self.path)
+            compare.assert_called_once()
+
     def test_direct_apk_rejects_incomplete_production_or_wrong_identity(self):
         """Even a matching tag digest cannot override production policy."""
         for field, value in (("productionRuntimeConfigurationComplete", False),

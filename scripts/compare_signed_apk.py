@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare a direct arm64 APK with an unsigned rebuild, without a signing key."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -21,9 +22,9 @@ def release_apk(tag, directory, policy):
     ref = f"refs/tags/{tag}"
     source = bundle.command("git", "rev-parse", "--verify", ref + "^{commit}").decode().strip()
     body = bundle.command("git", "for-each-ref", "--format=%(contents)", ref).decode()
-    manifest = directory / "release-manifest.json"
-    require(bundle.TAG_MANIFEST_RE.findall(body) == [sha256(manifest)], "Tag manifest digest mismatch")
-    data = json.loads(manifest.read_bytes())
+    manifest = (directory / "release-manifest.json").read_bytes()
+    require(bundle.TAG_MANIFEST_RE.findall(body) == [hashlib.sha256(manifest).hexdigest()], "Tag manifest digest mismatch")
+    data = json.loads(manifest)
     require(data["schemaVersion"] == 2 and data["worktreeDirty"] is False
             and data["productionRuntimeConfigurationComplete"] is True
             and data["missingProductionRuntimeConfiguration"] == [], "Incomplete production manifest")
@@ -86,6 +87,21 @@ def compare(apksigner, signed, unsigned, certificate):
         return sha256(candidate)
 
 
+def verify_release(tag, directory, unsigned, tools):
+    """Bind the final verified bytes to the tag even if an input changes during comparison."""
+    policy = bundle.properties()
+    signed, data = release_apk(tag, directory, policy)
+    expected = data["files"][signed.name]["sha256"]
+    with tempfile.TemporaryDirectory() as tmp:
+        reference = Path(tmp) / signed.name
+        shutil.copyfile(signed, reference)
+        require(sha256(reference) == expected, "Published APK changed before comparison")
+        check_variant(tools / "aapt2", reference, data)
+        digest = compare(tools / "apksigner", reference, unsigned, policy["APP_SIGNING_SHA256"])
+        require(digest == expected, "Final APK digest differs from tagged release")
+    return data["sourceCommit"], digest
+
+
 def main():
     """Use only the repository's certificate pin, never a caller-supplied fingerprint."""
     import apksigcopier
@@ -97,14 +113,11 @@ def main():
     parser.add_argument("--build-tools", required=True, type=Path)
     args = parser.parse_args()
     try:
-        policy = bundle.properties()
-        signed, data = release_apk(args.tag, args.release_dir, policy)
-        check_variant(args.build_tools / "aapt2", signed, data)
-        digest = compare(args.build_tools / "apksigner", signed, args.unsigned, policy["APP_SIGNING_SHA256"])
+        source, digest = verify_release(args.tag, args.release_dir, args.unsigned, args.build_tools)
     except (OSError, ValueError, KeyError, TypeError, OverflowError, struct.error, zipfile.BadZipFile,
             subprocess.CalledProcessError, apksigcopier.APKSigCopierError) as error:
         parser.error(str(error))
-    print(f"Exact signed APK match: {args.tag} {data['sourceCommit']} SHA-256 {digest}")
+    print(f"Exact signed APK match: {args.tag} {source} SHA-256 {digest}")
 
 
 if __name__ == "__main__":
