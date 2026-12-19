@@ -75,6 +75,8 @@ import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.snapshotReply
+import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
+import dev.ipf.whitenoise.android.state.timelineMayHaveRetentionExpiries
 import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.state.unreadCountDivergenceReport
 import dev.ipf.whitenoise.android.ui.RecentEmojiPreferences
@@ -430,22 +432,21 @@ internal fun ConversationScreen(
         ConversationTranscriptDrawProbe.rowsForComposition(
             controller,
             remember(timelinePublication) {
-                timelinePublication.filter(::conversationTimelineRowVisible)
+                visibleConversationTimeline(timelinePublication, controller.timelineMayContainHiddenRows)
             },
         )
     DisposableEffect(controller) {
         onDispose { ConversationTranscriptDrawProbe.retire(controller) }
     }
 
-    // The transcript renders as a reversed lazy column so the newest message is
-    // the list's own layout origin. That keeps the bottom edge pinned while the
-    // keyboard resizes the viewport, with no compensating scroll writes. The
-    // chronological list stays authoritative everywhere else, so this is a view
-    // over it rather than a second copy.
+    // Reversed view so the newest message stays pinned to the bottom edge while the keyboard resizes.
     val renderedTimelineNewestFirst = remember(renderedTimeline) { renderedTimeline.asReversed() }
     val collectionTimeline = rememberAttachmentCollectionTimeline(controller, renderedTimeline)
-    val scrollIndicatorKeys =
-        remember(renderedTimelineNewestFirst) { renderedTimelineNewestFirst.map { it.presentationId } }
+    val renderedTimelineAnchorKeys =
+        remember(renderedTimeline, controller.publishedTimelineAnchorKeys) {
+            timelineAnchorKeys(renderedTimeline, controller)
+        }
+    val scrollIndicatorKeys = rememberTimelineScrollIndicatorKeys(renderedTimelineAnchorKeys)
     val navigationState =
         rememberConversationNavigationState(
             controller = controller,
@@ -634,14 +635,10 @@ internal fun ConversationScreen(
             appState = appState,
             myAccountId = conversationSelfAccountIdHex,
         )
-    val renderedTimelineAnchorKeys =
-        remember(renderedTimeline) {
-            renderedTimeline.map { it.presentationId to it.record.messageIdHex }
-        }
     val mediaCacheRevisionState = appState.mediaCacheRevision.collectAsState()
     val forwardEligibilityExpiries =
         remember(renderedTimeline) {
-            renderedTimeline.mapNotNull { it.record.retentionExpiresAt?.takeIf { expiry -> expiry > 0uL } }
+            timelineRetentionExpiries(renderedTimeline, controller.timelineMayHaveRetentionExpiries)
         }
     val eligibilityNowSeconds = rememberForwardEligibilityNowSeconds(forwardEligibilityExpiries)
     // Build the full projection only for a selection or drag. Visible rows check their own eligibility.
@@ -1228,12 +1225,9 @@ internal fun ConversationScreen(
 
     /** Resolves a message id to its current list index after every leading structural row. */
     fun currentTimelineListIndex(messageId: String): Int? {
-        val visibleTimeline = controller.timeline.filter(::conversationTimelineRowVisible)
-        val timelineIndex =
-            visibleTimeline
-                .indexOfFirst { it.record.messageIdHex == messageId }
-                .takeIf { it >= 0 }
-                ?: return null
+        val visibleTimeline =
+            visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
+        val timelineIndex = indexOfMessageIdFromTail(visibleTimeline, messageId).takeIf { it >= 0 } ?: return null
         val liveSize = visibleTimeline.size
         return conversationTimelineListIndex(
             timelineIndex = timelineIndex,
@@ -1743,7 +1737,7 @@ internal fun ConversationScreen(
                 previousId != null &&
                     latestId != null &&
                     latestId != previousId &&
-                    renderedTimeline.any { it.presentationId == previousId }
+                    timelineContainsPresentationIdFromTail(renderedTimeline, previousId)
             navigationState.lastFollowedLatestId = latestId ?: previousId
             val arrivals =
                 arrivalBaseline.follow(

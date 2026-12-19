@@ -200,14 +200,16 @@ internal fun ConversationController.releaseInitialPageEventCardHold() {
 internal fun ConversationController.publishTimelinePageBeforeMarkdownHydration(
     records: List<TimelineMessageRecordFfi>,
     warmEventCards: Boolean,
+    precomputedPending: List<TimelineMessageRecordFfi>? = null,
+    publish: () -> Unit = ::publishTimelineFromIndexes,
 ): Deferred<List<TimelineMessageRecordFfi>>? {
-    val scope = conversationScope ?: return null.also { publishTimelineFromIndexes() }
+    val scope = conversationScope ?: return null.also { publish() }
     val hydratedRecords = CompletableDeferred<List<TimelineMessageRecordFfi>>()
     val hydration =
         publishTimelineBeforeMarkdownHydration(
             scope = scope,
             records = records,
-            publish = ::publishTimelineFromIndexes,
+            publish = publish,
             // Cards appear once their message's Markdown does, so their cached state is read before it applies.
             hydrate = { pending ->
                 hydrateTimelineMarkdown(pending).also { hydrated ->
@@ -220,6 +222,7 @@ internal fun ConversationController.publishTimelinePageBeforeMarkdownHydration(
                 applyHydratedTimelineMarkdown(hydrated)
                 hydratedRecords.complete(hydrated)
             },
+            precomputedPending = precomputedPending,
         )
     // A cancelled or failed hydration still releases the warm waiting on it, with nothing parsed.
     hydration?.invokeOnCompletion { hydratedRecords.complete(emptyList()) }
@@ -228,9 +231,13 @@ internal fun ConversationController.publishTimelinePageBeforeMarkdownHydration(
 
 /** Requests profiles and pre-warms member/sender npubs and mention account IDs off-main for a prepared window. */
 internal fun ConversationController.warmPreparedWindowIdentities(prepared: PreparedWindowApply) {
-    appState.requestProfiles(prepared.profileIds)
-    appState.preWarmNpubs(prepared.profileIds)
-    appState.preWarmNostrEntityAccountIds(prepared.mentionBech32s)
+    if (prepared.profileIds.isNotEmpty()) {
+        appState.requestProfiles(prepared.profileIds)
+        appState.preWarmNpubs(prepared.profileIds)
+    }
+    if (prepared.mentionBech32s.isNotEmpty()) {
+        appState.preWarmNostrEntityAccountIds(prepared.mentionBech32s)
+    }
     if (prepared.eventReferenceTokens.isNotEmpty()) {
         MdkReferenceDecoder.preWarm(prepared.eventReferenceTokens, ReferenceContextFfi.PROSE)
     }
@@ -347,21 +354,35 @@ private suspend fun ConversationController.hydrateTimelineMarkdown(records: List
     return hydrated
 }
 
-private fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {
+/** Applies off-main parsed Markdown tokens to currently shown rows and republishes in place when possible. */
+internal fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {
     assertMainThread { "applyHydratedTimelineMarkdown" }
-    var changed = false
+    val baseSnapshot = cachedWindowIndexSnapshot?.takeIf { it.revision == timelineIndexRevision.value }
+    val previousItemCount = timelineItemsById.size
+    val previousRecordCount = timelineRecords.size
+    val hydratedById = linkedMapOf<String, TimelineMessageRecordFfi>()
     records.forEach { hydrated ->
         val document = hydrated.contentTokens.takeIf { it.blocks.isNotEmpty() } ?: return@forEach
         val current = timelineRecords[hydrated.messageIdHex] ?: return@forEach
         if (!needsTimelineMarkdownHydration(current) || current.plaintext != hydrated.plaintext) {
             return@forEach
         }
-        upsertProjectedRecord(current.withMarkdownTokens(document))
-        changed = true
+        val updated = current.withMarkdownTokens(document)
+        upsertProjectedRecord(updated)
+        hydratedById[hydrated.messageIdHex] = updated
     }
-    if (changed) publishTimelineFromIndexes()
+    if (hydratedById.isEmpty()) return
+    if (timelineItemsById.size == previousItemCount && timelineRecords.size == previousRecordCount) {
+        advanceCachedIndexSnapshot(baseSnapshot, hydratedById, emptyMap())
+    } else {
+        cachedWindowIndexSnapshot = null
+    }
+    if (!tryPublishHydratedRowsInPlace(hydratedById.keys, previousItemCount, previousRecordCount)) {
+        publishTimelineFromIndexes()
+    }
 }
 
+/** Aggregates authoritative edit summaries across only the rows known to carry edits. */
 internal fun ConversationController.aggregateTimelineEdits(): Map<String, EditState> =
     if (editedTimelineRecordIds.isEmpty()) {
         emptyMap()
@@ -442,15 +463,22 @@ internal val ConversationController.editedTimelineRecordIds: Set<String>
 internal fun ConversationController.putTimelineRecord(
     messageIdHex: String,
     record: TimelineMessageRecordFfi,
-) = timelineRecordIndex.put(messageIdHex, record)
+) {
+    timelineRecordIndex.put(messageIdHex, record)
+    timelineItemsById.onRecordPut(messageIdHex)
+}
 
 /** Removes [messageIdHex] from [ConversationController.timelineRecords] and its derived indexes. */
 internal fun ConversationController.removeTimelineRecord(messageIdHex: String) {
     timelineRecordIndex.remove(messageIdHex)
+    timelineItemsById.onRecordRemoved(messageIdHex)
 }
 
 /** Clears [ConversationController.timelineRecords] and its derived indexes together. */
-internal fun ConversationController.clearTimelineRecords() = timelineRecordIndex.clear()
+internal fun ConversationController.clearTimelineRecords() {
+    timelineRecordIndex.clear()
+    timelineItemsById.onRecordsCleared()
+}
 
 /** Returns whether a legacy media projection should wait for an exact optimistic bridge before reconciling. */
 internal fun ConversationController.shouldDeferLegacyMediaProjection(

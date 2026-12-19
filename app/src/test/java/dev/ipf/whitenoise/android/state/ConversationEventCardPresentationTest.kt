@@ -2,11 +2,15 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.JvmTestMdkReferenceBackend
+import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.core.nostrEventReferences
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.NOTE
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.READ_BLOCK_SECONDS
 import dev.ipf.whitenoise.android.state.EventCardConversationFixture.Companion.SECOND_NOTE
+import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardSnapshots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -122,6 +126,142 @@ class ConversationEventCardPresentationTest {
             assertTrue("parsed Markdown remains usable", parsed.blocks.isNotEmpty())
         } finally {
             blocked.countDown()
+            fixture.close()
+        }
+    }
+
+    /**
+     * Paging back to an already-hydrated card row after snapshot eviction must re-warm its preview
+     * instead of skipping it via any card-free memoization.
+     */
+    @Test
+    fun retainedCardRowRewarmsAfterSnapshotEviction() {
+        val fixture = fixture {}
+        try {
+            val first = timelineRecord(FIRST_ID, 1uL, plaintext = "nostr:$NOTE")
+            val second = timelineRecord(SECOND_ID, 2uL, plaintext = "nostr:$SECOND_NOTE")
+            val shown = linkedMapOf<String, TimelineMessageRecordFfi>()
+            var installed = timelinePage(first)
+            val owner =
+                ConversationEventCardPresentation(
+                    appState = fixture.appState,
+                    conversationAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
+                    currentScope = { scope },
+                    latestInstalledPage = { installed },
+                    shownRecords = { shown },
+                    initialPresentationReady = { true },
+                    eventCardSnapshots = NostrEventCardSnapshots(capacity = 1),
+                )
+
+            fun warm(page: TimelinePageFfi): TimelinePageFfi {
+                installed = page
+                var result: TimelinePageFfi? = null
+                scope.launch { result = owner.warmLaterPageEventCards(page) }
+                fixture.awaitIdleCondition { result != null }
+                return checkNotNull(result)
+            }
+
+            // Warm the first card-bearing row and retain its hydrated record as shown.
+            val warmedFirst = warm(timelinePage(first)).messages.single()
+            shown[FIRST_ID] = warmedFirst
+            val firstRef = nostrEventReferences(warmedFirst.contentTokens).single().reference.stableId
+            assertTrue(owner.eventCardSnapshots.isKnown(firstRef))
+            assertEquals(1, fixture.cacheReads.get())
+
+            // While the snapshot stays known, revisiting the same hydrated row does not re-read.
+            warm(timelinePage(warmedFirst))
+            assertEquals(1, fixture.cacheReads.get())
+
+            // Warming a second card evicts the first from the capacity-1 snapshot cache.
+            val warmedSecond = warm(timelinePage(second)).messages.single()
+            shown[SECOND_ID] = warmedSecond
+            assertFalse(owner.eventCardSnapshots.isKnown(firstRef))
+            assertEquals(2, fixture.cacheReads.get())
+
+            // Paging back to the retained first row must recheck snapshots and re-warm it.
+            warm(timelinePage(warmedFirst))
+            assertEquals("evicted card row must be warmed again on revisit", 3, fixture.cacheReads.get())
+            assertTrue(owner.eventCardSnapshots.isKnown(firstRef))
+        } finally {
+            fixture.close()
+        }
+    }
+
+    /**
+     * An already-installed edited row introducing a Nostr event reference (even when `shown` already
+     * holds the edited text from a newer installed window) still warms and re-warms after eviction,
+     * and candidate selection never invokes synchronous MDK reference decoding on Android's main thread.
+     */
+    @Test
+    fun editedRowWarmsAndRewarmsAfterEvictionWithoutMainThreadSyncDecode() {
+        val fixture = fixture {}
+        val delegate = JvmTestMdkReferenceBackend()
+        val mainViolations =
+            java.util.concurrent.atomic
+                .AtomicInteger(0)
+        try {
+            MdkReferenceDecoder.withBackendForTest({ ref, ctx ->
+                if (Thread.currentThread() === Looper.getMainLooper().thread) {
+                    mainViolations.incrementAndGet()
+                    throw AssertionError("decodeReference($ctx) invoked synchronously on Main thread")
+                }
+                delegate.decode(ref, ctx)
+            }) {
+                val plain = timelineRecord(FIRST_ID, 1uL, plaintext = "plain text without references")
+                val shown = linkedMapOf(FIRST_ID to plain)
+                var installed = timelinePage(plain)
+                val owner =
+                    ConversationEventCardPresentation(
+                        appState = fixture.appState,
+                        conversationAccountRef = ConversationTimelineTestIds.ACCOUNT_REF,
+                        currentScope = { scope },
+                        latestInstalledPage = { installed },
+                        shownRecords = { shown },
+                        initialPresentationReady = { true },
+                        eventCardSnapshots = NostrEventCardSnapshots(capacity = 1),
+                    )
+
+                fun warm(page: TimelinePageFfi): TimelinePageFfi {
+                    installed = page
+                    var result: TimelinePageFfi? = null
+                    scope.launch { result = owner.warmLaterPageEventCards(page) }
+                    fixture.awaitIdleCondition { result != null }
+                    return checkNotNull(result)
+                }
+
+                // Plain row does not parse or read cache.
+                assertSame(installed, warm(installed))
+                assertEquals(0, fixture.cardParses.get())
+                assertEquals(0, fixture.cacheReads.get())
+
+                // Simulate an unobserved commit installing the edited record directly into `shown`
+                // before candidate selection runs with matching incoming and shown text.
+                val editedWithCard = timelineRecord(FIRST_ID, 1uL, plaintext = "check nostr:$NOTE")
+                shown[FIRST_ID] = editedWithCard
+                val warmed = warm(timelinePage(editedWithCard))
+                val hydratedEdited = warmed.messages.single()
+                shown[FIRST_ID] = hydratedEdited
+                val noteRef =
+                    java.util.concurrent.CompletableFuture
+                        .supplyAsync { nostrEventReferences(hydratedEdited.contentTokens).single().reference.stableId }
+                        .join()
+                assertEquals(1, fixture.cardParses.get())
+                assertEquals(1, fixture.cacheReads.get())
+                assertTrue(owner.eventCardSnapshots.isKnown(noteRef))
+
+                // Evict the capacity-1 snapshot cache with a second card, then revisit with a cold decoder cache.
+                val second = timelineRecord(SECOND_ID, 2uL, plaintext = "nostr:$SECOND_NOTE")
+                val warmedSecond = warm(timelinePage(second)).messages.single()
+                shown[SECOND_ID] = warmedSecond
+                assertFalse(owner.eventCardSnapshots.isKnown(noteRef))
+
+                MdkReferenceDecoder.clearCacheForTest()
+                warm(timelinePage(hydratedEdited))
+                assertEquals(3, fixture.cacheReads.get())
+                assertTrue(owner.eventCardSnapshots.isKnown(noteRef))
+                assertEquals("zero synchronous Main-thread decodes allowed", 0, mainViolations.get())
+            }
+        } finally {
             fixture.close()
         }
     }

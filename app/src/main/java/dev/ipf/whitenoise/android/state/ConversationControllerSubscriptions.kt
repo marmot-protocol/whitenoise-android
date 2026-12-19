@@ -113,7 +113,11 @@ private fun ConversationController.discardInitialTimelineSeedForFailure(preserve
     } else {
         // Use-after-eviction means this account no longer owns the group.
         // Do not keep any plaintext row visible under an unavailable owner.
-        timeline = emptyList()
+        publishTimelineSnapshot(
+            nextTimeline = emptyList(),
+            mayContainHiddenRows = false,
+            mayHaveRetentionExpiries = false,
+        )
     }
     // Failure is an authoritative resolution of the initial presentation:
     // there is no page left to await. Let the route reconcile/reveal the
