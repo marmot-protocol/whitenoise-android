@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 
 /**
  * The states the conversation bottom bar can render for the membership
@@ -43,6 +45,19 @@ internal enum class ComposerGate {
     val restrictsLocalMessageActions: Boolean
         get() = this == INVITE || this == BLOCKED
 }
+
+/** The two conversation gates consumed together by each retained message row. */
+internal data class MessageActionPolicy(
+    val readOnly: Boolean = false,
+    val restrictLocalActions: Boolean = readOnly,
+)
+
+/** Keeps the controller's live invite and DM checks even when the composer shows a terminal notice. */
+internal fun ComposerGate.messageActionPolicy(controller: ConversationController): MessageActionPolicy =
+    MessageActionPolicy(
+        readOnly = this != ComposerGate.COMPOSER,
+        restrictLocalActions = restrictsLocalMessageActions || controller.restrictsLocalMessageActions,
+    )
 
 /**
  * Decide what the conversation bottom bar renders for the membership gate,

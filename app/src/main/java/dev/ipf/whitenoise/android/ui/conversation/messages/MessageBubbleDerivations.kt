@@ -261,3 +261,27 @@ private fun isDisappearingTimelineMessage(item: TimelineMessage): Boolean =
         item.retentionAtSendSeconds?.let { it > 0uL } == true
 
 private const val CHAT_MESSAGE_KIND = 9uL
+
+/** Retains text snapshots and closes the picker when its live source is no longer available. */
+@Composable
+internal fun currentForwardPickerPayload(
+    surfaces: MessageBubbleSurfaceState,
+    eligibility: ForwardEligibility?,
+    localActionsRestricted: Boolean,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+): ForwardMessagePayload? {
+    // Text is self-contained; a media snapshot still needs its live source.
+    val openPayload =
+        surfaces.forwardSnapshot?.takeIf { payload ->
+            !localActionsRestricted &&
+                (payload is ForwardMessagePayload.Text || eligibility is ForwardEligibility.Eligible)
+        }
+    if (surfaces.forwardSheetOpen && openPayload == null) {
+        LaunchedEffect(Unit) {
+            surfaces.forwardSheetOpen = false
+            surfaces.forwardSnapshot = null
+            onActionMenuOpenChange(false)
+        }
+    }
+    return openPayload
+}

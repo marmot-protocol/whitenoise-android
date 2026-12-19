@@ -94,13 +94,17 @@ class AppStateSendLockCoverageTest {
     fun blockedDmAndPendingInviteGateOutboundActionsAndPickers() {
         val timelineRow = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt")
         val bubbleCall = timelineRow.substringAfter("TimelineRowMessageBubble(")
-        assertTrue("readOnly = composerGate != ComposerGate.COMPOSER," in bubbleCall)
-        assertTrue("composerGate.restrictsLocalMessageActions || controller.restrictsLocalMessageActions" in bubbleCall)
+        assertTrue("actionPolicy = composerGate.messageActionPolicy(controller)" in bubbleCall)
+        val actionPolicy =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerGate.kt")
+                .substringAfter("fun ComposerGate.messageActionPolicy(")
+                .substringBefore("/**")
+        assertTrue("readOnly = this != ComposerGate.COMPOSER" in actionPolicy)
+        assertTrue("restrictsLocalMessageActions || controller.restrictsLocalMessageActions" in actionPolicy)
         val ttsWrapper =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRowTtsHighlight.kt")
                 .functionBody("TimelineRowMessageBubble")
-        assertTrue("readOnly = readOnly," in ttsWrapper)
-        assertTrue("restrictLocalActions = restrictLocalActions," in ttsWrapper)
+        assertTrue("actionPolicy = actionPolicy," in ttsWrapper)
         val reactionMotion = timelineRow.functionBody("rememberTimelineReactionMotion")
         assertTrue("val readOnly = gate != ComposerGate.COMPOSER" in reactionMotion)
 

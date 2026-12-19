@@ -24,12 +24,12 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatHistoryTransfer
 import dev.ipf.whitenoise.android.state.importedHistoryBoundary
 import dev.ipf.whitenoise.android.state.isLoadingOlder
-import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.transcriptSenderDecoration
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemTimelineRow
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentThreadDestination
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.composer.messageActionPolicy
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsQuickTransportViewportLock
@@ -285,9 +285,7 @@ internal fun TimelineRow(
                     showSenderName = senderDecoration.showName,
                     showSenderAvatar = senderDecoration.showAvatar,
                     collapseLongMessages = collapseLongMessages,
-                    readOnly = composerGate != ComposerGate.COMPOSER,
-                    restrictLocalActions =
-                        composerGate.restrictsLocalMessageActions || controller.restrictsLocalMessageActions,
+                    actionPolicy = composerGate.messageActionPolicy(controller),
                     ttsQuickTransportViewportLock = ttsQuickTransportViewportLock,
                     ttsSentenceLayoutSink = ttsSentenceLayoutSink,
                     onTtsSentenceSeek = onTtsSentenceSeek,

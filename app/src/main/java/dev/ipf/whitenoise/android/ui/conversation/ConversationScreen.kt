@@ -62,7 +62,6 @@ import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
@@ -109,7 +108,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChrom
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedResultLauncher
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageScaffold
-import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
 import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionOnOutsideTap
@@ -415,7 +413,6 @@ internal fun ConversationScreen(
     val batchActionStates =
         remember(chat.id, conversationAccountRef, appState.runtimeGeneration) { ConversationBatchActionStates() }
     var batchForwardSnapshot by batchActionStates.forwardSnapshot
-    var batchForwardOrigin by batchActionStates.forwardOrigin
     var batchInfoOrigin by batchActionStates.infoOrigin
     var batchInfoSelection by batchActionStates.infoSelection
     val batchDeleteStates =
@@ -2147,8 +2144,8 @@ internal fun ConversationScreen(
         attempts: List<BatchDeleteAttempt>,
         priorRetryState: BatchDeleteRetryState?,
     ) {
-        if (attempts.isEmpty() || controller.automaticMediaBlockedByPendingInvite) return
-        if (!batchDeleteSubmissionGuard.tryStart()) return
+        if (controller.restrictsLocalMessageActions) return
+        if (attempts.isEmpty() || !batchDeleteSubmissionGuard.tryStart()) return
         batchDeleteInFlight = true
         appState.launchMutation {
             val completedOutcomes = mutableListOf<BatchDeleteOperationOutcome>()
@@ -2167,11 +2164,7 @@ internal fun ConversationScreen(
                 val retryState =
                     priorRetryState?.afterRetry(result)
                         ?: BatchDeleteRetryState.from(result)
-                selectedMessages.clear()
-                retryState.failedAttempts.forEach { attempt ->
-                    val selection = attempt.selection
-                    selectedMessages[selection.action.messageId] = selection
-                }
+                restoreBatchDeleteSelection(selectedMessages, retryState, controller.restrictsLocalMessageActions)
                 if (retryState.failures.isEmpty()) {
                     batchDeleteRetryState = null
                     controller.boundAccountRef?.let { accountRef ->
@@ -2182,7 +2175,7 @@ internal fun ConversationScreen(
                         )
                     }
                 } else {
-                    batchDeleteRetryState = retryState
+                    batchDeleteRetryState = retryState.takeUnless { controller.restrictsLocalMessageActions }
                 }
             } catch (cancellation: CancellationException) {
                 // Keep unresolved work selected, but do not retry operations
@@ -2194,7 +2187,8 @@ internal fun ConversationScreen(
                 val updatedRetryState =
                     priorRetryState?.afterRetry(completedResult)
                         ?: BatchDeleteRetryState.from(completedResult)
-                batchDeleteRetryState = updatedRetryState.takeIf { it.failures.isNotEmpty() }
+                batchDeleteRetryState =
+                    updatedRetryState.takeIf { it.failures.isNotEmpty() && !controller.restrictsLocalMessageActions }
                 throw cancellation
             } finally {
                 batchDeleteSubmissionGuard.finish()
@@ -2494,20 +2488,7 @@ internal fun ConversationScreen(
     @Composable
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     fun conversationOverlays() {
-        batchForwardSnapshot?.takeIf { batch.ui.forwardPayloads.isNotEmpty() }?.let { payloads ->
-            ForwardMessageSheet(
-                origin = batchForwardOrigin,
-                appState = appState,
-                payloads = payloads,
-                sourceAccountRef = controller.boundAccountRef,
-                originGroupIdHex = controller.group.groupIdHex,
-                sourceActionsRestricted = { controller.restrictsLocalMessageActions },
-                onDismiss = {
-                    batchForwardSnapshot = null
-                    selectedMessages.clear()
-                },
-            )
-        }
+        ConversationBatchForwardHost(batch, controller, appState)
 
         batchInfoSelection?.let { infoSelection ->
             val infoRecord = infoSelection.record

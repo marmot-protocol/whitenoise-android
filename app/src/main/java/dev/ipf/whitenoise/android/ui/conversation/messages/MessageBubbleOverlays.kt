@@ -150,7 +150,6 @@ private fun MessageBubbleSheets(
         MessageBubbleInfoHost(controller, appState, surfaces, actionInputs, inputs)
     }
     if (inputs.forwardPickerVisible && openForwardPayload != null) {
-        val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
         ForwardMessageSheet(
             origin = surfaces.forwardOrigin,
             appState = appState,
@@ -161,7 +160,7 @@ private fun MessageBubbleSheets(
             onDismiss = {
                 surfaces.forwardSheetOpen = false
                 surfaces.forwardSnapshot = null
-                onActionMenuOpenChange(false)
+                actionInputs.onActionMenuOpenChange(false)
             },
         )
     }

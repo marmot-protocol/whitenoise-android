@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -196,9 +197,14 @@ class DeletedMessageLocalRemovalTest {
         composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertDoesNotExist()
 
         liveMessage().performTouchInput { longClick() }
-        composeRule.onNodeWithText(string(R.string.forward), substring = false).assertDoesNotExist()
-        composeRule.messageAction(string(R.string.select)).assertDoesNotExist()
-        composeRule.messageAction(string(R.string.delete)).assertDoesNotExist()
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+        val more = string(R.string.more_message_actions)
+        if (composeRule.onAllNodesWithText(more).fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText(more).performScrollTo().performClick()
+        }
+        composeRule.onNodeWithText(string(R.string.forward)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.select)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.delete)).assertDoesNotExist()
     }
 
     /** Captures the production menu shown over retained history. */

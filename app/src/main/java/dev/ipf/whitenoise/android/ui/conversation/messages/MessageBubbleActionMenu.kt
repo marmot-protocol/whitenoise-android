@@ -54,7 +54,6 @@ internal fun MessageBubbleActionMenuHost(
     val isPollRecord = actionInputs.isPollRecord
     val deleted = actionInputs.deleted
     val actionsReadOnly = actionInputs.actionsReadOnly
-    val localActionsRestricted = actionInputs.localActionsRestricted
     val deleteCapability = actionInputs.deleteCapability
     val displayedBody = actionInputs.displayedBody
     val messageTextCopy = actionInputs.messageTextCopy
@@ -78,7 +77,7 @@ internal fun MessageBubbleActionMenuHost(
     val translateMessage = inputs.translateMessage
     val audioTranscription = inputs.audioTranscription
     val voiceTranscription = inputs.voiceTranscription
-    val canSpeakAloud = inputs.canSpeakAloud
+    val localActionsRestricted = actionInputs.localActionsRestricted
     val ttsBodyExpanded = inputs.ttsPresentation.ttsBodyExpanded
     val keptMessages = inputs.keptMessages
     val keptMessageKey = inputs.keptMessageKey
@@ -150,7 +149,7 @@ internal fun MessageBubbleActionMenuHost(
             }
         },
         onTranscribe = audioTranscription?.takeUnless { deleted }?.menuAction(voiceTranscription),
-        canSpeak = !deleted && canSpeakAloud,
+        canSpeak = !deleted && inputs.canSpeakAloud,
         canSpeakCodeLiterally = rememberCanSpeakCodeLiterally(menuExpanded, deleted, inputs, focused, record),
         canSelectText = !isPollRecord && !deleted && !bodyTextToRender.isNullOrBlank(),
         canKeepOnScreen =

@@ -19,6 +19,14 @@
         "test_ids": [
           "MSG-012"
         ]
+      },
+      {
+        "surface": "ConversationBatchForwardHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationBatchSelection.kt",
+        "anchor": "fun ConversationBatchForwardHost(",
+        "test_ids": [
+          "MSG-055"
+        ]
       }
     ]
   },

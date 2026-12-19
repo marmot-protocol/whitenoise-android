@@ -126,6 +126,10 @@ class ConversationDragSelectionPopupAndroidTest {
                 .performTouchInput { longClick() }
             composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
             composeRule.onNodeWithText(composeRule.activity.getString(R.string.reply)).assertDoesNotExist()
+            composeRule
+                .onNodeWithText(composeRule.activity.getString(R.string.more_message_actions))
+                .performScrollTo()
+                .performClick()
             composeRule.onNodeWithText(composeRule.activity.getString(R.string.select)).performScrollTo().performClick()
             composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
             composeRule

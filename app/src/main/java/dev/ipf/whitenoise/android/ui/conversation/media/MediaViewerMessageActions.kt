@@ -86,6 +86,17 @@ internal fun ConversationMediaViewerOwner.matchesPageSource(
         sourceController.boundAccountRef == accountRef &&
         sourceController.group.groupIdHex.equals(page.groupIdHex ?: conversationId, ignoreCase = true)
 
+/** Binds viewer forwarding to the active account, runtime and original conversation. */
+private fun ConversationMediaViewerOwner.canForwardPage(
+    page: MediaViewerPage,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): Boolean =
+    matchesPageSource(page, controller) &&
+        appState.activeAccountRef == accountRef &&
+        appState.runtimeGeneration == runtimeGeneration &&
+        controller.group.groupIdHex == conversationId
+
 /** The viewer forwards a complete native source message, never a renumbered subset of its album. */
 @Suppress("LongParameterList")
 internal fun mediaViewerForwardEligibility(
@@ -167,12 +178,7 @@ internal fun rememberMediaViewerForwardActions(
         page: MediaViewerPage,
         atSeconds: ULong,
     ): ForwardEligibility? {
-        val current =
-            attached &&
-                owner.matchesPageSource(page, controller) &&
-                appState.activeAccountRef == owner.accountRef &&
-                appState.runtimeGeneration == owner.runtimeGeneration &&
-                controller.group.groupIdHex == owner.conversationId
+        val current = attached && owner.canForwardPage(page, controller, appState)
         val item =
             controller
                 .takeIf { current && !it.restrictsLocalMessageActions }

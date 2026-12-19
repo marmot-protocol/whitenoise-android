@@ -14,11 +14,14 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
+import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 
 internal data class ConversationBatchSelectionUiState(
     val selections: List<BatchMessageSelection>,
@@ -103,6 +106,45 @@ internal fun BatchForwardSnapshotEffect(batch: ConversationBatchSelection) {
     val payloads = batch.ui.forwardPayloads
     LaunchedEffect(payloads.isEmpty()) {
         batch.forwardSnapshot = batchForwardSnapshotFor(batch.forwardSnapshot, payloads)
+    }
+}
+
+/** Hosts the captured batch payloads only while the source still allows forwarding. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ConversationBatchForwardHost(
+    batch: ConversationBatchSelection,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+) {
+    val payloads = batch.forwardSnapshot ?: return
+    if (batch.ui.forwardPayloads.isNotEmpty()) {
+        ForwardMessageSheet(
+            origin = batch.forwardOrigin,
+            appState = appState,
+            payloads = payloads,
+            sourceAccountRef = controller.boundAccountRef,
+            originGroupIdHex = controller.group.groupIdHex,
+            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
+            onDismiss = {
+                batch.forwardSnapshot = null
+                batch.selectedMessages.clear()
+            },
+        )
+    }
+}
+
+/** Keeps failed deletes selected for retry only while message selection is still allowed. */
+internal fun restoreBatchDeleteSelection(
+    selectedMessages: MutableMap<String, BatchMessageSelection>,
+    retryState: BatchDeleteRetryState,
+    restrictLocalActions: Boolean,
+) {
+    selectedMessages.clear()
+    if (restrictLocalActions) return
+    retryState.failedAttempts.forEach { attempt ->
+        val selection = attempt.selection
+        selectedMessages[selection.action.messageId] = selection
     }
 }
 

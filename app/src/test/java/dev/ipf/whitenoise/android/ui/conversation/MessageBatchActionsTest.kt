@@ -405,6 +405,27 @@ class MessageBatchActionsTest {
             assertEquals(1, state.failedLocalHides)
         }
 
+    /** A delete that fails after the chat becomes restricted must not reopen selection. */
+    @Test
+    fun failedBatchDeleteRestoresSelectionOnlyWhileLocalActionsAreAllowed() =
+        runTest {
+            val failed = selection("local", 100uL, 1uL)
+            val result =
+                executeBatchDelete(
+                    attempts = batchDeleteAttempts(listOf(failed), BatchDeleteScope.LOCAL_ONLY),
+                    deleteForEveryone = { error("Only local deletion is expected") },
+                    hideLocally = { Result.failure(IOException()) },
+                )
+            val retryState = BatchDeleteRetryState.from(result)
+            val selected = mutableMapOf("previous" to selection("previous", 200uL, 2uL))
+
+            restoreBatchDeleteSelection(selected, retryState, restrictLocalActions = true)
+            assertTrue(selected.isEmpty())
+
+            restoreBatchDeleteSelection(selected, retryState, restrictLocalActions = false)
+            assertEquals(mapOf("local" to failed), selected)
+        }
+
     @Test
     fun cancellationEscapesWithoutBecomingAFailureOutcome() =
         runTest {

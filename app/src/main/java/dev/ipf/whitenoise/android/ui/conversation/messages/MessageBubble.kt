@@ -65,7 +65,6 @@ import dev.ipf.whitenoise.android.audio.tts.TtsSeekResult
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.ForwardEligibility
-import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineInvalidationPresentation
@@ -79,7 +78,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.SwipeAction
-import dev.ipf.whitenoise.android.state.SwipeBinding
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.bubbleColorArgb
@@ -108,6 +106,7 @@ import dev.ipf.whitenoise.android.ui.conversation.LocalComposerSendMotion
 import dev.ipf.whitenoise.android.ui.conversation.LocalPollVotesHost
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageActionOwner
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageContent
+import dev.ipf.whitenoise.android.ui.conversation.composer.MessageActionPolicy
 import dev.ipf.whitenoise.android.ui.conversation.currentPollActionTarget
 import dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptionToggle
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
@@ -218,8 +217,7 @@ internal fun MessageBubble(
     showSenderName: Boolean = false,
     showSenderAvatar: Boolean = false,
     collapseLongMessages: Boolean = true,
-    readOnly: Boolean = false,
-    restrictLocalActions: Boolean = readOnly,
+    actionPolicy: MessageActionPolicy = MessageActionPolicy(),
     ttsHighlightPassage: TtsPassage? = null,
     ttsReadAloudProgress: TtsReadAloudProgress? = null,
     ttsFollowTarget: ConversationTtsFollowTarget? = null,
@@ -236,6 +234,7 @@ internal fun MessageBubble(
         remember(controller, record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
+    val (readOnly, restrictLocalActions) = actionPolicy
     val actionTargetUnavailable =
         item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
     val actionsReadOnly = readOnly || actionTargetUnavailable
@@ -571,20 +570,9 @@ internal fun MessageBubble(
         )
     val forwardEligibility =
         if (isActionMenuOpen || surfaces.forwardSheetOpen) forward.eligibility.value else null
-    val forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload
-    // Text is self-contained; a media snapshot still needs its live source.
     val openForwardPayload =
-        surfaces.forwardSnapshot?.takeIf { payload ->
-            !localActionsRestricted && (payload is ForwardMessagePayload.Text || forwardPayload != null)
-        }
+        currentForwardPickerPayload(surfaces, forwardEligibility, localActionsRestricted, onActionMenuOpenChange)
     val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
-    if (surfaces.forwardSheetOpen && openForwardPayload == null) {
-        LaunchedEffect(Unit) {
-            surfaces.forwardSheetOpen = false
-            surfaces.forwardSnapshot = null
-            onActionMenuOpenChange(false)
-        }
-    }
     val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)
     val tallies = controller.reactions[record.messageIdHex].orEmpty()
     val reactionTallies = if (deleted) emptyList() else tallies
@@ -818,13 +806,8 @@ internal fun MessageBubble(
         val longPressBlockedBySelection = selectionMode && !rangeDragActive
         val swipeUnavailable = deleted || textSelectionMode || selectionMode
 
-        /** An unavailable menu command must not claim a swipe or show a misleading cue. */
-        fun availableSwipe(action: SwipeAction): SwipeAction {
-            val restricted = if (action == SwipeAction.Forward) localActionsRestricted else actionsReadOnly
-            return if (swipeUnavailable || restricted) SwipeAction.Off else action
-        }
-        val leftSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageLeft, swipeRtl))
-        val rightSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageRight, swipeRtl))
+        val (leftSwipe, rightSwipe) =
+            availableMessageSwipes(swipeSettings, swipeRtl, swipeUnavailable, actionsReadOnly, localActionsRestricted)
         val swipeAction = if (swipeDirection < 0) leftSwipe else rightSwipe
         val canRecognizeSwipe = rememberForwardSwipeRecognition(swipeOwner, leftSwipe, rightSwipe, forward)
 
