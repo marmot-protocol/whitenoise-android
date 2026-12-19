@@ -32,6 +32,7 @@ internal class ChatListRowProjector(
     private val avatars: Map<String, AvatarAssetFfi>,
     private val previews: Map<String, SelectedChatPreviewFfi>,
     private val actions: Map<String, ChatListRowActionsFfi>,
+    private val projectReadRow: (ChatListRowFfi) -> ChatListRowFfi = { it },
 ) {
     /** Uses the retained window's selected values and its optimistic send overlay. */
     fun retained(authoritativeRow: ChatListRowFfi): ChatListItem {
@@ -66,20 +67,22 @@ internal class ChatListRowProjector(
         actions: ChatListRowActionsFfi?,
         optimistic: OptimisticChatListPreviewState?,
     ): ChatListItem {
-        val row = archiveActions.projectRow(authoritativeRow)
+        val archivedRow = archiveActions.projectRow(authoritativeRow)
+        val row = projectReadRow(archivedRow)
+        val isRemoved = row.groupIdHex in removed
         return chatListItemFromProjection(
             row = row,
             selectedPresentation = presentation,
             selectedAvatarAsset = avatar,
             selectedPreview = preview,
-            actions = actions,
+            actions = projectOptimisticReadActions(archivedRow, row, actions, removed = isRemoved),
             group = archiveActions.projectGroup(row.groupIdHex, groups[row.groupIdHex]),
             activeAccountIdHex = activeAccountIdHex,
             members = members[row.groupIdHex],
             presentationMembers = presentationMembers(row.groupIdHex),
             previewTokens = chatRowPreviewTokens(row, tokens),
             resolvedMediaPreviewFallback = row.lastMessage?.messageIdHex?.let { mediaFallbacks[it] },
-            removed = row.groupIdHex in removed,
+            removed = isRemoved,
             activitySequence = activitySequences[row.groupIdHex.lowercase()] ?: 0uL,
             awaitingSendPreview = optimistic?.awaitingSendPreview() == true,
             hasOptimisticSendPreview = optimistic?.hasOptimisticSendPreview() == true,

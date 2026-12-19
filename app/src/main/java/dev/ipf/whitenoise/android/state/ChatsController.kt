@@ -1086,17 +1086,7 @@ class ChatsController private constructor(
      * applying it here keeps badges and reopen dividers current even when no
      * OS notification was posted (issue #1251).
      */
-    fun applyChatListRow(row: ChatListRowFfi) {
-        if (accountRef == null) return
-        val key = chatRowKey(row.groupIdHex)
-        val current = optimisticChatListPreviewByGroup[key]?.baselineRow ?: chatRowsByGroup[key]
-        if (current == null) {
-            foldChatRow(row)
-            return
-        }
-        val merged = mergeMarkReadChatListRow(current, row) ?: return
-        foldChatRow(merged)
-    }
+    fun applyChatListRow(row: ChatListRowFfi) = applyMarkReadChatListRow(row)
 
     /**
      * Flip the archived flag on `groupIdHex` from the chat-list surface
@@ -1413,16 +1403,7 @@ class ChatsController private constructor(
     internal suspend fun markUnread(
         item: ChatListItem,
         owner: ChatListActionOwner? = captureChatListActionOwner(),
-    ): Boolean {
-        if (owner == null || !chatListActionIsCurrent(owner)) return false
-        val account = owner.accountRef
-        return !item.removedFromGroup(appState.activeAccount?.accountIdHex) &&
-            runAdmittedChatListAction(
-                owner,
-                "markUnread",
-                command = { setChatManuallyUnread(account, item.group.groupIdHex, true) },
-            ) { row -> applyChatListActionRow(row) }
-    }
+    ): Boolean = commitMarkUnread(item, owner)
 
     /** Pin or unpin one chat; newly pinned chats enter at the top of the pinned block. */
     internal suspend fun setPinned(

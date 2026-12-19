@@ -1,0 +1,422 @@
+package dev.ipf.whitenoise.android.state
+
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.marmotkit.ConversationPresentationFfi
+import dev.ipf.marmotkit.PresentationResolutionFfi
+import dev.ipf.marmotkit.PresentationSourceFfi
+import dev.ipf.marmotkit.PresentationTextFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.SelectedChatPreviewFfi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Regressions for #5602 mark-read settlement ordering against newer live chat-list windows
+ * and keyed MarmotKit refreshes on ambiguous cross-epoch orderings.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+internal class ConversationVisibleReadOrderSettlementTest : ConversationVisibleReadTestSupport() {
+    /** Newer live-window row reflecting the committed cursor survives a delayed cross-epoch mark-read result. */
+    @Test
+    fun newerWindowRowWithCommittedCursorSurvivesDelayedCrossEpochMarkRead() =
+        runBlocking {
+            val started = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            val base = unreadRow(messageId = MESSAGE_ID, timelineAt = 200uL, unreadCount = 1uL)
+            val delayed = crossEpochRow(base, messageId = EARLIER_ID, timelineAt = 150uL, unread = 1uL, mentions = 0uL)
+            val liveWindow =
+                crossEpochRow(base, messageId = NEWER_ID, timelineAt = 250uL, unread = 2uL, mentions = 1uL)
+                    .copy(firstUnreadMessageIdHex = EARLIER_ID, activitySortAt = 250uL, updatedAt = 250uL)
+            val fixture =
+                fixture(base) {
+                    started.complete(Unit)
+                    check(release.await(15, TimeUnit.SECONDS))
+                    delayed
+                }
+            try {
+                fixture.bootstrap()
+                val chats = attachChats(fixture.appState, base).also { it.setChatListVisible(false) }
+                backOutDuringInFlightRead(fixture.appState, base, started)
+
+                // Newer live-window row with committed cursor lands before the delayed mark-read result settles.
+                chats.foldChatRow(liveWindow, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
+                chats.setChatListVisible(true)
+                chats.recompute()
+
+                release.countDown()
+                awaitOptimisticReadsSettled(fixture.appState)
+                chats.recompute()
+
+                val settled = chats.items.single().projection!!
+                assertEquals(NEWER_ID, settled.lastMessage?.messageIdHex)
+                assertEquals(2uL, settled.unreadCount)
+                assertTrue(settled.hasUnread)
+                assertEquals(1uL, settled.unreadMentionCount)
+                assertTrue(settled.unreadMention)
+                assertEquals(2uL, fixture.appState.unreadCountForAccount(ConversationTimelineTestIds.ACCOUNT_REF))
+            } finally {
+                release.countDown()
+                closeFixture(fixture)
+            }
+        }
+
+    /** Ambiguous cross-epoch ordering refreshes via the keyed MarmotKit lookup instead of overwriting live state. */
+    @Test
+    fun ambiguousCrossEpochMarkReadRefreshesFromKeyedMarmotKitLookup() =
+        runBlocking {
+            val started = CompletableDeferred<Unit>()
+            val release = CountDownLatch(1)
+            val keyedLookups = AtomicInteger()
+            val base = unreadRow(messageId = MESSAGE_ID, timelineAt = 200uL, unreadCount = 1uL)
+            val delayed = crossEpochRow(base, messageId = EARLIER_ID, timelineAt = 150uL, unread = 1uL, mentions = 0uL)
+            val liveBeforeCursor = liveRowBeforeCursor(base)
+            val authoritative =
+                presentedRow(
+                    liveBeforeCursor.copy(
+                        title = "Authoritative Chat",
+                        unreadCount = 3uL,
+                        lastReadMessageIdHex = MESSAGE_ID,
+                        lastReadTimelineAt = 200uL,
+                    ),
+                    SelectedChatPreviewFfi.Message,
+                )
+            val fixture =
+                fixtureWithKeyedLookup(base, {
+                    keyedLookups.incrementAndGet()
+                    authoritative
+                }) {
+                    started.complete(Unit)
+                    check(release.await(15, TimeUnit.SECONDS))
+                    delayed
+                }
+            try {
+                fixture.bootstrap()
+                val chats = prepareAmbiguousBackOut(fixture.appState, base, liveBeforeCursor, started)
+                val directCallsBefore = fixture.directChatListCalls.get()
+                keyedLookups.set(0)
+                release.countDown()
+                awaitOptimisticReadsSettled(fixture.appState)
+                awaitCommittedReadCursor(chats, MESSAGE_ID)
+                chats.recompute()
+
+                assertEquals(1, keyedLookups.get())
+                assertEquals(directCallsBefore, fixture.directChatListCalls.get())
+                assertPresentedState(chats, authoritative)
+                val settled = chats.items.single().projection!!
+                assertEquals(MESSAGE_ID, settled.lastReadMessageIdHex)
+                assertEquals(200uL, settled.lastReadTimelineAt)
+            } finally {
+                release.countDown()
+                closeFixture(fixture)
+            }
+        }
+
+    /** A newer live-window mention landing while a keyed lookup is suspended survives the stale lookup result. */
+    @Test
+    fun liveWindowUpdateDuringSuspendedKeyedLookupSurvivesStaleAuthoritativeRow() =
+        runBlocking {
+            val readStarted = CompletableDeferred<Unit>()
+            val readRelease = CountDownLatch(1)
+            val lookupStarted = CompletableDeferred<Unit>()
+            val lookupRelease = CountDownLatch(1)
+            val keyedLookups = AtomicInteger()
+            var interceptLookup = false
+            val base = unreadRow(messageId = MESSAGE_ID, timelineAt = 200uL, unreadCount = 1uL)
+            val delayed = crossEpochRow(base, messageId = EARLIER_ID, timelineAt = 150uL, unread = 1uL, mentions = 0uL)
+            val liveBeforeCursor = liveRowBeforeCursor(base)
+            val staleAuthoritative =
+                presentedRow(
+                    liveBeforeCursor.copy(
+                        title = "Stale Lookup Chat",
+                        unreadCount = 2uL,
+                        unreadMentionCount = 1uL,
+                        lastReadMessageIdHex = MESSAGE_ID,
+                        lastReadTimelineAt = 200uL,
+                    ),
+                    SelectedChatPreviewFfi.Empty,
+                )
+            val newerMention = liveMentionPresentedRow(base)
+            val fixture =
+                fixtureWithKeyedLookup(base, {
+                    if (interceptLookup) {
+                        keyedLookups.incrementAndGet()
+                        lookupStarted.complete(Unit)
+                        check(lookupRelease.await(15, TimeUnit.SECONDS))
+                    }
+                    staleAuthoritative
+                }) {
+                    readStarted.complete(Unit)
+                    check(readRelease.await(15, TimeUnit.SECONDS))
+                    delayed
+                }
+            try {
+                fixture.bootstrap()
+                val chats = prepareAmbiguousBackOut(fixture.appState, base, liveBeforeCursor, readStarted)
+                val directCallsBefore = fixture.directChatListCalls.get()
+                val scopeJob = chats.recomputeScope.coroutineContext[Job]!!
+                val jobsBefore = scopeJob.children.toSet()
+                interceptLookup = true
+                readRelease.countDown()
+                withTimeout(5_000L) { lookupStarted.await() }
+                val lookupJobs = (scopeJob.children - jobsBefore).toList()
+                assertTrue("Expected in-flight keyed lookup job", lookupJobs.isNotEmpty())
+                chats.replacePresentedChatRows(listOf(newerMention))
+                chats.recompute()
+                lookupRelease.countDown()
+                awaitOptimisticReadsSettled(fixture.appState)
+                awaitJobsSettledOnMain(chats, lookupJobs)
+                assertEquals(1, keyedLookups.get())
+                assertEquals(directCallsBefore, fixture.directChatListCalls.get())
+                assertPresentedState(chats, newerMention)
+            } finally {
+                readRelease.countDown()
+                lookupRelease.countDown()
+                closeFixture(fixture)
+            }
+        }
+
+    /** Direct classification check for committed-window preservation, unambiguous cross-epoch, and keyed refresh. */
+    @Test
+    fun reconcileMarkReadChatListRowClassifiesCommittedWindowAndAmbiguousCases() {
+        val m1 = unreadRow(messageId = MESSAGE_ID, timelineAt = 200uL, unreadCount = 1uL)
+        val m2 = crossEpochRow(m1, messageId = EARLIER_ID, timelineAt = 150uL, unread = 1uL, mentions = 0uL)
+        val m3Committed = crossEpochRow(m1, messageId = NEWER_ID, timelineAt = 250uL, unread = 2uL, mentions = 1uL)
+        val m3Uncommitted =
+            m3Committed.copy(
+                lastReadMessageIdHex = ConversationTimelineTestIds.MESSAGE_A,
+                lastReadTimelineAt = 1uL,
+            )
+        assertEquals(MarkReadChatListRowMerge.Resolved(m3Committed), reconcileMarkReadChatListRow(m3Committed, m2))
+        assertEquals(MarkReadChatListRowMerge.Resolved(m2), reconcileMarkReadChatListRow(m1, m2))
+        assertTrue(reconcileMarkReadChatListRow(m3Uncommitted, m2) is MarkReadChatListRowMerge.RefreshRequired)
+    }
+
+    /** Starts a visible read, waits until MDK enters, cancels on Back, and clears the conversation controller. */
+    private suspend fun backOutDuringInFlightRead(
+        state: WhiteNoiseAppState,
+        row: ChatListRowFfi,
+        started: CompletableDeferred<Unit>,
+    ) {
+        val controller = controller(state, row)
+        val observerJob =
+            kotlinx.coroutines.coroutineScope {
+                val job = launch { controller.markReadUpTo(MESSAGE_ID) }
+                started.await()
+                job.cancel(CancellationException("back navigation"))
+                job.join()
+                job
+            }
+        check(observerJob.isCancelled)
+        controller.onCleared()
+    }
+
+    /** Attaches [ChatsController], backs out mid-read, and folds [liveBeforeCursor] before releasing MDK. */
+    private suspend fun prepareAmbiguousBackOut(
+        state: WhiteNoiseAppState,
+        base: ChatListRowFfi,
+        liveBeforeCursor: ChatListRowFfi,
+        started: CompletableDeferred<Unit>,
+    ): ChatsController {
+        val chats = attachChats(state, base).also { it.setChatListVisible(false) }
+        backOutDuringInFlightRead(state, base, started)
+        chats.foldChatRow(liveBeforeCursor, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
+        chats.setChatListVisible(true)
+        chats.recompute()
+        return chats
+    }
+
+    /** Asserts that [chats]'s settled row, cached preview, and presentation match [expected]. */
+    private fun assertPresentedState(
+        chats: ChatsController,
+        expected: PresentedChatRowFfi,
+    ) {
+        val key = chats.chatRowKey(expected.row.groupIdHex)
+        val settled = chats.items.single().projection!!
+        assertEquals(expected.row.title, settled.title)
+        assertEquals(expected.row.lastMessage?.messageIdHex, settled.lastMessage?.messageIdHex)
+        assertEquals(expected.row.unreadCount, settled.unreadCount)
+        assertEquals(expected.row.unreadMentionCount, settled.unreadMentionCount)
+        assertEquals(expected.row.unreadMention, settled.unreadMention)
+        assertEquals(expected.preview, chats.selectedPreviewsByGroup[key])
+        assertEquals(expected.presentation.title, chats.selectedPresentationsByGroup[key]?.title)
+    }
+
+    /** Builds a live-window row whose read cursor has not yet advanced to `MESSAGE_ID`. */
+    private fun liveRowBeforeCursor(base: ChatListRowFfi): ChatListRowFfi =
+        base.copy(
+            lastMessage = base.lastMessage!!.copy(messageIdHex = NEWER_ID, timelineAt = 250uL),
+            unreadCount = 2uL,
+            firstUnreadMessageIdHex = EARLIER_ID,
+            unreadMentionCount = 1uL,
+            unreadMention = true,
+            activitySortAt = 250uL,
+            updatedAt = 250uL,
+        )
+
+    /** Builds a newer live-window presented row carrying a fresh unread mention and preview. */
+    private fun liveMentionPresentedRow(base: ChatListRowFfi): PresentedChatRowFfi =
+        presentedRow(
+            row =
+                crossEpochRow(base, messageId = MENTION_ID, timelineAt = 300uL, unread = 3uL, mentions = 2uL)
+                    .copy(
+                        title = "Live Mention Chat",
+                        firstUnreadMessageIdHex = EARLIER_ID,
+                        activitySortAt = 300uL,
+                        updatedAt = 300uL,
+                    ),
+            preview = SelectedChatPreviewFfi.Message,
+        )
+
+    /** Wraps [row] and [preview] into a fallback [PresentedChatRowFfi]. */
+    private fun presentedRow(
+        row: ChatListRowFfi,
+        preview: SelectedChatPreviewFfi = emptyChatRowPreview(),
+    ): PresentedChatRowFfi =
+        PresentedChatRowFfi(
+            draftVersion = null,
+            preview = preview,
+            actions = noChatRowActions(),
+            row = row,
+            avatarAsset = null,
+            presentation =
+                ConversationPresentationFfi(
+                    title = PresentationTextFfi.Literal(row.title.ifBlank { "Chat" }),
+                    avatar =
+                        SelectedAvatarFfi.Placeholder(
+                            row.groupIdHex,
+                            PresentationSourceFfi.GROUP_FALLBACK,
+                        ),
+                    titleSource = PresentationSourceFfi.GROUP_FALLBACK,
+                    avatarSource = PresentationSourceFfi.GROUP_FALLBACK,
+                    peerId = null,
+                    resolution = PresentationResolutionFfi.FALLBACK,
+                ),
+        )
+
+    /** Builds a fixture whose keyed `presentedChatListRow` lookup returns [onPresentedRow]. */
+    private fun fixtureWithKeyedLookup(
+        initialRow: ChatListRowFfi,
+        onPresentedRow: () -> PresentedChatRowFfi,
+        onRead: () -> ChatListRowFfi?,
+    ) = NotificationBootstrapTestFixture(
+        context = ApplicationProvider.getApplicationContext(),
+        accounts =
+            listOf(
+                StateRecords.accountSummary(
+                    label = ConversationTimelineTestIds.ACCOUNT_REF,
+                    accountIdHex = ConversationTimelineTestIds.ACCOUNT_ID,
+                ),
+            ),
+        chatListRows = listOf(initialRow),
+        chatGroups = listOf(conversationTimelineTestGroup()),
+        emitStartupNotification = false,
+        onPresentedRows = { listOf(onPresentedRow()) },
+        onMarkTimelineMessageRead = onRead,
+    )
+
+    /** Builds a row with committed cursor `(200, MESSAGE_ID)` and the given tail preview and unread counts. */
+    private fun crossEpochRow(
+        base: ChatListRowFfi,
+        messageId: String,
+        timelineAt: ULong,
+        unread: ULong,
+        mentions: ULong,
+    ): ChatListRowFfi =
+        base.copy(
+            lastMessage = base.lastMessage!!.copy(messageIdHex = messageId, timelineAt = timelineAt),
+            unreadCount = unread,
+            hasUnread = unread > 0uL,
+            firstUnreadMessageIdHex = messageId.takeIf { unread > 0uL },
+            unreadMentionCount = mentions,
+            unreadMention = mentions > 0uL,
+            lastReadMessageIdHex = MESSAGE_ID,
+            lastReadTimelineAt = 200uL,
+        )
+
+    /** Builds an unread chat-list row whose latest message matches [messageId] at [timelineAt]. */
+    private fun unreadRow(
+        messageId: String,
+        timelineAt: ULong,
+        unreadCount: ULong,
+    ): ChatListRowFfi {
+        val base = notificationChatListRow()
+        return base.copy(
+            lastMessage = base.lastMessage!!.copy(messageIdHex = messageId, timelineAt = timelineAt),
+            unreadCount = unreadCount,
+            hasUnread = true,
+            manuallyMarkedUnread = false,
+            firstUnreadMessageIdHex = messageId,
+            lastReadMessageIdHex = ConversationTimelineTestIds.MESSAGE_A,
+            lastReadTimelineAt = 1uL,
+            activitySortAt = timelineAt,
+            updatedAt = timelineAt,
+        )
+    }
+
+    /** Polls until every detached optimistic read intent on [state] has retired. */
+    private suspend fun awaitOptimisticReadsSettled(state: WhiteNoiseAppState) {
+        withTimeout(5_000L) {
+            while (state.attachedChatList.optimisticReads.hasActiveIntents()) {
+                delay(10L)
+            }
+        }
+    }
+
+    /** Polls until [chats] reflects the committed [expectedReadId] from an async keyed refresh. */
+    private suspend fun awaitCommittedReadCursor(
+        chats: ChatsController,
+        expectedReadId: String,
+    ) {
+        withTimeout(5_000L) {
+            while (chats.items
+                    .single()
+                    .projection!!
+                    .lastReadMessageIdHex != expectedReadId
+            ) {
+                ShadowLooper.idleMainLooper()
+                chats.recompute()
+                delay(10L)
+            }
+        }
+    }
+
+    /** Pumps the main looper until every keyed lookup job in [jobs] completes and [chats] recomputes. */
+    private suspend fun awaitJobsSettledOnMain(
+        chats: ChatsController,
+        jobs: List<Job>,
+    ) {
+        withTimeout(5_000L) {
+            while (jobs.any(Job::isActive)) {
+                ShadowLooper.idleMainLooper()
+                delay(10L)
+            }
+        }
+        ShadowLooper.idleMainLooper()
+        chats.recompute()
+    }
+
+    private companion object {
+        val EARLIER_ID = "dd".repeat(32)
+        val NEWER_ID = "ee".repeat(32)
+        val MENTION_ID = "ff".repeat(32)
+    }
+}
