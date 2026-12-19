@@ -1,14 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
-import dev.ipf.marmotkit.AgentItemFfi
-import dev.ipf.marmotkit.AgentItemStateFfi.DONE
 import dev.ipf.marmotkit.ConversationAnchorKindFfi.FIRST_UNREAD
-import dev.ipf.marmotkit.ConversationAnchorKindFfi.LATEST
-import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.ui.conversation.conversationTimelineRowVisible
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -198,54 +192,15 @@ private class StartupFixture(
         ScriptedTimelineSubscription(window.page).apply { installedWindow = window }
 }
 
-/** A deterministic mix of completed tool records and chat messages, with no synthetic body parsing. */
-internal fun agentStartupRows(
-    count: Int,
-    hiddenPerVisible: Int = 10,
-): List<TimelineMessageRecordFfi> =
-    (1..count).map { number ->
-        val id = number.toString(16).padStart(64, '0')
-        val row = timelineRecord(id, number.toULong(), plaintext = "Message $number")
-        if (number % (hiddenPerVisible + 1) == 0) {
-            row
-        } else {
-            row.copy(
-                kind = AgentItemReader.ITEM_KIND,
-                agentItem =
-                    AgentItemFfi(
-                        version = 1uL,
-                        state = DONE,
-                        title = "Tool",
-                        harness = "codex",
-                        itemId = id,
-                        seq = 0uL,
-                        itemType = "tool",
-                        fieldsJson = "{}",
-                        session = null,
-                        turn = null,
-                        startedByMessageIdHex = null,
-                        settles = emptyList(),
-                        alerts = false,
-                    ),
-            )
-        }
-    }
-
-/** Builds a bounded opening page with the same anchor and read metadata as the production window seam. */
+/** Supplies a host-side frame without loading the Android native library. */
 internal fun agentStartupWindow(
     rows: List<TimelineMessageRecordFfi>,
     hasMoreBefore: Boolean = true,
     firstUnreadId: String? = null,
-): InstalledConversationWindow {
-    val frame = MarmotWindowTestFakes.conversationFrame("Opening context")
-    val kind = if (firstUnreadId == null) LATEST else FIRST_UNREAD
-    val anchorIndex =
-        if (firstUnreadId == null) rows.lastIndex else rows.indexOfFirst { it.messageIdHex == firstUnreadId }
-    return InstalledConversationWindow(
-        TimelinePageFfi(messages = rows, hasMoreBefore = hasMoreBefore, hasMoreAfter = firstUnreadId != null),
-        frame.copy(
-            anchor = ConversationAnchorOutcomeFfi(kind, anchorIndex.toUInt()),
-            readState = frame.readState.copy(firstUnreadMessageIdHex = firstUnreadId),
-        ),
+): InstalledConversationWindow =
+    agentStartupWindow(
+        rows,
+        MarmotWindowTestFakes.conversationFrame("Opening context"),
+        hasMoreBefore,
+        firstUnreadId,
     )
-}

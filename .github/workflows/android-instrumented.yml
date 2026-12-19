@@ -281,6 +281,7 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/messages/ReportMessageImeTest.kt'
       - 'app/src/main/marmotkit/**'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/WarmResumeFirstUsefulFrameTest.kt'
+      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationAgentStartupContextAndroidTest.kt'
       # Retained content and banner assertions inspect actual Android draws at foreground handoff.
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationRetainedTranscriptFirstFrameAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchFirstFrameAndroidTest.kt'

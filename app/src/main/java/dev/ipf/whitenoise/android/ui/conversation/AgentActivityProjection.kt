@@ -15,8 +15,10 @@ internal fun conversationTimelineRowVisible(row: TimelineMessage): Boolean {
 }
 
 /** Counts renderable rows before the controller installs a native startup snapshot. */
-internal fun conversationTimelineRowVisible(row: TimelineMessageRecordFfi): Boolean =
-    row.kind != MESSAGE_EDIT_EVENT_KIND && projectedRowVisible(row)
+internal fun conversationTimelineRowVisible(row: TimelineMessageRecordFfi): Boolean {
+    if (row.kind == MESSAGE_EDIT_EVENT_KIND) return false
+    return projectedRowVisible(row)
+}
 
 /** Applies the shared activity filter to projected rows while admitting local placeholders. */
 private fun projectedRowVisible(projected: TimelineMessageRecordFfi?): Boolean {
