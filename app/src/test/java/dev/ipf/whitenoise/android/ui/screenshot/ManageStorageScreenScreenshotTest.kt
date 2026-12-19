@@ -8,7 +8,9 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -96,6 +98,19 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
         attachments("manage_storage_chat_rtl_large_font", DESIGN, rows, ShotsLook.LargeRtl)
     }
 
+    /** A later chat can still be cleared when the refreshed overview no longer supplies its unique byte count. */
+    @Test fun chatWithoutOverviewFigures() {
+        val slot = LargestRows.first()
+        attachments(
+            "manage_storage_chat_without_figures",
+            groupIdHex = slot.groupIdHex,
+            rows = listOf(slot, slot.copy(attachmentIndex = 1)),
+            storage = Populated.copy(chats = Populated.chats.drop(1), chatsComplete = false),
+        )
+        composeRule.onNodeWithTag("storage.chat.remove_all").performClick()
+        composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/manage_storage_clear_without_figures.png")
+    }
+
     private fun overview(
         name: String,
         state: ManageStorageUiState,
@@ -124,11 +139,13 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
+    /** Render the loaded attachment rows independently of the overview page that supplies chat totals. */
     private fun attachments(
         name: String,
         groupIdHex: String?,
         rows: List<StoredAttachment> = LargestRows.filter { groupIdHex == null || it.groupIdHex == groupIdHex },
         look: ShotsLook = ShotsLook.Light,
+        storage: ManageStorageUiState = Populated,
     ) {
         val appState = testAppState(name)
         val list =
@@ -141,7 +158,7 @@ class ManageStorageScreenScreenshotTest : ShotsComposeTest() {
         render(look) {
             StoredAttachmentsContent(
                 appState = appState,
-                storage = Populated,
+                storage = storage,
                 list = list,
                 groupIdHex = groupIdHex,
                 onBack = {},
