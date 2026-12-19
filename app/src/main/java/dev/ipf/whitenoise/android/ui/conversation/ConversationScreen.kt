@@ -1742,7 +1742,7 @@ internal fun ConversationScreen(
                 previousId != null &&
                     latestId != null &&
                     latestId != previousId &&
-                    renderedTimeline.any { it.presentationId == previousId }
+                    timelineContainsPresentationIdFromTail(renderedTimeline, previousId)
             navigationState.lastFollowedLatestId = latestId ?: previousId
             val arrivals =
                 arrivalBaseline.follow(

@@ -42,8 +42,9 @@ internal fun ConversationController.captureTimedWindowSnapshot(nanoTime: () -> L
     return snapshot to (nanoTime() - startedAt).coerceAtLeast(0L)
 }
 
-/** Finalizes window-frame installation, cached index-snapshot advancement, and reaction tallies on commit. */
-internal fun ConversationController.commitWindowFrameAndReactions(
+/** Finalizes overlays, retention, window-frame installation, index snapshot, and reaction tallies on commit. */
+@Suppress("LongParameterList") // Single commit-tail coordination helper extracted from ConversationController.
+internal fun ConversationController.finalizePreparedWindowCommit(
     snapshot: WindowApplySnapshot,
     prepared: PreparedWindowApply,
     commitPlan: WindowApplyCommitPlan,
@@ -51,13 +52,20 @@ internal fun ConversationController.commitWindowFrameAndReactions(
     previousFrame: ConversationWindowFrame?,
     nextFrame: ConversationWindowFrame?,
 ) {
-    updateCachedIndexSnapshotAfterCommit(snapshot, prepared, commitPlan, fastExtend)
+    pruneConfirmedOptimisticMessages()
+    val evictedIds = pruneRetainedTimelineRows(prepared)
+    updateCachedIndexSnapshotAfterCommit(snapshot, prepared, commitPlan, fastExtend, evictedIds)
+    val needsFullSidecarPrune =
+        prepared.mode == WindowApplyMode.REPLACE ||
+            commitPlan.departedIds.isNotEmpty() ||
+            (cachedWindowIndexSnapshot == null && evictedIds.isEmpty())
     val reactionReferenceChanges =
         installWindowFrame(
             frame = nextFrame,
             previousFrame = previousFrame,
             preparedDelta = prepared.preparedFrameDelta,
-            pruneRetained = prepared.mode == WindowApplyMode.REPLACE || commitPlan.departedIds.isNotEmpty(),
+            pruneRetained = needsFullSidecarPrune,
+            evictedMessageIds = evictedIds,
         )
     reactionState.pruneConfirmedOptimisticReactions()
     // A replacement invalidates every tally. An extension updates changed rows and reaction references (#2990).
@@ -66,6 +74,8 @@ internal fun ConversationController.commitWindowFrameAndReactions(
     } else {
         reactionState.recomputeReactions(commitPlan.touchedIds + reactionReferenceChanges)
     }
+    if (!messageByIdAlreadyMatchesWindow(fastExtend)) messageById.retainTimelineWindow()
+    optimisticEdits.retainTimelineWindow()
 }
 
 /** Records an inbound-visible host performance attempt when a prepared batch includes a new inbound row. */
@@ -83,14 +93,15 @@ internal fun ConversationController.recordInboundVisibleAttemptIfNeeded(
     inboundVisibleHostGeneration += 1
 }
 
-/** Updates [ConversationController.cachedWindowIndexSnapshot] in O(delta) or clears it on replacement/departure. */
+/** Updates [ConversationController.cachedWindowIndexSnapshot] in O(delta), or clears it on eviction. */
 internal fun ConversationController.updateCachedIndexSnapshotAfterCommit(
     snapshot: WindowApplySnapshot,
     prepared: PreparedWindowApply,
     commitPlan: WindowApplyCommitPlan,
     fastExtend: Boolean,
+    evictedIds: List<String>,
 ) {
-    if (fastExtend && commitPlan.departedIds.isEmpty()) {
+    if (fastExtend && commitPlan.departedIds.isEmpty() && evictedIds.isEmpty()) {
         advanceCachedIndexSnapshot(
             baseSnapshot = prepared.compactedIndexSnapshot ?: snapshot.indexSnapshot,
             updatedRecords = updatedRecordsForFastCommit(prepared, commitPlan),

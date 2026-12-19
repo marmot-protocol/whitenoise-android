@@ -61,6 +61,22 @@ internal class PersistentTimelineList<T> private constructor(
         return PersistentTimelineList(replaceAt(root, shift, index, element), size, shift)
     }
 
+    /**
+     * Structural-sharing-aware list equality preserving the exact [List.equals] contract while
+     * skipping identical shared subtrees and checking modified tail leaves first.
+     */
+    override fun equals(other: Any?): Boolean =
+        when {
+            this === other -> true
+            other is PersistentTimelineList<*> ->
+                size == other.size &&
+                    shift == other.shift &&
+                    (size == 0 || nodesEqual(root, other.root, shift))
+            else -> super.equals(other)
+        }
+
+    override fun hashCode(): Int = super.hashCode()
+
     companion object {
         private const val BITS = 5
         private const val BRANCH = 1 shl BITS
@@ -148,6 +164,32 @@ internal class PersistentTimelineList<T> private constructor(
         }
 
         @Suppress("UNCHECKED_CAST")
+        private fun nodesEqual(
+            left: Array<Any?>,
+            right: Array<Any?>,
+            level: Int,
+        ): Boolean {
+            if (left === right) return true
+            var equal = left.size == right.size
+            // Scan from the tail so in-place tail replacements detect mismatches in O(1).
+            var index = left.lastIndex
+            while (index >= 0 && equal) {
+                equal =
+                    if (level == 0) {
+                        left[index] === right[index] || left[index] == right[index]
+                    } else {
+                        nodesEqual(
+                            left[index] as Array<Any?>,
+                            right[index] as Array<Any?>,
+                            level - BITS,
+                        )
+                    }
+                index -= 1
+            }
+            return equal
+        }
+
+        @Suppress("UNCHECKED_CAST")
         private fun replaceAt(
             node: Array<Any?>,
             level: Int,
@@ -196,6 +238,15 @@ internal class UniqueTimelineList(
             backing = backing.withReplaced(index, element),
             lineageId = lineageId,
         )
+
+    override fun equals(other: Any?): Boolean =
+        when {
+            this === other -> true
+            other is UniqueTimelineList -> backing == other.backing
+            else -> super.equals(other)
+        }
+
+    override fun hashCode(): Int = backing.hashCode()
 
     companion object {
         private val NEXT_LINEAGE_ID =

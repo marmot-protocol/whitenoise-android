@@ -37,24 +37,24 @@ internal class PersistentOverlayMap<K, V> private constructor(
     override fun containsKey(key: K): Boolean = overlay.containsKey(key) || base.containsKey(key)
 
     override val entries: Set<Map.Entry<K, V>>
-        get() =
-            if (overlay.isEmpty()) {
-                base.entries
-            } else {
-                OverlayEntrySet(base, overlay, size)
-            }
+        get() = OverlayEntrySet(base, overlay, size)
 
-    /** Returns an immutable map incorporating [updates] in O(overlay.size + updates.size). */
+    /**
+     * Returns an immutable map incorporating [updates]. Pure additions use O(overlay.size + updates.size);
+     * overwriting an existing [base] key compacts immediately so superseded values (including edited or
+     * deleted plaintext records) are never retained in the shared base.
+     */
     fun withPutAll(updates: Map<K, V>): PersistentOverlayMap<K, V> =
         when {
             updates.isEmpty() -> this
-            overlay.size + updates.size > MAX_OVERLAY_SIZE -> compactWith(updates)
+            overlay.size + updates.size > MAX_OVERLAY_SIZE || updates.keys.any { base.containsKey(it) } ->
+                compactWith(updates)
             else -> {
                 val nextOverlay = HashMap<K, V>(overlay.size + updates.size)
                 nextOverlay.putAll(overlay)
                 var added = 0
                 for ((key, value) in updates) {
-                    if (!nextOverlay.containsKey(key) && !base.containsKey(key)) {
+                    if (!nextOverlay.containsKey(key)) {
                         added += 1
                     }
                     nextOverlay[key] = value
@@ -74,6 +74,11 @@ internal class PersistentOverlayMap<K, V> private constructor(
         return PersistentOverlayMap(merged, emptyMap(), merged.size)
     }
 
+    private data class ImmutableEntry<K, V>(
+        override val key: K,
+        override val value: V,
+    ) : Map.Entry<K, V>
+
     private class OverlayEntrySet<K, V>(
         private val base: Map<K, V>,
         private val overlay: Map<K, V>,
@@ -87,10 +92,17 @@ internal class PersistentOverlayMap<K, V> private constructor(
 
                 private fun advance(): Map.Entry<K, V>? {
                     var found: Map.Entry<K, V>? =
-                        if (overlayIterator.hasNext()) overlayIterator.next() else null
+                        if (overlayIterator.hasNext()) {
+                            val entry = overlayIterator.next()
+                            ImmutableEntry(entry.key, entry.value)
+                        } else {
+                            null
+                        }
                     while (found == null && baseIterator.hasNext()) {
                         val candidate = baseIterator.next()
-                        if (!overlay.containsKey(candidate.key)) found = candidate
+                        if (!overlay.containsKey(candidate.key)) {
+                            found = ImmutableEntry(candidate.key, candidate.value)
+                        }
                     }
                     return found
                 }

@@ -2778,14 +2778,12 @@ class ConversationController(
             if (prepared.mode == WindowApplyMode.REPLACE) automaticPaging.newer.reset()
         }
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
-        readAnchoredAtSeconds.retainTimelineWindow()
-        pruneConfirmedOptimisticMessages()
-        retentionAtSendByMessageId.retainTimelineWindow()
+        if (!fastExtend || commitPlan.departedIds.isNotEmpty() || optimisticMessages.isNotEmpty()) {
+            readAnchoredAtSeconds.retainTimelineWindow()
+            retentionAtSendByMessageId.retainTimelineWindow()
+        }
         pruneMessageOverlaysToWindow()
-        pruneRetainedTimelineRows(prepared)
-        commitWindowFrameAndReactions(snapshot, prepared, commitPlan, fastExtend, previousFrame, installed?.frame)
-        if (!messageByIdAlreadyMatchesWindow(fastExtend)) messageById.retainTimelineWindow()
-        optimisticEdits.retainTimelineWindow()
+        finalizePreparedWindowCommit(snapshot, prepared, commitPlan, fastExtend, previousFrame, installed?.frame)
         val preparingInitialPresentation = !hasPreparedInitialPresentation
         markPagePublishedUnlessHeldForEventCards(preparingInitialPresentation, appliedRecords)
         val hydratedRecords =
@@ -2900,6 +2898,7 @@ class ConversationController(
         readAnchoredAtSeconds.remove(messageIdHex)
         deletedMessageIds = deletedMessageIds - messageIdHex
         reactionState.removeProjectedRecord(messageIdHex)
+        window.removeRetainedMention(messageIdHex)
         timelineItemsById.remove(itemId)
         timelineOrder.remove(itemId)
     }

@@ -122,21 +122,25 @@ internal fun ConversationController.installAuthoritativeOrder(
  * what MDK is following both survive. Rows without an ordinal, pending-bridge rows and optimistic
  * rows are never candidates.
  */
-internal fun ConversationController.pruneRetainedTimelineRows(prepared: PreparedWindowApply) {
+internal fun ConversationController.pruneRetainedTimelineRows(prepared: PreparedWindowApply): List<String> {
     val excess = timelineRecords.size - MAX_RETAINED_TIMELINE_ROWS
-    if (excess <= 0 || prepared.authoritativeOrder.isEmpty()) return
+    if (excess <= 0 || prepared.authoritativeOrder.isEmpty()) return emptyList()
     val windowLow = prepared.authoritativeOrder.values.min()
     val windowHigh = prepared.authoritativeOrder.values.max()
     val protected = prepared.authoritativeOrder.keys + pendingProjectionsAwaitingBridge.keys
-    timelineRecords.keys
-        .asSequence()
-        .filter { it !in protected }
-        .mapNotNull { id ->
-            authoritativeTimelineOrderByMessageId[id]?.let { id to distanceOutside(it, windowLow, windowHigh) }
-        }.filter { (_, distance) -> distance > 0uL }
-        .sortedByDescending { (_, distance) -> distance }
-        .take(excess)
-        .forEach { (id, _) -> removeProjectedRecord(id) }
+    val evicted =
+        timelineRecords.keys
+            .asSequence()
+            .filter { it !in protected }
+            .mapNotNull { id ->
+                authoritativeTimelineOrderByMessageId[id]?.let { id to distanceOutside(it, windowLow, windowHigh) }
+            }.filter { (_, distance) -> distance > 0uL }
+            .sortedByDescending { (_, distance) -> distance }
+            .take(excess)
+            .map { (id, _) -> id }
+            .toList()
+    evicted.forEach(::removeProjectedRecord)
+    return evicted
 }
 
 /**

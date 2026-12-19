@@ -32,7 +32,7 @@ internal fun timelineAnchorKeys(
     timelineAnchorKeys(
         rows = rows,
         publishedAnchorKeys = controller.publishedTimelineAnchorKeys,
-        mayContainHiddenRows = controller.timelineMayContainHiddenRows,
+        mayContainHiddenRows = controller.timelineMayContainHiddenRows || rows !== controller.timeline,
     )
 
 /**

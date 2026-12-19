@@ -30,7 +30,7 @@ internal fun conversationIncomingArrivals(
 }
 
 /** Finds [presentationId] scanning from the live tail so steady-state appends resolve in O(delta). */
-private fun indexOfPresentationIdFromTail(
+internal fun indexOfPresentationIdFromTail(
     timeline: List<TimelineMessage>,
     presentationId: String?,
 ): Int {
@@ -46,6 +46,12 @@ private fun indexOfPresentationIdFromTail(
     return found
 }
 
+/** True when [presentationId] is present in [timeline], scanning from the live tail in O(delta). */
+internal fun timelineContainsPresentationIdFromTail(
+    timeline: List<TimelineMessage>,
+    presentationId: String?,
+): Boolean = indexOfPresentationIdFromTail(timeline, presentationId) >= 0
+
 /**
  * Which rows the open chat has already rendered, so a row that a display-position reorder moves past the followed
  * anchor is never announced as an arrival. Rows the follow pass saw and rows an older page added above the anchor
@@ -56,9 +62,9 @@ internal class ConversationArrivalBaseline {
     private var lastLineageId: Long = 0L
     private var lastObservedSize: Int = 0
 
-    private fun isUnchangedLineage(timeline: List<TimelineMessage>): Boolean {
+    private fun isSameLineageAppend(timeline: List<TimelineMessage>): Boolean {
         val unique = timeline as? UniqueTimelineList ?: return false
-        return unique.lineageId != 0L && unique.lineageId == lastLineageId && unique.size == lastObservedSize
+        return unique.lineageId != 0L && unique.lineageId == lastLineageId && unique.size >= lastObservedSize
     }
 
     /** After any timeline change, rows up to the followed [anchorId] are known, including an older page above it. */
@@ -66,9 +72,10 @@ internal class ConversationArrivalBaseline {
         timeline: List<TimelineMessage>,
         anchorId: String?,
     ) {
-        if (anchorId == null || timeline.isEmpty() || isUnchangedLineage(timeline)) return
+        if (anchorId == null || timeline.isEmpty()) return
         val end = indexOfPresentationIdFromTail(timeline, anchorId)
-        for (index in 0..end) renderedIds += timeline[index].presentationId
+        val startIndex = if (isSameLineageAppend(timeline)) lastObservedSize else 0
+        for (index in startIndex..end) renderedIds += timeline[index].presentationId
     }
 
     // Rows a newer page adds while the window is detached from the live tail are history, not arrivals.
