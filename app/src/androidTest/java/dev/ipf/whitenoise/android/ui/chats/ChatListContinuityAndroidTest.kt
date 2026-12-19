@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,8 @@ import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
+import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
+import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -613,6 +616,10 @@ class ChatListContinuityAndroidTest {
             if (fadeProbe) {
                 // Keep editor focus but stop the OS keyboard from disabling the fade masks during capture.
                 InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) { screen() }
+            } else if (bindAccount) {
+                // In the shell, this anchor lifts Scroll to top above the New Message button.
+                val floatingControls = remember { FloatingDictationAnchor() }
+                CompositionLocalProvider(LocalFloatingDictationAnchor provides floatingControls) { screen() }
             } else {
                 screen()
             }
