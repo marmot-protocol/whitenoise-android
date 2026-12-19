@@ -24,7 +24,7 @@ internal fun ConversationController.forwardLocalCandidateIndices(item: TimelineM
 
 /**
  * Checks which [candidateIndices] of [messageIdHex] have readable local bytes in Android's host cache or
- * MarmotKit's retained attachment store without starting a network download or reading plaintext bytes.
+ * MarmotKit's retained attachment store without starting network downloads or returning attachment bytes to Kotlin.
  */
 internal suspend fun ConversationController.resolveLocalForwardAttachmentIndices(
     messageIdHex: String,
@@ -38,8 +38,8 @@ internal suspend fun ConversationController.resolveLocalForwardAttachmentIndices
 /**
  * Resolves local forward availability across [slots] in one off-main pass: checks host memory and disk caches first,
  * then batches any remaining slots through `attachmentLocalAssets` in chunks of [NATIVE_ATTACHMENT_TARGET_LIMIT].
- * Never triggers network acquisition or decrypts bytes into RAM, and discards late results after an account or
- * runtime change.
+ * Never triggers network acquisition or returns plaintext bytes to Kotlin, and discards late results after an
+ * account or runtime change.
  */
 @Suppress("MaxLineLength") // Single-parameter signature kept on one line by ktlint.
 internal suspend fun ConversationController.resolveLocalForwardAttachmentSlots(slots: List<ForwardLocalAttachmentSlot>): Set<ForwardLocalAttachmentSlot> {
@@ -55,16 +55,22 @@ internal suspend fun ConversationController.resolveLocalForwardAttachmentSlots(s
     val missingAfterSync = uniqueSlots.filterNot(available::contains)
     if (missingAfterSync.isNotEmpty()) {
         val stillMissing = probeHydratedHostSlots(account, groupIdHex, missingAfterSync, available)
-        if (stillMissing.isNotEmpty()) {
-            probeNativeRetainedSlots(account, groupIdHex, stillMissing, available)
+        if (stillMissing.isNotEmpty() && ownsForwardProbe(account, generation, groupIdHex)) {
+            probeNativeRetainedSlots(account, generation, groupIdHex, stillMissing, available)
         }
     }
-    val sameOwner =
-        appState.activeAccountRef == account &&
-            appState.runtimeGeneration == generation &&
-            group.groupIdHex == groupIdHex
-    return if (sameOwner) available else emptySet()
+    return if (ownsForwardProbe(account, generation, groupIdHex)) available else emptySet()
 }
+
+/** True while this controller still represents the same active account, runtime generation and group. */
+private fun ConversationController.ownsForwardProbe(
+    account: String,
+    generation: Int,
+    groupIdHex: String,
+): Boolean =
+    appState.activeAccountRef == account &&
+        appState.runtimeGeneration == generation &&
+        group.groupIdHex == groupIdHex
 
 /** Hydrates host disk availability for [slots] off-main and returns those still absent from host storage. */
 private suspend fun ConversationController.probeHydratedHostSlots(
@@ -91,15 +97,22 @@ private suspend fun ConversationController.probeHydratedHostSlots(
     return stillMissing
 }
 
-/** Queries MarmotKit's retained attachment metadata in bounded batches without acquiring or decrypting bytes. */
+/**
+ * Queries MarmotKit's retained attachment metadata in bounded batches without starting downloads or returning
+ * plaintext bytes to Kotlin. Presence requires a non-null verification verdict (matching
+ * `NativeAttachmentLocalAccess`); `AppStateForwardTransport` enforces `requireForwardable()` on the forward
+ * path just like locator-backed attachments.
+ */
 private suspend fun ConversationController.probeNativeRetainedSlots(
     account: String,
+    generation: Int,
     groupIdHex: String,
     slots: List<ForwardLocalAttachmentSlot>,
     available: MutableSet<ForwardLocalAttachmentSlot>,
 ) {
     val resolved =
         slots.mapNotNull { slot ->
+            if (!ownsForwardProbe(account, generation, groupIdHex)) return
             val request =
                 AttachmentTransferRequest(
                     accountRef = account,
@@ -114,6 +127,7 @@ private suspend fun ConversationController.probeNativeRetainedSlots(
             ResolvedForwardNativeSlot(slot, target)
         }
     resolved.chunked(NATIVE_ATTACHMENT_TARGET_LIMIT).forEach { chunk ->
+        if (!ownsForwardProbe(account, generation, groupIdHex)) return
         val assets =
             runCatchingCancellable {
                 appState.marmotIo {

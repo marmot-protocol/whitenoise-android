@@ -2,29 +2,32 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.PendingForwardRequest
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndices
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 
 /** Remembers a viewer-scoped native-retained forward availability cache bound to [controller]. */
 @Composable
 internal fun rememberMediaViewerForwardNativeCache(controller: ConversationController): MediaViewerForwardNativeCache {
-    val scope = rememberCoroutineScope()
-    val cache = remember(controller, scope) { MediaViewerForwardNativeCache(controller, scope) }
+    val cache = remember(controller) { MediaViewerForwardNativeCache(controller) }
     DisposableEffect(cache) {
         onDispose { cache.clear() }
     }
     return cache
 }
 
-/** Identifies one native-probe query by media cache revision and the host-missing attachment indices. */
+/** Identifies one native-probe query by owner identity, cache revision and host-missing attachment indices. */
 private data class NativeProbeKey(
+    val accountRef: String?,
+    val runtimeGeneration: Int,
     val revision: Long,
     val missing: List<Int>,
 )
@@ -35,31 +38,32 @@ private data class NativeProbeEntry(
     val available: Set<Int>,
 )
 
-/** Tracks an in-flight probe job together with the query key it was launched for. */
-private data class ActiveNativeProbe(
-    val key: NativeProbeKey,
-    val job: Job,
-)
-
 /**
- * Caches off-main MarmotKit retained-attachment probes per viewer message at a specific media cache revision.
- * Reading [cachedIndicesFor] subscribes only the calling viewer or request scope to that message's entry and
- * stays fail-closed until the current revision's probe finishes.
+ * Caches off-main MarmotKit retained-attachment probes per viewer message keyed by owner, runtime generation and
+ * media cache revision. All read helpers are pure and fail closed until [ObserveProbe] settles for the live key.
  */
 internal class MediaViewerForwardNativeCache(
     private val controller: ConversationController,
-    private val scope: CoroutineScope,
 ) {
     private val resolvedByMessage = mutableStateMapOf<String, NativeProbeEntry>()
-    private val inFlight = mutableMapOf<String, ActiveNativeProbe>()
+
+    /** Locator-less attachment indices on [item] currently absent from Android's host caches. */
+    fun missingHostIndicesFor(item: TimelineMessage): List<Int> {
+        val messageIdHex = item.record.messageIdHex
+        return controller.forwardLocalCandidateIndices(item).filterNot { index ->
+            controller.hasCachedAttachment(messageIdHex, index)
+        }
+    }
 
     /**
-     * Returns host-cached plus revision-matched native-retained indices for [candidateIndices], scheduling one
-     * off-main probe per `(messageIdHex, revision, missing)` whenever a locator-less slot is absent from host cache.
+     * Pure read returning host-cached plus settled native-retained indices for [candidateIndices] at the exact
+     * `(accountRef, runtimeGeneration, revision)` key. Never launches side effects during composition or clicks.
      */
     fun cachedIndicesFor(
         messageIdHex: String,
         candidateIndices: List<Int>,
+        accountRef: String?,
+        runtimeGeneration: Int,
         revision: Long,
     ): Set<Int> {
         if (candidateIndices.isEmpty()) return emptySet()
@@ -68,59 +72,104 @@ internal class MediaViewerForwardNativeCache(
                 controller.hasCachedAttachment(messageIdHex, index)
             }
         val missing = candidateIndices.filterNot(hostCached::contains)
-        val key = NativeProbeKey(revision, missing)
-        val probed = if (missing.isNotEmpty()) resolvedByMessage[messageIdHex] else null
-        return when {
-            missing.isEmpty() -> hostCached
-            probed != null && probed.key == key -> hostCached + probed.available
-            else -> {
-                scheduleProbe(messageIdHex, key)
-                hostCached
+        val probed =
+            if (missing.isEmpty()) {
+                null
+            } else {
+                val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
+                resolvedByMessage[messageIdHex]?.takeIf { it.key == key }
+            }
+        return if (probed != null) hostCached + probed.available else hostCached
+    }
+
+    /** True while [item] has host-missing locator-less slots whose probe for the exact live key has not settled. */
+    fun isProbePending(
+        item: TimelineMessage?,
+        accountRef: String?,
+        runtimeGeneration: Int,
+        revision: Long,
+    ): Boolean {
+        val missing = if (item != null && accountRef != null) missingHostIndicesFor(item) else emptyList()
+        if (missing.isEmpty()) return false
+        val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
+        return resolvedByMessage[requireNotNull(item).record.messageIdHex]?.key != key
+    }
+
+    /** Runs one lifecycle-bound off-main native probe for [item] whenever its live probe key is unsettled. */
+    @Composable
+    @Suppress("FunctionNaming")
+    fun ObserveProbe(
+        item: TimelineMessage?,
+        accountRef: String?,
+        runtimeGeneration: Int,
+        revision: Long,
+    ) {
+        if (item == null || accountRef == null) return
+        val messageIdHex = item.record.messageIdHex
+        val missing = missingHostIndicesFor(item)
+        if (missing.isEmpty()) return
+        val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
+        LaunchedEffect(messageIdHex, key) {
+            if (resolvedByMessage[messageIdHex]?.key == key) return@LaunchedEffect
+            val resolved = controller.resolveLocalForwardAttachmentIndices(messageIdHex, key.missing)
+            val sameOwner =
+                controller.appState.activeAccountRef == accountRef &&
+                    controller.appState.runtimeGeneration == runtimeGeneration
+            if (sameOwner) {
+                resolvedByMessage[messageIdHex] = NativeProbeEntry(key, resolved)
             }
         }
     }
 
-    /** True while [page]'s message has missing host slots whose native probe at [revision] has not settled yet. */
-    fun isProbePendingForPage(
-        page: MediaViewerPage?,
-        revision: Long,
-    ): Boolean {
-        val messageId = page?.messageIdHex
-        val item = messageId?.let { id -> controller.timeline.firstOrNull { it.record.messageIdHex == id } }
-        val missing =
-            item
-                ?.let { row ->
-                    controller.forwardLocalCandidateIndices(row).filterNot { index ->
-                        controller.hasCachedAttachment(row.record.messageIdHex, index)
-                    }
-                }.orEmpty()
-        if (messageId == null || missing.isEmpty()) return false
-        return resolvedByMessage[messageId]?.key != NativeProbeKey(revision, missing)
-    }
-
-    /** Cancels in-flight probes and clears cached verdicts when the viewer's controller leaves composition. */
+    /** Clears settled probe verdicts when the viewer's controller leaves composition. */
     fun clear() {
-        inFlight.values.forEach { it.job.cancel() }
-        inFlight.clear()
         resolvedByMessage.clear()
     }
+}
 
-    /** Runs at most one native probe per `(messageIdHex, revision, missing)` off the main thread. */
-    private fun scheduleProbe(
-        messageIdHex: String,
-        key: NativeProbeKey,
-    ) {
-        val current = inFlight[messageIdHex]
-        if (current?.key == key && current.job.isActive) return
-        current?.job?.cancel()
-        val job =
-            scope.launch {
-                val resolved = controller.resolveLocalForwardAttachmentIndices(messageIdHex, key.missing)
-                if (inFlight[messageIdHex]?.key == key) {
-                    resolvedByMessage[messageIdHex] = NativeProbeEntry(key, resolved)
-                    inFlight.remove(messageIdHex)
-                }
-            }
-        inFlight[messageIdHex] = ActiveNativeProbe(key, job)
+/**
+ * Keeps an active viewer forward picker alive while a same-source native re-probe settles after a cache trim,
+ * while discarding immediately if the source message, caption, expiry or owner changed.
+ */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun MediaViewerForwardRequestHost(
+    appState: WhiteNoiseAppState,
+    owner: ConversationMediaViewerOwner,
+    activeRequest: PendingForwardRequest?,
+    requestedItem: TimelineMessage?,
+    settledEligibility: ForwardEligibility?,
+    prospectiveEligibility: ForwardEligibility?,
+    nativeCache: MediaViewerForwardNativeCache,
+    revision: Long,
+    onDiscard: () -> Unit,
+) {
+    if (activeRequest == null) return
+    val account = appState.activeAccountRef
+    val generation = appState.runtimeGeneration
+    nativeCache.ObserveProbe(requestedItem, account, generation, revision)
+    val settledPayload = (settledEligibility as? ForwardEligibility.Eligible)?.payload
+    val prospectivePayload = (prospectiveEligibility as? ForwardEligibility.Eligible)?.payload
+    val expectedPayload = activeRequest.payloads.singleOrNull()
+    val awaitingProbe =
+        expectedPayload != null &&
+            prospectivePayload == expectedPayload &&
+            nativeCache.isProbePending(requestedItem, account, generation, revision)
+    val requestValid = expectedPayload != null && (settledPayload == expectedPayload || awaitingProbe)
+    LaunchedEffect(activeRequest.requestId, requestValid) {
+        if (!requestValid) {
+            appState.forwardRequestPersistence.discard(activeRequest.requestId)
+            onDiscard()
+        }
+    }
+    if (requestValid) {
+        ForwardMessageSheet(
+            appState = appState,
+            payloads = activeRequest.payloads,
+            sourceAccountRef = owner.accountRef,
+            originGroupIdHex = owner.conversationId,
+            newRequestId = activeRequest.requestId,
+            onDismiss = onDiscard,
+        )
     }
 }

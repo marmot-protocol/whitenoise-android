@@ -74,6 +74,7 @@ private fun TimelineMessage.reusesSelectionProjection(selection: BatchMessageSel
  * Reconciles only the selected snapshots when the cache or selection changes. Reading the revision inside
  * [snapshotFlow] leaves composition alone. Rows outside the loaded window retain their last known snapshot.
  * An empty selection has nothing to reconcile, so it reads none of [timeline]'s whole-timeline lookups.
+ * Removals for deleted, pending-removed and invalid rows apply synchronously before any off-main native probe.
  */
 @Suppress("LongParameterList")
 internal suspend fun observeBatchSelectionCache(
@@ -85,19 +86,90 @@ internal suspend fun observeBatchSelectionCache(
     mediaCacheRevisionState: State<Long>,
 ) {
     snapshotFlow {
-        val selection = selectedMessages.toMap()
+        val selectedIds = selectedMessages.keys.toSet()
         val tracksCache =
-            selection.keys.any { id -> timeline.selectableMessages[id]?.action?.forwardingUsesMediaCache == true }
-        selection to if (tracksCache) mediaCacheRevisionState.value else null
-    }.collectLatest { (selection) ->
-        if (selection.isEmpty()) return@collectLatest
-        val nativeByMessage = resolveBatchNativeForwardSlots(selection.keys, timeline, controller)
-        val refreshedVisible =
-            buildMap {
-                selection.keys.forEach { id ->
-                    val visible = timeline.selectableMessages[id] ?: return@forEach
-                    val refreshed =
-                        if (visible.action.forwardingUsesMediaCache) {
+            selectedIds.any { id -> timeline.selectableMessages[id]?.action?.forwardingUsesMediaCache == true }
+        selectedIds to if (tracksCache) mediaCacheRevisionState.value else null
+    }.collectLatest { (selectedIds, observedRevision) ->
+        if (selectedIds.isEmpty()) return@collectLatest
+        val missingSlots = collectMissingBatchNativeForwardSlots(selectedIds, timeline, controller)
+        val pendingProbeIds = missingSlots.mapTo(mutableSetOf()) { it.messageIdHex }
+        applyBatchSelectionReconciliation(
+            controller = controller,
+            selectedMessages = selectedMessages,
+            timeline = timeline,
+            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
+            eligibilityNowSeconds = eligibilityNowSeconds,
+            nativeByMessage = emptyMap(),
+            preserveExistingIds = pendingProbeIds,
+        )
+        if (missingSlots.isEmpty()) return@collectLatest
+        val liveMissingSlots = missingSlots.filter { it.messageIdHex in selectedMessages }
+        if (liveMissingSlots.isEmpty()) return@collectLatest
+        val nativeByMessage =
+            controller
+                .resolveLocalForwardAttachmentSlots(liveMissingSlots)
+                .groupBy({ it.messageIdHex }, { it.attachmentIndex })
+                .mapValues { (_, indices) -> indices.toSet() }
+        if (observedRevision != null && controller.appState.mediaCacheRevision.value != observedRevision) {
+            return@collectLatest
+        }
+        applyBatchSelectionReconciliation(
+            controller = controller,
+            selectedMessages = selectedMessages,
+            timeline = timeline,
+            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
+            eligibilityNowSeconds = eligibilityNowSeconds,
+            nativeByMessage = nativeByMessage,
+            preserveExistingIds = emptySet(),
+        )
+    }
+}
+
+/** Collects selected locator-less media slots that are currently missing from Android's host caches. */
+private fun collectMissingBatchNativeForwardSlots(
+    selectedIds: Set<String>,
+    timeline: ConversationTimelineSelectionIndex,
+    controller: ConversationController,
+): List<ForwardLocalAttachmentSlot> =
+    buildList {
+        selectedIds.forEach { id ->
+            val visible = timeline.selectableMessages[id] ?: return@forEach
+            if (!visible.action.forwardingUsesMediaCache) return@forEach
+            val row = timeline.visibleRowsByMessageId[id] ?: return@forEach
+            controller.forwardLocalCandidateIndices(row).forEach { index ->
+                if (!controller.hasCachedAttachment(id, index)) {
+                    add(ForwardLocalAttachmentSlot(id, index))
+                }
+            }
+        }
+    }
+
+/**
+ * Reconciles currently selected entries against visible rows without resurrecting deselected ids. Rows in
+ * [preserveExistingIds] keep their last settled media snapshot while an off-main native probe is in flight,
+ * while deletions and invalidations still remove them immediately.
+ */
+@Suppress("LongParameterList")
+private fun applyBatchSelectionReconciliation(
+    controller: ConversationController,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
+    timeline: ConversationTimelineSelectionIndex,
+    pendingTimelineRemovedMessageIds: Set<String>,
+    eligibilityNowSeconds: ULong,
+    nativeByMessage: Map<String, Set<Int>>,
+    preserveExistingIds: Set<String>,
+) {
+    val currentSelection = selectedMessages.toMap()
+    if (currentSelection.isEmpty()) return
+    val refreshedVisible =
+        buildMap {
+            currentSelection.forEach { (id, existing) ->
+                val visible = timeline.selectableMessages[id] ?: return@forEach
+                val refreshed =
+                    when {
+                        id in preserveExistingIds -> existing
+                        visible.action.forwardingUsesMediaCache ->
                             timeline.visibleRowsByMessageId[id]?.let {
                                 selectableMessageProjection(
                                     it,
@@ -106,51 +178,25 @@ internal suspend fun observeBatchSelectionCache(
                                     nativeByMessage[id].orEmpty(),
                                 )
                             }
-                        } else {
-                            visible
-                        }
-                    if (refreshed != null) put(id, refreshed)
-                }
+                        else -> visible
+                    }
+                if (refreshed != null) put(id, refreshed)
             }
-        val reconciled =
-            reconcileBatchSelections(
-                selected = selection,
-                selectableVisible = refreshedVisible,
-                deletedMessageIds = controller.deletedMessageIds,
-                pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
-                invalidVisibleMessageIds = timeline.invalidVisibleMessageIds,
-            )
-        selection.keys.filterNot(reconciled::containsKey).forEach(selectedMessages::remove)
-        reconciled.forEach { (messageId, updated) ->
-            if (selectedMessages[messageId] != updated) selectedMessages[messageId] = updated
+        }
+    val reconciled =
+        reconcileBatchSelections(
+            selected = currentSelection,
+            selectableVisible = refreshedVisible,
+            deletedMessageIds = controller.deletedMessageIds,
+            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
+            invalidVisibleMessageIds = timeline.invalidVisibleMessageIds,
+        )
+    currentSelection.keys.filterNot(reconciled::containsKey).forEach(selectedMessages::remove)
+    reconciled.forEach { (messageId, updated) ->
+        if (messageId in selectedMessages && selectedMessages[messageId] != updated) {
+            selectedMessages[messageId] = updated
         }
     }
-}
-
-/** Batches off-main native-retained probes for selected messages with locator-less media missing from host cache. */
-private suspend fun resolveBatchNativeForwardSlots(
-    selectedIds: Set<String>,
-    timeline: ConversationTimelineSelectionIndex,
-    controller: ConversationController,
-): Map<String, Set<Int>> {
-    val missingSlots =
-        buildList {
-            selectedIds.forEach { id ->
-                val visible = timeline.selectableMessages[id] ?: return@forEach
-                if (!visible.action.forwardingUsesMediaCache) return@forEach
-                val row = timeline.visibleRowsByMessageId[id] ?: return@forEach
-                controller.forwardLocalCandidateIndices(row).forEach { index ->
-                    if (!controller.hasCachedAttachment(id, index)) {
-                        add(ForwardLocalAttachmentSlot(id, index))
-                    }
-                }
-            }
-        }
-    if (missingSlots.isEmpty()) return emptyMap()
-    return controller
-        .resolveLocalForwardAttachmentSlots(missingSlots)
-        .groupBy({ it.messageIdHex }, { it.attachmentIndex })
-        .mapValues { (_, indices) -> indices.toSet() }
 }
 
 /** Only delivered messages with accepted media can gain or lose Forward as cached bytes change. */

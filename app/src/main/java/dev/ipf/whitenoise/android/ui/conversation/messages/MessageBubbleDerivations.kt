@@ -107,6 +107,14 @@ internal class BubbleLocalForwardCacheState(
     val readCurrent: () -> Set<Int>,
 )
 
+/** Settled native probe verdict scoped to one account, runtime generation and media cache revision. */
+private data class BubbleNativeProbeVerdict(
+    val accountRef: String?,
+    val runtimeGeneration: Int,
+    val revision: Long,
+    val available: Set<Int>,
+)
+
 /** Observes host and native retained availability only for locator-less attachments on [messageId]. */
 @Composable
 private fun rememberBubbleLocalForwardCacheState(
@@ -120,21 +128,37 @@ private fun rememberBubbleLocalForwardCacheState(
             { cacheOnlyIndices.filterTo(mutableSetOf()) { controller.hasCachedAttachment(messageId, it) } }
         }
     val cachedSources = remember(readHostCache) { mutableStateOf<Set<Int>>(readHostCache()) }
-    val probedNative = remember(readHostCache) { mutableStateOf<Pair<Long, Set<Int>>?>(null) }
+    val probedNative = remember(readHostCache) { mutableStateOf<BubbleNativeProbeVerdict?>(null) }
     if (cacheOnlyIndices.isNotEmpty()) {
         LaunchedEffect(readHostCache, appState) {
             appState.mediaCacheRevision.collectLatest { revision ->
+                val account = appState.activeAccountRef
+                val generation = appState.runtimeGeneration
                 val hostCached = readHostCache()
-                cachedSources.value = hostCached
                 val missing = cacheOnlyIndices.filterNot(hostCached::contains)
-                val nativeCached =
-                    if (missing.isEmpty()) {
-                        emptySet()
-                    } else {
-                        controller.resolveLocalForwardAttachmentIndices(messageId, missing)
-                    }
-                probedNative.value = revision to nativeCached
-                cachedSources.value = hostCached + nativeCached
+                if (missing.isEmpty()) {
+                    probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, emptySet())
+                    cachedSources.value = hostCached
+                    return@collectLatest
+                }
+                val previous = probedNative.value
+                val sameOwnerAsPrevious =
+                    previous != null && previous.accountRef == account && previous.runtimeGeneration == generation
+                if (!sameOwnerAsPrevious) {
+                    cachedSources.value = hostCached
+                } else if (hostCached.isNotEmpty()) {
+                    cachedSources.value = cachedSources.value + hostCached
+                }
+                val nativeCached = controller.resolveLocalForwardAttachmentIndices(messageId, missing)
+                val stillSameOwner =
+                    appState.activeAccountRef == account && appState.runtimeGeneration == generation
+                if (stillSameOwner) {
+                    probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, nativeCached)
+                    cachedSources.value = readHostCache() + nativeCached
+                } else {
+                    probedNative.value = null
+                    cachedSources.value = emptySet()
+                }
             }
         }
     }
@@ -142,11 +166,16 @@ private fun rememberBubbleLocalForwardCacheState(
         BubbleLocalForwardCacheState(
             cachedSources = cachedSources,
             readCurrent = {
+                val account = appState.activeAccountRef
+                val generation = appState.runtimeGeneration
                 val revision = appState.mediaCacheRevision.value
                 val native =
                     probedNative.value
-                        ?.takeIf { it.first == revision }
-                        ?.second
+                        ?.takeIf {
+                            it.accountRef == account &&
+                                it.runtimeGeneration == generation &&
+                                it.revision == revision
+                        }?.available
                         .orEmpty()
                 readHostCache() + native
             },
