@@ -1213,6 +1213,9 @@
     <string name="contact_field_phone">Téléphone</string>
     <string name="contact_field_email">E-mail</string>
     <string name="contact_read_failed">Impossible de lire le contact</string>
+    <string name="contact_picker_unavailable">Aucune application de contacts n’est disponible</string>
+    <string name="photo_picker_unavailable">Aucun sélecteur de photos n’est disponible</string>
+    <string name="document_picker_unavailable">Aucun sélecteur de fichiers n’est disponible</string>
     <string name="location_permission_denied">Autorisation de localisation refusée</string>
     <string name="media_no_app_to_open">Aucune application installée pour ouvrir ce fichier</string>
     <string name="media_couldnt_open">Impossible d\'ouvrir le fichier</string>

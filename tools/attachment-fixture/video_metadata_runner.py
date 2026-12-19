@@ -15,7 +15,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import threading
 import time
 
 from apk_physical_runner import IDENTITY, PHYSICAL_PROFILE, installed_identity
@@ -23,6 +22,7 @@ from budget_checker import PROFILES
 from device_runner import APP, DIAGNOSTIC_EXCEPTIONS, adb_command, subprocess_text
 from fixture_relay import FixtureRelay
 from fixture_server import FixtureServer
+from fixture_services import FixtureServices
 from media_lifecycle_runner import failure_kind, metrics_of, passed
 from video_metadata_checker import SCOPE, check_video_metadata
 
@@ -82,18 +82,12 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
     report = {"schema": 1, "scope": SCOPE, "device_kind": "emulator", "qualified": False, "metrics": [],
               "deferred": list(DEFERRED)}
     start = len(server.ledger.snapshot())
-    forwards, threads, started, failure = [], [], [], None
+    services = FixtureServices(server, relay, adb_command, adb, serial)
+    failure = None
     stage = "setup"
     try:
-        for service in (server, relay):
-            thread = threading.Thread(target=service.serve_forever, daemon=True)
-            thread.start()
-            threads.append(thread)
-            started.append(service)
-        ports = (server.server_port, relay.port)
-        for port in ports:
-            adb_command(adb, serial, "reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
-            forwards.append(port)
+        ports = services.start()
+        services.bind(ports)
         stage = "instrumentation"
         output_text = instrument(adb, serial, ports)
         report["metrics"] = metrics_of(output_text)
@@ -119,18 +113,7 @@ def run(adb, serial, root, output, budget_profile="reference-api30-arm64"):
         report["qualified"] = (report.get("instrumentation_passed", False)
                                and report["video_metadata_check"]["passed"]
                                and report.get("environment") == PROFILES[budget_profile] and failure is None)
-        report["reverse_cleanup_failed"] = False
-        for port in forwards:
-            try:
-                adb_command(adb, serial, "reverse", "--remove", f"tcp:{port}")
-            except (subprocess.SubprocessError, OSError):
-                report["reverse_cleanup_failed"] = True
-        for service in (server, relay):
-            if service in started:
-                service.shutdown()
-            service.server_close()
-        for thread in threads:
-            thread.join(5)
+        report["reverse_cleanup_failed"] = services.close()
         report["qualified"] = report["qualified"] and not report["reverse_cleanup_failed"]
         output.write_text(json.dumps(report, indent=2) + "\n")
     if failure is not None or not report["qualified"]:

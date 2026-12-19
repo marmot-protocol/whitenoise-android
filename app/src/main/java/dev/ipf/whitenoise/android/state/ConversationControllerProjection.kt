@@ -17,13 +17,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-internal fun ConversationController.pruneConfirmedOptimisticMessages() {
-    confirmedOptimisticMessageKeys(
-        optimisticKeys = optimisticMessages.keys,
-        projectedMessageIds = timelineRecords.keys,
-    ).forEach(optimisticMessages::remove)
-}
-
 /** Only newly delivered live events are timed; initial, paging and refresh rows are excluded. */
 internal fun ConversationController.recordMembershipProjectionArrival(change: TimelineMessageChangeFfi.Upsert) {
     if (change.trigger != TimelineUpdateTriggerFfi.NEW_MESSAGE &&
@@ -203,9 +196,7 @@ internal fun ConversationController.upsertProjectedRecord(
         // downloadMedia round-trip — re-downloading bytes we literally
         // just uploaded.
         handoffOwnMediaCacheOnReconcile(optimisticKey, record)
-        optimisticMessages.remove(optimisticKey)
-        optimisticSendPhases.remove(optimisticKey)
-        messageById.remove(optimisticId)
+        retireReconciledOptimistic(optimisticKey, optimisticId, record.messageIdHex)
         if (optimisticId == acceptedPendingTextOptimisticId) {
             acceptedPendingTextOptimisticIds.remove(record.messageIdHex)
         }
@@ -346,6 +337,10 @@ private fun ConversationController.logTimelineInversionsForDebug(
     expectedHandoffPreserves: Set<String>,
 ) {
     if (!BuildConfig.DEBUG) return
+    if (timelineItemsById.nonAuthoritativeCount == 0 && optimisticMessages.isEmpty()) {
+        loggedTimelineOrderingInversionPairs = emptySet()
+        return
+    }
     val inversionsByPair =
         adjacentTimelineInversions(rows)
             .filterNot { inversion ->
@@ -543,7 +538,7 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
     // When no row owns a deadline, keep the no-filter-allocation fast path.
     val candidates =
         if (optimisticMessages.isEmpty()) loadedProjectedRows() else optimisticMessages.values + loadedProjectedRows()
-    val hasExpiryCandidate = candidates.any(::hasLocalExpiryDeadline)
+    val hasExpiryCandidate = hasAnyLocalExpiryDeadline()
     val live =
         if (!hasExpiryCandidate) {
             candidates
@@ -572,7 +567,11 @@ internal fun ConversationController.publishTimelineFromIndexesInternal() {
         }
     val aggregated = aggregateTimelineEdits()
     pruneConfirmedOptimisticEdits(aggregated)
-    timeline = orderTimelineMessagesForDisplay(withOptimisticEditOverlays(visible))
+    publishTimelineSnapshot(
+        nextTimeline = orderTimelineMessagesForDisplay(withOptimisticEditOverlays(visible)),
+        mayContainHiddenRows = timelineItemsById.maybeHiddenRowCount > 0,
+        mayHaveRetentionExpiries = hasExpiryCandidate,
+    )
     if (timelinePresentationIds.isNotEmpty()) {
         timelinePresentationIds.keys.retainAll(timeline.mapTo(HashSet()) { it.record.messageIdHex })
     }

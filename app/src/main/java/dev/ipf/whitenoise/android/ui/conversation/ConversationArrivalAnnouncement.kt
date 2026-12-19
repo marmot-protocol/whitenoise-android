@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 import android.content.res.Resources
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.UniqueTimelineList
 import dev.ipf.whitenoise.android.state.isChatOrThreadMessage
 
 /**
@@ -16,13 +17,54 @@ internal fun conversationIncomingArrivals(
     previousRowIds: Set<String>,
     isMine: (TimelineMessage) -> Boolean,
 ): List<TimelineMessage> {
-    val previousIndex = renderedTimeline.indexOfFirst { it.presentationId == previousLatestId }
-    if (previousIndex < 0) return emptyList()
-    return renderedTimeline
-        .drop(previousIndex + 1)
-        .filter { row ->
-            row.isChatOrThreadMessage() && row.presentationId !in previousRowIds && !isMine(row)
+    val previousIndex = indexOfPresentationIdFromTail(renderedTimeline, previousLatestId)
+    if (previousIndex < 0 || previousIndex >= renderedTimeline.lastIndex) return emptyList()
+    val arrivals = ArrayList<TimelineMessage>(renderedTimeline.lastIndex - previousIndex)
+    for (index in (previousIndex + 1) until renderedTimeline.size) {
+        val row = renderedTimeline[index]
+        if (row.isChatOrThreadMessage() && row.presentationId !in previousRowIds && !isMine(row)) {
+            arrivals.add(row)
         }
+    }
+    return arrivals
+}
+
+/** Finds [presentationId] scanning from the live tail so steady-state appends resolve in O(delta). */
+internal fun indexOfPresentationIdFromTail(
+    timeline: List<TimelineMessage>,
+    presentationId: String?,
+): Int {
+    var found = -1
+    if (presentationId != null) {
+        for (index in timeline.lastIndex downTo 0) {
+            if (timeline[index].presentationId == presentationId) {
+                found = index
+                break
+            }
+        }
+    }
+    return found
+}
+
+/** True when [presentationId] is present in [timeline], scanning from the live tail in O(delta). */
+internal fun timelineContainsPresentationIdFromTail(
+    timeline: List<TimelineMessage>,
+    presentationId: String?,
+): Boolean = indexOfPresentationIdFromTail(timeline, presentationId) >= 0
+
+/** Finds [messageId] scanning from the live tail so incoming-append landing probes resolve in O(delta). */
+internal fun indexOfMessageIdFromTail(
+    timeline: List<TimelineMessage>,
+    messageId: String,
+): Int {
+    var found = -1
+    for (index in timeline.lastIndex downTo 0) {
+        if (timeline[index].record.messageIdHex == messageId) {
+            found = index
+            break
+        }
+    }
+    return found
 }
 
 /**
@@ -32,14 +74,23 @@ internal fun conversationIncomingArrivals(
  */
 internal class ConversationArrivalBaseline {
     private val renderedIds = HashSet<String>()
+    private var lastLineageId: Long = 0L
+    private var lastObservedSize: Int = 0
+
+    private fun isSameLineageAppend(timeline: List<TimelineMessage>): Boolean {
+        val unique = timeline as? UniqueTimelineList ?: return false
+        return unique.lineageId != 0L && unique.lineageId == lastLineageId && unique.size >= lastObservedSize
+    }
 
     /** After any timeline change, rows up to the followed [anchorId] are known, including an older page above it. */
     fun noteRendered(
         timeline: List<TimelineMessage>,
         anchorId: String?,
     ) {
-        val end = timeline.indexOfFirst { it.presentationId == anchorId }
-        for (index in 0..end) renderedIds += timeline[index].presentationId
+        if (anchorId == null || timeline.isEmpty()) return
+        val end = indexOfPresentationIdFromTail(timeline, anchorId)
+        val startIndex = if (isSameLineageAppend(timeline)) lastObservedSize else 0
+        for (index in startIndex..end) renderedIds += timeline[index].presentationId
     }
 
     // Rows a newer page adds while the window is detached from the live tail are history, not arrivals.
@@ -53,7 +104,17 @@ internal class ConversationArrivalBaseline {
         timeline: List<TimelineMessage>,
         reachesLiveTail: Boolean,
     ) {
-        timeline.mapTo(renderedIds) { it.presentationId }
+        val lineage = (timeline as? UniqueTimelineList)?.lineageId ?: 0L
+        val sameLineageAppend =
+            lineage != 0L &&
+                lineage == lastLineageId &&
+                timeline.size >= lastObservedSize
+        val startIndex = if (sameLineageAppend) lastObservedSize else 0
+        for (index in startIndex until timeline.size) {
+            renderedIds += timeline[index].presentationId
+        }
+        lastLineageId = lineage
+        lastObservedSize = timeline.size
         followedAtLiveTail = reachesLiveTail
     }
 

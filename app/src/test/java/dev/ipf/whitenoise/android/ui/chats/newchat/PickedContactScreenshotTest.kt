@@ -26,6 +26,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.ui.common.FOLLOWED_PERSON_BADGE_TEST_TAG
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
@@ -125,13 +126,72 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         uncheckFirstPinnedContact(index = 1)
     }
 
+    /** Removing a pick far down Selected keeps neighboring picks within reach in New Group. */
+    @Test fun newGroupKeepsPositionInSelected() = checkSelectedScroll(newGroup = true)
+
+    /** Share user and Add members share the same Selected list. */
+    @Test fun contactPickerKeepsPositionInSelected() = checkSelectedScroll(newGroup = false)
+
+    /** Remove a visible pick below the first screen and check the adjacent one without scrolling again. */
+    private fun checkSelectedScroll(newGroup: Boolean) {
+        val app = appWithPopulatedBrowse()
+        val picked = mutableStateListOf<RecipientSearch.Candidate>()
+        repeat(40) { index ->
+            val hex = (index + 100).toString(16).padStart(64, '0')
+            picked.add(RecipientSearch.Candidate(hex, "Person $index", ""))
+        }
+        composeRule.setContent {
+            ShotsTheme {
+                if (newGroup) {
+                    NewGroupRecipientPickerScreen(app, picked, onBack = {}, onConfirm = {})
+                } else {
+                    ContactPickerScreen(appState = app, title = "Share", selected = picked, onBack = {}, onConfirm = {})
+                }
+            }
+        }
+        val picker = if (newGroup) "new_group" else "contact_picker"
+        composeRule.onNodeWithTag("$picker.filter.selected").performClick()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(if (newGroup) 22 else 19)
+        composeRule.onNodeWithText("Person 20").assertIsDisplayed()
+        composeRule.onNodeWithText("Person 19").assertIsSelected().performClick()
+        composeRule.onNodeWithText("Person 20").assertIsSelected().assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(39, picked.size) }
+    }
+
+    /** A search result can identify a follow before the account-wide list has loaded. */
+    @Test fun checkedContactKeepsKnownFollowUntilTheFirstSnapshot() {
+        val app = appWithContactOutsideBrowse()
+        val maya =
+            RecipientSearch.Candidate(REVIEW_FIRST_MEMBER_HEX, "Maya", REVIEW_FIRST_MEMBER_NPUB, isFollowing = true)
+        val picked = mutableStateListOf(maya)
+        val follows = mutableStateOf(FollowedPeople.None)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val youFollow = hasStateDescription(context.getString(R.string.user_search_you_follow))
+        composeRule.setContent {
+            ShotsTheme {
+                CompositionLocalProvider(LocalFollowedPeople provides follows.value) {
+                    ContactPickerScreen(appState = app, title = "Share", selected = picked, onBack = {}, onConfirm = {})
+                }
+            }
+        }
+        val row = composeRule.onNodeWithText("Maya")
+        row.assertIsSelected().assert(youFollow)
+        val badge = composeRule.onNodeWithTag(FOLLOWED_PERSON_BADGE_TEST_TAG, useUnmergedTree = true)
+        badge.assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/share_user_pending_follow_list.png")
+        composeRule.runOnIdle { follows.value = FollowedPeople.of(emptyList(), null, app.activeAccountRef) }
+        row.assertIsSelected().assert(!youFollow)
+        badge.assertDoesNotExist()
+    }
+
     /** A checked New Group row drops the spoken follow status when the account unfollows the person. */
     @Test fun checkedNewGroupContactUsesLiveFollowStatus() {
         val app = appWithContactOutsideBrowse()
         val maya =
             RecipientSearch.Candidate(REVIEW_FIRST_MEMBER_HEX, "Maya", REVIEW_FIRST_MEMBER_NPUB, isFollowing = true)
         val picked = mutableStateListOf(maya)
-        val follows = mutableStateOf(FollowedPeople.of(listOf(maya.accountIdHex), null))
+        val current = FollowedPeople.of(listOf(maya.accountIdHex), null, app.activeAccountRef)
+        val follows = mutableStateOf(current)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val youFollow = hasStateDescription(context.getString(R.string.user_search_you_follow))
         composeRule.setContent {
@@ -143,7 +203,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         }
         val row = composeRule.onNodeWithText("Maya")
         row.assertIsSelected().assert(youFollow)
-        composeRule.runOnIdle { follows.value = FollowedPeople.None }
+        composeRule.runOnIdle { follows.value = FollowedPeople.of(emptyList(), null, app.activeAccountRef) }
         row.assertIsSelected().assert(!youFollow)
     }
 

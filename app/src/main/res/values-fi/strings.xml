@@ -1523,6 +1523,9 @@
     <string name="contact_field_phone">Puhelin</string>
     <string name="contact_field_email">Sähköposti</string>
     <string name="contact_read_failed">Yhteystietoa ei voitu lukea</string>
+    <string name="contact_picker_unavailable">Yhteystietosovellusta ei ole saatavilla</string>
+    <string name="photo_picker_unavailable">Kuvavalitsinta ei ole saatavilla</string>
+    <string name="document_picker_unavailable">Tiedostovalitsinta ei ole saatavilla</string>
     <string name="location_permission_denied">Sijaintilupa evätty</string>
     <string name="media_no_app_to_open">Tämän tiedoston avaamiseen ei ole asennettu sovellusta</string>
     <string name="media_couldnt_open">Tiedostoa ei voitu avata</string>

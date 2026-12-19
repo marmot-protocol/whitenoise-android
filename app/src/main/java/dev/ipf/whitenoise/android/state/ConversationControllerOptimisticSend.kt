@@ -50,6 +50,8 @@ internal fun ConversationController.discardOptimisticSend(
     optimisticMessages.remove(optimisticKey)
     durableAcceptanceCallbacks.remove(optimisticKey)
     messageById.remove(tempId)
+    readAnchoredAtSeconds.remove(tempId)
+    retentionAtSendByMessageId.remove(tempId)
     val discarded = retainedMediaUploads.get(optimisticKey)
     val ownedDraftAttachments = discarded != null && discarded.draftAttachmentIds.isNotEmpty()
     retainedMediaUploads.remove(optimisticKey)
@@ -75,6 +77,21 @@ internal fun ConversationController.discardOptimisticSend(
         appState.dismissSendFailureNotice(sendFailureAttempt(optimisticKey))
     }
     publishTimelineFromIndexes()
+}
+
+/** Clears optimistic tracking and superseded temporary read/retention anchors once a send reconciles. */
+internal fun ConversationController.retireReconciledOptimistic(
+    optimisticKey: String,
+    optimisticId: String,
+    projectedMessageId: String,
+) {
+    optimisticMessages.remove(optimisticKey)
+    optimisticSendPhases.remove(optimisticKey)
+    messageById.remove(optimisticId)
+    if (optimisticId != projectedMessageId) {
+        readAnchoredAtSeconds.remove(optimisticId)
+        retentionAtSendByMessageId.remove(optimisticId)
+    }
 }
 
 /** Resolves a projected row to its local optimistic send token, if still retained. */

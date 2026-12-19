@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.conversationControllerSource
+import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.motionOwnerSource
 import dev.ipf.whitenoise.android.notificationDeliveryControllerSource
+import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -542,10 +544,16 @@ class AppStateSendLockCoverageTest {
             "viewport.initialAnchorLayout(position.index)" in savedRestore,
         )
         assertTrue("saved restoration retries on a new frame", "withFrameNanos { }" in savedRestore)
+        val views =
+            appModuleSource(
+                "src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationTimelineViews.kt",
+            )
         assertTrue(
             "startup materialization and same-row media hydration must not restart durable history anchoring",
-            "val renderedTimelineAnchorKeys = remember(renderedTimeline)" in source &&
-                "renderedTimeline.map { it.presentationId to it.record.messageIdHex }" in source &&
+            "val renderedTimelineAnchorKeys = remember(renderedTimeline, controller.publishedTimelineAnchorKeys)" in
+                source &&
+                "timelineAnchorKeys(renderedTimeline, controller)" in source &&
+                "it.presentationId to it.record.messageIdHex" in views &&
                 "ConversationViewportRestorationEffects(" in source &&
                 "ConversationViewportStructureEffect(" in source &&
                 "coordinator.commitInitialAnchor(" in owner &&
@@ -557,6 +565,25 @@ class AppStateSendLockCoverageTest {
                 "LaunchedEffect(controller, renderedTimeline, olderHeaderCount" !in source &&
                 "LaunchedEffect(controller, renderedTimeline, olderHeaderCount" !in effects,
         )
+    }
+
+    /** Verifies `timelineAnchorKeys` emits detached `presentationId` before `messageIdHex` (not reversed). */
+    @Test
+    fun timelineAnchorKeysEmitPresentationIdBeforeMessageId() {
+        val messageId = "ab".repeat(32)
+        val record = timelineRecord(messageId, 10uL, "hello")
+        val row =
+            TimelineMessage(
+                id = "msg:$messageId",
+                presentationId = "optimistic-alias-1",
+                record = TimelineProjector.toAppMessageRecord(record),
+                status = MessageStatus.Sent,
+                timelineOrder = 10uL,
+                authoritativeOrder = 1uL,
+                projected = record,
+            )
+        val keys = timelineAnchorKeys(listOf(row), emptyList(), mayContainHiddenRows = true)
+        assertEquals(listOf("optimistic-alias-1" to messageId), keys)
     }
 
     /** Voice autoplay skips hidden agent and edit rows and group system rows when chaining to the next message. */

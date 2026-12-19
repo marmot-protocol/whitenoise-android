@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
@@ -50,7 +49,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.common.chatRowBadgeDiameter
 import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
-import dev.ipf.whitenoise.android.ui.common.selectionRowIcon
 import dev.ipf.whitenoise.android.ui.conversation.messages.OutgoingIndicatorIcon
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import kotlin.math.roundToInt
@@ -267,14 +265,12 @@ private fun ChatRowDeliveryGlyph(indicator: OutgoingMessageIndicator) {
     }
 }
 
-/** The row owns toggle semantics; its leading native checkbox is decorative and never a second target. */
+/** The row owns toggle semantics; its leading circular mark is decorative and never a second target. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ChatRowSelectionIndicator(selected: Boolean) {
     WhiteNoiseSelectionCheckbox(checked = selected, tag = CHAT_ROW_SELECTION_INDICATOR_TAG)
 }
-
-internal fun chatRowSelectionIcon(selected: Boolean): ImageVector = selectionRowIcon(selected)
 
 /** Only the measured leading strip moves; the real row owns selection semantics from the first frame. */
 @Composable

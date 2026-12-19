@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 
 /**
@@ -21,21 +22,98 @@ internal const val MAX_RETAINED_TIMELINE_ROWS = 600
  */
 internal const val AUTHORITATIVE_ORDER_BASE: ULong = 4_294_967_296uL // 2^32
 
-/** Copies the mutable record, bridge and ordinal indexes before suspending on the preparation dispatcher. */
-internal fun ConversationController.currentWindowApplySnapshot(): WindowApplySnapshot =
-    currentWindowApplySnapshot(
-        heldRecords = timelineRecords.values,
-        pendingProjectionIds = pendingProjectionsAwaitingBridge.keys,
-        heldOrder = authoritativeTimelineOrderByMessageId,
+/**
+ * Returns an immutable structurally shared snapshot of [ConversationController.timelineRecords]
+ * and [ConversationController.authoritativeTimelineOrderByMessageId] in O(1) when the cached
+ * snapshot matches [ConversationController.timelineIndexRevision].
+ */
+internal fun ConversationController.currentImmutableIndexSnapshot(): ImmutableWindowIndexSnapshot {
+    val currentRevision = timelineIndexRevision.value
+    val cached = cachedWindowIndexSnapshot
+    if (cached != null && cached.revision == currentRevision) {
+        return cached
+    }
+    val fresh =
+        ImmutableWindowIndexSnapshot(
+            revision = currentRevision,
+            recordsById = PersistentOverlayMap.copyOf(timelineRecords),
+            orderById = PersistentOverlayMap.copyOf(authoritativeTimelineOrderByMessageId),
+        )
+    cachedWindowIndexSnapshot = fresh
+    return fresh
+}
+
+/** Returns an immutable map of currently shown records for off-main reads in O(1) when cached. */
+internal fun ConversationController.currentImmutableShownRecords(): Map<String, TimelineMessageRecordFfi> =
+    currentImmutableIndexSnapshot()
+        .recordsById
+
+/** Advances [ConversationController.cachedWindowIndexSnapshot] in O(delta) after an additive commit. */
+internal fun ConversationController.advanceCachedIndexSnapshot(
+    baseSnapshot: ImmutableWindowIndexSnapshot?,
+    updatedRecords: Map<String, TimelineMessageRecordFfi>,
+    updatedOrder: Map<String, ULong>,
+) {
+    if (baseSnapshot == null) {
+        cachedWindowIndexSnapshot = null
+        return
+    }
+    val next =
+        baseSnapshot.withUpdates(
+            nextRevision = timelineIndexRevision.value,
+            updatedRecords = updatedRecords,
+            updatedOrder = updatedOrder,
+        )
+    cachedWindowIndexSnapshot =
+        next.takeIf {
+            it.recordsById.size == timelineRecords.size &&
+                it.orderById.size == authoritativeTimelineOrderByMessageId.size
+        }
+}
+
+/** Captures immutable record, bridge and ordinal indexes before suspending on the preparation dispatcher. */
+internal fun ConversationController.currentWindowApplySnapshot(): WindowApplySnapshot {
+    val indexSnapshot = currentImmutableIndexSnapshot()
+    return WindowApplySnapshot(
+        heldRecords = emptyList(),
+        pendingProjectionIds =
+            if (pendingProjectionsAwaitingBridge.isEmpty()) {
+                emptySet()
+            } else {
+                pendingProjectionsAwaitingBridge.keys.toSet()
+            },
+        heldOrder = indexSnapshot.orderById,
+        unprojectedRecordIds =
+            if (timelineItemsById.unprojectedRecordIds.isEmpty()) {
+                emptySet()
+            } else {
+                timelineItemsById.unprojectedRecordIds.toSet()
+            },
+        indexMutationRevision = indexSnapshot.revision,
+        heldRecordsById = indexSnapshot.recordsById,
+        indexSnapshot = indexSnapshot,
     )
+}
 
 /**
  * Installs the prepared ordinals: a replacement starts from nothing, an extension merges the page's
- * aligned ordinals over the ones retained rows already carry.
+ * aligned ordinals over the ones retained rows already carry. On a clean extension, only rows whose
+ * ordinal actually changed are written.
  */
-internal fun ConversationController.installAuthoritativeOrder(prepared: PreparedWindowApply) {
-    if (prepared.mode == WindowApplyMode.REPLACE) authoritativeTimelineOrderByMessageId.clear()
-    authoritativeTimelineOrderByMessageId.putAll(prepared.authoritativeOrder)
+internal fun ConversationController.installAuthoritativeOrder(
+    prepared: PreparedWindowApply,
+    fastExtend: Boolean = false,
+) {
+    if (prepared.mode == WindowApplyMode.REPLACE) {
+        authoritativeTimelineOrderByMessageId.clear()
+        authoritativeTimelineOrderByMessageId.putAll(prepared.authoritativeOrder)
+    } else if (fastExtend) {
+        if (prepared.changedAuthoritativeOrder.isNotEmpty()) {
+            authoritativeTimelineOrderByMessageId.putAll(prepared.changedAuthoritativeOrder)
+        }
+    } else {
+        authoritativeTimelineOrderByMessageId.putAll(prepared.authoritativeOrder)
+    }
 }
 
 /**
@@ -44,21 +122,25 @@ internal fun ConversationController.installAuthoritativeOrder(prepared: Prepared
  * what MDK is following both survive. Rows without an ordinal, pending-bridge rows and optimistic
  * rows are never candidates.
  */
-internal fun ConversationController.pruneRetainedTimelineRows(prepared: PreparedWindowApply) {
+internal fun ConversationController.pruneRetainedTimelineRows(prepared: PreparedWindowApply): List<String> {
     val excess = timelineRecords.size - MAX_RETAINED_TIMELINE_ROWS
-    if (excess <= 0 || prepared.authoritativeOrder.isEmpty()) return
+    if (excess <= 0 || prepared.authoritativeOrder.isEmpty()) return emptyList()
     val windowLow = prepared.authoritativeOrder.values.min()
     val windowHigh = prepared.authoritativeOrder.values.max()
     val protected = prepared.authoritativeOrder.keys + pendingProjectionsAwaitingBridge.keys
-    timelineRecords.keys
-        .asSequence()
-        .filter { it !in protected }
-        .mapNotNull { id ->
-            authoritativeTimelineOrderByMessageId[id]?.let { id to distanceOutside(it, windowLow, windowHigh) }
-        }.filter { (_, distance) -> distance > 0uL }
-        .sortedByDescending { (_, distance) -> distance }
-        .take(excess)
-        .forEach { (id, _) -> removeProjectedRecord(id) }
+    val evicted =
+        timelineRecords.keys
+            .asSequence()
+            .filter { it !in protected }
+            .mapNotNull { id ->
+                authoritativeTimelineOrderByMessageId[id]?.let { id to distanceOutside(it, windowLow, windowHigh) }
+            }.filter { (_, distance) -> distance > 0uL }
+            .sortedByDescending { (_, distance) -> distance }
+            .take(excess)
+            .map { (id, _) -> id }
+            .toList()
+    evicted.forEach(::removeProjectedRecord)
+    return evicted
 }
 
 /**

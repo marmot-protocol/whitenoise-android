@@ -4,7 +4,6 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
-import threading
 import time
 import uuid
 
@@ -13,6 +12,7 @@ from budget_checker import PROFILES
 from device_runner import APP, adb_command
 from fixture_relay import FixtureRelay
 from fixture_server import FixtureServer
+from fixture_services import FixtureServices
 from media_lifecycle_runner import metrics_of, passed, wait_for_completion
 
 PROBE = "dev.ipf.whitenoise.android.media.MediaAttachmentLatencyProbe#measureControlledApkInstaller"
@@ -61,17 +61,11 @@ def run(adb, serial, root, output, distribution, budget_profile="reference-api30
     report = {"schema": 1, "scope": "android-received-apk-platform-open", "qualified": False,
               "distribution": distribution, "metrics": []}
     start = len(server.ledger.snapshot())
-    forwards, threads, started, failure = [], [], [], None
+    services = FixtureServices(server, relay, adb_command, adb, serial)
+    failure = None
     try:
-        for service in (server, relay):
-            thread = threading.Thread(target=service.serve_forever, daemon=True)
-            thread.start()
-            threads.append(thread)
-            started.append(service)
-        ports = (server.server_port, relay.port)
-        for port in ports:
-            adb_command(adb, serial, "reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
-            forwards.append(port)
+        ports = services.start()
+        services.bind(ports)
         session = str(uuid.uuid4())
         report["stages"] = []
         for stage, permission in stages_for(distribution):
@@ -117,18 +111,7 @@ def run(adb, serial, root, output, distribution, budget_profile="reference-api30
             set_install_permission(adb, serial, "default")
         except (subprocess.SubprocessError, OSError, ValueError):
             report["permission_reset_failed"] = True
-        report["reverse_cleanup_failed"] = False
-        for port in forwards:
-            try:
-                adb_command(adb, serial, "reverse", "--remove", f"tcp:{port}")
-            except (subprocess.SubprocessError, OSError):
-                report["reverse_cleanup_failed"] = True
-        for service in (server, relay):
-            if service in started:
-                service.shutdown()
-            service.server_close()
-        for thread in threads:
-            thread.join(5)
+        report["reverse_cleanup_failed"] = services.close()
         report["qualified"] = (report["qualified"] and not report["reverse_cleanup_failed"]
                                and not report["permission_reset_failed"])
         output.write_text(json.dumps(report, indent=2) + "\n")

@@ -1603,6 +1603,9 @@
     <string name="contact_field_phone">Phone</string>
     <string name="contact_field_email">Email</string>
     <string name="contact_read_failed">Couldn\'t read contact</string>
+    <string name="contact_picker_unavailable">No contacts app is available</string>
+    <string name="photo_picker_unavailable">No photo picker is available</string>
+    <string name="document_picker_unavailable">No file picker is available</string>
     <string name="location_permission_denied">Location permission denied</string>
     <string name="media_no_app_to_open">No app installed to open this file</string>
     <string name="media_couldnt_open">Couldn\'t open file</string>

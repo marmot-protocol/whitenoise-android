@@ -25,7 +25,7 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
             observedStartGeneration = currentStartGeneration
             forceCheckOnStart = true
         }
-        val expiryRows = foregroundSweepExpiryRows()
+        val expiryRows = if (hasAnyLocalExpiryDeadline()) foregroundSweepExpiryRows() else emptyList()
         val nowMillis = clockMillis()
         val hasDeadline = expiryRows.any(DisappearingMessageSweep::hasLocalExpiry)
         val hasExpired = expiryRows.any { DisappearingMessageSweep.isLocallyExpired(nowMillis, it) }
@@ -77,7 +77,7 @@ private suspend fun ConversationController.awaitForegroundDisappearingSweepSched
             // based on the timeline/group state that is current right now.
         }
         if (conversationHostStarted.value.interruptsSweepWait(observedStartGeneration)) return
-        val rows = foregroundSweepExpiryRows()
+        val rows = if (hasAnyLocalExpiryDeadline()) foregroundSweepExpiryRows() else emptyList()
         if (forceCheckOnStart && rows.any(DisappearingMessageSweep::hasLocalExpiry)) return
         val delayMillis = DisappearingMessageSweep.nextForegroundSweepWaitMillis(nowMillis = clockMillis(), rows = rows)
         val wakeSignalReceived =
@@ -92,7 +92,12 @@ private suspend fun ConversationController.awaitForegroundDisappearingSweepSched
                 } == true
             }
         if (conversationHostStarted.value.interruptsSweepWait(observedStartGeneration)) return
-        if (forceCheckOnStart && foregroundSweepExpiryRows().any(DisappearingMessageSweep::hasLocalExpiry)) return
+        if (forceCheckOnStart &&
+            hasAnyLocalExpiryDeadline() &&
+            foregroundSweepExpiryRows().any(DisappearingMessageSweep::hasLocalExpiry)
+        ) {
+            return
+        }
         if (shouldRunForegroundSweepAfterWake(wakeSignalReceived)) return
     }
 }
@@ -104,19 +109,14 @@ private suspend fun ConversationController.awaitForegroundDisappearingSweepSched
  * deadline, because rows without one never resolve a local expiry.
  */
 internal fun ConversationController.foregroundSweepExpiryRows(): List<DisappearingMessageSweep.LocalExpiryRow> {
+    if (!hasAnyLocalExpiryDeadline()) return emptyList()
     val projected = loadedProjectedRows()
-    val (candidates, messageOrder) =
-        if (optimisticMessages.values.none(::hasLocalExpiryDeadline) && projected.none(::hasLocalExpiryDeadline)) {
-            // No row can resolve an expiry, so skip the display sort on this main-thread path.
-            (optimisticMessages.values + projected) to emptyMap()
-        } else {
-            val ordered = loadedTimelineMessagesInDisplayOrder()
-            val optimisticIds = optimisticMessages.values.mapTo(HashSet()) { it.record.messageIdHex }
-            // Projected twins of optimistic rows lose the display position but keep their own deadline.
-            val twins = projected.filter { it.record.messageIdHex in optimisticIds }
-            (ordered + twins) to firstMessageOrder(ordered.map { it.record.messageIdHex })
-        }
-    return candidates
+    val ordered = loadedTimelineMessagesInDisplayOrder()
+    val optimisticIds = optimisticMessages.values.mapTo(HashSet()) { it.record.messageIdHex }
+    // Projected twins of optimistic rows lose the display position but keep their own deadline.
+    val twins = projected.filter { it.record.messageIdHex in optimisticIds }
+    val messageOrder = firstMessageOrder(ordered.map { it.record.messageIdHex })
+    return (ordered + twins)
         .filter { shouldApplyLocalDisappearingExpiry(it.record) }
         .map { localExpiryRow(it, messageOrder) }
 }

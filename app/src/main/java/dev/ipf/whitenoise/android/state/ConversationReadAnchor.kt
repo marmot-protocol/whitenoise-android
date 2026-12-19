@@ -17,9 +17,14 @@ internal fun nextReadAnchor(
     candidateIndex: Int,
 ): String? {
     val candidateId = timeline.getOrNull(candidateIndex)?.record?.messageIdHex
-    if (candidateId.isNullOrBlank()) return currentAnchorId
-    val anchorIdx = timeline.indexOfFirst { it.record.messageIdHex == currentAnchorId }
-    return if (currentAnchorId == null || anchorIdx < 0 || candidateIndex > anchorIdx) candidateId else currentAnchorId
+    return when {
+        candidateId.isNullOrBlank() -> currentAnchorId
+        currentAnchorId == null -> candidateId
+        else -> {
+            val anchorIdx = timelineIndexOfMessageId(timeline, currentAnchorId)
+            if (anchorIdx < 0 || candidateIndex > anchorIdx) candidateId else currentAnchorId
+        }
+    }
 }
 
 /**
@@ -37,7 +42,8 @@ internal fun advanceConversationReadAnchor(
     canRebaseMissingAnchor: Boolean = false,
 ): String? {
     val baseline = currentUiAnchorId ?: durableAnchorId
-    return if (!baseline.isNullOrBlank() && timeline.none { it.record.messageIdHex == baseline }) {
+    val baselineIndex = if (baseline.isNullOrBlank()) -1 else timelineIndexOfMessageId(timeline, baseline)
+    return if (!baseline.isNullOrBlank() && baselineIndex < 0) {
         // A local send first renders with a UUID, then keeps the same list slot
         // while convergence replaces it with the confirmed 64-hex id. Rebase
         // that transient UI-only anchor through the durable watermark instead
@@ -48,6 +54,9 @@ internal fun advanceConversationReadAnchor(
             canRebaseMissingAnchor -> nextReadAnchor(timeline, null, candidateIndex)
             else -> baseline
         }
+    } else if (baselineIndex >= 0) {
+        val candidateId = timeline.getOrNull(candidateIndex)?.record?.messageIdHex
+        if (!candidateId.isNullOrBlank() && candidateIndex > baselineIndex) candidateId else baseline
     } else {
         nextReadAnchor(timeline, baseline, candidateIndex)
     }

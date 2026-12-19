@@ -1211,6 +1211,9 @@
     <string name="contact_field_phone">Telefon</string>
     <string name="contact_field_email">E-Mail</string>
     <string name="contact_read_failed">Kontakt konnte nicht gelesen werden</string>
+    <string name="contact_picker_unavailable">Keine Kontakte-App verfügbar</string>
+    <string name="photo_picker_unavailable">Keine Fotoauswahl verfügbar</string>
+    <string name="document_picker_unavailable">Keine Dateiauswahl verfügbar</string>
     <string name="location_permission_denied">Standortberechtigung verweigert</string>
     <string name="media_no_app_to_open">Keine App installiert, um diese Datei zu öffnen</string>
     <string name="media_couldnt_open">Datei konnte nicht geöffnet werden</string>

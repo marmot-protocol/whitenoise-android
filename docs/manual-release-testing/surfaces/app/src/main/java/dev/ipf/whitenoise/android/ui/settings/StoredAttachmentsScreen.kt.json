@@ -54,6 +54,14 @@
         ]
       },
       {
+        "surface": "Remove all uses only the chat total when available",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsScreen.kt",
+        "anchor": "fun chatFigures(",
+        "test_ids": [
+          "SET-049"
+        ]
+      },
+      {
         "surface": "Stored attachments screen security",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsScreen.kt",
         "anchor": "WindowSecureFlag(enabled = !appState.allowChatScreenshotsInChats)",

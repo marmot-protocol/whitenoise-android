@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -62,9 +63,11 @@ internal fun NewGroupRecipientContent(
     addressLookupFailed: Boolean = false,
     startingAs: StartingAccount? = null,
     listState: LazyListState = rememberLazyListState(),
+    selectedFilter: MutableState<Boolean> =
+        rememberSelectedFilterState(selectedCount = selected.size, query = query.text.toString()),
 ) {
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
-    var showSelectedFilter by rememberSelectedFilterState(selectedCount = selected.size, query = query.text.toString())
+    var showSelectedFilter by selectedFilter
     val showingSelected = showSelectedFilter && selected.isNotEmpty()
     val selectedIds = selected.mapTo(mutableSetOf()) { it.candidate.accountIdHex.lowercase(Locale.ROOT) }
     val browseRows =

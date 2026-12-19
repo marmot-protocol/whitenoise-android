@@ -206,8 +206,8 @@ internal fun ContactPickerScreen(
     fun toggle(candidate: RecipientSearch.Candidate) {
         val hex = candidate.accountIdHex
         if (selected.removeAll { it.accountIdHex.equals(hex, ignoreCase = true) }) {
-            // Keep the remaining checked rows visible when the unchecked row moves into the directory.
-            if (query.isBlank()) listState.requestScrollToItem(0)
+            // In All the unchecked row moves into the directory. In Selected the other rows stay in place.
+            if (!showingSelected && query.isBlank()) listState.requestScrollToItem(0)
             if (addingMembers && identifierQuery) queryState.replaceRecipientText("")
         } else {
             val picked = if (addingMembers) candidate.forGroupSelection(appState) else candidate

@@ -72,12 +72,12 @@ internal fun ConversationUnreadBadge.reconcile(
     projectionUnread: Int?,
     windowReachesTail: Boolean,
 ): ConversationUnreadBadge {
-    val anchorLoaded = readAnchorMessageId != null && timeline.any { it.record.messageIdHex == readAnchorMessageId }
-    val previousAnchorLoaded = anchorMessageId != null && timeline.any { it.record.messageIdHex == anchorMessageId }
+    val anchorIdx = timelineIndexOfMessageId(timeline, readAnchorMessageId)
+    val anchorLoaded = anchorIdx >= 0
+    val previousAnchorLoaded = hasPreviousAnchor(timeline, anchorMessageId, readAnchorMessageId, anchorLoaded)
     val sameAnchor = anchorMessageId == readAnchorMessageId && source != Source.NONE
-    // Every source but NONE and UNKNOWN stands for a number the reader has been shown.
     val counted = source != Source.NONE && source != Source.UNKNOWN
-    val afterAnchor by lazy { countUnreadIncoming(timeline, readAnchorMessageId) }
+    val afterAnchor by lazy { countUnreadIncomingAfterIndex(timeline, anchorIdx) }
     val projection = projectionUnread?.coerceAtLeast(0)
     // A lower bound may not fall below the unread rows still loaded after the anchor — with nothing
     // read yet, every loaded received row.
@@ -166,18 +166,68 @@ private fun ConversationUnreadBadge.held(
     )
 }
 
+/** Whether [previousAnchorId] is present in [timeline], reusing [currentLoaded] when both ids match. */
+private fun hasPreviousAnchor(
+    timeline: List<TimelineMessage>,
+    previousAnchorId: String?,
+    currentAnchorId: String?,
+    currentLoaded: Boolean,
+): Boolean =
+    when {
+        previousAnchorId == null -> false
+        previousAnchorId == currentAnchorId -> currentLoaded
+        else -> timelineIndexOfMessageId(timeline, previousAnchorId) >= 0
+    }
+
+/**
+ * Returns the first index of [messageId] in [timeline] without allocating an iterator, or -1 when
+ * [messageId] is null or absent. Published [UniqueTimelineList] snapshots guarantee unique ids and
+ * scan from the live tail so recent read anchors resolve in O(delta); arbitrary lists scan forward
+ * to preserve first-occurrence binding when duplicate ids exist.
+ */
+internal fun timelineIndexOfMessageId(
+    timeline: List<TimelineMessage>,
+    messageId: String?,
+): Int {
+    var found = -1
+    if (messageId != null) {
+        val indices = if (timeline is UniqueTimelineList) timeline.lastIndex downTo 0 else timeline.indices
+        for (index in indices) {
+            if (timeline[index].record.messageIdHex == messageId) {
+                found = index
+                break
+            }
+        }
+    }
+    return found
+}
+
+/** Counts unread-eligible rows strictly after [anchorIdx] in [timeline] without allocating a slice. */
+internal fun countUnreadIncomingAfterIndex(
+    timeline: List<TimelineMessage>,
+    anchorIdx: Int,
+): Int {
+    var count = 0
+    for (index in (anchorIdx + 1) until timeline.size) {
+        if (timeline[index].isUnreadEligible()) count += 1
+    }
+    return count
+}
+
 /** Received, non-derived rows after [fromMessageId] up to and including [toMessageId]; zero when either is missing. */
 private fun receivedRowsBetween(
     timeline: List<TimelineMessage>,
     fromMessageId: String?,
     toMessageId: String?,
 ): Int {
-    val from = timeline.indexOfFirst { it.record.messageIdHex == fromMessageId }
-    val to = timeline.indexOfFirst { it.record.messageIdHex == toMessageId }
+    val from = timelineIndexOfMessageId(timeline, fromMessageId)
+    val to = timelineIndexOfMessageId(timeline, toMessageId)
     if (from < 0 || to <= from) return 0
-    return timeline.subList(from + 1, to + 1).count {
-        it.isUnreadEligible()
+    var count = 0
+    for (index in (from + 1)..to) {
+        if (timeline[index].isUnreadEligible()) count += 1
     }
+    return count
 }
 
 /** How much the projection grew since the last look; a fall (a mark-read that committed) counts as nothing. */
