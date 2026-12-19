@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
+import android.os.Build
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import dev.ipf.whitenoise.android.state.AppThemeMode
@@ -11,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -97,6 +101,110 @@ class WindowBackgroundThemeTest {
         assertEquals(PreComposeLightBackground, preComposeWindowBackgroundFor(AppThemeMode.Light, systemDarkTheme = true))
         assertEquals(PreComposeDarkBackground, preComposeWindowBackgroundFor(AppThemeMode.Dark, systemDarkTheme = false))
         assertEquals(Color.BLACK, preComposeWindowBackgroundFor(AppThemeMode.Amoled, systemDarkTheme = false))
+    }
+
+    /** Explicit themes carry contrast-locked splash icons even when system night mode is opposite (#5662). */
+    @Test
+    fun explicitThemeVariantsKeepContrastLockedSplashIconsAcrossSystemModes() {
+        val darkOnLightSystem =
+            ContextThemeWrapper(RuntimeEnvironment.getApplication().withNightMode(false), R.style.Theme_WhiteNoise_Dark)
+        val amoledOnLightSystem =
+            ContextThemeWrapper(
+                RuntimeEnvironment.getApplication().withNightMode(false),
+                R.style.Theme_WhiteNoise_Amoled,
+            )
+        val lightOnDarkSystem =
+            ContextThemeWrapper(RuntimeEnvironment.getApplication().withNightMode(true), R.style.Theme_WhiteNoise_Light)
+
+        assertEquals(
+            PreComposeDarkBackground,
+            darkOnLightSystem.resolveColorAttr(android.R.attr.windowSplashScreenBackground),
+        )
+        assertEquals(
+            R.drawable.ic_splash_mark_dark,
+            darkOnLightSystem.resolveResourceAttr(android.R.attr.windowSplashScreenAnimatedIcon),
+        )
+        assertEquals(
+            Color.BLACK,
+            amoledOnLightSystem.resolveColorAttr(android.R.attr.windowSplashScreenBackground),
+        )
+        assertEquals(
+            R.drawable.ic_splash_mark_dark,
+            amoledOnLightSystem.resolveResourceAttr(android.R.attr.windowSplashScreenAnimatedIcon),
+        )
+        assertEquals(
+            PreComposeLightBackground,
+            lightOnDarkSystem.resolveColorAttr(android.R.attr.windowSplashScreenBackground),
+        )
+        assertEquals(
+            R.drawable.ic_splash_mark_light,
+            lightOnDarkSystem.resolveResourceAttr(android.R.attr.windowSplashScreenAnimatedIcon),
+        )
+    }
+
+    /** Theme changes write the matching platform splash theme on API 33+ and leave API 30-32 untouched (#5662). */
+    @Test
+    fun splashScreenThemeWritesMatchingStyleOnlyOnApi33AndAbove() {
+        val written = mutableListOf<Int>()
+        for (sdk in listOf(Build.VERSION_CODES.R, Build.VERSION_CODES.S, Build.VERSION_CODES.S_V2)) {
+            applySplashScreenTheme(AppThemeMode.Dark, sdkInt = sdk) { written += it }
+            applySplashScreenTheme(AppThemeMode.Amoled, sdkInt = sdk) { written += it }
+            applySplashScreenTheme(AppThemeMode.Light, sdkInt = sdk) { written += it }
+            applySplashScreenTheme(AppThemeMode.System, sdkInt = sdk) { written += it }
+        }
+        assertTrue("API 30-32 must not call setSplashScreenTheme", written.isEmpty())
+
+        applySplashScreenTheme(AppThemeMode.Dark, sdkInt = Build.VERSION_CODES.TIRAMISU) { written += it }
+        applySplashScreenTheme(AppThemeMode.Amoled, sdkInt = Build.VERSION_CODES.TIRAMISU) { written += it }
+        applySplashScreenTheme(AppThemeMode.Light, sdkInt = Build.VERSION_CODES.TIRAMISU) { written += it }
+        applySplashScreenTheme(AppThemeMode.System, sdkInt = Build.VERSION_CODES.TIRAMISU) { written += it }
+        assertEquals(
+            listOf(
+                R.style.Theme_WhiteNoise_Dark,
+                R.style.Theme_WhiteNoise_Amoled,
+                R.style.Theme_WhiteNoise_Light,
+                Resources.ID_NULL,
+            ),
+            written,
+        )
+    }
+
+    /** Activity pre-Compose window sync applies and deduplicates the API 33+ splash theme on startup and updates. */
+    @Test
+    fun activityPreComposeWindowThemeSyncsSplashThemeAcrossTransitions() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            activity.applyPreComposeWindowTheme(AppThemeMode.Dark, systemDarkTheme = false)
+            assertEquals(
+                R.style.Theme_WhiteNoise_Dark,
+                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
+            )
+
+            // Same theme mode with toggled system mode keeps the same explicit splash override.
+            activity.applyPreComposeWindowTheme(AppThemeMode.Dark, systemDarkTheme = true)
+            assertEquals(
+                R.style.Theme_WhiteNoise_Dark,
+                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
+            )
+
+            activity.applyPreComposeWindowTheme(AppThemeMode.Amoled, systemDarkTheme = false)
+            assertEquals(
+                R.style.Theme_WhiteNoise_Amoled,
+                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
+            )
+
+            activity.applyPreComposeWindowTheme(AppThemeMode.Light, systemDarkTheme = true)
+            assertEquals(
+                R.style.Theme_WhiteNoise_Light,
+                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
+            )
+
+            activity.applyPreComposeWindowTheme(AppThemeMode.System, systemDarkTheme = false)
+            assertEquals(
+                Resources.ID_NULL,
+                activity.window.decorView.getTag(R.id.applied_splash_screen_theme),
+            )
+        }
     }
 
     private fun assertThemeFallback(

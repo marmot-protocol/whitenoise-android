@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal const val PICKER_MENTION_PREFIX = "@npub1"
+internal const val PENDING_DRAFT_MENTION_PLACEHOLDER = "@\u2026"
 
 internal data class ChatDraftMention(
     val range: IntRange,
@@ -115,6 +116,35 @@ internal fun rememberDecodedPreviewMentions(
     return parsed
 }
 
+/**
+ * Renders a draft preview while off-main mention parsing is still pending: uses any cached
+ * contact name immediately and replaces unresolved mention tokens with a neutral `@…` placeholder
+ * so no frame exposes a raw `@npub1` prefix (#5662).
+ */
+internal fun pendingChatDraftMentionText(
+    text: String,
+    firstMention: Int,
+    cachedDisplayName: (String) -> String?,
+): String {
+    val ranges = MentionComposer.chipRanges(text)
+    if (ranges.isEmpty()) return text.take(firstMention) + PENDING_DRAFT_MENTION_PLACEHOLDER
+    return buildString {
+        var offset = 0
+        for (range in ranges) {
+            append(text, offset, range.first)
+            val npub = text.substring(range.first + 1, range.last + 1)
+            val resolvedName = npub.takeIf(MentionComposer::looksLikeFullNpub)?.let(cachedDisplayName)
+            if (!resolvedName.isNullOrBlank()) {
+                append(MentionComposer.chipDisplayLabel(npub, resolvedName))
+            } else {
+                append(PENDING_DRAFT_MENTION_PLACEHOLDER)
+            }
+            offset = range.last + 1
+        }
+        append(text, offset, text.length)
+    }
+}
+
 /** Parses only a visible draft off-main and observes names in the row account's existing presentation cache. */
 @Composable
 internal fun rememberChatDraftMentionText(
@@ -130,7 +160,9 @@ internal fun rememberChatDraftMentionText(
         derivedStateOf {
             parsed?.let { mentions ->
                 chatDraftMentionText(text, mentions) { appState.contactDisplayNameCachedOrNull(accountRef, it) }
-            } ?: (text.take(firstMention + PICKER_MENTION_PREFIX.length) + "…")
+            } ?: pendingChatDraftMentionText(text, firstMention) { npub ->
+                appState.accountIdHexForMention(npub)?.let { appState.contactDisplayNameCachedOrNull(accountRef, it) }
+            }
         }
     }.value
 }
