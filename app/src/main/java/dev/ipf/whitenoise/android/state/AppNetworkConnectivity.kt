@@ -192,16 +192,20 @@ internal class AppNetworkConnectivity(
                 }
             }
         if (!acquired) return
+        var stillClaimed = true
         try {
             var runNext = true
             while (runNext && canRefreshRelays()) {
                 sampleRelayConnectivityOnce()
-                runNext = consumePendingRelayRefresh()
+                runNext = consumePendingRelayRefreshOrRelease()
+                if (!runNext) stillClaimed = false
             }
         } finally {
-            synchronized(relayRefreshLock) {
-                relayRefreshInFlight = false
-                relayRefreshPending = false
+            if (stillClaimed) {
+                synchronized(relayRefreshLock) {
+                    relayRefreshInFlight = false
+                    relayRefreshPending = false
+                }
             }
         }
     }
@@ -209,11 +213,10 @@ internal class AppNetworkConnectivity(
     /** True when the app is in foreground with a usable route for relay sampling. */
     private fun canRefreshRelays(): Boolean = host.appInForeground && connectivitySignals.value.hasUsableRoute
 
-    /** Performs one relay-health read and commits it only if the network generation is still current. */
+    /** Performs one relay-health read and commits it atomically if the network generation is still current. */
     private suspend fun sampleRelayConnectivityOnce() {
         val generation = connectivitySignalOwner.captureNetworkGeneration()
         val health = runCatchingCancellable { host.readRelayHealth() }.getOrNull() ?: return
-        if (!connectivitySignalOwner.isNetworkGenerationCurrent(generation)) return
         val connected = health.connected.toInt()
         val total = health.totalRelays.toInt()
         connectivitySignalOwner.updateRelayHealth(
@@ -224,15 +227,20 @@ internal class AppNetworkConnectivity(
                     connectedRelays = connected,
                     totalRelays = total,
                 ),
+            expectedGeneration = generation,
         )
     }
 
-    /** Atomically consumes whether another relay refresh was requested during the current read. */
-    private fun consumePendingRelayRefresh(): Boolean =
+    /** Atomically consumes a pending refresh or releases [relayRefreshInFlight] so no wakeup is lost. */
+    private fun consumePendingRelayRefreshOrRelease(): Boolean =
         synchronized(relayRefreshLock) {
-            val pending = relayRefreshPending
-            relayRefreshPending = false
-            pending
+            if (relayRefreshPending) {
+                relayRefreshPending = false
+                true
+            } else {
+                relayRefreshInFlight = false
+                false
+            }
         }
 
     /**
@@ -462,6 +470,7 @@ internal class AppNetworkConnectivity(
                 }
                 physicalInternetNetworks.seedAtomically { initialCaps.mapValues { it.value.first } }
                 physicalInternetTracked = true
+                syncVpnPhysicalValidation(hasActiveNetworkSnapshot)
                 usableValidatedInternetRecovery.seed(
                     hasActiveDefaultNetwork = hasActiveNetworkSnapshot,
                     hasValidatedPhysicalNetwork = validatedInternetNetworks.hasValidatedInternet(),
@@ -496,6 +505,7 @@ internal class AppNetworkConnectivity(
                     )
                 val snapshotSame = wasOnline == isOnline && previousTypes == types
                 if (!identityChanged && !capsChanged && snapshotSame) return
+                syncVpnPhysicalValidation(isOnline)
                 if (identityChanged) connectivitySignalOwner.noteNetworkIdentityChange()
                 hasActiveNetworkSnapshot = isOnline
                 activeNetworkTypesSnapshot = types
@@ -517,15 +527,21 @@ internal class AppNetworkConnectivity(
         physicalAvailable: Boolean,
         validatedAvailable: Boolean,
     ) {
+        val trackedChanged = !physicalInternetTracked
         physicalInternetTracked = true
         val physicalChanged = physicalInternetNetworks.update(handle, physicalAvailable)
         val validatedChanged = validatedInternetNetworks.update(handle, validatedAvailable)
+        syncVpnPhysicalValidation(hasActiveNetworkSnapshot)
+        if (trackedChanged || physicalChanged || validatedChanged) noteUsableValidatedInternetSnapshot()
+    }
+
+    /** Keeps VPN upstream validation state aligned with live physical-network trackers. */
+    private fun syncVpnPhysicalValidation(isOnline: Boolean) {
         defaultCapabilities.onPhysicalValidationChanged(
-            isOnline = hasActiveNetworkSnapshot,
+            isOnline = isOnline,
             hasPhysicalInternet = physicalInternetNetworks.hasValidatedInternet(),
             hasValidatedPhysical = validatedInternetNetworks.hasValidatedInternet(),
         )
-        if (physicalChanged || validatedChanged) noteUsableValidatedInternetSnapshot()
     }
 
     /** Publish reachability immediately and delay only the expensive offline-to-online wake. */

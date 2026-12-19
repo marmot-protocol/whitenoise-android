@@ -347,7 +347,6 @@ class ChatListConnectionStateTest {
                     },
                     hasCurrentSubscriptions = { true },
                     hasConnectedRelays = { signals.relaysConfirmedConnected },
-                    hasObservedDisconnectedRelays = { signals.relaysConfirmedDisconnected },
                 )
             try {
                 owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)

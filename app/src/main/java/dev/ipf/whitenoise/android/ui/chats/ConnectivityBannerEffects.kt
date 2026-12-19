@@ -230,32 +230,33 @@ internal fun RelayLivenessPushEffect(
 }
 
 /**
- * Fires [onRelaysConnected] whenever observed relay connectivity transitions from not-connected to
- * connected while the chat list is started, ensuring a fresh connected catch-up runs after relays
- * finish handshaking.
+ * Reconciles [ChatListConnectionOwner] with observed relay liveness while the chat list is started:
+ * relay drops move a Ready session back to Attempting without launching a zero-relay drain, and
+ * every confirmed-connected state (including after recomposition) ensures a real connected catch-up
+ * runs via idempotent [onRelaysConnected].
  */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList") // Wires each screen-scoped relay-transition hook once.
 internal fun RelayConnectedFollowUpEffect(
     effectOwner: Any,
     activeAccountRef: String?,
     runtimeGeneration: Int,
     connectivitySignals: Flow<ConnectivitySignals>,
     onRelaysConnected: () -> Unit,
+    onRelaysDisconnected: () -> Unit = {},
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val notifyConnected by rememberUpdatedState(onRelaysConnected)
+    val notifyDisconnected by rememberUpdatedState(onRelaysDisconnected)
     LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, lifecycle, connectivitySignals) {
-        var lastConnected: Boolean? = null
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             connectivitySignals
-                .map { it.relaysConfirmedConnected }
+                .map { it.relaysConfirmedConnected to it.relaysConfirmedDisconnected }
                 .distinctUntilChanged()
-                .collect { connected ->
-                    val previous = lastConnected
-                    lastConnected = connected
-                    if (previous == false && connected) {
-                        notifyConnected()
+                .collect { (connected, disconnected) ->
+                    when {
+                        disconnected -> notifyDisconnected()
+                        connected -> notifyConnected()
                     }
                 }
         }

@@ -206,11 +206,18 @@ internal class DefaultNetworkCapabilityTracker {
         hasValidatedPhysical: Boolean,
     ) {
         if (!capabilities.isVpn || !isOnline) return
-        if (hasValidatedPhysical) {
-            wasValidatedOnCurrentHandle = true
-            validationLost = false
-        } else if (wasValidatedOnCurrentHandle && hasPhysicalInternet) {
-            validationLost = true
+        when {
+            !hasPhysicalInternet -> {
+                wasValidatedOnCurrentHandle = false
+                validationLost = false
+            }
+            hasValidatedPhysical -> {
+                wasValidatedOnCurrentHandle = true
+                validationLost = false
+            }
+            wasValidatedOnCurrentHandle -> {
+                validationLost = true
+            }
         }
     }
 }

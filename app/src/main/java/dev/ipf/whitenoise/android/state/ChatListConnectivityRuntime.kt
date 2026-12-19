@@ -107,13 +107,15 @@ internal class ConnectivitySignalOwner {
             previous.hasActiveNetwork != next.hasActiveNetwork ||
             previous.hasUsableRoute != next.hasUsableRoute
 
-    /** Records a fresh relay-health sample for the current usable route. */
+    /** Records a fresh relay-health sample atomically if [expectedGeneration] is still current. */
     fun updateRelayHealth(
         connectedRelays: Int,
         totalRelays: Int,
         relaysConnected: Boolean,
+        expectedGeneration: Long? = null,
     ) {
         synchronized(lock) {
+            if (expectedGeneration != null && !networkLifetime.isCurrent(expectedGeneration)) return
             val current = mutableSignals.value
             val usableRoute = current.hasUsableRoute
             mutableSignals.value =

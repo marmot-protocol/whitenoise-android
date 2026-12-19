@@ -141,6 +141,7 @@ private fun ChatListConnectivityEffects(
         runtimeGeneration = appState.runtimeGeneration,
         connectivitySignals = appState.connectivitySignals,
         onRelaysConnected = controller.connectionOwner::onRelaysConnected,
+        onRelaysDisconnected = controller.connectionOwner::onRelaysDisconnected,
     )
     ConnectivityEdgeRefreshEffects(
         effectOwner = controller,

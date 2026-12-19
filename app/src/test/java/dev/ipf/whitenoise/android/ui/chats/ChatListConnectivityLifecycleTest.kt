@@ -954,8 +954,8 @@ class ChatListConnectivityLifecycleTest {
         )
     }
 
-    /** RelayConnectedFollowUpEffect fires once when observed relays transition false -> true while started. */
-    @Test fun relayConnectedFollowUpFiresOnFalseToTrueTransition() {
+    /** RelayConnectedFollowUpEffect handles drops, reconnects, and already-connected mounts across recomposition. */
+    @Test fun relayConnectedFollowUpReconcilesDropsReconnectsAndFreshMounts() {
         val lifecycleOwner = StartedLifecycleOwner()
         val disconnected =
             ConnectivitySignals(
@@ -967,21 +967,24 @@ class ChatListConnectivityLifecycleTest {
                 relayConnectedCount = 0,
             )
         val connected = disconnected.copy(relaysConnected = true, relayConnectedCount = 2)
-        val signals = MutableStateFlow(disconnected)
+        val signals = MutableStateFlow(connected)
         var connectedEdges = 0
+        var disconnectedEdges = 0
         composeRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                RelayConnectedFollowUpEffect(Unit, ACCOUNT, RUNTIME_GENERATION, signals) {
-                    connectedEdges += 1
-                }
+                RelayConnectedFollowUpEffect(
+                    effectOwner = Unit,
+                    activeAccountRef = ACCOUNT,
+                    runtimeGeneration = RUNTIME_GENERATION,
+                    connectivitySignals = signals,
+                    onRelaysConnected = { connectedEdges += 1 },
+                    onRelaysDisconnected = { disconnectedEdges += 1 },
+                )
             }
         }
         composeRule.runOnIdle {
-            assertEquals(0, connectedEdges)
-            signals.value = connected
-        }
-        composeRule.runOnIdle {
-            assertEquals(1, connectedEdges)
+            assertEquals("already-connected mount reconciles immediately", 1, connectedEdges)
+            assertEquals(0, disconnectedEdges)
             // Duplicate connected emission with more relays must not re-fire.
             signals.value = connected.copy(relayConnectedCount = 3)
         }
@@ -990,6 +993,7 @@ class ChatListConnectivityLifecycleTest {
             signals.value = disconnected
         }
         composeRule.runOnIdle {
+            assertEquals(1, disconnectedEdges)
             signals.value = connected
         }
         composeRule.runOnIdle { assertEquals(2, connectedEdges) }

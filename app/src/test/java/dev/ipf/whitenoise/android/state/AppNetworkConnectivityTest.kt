@@ -370,6 +370,50 @@ class AppNetworkConnectivityTest {
         assertEquals(2, host.foregroundRelayWakes)
     }
 
+    /** VPN enabled over validated Wi-Fi tracks upstream loss, and full physical outage clears stale loss on return. */
+    @Test
+    fun vpnUpstreamValidationSyncsOnActivationAndClearsAcrossPhysicalOutage() {
+        // Validated Wi-Fi is already present before the VPN tunnel becomes the default network.
+        connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = true, validatedAvailable = true)
+        connectivity.noteActiveNetworkSnapshot(
+            isOnline = true,
+            identityChanged = true,
+            defaultCapabilities = DefaultNetworkCapabilities(isVpn = true, isValidated = true),
+        )
+        assertFalse(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+
+        // Wi-Fi stays associated but loses OS validation: VPN inherits upstream validation loss immediately.
+        connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = true, validatedAvailable = false)
+        assertTrue(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+
+        // Full physical outage removes the upstream, then an unvalidated physical link returns (pre-probe).
+        connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = false, validatedAvailable = false)
+        assertTrue(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+        connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = true, validatedAvailable = false)
+        assertFalse(
+            "physical reconnect beneath VPN must not inherit stale validationLost before OS probes run",
+            connectivity.connectivitySignals.value.hasConfirmedNoInternet,
+        )
+    }
+
+    /** A relay sample started before a default-network handoff is rejected atomically under lock. */
+    @Test
+    fun staleRelaySampleAfterRouteHandoffIsRejectedAtomically() =
+        runBlocking {
+            connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+            host.duringRead = {
+                connectivity.noteActiveNetworkSnapshot(
+                    isOnline = true,
+                    identityChanged = true,
+                    defaultCapabilities = DefaultNetworkCapabilities(isVpn = false, hasCaptivePortal = true),
+                )
+            }
+            connectivity.refreshRelayConnectivity()
+            val signals = connectivity.connectivitySignals.value
+            assertFalse(signals.relayHealthObserved)
+            assertTrue(signals.hasConfirmedNoInternet)
+        }
+
     /** Records recovery callbacks with the generation visible at each one and serves a fully disconnected pool. */
     private inner class RecordingHost : AppNetworkConnectivityHost {
         override var appInForeground = true

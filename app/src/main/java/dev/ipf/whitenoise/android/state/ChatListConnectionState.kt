@@ -38,6 +38,7 @@ internal data class ChatListConnectionState(
     val sessionAttemptId: Long = 0L,
     val evidenceEpoch: Long = 0L,
     val phase: ChatListConnectionPhase = ChatListConnectionPhase.Idle,
+    val catchUpBackoffPending: Boolean = false,
 )
 
 internal data class ChatListConnectionEvidenceToken(
@@ -92,12 +93,14 @@ internal fun ChatListConnectionState.beginReadinessRefresh(presentAttempt: Boole
             } else {
                 ChatListConnectionPhase.Validating
             },
+        catchUpBackoffPending = false,
     )
 
 internal fun ChatListConnectionState.invalidateReadiness(): ChatListConnectionState =
     copy(
         evidenceEpoch = evidenceEpoch + 1L,
         phase = ChatListConnectionPhase.Idle,
+        catchUpBackoffPending = false,
     )
 
 internal fun ChatListConnectionState.evidenceTokenOrNull(): ChatListConnectionEvidenceToken? {
@@ -113,7 +116,7 @@ internal fun ChatListConnectionState.evidenceTokenOrNull(): ChatListConnectionEv
 
 internal fun ChatListConnectionState.readyFromCatchUp(token: ChatListConnectionEvidenceToken): ChatListConnectionState =
     if (matches(token) && phase.canAcceptReadiness) {
-        copy(phase = ChatListConnectionPhase.Ready)
+        copy(phase = ChatListConnectionPhase.Ready, catchUpBackoffPending = false)
     } else {
         this
     }
@@ -143,6 +146,7 @@ internal fun ChatListConnectionState.finishSessionAttempt(
             sessionAttemptId = this.sessionAttemptId + 1L,
             evidenceEpoch = evidenceEpoch + 1L,
             phase = ChatListConnectionPhase.Idle,
+            catchUpBackoffPending = false,
         )
     } else {
         this
@@ -177,8 +181,7 @@ internal data class ChatListPendingRecovery(
 /**
  * Owns observable readiness and stale-result fences. Transport availability is supplied by
  * [hasValidatedInternet] (true when OS has no confirmed offline state) together with
- * [hasConnectedRelays] and [hasObservedDisconnectedRelays] so zero-relay local drains cannot
- * falsely settle recovery.
+ * [hasConnectedRelays] so unobserved or zero-relay local drains cannot falsely settle recovery.
  */
 @Suppress("TooManyFunctions", "LongParameterList") // Cohesive fenced owner with injectable test hooks.
 internal class ChatListConnectionOwner(
@@ -188,7 +191,6 @@ internal class ChatListConnectionOwner(
     private val hasCurrentSubscriptions: () -> Boolean,
     private val diagnostics: ChatListConnectionDiagnostics? = null,
     private val hasConnectedRelays: () -> Boolean = { true },
-    private val hasObservedDisconnectedRelays: () -> Boolean = { false },
     private val connectedRetryDelaysMs: List<Long> = CONNECTED_CATCH_UP_RETRY_DELAYS_MS,
 ) {
     constructor(
@@ -201,11 +203,13 @@ internal class ChatListConnectionOwner(
         hasCurrentSubscriptions = hasCurrentSubscriptions,
         diagnostics = ChatListConnectionDiagnostics(appState::chatListConnectionDiagnosticConfiguration),
         hasConnectedRelays = { appState.connectivitySignals.value.relaysConfirmedConnected },
-        hasObservedDisconnectedRelays = { appState.connectivitySignals.value.relaysConfirmedDisconnected },
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var readinessJob: Job? = null
+
+    /** True while an active catch-up observation or connected retry job is still running. */
+    internal val hasActiveReadinessJob: Boolean get() = readinessJob?.isActive == true
     private var cleared = false
     private var observingConnectedCatchUp = false
     private var connectedRetryAttempt = 0
@@ -290,6 +294,7 @@ internal class ChatListConnectionOwner(
         val token = state.evidenceTokenOrNull() ?: return
         if (!state.phase.canAcceptReadiness) return
         readinessJob?.cancel()
+        if (state.catchUpBackoffPending) state = state.copy(catchUpBackoffPending = false)
         val startedWithConnectedRelays = hasConnectedRelays()
         observingConnectedCatchUp = startedWithConnectedRelays
         readinessJob =
@@ -322,7 +327,7 @@ internal class ChatListConnectionOwner(
         }
     }
 
-    /** Applies a succeeded catch-up outcome, guarding against zero-relay and pre-connect local drains. */
+    /** Applies a succeeded catch-up outcome only when relays were confirmed connected throughout. */
     private fun applyCatchUpSuccess(
         token: ChatListConnectionEvidenceToken,
         result: AccountCatchUpResult,
@@ -330,8 +335,8 @@ internal class ChatListConnectionOwner(
     ) {
         diagnostics?.event(PerformancePhase.CONNECTION_CATCH_UP_SUCCEEDED, state)
         when {
-            hasObservedDisconnectedRelays() -> observingConnectedCatchUp = false
-            !startedWithConnectedRelays && hasConnectedRelays() -> {
+            !hasConnectedRelays() -> observingConnectedCatchUp = false
+            !startedWithConnectedRelays -> {
                 readinessJob = null
                 observe(launchCatchUpRequest())
             }
@@ -354,7 +359,7 @@ internal class ChatListConnectionOwner(
         observingConnectedCatchUp = false
         diagnostics?.event(PerformancePhase.CONNECTION_CATCH_UP_FAILED, state)
         when {
-            hasObservedDisconnectedRelays() -> Unit
+            !hasConnectedRelays() -> Unit
             canRetryConnectedCatchUp() -> retryConnectedCatchUp(token)
             else -> state = state.applyCatchUpResult(token, result)
         }
@@ -371,6 +376,7 @@ internal class ChatListConnectionOwner(
     private suspend fun retryConnectedCatchUp(token: ChatListConnectionEvidenceToken) {
         val delayIndex = connectedRetryAttempt.coerceAtMost(connectedRetryDelaysMs.lastIndex)
         connectedRetryAttempt += 1
+        state = state.copy(catchUpBackoffPending = true)
         delay(connectedRetryDelaysMs[delayIndex])
         val stillConnected = hasConnectedRelays() && hasValidatedInternet()
         if (!cleared && state.matches(token) && stillConnected) {
@@ -399,18 +405,40 @@ internal class ChatListConnectionOwner(
         }.getOrElse { AccountCatchUpResult(AccountCatchUpOutcome.Failed) }
 
     /**
-     * Starts a fresh connected catch-up when relays transition from disconnected to connected while
-     * recovery is pending or the current attempt did not start over connected relays.
+     * Moves an active session back into a fresh [ChatListConnectionPhase.Attempting] state on a
+     * relay-only outage — cancelling any in-flight connected catch-up or retry backoff — so
+     * reconnect immediately renders Catching up… and launches a post-outage connected catch-up.
+     */
+    fun onRelaysDisconnected() {
+        if (cleared) return
+        val shouldReset =
+            when (state.phase) {
+                ChatListConnectionPhase.Ready,
+                ChatListConnectionPhase.Validating,
+                -> true
+                ChatListConnectionPhase.Attempting -> observingConnectedCatchUp || state.catchUpBackoffPending
+                ChatListConnectionPhase.Idle -> false
+            }
+        if (shouldReset) {
+            readinessJob?.cancel()
+            observingConnectedCatchUp = false
+            connectedRetryAttempt = 0
+            state = state.beginReadinessRefresh(presentAttempt = true)
+        }
+    }
+
+    /**
+     * Starts a fresh connected catch-up whenever relays are confirmed connected while no connected
+     * catch-up is in flight and the session is not already [ChatListConnectionPhase.Ready].
+     * Silent [ChatListConnectionPhase.Validating] refreshes stay silent unless recovery is pending.
      */
     fun onRelaysConnected() {
         if (cleared || !hasValidatedInternet() || !hasCurrentSubscriptions()) return
-        val needsConnectedCatchUp =
-            pendingRecovery != null ||
-                state.phase == ChatListConnectionPhase.Idle ||
-                (state.phase == ChatListConnectionPhase.Attempting && !observingConnectedCatchUp)
+        val needsConnectedCatchUp = state.phase != ChatListConnectionPhase.Ready && !observingConnectedCatchUp
         if (!needsConnectedCatchUp) return
         connectedRetryAttempt = 0
-        state = state.beginReadinessRefresh(presentAttempt = true)
+        val presentAttempt = state.phase != ChatListConnectionPhase.Validating || pendingRecovery != null
+        state = state.beginReadinessRefresh(presentAttempt = presentAttempt)
         diagnostics?.begin(PerformancePhase.CONNECTION_RELAY_SAMPLE, state)
         observe(launchCatchUp())
     }

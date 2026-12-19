@@ -80,7 +80,7 @@ internal fun connectivityBannerTarget(
             connectionState.runtimeGeneration != runtimeGeneration -> ConnectivityBannerTarget.NoAttempt
         connectionState.phase == ChatListConnectionPhase.Validating -> ConnectivityBannerTarget.NoAttempt
         connectionState.phase == ChatListConnectionPhase.Attempting ->
-            if (signals.relaysConfirmedConnected) {
+            if (signals.relaysConfirmedConnected && !connectionState.catchUpBackoffPending) {
                 ConnectivityBannerTarget.Updating
             } else {
                 ConnectivityBannerTarget.Connecting

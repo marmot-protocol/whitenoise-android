@@ -573,7 +573,8 @@ class ChatListReconnectIntegrationTest {
             controller.retryLoad()
             awaitChatListCondition {
                 subscriptions.hasStableStreamStarted() &&
-                    controller.connectionState.phase == ChatListConnectionPhase.Idle
+                    !controller.connectionOwner.hasActiveReadinessJob &&
+                    controller.connectionState.phase == ChatListConnectionPhase.Attempting
             }
             assertEquals("the reopen must observe the original catch-up", EXPECTED_BIND_MARMOT_CALLS, marmotCalls.get())
             assertEquals(2, subscriptions.openAttempts.get())

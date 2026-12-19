@@ -70,6 +70,14 @@
         ]
       },
       {
+        "surface": "R.string.connectivity_catching_up",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysIdentityHeader.kt",
+        "anchor": "R.string.connectivity_catching_up",
+        "test_ids": [
+          "ACC-020"
+        ]
+      },
+      {
         "surface": "R.string.disconnected",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysIdentityHeader.kt",
         "anchor": "R.string.disconnected",
