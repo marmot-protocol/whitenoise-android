@@ -135,32 +135,73 @@ class AttachmentPickerAppLockCoverageTest {
         )
 }
 
-private val GUARDED_LAUNCHER_CALL = Regex("""\brememberOriginGuardedResultLauncher\s*\(""")
+private val GUARDED_LAUNCHER_TOKEN = Regex("""(?<!@)`?rememberOriginGuardedResultLauncher`?""")
+private val RAW_LAUNCHER_CTOR = Regex("""\bOriginGuardedResultLauncher\s*(?:<[^>]+>)?\s*[{(]""")
+private val CHAIN_AFTER_LAUNCHER = Regex("""^(?:\.|\?\.|\?:|\bas\b)""")
 
 private fun allGuardedLaunchersHaveRecovery(
     source: String,
     expectedProperties: List<String>,
 ): Boolean {
     val blanked = blankCommentsAndStrings(source)
-    val totalCalls = GUARDED_LAUNCHER_CALL.findAll(blanked).count()
-    return totalCalls == expectedProperties.size &&
-        expectedProperties.all { property -> hasUniqueGuardedLauncherWithRecovery(blanked, property) }
+    val bodyWithoutImports = blanked.lines().filterNot { it.trimStart().startsWith("import ") }.joinToString("\n")
+    val totalTokens = GUARDED_LAUNCHER_TOKEN.findAll(bodyWithoutImports).count()
+    val hasRawCtor = RAW_LAUNCHER_CTOR.containsMatchIn(bodyWithoutImports)
+    return !hasRawCtor &&
+        totalTokens == expectedProperties.size &&
+        expectedProperties.all { property -> hasUniqueGuardedLauncherWithRecovery(bodyWithoutImports, property) }
 }
 
 private fun hasUniqueGuardedLauncherWithRecovery(
-    blanked: String,
+    body: String,
     propertyName: String,
 ): Boolean {
-    val propertyDecls = Regex("""\bval\s+$propertyName\b""").findAll(blanked).count()
+    val bindingPattern =
+        Regex("""\b(?:val|var)\s+(?:\([^)]*\b`?$propertyName`?\b[^)]*\)|`?$propertyName`?\b)""")
+    val backtickedProperty = "`$propertyName`" in body
     val declarationPattern = Regex("""\bval\s+$propertyName\s*=\s*rememberOriginGuardedResultLauncher\s*\(""")
-    val match = if (propertyDecls == 1) declarationPattern.find(blanked) else null
+    val match =
+        if (!backtickedProperty && bindingPattern.findAll(body).count() == 1) {
+            declarationPattern.find(body)
+        } else {
+            null
+        }
     val callArgs =
         match?.let {
-            runCatching { blanked.substring(it.range.first).propertyInitializerCall(propertyName) }.getOrNull()
+            runCatching { body.substring(it.range.first).propertyInitializerCall(propertyName) }.getOrNull()
         }
     val innerArgs = callArgs?.takeIf { it.startsWith("(") && it.endsWith(")") }?.drop(1)?.dropLast(1)
     val handler = innerArgs?.let(::topLevelNamedArguments)?.get("onLaunchUnavailable")?.trim()
-    return handler != null && presentsRecoveryNotice(handler)
+    val afterCallOffset =
+        if (match != null && callArgs != null) {
+            match.range.first + body.substring(match.range.first).indexOf(callArgs) + callArgs.length
+        } else {
+            -1
+        }
+    val noTrailingChain = afterCallOffset >= 0 && !hasChainedReplacement(body, afterCallOffset)
+    return noTrailingChain && handler != null && presentsRecoveryNotice(handler)
+}
+
+private fun hasChainedReplacement(
+    body: String,
+    afterParensIndex: Int,
+): Boolean {
+    var cursor = afterParensIndex
+    while (cursor < body.length && body[cursor].isWhitespace()) cursor += 1
+    if (cursor < body.length && body[cursor] == '{') {
+        var depth = 1
+        cursor += 1
+        while (cursor < body.length && depth > 0) {
+            when (body[cursor]) {
+                '{' -> depth += 1
+                '}' -> depth -= 1
+            }
+            cursor += 1
+        }
+        while (cursor < body.length && body[cursor].isWhitespace()) cursor += 1
+    }
+    val remainder = if (cursor < body.length) body.substring(cursor) else ""
+    return CHAIN_AFTER_LAUNCHER.containsMatchIn(remainder)
 }
 
 private val SILENT_HANDLER_FIXTURES =
@@ -207,6 +248,16 @@ private val SILENT_HANDLER_FIXTURES =
             "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}" +
             ".takeIf { true } ?: rememberOriginGuardedResultLauncher(" +
             "a, b, c, onLaunchUnavailable = { Unit }) {}",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}" +
+            ".takeIf { false } ?: rememberOriginGuardedResultLauncher<Unit, Uri?>(" +
+            "a, b, c, onLaunchUnavailable = { Unit }) {}",
+        "if (false) { val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {} }\n" +
+            "val `contactPickerLauncher` = OriginGuardedResultLauncher<Unit> { }",
+        "if (false) { val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {} }\n" +
+            "val (contactPickerLauncher) = listOf(Unit)",
     )
 
 private val DIRECT_PRESENT_LAMBDA =
