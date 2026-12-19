@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -379,14 +381,14 @@ class GlobalSearchScopeCoverageTest {
         rule.onRoot().captureRoboImage("src/test/snapshots/global_search_source_pending_light.png")
         rule.runOnIdle {
             assertTrue(sourceOpens.isEmpty())
-            assertNull(model.state.transientNotice)
+            assertNull(model.state.toast)
             assertEquals(GlobalSearchSelectedResult(), sourceSelection?.selected)
         }
         reply.complete(Unit)
         awaitReads { sourceOpens.isNotEmpty() }
         assertEquals(listOf(ACTION_TARGET to SOURCE_MESSAGE), sourceOpens)
         assertEquals(GlobalSearchSelectedResult(ACTION_TARGET, SOURCE_MESSAGE), sourceSelection?.selected)
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
     }
 
     /** A membership change during the keyed read must not turn a single tap into an unavailable notice. */
@@ -406,7 +408,7 @@ class GlobalSearchScopeCoverageTest {
         reply.complete(Unit)
         awaitReads { sourceOpens.isNotEmpty() }
         assertEquals(listOf(ACTION_TARGET to SOURCE_MESSAGE), sourceOpens)
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
     }
 
     /** Go to message in the attachment grid keeps the picked slot for Back. */
@@ -426,12 +428,12 @@ class GlobalSearchScopeCoverageTest {
         card.assertIsDisplayed().performTouchInput { longClick() }
         awaitReads { model.keyedReads >= 2 }
         assertTrue(sourceOpens.isEmpty())
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
         reply.complete(Unit)
         awaitReads { sourceOpens.isNotEmpty() }
         assertEquals(listOf(ACTION_TARGET to "message-1"), sourceOpens)
         assertEquals(GlobalSearchSelectedResult(ACTION_TARGET, "message-1", 3), sourceSelection?.selected)
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
     }
 
     /** A newer result in a retained chat opens while the older lookup is still held. */
@@ -444,7 +446,7 @@ class GlobalSearchScopeCoverageTest {
         reply.complete(Unit)
         settle()
         assertEquals(listOf(ACTION_SURVIVOR to RETAINED_MESSAGE), sourceOpens)
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
     }
 
     /** Keeps the message in the new result set to exercise filter ownership independently of membership. */
@@ -462,7 +464,7 @@ class GlobalSearchScopeCoverageTest {
         }
         settle()
         assertTrue(sourceOpens.isEmpty())
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
         assertEquals(GlobalSearchSelectedResult(), sourceSelection?.selected)
     }
 
@@ -476,7 +478,7 @@ class GlobalSearchScopeCoverageTest {
         reply.complete(Unit)
         settle()
         assertTrue(sourceOpens.isEmpty())
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
         assertEquals(GlobalSearchSelectedResult(), sourceSelection?.selected)
     }
 
@@ -492,7 +494,7 @@ class GlobalSearchScopeCoverageTest {
         settle()
         assertEquals(ShellRoute.ChatDetailsScreen(details), navigator.stack.last())
         assertTrue(sourceOpens.isEmpty())
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
     }
 
     /** Opening and closing conversation Details still takes ownership from a held search tap. */
@@ -520,7 +522,7 @@ class GlobalSearchScopeCoverageTest {
         }
         settle()
         assertTrue(sourceOpens.isEmpty())
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
     }
 
     /** Reads the same live shell and conversation owners as the production callback. */
@@ -543,13 +545,13 @@ class GlobalSearchScopeCoverageTest {
         tapHeldMessage(model)
         titleReply.complete(Unit)
         awaitReads { rule.onAllNodesWithText(ACTION_TARGET, substring = true).fetchSemanticsNodes().isNotEmpty() }
-        assertNull(model.state.transientNotice)
+        assertNull(model.state.toast)
         rule.runOnIdle {
             model.targetReadUnavailable = true
             sourceReply.complete(Unit)
         }
-        awaitReads { model.state.transientNotice != null }
-        assertEquals(AppText.Resource(R.string.toast_original_message_unavailable), model.state.transientNotice?.title)
+        awaitReads { model.state.toast != null }
+        assertEquals(AppText.Resource(R.string.toast_original_message_unavailable), model.state.toast?.title)
         assertTrue(sourceOpens.isEmpty())
         assertEquals(GlobalSearchSelectedResult(), sourceSelection?.selected)
     }
@@ -643,25 +645,32 @@ class GlobalSearchScopeCoverageTest {
             listOf(chatRow(GROUP_EXTRA), chatRow(DIRECT_EXTRA).copy(conversationKind = ChatConversationKindFfi.DIRECT))
         rule.setContent {
             if (mounted.value) {
-                WhiteNoiseTheme {
-                    val searchState =
-                        rememberMainShellGlobalSearchState(model.state.activeAccountRef, model.state.runtimeGeneration)
-                    val viewport = searchState.viewport.takeIf { trackSourceNavigation }
-                    SideEffect {
-                        search = searchState
-                        sourceSelection = viewport?.selection
+                CompositionLocalProvider(LocalCursorBlinkEnabled provides false) {
+                    WhiteNoiseTheme {
+                        val searchState =
+                            rememberMainShellGlobalSearchState(
+                                model.state.activeAccountRef,
+                                model.state.runtimeGeneration,
+                            )
+                        val viewport = searchState.viewport.takeIf { trackSourceNavigation }
+                        SideEffect {
+                            search = searchState
+                            sourceSelection = viewport?.selection
+                        }
+                        ChatsScreen(
+                            model.state,
+                            model.controller,
+                            {},
+                            { item, message, _, _ ->
+                                if (message != null) sourceOpens += item.group.groupIdHex to message
+                            },
+                            selectedFolderId = null,
+                            globalSearchState = searchState.scopedState,
+                            onGlobalSearchStateChange = searchState.update,
+                            searchViewport = viewport,
+                            searchNavigationOwner = { currentSearchOwner(searchState) },
+                        )
                     }
-                    ChatsScreen(
-                        model.state,
-                        model.controller,
-                        {},
-                        { item, message, _, _ -> if (message != null) sourceOpens += item.group.groupIdHex to message },
-                        selectedFolderId = null,
-                        globalSearchState = searchState.scopedState,
-                        onGlobalSearchStateChange = searchState.update,
-                        searchViewport = viewport,
-                        searchNavigationOwner = { currentSearchOwner(searchState) },
-                    )
                 }
             }
         }
