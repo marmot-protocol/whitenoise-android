@@ -124,8 +124,9 @@ A direct merge into `master` requires full current-base qualification. The queue
 requires fresh full integration validation. Follow the [merge queue guide](docs/android-serial-merge-queue.md)
 for approval policy and verify the live required checks.
 
-The docs shortcut applies when every file in the complete PR diff matches the
-[documentation allowlist](scripts/check_ci_changes.py). Tooling, manual-guide and
+When full CI is not selected, the docs shortcut applies if every file in the
+complete PR diff matches the [documentation allowlist](scripts/check_ci_changes.py).
+Tooling, manual-guide and
 metadata validators and the required aggregate still run. The complete diff retains
 earlier code changes during docs fixups. Compose compiler reports run on eligible
 branch pushes, nightly and manual dispatch. Unsigned reproduction remains a
