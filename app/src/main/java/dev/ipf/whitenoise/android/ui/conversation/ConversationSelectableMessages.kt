@@ -9,11 +9,15 @@ import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ForwardLocalAttachmentSlot
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentsFor
+import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.isOptimisticMessageId
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlots
+import kotlinx.coroutines.flow.collectLatest
 import java.util.IdentityHashMap
 
 /**
@@ -85,8 +89,9 @@ internal suspend fun observeBatchSelectionCache(
         val tracksCache =
             selection.keys.any { id -> timeline.selectableMessages[id]?.action?.forwardingUsesMediaCache == true }
         selection to if (tracksCache) mediaCacheRevisionState.value else null
-    }.collect { (selection) ->
-        if (selection.isEmpty()) return@collect
+    }.collectLatest { (selection) ->
+        if (selection.isEmpty()) return@collectLatest
+        val nativeByMessage = resolveBatchNativeForwardSlots(selection.keys, timeline, controller)
         val refreshedVisible =
             buildMap {
                 selection.keys.forEach { id ->
@@ -94,7 +99,12 @@ internal suspend fun observeBatchSelectionCache(
                     val refreshed =
                         if (visible.action.forwardingUsesMediaCache) {
                             timeline.visibleRowsByMessageId[id]?.let {
-                                selectableMessageProjection(it, controller, eligibilityNowSeconds)
+                                selectableMessageProjection(
+                                    it,
+                                    controller,
+                                    eligibilityNowSeconds,
+                                    nativeByMessage[id].orEmpty(),
+                                )
                             }
                         } else {
                             visible
@@ -115,6 +125,32 @@ internal suspend fun observeBatchSelectionCache(
             if (selectedMessages[messageId] != updated) selectedMessages[messageId] = updated
         }
     }
+}
+
+/** Batches off-main native-retained probes for selected messages with locator-less media missing from host cache. */
+private suspend fun resolveBatchNativeForwardSlots(
+    selectedIds: Set<String>,
+    timeline: ConversationTimelineSelectionIndex,
+    controller: ConversationController,
+): Map<String, Set<Int>> {
+    val missingSlots =
+        buildList {
+            selectedIds.forEach { id ->
+                val visible = timeline.selectableMessages[id] ?: return@forEach
+                if (!visible.action.forwardingUsesMediaCache) return@forEach
+                val row = timeline.visibleRowsByMessageId[id] ?: return@forEach
+                controller.forwardLocalCandidateIndices(row).forEach { index ->
+                    if (!controller.hasCachedAttachment(id, index)) {
+                        add(ForwardLocalAttachmentSlot(id, index))
+                    }
+                }
+            }
+        }
+    if (missingSlots.isEmpty()) return emptyMap()
+    return controller
+        .resolveLocalForwardAttachmentSlots(missingSlots)
+        .groupBy({ it.messageIdHex }, { it.attachmentIndex })
+        .mapValues { (_, indices) -> indices.toSet() }
 }
 
 /** Only delivered messages with accepted media can gain or lose Forward as cached bytes change. */
@@ -147,6 +183,7 @@ private fun selectableMessageProjection(
     item: TimelineMessage,
     controller: ConversationController,
     eligibilityNowSeconds: ULong,
+    extraCachedIndices: Set<Int> = emptySet(),
 ): BatchMessageSelection? {
     if (!item.canJoinMessageBatch(controller)) return null
     val record = item.record
@@ -168,7 +205,7 @@ private fun selectableMessageProjection(
             timelineOrder = item.timelineOrder,
         ).asPlaceholder()
     } else {
-        val live = liveSelectableMessage(item, controller, eligibilityNowSeconds)
+        val live = liveSelectableMessage(item, controller, eligibilityNowSeconds, extraCachedIndices)
         if (deleted) live.asPlaceholder() else live
     }
 }
@@ -177,6 +214,7 @@ private fun liveSelectableMessage(
     item: TimelineMessage,
     controller: ConversationController,
     eligibilityNowSeconds: ULong,
+    extraCachedIndices: Set<Int> = emptySet(),
 ): BatchMessageSelection {
     val record = item.record
     val messageId = record.messageIdHex
@@ -191,7 +229,14 @@ private fun liveSelectableMessage(
         if (invalidated || persistedFailure) {
             ForwardEligibility.Blocked(ForwardBlockedReason.Unsupported)
         } else {
-            batchForwardEligibility(item, controller, mediaReferences, editedText, eligibilityNowSeconds)
+            batchForwardEligibility(
+                item,
+                controller,
+                mediaReferences,
+                editedText,
+                eligibilityNowSeconds,
+                extraCachedIndices,
+            )
         }
     return BatchMessageSelection(
         action =
@@ -231,12 +276,14 @@ private fun liveSelectableMessage(
  * Forward eligibility of a message whose text is still valid. A pending send forwards its accepted text,
  * and a delivered message forwards its attachments only once they are cached on this device.
  */
+@Suppress("LongParameterList")
 private fun batchForwardEligibility(
     item: TimelineMessage,
     controller: ConversationController,
     mediaReferences: List<MediaAttachmentReferenceFfi>,
     editedText: String?,
     eligibilityNowSeconds: ULong,
+    extraCachedIndices: Set<Int> = emptySet(),
 ): ForwardEligibility {
     val record = item.record
     return if (item.isPendingSend) {
@@ -256,7 +303,8 @@ private fun batchForwardEligibility(
                     .attachmentsFor(item)
                     .map { it.index }
                     .filterTo(mutableSetOf()) { attachmentIndex ->
-                        controller.hasCachedAttachment(record.messageIdHex, attachmentIndex)
+                        attachmentIndex in extraCachedIndices ||
+                            controller.hasCachedAttachment(record.messageIdHex, attachmentIndex)
                     },
             nowSeconds = eligibilityNowSeconds,
         )

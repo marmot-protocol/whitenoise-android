@@ -23,8 +23,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndices
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectLatest
 
 // These calculations used to sit inside MessageBubble's remember blocks, which are inlined into the bubble's own
 // bytecode. Keeping them here holds MessageBubble below ART's per-method compile limit (#3150).
@@ -99,6 +101,59 @@ internal class MessageBubbleForwardAvailability(
     val resolvePayload: () -> ForwardMessagePayload?,
 )
 
+/** Tracks live host-cached plus revision-matched native-retained indices for locator-less bubble attachments. */
+internal class BubbleLocalForwardCacheState(
+    val cachedSources: State<Set<Int>>,
+    val readCurrent: () -> Set<Int>,
+)
+
+/** Observes host and native retained availability only for locator-less attachments on [messageId]. */
+@Composable
+private fun rememberBubbleLocalForwardCacheState(
+    messageId: String,
+    cacheOnlyIndices: List<Int>,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): BubbleLocalForwardCacheState {
+    val readHostCache =
+        remember(messageId, cacheOnlyIndices, controller) {
+            { cacheOnlyIndices.filterTo(mutableSetOf()) { controller.hasCachedAttachment(messageId, it) } }
+        }
+    val cachedSources = remember(readHostCache) { mutableStateOf<Set<Int>>(readHostCache()) }
+    val probedNative = remember(readHostCache) { mutableStateOf<Pair<Long, Set<Int>>?>(null) }
+    if (cacheOnlyIndices.isNotEmpty()) {
+        LaunchedEffect(readHostCache, appState) {
+            appState.mediaCacheRevision.collectLatest { revision ->
+                val hostCached = readHostCache()
+                cachedSources.value = hostCached
+                val missing = cacheOnlyIndices.filterNot(hostCached::contains)
+                val nativeCached =
+                    if (missing.isEmpty()) {
+                        emptySet()
+                    } else {
+                        controller.resolveLocalForwardAttachmentIndices(messageId, missing)
+                    }
+                probedNative.value = revision to nativeCached
+                cachedSources.value = hostCached + nativeCached
+            }
+        }
+    }
+    return remember(readHostCache, cachedSources, probedNative, appState) {
+        BubbleLocalForwardCacheState(
+            cachedSources = cachedSources,
+            readCurrent = {
+                val revision = appState.mediaCacheRevision.value
+                val native =
+                    probedNative.value
+                        ?.takeIf { it.first == revision }
+                        ?.second
+                        .orEmpty()
+                readHostCache() + native
+            },
+        )
+    }
+}
+
 /** Deadline and cache signals invalidate eligibility only where a forward affordance actually reads it. */
 @Composable
 @Suppress("LongParameterList")
@@ -122,17 +177,8 @@ internal fun rememberMessageBubbleForwardAvailability(
                 entry.index.takeIf { forwardMediaNeedsLocalBytes(entry.value) }
             }
         }
-    val readCache =
-        remember(messageId, cacheOnlyIndices, controller) {
-            { cacheOnlyIndices.filterTo(mutableSetOf()) { controller.hasCachedAttachment(messageId, it) } }
-        }
-    val cachedSources = remember(readCache) { mutableStateOf(readCache()) }
-    if (cacheOnlyIndices.isNotEmpty()) {
-        LaunchedEffect(readCache, appState) {
-            appState.mediaCacheRevision.collect { cachedSources.value = readCache() }
-        }
-    }
-    return remember(item, editState, deleted, invalidated, persistedFailure, attachments, readCache, deadline) {
+    val cacheState = rememberBubbleLocalForwardCacheState(messageId, cacheOnlyIndices, controller, appState)
+    return remember(item, editState, deleted, invalidated, persistedFailure, attachments, cacheState, deadline) {
         fun resolve(cached: Set<Int>) =
             messageBubbleForwardEligibility(
                 item = item,
@@ -145,8 +191,8 @@ internal fun rememberMessageBubbleForwardAvailability(
                 nowSeconds = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong(),
             )
         MessageBubbleForwardAvailability(
-            eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cachedSources.value) },
-            resolvePayload = { (resolve(readCache()) as? ForwardEligibility.Eligible)?.payload },
+            eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cacheState.cachedSources.value) },
+            resolvePayload = { (resolve(cacheState.readCurrent()) as? ForwardEligibility.Eligible)?.payload },
         )
     }
 }

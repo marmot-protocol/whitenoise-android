@@ -16,7 +16,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
 internal const val NATIVE_ATTACHMENT_READ_CHUNK_BYTES = 1024 * 1024
-private const val NATIVE_ATTACHMENT_TARGET_LIMIT = 64
+internal const val NATIVE_ATTACHMENT_TARGET_LIMIT = 64
 private val nativeAttachmentLeaseCounter = AtomicLong()
 private val preparedNativeAttachmentRoots = mutableSetOf<String>()
 

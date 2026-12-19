@@ -18,7 +18,7 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.attachmentsFor
+import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
@@ -147,19 +147,15 @@ internal fun rememberMediaViewerForwardActions(
         }
     val nowSeconds = rememberForwardEligibilityNowSeconds(retentionExpiries)
     val mediaCacheRevision = appState.mediaCacheRevision.collectAsState()
+    val nativeCache = rememberMediaViewerForwardNativeCache(controller)
 
-    /**
-     * Cache lookup for a forward payload. Its `.value` read is the subscription: it makes only the composition
-     * building a payload, an open viewer or a pending request, observe cache changes, not the screen holding these
-     * actions. Keep the read, since dropping it leaves a stale Forward action.
-     */
-    fun hasCachedAttachment(
-        messageIdHex: String,
-        attachmentIndex: Int,
-    ): Boolean {
-        mediaCacheRevision.value
-        return controller.hasCachedAttachment(messageIdHex, attachmentIndex)
-    }
+    /** Resolves local host plus native-retained indices while subscribing only the caller to cache revisions. */
+    fun cachedIndicesFor(item: TimelineMessage): Set<Int> =
+        nativeCache.cachedIndicesFor(
+            messageIdHex = item.record.messageIdHex,
+            candidateIndices = controller.forwardLocalCandidateIndices(item),
+            revision = mediaCacheRevision.value,
+        )
 
     /** The same live source and cache checks apply to rendering, tapping and keeping a picker open. */
     fun eligibilityFor(
@@ -188,10 +184,7 @@ internal fun rememberMediaViewerForwardActions(
             item,
             references,
             available,
-            controller
-                .attachmentsFor(item)
-                .map { it.index }
-                .filterTo(mutableSetOf()) { hasCachedAttachment(page.messageIdHex, it) },
+            cachedIndicesFor(item),
             atSeconds,
             controller.editsByTarget[page.messageIdHex]?.latestText,
         )
@@ -216,8 +209,13 @@ internal fun rememberMediaViewerForwardActions(
         }
     }
     val activeRequest = request
-    val currentPayload = requestedPage?.let { payloadFor(it, nowSeconds) }
-    val requestValid = activeRequest != null && activeRequest.payloads.singleOrNull() == currentPayload
+    val currentEligibility = requestedPage?.let { eligibilityFor(it, nowSeconds) }
+    val currentPayload = (currentEligibility as? ForwardEligibility.Eligible)?.payload
+    val awaitingProbe =
+        currentEligibility == ForwardEligibility.Blocked(ForwardBlockedReason.UnavailableAttachment) &&
+            nativeCache.isProbePendingForPage(requestedPage, mediaCacheRevision.value)
+    val requestValid =
+        activeRequest != null && (activeRequest.payloads.singleOrNull() == currentPayload || awaitingProbe)
     LaunchedEffect(activeRequest?.requestId, requestValid) {
         if (activeRequest != null && !requestValid) {
             appState.forwardRequestPersistence.discard(activeRequest.requestId)
