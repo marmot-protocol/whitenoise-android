@@ -3661,7 +3661,7 @@
           },
           "selector": {
             "id": "passcode.setup.kind.passphrase",
-            "selected": true
+            "checked": true
           },
           "scope": "Switch from PIN to passphrase and back before saving a PIN on a phone without a screen lock."
         }
@@ -3683,7 +3683,7 @@
           "selector": {
             "id": "app_lock.method.device",
             "enabled": false,
-            "selected": false
+            "checked": false
           },
           "scope": "Privacy & security opens App lock. On an emulator with no device credential, Device screen lock is disabled and White Noise passcode remains available."
         }

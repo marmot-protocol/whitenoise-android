@@ -7,17 +7,17 @@ appId: dev.ipf.whitenoise.android.maestrolab
     id: passcode.setup.dialog
 - assertVisible:
     id: passcode.setup.kind.pin
-    selected: true
+    checked: true
 - tapOn:
     id: passcode.setup.kind.passphrase
 - assertVisible:
     id: passcode.setup.kind.passphrase
-    selected: true
+    checked: true
 - tapOn:
     id: passcode.setup.kind.pin
 - assertVisible:
     id: passcode.setup.kind.pin
-    selected: true
+    checked: true
 - assertVisible:
     id: passcode.setup.save
     enabled: false
@@ -34,7 +34,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
     enabled: true
 - assertVisible:
     id: app_lock.method.passcode
-    selected: true
+    checked: true
 - runFlow: runtime-warm-resume.yaml
 - assertVisible:
     id: app.lock
@@ -59,7 +59,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
     enabled: true
 - assertVisible:
     id: app_lock.method.passcode
-    selected: true
+    checked: true
 - tapOn:
     id: app_lock.method.off
 - assertVisible:

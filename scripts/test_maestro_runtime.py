@@ -1907,12 +1907,15 @@ class RuntimeEvidenceTest(unittest.TestCase):
                     states.append(node['checked'])
             self.assertEqual(states, expected)
 
-    def test_credential_helpers_check_selected_methods_and_checked_delay_radios(self):
+    def test_app_lock_radio_choices_use_checked_state(self):
         """Shared retry/reopen helpers must not reintroduce state checks on plain text labels."""
         root = runtime.ROOT / '.maestro'
         paths = list((root / 'fixtures').glob('*.yaml')) + list((root / 'runtime').glob('app-lock-*.yaml'))
         checked = 0
         selections = set()
+        # Compose exposes radio roles through AccessibilityNodeInfo.isChecked.
+        methods = {f'app_lock.method.{name}' for name in ('off', 'device', 'passcode')}
+        kinds = {'passcode.setup.kind.pin', 'passcode.setup.kind.passphrase'}
         for path in paths:
             documents = list(yaml.safe_load_all(path.read_text()))
             for command in documents[1]:
@@ -1926,11 +1929,16 @@ class RuntimeEvidenceTest(unittest.TestCase):
                     if control == 'privacy.device_authentication':
                         self.assertNotIn('checked', node)
                         self.assertNotIn('selected', node)
-                    if control in ('app_lock.method.off', 'app_lock.method.device', 'app_lock.method.passcode'):
-                        self.assertNotIn('checked', node)
-                        if key == 'assertVisible':
-                            self.assertIs(type(node.get('selected')), bool)
-                            selections.add((control, node['selected']))
+                    if control in methods or control in kinds:
+                        self.assertNotIn('selected', node)
+                        self.assertNotIn('text', node)
+                        if control in kinds:
+                            self.assertEqual(path.name, 'app-passcode-roundtrip.yaml')
+                        if key == 'assertVisible' or 'checked' in node:
+                            self.assertIs(type(node.get('checked')), bool)
+                            if key == 'assertVisible':
+                                selections.add((control, node['checked']))
+                        continue
                     if 'checked' in node:
                         self.assertNotIn('text', node, path.name)
                         if 'id' in node:
@@ -1943,8 +1951,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
                             self.assertTrue(node.get('containsChild', {}).get('text'), path.name)
                         checked += 1
         self.assertGreaterEqual(checked, 8)
-        self.assertEqual(selections, {(f'app_lock.method.{method}', selected)
-                                     for method in ('off', 'device', 'passcode') for selected in (True, False)})
+        expected = {(method, value) for method in methods for value in (True, False)}
+        self.assertEqual(selections, expected | {(kind, True) for kind in kinds})
         source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt').read_text()
         self.assertIn('modifier = Modifier.testTag("privacy.device_authentication"),', source)
         folder_source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt').read_text()
@@ -2749,7 +2757,7 @@ class CredentialControlTest(unittest.TestCase):
         self.assertEqual(warm.count('runFlow: ../fixtures/runtime-warm-resume.yaml'), 2)
         pin_prompt = {'runFlow': '../fixtures/enter-device-pin.yaml'}
         steps = list(yaml.safe_load_all(warm))[1]
-        disable = steps.index({'tapOn': {'id': 'app_lock.method.off', 'enabled': True, 'selected': False}})
+        disable = steps.index({'tapOn': {'id': 'app_lock.method.off', 'enabled': True, 'checked': False}})
         self.assertEqual(steps[disable + 1], pin_prompt)
         self.assertEqual(steps.count(pin_prompt), 2)
         self.assertEqual(runtime.CASES['app-lock-credential-warm-resume-disable']['manual_ids'],
@@ -2783,7 +2791,7 @@ class CredentialControlTest(unittest.TestCase):
             'app.lock.forgot', 'Cancel', 'app.lock.passcode.input', 'app.unlock',
             'app_lock.method.off', 'passcode.challenge.input', 'passcode.challenge.confirm',
         ])
-        self.assertIn({'assertVisible': {'id': 'app_lock.method.off', 'enabled': True, 'selected': True}},
+        self.assertIn({'assertVisible': {'id': 'app_lock.method.off', 'enabled': True, 'checked': True}},
                       commands[commands.index({'tapOn': {'id': 'passcode.challenge.confirm', 'enabled': True}}) + 1:])
 
     def test_restoration_commands_share_a_bounded_deadline(self):

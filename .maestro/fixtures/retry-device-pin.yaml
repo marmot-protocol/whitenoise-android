@@ -8,7 +8,7 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - assertVisible:
     id: app_lock.method.device
     enabled: true
-    selected: true
+    checked: true
 - scrollUntilVisible:
     element:
       id: app_lock.auto_lock
