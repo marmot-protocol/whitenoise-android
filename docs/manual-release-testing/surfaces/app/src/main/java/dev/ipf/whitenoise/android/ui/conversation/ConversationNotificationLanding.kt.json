@@ -4,6 +4,14 @@
   "categories": {
     "source_coverage": [
       {
+        "surface": "A superseding drag or notification retires the pending landing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNotificationLanding.kt",
+        "anchor": "private fun yieldLanding(",
+        "test_ids": [
+          "NTF-039"
+        ]
+      },
+      {
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNotificationLanding.kt",
         "surface": "Notification entry uses measured natural-tail landing",
         "anchor": "ConversationReadingStartProbe(",

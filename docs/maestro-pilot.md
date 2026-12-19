@@ -89,10 +89,7 @@ gh workflow run android-instrumented.yml \
   -f maestro_repetitions=1
 ```
 
-Hermes uses its maintained authenticated `gh` wrapper with
-`HERMES_GH_NO_CACHE=1`. The existing registered workflow permits a trial on a
-candidate branch before the pilot lands on master. Verify that the dispatched
-run resolves to the intended flow commit.
+After dispatch, confirm that the run resolved to the intended flow commit.
 
 Selecting Maestro skips all normal Gradle and connected-test jobs in that
 dispatch. The pilot validates source/run provenance, GitHub's archive digest,
