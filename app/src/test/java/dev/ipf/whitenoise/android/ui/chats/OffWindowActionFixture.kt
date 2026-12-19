@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.MutableIntState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountAttachmentCursor
+import dev.ipf.marmotkit.AccountAttachmentPageReadFfi
 import dev.ipf.marmotkit.AccountAttachmentQueryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -33,6 +34,9 @@ import kotlinx.coroutines.test.TestScope
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.startCoroutine
 
 internal const val ACTION_ACCOUNT = "unread-actions-account"
 internal val ACTION_ACCOUNT_ID = "a7".repeat(32)
@@ -242,7 +246,13 @@ internal class OffWindowActionFixture(
                 "accountAttachmentHistoryPage" -> {
                     attachmentQueries += args!![1] as AccountAttachmentQueryFfi
                     val reader = checkNotNull(attachmentReader) { "attachment page unavailable" }
-                    runBlocking { reader.page(args[3] as AccountAttachmentCursor?) }
+                    val cursor = args[3] as AccountAttachmentCursor?
+                    val page: suspend () -> AccountAttachmentPageReadFfi = { reader.page(cursor) }
+
+                    @Suppress("UNCHECKED_CAST")
+                    val continuation = args.last() as Continuation<AccountAttachmentPageReadFfi>
+                    page.startCoroutine(continuation)
+                    COROUTINE_SUSPENDED
                 }
                 "accountAttachmentHistoryVersion" -> runBlocking { checkNotNull(attachmentReader).version() }
                 "catchUpAccounts" -> Unit

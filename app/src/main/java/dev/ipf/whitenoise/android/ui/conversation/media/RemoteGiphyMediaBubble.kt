@@ -56,7 +56,6 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.ui.common.rememberTransientNoticeOf
-import dev.ipf.whitenoise.android.ui.conversation.LocalConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.approveSessionGiphyIfOwned
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
@@ -248,7 +247,7 @@ internal fun RemoteGiphyMediaBubble(
             retryToken++
         },
         onLongPress = onLongPress,
-        onOpenViewer = { if (imageRequest != null) setViewerOpen(true) },
+        onOpenViewer = { setViewerOpen(true) },
     )
     if (viewerOpen && imageRequest != null) {
         RemoteGiphyViewerDialog(
@@ -257,17 +256,6 @@ internal fun RemoteGiphyMediaBubble(
             load = remember(identity) { giphyViewerLoader(controller, imageRequest) },
             onDismiss = { setViewerOpen(false) },
         )
-    }
-}
-
-/** Updates the shared pane owner before the local dialog composes. */
-@Composable
-private fun rememberGiphyViewer(identity: Any): Pair<Boolean, (Boolean) -> Unit> {
-    val surface = LocalConversationSurfaceState.current
-    var open by remember(identity) { mutableStateOf(false) }
-    return open to { visible ->
-        if (visible && !open) surface?.onMediaOpened()
-        open = visible
     }
 }
 

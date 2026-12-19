@@ -401,7 +401,10 @@ private fun GlobalAttachmentOpener.rememberLibraryViewerSourceAction(
 ): (MediaViewerPage) -> Unit {
     var pending by remember(request) { mutableStateOf<LibraryViewerSourceTap?>(null) }
 
-    fun isListed(result: GlobalSearchSelectedResult): Boolean = items.any { result.matches(it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
+    fun isListed(result: GlobalSearchSelectedResult): Boolean =
+        items.any { item ->
+            result.matches(item.groupIdHex, item.messageIdHex, item.attachmentIndex)
+        }
 
     fun dispatch(
         tap: LibraryViewerSourceTap,
