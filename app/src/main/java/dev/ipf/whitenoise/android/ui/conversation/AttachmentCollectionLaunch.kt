@@ -151,14 +151,12 @@ internal fun ConversationMediaSender.startCollectionSend(
                     stagedOperation = plan
                     appState.copyStoredCollectionSources(context, plan, request, permit)
                 }
-            if (!request.canQueue()) return@launchMutation
-            // Record the handoff inside I/O so cancellation during return cannot delete a journal-owned source.
-            val canStart = {
-                val active = appState.activeAccountRef
-                shouldAcceptMediaUploadForAccount(account, sessionEpoch, active, appState.mediaUploadSessionEpoch())
-            }
-            started = withContext(Dispatchers.IO) { registry.start(operation, admission, canStart) }
-            if (!started) return@launchMutation appState.present(R.string.share_import_storage)
+            // Keep Main-confined route/caption checks on Main before and after the IO journal handoff.
+            val outcome =
+                appState.admitCollectionOperation(account, sessionEpoch, operation, admission, request.canQueue)
+            if (outcome == CollectionAdmissionResult.STORAGE_FAILED) appState.present(R.string.share_import_storage)
+            started = outcome == CollectionAdmissionResult.ADMITTED
+            if (!started) return@launchMutation
             completion.accept()
             controller.registerVisibleCollectionHandoff(operation.id, startedAtElapsedMs)
             onAfterSend()

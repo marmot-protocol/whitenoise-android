@@ -20,7 +20,7 @@ internal suspend fun ConversationController.publishQueuedMedia(
                 mediaPublisher?.invoke(account, group.groupIdHex, references, retained.caption)
                     ?: admitRetainedMedia(account, references, retained, tempId)
             }
-        val stagedReply = retained.takeStagedReplyDraft()
+        val stagedReply = retained.takeStagedReplyForAcceptance()
         recordOptimisticSendAcceptance(key, accepted)
         if (stagedReply != null) consumeAcceptedReplyDraft(account, stagedReply)
         accepted

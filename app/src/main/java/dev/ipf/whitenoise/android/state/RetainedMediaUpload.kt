@@ -52,6 +52,7 @@ internal class RetainedMediaUpload(
 
     // Whether [releaseSource] ended this send, so an upload that returns afterwards is never admitted.
     private var ended = false
+    private var stagedReplyCanRollback: Boolean = stagedReplyDraft != null
     var draftHandling: RetainedDraftHandling = RetainedDraftHandling.LEGACY
 
     /** A staged composer send must check for a newer agent model choice before publishing, including on Retry. */
@@ -163,6 +164,7 @@ internal class RetainedMediaUpload(
     fun markUploadAdmitted() {
         uploadedReferenceRelease = null
         stagedReplyDraft = null
+        stagedReplyCanRollback = false
     }
 
     /**
@@ -258,13 +260,27 @@ internal class RetainedMediaUpload(
         return available
     }
 
-    /** Releases any staged reply draft identity once the initial attempt settles. */
-    fun clearStagedReplyDraft() {
-        stagedReplyDraft = null
+    /**
+     * Disables rollback after uncertain MDK admission while keeping the staged reply identity so a confirmed or
+     * recovered late acceptance can still remove matching sent rows after a concurrent draft edit.
+     */
+    fun retainStagedReplyForAcceptanceOnly() {
+        stagedReplyCanRollback = false
     }
 
-    /** Takes the staged reply draft identity once for either pre-acceptance rollback or post-acceptance cleanup. */
-    fun takeStagedReplyDraft(): MediaReplyDraft? = stagedReplyDraft.also { stagedReplyDraft = null }
+    /** Takes the staged reply once for pre-acceptance rollback, clearing it so later retries leave drafts alone. */
+    fun takeStagedReplyForRollback(): MediaReplyDraft? =
+        stagedReplyDraft.takeIf { stagedReplyCanRollback }.also {
+            stagedReplyDraft = null
+            stagedReplyCanRollback = false
+        }
+
+    /** Takes the staged reply draft once for post-acceptance cleanup after MDK confirms ownership. */
+    fun takeStagedReplyForAcceptance(): MediaReplyDraft? =
+        stagedReplyDraft.also {
+            stagedReplyDraft = null
+            stagedReplyCanRollback = false
+        }
 
     /** Clears ownership before invoking cleanup, making removal and delayed acceptance releases idempotent.
      * Private staged files of file-backed attachments end here too, through [closeStaged] so callers on
@@ -275,6 +291,8 @@ internal class RetainedMediaUpload(
         val release = sourceRelease
         sourceRelease = null
         ended = true
+        stagedReplyDraft = null
+        stagedReplyCanRollback = false
         try {
             release?.invoke()
         } finally {

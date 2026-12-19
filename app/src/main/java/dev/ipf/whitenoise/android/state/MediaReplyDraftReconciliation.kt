@@ -9,8 +9,25 @@ import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.core.nostr.sha256
 import dev.ipf.whitenoise.android.core.nostr.toHex
+import dev.ipf.whitenoise.android.media.editor.withDraftLock
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 private const val MAX_ROLLBACK_RECONCILE_ATTEMPTS = 3
+private const val MAX_ACCEPTED_CLEANUP_ROUNDS = 3
+
+/** Outcome of revision-checked post-acceptance sent-row cleanup. */
+internal enum class ReplyDraftCleanupOutcome {
+    /** At least one matching sent row or carried-over temporary target was removed. */
+    CLEANED,
+
+    /** The draft was already consumed or no longer holds any matching sent row or temporary target. */
+    NOTHING_TO_CLEAN,
+
+    /** Revision contention prevented committing cleanup within this attempt batch. */
+    CONFLICT,
+}
 
 /** Records SHA-256 fingerprints for every staged row so failure rollback and post-acceptance cleanup stay exact. */
 internal fun stagedReplyFingerprints(rows: List<MessageDraftAttachmentFfi>): Map<String, StagedAttachmentFingerprint> =
@@ -25,9 +42,9 @@ internal fun stagedReplyFingerprints(rows: List<MessageDraftAttachmentFfi>): Map
     }
 
 /**
- * Reconciles rewritten and synthetic staged attachment rows and any carried-over reply target after a concurrent
- * draft edit moved the revision. Preserves the newer text, any independently saved target, and any independently
- * changed attachments under a fresh revision check.
+ * Reconciles rewritten and synthetic staged attachment rows, any carried-over transformed caption, and any
+ * carried-over reply target after a concurrent draft edit moved the revision. Preserves newer user-edited text,
+ * any independently saved target, and any independently changed attachments under a fresh revision check.
  */
 @Suppress("ReturnCount") // Bounded CAS loop returns immediately once reconciled or nothing remains to undo.
 internal fun MarmotInterface.reconcileTransformedReplyAttachments(
@@ -40,6 +57,7 @@ internal fun MarmotInterface.reconcileTransformedReplyAttachments(
     val hasReconcilableChange =
         staged.rewrittenOriginals.isNotEmpty() ||
             staged.stagedAttachmentIds.any { it !in previousIds } ||
+            staged.stagedContent != previous.content.trim() ||
             staged.stagedReplyTarget != previous.replyToMessageIdHex
     if (!hasReconcilableChange) return false
     repeat(MAX_ROLLBACK_RECONCILE_ATTEMPTS) {
@@ -47,14 +65,19 @@ internal fun MarmotInterface.reconcileTransformedReplyAttachments(
         val draft = current.draft ?: return true
         try {
             val reconciled = buildReconciledRollbackInputs(account, current.revision, draft, staged, previousIds)
+            val restoredContent = restoredContent(draft, staged)
             val restoredTarget = restoredReplyTarget(draft, staged)
-            if (reconciled == null && restoredTarget == draft.replyToMessageIdHex) return true
+            val nothingToRestore =
+                reconciled == null &&
+                    restoredContent == draft.content &&
+                    restoredTarget == draft.replyToMessageIdHex
+            if (nothingToRestore) return true
             val inputs =
                 reconciled ?: draft.mediaAttachments.map { MessageDraftAttachmentInputFfi.Retained(it.id) }
-            commitReconciledReplyDraft(account, current.revision, draft.content, restoredTarget, inputs)
+            commitReconciledReplyDraft(account, current.revision, restoredContent, restoredTarget, inputs)
             return true
         } catch (_: MarmotKitException.MessageDraftRevisionConflict) {
-            // Another edit won the CAS race; reread and reverify our staged rows and reply target.
+            // Another edit won the CAS race; reread and reverify our staged rows, caption, and reply target.
         }
     }
     return false
@@ -69,11 +92,11 @@ internal fun MarmotInterface.reconcileTransformedReplyAttachments(
 internal fun MarmotInterface.consumeAcceptedReplyDraftAttachments(
     account: String,
     staged: MediaReplyDraft,
-): Boolean {
-    if (staged.groupIdHex.isEmpty()) return false
+): ReplyDraftCleanupOutcome {
+    if (staged.groupIdHex.isEmpty()) return ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN
     repeat(MAX_ROLLBACK_RECONCILE_ATTEMPTS) {
         val current = selectedMessageDraft(account, staged.groupIdHex)
-        val draft = current.draft ?: return false
+        val draft = current.draft ?: return ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN
         try {
             var removedAny = false
             val inputs =
@@ -91,14 +114,66 @@ internal fun MarmotInterface.consumeAcceptedReplyDraftAttachments(
                     }
                 }
             val restoredTarget = restoredReplyTarget(draft, staged)
-            if (!removedAny && restoredTarget == draft.replyToMessageIdHex) return false
+            if (!removedAny && restoredTarget == draft.replyToMessageIdHex) {
+                return ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN
+            }
             commitReconciledReplyDraft(account, current.revision, draft.content, restoredTarget, inputs)
-            return true
+            return ReplyDraftCleanupOutcome.CLEANED
         } catch (_: MarmotKitException.MessageDraftRevisionConflict) {
             // Another edit won the CAS race; reread and reverify which sent rows still remain.
         }
     }
-    return false
+    return ReplyDraftCleanupOutcome.CONFLICT
+}
+
+/**
+ * Runs post-acceptance cleanup serialized with local composer draft writes across bounded CAS rounds. If persistent
+ * external contention prevents committing immediately, retains [staged] in [retainedConversationStates] so chat
+ * reopen reconciles it before restoring attachments.
+ */
+internal suspend fun WhiteNoiseAppState.consumeAcceptedReplyDraftForConversation(
+    account: String,
+    groupIdHex: String,
+    staged: MediaReplyDraft,
+): ReplyDraftCleanupOutcome =
+    withContext(NonCancellable) {
+        var outcome = ReplyDraftCleanupOutcome.CONFLICT
+        for (round in 0 until MAX_ACCEPTED_CLEANUP_ROUNDS) {
+            val result =
+                runCatchingCancellable {
+                    messageDraftRepository.withDraftLock(account, groupIdHex) {
+                        marmotIo { consumeAcceptedReplyDraftAttachments(account, staged) }
+                    }
+                }
+            outcome =
+                result.getOrElse { failure ->
+                    appStateDebug(failure) { "reply draft post-acceptance cleanup failed" }
+                    ReplyDraftCleanupOutcome.CONFLICT
+                }
+            if (outcome != ReplyDraftCleanupOutcome.CONFLICT) break
+            if (round + 1 < MAX_ACCEPTED_CLEANUP_ROUNDS) yield()
+        }
+        when (outcome) {
+            ReplyDraftCleanupOutcome.CLEANED -> {
+                retainedConversationStates.finishAcceptedReplyCleanup(account, groupIdHex, staged)
+                retainedConversationStates.recordNativeComposerCleanup(account, groupIdHex)
+            }
+            ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN ->
+                retainedConversationStates.finishAcceptedReplyCleanup(account, groupIdHex, staged)
+            ReplyDraftCleanupOutcome.CONFLICT ->
+                retainedConversationStates.enqueueAcceptedReplyCleanup(account, groupIdHex, staged)
+        }
+        outcome
+    }
+
+/** Drains any accepted-reply cleanups deferred by persistent revision contention before restoring the shelf. */
+internal suspend fun WhiteNoiseAppState.reconcilePendingAcceptedReplyCleanups(
+    account: String,
+    groupIdHex: String,
+) {
+    retainedConversationStates.snapshotAcceptedReplyCleanups(account, groupIdHex).forEach { staged ->
+        consumeAcceptedReplyDraftForConversation(account, groupIdHex, staged)
+    }
 }
 
 /** Builds rollback inputs restoring only rewritten or synthetic rows matching [staged]'s exact fingerprints. */
@@ -129,6 +204,17 @@ private fun MarmotInterface.buildReconciledRollbackInputs(
             }
         }
     return inputs.takeIf { changed }
+}
+
+/** Restores the previous source caption only when [draft] still holds the transformed caption staged by this send. */
+private fun restoredContent(
+    draft: SelectedMessageDraftContentFfi,
+    staged: MediaReplyDraft,
+): String {
+    val previous = staged.previous ?: return draft.content
+    val carriedTransformedCaption =
+        staged.stagedContent != previous.content.trim() && draft.content == staged.stagedContent
+    return if (carriedTransformedCaption) previous.content else draft.content
 }
 
 /** Restores the previous reply target only when [draft] still carries the target injected by this staging attempt. */

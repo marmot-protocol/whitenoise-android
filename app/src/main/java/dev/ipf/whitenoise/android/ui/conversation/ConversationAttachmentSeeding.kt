@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
+import dev.ipf.whitenoise.android.state.consumeAcceptedReplyDraft
 import dev.ipf.whitenoise.android.state.isDraftStored
 import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
 import dev.ipf.whitenoise.android.state.rollbackTransformedReplyDraft
@@ -126,9 +127,9 @@ internal suspend fun ConversationMediaSender.settleStagedUpload(
 }
 
 /**
- * Restores each transformed reply draft that definitely ended before MDK acceptance, then releases rollback state.
- * A cancellation after MDK admission was dispatched has uncertain ownership because MDK's task may outlive caller
- * cancellation, so rollback is skipped unless definite refusal is proven.
+ * Settles each staged reply draft when the initial attempt ends without reporting acceptance through its callback.
+ * Definite pre-acceptance failures restore the prior draft; proven MDK ownership cleans up matching sent rows
+ * immediately; uncertain post-dispatch outcomes disable rollback while retaining cleanup identity for late recovery.
  */
 private suspend fun ConversationMediaSender.rollbackPreAcceptanceReplies(
     tracked: List<Pair<ConversationController.QueuedAttachmentSend, RetainedMediaUpload?>>,
@@ -136,37 +137,53 @@ private suspend fun ConversationMediaSender.rollbackPreAcceptanceReplies(
 ) {
     tracked.forEach { (queued, retained) ->
         if (retained == null) return@forEach
-        val canRollback =
-            !controller.optimisticSendIsMdkOwnedOrUnknown(queued.key) &&
-                (
-                    !retained.admissionDispatched ||
-                        (completedNormally && isDefinitelyUnacceptedInMdk(queued.account, queued.tempId))
-                )
-        if (canRollback) {
-            controller.rollbackTransformedReplyDraft(queued.account, retained)
-        } else {
-            retained.clearStagedReplyDraft()
+        val mdkOwnedOrUnknown = controller.optimisticSendIsMdkOwnedOrUnknown(queued.key)
+        when {
+            !mdkOwnedOrUnknown && !retained.admissionDispatched ->
+                controller.rollbackTransformedReplyDraft(queued.account, retained)
+            completedNormally ->
+                when (probeMdkReplyAdmission(queued.account, queued.tempId)) {
+                    MdkReplyAdmissionStatus.UNACCEPTED ->
+                        if (!mdkOwnedOrUnknown) {
+                            controller.rollbackTransformedReplyDraft(queued.account, retained)
+                        } else {
+                            retained.retainStagedReplyForAcceptanceOnly()
+                        }
+                    MdkReplyAdmissionStatus.ACCEPTED ->
+                        retained.takeStagedReplyForAcceptance()?.let {
+                            controller.consumeAcceptedReplyDraft(queued.account, it)
+                        }
+                    MdkReplyAdmissionStatus.UNCERTAIN -> retained.retainStagedReplyForAcceptanceOnly()
+                }
+            else -> retained.retainStagedReplyForAcceptanceOnly()
         }
     }
 }
 
-/** Confirms MDK did not accept [token] after a completed admission failure before restoring a transformed draft. */
-private suspend fun ConversationMediaSender.isDefinitelyUnacceptedInMdk(
+/** Native probe outcome deciding between rollback, immediate acceptance cleanup, and deferred acceptance cleanup. */
+private enum class MdkReplyAdmissionStatus {
+    UNACCEPTED,
+    ACCEPTED,
+    UNCERTAIN,
+}
+
+/** Queries MDK's durable ownership of [token] after a completed admission attempt failed to report acceptance. */
+private suspend fun ConversationMediaSender.probeMdkReplyAdmission(
     account: String,
     token: String,
-): Boolean =
+): MdkReplyAdmissionStatus =
     runCatchingCancellable {
         when (appState.marmotIo { localSendStatus(account, controller.group.groupIdHex, token) }) {
             LocalSendStatusFfi.Rejected,
             LocalSendStatusFfi.RefusedNewMembers,
             null,
-            -> true
+            -> MdkReplyAdmissionStatus.UNACCEPTED
             is LocalSendStatusFfi.Completed,
             is LocalSendStatusFfi.Queued,
             is LocalSendStatusFfi.EngineOwned,
-            -> false
+            -> MdkReplyAdmissionStatus.ACCEPTED
         }
-    }.getOrDefault(false)
+    }.getOrDefault(MdkReplyAdmissionStatus.UNCERTAIN)
 
 /** Uploads seeded sends in order; durable acceptance releases each source owner and clears the draft only once. */
 private suspend fun ConversationMediaSender.uploadStagedAttachments(

@@ -35,6 +35,9 @@ internal class RetainedConversationStates(
     // Never reuse a stamp after conversation eviction or account-cache cleanup.
     private var nativeComposerCleanupSequence = 0L
 
+    // Transient accepted-reply cleanups deferred only after persistent CAS contention; cleared on reconcile or wipe.
+    private val pendingAcceptedReplyCleanups = mutableMapOf<String, MutableList<MediaReplyDraft>>()
+
     /** Returns the live optimistic-row map retained for this account and group, creating it on first use. */
     fun optimisticMessages(
         accountRef: String?,
@@ -148,6 +151,42 @@ internal class RetainedConversationStates(
         }
     }
 
+    /** Retains an accepted reply's staging fingerprints when CAS contention deferred its sent-row cleanup. */
+    fun enqueueAcceptedReplyCleanup(
+        accountRef: String?,
+        groupIdHex: String,
+        staged: MediaReplyDraft,
+    ) {
+        synchronized(lock) {
+            val key = retain(accountRef, groupIdHex)
+            val entries = pendingAcceptedReplyCleanups.getOrPut(key) { mutableListOf() }
+            if (entries.none { it === staged }) entries += staged
+        }
+    }
+
+    /** Snapshots any deferred accepted-reply cleanups waiting to run before this conversation restores its draft. */
+    fun snapshotAcceptedReplyCleanups(
+        accountRef: String?,
+        groupIdHex: String,
+    ): List<MediaReplyDraft> =
+        synchronized(lock) {
+            pendingAcceptedReplyCleanups[key(accountRef, groupIdHex)]?.toList().orEmpty()
+        }
+
+    /** Drops [staged] once its accepted-reply cleanup has succeeded or found nothing left to remove. */
+    fun finishAcceptedReplyCleanup(
+        accountRef: String?,
+        groupIdHex: String,
+        staged: MediaReplyDraft,
+    ) {
+        synchronized(lock) {
+            val key = key(accountRef, groupIdHex)
+            val entries = pendingAcceptedReplyCleanups[key] ?: return
+            entries.removeAll { it === staged }
+            if (entries.isEmpty()) pendingAcceptedReplyCleanups.remove(key)
+        }
+    }
+
     /** Protects the conversation now on screen and moves its existing state to the recent end. */
     fun promote(
         accountRef: String?,
@@ -181,6 +220,7 @@ internal class RetainedConversationStates(
             states.values.forEach { it.wipe() }
             states.clear()
             nativeComposerCleanupRevisions.clear()
+            pendingAcceptedReplyCleanups.clear()
         }
     }
 
@@ -216,6 +256,7 @@ internal class RetainedConversationStates(
     /** Drops all cached conversation overlays and clears the retained queue to release its source owners. */
     private fun remove(staleKey: String) {
         nativeComposerCleanupRevisions.remove(staleKey)
+        pendingAcceptedReplyCleanups.remove(staleKey)
         states.remove(staleKey)?.evict()
     }
 

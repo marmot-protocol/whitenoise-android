@@ -196,8 +196,22 @@ class MediaReplyDraftAdmissionCoverageTest {
         )
         val collectionLaunch = appModuleSource("$CONVERSATION/AttachmentCollectionLaunch.kt")
         assertTrue(
-            "startCollectionSend must recheck request.canQueue before journaling",
-            "if (!request.canQueue()) return@launchMutation" in collectionLaunch.functionBody("startCollectionSend"),
+            "startCollectionSend must route admission through admitCollectionOperation",
+            "appState.admitCollectionOperation(" in collectionLaunch.functionBody("startCollectionSend"),
+        )
+        val collectionSources = appModuleSource("$CONVERSATION/AttachmentCollectionDraftSources.kt")
+        val admitBody = collectionSources.functionBody("admitCollectionOperation")
+        assertTrue(
+            "admitCollectionOperation must check canQueue before IO",
+            "if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED" in admitBody,
+        )
+        assertTrue(
+            "admitCollectionOperation must discard unstarted operation if route changed during IO",
+            "attachmentCollections.discard(operation.id)" in admitBody,
+        )
+        assertTrue(
+            "reconcileDraftSends must drain deferred accepted-reply cleanups",
+            "reconcilePendingAcceptedReplyCleanups(" in collectionSources.functionBody("reconcileDraftSends"),
         )
         val seedingSource = appModuleSource("$CONVERSATION/ConversationAttachmentSeeding.kt")
         assertTrue(
@@ -237,12 +251,20 @@ class MediaReplyDraftAdmissionCoverageTest {
             "MessageDraftAttachmentInputFfi::Inline" in replyDraft,
         )
         assertTrue(
+            "reconciliation must restore carried-over transformed caption under CAS",
+            "restoredContent(" in replyReconciliation,
+        )
+        assertTrue(
             "reconciliation must restore carried-over reply target under CAS",
             "restoredReplyTarget(" in replyReconciliation,
         )
         assertTrue(
             "reconciliation must remove still-matching sent rows after acceptance",
             "consumeAcceptedReplyDraftAttachments(" in replyReconciliation,
+        )
+        assertTrue(
+            "uncertain admission must retain cleanup identity without re-enabling rollback",
+            "retainStagedReplyForAcceptanceOnly()" in seedingSource,
         )
         assertTrue(
             "MediaReplyDraftMatching must match remembered pre-scrub bytes",

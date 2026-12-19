@@ -3,11 +3,13 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataResult
 import dev.ipf.whitenoise.android.media.pdf.PdfMetadataScrubber
 import dev.ipf.whitenoise.android.media.pdf.pdfFixture
 import dev.ipf.whitenoise.android.state.ConversationMediaSendFixtures.ACCOUNT_REF
+import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.AGENT_HEX
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.GROUP_ID
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.SHARED_DOC_ID
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.joinMutations
@@ -15,8 +17,10 @@ import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyApp
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyController
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.replyRecord
 import dev.ipf.whitenoise.android.state.MediaReplyDraftAdmissionFixture.stagedComposer
+import dev.ipf.whitenoise.android.ui.conversation.CollectionAdmissionResult
 import dev.ipf.whitenoise.android.ui.conversation.ConversationMediaDraftState
 import dev.ipf.whitenoise.android.ui.conversation.PhotoEditorMessages
+import dev.ipf.whitenoise.android.ui.conversation.admitCollectionOperation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -305,6 +309,241 @@ class MediaReplyDraftConcurrentEditIntegrationTest {
                 )
             } finally {
                 pdfFile.delete()
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /**
+     * When a concurrent attachment-only edit lands during a failing agent-addressed reply upload, rollback restores
+     * the original source caption alongside the original PDF and reply target while keeping the newly added file.
+     */
+    @Test
+    fun failedAgentAddressedReplyAfterConcurrentAttachmentEditRestoresSourceCaption() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val rawPdf = pdfFixture("ghostscript")
+            val pdfFile = File.createTempFile("agent-attach-edit", ".pdf").apply { writeBytes(rawPdf) }
+            val pdfUri = Uri.fromFile(pdfFile)
+            val target = "f7".repeat(32)
+            val boundary = ReplyDraftAdmissionBoundary(expectedTarget = target, failNextUploads = 1)
+            val state = replyAppState(context, dispatcher, boundary)
+            state.agentMessageTargetPreferences.updateTarget(ACCOUNT_REF, GROUP_ID, AGENT_HEX)
+            val controller = replyController(state)
+            val added = inlineTextAttachment("document-concurrent-note", "note.txt", "kept")
+            try {
+                controller.retryMembers()
+                controller.replyingTo = replyRecord(target)
+                val staged =
+                    stagedComposer(
+                        context,
+                        state,
+                        controller,
+                        backgroundScope,
+                        listOf(pdfUri),
+                        mapOf(pdfUri.toString() to SHARED_DOC_ID),
+                    )
+                val prepared = checkNotNull(staged.mediaDraftState.preparedDocumentAttachments()[pdfUri])
+                boundary.installDraft("review this", listOf(SHARED_DOC_ID to prepared))
+                boundary.onUploadStarted = {
+                    boundary.onUploadStarted = null
+                    // Attachment-only save carries the staged agent-addressed caption forward verbatim.
+                    boundary.saveConcurrentEdit(
+                        content = checkNotNull(boundary.currentDraft?.content),
+                        appendAttachments = listOf(added),
+                    )
+                }
+
+                val attempt = CompletableDeferred<Boolean>()
+                staged.confirmAndSend(ComposerAgentPrompt("review this"), attempt::complete)
+                joinMutations(state)
+
+                assertFalse(attempt.await())
+                assertEquals("review this", boundary.currentDraft?.content)
+                assertNull(boundary.currentDraft?.replyToMessageIdHex)
+                assertEquals(
+                    listOf(SHARED_DOC_ID, "document-concurrent-note"),
+                    boundary.currentDraft?.mediaAttachments?.map { it.id },
+                )
+                assertTrue(rawPdf.contentEquals(boundary.draftBodies[SHARED_DOC_ID]))
+            } finally {
+                pdfFile.delete()
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /**
+     * When persistent revision conflicts exhaust immediate cleanup rounds during acceptance, the staged identity is
+     * retained and reconciled before chat reopen reads the draft so already-sent picks never reappear.
+     */
+    @Test
+    fun acceptedReplyAfterPersistentRevisionConflictsDefersAndCleansOnReopen() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val rawPdf = pdfFixture("ghostscript")
+            val pdfFile = File.createTempFile("persistent-conflict", ".pdf").apply { writeBytes(rawPdf) }
+            val pdfUri = Uri.fromFile(pdfFile)
+            val target = "f8".repeat(32)
+            val boundary = ReplyDraftAdmissionBoundary(expectedTarget = target)
+            val state = replyAppState(context, dispatcher, boundary)
+            val controller = replyController(state)
+            try {
+                controller.retryMembers()
+                controller.replyingTo = replyRecord(target)
+                val staged =
+                    stagedComposer(
+                        context,
+                        state,
+                        controller,
+                        backgroundScope,
+                        listOf(pdfUri, pdfUri),
+                        mapOf(pdfUri.toString() to SHARED_DOC_ID),
+                    )
+                val prepared = checkNotNull(staged.mediaDraftState.preparedDocumentAttachments()[pdfUri])
+                boundary.installDraft("review this", listOf(SHARED_DOC_ID to prepared))
+                boundary.onUploadStarted = {
+                    boundary.onUploadStarted = null
+                    state.messageDraftRepository.coordinated.acceptMutation(ACCOUNT_REF, GROUP_ID)
+                    boundary.saveConcurrentEdit(content = "next message")
+                    boundary.failNextInputsSavesWithConflict = 10
+                }
+
+                val outcome = CompletableDeferred<Boolean>()
+                staged.confirmAndSend(ComposerAgentPrompt("review this"), outcome::complete)
+                joinMutations(state)
+
+                assertTrue(outcome.await())
+                assertEquals(2, boundary.currentDraft?.mediaAttachments?.size)
+
+                // Once contention subsides, reopening reconciles the deferred cleanup before restoring the shelf.
+                boundary.failNextInputsSavesWithConflict = 0
+                assertReopenedComposerRestoresNothing(state, controller, backgroundScope)
+                assertEquals("next message", boundary.currentDraft?.content)
+                assertTrue(
+                    boundary.currentDraft
+                        ?.mediaAttachments
+                        .orEmpty()
+                        .isEmpty(),
+                )
+            } finally {
+                pdfFile.delete()
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /**
+     * An uncertain post-dispatch failure disables rollback while keeping the cleanup identity so late recovery on
+     * Retry removes still-matching sent rows and preserves the newer caption.
+     */
+    @Test
+    fun uncertainAdmissionRetainsCleanupIdentitySoLateRecoveryRemovesSentRows() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val rawPdf = pdfFixture("ghostscript")
+            val pdfFile = File.createTempFile("uncertain-admit", ".pdf").apply { writeBytes(rawPdf) }
+            val pdfUri = Uri.fromFile(pdfFile)
+            val target = "f9".repeat(32)
+            val boundary = ReplyDraftAdmissionBoundary(expectedTarget = target, throwAfterAdmitReply = true)
+            val state = replyAppState(context, dispatcher, boundary)
+            val controller = replyController(state)
+            try {
+                controller.retryMembers()
+                controller.replyingTo = replyRecord(target)
+                val staged =
+                    stagedComposer(
+                        context,
+                        state,
+                        controller,
+                        backgroundScope,
+                        listOf(pdfUri, pdfUri),
+                        mapOf(pdfUri.toString() to SHARED_DOC_ID),
+                    )
+                val prepared = checkNotNull(staged.mediaDraftState.preparedDocumentAttachments()[pdfUri])
+                boundary.installDraft("review this", listOf(SHARED_DOC_ID to prepared))
+                boundary.onUploadStarted = {
+                    boundary.onUploadStarted = null
+                    state.messageDraftRepository.coordinated.acceptMutation(ACCOUNT_REF, GROUP_ID)
+                    boundary.saveConcurrentEdit(content = "next message")
+                }
+                // Post-dispatch status probe throws (UNCERTAIN); Retry later recovers Completed.
+                boundary.onAdmitReply = {
+                    boundary.onAdmitReply = null
+                    boundary.localSendStatusHandler = { error("transient status probe failure") }
+                }
+
+                val firstAttempt = CompletableDeferred<Boolean>()
+                staged.confirmAndSend(ComposerAgentPrompt("review this"), firstAttempt::complete)
+                joinMutations(state)
+
+                assertFalse(firstAttempt.await())
+                assertEquals(2, boundary.currentDraft?.mediaAttachments?.size)
+
+                boundary.localSendStatusHandler = {
+                    LocalSendStatusFfi.Completed(pendingLocalSend(listOf("confirmed-reply")))
+                }
+                controller.retryFailedSend(controller.timeline.single())
+                joinMutations(state)
+
+                assertEquals("next message", boundary.currentDraft?.content)
+                assertNull(boundary.currentDraft?.replyToMessageIdHex)
+                assertTrue(
+                    boundary.currentDraft
+                        ?.mediaAttachments
+                        .orEmpty()
+                        .isEmpty(),
+                )
+            } finally {
+                pdfFile.delete()
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** If route or caption changes during the IO journal handoff, admitCollectionOperation discards the operation. */
+    @Test
+    fun admitCollectionOperationDiscardsUnstartedOperationWhenRouteChangesDuringIoHandoff() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val boundary = ReplyDraftAdmissionBoundary(expectedTarget = "")
+            val state = replyAppState(context, dispatcher, boundary)
+            val controller = replyController(state)
+            val op =
+                AttachmentCollectionOperation(
+                    id = "col-route-drift",
+                    accountRef = ACCOUNT_REF,
+                    groupIdHex = GROUP_ID,
+                    items = listOf(CollectionItem("item-1", "content://test/1", CollectionItemKind.DOCUMENT)),
+                    chunks =
+                        planAttachmentChunks(
+                            "col-route-drift",
+                            listOf(PlannedCollectionItem("item-1", CollectionItemKind.DOCUMENT, 16L)),
+                        ),
+                    createdAtMs = 1L,
+                    updatedAtMs = 1L,
+                )
+            val admission = state.attachmentCollections.admissions.begin(ACCOUNT_REF, GROUP_ID)
+            var checks = 0
+            try {
+                val outcome =
+                    state.admitCollectionOperation(
+                        account = ACCOUNT_REF,
+                        sessionEpoch = state.mediaUploadSessionEpoch(),
+                        operation = op,
+                        admission = admission,
+                        canQueue = { ++checks == 1 },
+                    )
+                assertEquals(CollectionAdmissionResult.ROUTE_CHANGED, outcome)
+                assertEquals(2, checks)
+                assertNull(state.attachmentCollections.operations.value[op.id])
+                assertNull("route change refusal must not show storage error toast", state.toast)
+            } finally {
+                state.attachmentCollections.admissions.release(admission)
                 finishMediaFixture(controller, state)
                 Dispatchers.resetMain()
             }

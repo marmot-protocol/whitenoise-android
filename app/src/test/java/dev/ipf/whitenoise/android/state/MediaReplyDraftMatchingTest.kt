@@ -306,65 +306,73 @@ class MediaReplyDraftMatchingTest {
     /** Post-acceptance cleanup removes still-matching sent rows, preserves newer edits, and clears empty drafts. */
     @Test
     fun consumeAcceptedReplyDraftAttachmentsRemovesMatchingRowsAndPreservesNewerState() {
-        val pdfBytes = "clean-pdf".encodeToByteArray()
         val cleanDoc =
-            PendingAttachment(pdfBytes, "application/pdf", "clean.pdf", nativeDraftAttachmentId = "document-clean-1")
-        // Duplicate unscrubbed PDF + concurrent caption edit: both sent rows and carried targetA are removed.
-        val store = StatefulReplyDraftBoundary("caption", listOf("document-clean-1" to cleanDoc))
-        val staged =
-            requireNotNull(
-                store.engine.stageMediaReply("account", "group", "target-a", "caption", listOf(cleanDoc, cleanDoc)),
+            PendingAttachment(
+                "clean-pdf".encodeToByteArray(),
+                "application/pdf",
+                "clean.pdf",
+                nativeDraftAttachmentId = "document-clean-1",
             )
+        // Duplicate unscrubbed PDF + concurrent caption edit: both sent rows and carried targetA are removed.
+        val (store, staged) = stageCleanReply(cleanDoc, count = 2)
         store.simulateConcurrentEdit("next message")
-        assertTrue(store.engine.consumeAcceptedReplyDraftAttachments("account", staged))
+        val firstOutcome = store.engine.consumeAcceptedReplyDraftAttachments("account", staged)
+        assertEquals(ReplyDraftCleanupOutcome.CLEANED, firstOutcome)
         assertTrue(store.hasDraft)
         assertEquals("next message", store.currentContent)
         assertNull(store.currentReplyTarget)
         assertTrue(store.currentAttachments.isEmpty())
 
         // Replaced body + added row + independent targetC are all preserved while matching duplicate is removed.
-        val editStore = StatefulReplyDraftBoundary("caption", listOf("document-clean-1" to cleanDoc))
-        val editStaged =
-            requireNotNull(
-                editStore.engine.stageMediaReply("account", "group", "target-a", "caption", listOf(cleanDoc, cleanDoc)),
-            )
+        val (editStore, editStaged) = stageCleanReply(cleanDoc, count = 2)
         val extra =
             MessageDraftAttachmentFfi(
-                id = "document-extra",
-                fileName = "extra.txt",
-                mediaType = "text/plain",
-                plaintext = "extra".encodeToByteArray(),
-                dim = null,
-                thumbhash = null,
-                durationSeconds = null,
-                waveformSamples = emptyList(),
+                "document-extra",
+                "extra.txt",
+                "text/plain",
+                "extra".encodeToByteArray(),
+                null,
+                null,
+                null,
+                emptyList(),
             )
         val replaced = "replaced-body".encodeToByteArray()
-        editStore.simulateConcurrentEdit(
-            newContent = "next message",
-            newReplyTarget = "target-c",
-            replaceBodies = mapOf("document-clean-1" to replaced),
-            appendAttachments = listOf(extra),
+        val bodies = mapOf("document-clean-1" to replaced)
+        editStore.simulateConcurrentEdit("next message", "target-c", bodies, listOf(extra))
+        assertEquals(
+            ReplyDraftCleanupOutcome.CLEANED,
+            editStore.engine.consumeAcceptedReplyDraftAttachments("account", editStaged),
         )
-        assertTrue(editStore.engine.consumeAcceptedReplyDraftAttachments("account", editStaged))
         assertEquals("next message", editStore.currentContent)
         assertEquals("target-c", editStore.currentReplyTarget)
         assertEquals(listOf("document-clean-1", "document-extra"), editStore.currentAttachments.map { it.id })
         assertTrue(replaced.contentEquals(editStore.currentAttachments[0].plaintext))
 
         // Blank text + all rows matching + carried target clears the draft completely; second call is a no-op.
-        val emptyStore = StatefulReplyDraftBoundary("caption", listOf("document-clean-1" to cleanDoc))
-        val emptyStaged =
-            requireNotNull(
-                emptyStore.engine.stageMediaReply("account", "group", "target-a", "caption", listOf(cleanDoc)),
-            )
+        val (emptyStore, emptyStaged) = stageCleanReply(cleanDoc, count = 1)
         emptyStore.simulateConcurrentEdit("   ")
-        assertTrue(emptyStore.engine.consumeAcceptedReplyDraftAttachments("account", emptyStaged))
-        assertFalse("now-empty draft must be cleared", emptyStore.hasDraft)
-        assertFalse(
-            "already-consumed draft must be a no-op",
+        assertEquals(
+            ReplyDraftCleanupOutcome.CLEANED,
             emptyStore.engine.consumeAcceptedReplyDraftAttachments("account", emptyStaged),
         )
+        assertFalse("now-empty draft must be cleared", emptyStore.hasDraft)
+        assertEquals(
+            ReplyDraftCleanupOutcome.NOTHING_TO_CLEAN,
+            emptyStore.engine.consumeAcceptedReplyDraftAttachments("account", emptyStaged),
+        )
+    }
+
+    /** Creates a stateful draft boundary holding [doc] and stages [count] picks of it onto target-a. */
+    private fun stageCleanReply(
+        doc: PendingAttachment,
+        count: Int,
+    ): Pair<StatefulReplyDraftBoundary, MediaReplyDraft> {
+        val store = StatefulReplyDraftBoundary("caption", listOf(requireNotNull(doc.nativeDraftAttachmentId) to doc))
+        val staged =
+            requireNotNull(
+                store.engine.stageMediaReply("account", "group", "target-a", "caption", List(count) { doc }),
+            )
+        return store to staged
     }
 
     /** Verifies draft-to-outgoing matching and staged plaintext propagation. */

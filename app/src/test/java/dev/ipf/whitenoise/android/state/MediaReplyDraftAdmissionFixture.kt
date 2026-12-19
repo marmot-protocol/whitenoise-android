@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaUploadAttachmentResultFfi
@@ -214,6 +215,9 @@ internal class ReplyDraftAdmissionBoundary(
     var onSelectedDraftRead: (() -> Unit)? = null,
     var onAdmitReply: (() -> Unit)? = null,
     var onUploadStarted: (() -> Unit)? = null,
+    var failNextInputsSavesWithConflict: Int = 0,
+    var throwAfterAdmitReply: Boolean = false,
+    var localSendStatusHandler: (() -> LocalSendStatusFfi?)? = null,
 ) {
     var currentRevision: MessageDraftRevisionFfi = mediaReplyRevisionStub()
         private set
@@ -300,6 +304,10 @@ internal class ReplyDraftAdmissionBoundary(
         replyTo: String?,
         inputs: List<MessageDraftAttachmentInputFfi>,
     ): SelectedMessageDraftFfi {
+        if (failNextInputsSavesWithConflict > 0) {
+            failNextInputsSavesWithConflict--
+            throw MarmotKitException.MessageDraftRevisionConflict()
+        }
         if (revision !== currentRevision) throw MarmotKitException.MessageDraftRevisionConflict()
         val priorDescriptors = currentDraft?.mediaAttachments.orEmpty().associateBy { it.id }
         val priorBodies = HashMap(draftBodies)
@@ -424,7 +432,7 @@ internal class ReplyDraftAdmissionBoundary(
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                "localSendStatus" -> null
+                "localSendStatus" -> localSendStatusHandler?.invoke()
                 "groupMembers" ->
                     listOf(
                         AppGroupMemberRecordFfi(ACCOUNT_ID, ACCOUNT_REF, true),
@@ -454,6 +462,10 @@ internal class ReplyDraftAdmissionBoundary(
                         currentRevision = mediaReplyRevisionStub()
                         currentDraft = null
                         draftBodies.clear()
+                    }
+                    if (throwAfterAdmitReply) {
+                        throwAfterAdmitReply = false
+                        error("interrupted after native admission")
                     }
                     LocalSendAcceptanceFfi(args[5] as String, "confirmed-reply")
                 }

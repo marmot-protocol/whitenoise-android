@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.media.editor.withDraftLock
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -156,11 +157,14 @@ internal suspend fun ConversationController.rollbackTransformedReplyDraft(
     account: String,
     retained: RetainedMediaUpload,
 ) {
-    val staged = retained.takeStagedReplyDraft() ?: return
+    val staged = retained.takeStagedReplyForRollback() ?: return
     if (!staged.transformedPreviousDraft) return
     withContext(NonCancellable) {
-        runCatchingCancellable { appState.marmotIo { rollbackStagedMediaReply(account, staged) } }
-            .onSuccess { appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex) }
+        runCatchingCancellable {
+            appState.messageDraftRepository.withDraftLock(account, group.groupIdHex) {
+                appState.marmotIo { rollbackStagedMediaReply(account, staged) }
+            }
+        }.onSuccess { appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex) }
             .onFailure { appStateDebug(it) { "reply draft pre-acceptance rollback failed" } }
     }
 }
@@ -173,14 +177,7 @@ internal suspend fun ConversationController.consumeAcceptedReplyDraft(
     account: String,
     staged: MediaReplyDraft,
 ) {
-    withContext(NonCancellable) {
-        runCatchingCancellable { appState.marmotIo { consumeAcceptedReplyDraftAttachments(account, staged) } }
-            .onSuccess { cleaned ->
-                if (cleaned) {
-                    appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex)
-                }
-            }.onFailure { appStateDebug(it) { "reply draft post-acceptance cleanup failed" } }
-    }
+    appState.consumeAcceptedReplyDraftForConversation(account, group.groupIdHex, staged)
 }
 
 /** Gets the staged revision even when the caller cancels, so the admission guard can roll it back. */
