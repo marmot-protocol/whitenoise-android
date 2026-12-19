@@ -44,10 +44,11 @@ import java.util.concurrent.atomic.AtomicReference
 // A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
 internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
-/** Carries the pre-transform composer caption and captured send-route guard into queue admission. */
+/** Carries the pre-transform composer caption, captured route guard, and late-draft cleanup ownership. */
 internal data class StagedSendAdmission(
     val draftCaption: String? = null,
     val canQueue: () -> Boolean = { true },
+    val canClearLateDraft: () -> Boolean = { true },
 )
 
 /** What a conversation's staged attachments need from the screen that hosts them. */
@@ -173,6 +174,7 @@ internal class ConversationStagedAttachments(
             val sendingDocuments = pendingDocumentUris
             val canSettle = mediaDraftState.captureSendSettlement()
             val sameDraftAndReply = captureDraftAndReplySettlement(owner.appState, owner.controller)
+            var ownsLateDraft = false
             owner.mediaSender.sendStagedAttachments(
                 sendingMedia,
                 sendingDocuments,
@@ -181,13 +183,14 @@ internal class ConversationStagedAttachments(
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
                 releasedModelChoices = releasedModelChoices,
-                admission = admission,
+                admission = admission.copy(canClearLateDraft = { ownsLateDraft }),
                 onSettled = { lateSettlement ->
                     val sameShelf =
                         pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
                     if (lateSettlement) {
                         val canSettleLate = sameDraftAndReply() && canSettle(true) && sameShelf
-                        if (canSettleLate && onCaptionSettled()) {
+                        ownsLateDraft = canSettleLate && onCaptionSettled()
+                        if (ownsLateDraft) {
                             forgetSent(sendingMedia, sendingDocuments)
                         }
                     } else {
@@ -260,12 +263,16 @@ internal class ConversationStagedAttachments(
                 val consentIsCurrent =
                     choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
                 val samePicks = pendingMediaSlots === media && pendingDocumentUris === documents
-                val stillApproved = consentIsCurrent && samePicks
+                val stillApproved = consentIsCurrent && samePicks && caption.isCurrent()
                 if (!sameRoute() || !sameShelf() || !stillApproved) {
                     onResult(false)
                 } else {
                     val models = caption.released?.choices
-                    val admission = StagedSendAdmission(draftCaption = caption.draftText, canQueue = sameRoute)
+                    val admission =
+                        StagedSendAdmission(
+                            draftCaption = caption.draftText,
+                            canQueue = { sameRoute() && caption.isCurrent() },
+                        )
                     sendWithCaption(addressed, onResult, onCaptionSettled, consent, models, admission)
                 }
             }

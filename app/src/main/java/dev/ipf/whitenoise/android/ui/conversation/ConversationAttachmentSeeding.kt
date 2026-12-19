@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
@@ -8,6 +9,7 @@ import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.isDraftStored
 import dev.ipf.whitenoise.android.state.optimisticSendIsMdkOwnedOrUnknown
 import dev.ipf.whitenoise.android.state.rollbackTransformedReplyDraft
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.trackComposerAttachmentPrompt
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.attachedVCardContact
@@ -83,7 +85,10 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     return seeded
 }
 
-/** A rejected attempt restores any transformed reply draft before unlocking the composer; Retry keeps its snapshot. */
+/**
+ * Drives upload settlement for [seeded]. A rejected reply restores any transformed draft before unlocking the
+ * composer while Retry keeps its own snapshot; the durable acceptance callback avoids capturing upload byte arrays.
+ */
 internal suspend fun ConversationMediaSender.settleStagedUpload(
     seeded: List<ConversationController.QueuedAttachmentSend>,
     releases: List<() -> Unit>?,
@@ -92,40 +97,76 @@ internal suspend fun ConversationMediaSender.settleStagedUpload(
     completion: StagedMediaSendCompletion,
 ) {
     var replyAccepted = false
+    var completedNormally = false
     val tracked = seeded.map { it to controller.retainedMediaUploads.get(it.key) }
-    val uploads = tracked.mapNotNull { it.second }
-    uploads.forEach { it.draftSendClearToken = pendingClear }
-    val sendsStoredFiles = uploads.any { it.isDraftStored }
+    val sendsStoredFiles = tracked.any { (_, upload) -> upload?.isDraftStored == true }
+    tracked.forEach { (_, upload) -> upload?.draftSendClearToken = pendingClear }
     try {
         uploadStagedAttachments(seeded, releases) {
-            if (isReply) {
-                replyAccepted = true
-                uploads.forEach { it.clearTransformedReplyRollback() }
-                completion.accept()
+            val shouldClearDraft =
+                if (isReply) {
+                    replyAccepted = true
+                    completion.acceptAndShouldClearDraft()
+                } else {
+                    true
+                }
+            if (shouldClearDraft) {
+                pendingClear?.let {
+                    appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles)
+                }
             }
-            pendingClear?.let { appState.clearDraftAfterSuccessfulSend(it, textOnly = !isReply || sendsStoredFiles) }
         }
+        completedNormally = true
     } finally {
         if (isReply && !replyAccepted) {
-            withContext(NonCancellable) { rollbackPreAcceptanceReplies(tracked) }
+            withContext(NonCancellable) { rollbackPreAcceptanceReplies(tracked, completedNormally) }
             completion.reject()
         }
     }
 }
 
-/** Restores each transformed reply draft that definitely ended before MDK acceptance, then releases rollback state. */
+/**
+ * Restores each transformed reply draft that definitely ended before MDK acceptance, then releases rollback state.
+ * A cancellation after MDK admission was dispatched has uncertain ownership because MDK's task may outlive caller
+ * cancellation, so rollback is skipped unless definite refusal is proven.
+ */
 private suspend fun ConversationMediaSender.rollbackPreAcceptanceReplies(
     tracked: List<Pair<ConversationController.QueuedAttachmentSend, RetainedMediaUpload?>>,
+    completedNormally: Boolean,
 ) {
     tracked.forEach { (queued, retained) ->
         if (retained == null) return@forEach
-        if (controller.optimisticSendIsMdkOwnedOrUnknown(queued.key)) {
-            retained.clearTransformedReplyRollback()
-        } else {
+        val canRollback =
+            !controller.optimisticSendIsMdkOwnedOrUnknown(queued.key) &&
+                (
+                    !retained.admissionDispatched ||
+                        (completedNormally && isDefinitelyUnacceptedInMdk(queued.account, queued.tempId))
+                )
+        if (canRollback) {
             controller.rollbackTransformedReplyDraft(queued.account, retained)
+        } else {
+            retained.clearTransformedReplyRollback()
         }
     }
 }
+
+/** Confirms MDK did not accept [token] after a completed admission failure before restoring a transformed draft. */
+private suspend fun ConversationMediaSender.isDefinitelyUnacceptedInMdk(
+    account: String,
+    token: String,
+): Boolean =
+    runCatchingCancellable {
+        when (appState.marmotIo { localSendStatus(account, controller.group.groupIdHex, token) }) {
+            LocalSendStatusFfi.Rejected,
+            LocalSendStatusFfi.RefusedNewMembers,
+            null,
+            -> true
+            is LocalSendStatusFfi.Completed,
+            is LocalSendStatusFfi.Queued,
+            is LocalSendStatusFfi.EngineOwned,
+            -> false
+        }
+    }.getOrDefault(false)
 
 /** Uploads seeded sends in order; durable acceptance releases each source owner and clears the draft only once. */
 private suspend fun ConversationMediaSender.uploadStagedAttachments(

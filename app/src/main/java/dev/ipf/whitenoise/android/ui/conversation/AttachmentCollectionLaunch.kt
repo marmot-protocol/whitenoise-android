@@ -53,6 +53,7 @@ internal data class CollectionSendRequest(
     val draftClear: DraftSendClearToken? = null,
     val keepPdfMetadata: Set<Uri> = emptySet(),
     val releasedModelChoices: AgentModelPromptChoices? = null,
+    val canQueue: () -> Boolean = { true },
 )
 
 /** The PDF sources this request still needs, so a resume asks only about those. */
@@ -150,15 +151,13 @@ internal fun ConversationMediaSender.startCollectionSend(
                     stagedOperation = plan
                     appState.copyStoredCollectionSources(context, plan, request, permit)
                 }
+            if (!request.canQueue()) return@launchMutation
             // Record the handoff inside I/O so cancellation during return cannot delete a journal-owned source.
-            withContext(Dispatchers.IO) {
-                started =
-                    registry.start(operation, admission) {
-                        val active = appState.activeAccountRef
-                        val epoch = appState.mediaUploadSessionEpoch()
-                        shouldAcceptMediaUploadForAccount(account, sessionEpoch, active, epoch)
-                    }
+            val canStart = {
+                val active = appState.activeAccountRef
+                shouldAcceptMediaUploadForAccount(account, sessionEpoch, active, appState.mediaUploadSessionEpoch())
             }
+            started = withContext(Dispatchers.IO) { registry.start(operation, admission, canStart) }
             if (!started) return@launchMutation appState.present(R.string.share_import_storage)
             completion.accept()
             controller.registerVisibleCollectionHandoff(operation.id, startedAtElapsedMs)

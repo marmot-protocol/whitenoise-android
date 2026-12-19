@@ -60,6 +60,9 @@ internal class RetainedMediaUpload(
     /** The choice that released this prompt. A later model cannot inherit this queued Send. */
     var releasedModelChoices: AgentModelPromptChoices? = null
 
+    /** True once native MDK admission was dispatched for this send, independent of the optimistic phase map. */
+    var admissionDispatched: Boolean = false
+
     /** A composer selection or collection chunk carries its own caption and uses exact native IDs for cleanup. */
     val admitsPreparedMedia: Boolean
         get() = draftHandling != RetainedDraftHandling.LEGACY
@@ -159,6 +162,7 @@ internal class RetainedMediaUpload(
     /** MDK admitted this send, so its message owns the uploaded references' staging from now on. */
     fun markUploadAdmitted() {
         uploadedReferenceRelease = null
+        stagedReplyRollback = null
     }
 
     /**

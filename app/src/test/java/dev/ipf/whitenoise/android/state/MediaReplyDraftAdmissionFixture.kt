@@ -212,6 +212,7 @@ internal class ReplyDraftAdmissionBoundary(
     private val expectedTarget: String,
     var failNextUploads: Int = 0,
     var onSelectedDraftRead: (() -> Unit)? = null,
+    var onAdmitReply: (() -> Unit)? = null,
 ) {
     var currentRevision: MessageDraftRevisionFfi = mediaReplyRevisionStub()
         private set
@@ -368,7 +369,7 @@ internal class ReplyDraftAdmissionBoundary(
         return MediaUploadSubmissionFfi(MediaUploadResultFfi(results, null), null)
     }
 
-    val engine: MarmotInterface =
+    private val proxyEngine: MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -394,41 +395,9 @@ internal class ReplyDraftAdmissionBoundary(
                     } else {
                         MediaReplyDraftAdmissionFixture.AGENT_NPUB
                     }
-                "selectedMessageDraft" -> {
-                    onSelectedDraftRead?.invoke()
-                    SelectedMessageDraftFfi(currentRevision, currentDraft)
-                }
-                "messageDraftAttachmentIfRevision" -> {
-                    if (args!![1] !== currentRevision) throw MarmotKitException.MessageDraftRevisionConflict()
-                    draftBodies[args[2] as String]?.copyOf()
-                }
-                "saveMessageDraftIfRevision" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    applySaveIfRevision(
-                        args!![1] as MessageDraftRevisionFfi,
-                        args[2] as String,
-                        args[3] as String?,
-                        args[4] as List<MessageDraftAttachmentFfi>,
-                    )
-                }
-                "saveMessageDraftInputsIfRevision" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    applyInputsIfRevision(
-                        args!![1] as MessageDraftRevisionFfi,
-                        args[2] as String,
-                        args[3] as String?,
-                        args[4] as List<MessageDraftAttachmentInputFfi>,
-                    )
-                }
-                "clearMessageDraftIfRevision" -> {
-                    if (args!![1] !== currentRevision) throw MarmotKitException.MessageDraftRevisionConflict()
-                    currentRevision = mediaReplyRevisionStub()
-                    currentDraft = null
-                    draftBodies.clear()
-                    SelectedMessageDraftFfi(currentRevision, null)
-                }
                 "uploadMediaWithClientToken" -> handleUpload(args!![2] as MediaUploadRequestFfi)
                 "sendPreparedMediaReplyWithClientToken" -> {
+                    onAdmitReply?.invoke()
                     admittedReplyTarget = args!![2] as String
                     admittedCaption = args[4] as String?
                     require(admittedReplyTarget == expectedTarget) { "Unexpected reply target $admittedReplyTarget" }
@@ -448,4 +417,51 @@ internal class ReplyDraftAdmissionBoundary(
                 else -> error("Unexpected Marmot call: $name")
             }
         } as MarmotInterface
+
+    val engine: MarmotInterface =
+        object : MarmotInterface by proxyEngine {
+            override fun selectedMessageDraft(
+                accountRef: String,
+                groupIdHex: String,
+            ): SelectedMessageDraftFfi {
+                onSelectedDraftRead?.invoke()
+                return SelectedMessageDraftFfi(currentRevision, currentDraft)
+            }
+
+            override fun messageDraftAttachmentIfRevision(
+                accountRef: String,
+                revision: MessageDraftRevisionFfi,
+                attachmentId: String,
+            ): ByteArray? {
+                if (revision !== currentRevision) throw MarmotKitException.MessageDraftRevisionConflict()
+                return draftBodies[attachmentId]?.copyOf()
+            }
+
+            override fun saveMessageDraftIfRevision(
+                accountRef: String,
+                revision: MessageDraftRevisionFfi,
+                content: String,
+                replyToMessageIdHex: String?,
+                mediaAttachments: List<MessageDraftAttachmentFfi>,
+            ): SelectedMessageDraftFfi = applySaveIfRevision(revision, content, replyToMessageIdHex, mediaAttachments)
+
+            override fun saveMessageDraftInputsIfRevision(
+                accountRef: String,
+                revision: MessageDraftRevisionFfi,
+                content: String,
+                replyToMessageIdHex: String?,
+                mediaAttachments: List<MessageDraftAttachmentInputFfi>,
+            ): SelectedMessageDraftFfi = applyInputsIfRevision(revision, content, replyToMessageIdHex, mediaAttachments)
+
+            override fun clearMessageDraftIfRevision(
+                accountRef: String,
+                revision: MessageDraftRevisionFfi,
+            ): SelectedMessageDraftFfi {
+                if (revision !== currentRevision) throw MarmotKitException.MessageDraftRevisionConflict()
+                currentRevision = mediaReplyRevisionStub()
+                currentDraft = null
+                draftBodies.clear()
+                return SelectedMessageDraftFfi(currentRevision, null)
+            }
+        }
 }

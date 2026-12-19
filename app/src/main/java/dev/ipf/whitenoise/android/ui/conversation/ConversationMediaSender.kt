@@ -196,15 +196,14 @@ internal class ConversationMediaSender(
         releasedModelChoices: AgentModelPromptChoices? = null,
         admission: StagedSendAdmission = StagedSendAdmission(),
     ) {
-        val completion = StagedMediaSendCompletion(onAccepted, onRejected, onSettled)
         val replyTarget = controller.replyingTo?.messageIdHex
         val replyVersion = controller.replySelectionVersion
+        val completion = stagedSendCompletion(onAccepted, onRejected, onSettled, admission, replyTarget, replyVersion)
         // A reply is one message read wholly into memory, so it keeps the one-message limit; the shelf stays.
         val replyTooLarge = replyTarget != null && imageSlots.size + documentUris.size > ATTACHMENT_CHUNK_MAX_ITEMS
         if (replyTooLarge || (imageSlots.isEmpty() && documentUris.isEmpty())) {
             if (replyTooLarge) appState.present(R.string.media_album_too_large)
-            completion.reject()
-            return
+            return completion.reject()
         }
         val pendingDraftClear = appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
         val trimmedCaption = caption.trim().takeIf { it.isNotBlank() }
@@ -221,6 +220,7 @@ internal class ConversationMediaSender(
                     pendingDraftClear,
                     keepPdfMetadata,
                     releasedModelChoices,
+                    admission.canQueue,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
         }
@@ -234,8 +234,7 @@ internal class ConversationMediaSender(
             try {
                 sourceLease =
                     acquireStagedSources(context, imageSlots.map { it.uri } + documentUris, sourceAccount).getOrElse {
-                        appState.present(R.string.share_import_storage)
-                        return@launchMutation
+                        return@launchMutation appState.present(R.string.share_import_storage)
                     }
                 val prepared =
                     prepareStagedAttachments(

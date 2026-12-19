@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
@@ -18,15 +19,26 @@ internal data class MatchedReplyDraftAttachments(
     val rewrittenOriginals: Map<String, MessageDraftAttachmentFfi>,
 )
 
-/** The exact inserted revision, staged IDs, replaced composer state, and any rewritten original attachments. */
+/** Revision-bound fingerprint of a staged attachment row used to reconcile rollback after a concurrent text edit. */
+internal data class StagedAttachmentFingerprint(
+    val fileName: String,
+    val mediaType: String,
+    val byteCount: Long,
+    val sha256: String,
+)
+
+/** The exact inserted revision, staged IDs, replaced composer state, and rollback fingerprints for transformed rows. */
 internal data class MediaReplyDraft(
     val revision: MessageDraftRevisionFfi,
     val previous: SelectedMessageDraftContentFfi?,
     val stagedAttachmentIds: List<String>,
     val rewrittenOriginals: Map<String, MessageDraftAttachmentFfi> = emptyMap(),
     val stagedContent: String = previous?.content?.trim().orEmpty(),
+    val stagedReplyTarget: String? = previous?.replyToMessageIdHex,
+    val groupIdHex: String = previous?.groupIdHex.orEmpty(),
+    val stagedAttachmentFingerprints: Map<String, StagedAttachmentFingerprint> = emptyMap(),
 ) {
-    /** Whether staging altered the pre-existing composer draft's text, filenames, bytes, or attachment IDs. */
+    /** Whether staging altered the pre-existing composer draft's text, reply target, filenames, bytes, or IDs. */
     val transformedPreviousDraft: Boolean
         get() =
             previous != null &&
@@ -34,7 +46,8 @@ internal data class MediaReplyDraft(
                     rewrittenOriginals.isNotEmpty() ||
                         stagedAttachmentIds.size != previous.mediaAttachments.size ||
                         stagedAttachmentIds.toSet() != previous.mediaAttachments.mapTo(HashSet()) { it.id } ||
-                        stagedContent != previous.content.trim()
+                        stagedContent != previous.content.trim() ||
+                        stagedReplyTarget != previous.replyToMessageIdHex
                 )
 }
 
@@ -82,16 +95,25 @@ internal fun MarmotInterface.stageMediaReply(
             )
         }
     val revision = saveMessageDraftIfRevision(account, selected.revision, outgoingCaption, target, staged).revision
+    val rewritten = matched?.rewrittenOriginals.orEmpty()
+    val fingerprints = stagedTransformFingerprints(draft, staged, rewritten)
     return MediaReplyDraft(
         revision = revision,
         previous = draft,
         stagedAttachmentIds = staged.map { it.id },
-        rewrittenOriginals = matched?.rewrittenOriginals.orEmpty(),
+        rewrittenOriginals = rewritten,
         stagedContent = outgoingCaption,
+        stagedReplyTarget = target,
+        groupIdHex = group,
+        stagedAttachmentFingerprints = fingerprints,
     )
 }
 
-/** Restores only this abandoned staging revision, preserving any edit that superseded it. */
+/**
+ * Restores this abandoned staging revision, preserving any edit that superseded it. When a concurrent text edit
+ * moved the revision while transformed or synthetic attachment rows from this staging remain untouched, reconciles
+ * only those matching rows under a fresh CAS while keeping the newer text and reply intact.
+ */
 internal fun MarmotInterface.rollbackStagedMediaReply(
     account: String,
     staged: MediaReplyDraft,
@@ -99,19 +121,21 @@ internal fun MarmotInterface.rollbackStagedMediaReply(
     val previous = staged.previous
     if (previous == null) {
         clearMessageDraftIfRevision(account, staged.revision)
-    } else {
-        val previousIds = previous.mediaAttachments.mapTo(HashSet()) { it.id }
-        val restored =
-            previous.mediaAttachments.map { descriptor ->
-                staged.rewrittenOriginals[descriptor.id]
-                    ?.let(MessageDraftAttachmentInputFfi::Inline)
-                    ?: MessageDraftAttachmentInputFfi.Retained(descriptor.id)
-            }
-        val removed =
-            staged.stagedAttachmentIds
-                .distinct()
-                .filterNot { it in previousIds }
-                .map { MessageDraftAttachmentInputFfi.Removed(it) }
+        return
+    }
+    val previousIds = previous.mediaAttachments.mapTo(HashSet()) { it.id }
+    val restored =
+        previous.mediaAttachments.map { descriptor ->
+            staged.rewrittenOriginals[descriptor.id]
+                ?.let(MessageDraftAttachmentInputFfi::Inline)
+                ?: MessageDraftAttachmentInputFfi.Retained(descriptor.id)
+        }
+    val removed =
+        staged.stagedAttachmentIds
+            .distinct()
+            .filterNot { it in previousIds }
+            .map { MessageDraftAttachmentInputFfi.Removed(it) }
+    try {
         saveMessageDraftInputsIfRevision(
             account,
             staged.revision,
@@ -119,6 +143,8 @@ internal fun MarmotInterface.rollbackStagedMediaReply(
             previous.replyToMessageIdHex,
             restored + removed,
         )
+    } catch (conflict: MarmotKitException.MessageDraftRevisionConflict) {
+        if (!reconcileTransformedReplyAttachments(account, staged)) throw conflict
     }
 }
 
@@ -133,6 +159,7 @@ internal suspend fun ConversationController.rollbackTransformedReplyDraft(
     val staged = retained.takeTransformedReplyRollback() ?: return
     withContext(NonCancellable) {
         runCatchingCancellable { appState.marmotIo { rollbackStagedMediaReply(account, staged) } }
+            .onSuccess { appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex) }
             .onFailure { appStateDebug(it) { "reply draft pre-acceptance rollback failed" } }
     }
 }
@@ -214,7 +241,9 @@ internal suspend fun ConversationController.commitQueuedMediaSource(
     if (reply != null) {
         withContext(NonCancellable) {
             runCatchingCancellable { appState.marmotIo { rollbackStagedMediaReply(account, reply) } }
-                .onFailure { appStateDebug(it) { "voice queue reply staging rollback failed" } }
+                .onSuccess {
+                    appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex)
+                }.onFailure { appStateDebug(it) { "voice queue reply staging rollback failed" } }
         }
     }
     return false

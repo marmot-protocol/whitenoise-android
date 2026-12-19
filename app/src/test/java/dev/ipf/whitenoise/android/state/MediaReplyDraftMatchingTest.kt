@@ -164,6 +164,11 @@ class MediaReplyDraftMatchingTest {
             )
         assertTrue(staged.transformedPreviousDraft)
         assertEquals("報".repeat(83) + ".pdf", store.currentAttachments.single().fileName)
+        assertSame(
+            "filename-only rollback must reuse the outgoing byte array rather than retaining a duplicate copy",
+            normalized.plaintextBytes,
+            staged.rewrittenOriginals["document-legacy-1"]?.plaintext,
+        )
 
         store.engine.rollbackStagedMediaReply("account", staged)
         assertEquals(overlong, store.currentAttachments.single().fileName)
@@ -177,6 +182,71 @@ class MediaReplyDraftMatchingTest {
         assertNull(
             editedStore.engine.stageMediaReply("account", "group", "poll-original", "caption", listOf(normalized)),
         )
+    }
+
+    /** Editing the caption during upload still reconciles rewritten bytes and synthetic rows while keeping new text. */
+    @Test
+    fun rollbackAfterConcurrentCaptionEditReconcilesStagedRowsAndPreservesNewText() {
+        val originalBytes = "original-pdf-with-author-metadata".encodeToByteArray()
+        val scrubbedBytes = "original-pdf-with-               ".encodeToByteArray()
+        val nativeDoc = PendingAttachment(originalBytes, "application/pdf", "report.pdf")
+        val scrubbedDoc =
+            nativeDoc
+                .copy(nativeDraftAttachmentId = "document-shared-1")
+                .rememberingNativeDraftBody()
+                .copy(plaintextBytes = scrubbedBytes)
+        val store = StatefulReplyDraftBoundary("review this", listOf("document-shared-1" to nativeDoc))
+
+        val picks = listOf(scrubbedDoc, scrubbedDoc)
+        val staged =
+            requireNotNull(
+                store.engine.stageMediaReply(
+                    "account",
+                    "group",
+                    "target-a",
+                    "@agent review this",
+                    picks,
+                    "review this",
+                ),
+            )
+        assertEquals(2, store.currentAttachments.size)
+
+        // Simulate a user typing a new caption while upload is running (advancing revision while keeping staged rows).
+        store.simulateConcurrentTextEdit("next note")
+
+        store.engine.rollbackStagedMediaReply("account", staged)
+        assertEquals("next note", store.currentContent)
+        assertEquals(1, store.currentAttachments.size)
+        assertEquals("document-shared-1", store.currentAttachments.single().id)
+        assertTrue(
+            "reconciled rollback must restore original unscrubbed PDF bytes",
+            store.currentAttachments
+                .single()
+                .plaintext
+                .contentEquals(originalBytes),
+        )
+    }
+
+    /** Changing only the reply target marks the draft transformed so failed sends restore the prior reply target. */
+    @Test
+    fun replyTargetOnlyStagingMarksDraftTransformedAndRollsBackReplyTarget() {
+        val doc =
+            PendingAttachment(
+                "clean".encodeToByteArray(),
+                "text/plain",
+                "note.txt",
+                nativeDraftAttachmentId = "document-1",
+            )
+        val store = StatefulReplyDraftBoundary("same caption", listOf("document-1" to doc))
+        val staged =
+            requireNotNull(
+                store.engine.stageMediaReply("account", "group", "target-a", "same caption", listOf(doc)),
+            )
+        assertTrue("reply target change alone must trigger pre-acceptance rollback", staged.transformedPreviousDraft)
+        assertEquals("target-a", store.currentReplyTarget)
+
+        store.engine.rollbackStagedMediaReply("account", staged)
+        assertNull("rollback must clear staged reply target so selecting target-b succeeds", store.currentReplyTarget)
     }
 
     /** Verifies draft-to-outgoing matching and staged plaintext propagation. */
@@ -222,6 +292,12 @@ class MediaReplyDraftMatchingTest {
             }
             private set
 
+        /** Simulates another writer saving newer text while preserving the current staged attachment rows. */
+        fun simulateConcurrentTextEdit(newContent: String) {
+            currentContent = newContent
+            currentRevision = newRevision()
+        }
+
         /** Builds the current descriptor-only snapshot matching [currentAttachments]. */
         private fun snapshot(): SelectedMessageDraftFfi =
             SelectedMessageDraftFfi(
@@ -247,46 +323,69 @@ class MediaReplyDraftMatchingTest {
                 ),
             )
 
-        val engine =
-            nativeBoundary { method, args ->
-                when (method) {
-                    "selectedMessageDraft" -> snapshot()
-                    "messageDraftAttachmentIfRevision" -> {
-                        assertSame(currentRevision, args[1])
-                        currentAttachments.singleOrNull { it.id == args[2] }?.plaintext?.copyOf()
-                    }
-                    "saveMessageDraftIfRevision" -> {
-                        assertSame(currentRevision, args[1])
-                        currentContent = args[2] as String
-                        currentReplyTarget = args[3] as String?
-                        @Suppress("UNCHECKED_CAST")
-                        val items = args[4] as List<MessageDraftAttachmentFfi>
-                        currentAttachments = items.map { it.copy(plaintext = it.plaintext.copyOf()) }
-                        currentRevision = newRevision()
-                        snapshot()
-                    }
-                    "saveMessageDraftInputsIfRevision" -> {
-                        assertSame(currentRevision, args[1])
-                        val existingById = currentAttachments.associateBy { it.id }
+        val engine: dev.ipf.marmotkit.MarmotInterface =
+            object : dev.ipf.marmotkit.MarmotInterface by nativeBoundary(handler = { method, _ -> error(method) }) {
+                override fun selectedMessageDraft(
+                    accountRef: String,
+                    groupIdHex: String,
+                ): SelectedMessageDraftFfi = snapshot()
 
-                        @Suppress("UNCHECKED_CAST")
-                        val inputs = args[4] as List<MessageDraftAttachmentInputFfi>
-                        currentContent = args[2] as String
-                        currentReplyTarget = args[3] as String?
-                        currentAttachments =
-                            inputs.mapNotNull { input ->
-                                when (input) {
-                                    is MessageDraftAttachmentInputFfi.Inline ->
-                                        input.attachment.copy(plaintext = input.attachment.plaintext.copyOf())
-                                    is MessageDraftAttachmentInputFfi.Retained ->
-                                        requireNotNull(existingById[input.id]) { "Missing retained id ${input.id}" }
-                                    is MessageDraftAttachmentInputFfi.Removed -> null
-                                }
-                            }
-                        currentRevision = newRevision()
-                        snapshot()
+                override fun messageDraftAttachmentIfRevision(
+                    accountRef: String,
+                    revision: MessageDraftRevisionFfi,
+                    attachmentId: String,
+                ): ByteArray? {
+                    if (revision !== currentRevision) {
+                        throw dev.ipf.marmotkit.MarmotKitException
+                            .MessageDraftRevisionConflict()
                     }
-                    else -> error(method)
+                    return currentAttachments.singleOrNull { it.id == attachmentId }?.plaintext?.copyOf()
+                }
+
+                override fun saveMessageDraftIfRevision(
+                    accountRef: String,
+                    revision: MessageDraftRevisionFfi,
+                    content: String,
+                    replyToMessageIdHex: String?,
+                    mediaAttachments: List<MessageDraftAttachmentFfi>,
+                ): SelectedMessageDraftFfi {
+                    if (revision !== currentRevision) {
+                        throw dev.ipf.marmotkit.MarmotKitException
+                            .MessageDraftRevisionConflict()
+                    }
+                    currentContent = content
+                    currentReplyTarget = replyToMessageIdHex
+                    currentAttachments = mediaAttachments.map { it.copy(plaintext = it.plaintext.copyOf()) }
+                    currentRevision = newRevision()
+                    return snapshot()
+                }
+
+                override fun saveMessageDraftInputsIfRevision(
+                    accountRef: String,
+                    revision: MessageDraftRevisionFfi,
+                    content: String,
+                    replyToMessageIdHex: String?,
+                    mediaAttachments: List<MessageDraftAttachmentInputFfi>,
+                ): SelectedMessageDraftFfi {
+                    if (revision !== currentRevision) {
+                        throw dev.ipf.marmotkit.MarmotKitException
+                            .MessageDraftRevisionConflict()
+                    }
+                    val existingById = currentAttachments.associateBy { it.id }
+                    currentContent = content
+                    currentReplyTarget = replyToMessageIdHex
+                    currentAttachments =
+                        mediaAttachments.mapNotNull { input ->
+                            when (input) {
+                                is MessageDraftAttachmentInputFfi.Inline ->
+                                    input.attachment.copy(plaintext = input.attachment.plaintext.copyOf())
+                                is MessageDraftAttachmentInputFfi.Retained ->
+                                    requireNotNull(existingById[input.id]) { "Missing retained id ${input.id}" }
+                                is MessageDraftAttachmentInputFfi.Removed -> null
+                            }
+                        }
+                    currentRevision = newRevision()
+                    return snapshot()
                 }
             }
 

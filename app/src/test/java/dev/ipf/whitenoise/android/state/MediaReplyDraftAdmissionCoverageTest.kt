@@ -166,9 +166,9 @@ class MediaReplyDraftAdmissionCoverageTest {
             }
         }
 
-    /** Pins raw-caption, route-guard, pre-acceptance rollback, legacy filename, and strict UTF-8 clamping wiring. */
+    /** Pins raw-caption and captured route-guard threading across the composer, sender, and collection paths. */
     @Test
-    fun attachmentReplyCaptionThreadingRollbackAndUtf8FilenameCapStayWired() {
+    fun attachmentReplyCaptionAndRouteThreadingStayWired() {
         val composerBar = appModuleSource("$CONVERSATION/composer/ComposerBar.kt").functionBody("ComposerBar")
         assertTrue(
             "ComposerBar must pass pre-translation acceptanceToken.text into submissionFor",
@@ -177,10 +177,13 @@ class MediaReplyDraftAdmissionCoverageTest {
         val stagedSource = appModuleSource("$CONVERSATION/ConversationStagedAttachments.kt")
         val confirmBody = stagedSource.functionBody("confirmAndSend")
         assertTrue("confirmAndSend must thread pre-transform draftText", "caption.draftText" in confirmBody)
-        assertTrue("confirmAndSend must thread sameRoute into queue admission", "canQueue = sameRoute" in confirmBody)
+        assertTrue(
+            "confirmAndSend must guard queue admission with sameRoute and caption.isCurrent",
+            "sameRoute() && caption.isCurrent()" in confirmBody,
+        )
         assertTrue(
             "sendWithCaption must forward admission to sendStagedAttachments",
-            "admission = admission" in stagedSource.functionBody("sendWithCaption"),
+            "admission = admission.copy(" in stagedSource.functionBody("sendWithCaption"),
         )
         val senderSource = appModuleSource("$CONVERSATION/ConversationMediaSender.kt")
         assertTrue(
@@ -191,17 +194,39 @@ class MediaReplyDraftAdmissionCoverageTest {
             "restored attachments must clamp legacy overlong filenames during preparation",
             "withSafeUploadFileName()" in senderSource,
         )
+        val collectionLaunch = appModuleSource("$CONVERSATION/AttachmentCollectionLaunch.kt")
+        assertTrue(
+            "startCollectionSend must recheck request.canQueue before journaling",
+            "if (!request.canQueue()) return@launchMutation" in collectionLaunch.functionBody("startCollectionSend"),
+        )
         val seedingSource = appModuleSource("$CONVERSATION/ConversationAttachmentSeeding.kt")
         assertTrue(
             "seedPreparedAttachments must recheck admission.canQueue() on reply admission",
             "admission.canQueue()" in seedingSource.functionBody("seedPreparedAttachments"),
         )
+    }
+
+    /** Pins pre-acceptance rollback, late-draft cleanup gating, matching guards, and strict UTF-8 filename capping. */
+    @Test
+    fun rollbackMatchingAndUtf8FilenameCapStayWired() {
+        val seedingSource = appModuleSource("$CONVERSATION/ConversationAttachmentSeeding.kt")
+        val settleBody = seedingSource.functionBody("settleStagedUpload")
+        assertTrue("settleStagedUpload must gate late draft cleanup", "acceptAndShouldClearDraft()" in settleBody)
         assertTrue(
-            "settleStagedUpload must roll back transformed reply drafts on pre-acceptance failure",
-            "rollbackPreAcceptanceReplies(" in seedingSource.functionBody("settleStagedUpload"),
+            "settleStagedUpload must roll back transformed reply drafts",
+            "rollbackPreAcceptanceReplies(" in settleBody,
+        )
+        val publishBody = appModuleSource("$STATE/AgentModelMediaSend.kt").functionBody("publishQueuedMedia")
+        assertTrue(
+            "publishQueuedMedia must mark admissionDispatched",
+            "retained.admissionDispatched = true" in publishBody,
         )
         val replyDraft = appModuleSource("$STATE/MediaReplyDraft.kt")
         val replyMatching = appModuleSource("$STATE/MediaReplyDraftMatching.kt")
+        assertTrue(
+            "rollback must notify reopened composers of restored draft bytes",
+            "recordNativeComposerCleanup(" in replyDraft,
+        )
         assertTrue(
             "rollback must restore rewritten bytes inline",
             "MessageDraftAttachmentInputFfi::Inline" in replyDraft,
