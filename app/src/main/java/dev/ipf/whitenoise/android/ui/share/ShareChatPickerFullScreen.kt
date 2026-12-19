@@ -19,6 +19,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -131,9 +133,19 @@ private fun ShareChatPickerScaffold(
 ) {
     val filter = remember(requestId, pickerState.selectedAccountRef) { DestinationFolderFilterState() }
     val folders = rememberShareChatPickerFolders(pickerState)
+    val activeSelected = if (filter.reviewingSelected) pickerState.selected else emptyList()
     val filteredTargets =
-        pickerState.filtered(presentedTargets).filter {
-            filter.accepts(it.item.group.groupIdHex, folders, pickerState.selected)
+        remember(
+            presentedTargets,
+            pickerState.query,
+            folders,
+            filter.folderId,
+            filter.reviewingSelected,
+            activeSelected,
+        ) {
+            filter.filterTargets(pickerState.filtered(presentedTargets), folders, activeSelected) {
+                it.item.group.groupIdHex
+            }
         }
 
     val listState = key(requestId) { rememberLazyListState() }
@@ -173,14 +185,7 @@ private fun ShareChatPickerScaffold(
             bottomBar = { ShareChatPickerFooter(pickerState, filter, filteredTargets, listState, actions) },
         ) { padding ->
             key(requestId) {
-                ShareChatPickerContent(
-                    pickerState = pickerState,
-                    filteredTargets = filteredTargets,
-                    folders = folders,
-                    filter = filter,
-                    listState = listState,
-                    padding = padding,
-                )
+                ShareChatPickerContent(pickerState, filteredTargets, folders, filter, listState, padding)
             }
         }
     }
@@ -233,20 +238,16 @@ private fun rememberShareChatPickerPresentations(
             appState = appState,
             ownerAccountRef = pickerState.selectedAccountRef,
             accountIds = targetAccountIds,
+            includeIdentity = pickerState.query.isNotBlank(),
         )
     return currentTargets.map { item ->
         key(item.group.groupIdHex) {
             val accountAliases =
                 shareProfileIds(item, pickerState.selectedAccountIdHex)
-                    .mapNotNull { accountIdHex ->
-                        aliasesByAccount[accountIdHex]?.let { accountIdHex to it }
-                    }.toMap()
+                    .mapNotNull { id -> aliasesByAccount[id]?.let { id to it } }
+                    .toMap()
             remember(item, accountAliases, groupTitleCopy) {
-                shareTargetPresentation(
-                    item = item,
-                    accountAliases = accountAliases,
-                    groupTitleCopy = groupTitleCopy,
-                )
+                shareTargetPresentation(item, accountAliases, groupTitleCopy)
             }
         }
     }
@@ -390,7 +391,7 @@ private fun ShareChatPickerTargetList(
                         title = target.title,
                         ownerAccountRef = pickerState.selectedAccountRef,
                         ownerAccountIdHex = pickerState.selectedAccountIdHex,
-                        selected = pickerState.selected.contains(target.item.group.groupIdHex),
+                        selected = target.item.group.groupIdHex in pickerState.selectedSet,
                         onToggle = pickerState::toggleSelection,
                     )
                 }
@@ -408,7 +409,11 @@ private fun ShareChatPickerFooter(
     listState: LazyListState,
     actions: ShareChatPickerScaffoldActions,
 ) {
-    val needsReview = selectedDestinationsHidden(pickerState.selected, filteredTargets.map { it.item.group.groupIdHex })
+    val filteredIds = remember(filteredTargets) { filteredTargets.map { it.item.group.groupIdHex } }
+    val needsReview =
+        remember(pickerState.selected, filteredIds) {
+            selectedDestinationsHidden(pickerState.selected, filteredIds)
+        }
     val canRevealSelection = pickerState.query.isNotBlank() || filter.folderId != null
     StickyFormActionBar(Modifier.floatingDictationFooter()) {
         DestinationPickerConfirmButton(
@@ -478,6 +483,7 @@ private class ShareChatPickerState(
         }
     val selected: List<String>
         get() = selectedState.value
+    val selectedSet: Set<String> by derivedStateOf { selectedState.value.toHashSet() }
     val selectedAccount: AccountSummaryFfi?
         get() = accounts.firstOrNull { it.label == selectedAccountRef }
     val canStage: Boolean
@@ -560,22 +566,12 @@ private fun rememberShareChatPickerState(
     controllerFactory: (WhiteNoiseAppState) -> ChatsController,
     controllerBinder: suspend (ChatsController, String) -> Unit,
 ): ShareChatPickerState {
-    val accounts = appState.accounts.filter(AccountSummaryFfi::isSignedInSigningAccount)
+    val accounts = remember(appState.accounts) { appState.accounts.filter(AccountSummaryFfi::isSignedInSigningAccount) }
     val selectionState =
-        rememberShareChatPickerSelectionState(
-            accounts = accounts,
-            activeAccountRef = appState.activeAccountRef,
-            requestId = requestId,
-            payload = payload,
-        )
+        rememberShareChatPickerSelectionState(accounts, appState.activeAccountRef, requestId, payload)
     val selectedAccountRef = selectionState.selectedAccountRef
     val dataSource =
-        rememberShareChatPickerDataSource(
-            appState = appState,
-            selectedAccountRef = selectedAccountRef,
-            controllerFactory = controllerFactory,
-            controllerBinder = controllerBinder,
-        )
+        rememberShareChatPickerDataSource(appState, selectedAccountRef, controllerFactory, controllerBinder)
     val targets = dataSource.targets
     val targetGroupIds = remember(targets) { targets.mapTo(hashSetOf()) { it.group.groupIdHex } }
     val selectedAccount = accounts.firstOrNull { it.label == selectedAccountRef }

@@ -94,15 +94,7 @@ internal fun GroupDetailsSheetInputs.GroupInfoRoute(
             groupIdHex = controller.group.groupIdHex,
             nostrGroupIdHex = controller.group.nostrGroupIdHex,
             memberCount = controller.presentedMemberCount,
-            buildMemberList = {
-                val group = controller.group
-                groupMemberListCsv(
-                    members = controller.presentedMembers,
-                    loadProfile = appState::loadUserProfile,
-                    npubOf = appState::npubForDisplay,
-                    isAdmin = { member -> GroupProjector.isAdmin(group, member) },
-                )
-            },
+            buildMemberList = { buildGroupMemberListCsv(appState, controller) },
             onBack = subScreens::close,
             canCopyMemberList = {
                 subScreens.isActive(ChatDetailsDestination.GroupInfo) &&
@@ -287,6 +279,21 @@ private fun GroupIdentifierGroup(
             )
         }
     }
+}
+
+/** Builds the group's member-list CSV using cached profiles first and bounded concurrent fetches for misses. */
+private suspend fun buildGroupMemberListCsv(
+    appState: WhiteNoiseAppState,
+    controller: dev.ipf.whitenoise.android.state.ConversationController,
+): String {
+    val group = controller.group
+    return groupMemberListCsv(
+        members = controller.presentedMembers,
+        loadProfile = appState::loadUserProfile,
+        npubOf = appState::npubForDisplay,
+        isAdmin = { member -> GroupProjector.isAdmin(group, member) },
+        cachedProfile = appState::userProfileCached,
+    )
 }
 
 /** Runs two independent group-details refresh operations concurrently and awaits both. */

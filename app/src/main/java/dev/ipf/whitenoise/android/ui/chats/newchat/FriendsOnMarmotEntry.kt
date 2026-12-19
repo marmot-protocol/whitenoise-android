@@ -71,7 +71,11 @@ internal fun rememberFriendsOnMarmot(
     DisposableEffect(discovery) { onDispose { discovery.stop() } }
     val ready = appState.phase == AppPhase.Ready
     val follows = LocalFollowedPeople.current
-    LaunchedEffect(discovery, ready, appState.relationshipRevision, follows) { if (ready) discovery.load() }
+    LaunchedEffect(discovery, ready, appState.relationshipRevision, follows, readyPeople) {
+        if (ready && readyPeople?.isWarmForCurrentRevision() != true) {
+            discovery.load()
+        }
+    }
     return discovery
 }
 
@@ -81,14 +85,29 @@ internal data class FriendsOnMarmotEntry(
     val readyCount: Int?,
 )
 
-/** The New message row for [discovery], or null without an account or while it follows nobody. */
+/**
+ * The New message row for [discovery], or null without an account or while it follows nobody.
+ * Seeds the ready badge count from a warm [LocalReadyPeopleSource] for the current relationship revision
+ * so an older [discovery] snapshot cannot mask a newer warm count.
+ */
 @Composable
 internal fun friendsOnMarmotEntry(discovery: FriendsOnMarmotDiscovery?): FriendsOnMarmotEntry? {
     discovery ?: return null
     val state by discovery.state.collectAsState()
+    val readyPeople = discovery.readyPeople ?: LocalReadyPeopleSource.current
+    val currentRevision = readyPeople?.currentRevision
+    val stateCurrent = state.loaded && (currentRevision == null || state.loadedRevision == currentRevision)
+    val readyCount =
+        when {
+            readyPeople?.isWarmForCurrentRevision() == true -> readyPeople.people.size
+            stateCurrent -> state.readyIds.size
+            readyPeople?.hasPublished == true -> readyPeople.people.size
+            state.loaded -> state.readyIds.size
+            else -> 0
+        }
     val followsSomeone =
-        if (state.loaded) state.total > 0 else LocalFollowedPeople.current != FollowedPeople.None
-    return if (followsSomeone) FriendsOnMarmotEntry(state.readyIds.size.takeIf { state.loaded && it > 0 }) else null
+        if (stateCurrent) state.total > 0 else LocalFollowedPeople.current != FollowedPeople.None
+    return if (followsSomeone) FriendsOnMarmotEntry(readyCount.takeIf { it > 0 }) else null
 }
 
 /** The People you follow row of the New message action group. */

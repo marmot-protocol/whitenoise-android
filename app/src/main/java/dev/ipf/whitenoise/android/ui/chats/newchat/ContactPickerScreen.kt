@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -59,6 +61,7 @@ import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
 import java.util.Locale
 
@@ -188,7 +191,7 @@ internal fun ContactPickerScreen(
             )
         }
     val selection = selected.toList()
-    val selectedHexes = selection.map { it.accountIdHex.lowercase(Locale.ROOT) }.toSet()
+    val (selectedHexes, pinSelection, matches) = rememberContactPickerMatches(selection, directory, query)
     val canConfirm = (allowEmptyConfirm || selected.isNotEmpty()) && !busy
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
     var showSelectedFilter by rememberSelectedFilterState(
@@ -283,8 +286,6 @@ internal fun ContactPickerScreen(
             )
             // The bar's tint follows the list position, so a search that shrinks the list to the top clears it.
             ContactPickerList(appState, listState, Modifier.weight(1f)) {
-                val pinSelection = query.isBlank() && selectedHexes.isNotEmpty()
-                val matches = if (pinSelection) directory.withoutPickedMembers(selectedHexes) else directory
                 if (showingSelected || pinSelection) {
                     if (!showingSelected && matches.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.selected)) }
@@ -402,6 +403,8 @@ internal fun ContactPickerScreen(
     ContactPickerQrScanner(showScanner, appState, queryState) { showScanner = false }
 }
 
+private val LocalContactPickerScope = staticCompositionLocalOf<CoroutineScope?> { null }
+
 /** Keep the same lazy list and selection while its account's trusted references refresh. */
 @Composable
 @Suppress("FunctionNaming")
@@ -411,13 +414,16 @@ private fun ContactPickerList(
     modifier: Modifier,
     content: LazyListScope.() -> Unit,
 ) {
-    ProvideLookalikeRows(appState) {
-        WhiteNoiseLazyColumn(
-            modifier = modifier.fillMaxWidth().trackWhiteNoiseHeader(listState),
-            state = listState,
-            contentPadding = PaddingValues(bottom = Dimens.spaceXl),
-            content = content,
-        )
+    val pickerScope = rememberCoroutineScope()
+    CompositionLocalProvider(LocalContactPickerScope provides pickerScope) {
+        ProvideLookalikeRows(appState) {
+            WhiteNoiseLazyColumn(
+                modifier = modifier.fillMaxWidth().trackWhiteNoiseHeader(listState),
+                state = listState,
+                contentPadding = PaddingValues(bottom = Dimens.spaceXl),
+                content = content,
+            )
+        }
     }
 }
 
@@ -471,6 +477,25 @@ private fun RecipientSearch.Candidate.forGroupSelection(appState: WhiteNoiseAppS
     if (appState.contactNickname(accountIdHex) == null) return this
     val name = reviewMemberPublicName(searchProfile?.name) ?: reviewMemberPublicName(searchProfile?.displayName)
     return copy(displayName = name.orEmpty())
+}
+
+/** Memoizes normalized selected hexes and directory rows excluding pinned picks when browsing. */
+@Composable
+private fun rememberContactPickerMatches(
+    selection: List<RecipientSearch.Candidate>,
+    directory: List<RecipientSearch.Candidate>,
+    query: String,
+): Triple<Set<String>, Boolean, List<RecipientSearch.Candidate>> {
+    val selectedHexes =
+        remember(selection) {
+            selection.mapTo(HashSet(selection.size)) { it.accountIdHex.lowercase(Locale.ROOT) }
+        }
+    val pinSelection = query.isBlank() && selectedHexes.isNotEmpty()
+    val matches =
+        remember(directory, pinSelection, selectedHexes) {
+            if (pinSelection) directory.withoutPickedMembers(selectedHexes) else directory
+        }
+    return Triple(selectedHexes, pinSelection, matches)
 }
 
 /** A selected contact already has a keyed row above the directory. */
@@ -557,12 +582,12 @@ private fun rememberCandidateProfileClick(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
 ): Pair<Modifier, () -> Unit> {
-    val row = rememberCoroutineScope()
+    val pickerScope = LocalContactPickerScope.current
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
     return rememberMeasuredControlClick { origin ->
         appState.presentCandidateProfile(candidate, origin) {
-            row.isActive && appState.ownsRecipientPicker(account, runtime)
+            (pickerScope?.isActive != false) && appState.ownsRecipientPicker(account, runtime)
         }
     }
 }

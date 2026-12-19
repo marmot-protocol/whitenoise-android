@@ -84,7 +84,6 @@ internal fun GroupDetailsSheets(
     val controller = inputs.controller
     val subScreens = inputs.subScreens
     val muteControl = inputs.muteControl
-    val conversationTitle = inputs.conversationTitle
     val isDm = inputs.isDm
     val conversationVibrationPattern = inputs.conversationVibrationPattern
     val showNotificationSettings = inputs.showNotificationSettings
@@ -104,10 +103,11 @@ internal fun GroupDetailsSheets(
     if (showNotificationSettings) {
         BackHandler { subScreens.close() }
         detailsRoute {
+            val liveTitle = rememberLiveConversationTitle(appState, controller, inputs.groupTitleCopy)
             ConversationNotificationSettingsScreen(
                 appState = appState,
                 groupIdHex = controller.group.groupIdHex,
-                conversationTitle = conversationTitle,
+                conversationTitle = liveTitle,
                 conversationAvatarUrl = controller.avatarUrl,
                 isDm = isDm,
                 isMuted = muteControl.muted,
@@ -131,7 +131,7 @@ internal fun GroupDetailsSheets(
                     appState.setConversationVibrationPattern(
                         groupIdHex = controller.group.groupIdHex,
                         isDm = isDm,
-                        conversationTitle = conversationTitle,
+                        conversationTitle = inputs.conversationTitle,
                         pattern = pattern,
                     )
                 },

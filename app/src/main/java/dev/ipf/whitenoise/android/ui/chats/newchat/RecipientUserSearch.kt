@@ -11,6 +11,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProduceStateScope
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
@@ -105,9 +106,14 @@ internal suspend fun aggregateRecipientSearchUpdates(
             aggregate[result.accountIdHex.trim().lowercase(Locale.ROOT)] = result
         }
         progress = progress.withTrigger(update.trigger)
+        val snapshot = aggregate.values.toList()
+        val candidates =
+            withContext(Dispatchers.Default) {
+                RecipientSearch.discoveredCandidates(snapshot)
+            }
         emit(
             RecipientUserSearchState(
-                candidates = RecipientSearch.discoveredCandidates(aggregate.values.toList()),
+                candidates = candidates,
                 isSearching = !progress.completed,
                 isIncomplete = progress.isIncomplete,
                 failed = progress.failed,
@@ -164,6 +170,30 @@ internal fun UserSearchStatusRow(
     }
 }
 
+/** Tags a produced search state with its [requestKey] so keystroke transitions never expose stale candidates. */
+internal data class OwnedRecipientSearchState(
+    val requestKey: RecipientSearchRequestKey? = null,
+    val state: RecipientUserSearchState = RecipientUserSearchState(),
+)
+
+/**
+ * Resolves the state for [requestKey] synchronously during composition, dropping prior-query candidates
+ * immediately whenever [owned] belongs to an earlier request while preserving followed IDs across keystrokes.
+ */
+internal fun resolveRecipientSearchState(
+    owned: OwnedRecipientSearchState,
+    requestKey: RecipientSearchRequestKey,
+    activeSearch: Boolean,
+): RecipientUserSearchState =
+    if (owned.requestKey == requestKey) {
+        owned.state
+    } else {
+        RecipientUserSearchState(
+            isSearching = activeSearch,
+            followedAccountIds = owned.state.followedAccountIds,
+        )
+    }
+
 /**
  * Runs one lifecycle-bound Marmot user search for a name or NIP-05 query.
  * Replacing the query or leaving the screen cancels the traversal and closes
@@ -188,52 +218,70 @@ internal fun rememberRecipientUserSearchState(
             runtimeGeneration = appState.runtimeGeneration,
         )
     val follows = rememberRecipientSearchFollows(appState)
-    val lastQuery = remember { arrayOf("") }
+    val activeSearch =
+        trimmed.isNotEmpty() &&
+            usesRecipientDirectorySearch(trimmed, appState::accountIdHexForMention) &&
+            activeAccountRef != null &&
+            activeAccountIdHex != null &&
+            follows != null
+    val lastQuery = remember(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration) { arrayOf("") }
     val rawState =
-        key(requestKey) {
-            produceState(
-                initialValue = RecipientUserSearchState(),
-                key1 = requestKey,
-            ) {
-                val previousQuery = lastQuery[0]
-                lastQuery[0] = trimmed
-                if (trimmed.isEmpty() || !usesRecipientDirectorySearch(trimmed, appState::accountIdHexForMention)) {
-                    value = RecipientUserSearchState()
-                    return@produceState
-                }
-                if (activeAccountRef == null || activeAccountIdHex == null || follows == null) {
-                    value = RecipientUserSearchState()
-                    return@produceState
-                }
-
-                // Pending before the debounce elapses, not after — otherwise a query with
-                // no local matches reads as a completed empty search while it waits.
-                value = RecipientUserSearchState(isSearching = true)
-                follows.prefetch()
-                delay(recipientSearchDebounceMillis(previousQuery, trimmed))
-                try {
-                    val followedIds = awaitCurrentRecipientSearchValue { follows.await() }
-                    value = value.copy(followedAccountIds = followedIds)
-                    consumeRecipientSearch(appState, activeAccountIdHex, trimmed, followedIds) { value = it }
-                    currentCoroutineContext().ensureActive()
-                    if (value.isSearching) value = value.copy(isSearching = false)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    value = value.copy(isSearching = false, failed = true)
-                }
+        key(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration) {
+            produceState(initialValue = OwnedRecipientSearchState(), key1 = requestKey) {
+                runRecipientUserSearch(appState, requestKey, activeSearch, activeAccountIdHex, follows, lastQuery)
             }
         }
     val presentationRevision = appState.profileRevisionForCompose
-    return remember(rawState, activeAccountRef, presentationRevision) {
+    return remember(rawState, requestKey, activeSearch, activeAccountRef, presentationRevision) {
         derivedStateOf {
-            rawState.value.copy(
+            val current = resolveRecipientSearchState(rawState.value, requestKey, activeSearch)
+            current.copy(
                 candidates =
-                    withLocalRecipientDisplayNames(rawState.value.candidates) { accountIdHex ->
+                    withLocalRecipientDisplayNames(current.candidates) { accountIdHex ->
                         appState.contactNicknameFor(activeAccountRef, accountIdHex)
                     },
             )
         }
+    }
+}
+
+/** Executes one debounced, request-tagged directory search inside [ProduceStateScope]. */
+@Suppress("LongParameterList")
+private suspend fun ProduceStateScope<OwnedRecipientSearchState>.runRecipientUserSearch(
+    appState: WhiteNoiseAppState,
+    requestKey: RecipientSearchRequestKey,
+    activeSearch: Boolean,
+    activeAccountIdHex: String?,
+    follows: RecipientSearchFollows?,
+    lastQuery: Array<String>,
+) {
+    val trimmed = requestKey.query
+    val previousQuery = lastQuery[0]
+    lastQuery[0] = trimmed
+    if (!activeSearch || activeAccountIdHex == null || follows == null) {
+        value = OwnedRecipientSearchState(requestKey, RecipientUserSearchState())
+        return
+    }
+    // Pending before the debounce elapses, not after — otherwise a query with
+    // no local matches reads as a completed empty search while it waits.
+    val pending = RecipientUserSearchState(isSearching = true, followedAccountIds = value.state.followedAccountIds)
+    value = OwnedRecipientSearchState(requestKey, pending)
+    follows.prefetch()
+    delay(recipientSearchDebounceMillis(previousQuery, trimmed))
+    try {
+        val followedIds = awaitCurrentRecipientSearchValue { follows.await() }
+        value = OwnedRecipientSearchState(requestKey, value.state.copy(followedAccountIds = followedIds))
+        consumeRecipientSearch(appState, activeAccountIdHex, trimmed, followedIds) {
+            value = OwnedRecipientSearchState(requestKey, it)
+        }
+        currentCoroutineContext().ensureActive()
+        if (value.state.isSearching) {
+            value = OwnedRecipientSearchState(requestKey, value.state.copy(isSearching = false))
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        value = OwnedRecipientSearchState(requestKey, value.state.copy(isSearching = false, failed = true))
     }
 }
 
