@@ -480,6 +480,29 @@ class AttachmentPolicyBlockRecoveryTest {
         runBlocking { activeJob.await() }
     }
 
+    /** Promoting an already-interactive acquisition never sends a duplicate explicit demand to MDK. */
+    @Test
+    fun promoteActiveAttachmentDownloadDoesNotDuplicateExplicitDemandOnInteractiveOwner() {
+        val message =
+            localTimelineMessage(timelineAppMessage(request(0).messageIdHex).copy(sender = "aa".repeat(32)))
+        controller.timeline = listOf(message)
+        val activeJob =
+            controller.requestAttachmentTransfer(
+                request(0).messageIdHex,
+                0,
+                reference(0),
+                priority = AttachmentDownloadPriority.Interactive,
+            )
+        awaitOnMainLooper(WAIT_MILLIS) { fixture.calls.size == 1 && fixture.explicitDemands.get() == 1 }
+        controller.promoteActiveAttachmentDownload(request(0).messageIdHex, 0)
+        // Drain Main/IO work so any spurious promotion would have already run before completing the call.
+        awaitOnMainLooper(WAIT_MILLIS) { fixture.state.hasActiveAttachmentAcquisition(request(0).cacheKey()) }
+        fixture.calls.single().succeed(pngBytes())
+        awaitOnMainLooper(WAIT_MILLIS) { activeJob.isCompleted }
+        runBlocking { activeJob.await() }
+        assertEquals(1, fixture.explicitDemands.get())
+    }
+
     private fun applyWifiPermission() {
         val network = fixture.state.network
         network.hasActiveNetworkSnapshot = true

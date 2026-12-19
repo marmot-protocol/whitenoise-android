@@ -17,8 +17,14 @@ internal class InFlightAttachmentAcquisitions(
     // Keys whose current owner a deliberate tap escalated, until that owner finishes (#4901).
     private val escalated = mutableSetOf<String>()
 
+    // Keys whose current active owner was started as an automatic download (eligible for explicit promotion).
+    private val automaticOwners = mutableSetOf<String>()
+
     /** Identifies a joined automatic owner so a deliberate tap can upgrade its native demand. */
     fun isActive(cacheKey: String): Boolean = synchronized(lock) { entries[cacheKey]?.isActive == true }
+
+    /** True when the active owner of [key] started as an automatic download and can be promoted explicitly. */
+    fun isAutomatic(key: String): Boolean = synchronized(lock) { isActive(key) && key in automaticOwners }
 
     /** The active owner of [cacheKey], whose Cancel must also drop a tap's request made on its behalf. */
     fun owner(cacheKey: String): Job? = synchronized(lock) { entries[cacheKey]?.takeIf { it.isActive } }
@@ -77,11 +83,17 @@ internal class InFlightAttachmentAcquisitions(
             scope.async(block = block).also { deferred ->
                 // A new owner starts unescalated, even while a cancelled predecessor is still finishing.
                 escalated.remove(cacheKey)
+                if (priority == AttachmentDownloadPriority.Automatic) {
+                    automaticOwners += cacheKey
+                } else {
+                    automaticOwners.remove(cacheKey)
+                }
                 entries[cacheKey] = deferred
                 deferred.invokeOnCompletion {
                     synchronized(lock) {
                         if (entries[cacheKey] !== deferred) return@synchronized
                         entries.remove(cacheKey)
+                        automaticOwners.remove(cacheKey)
                         escalated.remove(cacheKey)
                         // An owner settled from a cache or stopped first never registers, so its joins' promotion and
                         // visible demand end here instead of passing to the key's next owner.
@@ -107,6 +119,7 @@ internal class InFlightAttachmentAcquisitions(
             synchronized(lock) {
                 // Completion handlers skip cleared entries, so drop their unconsumed visible demand here.
                 entries.keys.forEach(gate::forgetPending)
+                automaticOwners.clear()
                 escalated.clear()
                 entries.values.toList().also { entries.clear() }
             }

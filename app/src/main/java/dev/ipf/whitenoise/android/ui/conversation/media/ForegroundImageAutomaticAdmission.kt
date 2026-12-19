@@ -365,9 +365,12 @@ internal fun recordDecodedStaticThumbnail(
 internal fun promoteImageInteractiveMaterialization(
     target: ImageLoadTarget,
     tracker: ForegroundImageAdmissionTracker,
+    alreadyInteractive: Boolean = false,
 ) {
     tracker.clearPolicyBlock()
-    target.controller.promoteActiveAttachmentDownload(target.messageIdHex, target.attachmentIndex)
+    if (!alreadyInteractive) {
+        target.controller.promoteActiveAttachmentDownload(target.messageIdHex, target.attachmentIndex)
+    }
 }
 
 /** Logs a preview decode failure with its own stage marker and marks the image surface failed. */

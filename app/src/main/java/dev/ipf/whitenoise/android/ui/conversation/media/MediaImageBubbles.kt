@@ -840,7 +840,7 @@ internal fun rememberImageLoadState(
         appState = appState,
         isReady = { downloadReady },
         ensureMaterialization = {
-            promoteImageInteractiveMaterialization(loadTarget, admission.tracker)
+            promoteImageInteractiveMaterialization(loadTarget, admission.tracker, materializationIntent.readerRequested)
             if (failed) {
                 failed = false
                 reloadToken++
