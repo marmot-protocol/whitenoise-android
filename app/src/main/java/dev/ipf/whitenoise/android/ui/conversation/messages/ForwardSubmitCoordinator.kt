@@ -49,7 +49,14 @@ internal class ForwardSheetSubmitCoordinator(
     var verifying by mutableStateOf(false)
         private set
 
+    var startFailed by mutableStateOf(false)
+        private set
+
     private var verifyJob: Job? = null
+    private var dismissStarted = false
+    private var submissionToken = 0L
+    private var inFlightSelection: Pair<String, List<String>>? = null
+    private var failedSelection: Pair<String, List<String>>? = null
 
     /** Starts forwarding immediately when no off-main verification is required, or verifies live state first. */
     fun onForward(
@@ -59,11 +66,14 @@ internal class ForwardSheetSubmitCoordinator(
     ): Boolean {
         val verifier = verifySubmit
         return when {
-            verifying || sourceAccountRef == null || !canSubmit() -> false
-            verifier == null ->
+            dismissStarted || verifying || sourceAccountRef == null || !canSubmit() -> false
+            verifier == null -> {
+                startFailed = false
+                failedSelection = null
                 startForward(destinationAccountRef, targetGroupIds, targetTitles).also { started ->
                     if (started) appState.forwardRequestPersistence.discard(requestId)
                 }
+            }
             else -> {
                 launchVerifiedForward(verifier, destinationAccountRef, targetGroupIds, targetTitles)
                 true
@@ -78,28 +88,64 @@ internal class ForwardSheetSubmitCoordinator(
         targetGroupIds: List<String>,
         targetTitles: Map<String, String>,
     ) {
+        val token = ++submissionToken
+        val selection = destinationAccountRef to targetGroupIds
+        inFlightSelection = selection
+        startFailed = false
+        failedSelection = null
         verifying = true
         verifyJob?.cancel()
         verifyJob =
             scope.launch {
                 try {
                     val verified = runCatchingCancellable { verifier() }.getOrDefault(false)
-                    if (verified && canSubmit()) {
+                    val stillActive = !dismissStarted && token == submissionToken
+                    if (stillActive && verified && canSubmit()) {
                         val started = startForward(destinationAccountRef, targetGroupIds, targetTitles)
                         if (started) {
                             appState.forwardRequestPersistence.discard(requestId)
                             onDismiss()
+                        } else {
+                            startFailed = true
+                            failedSelection = selection
                         }
                     }
                 } finally {
-                    verifying = false
+                    if (token == submissionToken) {
+                        verifying = false
+                        inFlightSelection = null
+                    }
                 }
             }
     }
 
+    /** Synchronously invalidates and cancels in-flight verification the moment picker dismissal begins. */
+    fun onDismissStart() {
+        dismissStarted = true
+        submissionToken += 1L
+        cancel()
+    }
+
+    /** Cancels in-flight verification if destination account or recipients change before submission completes. */
+    fun onPickerSelectionChanged(
+        destinationAccountRef: String?,
+        selectedGroupIds: List<String>,
+        originGroupIdHex: String,
+    ) {
+        val normalized = destinationAccountRef to forwardRecipientGroupIds(selectedGroupIds, originGroupIdHex)
+        if (verifying && inFlightSelection != null && normalized != inFlightSelection) {
+            submissionToken += 1L
+            cancel()
+        }
+        if (startFailed && normalized != failedSelection) {
+            startFailed = false
+            failedSelection = null
+        }
+    }
+
     /** Cancels any in-flight verification, discards persistence and dismisses when Back or Close is pressed. */
     fun onPickerDismiss() {
-        cancel()
+        onDismissStart()
         appState.forwardRequestPersistence.discard(requestId)
         onDismiss()
     }
@@ -108,6 +154,8 @@ internal class ForwardSheetSubmitCoordinator(
     fun cancel() {
         verifyJob?.cancel()
         verifyJob = null
+        verifying = false
+        inFlightSelection = null
     }
 
     /** Hands validated payloads to the app-owned forwarding coordinator for [destinationAccountRef]. */

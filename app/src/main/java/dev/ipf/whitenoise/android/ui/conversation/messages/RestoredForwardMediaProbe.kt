@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,8 +62,8 @@ internal data class RestoredProbeVerdict(
             authoritative &&
             slot in available
 
-    /** True when this verdict is authoritative and holds at least one native hit that needs freshness tracking. */
-    fun needsFreshnessRefresh(): Boolean = authoritative && available.isNotEmpty()
+    /** True when this verdict holds native-only hits needing freshness checks or failed transiently and must retry. */
+    fun needsFreshnessRefresh(): Boolean = !authoritative || available.isNotEmpty()
 
     companion object {
         /** Runs a restored-request native probe with bounded retry on transient non-authoritative failures. */
@@ -138,6 +140,39 @@ internal data class RestoredSourceVerdict(
                 ForwardMediaSourceState.Valid
             else -> ForwardMediaSourceState.Pending
         }
+
+    /** True when any pending payload settled transiently as indeterminate and should retry while mounted. */
+    fun hasIndeterminate(pendingPayloads: List<ForwardMessagePayload.Media>): Boolean =
+        pendingPayloads.any { payload ->
+            outcomesByMessageId[payload.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Indeterminate
+        }
+}
+
+/** Validates off-window restored media sources and keeps retrying periodically while any verdict is indeterminate. */
+@Suppress("LongParameterList")
+private suspend fun observeRestoredSourceValidation(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    account: String,
+    generation: Int,
+    pendingPayloads: List<ForwardMessagePayload.Media>,
+    freshnessIntervalMs: Long,
+    offWindowVerdictState: MutableState<RestoredSourceVerdict?>,
+) {
+    var verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
+    if (verdict != null) offWindowVerdictState.value = verdict
+    var keepRetrying = verdict != null && verdict.hasIndeterminate(pendingPayloads) && freshnessIntervalMs > 0L
+    while (keepRetrying) {
+        delay(freshnessIntervalMs)
+        val sameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == generation
+        if (sameOwner) {
+            verdict = validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
+            if (verdict != null) offWindowVerdictState.value = verdict
+            keepRetrying = verdict != null && verdict.hasIndeterminate(pendingPayloads)
+        } else {
+            keepRetrying = false
+        }
+    }
 }
 
 /** Validates off-window restored media sources independently through MDK with bounded retry on transient errors. */
@@ -258,6 +293,81 @@ internal suspend fun observeRestoredProbeLifecycle(
     }
 }
 
+/** Mutable validation verdicts and recovery epochs owned by one mounted restored forward picker. */
+internal class RestoredForwardTrackers(
+    val appState: WhiteNoiseAppState,
+    val controller: ConversationController,
+    val request: PendingForwardRequest,
+) {
+    val offWindowVerdict: MutableState<RestoredSourceVerdict?> = mutableStateOf(null)
+    val probeVerdict: MutableState<RestoredProbeVerdict?> = mutableStateOf(null)
+    val sourceRecoveryEpoch: MutableIntState = mutableIntStateOf(0)
+    val probeRecoveryEpoch: MutableIntState = mutableIntStateOf(0)
+
+    /** Runs off-window source validation with periodic recovery while any verdict is indeterminate. */
+    suspend fun observeSource(
+        account: String,
+        generation: Int,
+        pendingPayloads: List<ForwardMessagePayload.Media>,
+        freshnessMs: Long,
+    ) = observeRestoredSourceValidation(
+        appState,
+        controller,
+        account,
+        generation,
+        pendingPayloads,
+        freshnessMs,
+        offWindowVerdict,
+    )
+
+    /** Runs native availability probing with bounded retry and periodic freshness/recovery ticks. */
+    suspend fun observeProbe(
+        account: String?,
+        generation: Int,
+        revision: Long,
+        missingSlots: List<ForwardLocalAttachmentSlot>,
+        freshnessMs: Long,
+    ) = observeRestoredProbeLifecycle(
+        appState,
+        controller,
+        account,
+        generation,
+        revision,
+        missingSlots,
+        freshnessMs,
+        probeVerdict,
+    )
+
+    /** Revalidates live owner, authoritative media state and settled local bytes on confirmation. */
+    fun canSubmit(mediaPayloads: List<ForwardMessagePayload.Media>): Boolean =
+        canSubmitRestoredForward(
+            appState,
+            controller,
+            request,
+            mediaPayloads,
+            offWindowVerdict.value,
+            probeVerdict.value,
+        )
+
+    /** Builds the pre-submit off-main verifier when off-window or native-only rows require fresh checks. */
+    fun verifySubmit(
+        mediaPayloads: List<ForwardMessagePayload.Media>,
+        pendingPayloads: List<ForwardMessagePayload.Media>,
+        account: String?,
+        generation: Int,
+    ): (suspend () -> Boolean)? =
+        restoredVerifySubmit(
+            appState,
+            controller,
+            request.payloads,
+            mediaPayloads,
+            pendingPayloads,
+            account,
+            generation,
+            this,
+        )
+}
+
 /**
  * Re-verifies off-window restored media sources and native-only slots off-main right before forward submission,
  * rejecting stale captions, edits, deletions or evicted bytes even for locator-backed or host-cached rows.
@@ -269,8 +379,7 @@ internal suspend fun verifyRestoredForwardForSubmit(
     account: String?,
     generation: Int,
     mediaPayloads: List<ForwardMessagePayload.Media>,
-    offWindowVerdictState: MutableState<RestoredSourceVerdict?>,
-    probeVerdictState: MutableState<RestoredProbeVerdict?>,
+    trackers: RestoredForwardTrackers,
 ): Boolean {
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     if (liveSourceState == ForwardMediaSourceState.Invalid) return false
@@ -280,7 +389,10 @@ internal suspend fun verifyRestoredForwardForSubmit(
         val freshSource =
             validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
                 ?: return false
-        offWindowVerdictState.value = freshSource
+        trackers.offWindowVerdict.value = freshSource
+        if (freshSource.hasIndeterminate(pendingPayloads)) {
+            trackers.sourceRecoveryEpoch.intValue += 1
+        }
         if (freshSource.resolve(liveSourceState, pendingPayloads, account, generation) !=
             ForwardMediaSourceState.Valid
         ) {
@@ -298,10 +410,13 @@ internal suspend fun verifyRestoredForwardForSubmit(
             generation,
             liveRevision,
             liveMissing,
-            probeVerdictState.value,
+            trackers.probeVerdict.value,
             forceRefresh = true,
         )
-    probeVerdictState.value = refreshed
+    trackers.probeVerdict.value = refreshed
+    if (refreshed != null && !refreshed.authoritative) {
+        trackers.probeRecoveryEpoch.intValue += 1
+    }
     return refreshed != null &&
         refreshed.matches(account, generation, liveRevision, liveMissing) &&
         refreshed.satisfies(liveMissing)
@@ -328,56 +443,30 @@ internal fun rememberRestoredForwardValidation(
     val generation = appState.runtimeGeneration
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
-    val offWindowVerdictState = remember(request.requestId) { mutableStateOf<RestoredSourceVerdict?>(null) }
-    LaunchedEffect(request.requestId, account, generation, pendingPayloads) {
+    val trackers =
+        remember(request.requestId, appState, controller) { RestoredForwardTrackers(appState, controller, request) }
+    val sourceKey = listOf(request.requestId, account, generation, pendingPayloads, freshnessMs)
+    LaunchedEffect(sourceKey, trackers.sourceRecoveryEpoch.intValue) {
         if (pendingPayloads.isNotEmpty() && account != null) {
-            validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
-                ?.let { offWindowVerdictState.value = it }
+            trackers.observeSource(account, generation, pendingPayloads, freshnessMs)
         }
     }
     val sourceState =
-        offWindowVerdictState.value?.resolve(liveSourceState, pendingPayloads, account, generation) ?: liveSourceState
+        trackers.offWindowVerdict.value?.resolve(liveSourceState, pendingPayloads, account, generation)
+            ?: liveSourceState
     val missingSlots = missingRestoredForwardSlots(controller, mediaPayloads)
-    val probeState = remember(request.requestId) { mutableStateOf<RestoredProbeVerdict?>(null) }
-    LaunchedEffect(request.requestId, account, generation, revision, missingSlots, sourceState, freshnessMs) {
+    val probeKey = listOf(request.requestId, account, generation, revision, missingSlots, sourceState, freshnessMs)
+    LaunchedEffect(probeKey, trackers.probeRecoveryEpoch.intValue) {
         if (missingSlots.isNotEmpty() && sourceState == ForwardMediaSourceState.Valid) {
-            observeRestoredProbeLifecycle(
-                appState,
-                controller,
-                account,
-                generation,
-                revision,
-                missingSlots,
-                freshnessMs,
-                probeState,
-            )
+            trackers.observeProbe(account, generation, revision, missingSlots, freshnessMs)
         }
     }
-    val gate = restoredForwardGateState(sourceState, missingSlots, probeState.value, account, generation, revision)
+    val gate =
+        restoredForwardGateState(sourceState, missingSlots, trackers.probeVerdict.value, account, generation, revision)
     return RestoredForwardValidationState(
         gate = gate,
-        canSubmit = {
-            canSubmitRestoredForward(
-                appState,
-                controller,
-                request,
-                mediaPayloads,
-                offWindowVerdictState.value,
-                probeState.value,
-            )
-        },
-        verifySubmit =
-            restoredVerifySubmit(
-                appState,
-                controller,
-                request.payloads,
-                mediaPayloads,
-                pendingPayloads,
-                account,
-                generation,
-                offWindowVerdictState,
-                probeState,
-            ),
+        canSubmit = { trackers.canSubmit(mediaPayloads) },
+        verifySubmit = trackers.verifySubmit(mediaPayloads, pendingPayloads, account, generation),
     )
 }
 
@@ -416,8 +505,7 @@ internal fun restoredVerifySubmit(
     pendingPayloads: List<ForwardMessagePayload.Media>,
     account: String?,
     generation: Int,
-    offWindowVerdictState: MutableState<RestoredSourceVerdict?>,
-    probeVerdictState: MutableState<RestoredProbeVerdict?>,
+    trackers: RestoredForwardTrackers,
 ): (suspend () -> Boolean)? =
     if (pendingPayloads.isNotEmpty() || payloadsNeedNativeSubmitVerification(payloads, controller)) {
         {
@@ -427,8 +515,7 @@ internal fun restoredVerifySubmit(
                 account,
                 generation,
                 mediaPayloads,
-                offWindowVerdictState,
-                probeVerdictState,
+                trackers,
             )
         }
     } else {

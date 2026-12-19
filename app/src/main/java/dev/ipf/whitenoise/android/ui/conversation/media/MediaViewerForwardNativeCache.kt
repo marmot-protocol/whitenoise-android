@@ -182,14 +182,14 @@ internal class MediaViewerForwardNativeCache(
         var outcome = probeWithRetry(messageIdHex, key, sameContext)
         if (!sameContext()) return
         resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
-        var keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty() && freshnessIntervalMs > 0L
+        var keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
         while (keepRefreshing) {
             delay(freshnessIntervalMs)
             if (sameContext()) {
                 outcome = probeWithRetry(messageIdHex, key, sameContext)
                 if (sameContext()) {
                     resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
-                    keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty()
+                    keepRefreshing = outcome.available.isNotEmpty() || !outcome.authoritative
                 } else {
                     keepRefreshing = false
                 }

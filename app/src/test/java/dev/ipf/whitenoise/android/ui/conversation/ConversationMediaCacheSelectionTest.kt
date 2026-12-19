@@ -32,6 +32,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
@@ -41,7 +42,9 @@ import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.awaitConversationCondition
@@ -62,6 +65,8 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestT
 import dev.ipf.whitenoise.android.ui.medialibrary.buildVisibleSharedMediaTiles
 import dev.ipf.whitenoise.android.ui.medialibrary.toConversationViewerPages
 import dev.ipf.whitenoise.android.ui.medialibrary.toGalleryViewerPages
+import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
+import dev.ipf.whitenoise.android.ui.share.completeRetainedChatList
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -258,8 +263,8 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /**
-     * A transient native probe failure after cache eviction keeps the open viewer picker mounted
-     * with confirm blocked.
+     * A transient native probe failure after cache eviction transitions an enabled viewer forward
+     * confirm button to disabled while keeping the open picker mounted.
      */
     @Test
     fun transientNativeProbeErrorKeepsViewerForwardPickerMounted() {
@@ -269,15 +274,37 @@ class ConversationMediaCacheSelectionTest {
                 probeAttempts.incrementAndGet()
                 throw IOException("transient storage busy")
             }
-        composeRule.runOnIdle { cacheMediaBytes(conversation, 1) }
-        awaitForwardEnabled()
-        composeRule.onNodeWithTag(VIEWER_FORWARD).assertIsEnabled().performClick()
-        composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
-        composeRule.runOnIdle { conversation.appState.removeMediaMemoryCacheEntry(cacheKey(conversation, 0)) }
-        composeRule.waitUntil(5_000) { probeAttempts.get() >= 3 }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
-        composeRule.onNodeWithTag("forward.confirm").assertIsNotEnabled()
+        val accountRef = requireNotNull(conversation.boundAccountRef)
+        conversation.appState.liveSubscriptionOverrides.chatList = completeRetainedChatList()
+        conversation.appState.runtimeMirrors.blocks.install(
+            BlockListSnapshotFfi(revision = 0uL, users = emptyList()),
+            accountRef,
+        )
+        val chats = ChatsController(conversation.appState, accountRef) { _, _ -> emptyList() }
+        chats.applyLocalDirectChat("dest-group", ConversationTimelineTestIds.ACCOUNT_ID, "22".repeat(32))
+        conversation.appState.attachChatsController(chats)
+        conversation.appState.accountListLoaded = true
+        try {
+            composeRule.runOnIdle { cacheMediaBytes(conversation, 1) }
+            awaitForwardEnabled()
+            composeRule.onNodeWithTag(VIEWER_FORWARD).assertIsEnabled().performClick()
+            composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag("chat.row.dest-group").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("chat.row.dest-group").performClick()
+            composeRule.onNodeWithTag("forward.confirm").assertIsEnabled()
+
+            val attemptsBeforeEviction = probeAttempts.get()
+            composeRule.runOnIdle { conversation.appState.removeMediaMemoryCacheEntry(cacheKey(conversation, 0)) }
+            composeRule.waitUntil(5_000) { probeAttempts.get() >= attemptsBeforeEviction + 3 }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
+            composeRule.onNodeWithTag("forward.confirm").assertIsNotEnabled()
+        } finally {
+            conversation.appState.attachChatsController(null)
+            chats.onCleared()
+        }
     }
 
     /** Waits for the viewer to observe the new cache entry and enable Forward. */

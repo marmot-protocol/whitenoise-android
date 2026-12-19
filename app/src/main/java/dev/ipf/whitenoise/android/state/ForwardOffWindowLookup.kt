@@ -121,11 +121,15 @@ internal suspend fun MarmotInterface.lookupTimelineMessageRecord(
                 try {
                     val snapshot = native.snapshot() ?: return@use TimelineRecordLookupResult.TransientError
                     val matched =
-                        snapshot.messages
-                            .firstOrNull { message ->
-                                message.timeline.messageIdHex.equals(messageIdHex, ignoreCase = true) &&
-                                    message.timeline.groupIdHex.equals(groupIdHex, ignoreCase = true)
-                            }?.timeline
+                        try {
+                            snapshot.messages
+                                .firstOrNull { message ->
+                                    message.timeline.messageIdHex.equals(messageIdHex, ignoreCase = true) &&
+                                        message.timeline.groupIdHex.equals(groupIdHex, ignoreCase = true)
+                                }?.timeline
+                        } finally {
+                            snapshot.destroy()
+                        }
                     if (matched != null) {
                         TimelineRecordLookupResult.Found(matched)
                     } else {

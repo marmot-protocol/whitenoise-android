@@ -131,6 +131,7 @@ internal fun ForwardMessagePickerFullScreen(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val onDismissStart = LocalForwardOnDismissStart.current
     var dismissing by remember { mutableStateOf(false) }
     val dismissPicker = {
         if (!dismissing) {
@@ -143,6 +144,7 @@ internal fun ForwardMessagePickerFullScreen(
     MeasuredPlaybackDialog(
         origin = origin,
         onDismissStart = {
+            onDismissStart()
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
         },
@@ -521,7 +523,7 @@ internal fun ForwardMessagePickerContent(
                     )
                 }
             }
-            if (startFailed) {
+            if (startFailed || LocalForwardAsyncStartFailed.current) {
                 Text(
                     text = stringResource(R.string.forward_start_failed),
                     style = MaterialTheme.typography.bodySmall,

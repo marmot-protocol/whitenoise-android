@@ -27,17 +27,27 @@ internal val LocalForwardConfirmEnabled = compositionLocalOf { true }
 /** Whether confirm keeps the picker dialog visibly open until async pre-submit verification succeeds. */
 internal val LocalForwardDeferConfirmDismiss = compositionLocalOf { false }
 
-/** Supplies [enabled] and [deferConfirmDismiss] to the forward picker without widening its signature. */
+/** Synchronously notified when the picker dialog begins dismissing so async verification cancels immediately. */
+internal val LocalForwardOnDismissStart = compositionLocalOf<() -> Unit> { {} }
+
+/** Whether an async pre-submit verification passed but starting the forwarding session failed. */
+internal val LocalForwardAsyncStartFailed = compositionLocalOf { false }
+
+/** Supplies confirmation, dismissal-start and async-failure signals to the forward picker without widening its API. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ForwardConfirmGate(
     enabled: Boolean,
     deferConfirmDismiss: Boolean = false,
+    onDismissStart: () -> Unit = {},
+    asyncStartFailed: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
         LocalForwardConfirmEnabled provides enabled,
         LocalForwardDeferConfirmDismiss provides deferConfirmDismiss,
+        LocalForwardOnDismissStart provides onDismissStart,
+        LocalForwardAsyncStartFailed provides asyncStartFailed,
         content = content,
     )
 }

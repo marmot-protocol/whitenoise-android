@@ -97,8 +97,12 @@ private suspend fun refreshMountedBatchNativeSlots(
 ) {
     var outcome = initialOutcome
     var confirmedByMessage =
-        mergeBatchNativeIndices(provisionalNative, batchIndicesByMessage(outcome.available))
-    var keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty() && freshnessIntervalMs > 0L
+        if (outcome.authoritative) {
+            batchIndicesByMessage(outcome.available)
+        } else {
+            mergeBatchNativeIndices(provisionalNative, batchIndicesByMessage(outcome.available))
+        }
+    var keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
     while (keepRefreshing) {
         delay(freshnessIntervalMs)
         val currentMissing =
@@ -131,7 +135,7 @@ private suspend fun refreshMountedBatchNativeSlots(
                 if (outcome.authoritative) {
                     confirmedByMessage = batchIndicesByMessage(outcome.available)
                 }
-                keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty()
+                keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
             } else {
                 keepRefreshing = false
             }

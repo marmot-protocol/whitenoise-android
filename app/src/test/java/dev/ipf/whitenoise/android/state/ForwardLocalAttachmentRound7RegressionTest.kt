@@ -80,6 +80,7 @@ class ForwardLocalAttachmentRound7RegressionTest {
         controllers.clear()
         chatsControllers.forEach(ChatsController::onCleared)
         chatsControllers.clear()
+        cleanupForwardProbeTempDirs()
     }
 
     /** Real picker confirm keeps the dialog mounted across transient failure and parent recomposition, then retries. */

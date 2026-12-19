@@ -131,7 +131,7 @@ private suspend fun refreshMountedBubbleNativeVerdict(
     sameContext: () -> Boolean,
 ) {
     var outcome = initialOutcome
-    var keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty() && freshnessIntervalMs > 0L
+    var keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
     while (keepRefreshing) {
         delay(freshnessIntervalMs)
         val currentMissing = if (sameContext()) cacheOnlyIndices.filterNot(readHostCache()::contains) else emptyList()
@@ -150,7 +150,7 @@ private suspend fun refreshMountedBubbleNativeVerdict(
                     probedNative,
                     isProbing,
                 )
-                keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty()
+                keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
             } else {
                 keepRefreshing = false
             }

@@ -57,9 +57,11 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageBubble
 import dev.ipf.whitenoise.android.ui.conversation.observeBatchSelectionCache
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
 /** Unchanged native attachment history version stub for unit tests. */
@@ -84,22 +86,58 @@ private val TEST_VERSION_CLASS = ForwardTestAttachmentVersion::class.java
 /** Allocates a [ForwardTestAttachmentVersion] without running UniFFI's native cleaner constructor. */
 internal fun allocateForwardTestAttachmentVersion(): AttachmentHistoryVersion = allocateNativeStub(TEST_VERSION_CLASS)
 
+/** Observable [MessageDraftRevisionFfi] stub tracking explicit snapshot disposal in off-window lookup tests. */
+internal class ForwardTestDraftRevision : MessageDraftRevisionFfi(NoPointer) {
+    lateinit var destroyCount: AtomicInteger
+
+    /** Records explicit disposal through `ConversationWindowSnapshotFfi.destroy()`. */
+    override fun destroy() {
+        destroyCount.incrementAndGet()
+    }
+
+    /** Delegates [close] to [destroy] for consistency with UniFFI's generated binding. */
+    override fun close() {
+        destroy()
+    }
+}
+
 /** One-message [ConversationWindowSubscription] stub serving a scripted snapshot for off-window lookup tests. */
 internal class ForwardTestMessageWindow : ConversationWindowSubscription(NoPointer) {
     @Volatile var scriptedSnapshot: ConversationWindowSnapshotFfi? = null
+    lateinit var cancelCount: AtomicInteger
+    lateinit var closeCount: AtomicInteger
+    lateinit var draftRevision: ForwardTestDraftRevision
 
+    /** Returns the scripted single-message snapshot. */
     override fun snapshot(): ConversationWindowSnapshotFfi? = scriptedSnapshot
 
-    override suspend fun cancel() = Unit
+    /** Records explicit subscription cancellation. */
+    override suspend fun cancel() {
+        cancelCount.incrementAndGet()
+    }
 
-    override fun close() = Unit
+    /** Records explicit subscription close. */
+    override fun close() {
+        closeCount.incrementAndGet()
+    }
 }
 
 /** Allocates a [ForwardTestMessageWindow] returning [record] (or throws when null to match MDK absence). */
-internal fun allocateForwardTestMessageWindow(record: TimelineMessageRecordFfi?): ConversationWindowSubscription {
+internal fun allocateForwardTestMessageWindow(
+    record: TimelineMessageRecordFfi?,
+    onAllocated: ((ForwardTestMessageWindow) -> Unit)? = null,
+): ConversationWindowSubscription {
     if (record == null) throw MarmotKitException.ConversationWindowMessageNotRetained()
+    val revision =
+        allocateNativeStub(ForwardTestDraftRevision::class.java).apply {
+            destroyCount = AtomicInteger(0)
+        }
     return allocateNativeStub(ForwardTestMessageWindow::class.java).apply {
-        scriptedSnapshot = forwardTestWindowSnapshot(record)
+        cancelCount = AtomicInteger(0)
+        closeCount = AtomicInteger(0)
+        draftRevision = revision
+        scriptedSnapshot = forwardTestWindowSnapshot(record, revision)
+        onAllocated?.invoke(this)
     }
 }
 
@@ -139,7 +177,10 @@ private fun forwardTestWindowHeader(): ConversationHeaderFfi =
     )
 
 /** Builds a minimal [ConversationWindowSnapshotFfi] wrapping [record] for off-window lookup tests. */
-private fun forwardTestWindowSnapshot(record: TimelineMessageRecordFfi): ConversationWindowSnapshotFfi =
+private fun forwardTestWindowSnapshot(
+    record: TimelineMessageRecordFfi,
+    draftRevision: ForwardTestDraftRevision,
+): ConversationWindowSnapshotFfi =
     ConversationWindowSnapshotFfi(
         revision = ConversationWindowRevisionFfi("gen", 1uL),
         header = forwardTestWindowHeader(),
@@ -173,7 +214,7 @@ private fun forwardTestWindowSnapshot(record: TimelineMessageRecordFfi): Convers
                 unreadMentionCount = 0uL,
                 firstUnreadMessageIdHex = null,
             ),
-        draft = SelectedMessageDraftFfi(allocateNativeStub(MessageDraftRevisionFfi::class.java), null),
+        draft = SelectedMessageDraftFfi(draftRevision, null),
         pendingConfirmation = false,
         anchor = ConversationAnchorOutcomeFfi(ConversationAnchorKindFfi.LATEST, 0u),
         hasMoreBefore = false,
@@ -264,6 +305,14 @@ internal fun ComposeContentTestRule.mountForwardFixture(conversation: Conversati
     return mounted
 }
 
+private val trackedForwardTestTempDirs = CopyOnWriteArrayList<File>()
+
+/** Deletes temporary disk-cache directories allocated by [createForwardLocalProbeController]. */
+internal fun cleanupForwardProbeTempDirs() {
+    trackedForwardTestTempDirs.forEach { dir -> runCatching { dir.deleteRecursively() } }
+    trackedForwardTestTempDirs.clear()
+}
+
 /** Creates a conversation controller backed by a clean disk cache and a proxy MarmotInterface. */
 @Suppress("LongParameterList")
 internal fun createForwardLocalProbeController(
@@ -272,6 +321,7 @@ internal fun createForwardLocalProbeController(
     sourceMessageIdHex: String? = null,
     extraRecords: List<TimelineMessageRecordFfi> = emptyList(),
     onOpenMessageWindow: ((String) -> TimelineMessageRecordFfi?)? = null,
+    onWindowAllocated: ((ForwardTestMessageWindow) -> Unit)? = null,
     onAttachmentHistoryPage: (() -> AttachmentPageReadFfi)? = null,
     onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
 ): ConversationController {
@@ -287,9 +337,12 @@ internal fun createForwardLocalProbeController(
     val subscription = ScriptedConversationTimelineSubscription(timelinePage(*allRecords.toTypedArray()))
     val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
     val appState = conversationTimelineTestAppState(scripted.subscriptions)
+    val tempDir = Files.createTempDirectory("forward-local-probe").toFile()
+    tempDir.deleteOnExit()
+    trackedForwardTestTempDirs += tempDir
     val disk =
         DiskByteCache(
-            Files.createTempDirectory("forward-local-probe").toFile(),
+            tempDir,
             maxBytes = 1024 * 1024,
             keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 9 }, "AES") },
         )
@@ -298,7 +351,13 @@ internal fun createForwardLocalProbeController(
         .apply { isAccessible = true }
         .set(appState, disk)
     val boundary =
-        buildForwardProbeMarmotBoundary(allMethods, onOpenMessageWindow, onAttachmentHistoryPage, onLocalAssets)
+        buildForwardProbeMarmotBoundary(
+            allMethods,
+            onOpenMessageWindow,
+            onWindowAllocated,
+            onAttachmentHistoryPage,
+            onLocalAssets,
+        )
     WhiteNoiseAppState::class.java
         .getDeclaredField("marmotRuntime")
         .apply { isAccessible = true }
@@ -321,6 +380,7 @@ private class ForwardProbeMarmotInterface(
     private val delegate: MarmotInterface,
     private val allMethods: CopyOnWriteArrayList<String>,
     private val onOpenMessageWindow: ((String) -> TimelineMessageRecordFfi?)?,
+    private val onWindowAllocated: ((ForwardTestMessageWindow) -> Unit)?,
 ) : MarmotInterface by delegate {
     /** Serves scripted off-window records or throws [MarmotKitException.ConversationWindowMessageNotRetained]. */
     @Suppress("LongParameterList")
@@ -334,13 +394,14 @@ private class ForwardProbeMarmotInterface(
     ): ConversationWindowSubscription {
         allMethods += "openConversationWindow"
         val resolver = onOpenMessageWindow ?: error("Unexpected openConversationWindow($messageIdHex)")
-        return allocateForwardTestMessageWindow(messageIdHex?.let(resolver))
+        return allocateForwardTestMessageWindow(messageIdHex?.let(resolver), onWindowAllocated)
     }
 }
 
 private fun buildForwardProbeMarmotBoundary(
     allMethods: CopyOnWriteArrayList<String>,
     onOpenMessageWindow: ((String) -> TimelineMessageRecordFfi?)?,
+    onWindowAllocated: ((ForwardTestMessageWindow) -> Unit)?,
     onAttachmentHistoryPage: (() -> AttachmentPageReadFfi)?,
     onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
 ): MarmotInterface {
@@ -365,7 +426,7 @@ private fun buildForwardProbeMarmotBoundary(
                 else -> error("Unexpected native call: $name")
             }
         } as MarmotInterface
-    return ForwardProbeMarmotInterface(proxy, allMethods, onOpenMessageWindow)
+    return ForwardProbeMarmotInterface(proxy, allMethods, onOpenMessageWindow, onWindowAllocated)
 }
 
 /** Advances [appState]'s runtime generation counter as occurs when the Marmot runtime is replaced. */

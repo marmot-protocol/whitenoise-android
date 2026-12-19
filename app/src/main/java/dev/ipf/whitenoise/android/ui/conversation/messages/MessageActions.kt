@@ -493,6 +493,8 @@ internal fun ForwardMessageSheet(
     ForwardConfirmGate(
         enabled = confirmEnabled && !submitCoordinator.verifying,
         deferConfirmDismiss = verifySubmit != null,
+        onDismissStart = submitCoordinator::onDismissStart,
+        asyncStartFailed = submitCoordinator.startFailed,
     ) {
         ForwardMessagePickerFullScreen(
             origin = origin,
@@ -512,6 +514,7 @@ internal fun ForwardMessageSheet(
             initialSelectedGroupIds = restoredRequest?.selectedGroupIds.orEmpty(),
             onPickerStateChanged = { destinationAccountRef, selectedGroupIds, titles ->
                 pickerTitles = titles
+                submitCoordinator.onPickerSelectionChanged(destinationAccountRef, selectedGroupIds, originGroupIdHex)
                 persistForwardSheetState(
                     appState,
                     requestId,
