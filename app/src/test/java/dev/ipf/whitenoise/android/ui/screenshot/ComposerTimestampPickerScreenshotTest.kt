@@ -6,9 +6,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
@@ -35,9 +36,10 @@ class ComposerTimestampPickerScreenshotTest : ShotsComposeTest() {
     /** The native calendar uses the app's AMOLED selection tint. */
     @Test fun expandedCalendarAmoled() {
         render(ShotsLook.Amoled)
-        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_DATE_BUTTON_TAG).performClick()
+        // Invoke the accessible actions directly so the snapshots exclude transient touch ripples.
+        composeRule.onNodeWithTag(COMPOSER_TIMESTAMP_DATE_BUTTON_TAG).performSemanticsAction(SemanticsActions.OnClick)
         capture("composer_timestamp_calendar_amoled")
-        composeRule.onNodeWithText("June 2026").performClick()
+        composeRule.onNodeWithText("June 2026").performSemanticsAction(SemanticsActions.OnClick)
         capture("composer_timestamp_calendar_year_amoled")
     }
 
