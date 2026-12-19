@@ -1,12 +1,15 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.activity.ComponentActivity
+import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -78,13 +81,9 @@ class RemoteSignerDisconnectAndroidTest {
         composeRule.setContent { WhiteNoiseTheme { AccountKeysScreen(app, onBack = {}) } }
 
         disconnect()
-        composeRule
-            .onNodeWithText(context.getString(R.string.remote_signer_status_disconnect_incomplete), substring = true)
-            .assertIsDisplayed()
+        assertSignerStatus(R.string.remote_signer_status_disconnect_incomplete)
         disconnect()
-        composeRule
-            .onNodeWithText(context.getString(R.string.remote_signer_status_ended), substring = true)
-            .assertIsDisplayed()
+        assertSignerStatus(R.string.remote_signer_status_ended)
         composeRule.runOnIdle {
             assertEquals(1, logoutCalls)
             assertEquals(accountId, removedAccount)
@@ -94,9 +93,23 @@ class RemoteSignerDisconnectAndroidTest {
 
     /** Runs the normal screen action and accepts its confirmation. */
     private fun disconnect() {
-        composeRule.onNodeWithTag("remote_signer.account.disconnect").performScrollTo().performClick()
+        val disconnectTag = "remote_signer.account.disconnect"
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag(disconnectTag))
+        composeRule.onNodeWithTag(disconnectTag).performClick()
         val confirm = composeRule.activity.getString(R.string.remote_signer_disconnect_confirm)
         composeRule.onNodeWithText(confirm).performClick()
+    }
+
+    /** Brings the status above the actions into view and waits for the asynchronous removal result. */
+    private fun assertSignerStatus(
+        @StringRes status: Int,
+    ) {
+        val text = composeRule.activity.getString(status)
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("profile_keys.remote_signer_info"))
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(text, substring = true).assertIsDisplayed()
     }
 
     /** Stubs just the calls the screen makes across the MarmotKit boundary. */
