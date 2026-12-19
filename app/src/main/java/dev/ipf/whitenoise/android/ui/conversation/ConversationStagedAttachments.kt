@@ -44,6 +44,13 @@ import java.util.concurrent.atomic.AtomicReference
 // A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
 internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
+/** Carries the pre-transform composer caption, captured route guard, and late-draft cleanup ownership. */
+internal data class StagedSendAdmission(
+    val draftCaption: String? = null,
+    val canQueue: () -> Boolean = { true },
+    val canClearLateDraft: () -> Boolean = { true },
+)
+
 /** What a conversation's staged attachments need from the screen that hosts them. */
 internal data class StagedAttachmentOwner(
     val appState: WhiteNoiseAppState,
@@ -148,12 +155,14 @@ internal class ConversationStagedAttachments(
      * earlier send's claim alone. [onCaptionSettled] retains independent caption ownership when a
      * rejected attempt is later accepted through its failed bubble's Retry action.
      */
+    @Suppress("LongParameterList") // Caption, callbacks, PDF consent, model choices, and admission share one claim.
     fun sendWithCaption(
         caption: String,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
         keepPdfMetadata: Set<Uri>,
         releasedModelChoices: AgentModelPromptChoices? = null,
+        admission: StagedSendAdmission = StagedSendAdmission(draftCaption = caption),
     ) {
         states.sendClaim.send(
             onResult = onResult,
@@ -165,6 +174,7 @@ internal class ConversationStagedAttachments(
             val sendingDocuments = pendingDocumentUris
             val canSettle = mediaDraftState.captureSendSettlement()
             val sameDraftAndReply = captureDraftAndReplySettlement(owner.appState, owner.controller)
+            var ownsLateDraft = false
             owner.mediaSender.sendStagedAttachments(
                 sendingMedia,
                 sendingDocuments,
@@ -173,12 +183,14 @@ internal class ConversationStagedAttachments(
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
                 releasedModelChoices = releasedModelChoices,
+                admission = admission.copy(canClearLateDraft = { ownsLateDraft }),
                 onSettled = { lateSettlement ->
                     val sameShelf =
                         pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
                     if (lateSettlement) {
                         val canSettleLate = sameDraftAndReply() && canSettle(true) && sameShelf
-                        if (canSettleLate && onCaptionSettled()) {
+                        ownsLateDraft = canSettleLate && onCaptionSettled()
+                        if (ownsLateDraft) {
                             forgetSent(sendingMedia, sendingDocuments)
                         }
                     } else {
@@ -251,11 +263,17 @@ internal class ConversationStagedAttachments(
                 val consentIsCurrent =
                     choices.consentMatchesPreparedDocuments(consent, mediaDraftState.preparedDocuments)
                 val samePicks = pendingMediaSlots === media && pendingDocumentUris === documents
-                val stillApproved = consentIsCurrent && samePicks
+                val stillApproved = consentIsCurrent && samePicks && caption.isCurrent()
                 if (!sameRoute() || !sameShelf() || !stillApproved) {
                     onResult(false)
                 } else {
-                    sendWithCaption(addressed, onResult, onCaptionSettled, consent, caption.released?.choices)
+                    val models = caption.released?.choices
+                    val admission =
+                        StagedSendAdmission(
+                            draftCaption = caption.draftText,
+                            canQueue = { sameRoute() && caption.isCurrent() },
+                        )
+                    sendWithCaption(addressed, onResult, onCaptionSettled, consent, models, admission)
                 }
             }
         }

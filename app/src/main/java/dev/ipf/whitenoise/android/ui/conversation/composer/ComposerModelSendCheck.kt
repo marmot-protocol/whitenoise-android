@@ -37,10 +37,11 @@ internal data class ComposerModelSendCheck(
     fun submission(
         text: String,
         released: HeldAgentModelPrompt? = null,
+        draftText: String = text,
     ): ComposerAgentPrompt? {
         if (released != null) {
             val onHeld = held.captureRefusal(text, composer, released.isCurrent)
-            return ComposerAgentPrompt(text, released, onHeld).takeIf { released.isCurrent() }
+            return ComposerAgentPrompt(text, released, onHeld, draftText = draftText).takeIf { released.isCurrent() }
         }
         held.hold(null)
         val owner = captureOwner()
@@ -50,7 +51,7 @@ internal data class ComposerModelSendCheck(
             onHeld?.invoke(choices)
             null
         } else {
-            ComposerAgentPrompt(text, onHeld = onHeld)
+            ComposerAgentPrompt(text, onHeld = onHeld, draftText = draftText)
         }
     }
 }
@@ -59,13 +60,24 @@ internal data class ComposerModelSendCheck(
 internal fun ComposerModelSendCheck?.submissionFor(
     outgoing: String,
     released: HeldAgentModelPrompt?,
-): ComposerAgentPrompt? = if (this == null) ComposerAgentPrompt(outgoing) else submission(outgoing, released)
+    draftText: String = outgoing,
+): ComposerAgentPrompt? =
+    if (this == null) {
+        ComposerAgentPrompt(outgoing, draftText = draftText)
+    } else {
+        submission(outgoing, released, draftText)
+    }
 
 /** Delegates submission gating through the holder's latest observed [ComposerModelSendCheck]. */
 internal fun ComposerModelSendHolder.submissionFor(
     outgoing: String,
     released: HeldAgentModelPrompt?,
-): ComposerAgentPrompt? = current.submissionFor(outgoing, released)
+    draftText: String = outgoing,
+    recipientPreview: ComposerAgentRecipientPreview? = null,
+): ComposerAgentPrompt? =
+    current
+        .submissionFor(outgoing, released, draftText)
+        ?.copy(recipientPreviewIsCurrent = recipientPreview?.isCurrent)
 
 /** Keeps the live model-send check readable at submit time while isolating keystroke reads from [ComposerBar]. */
 internal class ComposerModelSendHolder {

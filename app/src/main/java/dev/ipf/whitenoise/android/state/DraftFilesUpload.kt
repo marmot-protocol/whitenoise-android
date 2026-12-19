@@ -195,7 +195,12 @@ private fun MarmotInterface.exactInlineDraftRevision(
     // Bytes that send preparation cleaned or moved to a file are not the draft's: MDK refuses to consume a current
     // draft whose bodies differ from the uploads, so those sends leave their originals to exact-ID cleanup.
     val isInlineSelection =
-        picks.all { !it.isFileBacked && it.nativeDraftAttachmentId != null && it.nativeDraftBody == null }
+        picks.all {
+            !it.isFileBacked &&
+                it.nativeDraftAttachmentId != null &&
+                it.nativeDraftBody == null &&
+                it.nativeDraftFileName == null
+        }
     val selected = if (isInlineSelection) selectedDraftOrNull(account, group) else null
     val draft = selected?.draft ?: return null
     val matchingCaption = draft.content.trim() == retained.caption.orEmpty().trim()

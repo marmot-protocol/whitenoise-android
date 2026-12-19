@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureDraftForSend
+import dev.ipf.whitenoise.android.state.withSafeUploadFileName
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerPdfMetadataChoices
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickFailure
@@ -193,19 +194,18 @@ internal class ConversationMediaSender(
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
         releasedModelChoices: AgentModelPromptChoices? = null,
+        admission: StagedSendAdmission = StagedSendAdmission(),
     ) {
-        val completion = StagedMediaSendCompletion(onAccepted, onRejected, onSettled)
         val replyTarget = controller.replyingTo?.messageIdHex
         val replyVersion = controller.replySelectionVersion
+        val completion = stagedSendCompletion(onAccepted, onRejected, onSettled, admission, replyTarget, replyVersion)
         // A reply is one message read wholly into memory, so it keeps the one-message limit; the shelf stays.
         val replyTooLarge = replyTarget != null && imageSlots.size + documentUris.size > ATTACHMENT_CHUNK_MAX_ITEMS
         if (replyTooLarge || (imageSlots.isEmpty() && documentUris.isEmpty())) {
             if (replyTooLarge) appState.present(R.string.media_album_too_large)
-            completion.reject()
-            return
+            return completion.reject()
         }
-        val pendingDraftClear =
-            appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
+        val pendingDraftClear = appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
         val trimmedCaption = caption.trim().takeIf { it.isNotBlank() }
         val sendDrafts = controller.beginOutgoingSend(imageSlots.map { it.id } + documentUris.map { it.toString() })
         if (replyTarget == null && imageSlots.size + documentUris.size > 1) {
@@ -220,6 +220,7 @@ internal class ConversationMediaSender(
                     pendingDraftClear,
                     keepPdfMetadata,
                     releasedModelChoices,
+                    admission.canQueue,
                 )
             return startCollectionSend(request, completion, onAfterSend, sendDrafts)
         }
@@ -233,8 +234,7 @@ internal class ConversationMediaSender(
             try {
                 sourceLease =
                     acquireStagedSources(context, imageSlots.map { it.uri } + documentUris, sourceAccount).getOrElse {
-                        appState.present(R.string.share_import_storage)
-                        return@launchMutation
+                        return@launchMutation appState.present(R.string.share_import_storage)
                     }
                 val prepared =
                     prepareStagedAttachments(
@@ -255,6 +255,7 @@ internal class ConversationMediaSender(
                         replyTarget,
                         replyVersion,
                         releasedModelChoices = releasedModelChoices,
+                        admission = admission.copy(draftCaption = admission.draftCaption ?: caption),
                     )
                 adoptedSources = adoptedStagedSources(controller, seeded)
                 if (seeded.isEmpty()) return@launchMutation
@@ -418,12 +419,12 @@ internal class ConversationMediaSender(
                     }
                 }
             if (storedPdf != null) {
-                attachments += storedPdf.attachments.map { it.copy(outgoingDomain = domain) }
+                attachments += storedPdf.attachments.map { it.withSafeUploadFileName().copy(outgoingDomain = domain) }
                 failures += storedPdf.failures
             } else if (uri in preparedDocuments.refused) {
                 failures += DocumentReadFailure.VIDEO_METADATA
             } else if (staged != null && staged.plaintextBytes.size.toLong() <= remaining) {
-                attachments += staged.copy(outgoingDomain = domain)
+                attachments += staged.withSafeUploadFileName().copy(outgoingDomain = domain)
                 totalBytes += staged.plaintextBytes.size
             } else if (staged != null && !allowFileBacked) {
                 overflowed = true
@@ -433,7 +434,7 @@ internal class ConversationMediaSender(
                         val budget = attachmentReader.fileBackedBudget(staging)
                         stageDraftDocumentToFile(staged, budget)
                     }
-                attachments += copied.attachments.map { it.copy(outgoingDomain = domain) }
+                attachments += copied.attachments.map { it.withSafeUploadFileName().copy(outgoingDomain = domain) }
                 failures += copied.failures
             } else {
                 val read =
@@ -496,7 +497,7 @@ internal class ConversationMediaSender(
                 overflowed = overflowed || refusal == FileBackedPickFailure.TOO_LARGE
                 storageUnavailable = storageUnavailable || refusal == FileBackedPickFailure.STORAGE
             } else if (prepared != null) {
-                attachments += prepared.copy(outgoingDomain = domain)
+                attachments += prepared.withSafeUploadFileName().copy(outgoingDomain = domain)
                 inMemoryBytes += prepared.plaintextBytes.size
             } else {
                 val remaining = (MEDIA_ALBUM_MAX_TOTAL_BYTES - inMemoryBytes).coerceAtLeast(0L)
