@@ -93,14 +93,21 @@ suspend fun ConversationController.loadUntilMessageAvailable(
  * A loaded [readAnchorMessageId] without the row proves the row stale (#3942). Older pages then keep the anchor and
  * the fresh first unread in the window, so the resolver can move the line past them, which a jump would not.
  * Limit: a stale row whose anchor is not in the opening window either is jumped to, and its line moves only once
- * newer pages load the anchor.
+ * newer pages load the anchor. A row MDK reports as not retained returns false at once, keeping the opening window
+ * for the resolver's fallback instead of paging to the start of history.
  */
 internal suspend fun ConversationController.loadConversationEntryUnreadMessageAvailable(
     messageIdHex: String,
     readAnchorMessageId: String? = null,
 ): Boolean {
     val anchorLoaded = readAnchorMessageId != null && timelineRecords.containsKey(readAnchorMessageId)
-    if (!anchorLoaded && !timelineRecords.containsKey(messageIdHex)) jumpWindowToMessage(messageIdHex) { true }
+    if (
+        !anchorLoaded &&
+        !timelineRecords.containsKey(messageIdHex) &&
+        jumpWindowToMessage(messageIdHex) { true } == ConversationWindowJumpResult.MISSING
+    ) {
+        return false
+    }
     while (!timelineRecords.containsKey(messageIdHex) && hasMoreBefore) {
         if (!loadOlderPage()) break
     }

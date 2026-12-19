@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationEntryUnreadSnapsho
 import dev.ipf.whitenoise.android.ui.conversation.resolveConversationEntryUnreadMessageId
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +74,26 @@ class ConversationEntryUnreadJumpCoverageTest {
 
                 assertEquals(NEXT_ID, resolved)
                 assertEquals(0, subscription.jumpCallCount)
+            }
+        }
+
+    /** A first unread MDK no longer retains is reported unavailable at once, without paging older history. */
+    @Test
+    fun missingFirstUnreadStopsWithoutOlderPages() =
+        runBlocking {
+            val older = page(listOf(record(NEXT_ID, 150uL), record(SEED_ID, 200uL)), hasMoreBefore = true)
+            val subscription =
+                subscription(
+                    jumpOutcomes = mutableListOf(ConversationJumpOutcome.Missing),
+                    backwardsOutcomes = mutableListOf(TimelinePageOutcome.Advanced(older)),
+                )
+            withController(subscription) { controller ->
+                val loaded = controller.loadConversationEntryUnreadMessageAvailable(TARGET_ID, ANCHOR_ID)
+
+                assertFalse(loaded)
+                assertEquals(1, subscription.jumpCallCount)
+                assertEquals(0, subscription.backwardsCallCount)
+                assertTrue(controller.timelineRecords.containsKey(SEED_ID))
             }
         }
 
