@@ -1,38 +1,34 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import dev.ipf.whitenoise.android.mainMotionSource
-import org.junit.Assert.assertFalse
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainSource
+import dev.ipf.whitenoise.android.propertyInitializerCall
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MessageBatchSelectionComposerGateCoverageTest {
+    /** Verifies that batch Reply and the bottom bar share the screen's composer gate. */
     @Test
-    fun batchReplyAvailabilityUsesSharedComposerGateNotInviteAlone() {
-        val screen = conversationScreenSource()
+    fun batchReplyAndBottomBarUseTheSameComposerPresentation() {
+        val screen = mainSource("ui/conversation/ConversationScreen.kt").functionBody("ConversationScreen")
+        val batchSelectionArguments = screen.propertyInitializerCall("batchSelectionUi")
+        val composerInputArguments = screen.propertyInitializerCall("input")
+        val composerGateAssignment =
+            screen.lineSequence().map(String::trim).singleOrNull { it.startsWith("val composerGate =") }
 
-        assertFalse(
-            "batch reply must not treat only pendingConfirmation as read-only; every non-COMPOSER gate disables reply",
-            screen.contains("val selectionReadOnly = controller.group.pendingConfirmation"),
+        assertEquals(
+            "The screen must derive the batch reply gate once from the composer presentation",
+            "val composerGate = composerPresentation.gate",
+            composerGateAssignment,
         )
         assertTrue(
-            screen.contains("rememberConversationBatchSelectionUiState(") &&
-                screen.contains("composerGate = composerGate"),
+            "Batch selection must receive the shared composer gate",
+            batchSelectionArguments.lineSequence().any { it.trim() == "composerGate = composerGate," },
         )
-    }
-
-    @Test
-    fun conversationComputesComposerGateOnceForBatchSelectionAndBottomBar() {
-        val screen = conversationScreenSource()
-        val gateAssignments =
-            Regex("""val composerGate\s*=""")
-                .findAll(screen)
-                .toList()
-
         assertTrue(
-            "ConversationScreen should compute composerGate once and reuse it for batch reply and the bottom bar",
-            gateAssignments.size == 1,
+            "Bottom bar input must receive the shared composer presentation",
+            composerInputArguments.lineSequence().any { it.trim() == "presentation = composerPresentation," },
         )
     }
-
-    private fun conversationScreenSource(): String = mainMotionSource("ui/conversation/ConversationScreen.kt")
 }
