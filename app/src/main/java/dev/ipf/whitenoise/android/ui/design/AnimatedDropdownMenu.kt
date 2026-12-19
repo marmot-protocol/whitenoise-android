@@ -37,6 +37,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import dev.ipf.whitenoise.android.ui.common.boundedIntrinsicWidth
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** One popup lifetime and growth owner; no Material DropdownMenu transition is nested inside it. */
 @Composable
@@ -56,14 +57,7 @@ internal fun AnimatedDropdownMenu(
     backRegistration: KeyboardSafePopupBackRegistration? = null,
     content: @Composable ColumnScope.(PopupSurfaceMotion) -> Unit,
 ) {
-    val density = LocalDensity.current
-    val position =
-        remember(density, offset) {
-            val dx = with(density) { offset.x.roundToPx() }
-            val dy = with(density) { offset.y.roundToPx() }
-            val margin = with(density) { 48.dp.roundToPx() }
-            DropdownAnchorPositionProvider(dx, dy, margin)
-        }
+    val position = rememberDropdownAnchorPosition(offset)
 
     val body: @Composable (PopupSurfaceMotion) -> Unit = { surface ->
         Surface(
@@ -76,7 +70,7 @@ internal fun AnimatedDropdownMenu(
         ) {
             Column(
                 contentModifier
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = WhiteNoiseSpacing.Related)
                     .boundedIntrinsicWidth(IntrinsicSize.Max)
                     .verticalScroll(scrollState),
             ) { content(surface) }
@@ -127,6 +121,22 @@ internal fun AnimatedDropdownMenu(
     }
 }
 
+/** Resolves the popup offsets and window margins at the current display density. */
+@Composable
+private fun rememberDropdownAnchorPosition(offset: DpOffset): DropdownAnchorPositionProvider {
+    val density = LocalDensity.current
+    return remember(density, offset) {
+        with(density) {
+            DropdownAnchorPositionProvider(
+                dx = offset.x.roundToPx(),
+                dy = offset.y.roundToPx(),
+                verticalMargin = 48.dp.roundToPx(),
+                horizontalMargin = WhiteNoiseSpacing.Related.roundToPx(),
+            )
+        }
+    }
+}
+
 /** Keeps an outside tap active while the menu's dismiss callback changes. */
 @Composable
 private fun rememberDropdownScrimModifier(onDismiss: () -> Unit): Modifier {
@@ -147,11 +157,12 @@ private fun menuWindowFlags(
     return flags
 }
 
-/** Material3 1.5.0-beta01 DropdownMenu placement (Below anchor, zero horizontal margin). */
+/** Below-anchor placement with room for the outline and shadow when the menu fits. */
 internal class DropdownAnchorPositionProvider(
     private val dx: Int,
     private val dy: Int,
-    private val margin: Int,
+    private val verticalMargin: Int,
+    private val horizontalMargin: Int,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -170,26 +181,32 @@ internal class DropdownAnchorPositionProvider(
             } else {
                 listOf(right, left, fallback)
             }
-        val x =
+        val anchoredX =
             xs.firstOrNull { it >= 0 && it + popupContentSize.width <= windowSize.width }
                 ?: if (popupContentSize.width >= windowSize.width) {
                     Alignment.CenterHorizontally.align(popupContentSize.width, windowSize.width, layoutDirection)
                 } else {
                     fallback.coerceIn(0, edge)
                 }
+        val x =
+            if (edge >= 2 * horizontalMargin) {
+                anchoredX.coerceIn(horizontalMargin, edge - horizontalMargin)
+            } else {
+                anchoredX
+            }
         val below = anchorBounds.bottom + dy
         val above = anchorBounds.top - popupContentSize.height + dy
         val center = anchorBounds.top - Alignment.CenterVertically.align(0, popupContentSize.height) + dy
         val verticalEdge =
             (if (anchorBounds.center.y < windowSize.height / 2) 0 else windowSize.height - popupContentSize.height) + dy
-        val bottom = windowSize.height - popupContentSize.height - margin
+        val bottom = windowSize.height - popupContentSize.height - verticalMargin
         val y =
             listOf(below, above, center, verticalEdge).firstOrNull {
-                it >= margin && it + popupContentSize.height <= windowSize.height - margin
-            } ?: if (popupContentSize.height >= windowSize.height - 2 * margin) {
+                it >= verticalMargin && it + popupContentSize.height <= windowSize.height - verticalMargin
+            } ?: if (popupContentSize.height >= windowSize.height - 2 * verticalMargin) {
                 Alignment.CenterVertically.align(popupContentSize.height, windowSize.height)
             } else {
-                verticalEdge.coerceIn(margin, bottom)
+                verticalEdge.coerceIn(verticalMargin, bottom)
             }
         return IntOffset(x, y)
     }

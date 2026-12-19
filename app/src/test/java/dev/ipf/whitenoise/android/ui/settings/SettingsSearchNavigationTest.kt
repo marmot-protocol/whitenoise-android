@@ -13,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -38,6 +40,7 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.setTtsMediaMixEnabled
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.WHITE_NOISE_CHOICE_PAGE_TAG
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.navigation.settingsChain
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -95,6 +98,24 @@ class SettingsSearchNavigationTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         composeRule.onNodeWithTag("settings.search.field").assertTextContains("text size")
         composeRule.onNodeWithTag("settings.search.result.Appearance.font_size").assertIsDisplayed()
+    }
+
+    /** Searching for the account's target language reveals Translation and opens its catalog in one tap. */
+    @Test
+    fun accountTargetLanguageSearchOpensTheCatalogFromTheCombinedRow() {
+        mount(withAccount = true)
+        search("target language")
+        composeRule
+            .onNodeWithTag("settings.search.result.ChatDefaults.translation.target")
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag("translation.language.search").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings.account.translation.enabled").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("translation.language.search").assertIsDisplayed()
+        val back = hasContentDescription(context.getString(R.string.back))
+        composeRule.onNode(back and hasAnyAncestor(hasTestTag(WHITE_NOISE_CHOICE_PAGE_TAG))).performClick()
+        composeRule.onNodeWithTag("translation.language.search").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
     }
 
     @Test fun eraseSearchRevealsTheDataAndStorageRowWithoutOpeningConfirmation() {

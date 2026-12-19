@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.settings.SettingsExplainer
@@ -150,20 +149,12 @@ internal fun TranslationGlobalSettingsContent(appState: WhiteNoiseAppState) {
     }
 }
 
-/**
- * Below a chat's settings rows: the device screen's recovery when the chat's target left the catalog, and the
- * Offline Translator action. Nothing shows before the chat's account loads.
- */
+/** Keeps recovery for unavailable targets and the engine action next to the scoped target choice. */
 @Composable
-internal fun TranslationChatSettingsFooter(
-    appState: WhiteNoiseAppState,
-    controller: ConversationController,
-) {
-    val scope = appState.translationScope(controller.boundAccountRef, controller.group.groupIdHex) ?: return
-    val target = appState.translationSettings(scope).choice.target
+internal fun ScopedTranslationSettingsFooter(target: String) {
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.Related)) {
-        if (target == null) {
+        if (usableTarget(target) == null) {
             TranslationTargetRecovery(Modifier.padding(horizontal = WhiteNoiseSpacing.SettingsSectionInset))
         }
         Box(Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)) {
