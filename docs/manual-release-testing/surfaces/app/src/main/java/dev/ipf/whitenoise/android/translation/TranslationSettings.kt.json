@@ -15,14 +15,6 @@
         ]
       },
       {
-        "surface": "TranslationChatSettingsFooter",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
-        "anchor": "fun TranslationChatSettingsFooter(",
-        "test_ids": [
-          "SET-103"
-        ]
-      },
-      {
         "surface": "TranslationLanguagePicker",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
         "anchor": "fun TranslationLanguagePicker(",
@@ -125,6 +117,15 @@
           "SET-033",
           "SET-036",
           "SET-072"
+        ]
+      },
+      {
+        "surface": "ScopedTranslationSettingsFooter",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/TranslationSettings.kt",
+        "anchor": "fun ScopedTranslationSettingsFooter(",
+        "test_ids": [
+          "SET-103",
+          "SET-124"
         ]
       }
     ]
