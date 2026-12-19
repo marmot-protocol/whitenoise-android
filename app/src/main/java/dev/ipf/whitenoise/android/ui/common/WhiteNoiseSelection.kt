@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -24,6 +24,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -36,8 +41,9 @@ import dev.ipf.whitenoise.android.ui.navigation.floatingDictationFooter
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
- * The one selection mark of every multi-select list, drawn at the start of the row before its avatar or icon. The
- * row owns the toggle semantics, so this checkbox is decorative and never a second focus stop or touch target.
+ * The one circular selection mark of every multi-select list, dialog toggle, and settings check row.
+ * The enclosing row owns toggle semantics, so this mark is decorative and never a second focus stop
+ * or touch target.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -47,12 +53,52 @@ internal fun WhiteNoiseSelectionCheckbox(
     enabled: Boolean = true,
     tag: String? = null,
 ) {
-    TriStateCheckbox(
-        state = state,
-        onClick = null,
-        enabled = enabled,
+    val scheme = MaterialTheme.colorScheme
+    val disabledColor = scheme.onSurface.copy(alpha = SELECTION_DISABLED_ALPHA)
+    val ringColor = if (enabled) scheme.outline else disabledColor
+    val fillColor = if (enabled) scheme.primary else disabledColor
+    val glyphColor = if (enabled) scheme.onPrimary else scheme.surface
+    Canvas(
         modifier = modifier.size(SelectionCheckboxSize).clearAndSetSemantics { tag?.let { testTag = it } },
-    )
+    ) {
+        val strokePx = SelectionStrokeWidth.toPx()
+        val outerRadius = SelectionCircleDiameter.toPx() / 2f
+        when (state) {
+            ToggleableState.Off -> {
+                drawCircle(
+                    color = ringColor,
+                    radius = outerRadius - strokePx / 2f,
+                    style = Stroke(width = strokePx),
+                )
+            }
+            ToggleableState.On -> {
+                drawCircle(color = fillColor, radius = outerRadius)
+                val check =
+                    Path().apply {
+                        moveTo(size.width * 0.29f, size.height * 0.52f)
+                        lineTo(size.width * 0.44f, size.height * 0.67f)
+                        lineTo(size.width * 0.72f, size.height * 0.36f)
+                    }
+                drawPath(
+                    path = check,
+                    color = glyphColor,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+            ToggleableState.Indeterminate -> {
+                drawCircle(color = fillColor, radius = outerRadius)
+                val halfDash = SelectionIndeterminateDashWidth.toPx() / 2f
+                val centerY = size.height / 2f
+                drawLine(
+                    color = glyphColor,
+                    start = Offset(size.width / 2f - halfDash, centerY),
+                    end = Offset(size.width / 2f + halfDash, centerY),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+    }
 }
 
 /** Two-state form of [WhiteNoiseSelectionCheckbox]. */
@@ -63,14 +109,12 @@ internal fun WhiteNoiseSelectionCheckbox(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tag: String? = null,
-) {
-    Checkbox(
-        checked = checked,
-        onCheckedChange = null,
-        enabled = enabled,
-        modifier = modifier.size(SelectionCheckboxSize).clearAndSetSemantics { tag?.let { testTag = it } },
-    )
-}
+) = WhiteNoiseSelectionCheckbox(
+    state = if (checked) ToggleableState.On else ToggleableState.Off,
+    modifier = modifier,
+    enabled = enabled,
+    tag = tag,
+)
 
 /**
  * All / Selected (N) filter of a multi-select list. Selected narrows the list to what is picked so each choice can be
@@ -171,6 +215,10 @@ internal fun WhiteNoiseSelectionConfirmBar(
 }
 
 private val SelectionCheckboxSize = 24.dp
+private val SelectionCircleDiameter = 20.dp
+private val SelectionStrokeWidth = 2.dp
+private val SelectionIndeterminateDashWidth = 10.dp
+private const val SELECTION_DISABLED_ALPHA = 0.38f
 
 /**
  * Keeps a standalone primary action above the keyboard and navigation bar.

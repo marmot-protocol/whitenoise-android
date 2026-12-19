@@ -39,12 +39,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.chats.chatRowSelectionIcon
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
-import dev.ipf.whitenoise.android.ui.icons.filled.RadioButtonUnchecked
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,12 +64,15 @@ class MessageBubbleSelectionIndicatorCoverageTest {
         )
     }
 
+    /** Message-bubble selection gutter renders the shared decorative circular mark with no extra semantics. */
     @Test
-    fun selectionIndicatorUsesOutlinedAndFilledIcons() {
-        assertSame(Icons.Default.RadioButtonUnchecked, messageBubbleSelectionIcon(selected = false))
-        assertSame(Icons.Default.CheckCircle, messageBubbleSelectionIcon(selected = true))
-        assertSame(chatRowSelectionIcon(selected = false), messageBubbleSelectionIcon(selected = false))
-        assertSame(chatRowSelectionIcon(selected = true), messageBubbleSelectionIcon(selected = true))
+    fun selectionGutterRendersSharedDecorativeMarkAcrossStates() {
+        val selected = mutableStateOf(false)
+        renderGutter(batchSelectable = true, selected = selected)
+        assertNoSelectionIconAnnouncements()
+        selected.value = true
+        composeRule.waitForIdle()
+        assertNoSelectionIconAnnouncements()
     }
 
     @Test

@@ -17,16 +17,13 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.InvitationBadge
 import dev.ipf.whitenoise.android.ui.common.UnreadCountBadge
-import dev.ipf.whitenoise.android.ui.icons.Icons
-import dev.ipf.whitenoise.android.ui.icons.filled.CheckCircle
-import dev.ipf.whitenoise.android.ui.icons.filled.RadioButtonUnchecked
-import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,9 +40,14 @@ class ChatRowSelectionIndicatorCoverageTest {
     private val selectDescription by lazy { context.getString(R.string.select) }
     private val selectedDescription by lazy { context.getString(R.string.selected) }
 
-    @Test fun selectionIndicatorUsesOutlinedAndFilledIcons() {
-        assertSame(Icons.Default.RadioButtonUnchecked, chatRowSelectionIcon(selected = false))
-        assertSame(Icons.Default.CheckCircle, chatRowSelectionIcon(selected = true))
+    /** Selection indicator mounts cleanly with its decorative test tag when selection mode is active. */
+    @Test fun selectionIndicatorMountsAsDecorativeSharedMark() {
+        val selectionMode = mutableStateOf(true)
+        val selected = mutableStateOf(false)
+        render(selectionMode, selected)
+        composeRule.onNodeWithTag(CHAT_ROW_SELECTION_INDICATOR_TAG, useUnmergedTree = true).assertExists()
+        selected.value = true
+        composeRule.onNodeWithTag(CHAT_ROW_SELECTION_INDICATOR_TAG, useUnmergedTree = true).assertExists()
     }
 
     /** Selection belongs to the row; its decorative indicator must not duplicate timestamp or badge announcements. */
