@@ -48,7 +48,7 @@ internal class ConversationTimelineSession(
     val activeCallMutex = Mutex()
     private val initialSubscriptionRead =
         SingleFlightBoundedInitialResourceRead<ConversationTimelineSubscriptionHandle>(
-            closeUnclaimed = { lateStream -> runCatching { lateStream.close() } },
+            closeUnclaimed = ::releaseTimelineHandle,
         )
     private val initialSnapshotRead = SingleFlightBoundedInitialSnapshotRead<TimelinePageFfi?>()
     private val retrySignal = Channel<Unit>(Channel.CONFLATED)
@@ -216,7 +216,7 @@ internal class ConversationTimelineSession(
                 }
             }
         if (admitted) return stream
-        withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.close() } }
+        releaseTimelineHandle(stream)
         return null
     }
 
@@ -264,7 +264,7 @@ internal class ConversationTimelineSession(
                         budgetMillis = AGENT_STARTUP_CONTEXT_BUDGET_MILLIS,
                         read = { readWiderInitialTimeline(openingWindow, openWider) },
                         closeLate = { opening ->
-                            if (opening != null) withContext(Dispatchers.IO) { runCatching { opening.handle.close() } }
+                            if (opening != null) releaseTimelineHandle(opening.handle)
                         },
                         onTimeout = { throw ConversationInitialLoadTimeoutException() },
                     )
@@ -289,11 +289,11 @@ internal class ConversationTimelineSession(
             retain = window != null && window.page === page && window.addsAgentStartupContextTo(original)
             return if (retain) InitialTimelineSnapshot(handle, page) else null
         } finally {
-            if (!retain) runCatching { handle.close() }
+            if (!retain) releaseTimelineHandle(handle)
         }
     }
 
-    /** Transfers ownership once and closes whichever window no longer belongs to startup. */
+    /** Transfers ownership once and releases whichever window no longer belongs to startup. */
     private suspend fun adoptWiderInitialTimeline(
         original: InitialTimelineSnapshot,
         candidate: InitialTimelineSnapshot,
@@ -313,7 +313,7 @@ internal class ConversationTimelineSession(
                         }
                     }
                 val discarded = if (admitted) original.handle else candidate.handle
-                withContext(Dispatchers.IO) { runCatching { discarded.close() } }
+                releaseTimelineHandle(discarded)
                 if (admitted) candidate else original
             }
         }
@@ -370,13 +370,16 @@ internal class ConversationTimelineSession(
                             false
                         }
                     }
-                if (close) {
-                    withContext(Dispatchers.IO) {
-                        runCatching { stream.cancel() }
-                        runCatching { stream.close() }
-                    }
-                }
+                if (close) releaseTimelineHandle(stream)
             }
+        }
+    }
+
+    /** Releases the runtime window before dropping its FFI handle, even when either step fails. */
+    private suspend fun releaseTimelineHandle(handle: ConversationTimelineSubscriptionHandle) {
+        withContext(NonCancellable + Dispatchers.IO) {
+            runCatching { handle.cancel() }
+            runCatching { handle.close() }
         }
     }
 

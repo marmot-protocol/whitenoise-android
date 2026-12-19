@@ -42,7 +42,8 @@ class ConversationAgentStartupContextTest {
             assertEquals(19, fixture.controller.timeline.count(::conversationTimelineRowVisible))
             assertEquals(listOf(50u, 200u), fixture.requestedRows)
             assertEquals(0, fixture.first.backwardsCallCount + fixture.requireWider().backwardsCallCount)
-            assertEquals(1, fixture.first.closeCallCount)
+            assertEquals(listOf("cancel", "close"), fixture.first.releaseCallOrder)
+            assertTrue(fixture.requireWider().releaseCallOrder.isEmpty())
             assertSame(fixture.requireWider(), fixture.controller.window.readySubscription)
             assertEquals(VisitStartRead(readCursor, 198uL), fixture.controller.visitStartRead.value)
             assertTrue(fixture.controller.window.followsLatest)
@@ -106,15 +107,33 @@ class ConversationAgentStartupContextTest {
         StartupFixture(first, changed).use { fixture ->
             fixture.awaitPublished(first)
             assertEquals(listOf(50u, 200u), fixture.requestedRows)
-            assertEquals(1, fixture.requireWider().closeCallCount)
+            assertEquals(listOf("cancel", "close"), fixture.requireWider().releaseCallOrder)
+            assertTrue(fixture.first.releaseCallOrder.isEmpty())
             assertSame(fixture.first, fixture.controller.window.readySubscription)
             assertFalse(fixture.controller.window.followsLatest)
         }
     }
 
-    /** The sparse first page is usable if the optional read stalls, and a late replacement is closed. */
+    /** A failed snapshot still releases its handle, including when native cancellation itself fails. */
     @Test
-    fun timedOutWideReadKeepsTheOriginalAndClosesItsLateHandle() {
+    fun failedWideSnapshotKeepsTheOriginalAndReleasesItsHandle() {
+        val history = agentStartupRows(220)
+        val original = agentStartupWindow(history.takeLast(50))
+        val wider = agentStartupWindow(history.takeLast(200))
+        StartupFixture(original, wider).use { fixture ->
+            val wideHandle = fixture.requireWider()
+            wideHandle.beforeSnapshotReply = { error("scripted snapshot failure") }
+            wideHandle.onCancel = { error("scripted cancellation failure") }
+            fixture.awaitPublished(original)
+            assertEquals(listOf("cancel", "close"), wideHandle.releaseCallOrder)
+            assertTrue(fixture.first.releaseCallOrder.isEmpty())
+            assertSame(fixture.first, fixture.controller.window.readySubscription)
+        }
+    }
+
+    /** The sparse first page is usable if the optional read stalls, and a late replacement is released. */
+    @Test
+    fun timedOutWideReadKeepsTheOriginalAndReleasesItsLateHandle() {
         val history = agentStartupRows(220)
         val original = agentStartupWindow(history.takeLast(50))
         val wider = agentStartupWindow(history.takeLast(200))
@@ -128,11 +147,13 @@ class ConversationAgentStartupContextTest {
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
                 fixture.awaitPublished(original)
                 assertFalse(fixture.controller.isHoldingInitialPageForEventCards)
-                assertEquals(0, wideHandle.closeCallCount)
+                assertTrue(wideHandle.releaseCallOrder.isEmpty())
             } finally {
                 release.countDown()
             }
             awaitConversationCondition { wideHandle.closeCallCount == 1 }
+            assertEquals(listOf("cancel", "close"), wideHandle.releaseCallOrder)
+            assertTrue(fixture.first.releaseCallOrder.isEmpty())
             assertSame(fixture.first, fixture.controller.window.readySubscription)
             assertEquals(0, wideHandle.nextWindowCallCount)
         }
