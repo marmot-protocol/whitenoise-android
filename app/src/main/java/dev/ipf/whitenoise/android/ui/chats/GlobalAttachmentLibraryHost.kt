@@ -71,7 +71,7 @@ internal fun GlobalAttachmentLibraryHost(
         gridState = viewport?.attachmentGrid ?: rememberLazyGridState(),
     )
     opener?.let {
-        GlobalAttachmentViewerHost(it, appState, library.items, library.loading, navigation)
+        GlobalAttachmentViewerHost(it, appState, LibraryViewerContent(library.items, library.loading, pager, loadMore), navigation)
     }
 }
 

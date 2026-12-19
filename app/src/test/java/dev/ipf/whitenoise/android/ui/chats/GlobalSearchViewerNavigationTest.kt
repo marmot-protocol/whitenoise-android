@@ -72,20 +72,41 @@ class GlobalSearchViewerNavigationTest {
         scope.cancel()
     }
 
-    /** The visible photo stays open until the reread can verify the exact slot named by the tap. */
+    /** A source on a later refresh page still opens through the first tap. */
     @Test fun viewerKeepsTheSourceTapWhileItsGroupedLibraryRefreshes() {
+        checkGroupedLibrarySourceTap(dismissViewer = false)
+        assertEquals(listOf(ACTION_SURVIVOR to "message-1"), sourceOpens)
+        assertEquals(GlobalSearchSelectedResult(ACTION_SURVIVOR, "message-1", 3), sourceSelection.selected)
+    }
+
+    /** Closing the viewer retires the tap even while its exit animation still has the photo. */
+    @Test fun closingTheViewerCancelsItsPendingSourceTap() {
+        checkGroupedLibrarySourceTap(dismissViewer = true)
+        assertTrue(sourceOpens.isEmpty())
+    }
+
+    /** Exercises Go to message while new group media pushes the original slot onto the second native page. */
+    private fun checkGroupedLibrarySourceTap(dismissViewer: Boolean) {
         val model = prepared()
         val entry = accountEntry(1, group = ACTION_SURVIVOR, index = 3u)
-        val reader = AccountAttachmentFixture(listOf(entry))
+        val newEntries = List(30) { accountEntry(it + 2, group = NEW_GROUP) }
+        val reader = AccountAttachmentFixture(listOf(entry), size = newEntries.size)
         val refresh = CompletableDeferred<Unit>()
         val entered = CompletableDeferred<Unit>()
+        val laterPage = CompletableDeferred<Unit>()
+        val releaseLater = CompletableDeferred<Unit>()
         model.attachmentReader =
             object : AccountAttachmentReader by reader {
                 override suspend fun page(cursor: AccountAttachmentCursor?): AccountAttachmentPageReadFfi {
-                    val groups = model.attachmentQueries.last().groups
-                    if (NEW_GROUP in groups) {
-                        entered.complete(Unit)
-                        refresh.await()
+                    if (NEW_GROUP in model.attachmentQueries.last().groups) {
+                        if (cursor == null) {
+                            entered.complete(Unit)
+                            refresh.await()
+                            reader.rows = newEntries + entry
+                        } else {
+                            laterPage.complete(Unit)
+                            releaseLater.await()
+                        }
                     }
                     return reader.page(cursor)
                 }
@@ -100,25 +121,41 @@ class GlobalSearchViewerNavigationTest {
         )
         val cardTag = "global.library.item.$ACTION_SURVIVOR.message-1#3"
         val card = rule.onNodeWithTag(cardTag)
-        awaitReads { rule.onAllNodesWithTag(cardTag).fetchSemanticsNodes().isNotEmpty() }
-        card.assertIsDisplayed().performClick()
         val more = rule.onNodeWithContentDescription(rule.activity.getString(R.string.more_options))
-        more.assertIsDisplayed()
         try {
+            awaitReads { rule.onAllNodesWithTag(cardTag).fetchSemanticsNodes().isNotEmpty() }
+            card.assertIsDisplayed().performClick()
             rule.runOnIdle { model.controller.applyChatListRow(chatRow(NEW_GROUP)) }
             awaitReads { entered.isCompleted }
             card.assertDoesNotExist()
-            more.performClick()
+            more.assertIsDisplayed().performClick()
             rule.onNodeWithText(rule.activity.getString(R.string.shared_content_go_to_message)).performClick()
+            refresh.complete(Unit)
+            awaitReads { laterPage.isCompleted }
             more.assertIsDisplayed()
             assertTrue(sourceOpens.isEmpty())
+            if (dismissViewer) {
+                rule.mainClock.autoAdvance = false
+                rule.onNodeWithContentDescription(rule.activity.getString(R.string.close)).performClick()
+            }
+            releaseLater.complete(Unit)
+            if (dismissViewer) {
+                repeat(4) {
+                    ShadowLooper.idleMainLooper(25, TimeUnit.MILLISECONDS)
+                    rule.mainClock.advanceTimeByFrame()
+                }
+                rule.mainClock.autoAdvance = true
+                settle()
+            } else {
+                awaitReads { sourceOpens.isNotEmpty() }
+            }
+            more.assertDoesNotExist()
+            assertNull(model.state.toast)
         } finally {
             refresh.complete(Unit)
+            releaseLater.complete(Unit)
+            rule.mainClock.autoAdvance = true
         }
-        awaitReads { sourceOpens.isNotEmpty() }
-        assertEquals(listOf(ACTION_SURVIVOR to "message-1"), sourceOpens)
-        assertEquals(GlobalSearchSelectedResult(ACTION_SURVIVOR, "message-1", 3), sourceSelection.selected)
-        assertNull(model.state.toast)
     }
 
     /** A new viewer in the right pane supersedes a held search tap immediately. */

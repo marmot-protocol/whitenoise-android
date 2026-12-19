@@ -205,6 +205,7 @@ internal fun FullScreenMediaViewer(
     pages: List<MediaViewerPage>,
     startIndex: Int,
     onDismiss: () -> Unit,
+    onDismissStarted: () -> Unit = {},
     onShareRequest: (suspend (MediaViewerShareRequest) -> Result<Unit>)? = null,
     onCurrentPageChange: (MediaViewerPage) -> Unit = {},
     onVideoPlayerChanged: (androidx.media3.common.Player?) -> Unit = {},
@@ -382,6 +383,7 @@ internal fun FullScreenMediaViewer(
     val currentMessageIdHex = currentPage.messageIdHex
     val currentMine = currentPage.mine
     val currentPageIsVideo = MediaReferenceSupport.isVideoMedia(currentReference)
+    val motionAllowed = mediaViewerPlatformMotionAllowed(currentPageIsVideo, android.os.Build.VERSION.SDK_INT)
     var chromeVisible by remember { mutableStateOf(true) }
     // Zoom state is hoisted to the viewer scope (not per-page) so the pager
     // can read it to gate horizontal swipe. Without this gate, the page's
@@ -425,6 +427,7 @@ internal fun FullScreenMediaViewer(
         if (exitMotion == null) {
             actionGate.close()
             pictureSession.close()
+            onDismissStarted()
             exitMotion = pagerSelection.exitMotion()
         }
     }
@@ -463,10 +466,7 @@ internal fun FullScreenMediaViewer(
             selected = currentPage.motionAttachment(),
             closing = closingMotion,
             allowMotion =
-                mediaViewerPlatformMotionAllowed(
-                    currentPageIsVideo,
-                    android.os.Build.VERSION.SDK_INT,
-                ) &&
+                motionAllowed &&
                     scale == 1f &&
                     offset == Offset.Zero &&
                     when (exitMotion) {
@@ -482,11 +482,7 @@ internal fun FullScreenMediaViewer(
             },
             selectedSourceEpoch = currentReference.sourceEpoch,
             attachmentAspectRatio = aspectRatioFromDim(currentReference.dim),
-            fallbackCloseAllowed =
-                mediaViewerPlatformMotionAllowed(
-                    currentPageIsVideo,
-                    android.os.Build.VERSION.SDK_INT,
-                ),
+            fallbackCloseAllowed = motionAllowed,
             hasVideoSurface = currentPageIsVideo,
         ) { motionBodyModifier ->
             val forward = forwardActions?.eligibility?.invoke(currentPage)
