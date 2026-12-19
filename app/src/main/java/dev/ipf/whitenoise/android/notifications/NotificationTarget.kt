@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.Intent
-import android.net.Uri
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -382,38 +381,8 @@ object NotificationNavigation {
      */
     fun targetUriString(notificationKey: String): String = "$URI_SCHEME://open/" + notificationKey.ifBlank { "unknown" }
 
-    /**
-     * Destination-scoped data URI so building a replacement PendingIntent for a newer message or different
-     * target kind cannot mutate a still-visible card's PendingIntent extras before the replacement posts.
-     * The first path segment remains [notificationKey] so [notificationKeyFrom] recovers the card's token key.
-     */
-    internal fun targetUri(
-        notificationKey: String,
-        target: NotificationTarget,
-    ): Uri =
-        Uri
-            .Builder()
-            .scheme(URI_SCHEME)
-            .authority(URI_HOST_OPEN)
-            .appendPath(notificationKey.ifBlank { "unknown" })
-            .appendPath(target.kind.name.lowercase())
-            .apply {
-                target.messageIdHex?.takeIf(String::isNotBlank)?.let(::appendPath)
-            }.build()
-
     /** Stable request code per notification (belt-and-suspenders with the URI). */
     fun requestCode(notificationKey: String): Int = notificationKey.hashCode()
-
-    /** Destination-scoped request code matching [targetUri] so distinct destinations never share a PendingIntent. */
-    internal fun requestCode(
-        notificationKey: String,
-        target: NotificationTarget,
-    ): Int {
-        var result = notificationKey.hashCode()
-        result = 31 * result + target.kind.name.hashCode()
-        result = 31 * result + (target.messageIdHex?.hashCode() ?: 0)
-        return result
-    }
 
     /** Build a target from an FFI update, or null if required ids are missing. */
     fun fromUpdate(update: NotificationUpdateFfi): NotificationTarget? {
@@ -502,7 +471,7 @@ object NotificationNavigation {
         tapToken: String,
     ) {
         intent.action = ACTION_OPEN
-        intent.data = targetUri(notificationKey, target)
+        intent.data = notificationTargetUri(notificationKey, target)
         intent.putExtra(EXTRA_TAP_TOKEN, tapToken)
         applyTargetExtras(intent, target)
     }

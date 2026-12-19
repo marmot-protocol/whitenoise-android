@@ -327,3 +327,31 @@ internal class NotificationCardPublisher
             }
         }
     }
+
+/** Immutable publication plan executed under the conversation card lock. */
+internal data class CardPublicationPlan(
+    val messageIdHex: String?,
+    val content: LocalNotificationContent,
+    val decision: NotificationPostDecision,
+    val builder: androidx.core.app.NotificationCompat.Builder,
+    val showToken: ConversationCardShowToken,
+    val writeObserver: (() -> Unit)?,
+    val hiddenShortcut: (() -> ShortcutInfoCompat)?,
+    val heldAlert: NotificationAlertReservation?,
+    val silentPost: Boolean,
+    val mustBeLive: Boolean,
+    val redactContent: Boolean,
+    val replaceCurrentMessage: Boolean,
+    val showStillAllowed: () -> Boolean,
+    val finalPostAllowed: () -> Boolean,
+    val messaging: MessagingPostContext?,
+    val attachContentIntent: () -> Unit,
+    val messageActions: NotificationMessageActions?,
+    val shortcutReactorIdentity: NotificationIdentityImage?,
+    val reactionInlineArtwork: Boolean,
+    val emojiArtworkUri: android.net.Uri?,
+    val onCarriedArtworkLease: (AutoCloseable) -> Unit,
+) {
+    val tag: String get() = content.notificationTag
+    val id: Int get() = content.notificationId
+}

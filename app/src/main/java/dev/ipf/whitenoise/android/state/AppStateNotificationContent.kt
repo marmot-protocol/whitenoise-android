@@ -71,15 +71,6 @@ private fun WhiteNoiseAppState.applyNotificationDisplayNameHint(update: Notifica
     profiles.recordNotificationDisplayNameHint(senderIdHex, hint)
 }
 
-internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: NotificationUpdateFfi) =
-    update.messageIdHex?.let { messageId ->
-        // A small recent tail; the just-arrived message is within it, and a
-        // miss simply falls back to the generic notification body.
-        runCatchingCancellable { marmotIo { messages(update.accountRef, update.groupIdHex, 30u, null) } }
-            .getOrNull()
-            ?.validRawMessage(messageId)
-    }
-
 /**
  * Queues durable automatic downloads for every attachment a received message carries, from the receipt
  * pipeline rather than a Compose bubble, so media is locally ready before the reader returns (#3308). Each

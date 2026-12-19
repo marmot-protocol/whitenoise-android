@@ -26,6 +26,7 @@ internal class NotificationInteractionFactory(
     private val tapTokens: NotificationTapTokens,
     private val emojiArtworkTimeoutMs: Long = NOTIFICATION_EMOJI_PREPARE_TIMEOUT_MS,
 ) {
+    /** Builds the conversation-level shortcut launch intent without freezing an individual message anchor. */
     fun conversationShortcutOpenIntent(
         update: NotificationUpdateFfi,
         content: LocalNotificationContent,
@@ -229,12 +230,13 @@ internal class NotificationInteractionFactory(
             }
         return PendingIntent.getBroadcast(
             context,
-            NotificationActions.requestCode(kind, actionTarget.notificationTag, actionTarget.target.messageIdHex),
+            notificationActionRequestCode(kind, actionTarget.notificationTag, actionTarget.target.messageIdHex),
             actionIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
         )
     }
 
+    /** Builds a destination-scoped content PendingIntent for [update], honoring [tapMessageIdOverride]. */
     fun conversationPendingIntent(
         update: NotificationUpdateFfi,
         tag: String,
@@ -271,7 +273,7 @@ internal class NotificationInteractionFactory(
             }
         val code =
             if (target != null) {
-                NotificationNavigation.requestCode(tag, target)
+                notificationTargetRequestCode(tag, target)
             } else {
                 NotificationNavigation.requestCode(tag)
             }

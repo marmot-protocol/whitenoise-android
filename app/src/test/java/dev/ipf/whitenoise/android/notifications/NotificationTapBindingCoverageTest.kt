@@ -301,7 +301,8 @@ class NotificationTapBindingCoverageTest {
         val adminTarget = NotificationTarget("account-a", "group-a", null, NotificationTargetKind.MESSAGE)
         val removedTarget = NotificationTarget("account-a", "group-a", null, NotificationTargetKind.CHAT_LIST)
         val adminIntent = factory.conversationPendingIntentForTarget(adminTarget, membershipTag, acceptsDraft = false)
-        val removedIntent = factory.conversationPendingIntentForTarget(removedTarget, membershipTag, acceptsDraft = false)
+        val removedIntent =
+            factory.conversationPendingIntentForTarget(removedTarget, membershipTag, acceptsDraft = false)
         assertEquals(adminTarget, parse(shadowOf(adminIntent).savedIntent, tokens))
         assertEquals(removedTarget, parse(shadowOf(removedIntent).savedIntent, tokens))
 
@@ -309,20 +310,10 @@ class NotificationTapBindingCoverageTest {
         val actionTargetB = NotificationActionTarget(targetB, tag, LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID)
         val markReadA = factory.markReadNotificationAction(actionTargetA)
         val markReadB = factory.markReadNotificationAction(actionTargetB)
-        assertEquals(
-            "msg-a",
-            NotificationActions.parse(
-                shadowOf(markReadA.actionIntent).savedIntent,
-                isTrustedActionSignature = tokens::isValidActionSignature,
-            )?.target?.messageIdHex,
-        )
-        assertEquals(
-            "msg-b",
-            NotificationActions.parse(
-                shadowOf(markReadB.actionIntent).savedIntent,
-                isTrustedActionSignature = tokens::isValidActionSignature,
-            )?.target?.messageIdHex,
-        )
+        val parsedA = NotificationActions.parse(shadowOf(markReadA.actionIntent).savedIntent, tokens::isValidAction)
+        val parsedB = NotificationActions.parse(shadowOf(markReadB.actionIntent).savedIntent, tokens::isValidAction)
+        assertEquals("msg-a", parsedA?.target?.messageIdHex)
+        assertEquals("msg-b", parsedB?.target?.messageIdHex)
 
         val presenter = source("notifications/LocalNotificationPresenter.kt")
         assertFalse(
@@ -359,6 +350,23 @@ class NotificationTapBindingCoverageTest {
             "oldest unprotected token must be pruned",
             tokens.isValid("retired-oldest-key", retiredOldestToken),
         )
+
+        val failPrefs = context.getSharedPreferences("tap-token-pruning-fail-test", Context.MODE_PRIVATE)
+        failPrefs.edit().clear().commit()
+        val unavailableTokens =
+            NotificationTapTokens(
+                preferences = failPrefs,
+                nowMillis = { now++ },
+                protectedKeys = { null },
+            )
+        val retainedToken = unavailableTokens.tokenFor("must-not-evict", "account-a")
+        repeat(NotificationTapTokens.MAX_STORED_TOKENS + 5) { index ->
+            unavailableTokens.tokenFor("fail-churn-$index", "account-a")
+        }
+        assertTrue(
+            "failed platform discovery must skip pruning rather than evicting live tokens",
+            unavailableTokens.isValid("must-not-evict", retainedToken),
+        )
     }
 
     /** Conversation shortcuts carry no stale single-message anchor and detect tap-token renewal. */
@@ -367,22 +375,10 @@ class NotificationTapBindingCoverageTest {
         val tokens = NotificationTapTokens.create(context)
         val factory = NotificationInteractionFactory(context, tokens)
         val update =
-            dev.ipf.marmotkit.NotificationUpdateFfi(
-                accountRef = "account-a",
-                groupIdHex = "group-a",
-                messageIdHex = "msg-first",
+            testNotificationUpdate(
                 notificationKey = "account-a|group-a",
-                trigger = dev.ipf.marmotkit.NotificationTriggerFfi.NEW_MESSAGE,
-                isDm = true,
-                groupName = null,
-                sender = dev.ipf.marmotkit.NotificationUserFfi("aa".repeat(32), "Alice", null),
+                messageIdHex = "msg-first",
                 previewText = "Hello",
-                reactionEmoji = null,
-                reactedToPreview = null,
-                isMention = false,
-                trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.USER_CONTENT,
-                isAgentGroup = false,
-                targetMember = null,
             )
         val content =
             LocalNotificationContent(
@@ -414,22 +410,12 @@ class NotificationTapBindingCoverageTest {
         val tokens = NotificationTapTokens.create(context)
         val factory = NotificationInteractionFactory(context, tokens)
         val reactionUpdate =
-            dev.ipf.marmotkit.NotificationUpdateFfi(
-                accountRef = "account-a",
-                groupIdHex = "group-a",
-                messageIdHex = "reaction-event-id",
+            testNotificationUpdate(
                 notificationKey = "reaction|account-a|group-a",
-                trigger = dev.ipf.marmotkit.NotificationTriggerFfi.NEW_MESSAGE,
-                isDm = true,
-                groupName = null,
-                sender = dev.ipf.marmotkit.NotificationUserFfi("aa".repeat(32), "Alice", null),
+                messageIdHex = "reaction-event-id",
                 previewText = null,
                 reactionEmoji = "👍",
                 reactedToPreview = "Original message",
-                isMention = false,
-                trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.USER_CONTENT,
-                isAgentGroup = false,
-                targetMember = null,
             )
 
         val pendingIntent =
@@ -444,6 +430,35 @@ class NotificationTapBindingCoverageTest {
             parsed,
         )
     }
+
+    /** Builds a minimal valid [dev.ipf.marmotkit.NotificationUpdateFfi] fixture for binding tests. */
+    private fun testNotificationUpdate(
+        notificationKey: String,
+        messageIdHex: String,
+        previewText: String?,
+        reactionEmoji: String? = null,
+        reactedToPreview: String? = null,
+    ) = dev.ipf.marmotkit.NotificationUpdateFfi(
+        notificationKey = notificationKey,
+        conversationKey = "conversation:account-a",
+        trigger = dev.ipf.marmotkit.NotificationTriggerFfi.NEW_MESSAGE,
+        trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.STANDARD,
+        accountRef = "account-a",
+        accountIdHex = "bb".repeat(32),
+        groupIdHex = "group-a",
+        groupName = null,
+        isDm = true,
+        isMention = false,
+        messageIdHex = messageIdHex,
+        sender = dev.ipf.marmotkit.NotificationUserFfi("aa".repeat(32), "Alice", null),
+        receiver = dev.ipf.marmotkit.NotificationUserFfi("bb".repeat(32), "Me", null),
+        previewText = previewText,
+        reactionEmoji = reactionEmoji,
+        reactedToPreview = reactedToPreview,
+        timestampMs = 1_000L,
+        isFromSelf = false,
+        sticker = null,
+    )
 
     private fun isolatedNoBackupContext(dir: File): Context =
         object : ContextWrapper(context) {

@@ -69,6 +69,7 @@ private class NotificationGroupDismissalPlatform(
         }
     }
 
+    /** Removes tap tokens for retired one-shot cards and revokes action tokens for conversation cards. */
     private fun retireDismissedCardTokens(target: NotificationGroupChild) {
         if (LocalNotificationFormatter.conversationScopeOfCard(target.tag, target.id) == null) {
             tapTokens.remove(target.tag)
@@ -77,6 +78,7 @@ private class NotificationGroupDismissalPlatform(
         }
     }
 
+    /** Cancels one matching notification generation under its card lock and retires its tokens. */
     private fun cancelMatching(target: NotificationGroupChild): Boolean =
         ConversationCardPostSynchronizer.withLock(target.tag, target.id, ConversationCardOp.DISMISS_CANCEL) {
             NotificationGroupReconciler.mutate(context, request) {

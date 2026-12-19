@@ -56,13 +56,6 @@ object NotificationActions {
         notificationTag: String,
     ): Int = 31 * notificationTag.hashCode() + kind.name.hashCode()
 
-    /** Destination-scoped request code so candidate actions for a newer message never mutate a visible card. */
-    internal fun requestCode(
-        kind: NotificationActionKind,
-        notificationTag: String,
-        messageIdHex: String?,
-    ): Int = 31 * requestCode(kind, notificationTag) + (messageIdHex?.hashCode() ?: 0)
-
     @Suppress("LongParameterList") // Mirrors the full signed action tuple applied to the broadcast intent.
     fun applyToIntent(
         intent: Intent,
@@ -202,6 +195,14 @@ object NotificationActions {
         }
 }
 
+/** Destination-scoped request code so candidate actions for a newer message never mutate a visible card. */
+internal fun notificationActionRequestCode(
+    kind: NotificationActionKind,
+    notificationTag: String,
+    messageIdHex: String?,
+): Int = java.util.Objects.hash(NotificationActions.requestCode(kind, notificationTag), messageIdHex)
+
+/** Builds the destination-bound URI matching a signed notification action PendingIntent. */
 internal fun expectedNotificationActionUri(
     kind: NotificationActionKind,
     actionTarget: NotificationActionTarget,
@@ -211,7 +212,9 @@ internal fun expectedNotificationActionUri(
         Uri
             .parse(NotificationActions.actionUriString(kind, actionTarget.notificationTag))
             .buildUpon()
-    actionTarget.target.messageIdHex?.takeIf(String::isNotBlank)?.let(builder::appendPath)
+    actionTarget.target.messageIdHex
+        ?.takeIf(String::isNotBlank)
+        ?.let(builder::appendPath)
     if (directReaction != null) {
         builder.appendPath(directReaction)
     }

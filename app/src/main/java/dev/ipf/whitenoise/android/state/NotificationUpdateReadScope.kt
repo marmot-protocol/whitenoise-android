@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.prepareNotificationEmojiLabels
@@ -186,6 +187,25 @@ internal suspend fun WhiteNoiseAppState.loadNotificationReceiptEligibilityInputs
             directConversation = direct.await(),
         )
     }
+
+/** Reads the just-arrived raw message record from the recent conversation tail. */
+internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: NotificationUpdateFfi) =
+    update.messageIdHex?.let { messageId ->
+        runCatchingCancellable {
+            marmotIo { messages(update.accountRef, update.groupIdHex, RECENT_MESSAGE_TAIL_LIMIT, null) }
+        }.getOrNull()
+            ?.validRawMessage(messageId)
+    }
+
+/** Classifies notification media from the exact stored message record. */
+internal suspend fun WhiteNoiseAppState.notificationMediaKind(update: NotificationUpdateFfi): ReplyMediaKind =
+    resolveNotificationMediaKind(update, ::notificationMessageRecord)
+
+/** Resolves the reacted-to target message id from the stored reaction record. */
+internal suspend fun WhiteNoiseAppState.reactionTargetId(update: NotificationUpdateFfi): String? =
+    notificationMessageRecord(update)?.let(MessageProjector::reactedToMessageId)
+
+private const val RECENT_MESSAGE_TAIL_LIMIT = 30u
 
 /** Reads the exact receiver-owned presentation without waiting for a chat list to bind. */
 internal suspend fun WhiteNoiseAppState.presentedNotificationChatRow(update: NotificationUpdateFfi) =

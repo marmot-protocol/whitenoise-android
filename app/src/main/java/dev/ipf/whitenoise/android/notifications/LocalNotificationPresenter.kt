@@ -656,20 +656,12 @@ class LocalNotificationPresenter(
                             }?.also(builder::setShortcutId)
                         }
                     val reactionInlineArtwork =
-                        reactorIdentity?.let { reactor ->
-                            if (heldShortcutId != null) {
-                                builder.recordIdentityImage(reactor)
-                                false
-                            } else {
-                                builder.setConversationIdentityImage(reactor)
-                                applyReactionNotificationArtwork(
-                                    context,
-                                    builder,
-                                    notificationContent,
-                                    reservesPicture = true,
-                                )
-                            }
-                        } ?: false
+                        applyReactionIdentityArtwork(
+                            builder = builder,
+                            content = notificationContent,
+                            reactorIdentity = reactorIdentity,
+                            heldShortcutId = heldShortcutId,
+                        )
 
                     val plan =
                         CardPublicationPlan(
@@ -865,6 +857,7 @@ class LocalNotificationPresenter(
         }
     }
 
+    /** Publishes a messaging-style conversation card under its card lock after late intent binding. */
     private fun publishMessagingCardLocked(
         plan: CardPublicationPlan,
         messaging: MessagingPostContext,
@@ -906,6 +899,7 @@ class LocalNotificationPresenter(
         return postCardWithFallback(plan, notificationManager, buildSettled(plan), buildRetry)
     }
 
+    /** Publishes a plain, reaction, or invite card under its card lock after late intent binding. */
     private fun publishNonMessagingCardLocked(
         plan: CardPublicationPlan,
         notificationManager: NotificationManagerCompat,
@@ -1171,33 +1165,23 @@ class LocalNotificationPresenter(
             repliedMessageIdHex,
             failureNotice,
         )
-}
 
-private data class CardPublicationPlan(
-    val messageIdHex: String?,
-    val content: LocalNotificationContent,
-    val decision: NotificationPostDecision,
-    val builder: NotificationCompat.Builder,
-    val showToken: ConversationCardShowToken,
-    val writeObserver: (() -> Unit)?,
-    val hiddenShortcut: (() -> ShortcutInfoCompat)?,
-    val heldAlert: NotificationAlertReservation?,
-    val silentPost: Boolean,
-    val mustBeLive: Boolean,
-    val redactContent: Boolean,
-    val replaceCurrentMessage: Boolean,
-    val showStillAllowed: () -> Boolean,
-    val finalPostAllowed: () -> Boolean,
-    val messaging: MessagingPostContext?,
-    val attachContentIntent: () -> Unit,
-    val messageActions: NotificationMessageActions?,
-    val shortcutReactorIdentity: NotificationIdentityImage?,
-    val reactionInlineArtwork: Boolean,
-    val emojiArtworkUri: Uri?,
-    val onCarriedArtworkLease: (AutoCloseable) -> Unit,
-) {
-    val tag: String get() = content.notificationTag
-    val id: Int get() = content.notificationId
+    /** Attaches reaction artwork inline or records it on the builder when a shortcut already carries it. */
+    private fun applyReactionIdentityArtwork(
+        builder: NotificationCompat.Builder,
+        content: LocalNotificationContent,
+        reactorIdentity: NotificationIdentityImage?,
+        heldShortcutId: String?,
+    ): Boolean =
+        reactorIdentity?.let { reactor ->
+            if (heldShortcutId != null) {
+                builder.recordIdentityImage(reactor)
+                false
+            } else {
+                builder.setConversationIdentityImage(reactor)
+                applyReactionNotificationArtwork(context, builder, content, reservesPicture = true)
+            }
+        } ?: false
 }
 
 internal data class MessagingPostContext(
