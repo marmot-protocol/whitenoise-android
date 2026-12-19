@@ -11,6 +11,7 @@
           "MED-001",
           "MED-009",
           "MED-017",
+          "MED-025",
           "MSG-013",
           "MSG-015"
         ]
@@ -40,6 +41,14 @@
         "anchor": "} else if (usesDurableInstallerHandoff) {",
         "test_ids": [
           "MED-018"
+        ]
+      },
+      {
+        "surface": "Incoming filename shows before file actions become available",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaFileBubble.kt",
+        "anchor": "transferState = transferState.takeIf { showTransferState }",
+        "test_ids": [
+          "MED-025"
         ]
       }
     ]

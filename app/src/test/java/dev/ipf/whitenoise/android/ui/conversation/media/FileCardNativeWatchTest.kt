@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.state.putTimelineRecord
 import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.conversation.messages.awaitFileCardActionsReady
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -130,6 +131,7 @@ class FileCardNativeWatchTest {
 
         composeRule.setContent { WhiteNoiseTheme { FileCard() } }
 
+        composeRule.awaitFileCardActionsReady(expectedCards = 1)
         awaitDescribed(text(R.string.attachment_type_pdf_description))
         composeRule.waitForIdle()
         assertEquals(0, fixture.nativeSubscriptions.get())
