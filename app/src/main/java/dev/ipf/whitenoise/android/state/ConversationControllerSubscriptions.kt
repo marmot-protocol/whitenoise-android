@@ -82,6 +82,7 @@ internal suspend fun ConversationController.runStart(account: String) {
                 foregroundSweepJob.cancel()
                 seedThumbnailWarmJob.cancel()
                 convergenceEventsJob.cancel()
+                timelineSession.cancelReadStateInitialization()
             }
         }
     } catch (cancel: CancellationException) {
@@ -173,9 +174,48 @@ private suspend fun ConversationController.publishInitialTimelineSnapshot(
                 updatePagination = true,
             )
         }
-        initializeReadState(account)
+        reconcileInitialReadState(account, timelineStream)
         publishRecoveryTimelineProjection(recoveryGeneration)
-        publishReadyTimelineSubscription(timelineStream)
+        publishReadyTimelineSubscription(timelineStream, reconcileReadState = false)
+    }
+}
+
+/**
+ * Reconciles MDK read-state initialization for an opened timeline subscription without blocking initial publication.
+ *
+ * Reads the current handle's installed window frame (never a retained frame from an earlier handle). When that frame
+ * already reports initialized read state, seeds [ConversationController.visitStartRead] directly and skips the
+ * redundant `initializeChatReadState` RW transaction. Otherwise launches [initializeReadState] asynchronously inside
+ * the active read scope so subscription readiness and loading settlement never block behind SQLite write contention.
+ */
+internal fun ConversationController.reconcileInitialReadState(
+    account: String,
+    timelineStream: ConversationTimelineSubscriptionHandle,
+) {
+    val stillCurrent =
+        synchronized(liveSubscriptionLock) {
+            !accountTeardownRequested && timelineSubscription === timelineStream
+        }
+    if (!stillCurrent) return
+    val readState = timelineStream.latestWindowFrame()?.readState
+    if (readState?.initialized == true) {
+        captureVisitStartRead(VisitStartRead.of(readState))
+    } else {
+        timelineSession.launchReadStateInitialization { initializeReadState(account) }
+    }
+}
+
+/** Reconciles read state for a live-only first window or captures an initialized live frame on [handle]. */
+internal fun ConversationController.reconcileReadySubscriptionReadState(
+    handle: ConversationTimelineSubscriptionHandle,
+    newlyReady: Boolean,
+) {
+    if (newlyReady) {
+        conversationAccountRef?.let { reconcileInitialReadState(it, handle) }
+    } else {
+        handle.latestWindowFrame()?.readState?.takeIf { it.initialized }?.let {
+            captureVisitStartRead(VisitStartRead.of(it))
+        }
     }
 }
 

@@ -313,6 +313,7 @@ class HistoryBackupScheduleCoverageTest {
                     activeAccountRef = personal.label,
                     initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
                     marmotIoDispatcher = ioDispatcher,
+                    marmotTransferDispatcher = ioDispatcher,
                     notificationDispatcher = ioDispatcher,
                 )
             state.accountSetup.acceptAccounts(state.accountSetup.accountsState(listOf(personal)))
