@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +41,6 @@ internal class ConversationInitialSearchReveal {
  */
 internal class ConversationNavigationState(
     initialFollowedLatestId: String?,
-    initialSeedTailAwaitingAuthoritative: Boolean,
     surfaceState: ConversationSurfaceState,
     private val currentSearchReveal: State<ConversationInitialSearchReveal?>? = null,
 ) {
@@ -52,10 +50,6 @@ internal class ConversationNavigationState(
      * follow advancing it afterwards must not recompose the whole conversation again.
      */
     var lastFollowedLatestId: String? = initialFollowedLatestId
-    var seedTailAwaitingAuthoritative by mutableStateOf(initialSeedTailAwaitingAuthoritative)
-    var initialTimelineLoadStarted by mutableStateOf(false)
-    var initialTimelineBackfillNoProgress by surfaceState.initialTimelineBackfillNoProgress
-    var initialTimelineBackfillRetryGeneration by mutableLongStateOf(0L)
     val targetHighlight = MessageTargetHighlightLifecycle()
     val focusTargetRetry = SearchTargetRetryState()
 
@@ -63,7 +57,6 @@ internal class ConversationNavigationState(
     private var transcriptPresented = false
     val initialSearchReveal get() = currentSearchReveal?.value
     val initialSearchRevealPending get() = !transcriptPresented && initialSearchReveal?.settled == false
-    val initialEmptyStateMayReveal get() = initialTimelineLoadStarted && !initialSearchRevealPending
 
     // Any newer navigation or a reader scroll supersedes a failed search landing, so its Retry leaves with it.
     val targetNavigation = MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)
@@ -231,7 +224,6 @@ internal class ConversationNavigationState(
 internal fun rememberConversationNavigationState(
     controller: ConversationController,
     initialFollowedLatestId: String?,
-    initialSeedTailAwaitingAuthoritative: Boolean,
     surfaceState: ConversationSurfaceState,
     initialSearchTarget: Pair<String, Long>?,
 ): ConversationNavigationState {
@@ -244,7 +236,6 @@ internal fun rememberConversationNavigationState(
         remember(controller, surfaceState) {
             ConversationNavigationState(
                 initialFollowedLatestId = initialFollowedLatestId,
-                initialSeedTailAwaitingAuthoritative = initialSeedTailAwaitingAuthoritative,
                 surfaceState = surfaceState,
                 currentSearchReveal = currentSearchReveal,
             )
