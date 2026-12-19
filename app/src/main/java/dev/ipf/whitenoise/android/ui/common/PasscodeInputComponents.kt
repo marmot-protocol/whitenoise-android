@@ -75,6 +75,8 @@ internal fun PasscodeSecureInputField(
     imeAction: ImeAction = ImeAction.Done,
     onKeyboardAction: KeyboardActionHandler? = null,
 ) {
+    // Each dialog has its own Compose host. Exclude that host for as long as it contains a passcode field.
+    SecretSurfaceProtection()
     var visible by remember(kind) { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { visible = false }
     val keyboardType =
