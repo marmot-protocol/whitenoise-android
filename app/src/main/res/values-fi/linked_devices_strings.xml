@@ -140,6 +140,7 @@
     <string name="sign_in_question_before">Onko tämä laite yhä sinulla?</string>
     <string name="sign_in_detail_new">Joku kirjautui sisään toisella laitteella. Jos se olit sinä, avaa uudella laitteella Asetukset → Tili → Laitteet → Linkitä tämä laite. Jos se on oma sovelluksesi, jota et halua linkittää, napauta Oma, älä linkitä. Jos se et ollut sinä, napauta En ollut minä.</string>
     <string name="sign_in_detail_before">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos laite on yhä sinulla, avaa tässä laitteessa Asetukset → Tili → Laitteet → Linkitä tämä laite tai aloita alusta. Jos et tunnista sitä, napauta En tunnista tätä.</string>
+    <string name="sign_in_detail_before_unlinked">Tällä laitteella oli kirjauduttu tiliin ennen tätä laitetta. Jos laite on yhä sinulla, avaa linkittämättömässä laitteessa Asetukset → Tili → Laitteet → Linkitä tämä laite. Jos et tunnista sitä, napauta En tunnista tätä.</string>
     <string name="sign_in_previously_linked">Aiemmin tähän linkitetty laite puuttuu tämän laitteen nykyisestä luettelosta. Avaa molemmat laitteet tarkistaaksesi linkityksen.</string>
     <string name="sign_in_reject">En ollut minä</string>
     <string name="sign_in_reject_confirm">Tämä merkitsee kirjautumisen vieraaksi kaikilla laitteillasi ja näyttää tietoturvavaroituksen. Laite pysyy kirjautuneena, eikä avaimesi muutu.</string>

@@ -126,7 +126,8 @@ private fun LinkedDevicesPages(
         scope.launch { controller.refreshLink() }
         scope.launch { controller.refreshRoster() }
     }
-    LinkedDevicesDialogs(management, auth, mine, reviewingSlot, repairing, onRepaired) {
+    val linkHere = visibleRoster.showsLinkThisDevice(controller.link?.newDevice)
+    LinkedDevicesDialogs(management, auth, mine, linkHere, reviewingSlot, repairing, onRepaired) {
         reviewingSlot = null
         repairing = false
     }
@@ -169,8 +170,8 @@ private fun linkedDevicesFirstRead(
 }
 
 /**
- * The sign-in review and the repair explanation over the roster. Each closes before its answer is sent, so a slow
- * answer never leaves a dialog that could be answered twice. Repair confirmation requires fresh local auth.
+ * [linkHere] mirrors the local linking row in Devices. Close each dialog before sending its answer to
+ * prevent double submissions. Repair confirmation requires fresh local auth.
  */
 @Suppress("LongParameterList") // The two dialogs' state, auth gate and their three outcomes.
 @Composable
@@ -178,6 +179,7 @@ internal fun LinkedDevicesDialogs(
     management: DeviceManagement,
     auth: DeviceLinkActionAuth,
     mine: Set<String>,
+    linkHere: Boolean,
     reviewingSlot: String?,
     repairing: Boolean,
     onRepaired: () -> Unit,
@@ -190,6 +192,7 @@ internal fun LinkedDevicesDialogs(
     if (reviewing != null) {
         SignInReviewDialog(
             signIn = reviewing,
+            linkHere = linkHere,
             onAnswer = { response ->
                 onClose()
                 scope.launch { management.signIns.answer(reviewing.slotIdHex, response) }

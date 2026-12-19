@@ -140,6 +140,7 @@
     <string name="sign_in_question_before">Hai ancora questo dispositivo?</string>
     <string name="sign_in_detail_new">Qualcuno ha effettuato l’accesso su un altro dispositivo. Se eri tu, apri Impostazioni → Profilo → Dispositivi → Collega questo dispositivo sul nuovo dispositivo. Se è una tua app che non vuoi collegare, tocca «È mio, non collegare». Se non eri tu, tocca «Non ero io».</string>
     <string name="sign_in_detail_before">Questo dispositivo aveva effettuato l’accesso all’account prima di questo. Se lo hai ancora, apri Impostazioni → Profilo → Dispositivi → Collega questo dispositivo qui o ricomincia da zero. Se non lo riconosci, tocca «Non lo riconosco».</string>
+    <string name="sign_in_detail_before_unlinked">Questo dispositivo aveva effettuato l’accesso all’account prima di questo. Se lo hai ancora, apri Impostazioni → Profilo → Dispositivi → Collega questo dispositivo sul dispositivo non collegato. Se non lo riconosci, tocca «Non lo riconosco».</string>
     <string name="sign_in_previously_linked">Un dispositivo collegato qui in precedenza manca dall’elenco attuale di questo dispositivo. Apri entrambi i dispositivi per verificare il collegamento.</string>
     <string name="sign_in_reject">Non ero io</string>
     <string name="sign_in_reject_confirm">Su tutti i tuoi dispositivi verrà indicato che questo accesso non era tuo e apparirà un avviso di sicurezza. Il dispositivo resterà connesso e la tua chiave non cambierà.</string>

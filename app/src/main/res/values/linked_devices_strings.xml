@@ -140,6 +140,7 @@
     <string name="sign_in_question_before">Do you still have this device?</string>
     <string name="sign_in_detail_new">Someone signed in on another device. If it was you, open Settings → Account → Devices → Link this device on the new device. If it’s an app of yours that you don’t want to link, tap Mine, don’t link. If it wasn’t you, tap This wasn’t me.</string>
     <string name="sign_in_detail_before">This device was signed in to the account before this one. If you still have it, open Settings → Account → Devices → Link this device here or start fresh. If you don’t recognize it, tap I don’t recognize this.</string>
+    <string name="sign_in_detail_before_unlinked">This device was signed in to the account before this one. If you still have it, open Settings → Account → Devices → Link this device on the unlinked device. If you don’t recognize it, tap I don’t recognize this.</string>
     <string name="sign_in_previously_linked">A device previously linked here is missing from this device\'s current list. Open both devices to check the link.</string>
     <string name="sign_in_reject">This wasn\'t me</string>
     <string name="sign_in_reject_confirm">This marks the sign-in as not yours on all your devices and shows a security warning. The device stays signed in and your key stays the same.</string>

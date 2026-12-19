@@ -138,8 +138,9 @@
     <string name="sign_in_signed_out">Não está mais conectado</string>
     <string name="sign_in_question_new">Foi você?</string>
     <string name="sign_in_question_before">Você ainda tem este dispositivo?</string>
-    <string name="sign_in_detail_new">Alguém entrou em outro dispositivo. Se foi você, abra Configurações → Perfil → Dispositivos → Vincular este dispositivo agora no novo dispositivo. Se for um app seu que você não quer vincular, toque em “É meu, não vincular”. Se não foi você, toque em “Não fui eu”.</string>
-    <string name="sign_in_detail_before">Este dispositivo já estava conectado à conta antes deste. Se você ainda o tem, abra Configurações → Perfil → Dispositivos → Vincular este dispositivo agora aqui ou comece do zero. Se não o reconhece, toque em “Não reconheço”.</string>
+    <string name="sign_in_detail_new">Alguém entrou em outro dispositivo. Se foi você, abra no novo dispositivo Configurações → Perfil → Dispositivos → Vincular este dispositivo agora. Se for um app seu que você não quer vincular, toque em “É meu, não vincular”. Se não foi você, toque em “Não fui eu”.</string>
+    <string name="sign_in_detail_before">Este dispositivo já estava conectado à conta antes deste. Se você ainda o tem, abra neste dispositivo Configurações → Perfil → Dispositivos → Vincular este dispositivo agora ou comece do zero. Se não o reconhece, toque em “Não reconheço”.</string>
+    <string name="sign_in_detail_before_unlinked">Este dispositivo já estava conectado à conta antes deste. Se você ainda o tem, abra no dispositivo não vinculado Configurações → Perfil → Dispositivos → Vincular este dispositivo agora. Se não o reconhece, toque em “Não reconheço”.</string>
     <string name="sign_in_previously_linked">Um dispositivo vinculado aqui anteriormente não está na lista atual deste dispositivo. Abra os dois dispositivos para verificar o vínculo.</string>
     <string name="sign_in_reject">Não fui eu</string>
     <string name="sign_in_reject_confirm">Todos os seus dispositivos vão registrar que esse acesso não foi seu e exibir um alerta de segurança. O dispositivo continuará conectado à conta e sua chave continuará a mesma.</string>

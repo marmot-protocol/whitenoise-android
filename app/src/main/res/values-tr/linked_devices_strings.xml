@@ -140,6 +140,7 @@
     <string name="sign_in_question_before">Bu cihaz hâlâ sizde mi?</string>
     <string name="sign_in_detail_new">Birisi başka bir cihazda oturum açtı. Sizseniz yeni cihazda Ayarlar → Profil → Cihazlar → Bu cihazı bağla yolunu izleyin. Bağlamak istemediğiniz kendi uygulamanızsa “Benim, bağlama” seçeneğine dokunun. Siz değilseniz “Bu ben değildim” seçeneğine dokunun.</string>
     <string name="sign_in_detail_before">Bu cihaz, hesapta bundan önce oturum açmıştı. Hâlâ sizdeyse burada Ayarlar → Profil → Cihazlar → Bu cihazı bağla yolunu izleyin ya da sıfırdan başlayın. Tanımıyorsanız “Bunu tanımıyorum” seçeneğine dokunun.</string>
+    <string name="sign_in_detail_before_unlinked">Bu cihaz, hesapta bundan önce oturum açmıştı. Hâlâ sizdeyse bağlantısı olmayan cihazda Ayarlar → Profil → Cihazlar → Bu cihazı bağla yolunu izleyin. Tanımıyorsanız “Bunu tanımıyorum” seçeneğine dokunun.</string>
     <string name="sign_in_previously_linked">Daha önce burada bağlanan bir cihaz, bu cihazın geçerli listesinde yok. Bağlantıyı denetlemek için iki cihazı da açın.</string>
     <string name="sign_in_reject">Bu ben değildim</string>
     <string name="sign_in_reject_confirm">Bu oturum açma işlemi tüm cihazlarınızda size ait değil olarak işaretlenir ve bir güvenlik uyarısı gösterilir. Cihazın oturumu açık kalır ve anahtarınız değişmez.</string>
