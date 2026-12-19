@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.conversationControllerSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.mainMotionSource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -115,9 +116,9 @@ class TimelineOrderingInversionTest {
 
     @Test
     fun confirmedSnapshotIsBuiltBeforeOrphanedPreservesAreReleased() {
-        val controllerSource = conversationControllerSource()
-        val publishBody = controllerSource.functionBody("publishTimelineFromIndexesInternal")
-        val snapshotHelperBody = controllerSource.functionBody("publishTimelineSnapshot")
+        val publishBody = conversationControllerSource().functionBody("publishTimelineFromIndexesInternal")
+        val snapshotHelperBody =
+            mainMotionSource("state/TimelineIncrementalApply.kt").functionBody("publishTimelineSnapshot")
         val snapshotAssignment = publishBody.indexOf("publishTimelineSnapshot(")
         val orphanRelease = publishBody.indexOf("releaseOrphanedOptimisticSendPreserves()")
         val settlementSchedule = publishBody.indexOf("scheduleTimelinePositionSettlement()")
