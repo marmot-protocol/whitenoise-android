@@ -42,6 +42,7 @@
         "test_ids": [
           "MED-001",
           "MED-009",
+          "MED-025",
           "MSG-015"
         ]
       },
@@ -119,6 +120,14 @@
         "anchor": "status and time end at the card's bottom-end corner like every other bubble",
         "test_ids": [
           "MSG-013"
+        ]
+      },
+      {
+        "surface": "Pending availability shows file type metadata",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/FileBubbleContent.kt",
+        "anchor": "val typeLabel = attachmentTypeLabel(presentation)",
+        "test_ids": [
+          "MED-025"
         ]
       }
     ]
