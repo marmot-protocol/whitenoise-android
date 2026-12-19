@@ -657,6 +657,13 @@ class LocalizationResourceTest {
             mapOf(
                 "values-de" to
                     setOf(
+                        // PIN, Passphrase and Passcode retain the same spelling in this locale.
+                        "app_lock_pin_field_label",
+                        "app_lock_kind_pin",
+                        "app_lock_passphrase_field_label",
+                        "app_lock_kind_passphrase",
+                        "app_lock_passcode_section",
+                        "app_lock_passcode_field_label",
                         // "Sticker" is the standard German word.
                         "sticker",
                         "sticker_alt",
@@ -695,6 +702,9 @@ class LocalizationResourceTest {
                     ),
                 "values-es" to
                     setOf(
+                        // PIN retains the same spelling in this locale.
+                        "app_lock_pin_field_label",
+                        "app_lock_kind_pin",
                         // "emoji" is the loan word used for emoji counts in this locale.
                         "emoji_sets_item_count",
                         // "sticker" is the established Spanish term in messaging apps.
@@ -770,6 +780,11 @@ class LocalizationResourceTest {
                     ),
                 "values-it" to
                     setOf(
+                        // PIN and Passphrase retain the same spelling in this locale.
+                        "app_lock_pin_field_label",
+                        "app_lock_kind_pin",
+                        "app_lock_passphrase_field_label",
+                        "app_lock_kind_passphrase",
                         // "emoji" is the loan word used for emoji counts in this locale.
                         "emoji_sets_item_count",
                         // "Relay" is the loan word Italian uses for relays everywhere else in the app.
@@ -802,6 +817,9 @@ class LocalizationResourceTest {
                     ),
                 "values-pt" to
                     setOf(
+                        // PIN retains the same spelling in this locale.
+                        "app_lock_pin_field_label",
+                        "app_lock_kind_pin",
                         // "emoji" is the loan word used for emoji counts in this locale.
                         "emoji_sets_item_count",
                         // The counted-preview format is punctuation-only here.
@@ -813,6 +831,9 @@ class LocalizationResourceTest {
                     ),
                 "values-fi" to
                     setOf(
+                        // PIN retains the same spelling in this locale.
+                        "app_lock_pin_field_label",
+                        "app_lock_kind_pin",
                         // "Video" and "Emoji" are the standard Finnish words.
                         "attachment_type_video",
                         "nostr_event_type_video",
@@ -831,6 +852,9 @@ class LocalizationResourceTest {
                     ),
                 "values-tr" to
                     setOf(
+                        // PIN retains the same spelling in this locale.
+                        "app_lock_pin_field_label",
+                        "app_lock_kind_pin",
                         // "emoji" is the loan word used for emoji counts in this locale.
                         "emoji_sets_item_count",
                         // The counted-preview format is punctuation-only here.

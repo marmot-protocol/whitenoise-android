@@ -186,38 +186,39 @@ private fun PasscodeCoverSurface(
             modifier = Modifier.fillMaxSize().testTag("app.lock"),
             color = MaterialTheme.colorScheme.surface,
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding()
-                        .imePadding()
-                        .whiteNoiseVerticalScroll()
-                        .padding(horizontal = 24.dp, vertical = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 400.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                WhiteNoiseSnackbarHost(snackbar)
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .imePadding()
+                            .whiteNoiseVerticalScroll()
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    PasscodeCoverHeader(state)
-                    if (evaluating) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text(
-                                text = stringResource(R.string.app_unlock_checking),
-                                modifier = Modifier.testTag("app.lock.checking"),
-                            )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 400.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        PasscodeCoverHeader(state)
+                        if (evaluating) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = stringResource(R.string.app_unlock_checking),
+                                    modifier = Modifier.testTag("app.lock.checking"),
+                                )
+                            }
+                        } else {
+                            actions()
                         }
-                    } else {
-                        actions()
                     }
                 }
-                WhiteNoiseSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
