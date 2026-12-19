@@ -6,6 +6,19 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - assertVisible:
     id: passcode.setup.dialog
 - assertVisible:
+    id: passcode.setup.kind.pin
+    selected: true
+- tapOn:
+    id: passcode.setup.kind.passphrase
+- assertVisible:
+    id: passcode.setup.kind.passphrase
+    selected: true
+- tapOn:
+    id: passcode.setup.kind.pin
+- assertVisible:
+    id: passcode.setup.kind.pin
+    selected: true
+- assertVisible:
     id: passcode.setup.save
     enabled: false
 - tapOn:

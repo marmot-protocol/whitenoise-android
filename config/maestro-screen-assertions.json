@@ -3651,6 +3651,24 @@
       "remaining": "Passphrases, invalid inputs, changes, interrupted setup and storage failures."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+      "symbol": "PasscodeKindPicker",
+      "bindings": [
+        {
+          "case": "app-lock-no-credential-warm-resume",
+          "opened_by": {
+            "id": "passcode.setup.kind.passphrase"
+          },
+          "selector": {
+            "id": "passcode.setup.kind.passphrase",
+            "selected": true
+          },
+          "scope": "Switch from PIN to passphrase and back before saving a PIN on a phone without a screen lock."
+        }
+      ],
+      "remaining": "Saving and changing a passphrase, clearing a partial entry when switching types."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
       "symbol": "AppLockSettingsScreen",
       "bindings": [
