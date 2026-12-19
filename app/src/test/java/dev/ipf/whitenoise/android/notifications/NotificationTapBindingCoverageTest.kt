@@ -27,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -266,6 +267,68 @@ class NotificationTapBindingCoverageTest {
             ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(legacyId))
             installDir.deleteRecursively()
         }
+    }
+
+    /** Building candidate content and action PendingIntents for message B or another kind must not mutate card A. */
+    @Test
+    fun candidatePendingIntentsDoNotMutateEarlierVisibleCardDestinations() {
+        val tokens = NotificationTapTokens.create(context)
+        val factory = NotificationInteractionFactory(context, tokens)
+        val tag = "account-a|group-a"
+        val targetA = NotificationTarget("account-a", "group-a", "msg-a", NotificationTargetKind.MESSAGE)
+        val targetB = NotificationTarget("account-a", "group-a", "msg-b", NotificationTargetKind.MESSAGE)
+
+        val contentA = factory.conversationPendingIntentForTarget(targetA, tag, acceptsDraft = true)
+        val contentB = factory.conversationPendingIntentForTarget(targetB, tag, acceptsDraft = true)
+        assertEquals(
+            targetA,
+            NotificationNavigation.parse(
+                shadowOf(contentA).savedIntent,
+                isTrustedTargetSignature = tokens::isValidTarget,
+                isTrustedTapToken = tokens::isValidForTarget,
+            ),
+        )
+        assertEquals(
+            targetB,
+            NotificationNavigation.parse(
+                shadowOf(contentB).savedIntent,
+                isTrustedTargetSignature = tokens::isValidTarget,
+                isTrustedTapToken = tokens::isValidForTarget,
+            ),
+        )
+
+        val membershipTag = "group-membership|account-a|group-a"
+        val adminTarget = NotificationTarget("account-a", "group-a", null, NotificationTargetKind.MESSAGE)
+        val removedTarget = NotificationTarget("account-a", "group-a", null, NotificationTargetKind.CHAT_LIST)
+        val adminIntent = factory.conversationPendingIntentForTarget(adminTarget, membershipTag, acceptsDraft = false)
+        val removedIntent = factory.conversationPendingIntentForTarget(removedTarget, membershipTag, acceptsDraft = false)
+        assertEquals(adminTarget, parse(shadowOf(adminIntent).savedIntent, tokens))
+        assertEquals(removedTarget, parse(shadowOf(removedIntent).savedIntent, tokens))
+
+        val actionTargetA = NotificationActionTarget(targetA, tag, LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID)
+        val actionTargetB = NotificationActionTarget(targetB, tag, LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID)
+        val markReadA = factory.markReadNotificationAction(actionTargetA)
+        val markReadB = factory.markReadNotificationAction(actionTargetB)
+        assertEquals(
+            "msg-a",
+            NotificationActions.parse(
+                shadowOf(markReadA.actionIntent).savedIntent,
+                isTrustedActionSignature = tokens::isValidActionSignature,
+            )?.target?.messageIdHex,
+        )
+        assertEquals(
+            "msg-b",
+            NotificationActions.parse(
+                shadowOf(markReadB.actionIntent).savedIntent,
+                isTrustedActionSignature = tokens::isValidActionSignature,
+            )?.target?.messageIdHex,
+        )
+
+        val presenter = source("notifications/LocalNotificationPresenter.kt")
+        assertFalse(
+            "content PendingIntent must be attached inside the card lock, not before pacing",
+            ".setContentIntent(interactions.conversationPendingIntent(" in presenter,
+        )
     }
 
     private fun isolatedNoBackupContext(dir: File): Context =

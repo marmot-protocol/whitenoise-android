@@ -220,7 +220,7 @@ internal class NotificationInteractionFactory(
             }
         return PendingIntent.getBroadcast(
             context,
-            NotificationActions.requestCode(kind, actionTarget.notificationTag),
+            NotificationActions.requestCode(kind, actionTarget.notificationTag, actionTarget.target.messageIdHex),
             actionIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
         )
@@ -232,13 +232,19 @@ internal class NotificationInteractionFactory(
     ): PendingIntent {
         val acceptsDraft = update.trigger == NotificationTriggerFfi.NEW_MESSAGE && update.reactionEmoji.isNullOrBlank()
         val target = NotificationNavigation.fromUpdate(update)
+        return conversationPendingIntentForTarget(target, tag, acceptsDraft)
+    }
+
+    /** Builds a destination-scoped content PendingIntent for [target] under card token key [tag]. */
+    internal fun conversationPendingIntentForTarget(
+        target: NotificationTarget?,
+        tag: String,
+        acceptsDraft: Boolean,
+    ): PendingIntent {
         val signature = target?.takeIf { acceptsDraft }?.let { tapTokens.signatureFor(tag, it) }
         val tapIntent =
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                // Key the tap target on the notification tag (per-conversation
-                // for messages) so the accumulating card always reopens the
-                // same conversation. PendingIntents compare by URI, not extras.
                 target?.let { destination ->
                     if (signature != null) {
                         NotificationNavigation.applyBoundToIntent(this, destination, tag, signature)
@@ -248,9 +254,15 @@ internal class NotificationInteractionFactory(
                     }
                 }
             }
+        val code =
+            if (target != null) {
+                NotificationNavigation.requestCode(tag, target)
+            } else {
+                NotificationNavigation.requestCode(tag)
+            }
         return PendingIntent.getActivity(
             context,
-            NotificationNavigation.requestCode(tag),
+            code,
             tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                 if (signature != null) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,

@@ -122,7 +122,7 @@ class LocalNotificationPresenter(
             dismissalRetryDelay,
             activeNotificationsProvider,
         )
-    private val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement)
+    private val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement, interactions)
     private val replyCompletion = NotificationReplyCompletion(context, publisher)
     private val senderNameRefresh =
         NotificationSenderNameRefresh(
@@ -505,7 +505,6 @@ class LocalNotificationPresenter(
                                     silent = silentChild,
                                 )
                             }.setSmallIcon(R.drawable.ic_stat_whitenoise)
-                            .setContentIntent(interactions.conversationPendingIntent(update, tag))
                             .setCategory(decision.category)
                             .setPriority(decision.importance.toCompatPriority())
                             .setShowWhen(true)
@@ -690,6 +689,9 @@ class LocalNotificationPresenter(
                                 categoryAllowsPost() && showStillAllowed() && rewriteLease?.dismissed?.get() != true
                             },
                             messaging = messagingPost,
+                            attachContentIntent = {
+                                builder.setContentIntent(interactions.conversationPendingIntent(update, tag))
+                            },
                             messageActions = messageActions,
                             shortcutReactorIdentity = reactorIdentity?.takeIf { heldShortcutId != null },
                             reactionInlineArtwork = reactionInlineArtwork,
@@ -886,6 +888,7 @@ class LocalNotificationPresenter(
         applyMessagingStyle(plan, messaging.sender, presentationTimestampMs, carried, plan.emojiArtworkUri)
         awaitShowBarrier(ConversationCardBarrier.BEFORE_WRITE, plan.tag, plan.id)
         if (!plan.showStillAllowed()) return false
+        plan.attachContentIntent()
         val messageActions = plan.messageActions
         messageActions?.refreshInLock?.invoke()
         val hasCleanRetry =
@@ -908,9 +911,10 @@ class LocalNotificationPresenter(
         plan.shortcutReactorIdentity?.let { reactor ->
             plan.builder.setStyle(reactionStyle(plan.content, reactor, presentationTimestampMs))
         }
-        val notification = buildSettled(plan)
         awaitShowBarrier(ConversationCardBarrier.BEFORE_WRITE, plan.tag, plan.id)
         if (!plan.showStillAllowed()) return false
+        plan.attachContentIntent()
+        val notification = buildSettled(plan)
         val buildRetry: (() -> Notification)? =
             {
                 plan.builder
@@ -1182,6 +1186,7 @@ private data class CardPublicationPlan(
     val showStillAllowed: () -> Boolean,
     val finalPostAllowed: () -> Boolean,
     val messaging: MessagingPostContext?,
+    val attachContentIntent: () -> Unit,
     val messageActions: NotificationMessageActions?,
     val shortcutReactorIdentity: NotificationIdentityImage?,
     val reactionInlineArtwork: Boolean,
