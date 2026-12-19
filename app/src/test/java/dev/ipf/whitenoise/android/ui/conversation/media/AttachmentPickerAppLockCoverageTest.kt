@@ -52,16 +52,14 @@ class AttachmentPickerAppLockCoverageTest {
                 "locationPermissionLauncher",
                 "documentPickerLauncher",
             )
-        launchers.forEach { property ->
-            assertTrue(
-                "$property must bind rememberOriginGuardedResultLauncher with a non-empty onLaunchUnavailable handler",
-                hasGuardedLauncherWithRecovery(source, property),
-            )
-        }
+        assertTrue(
+            "ConversationScreen must bind exactly ${launchers.size} guarded launchers with direct recovery notices",
+            allGuardedLaunchersHaveRecovery(source, launchers),
+        )
         SILENT_HANDLER_FIXTURES.forEach { badSource ->
             assertFalse(
-                "negative fixture must reject silent/commented handler: $badSource",
-                hasGuardedLauncherWithRecovery(badSource, "contactPickerLauncher"),
+                "negative fixture must reject silent, duplicate, or fallback handler: $badSource",
+                allGuardedLaunchersHaveRecovery(badSource, listOf("contactPickerLauncher")),
             )
         }
         assertTrue("a full shelf must explain a refused capture", "onRejected =" in source)
@@ -137,15 +135,29 @@ class AttachmentPickerAppLockCoverageTest {
         )
 }
 
-private fun hasGuardedLauncherWithRecovery(
+private val GUARDED_LAUNCHER_CALL = Regex("""\brememberOriginGuardedResultLauncher\s*\(""")
+
+private fun allGuardedLaunchersHaveRecovery(
     source: String,
-    propertyName: String,
+    expectedProperties: List<String>,
 ): Boolean {
     val blanked = blankCommentsAndStrings(source)
+    val totalCalls = GUARDED_LAUNCHER_CALL.findAll(blanked).count()
+    return totalCalls == expectedProperties.size &&
+        expectedProperties.all { property -> hasUniqueGuardedLauncherWithRecovery(blanked, property) }
+}
+
+private fun hasUniqueGuardedLauncherWithRecovery(
+    blanked: String,
+    propertyName: String,
+): Boolean {
+    val propertyDecls = Regex("""\bval\s+$propertyName\b""").findAll(blanked).count()
     val declarationPattern = Regex("""\bval\s+$propertyName\s*=\s*rememberOriginGuardedResultLauncher\s*\(""")
-    val match = declarationPattern.find(blanked) ?: return false
+    val match = if (propertyDecls == 1) declarationPattern.find(blanked) else null
     val callArgs =
-        runCatching { blanked.substring(match.range.first).propertyInitializerCall(propertyName) }.getOrNull()
+        match?.let {
+            runCatching { blanked.substring(it.range.first).propertyInitializerCall(propertyName) }.getOrNull()
+        }
     val innerArgs = callArgs?.takeIf { it.startsWith("(") && it.endsWith(")") }?.drop(1)?.dropLast(1)
     val handler = innerArgs?.let(::topLevelNamedArguments)?.get("onLaunchUnavailable")?.trim()
     return handler != null && presentsRecoveryNotice(handler)
@@ -187,6 +199,14 @@ private val SILENT_HANDLER_FIXTURES =
             "val locationPermissionLauncher = rememberOriginGuardedResultLauncher(" +
             "a, b, c, onLaunchUnavailable = { /* ) */ " +
             "appState.present(R.string.location_permission_denied) }) {}",
+        "if (false) { val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {} }\n" +
+            "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { Unit }) {}",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}" +
+            ".takeIf { true } ?: rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { Unit }) {}",
     )
 
 private val DIRECT_PRESENT_LAMBDA =
