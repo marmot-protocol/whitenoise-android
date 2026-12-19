@@ -136,7 +136,8 @@ class TranslationSettingsWarningTest {
         state.save(chat, enabled = false)
         composeRule.setContent { WhiteNoiseTheme { ChatPicker(state, TRANSLATION_ENABLED) } }
         val onLabel = context.getString(R.string.setting_on)
-        composeRule.onNode(hasText(context.getString(R.string.setting_use_account_default)) and hasText(onLabel)).performClick()
+        val defaultLabel = context.getString(R.string.setting_use_account_default)
+        composeRule.onNode(hasText(defaultLabel) and hasText(onLabel)).performClick()
         awaitSaved { state.translationSettings(chat).enabled.explicitValue == null }
         assertTrue(state.translationChoiceForChat(ACCOUNT, GROUP).enabled)
     }

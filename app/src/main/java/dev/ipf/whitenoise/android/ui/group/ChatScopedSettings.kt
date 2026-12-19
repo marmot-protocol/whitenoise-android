@@ -24,8 +24,11 @@ import dev.ipf.whitenoise.android.ui.settings.scopedSettingRow
 /** The test tag of [spec]'s row in a chat's Chat settings. */
 internal fun chatSettingRowTag(spec: ScopedSettingSpec<*>): String = "chat_info.${spec.key.id}"
 
-/** The chat's overview collects both translation settings in one destination and hides group-only controls from DMs. */
-internal fun chatScopedSettings(isDm: Boolean): List<ScopedSettingSpec<*>> = SCOPED_SETTINGS.filterNot { it == TRANSLATION_TARGET || (isDm && it.groupsOnly) }
+/** The chat overview combines translation settings and hides group-only controls from DMs. */
+internal fun chatScopedSettings(isDm: Boolean): List<ScopedSettingSpec<*>> =
+    SCOPED_SETTINGS.filterNot { spec ->
+        spec == TRANSLATION_TARGET || (isDm && spec.groupsOnly)
+    }
 
 /** Each scoped setting's row state in this chat. */
 @Composable

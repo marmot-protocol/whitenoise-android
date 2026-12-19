@@ -125,7 +125,7 @@ internal fun <T> WhiteNoiseChoicePage(
                         item(key = "empty") {
                             Text(
                                 emptyText,
-                                modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.Related, vertical = WhiteNoiseSpacing.CompactScreenMargin),
+                                modifier = Modifier.padding(EmptyChoicePadding),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -183,3 +183,6 @@ internal const val PINNED_CHOICE_INDEX = -1
 
 /** Rows kept above the current choice when the page opens scrolled to it. */
 private const val ROWS_ABOVE_SELECTED = 2
+
+private val EmptyChoicePadding =
+    PaddingValues(horizontal = WhiteNoiseSpacing.Related, vertical = WhiteNoiseSpacing.CompactScreenMargin)

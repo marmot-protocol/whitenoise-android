@@ -104,13 +104,15 @@ class SettingsSearchNavigationTest {
     fun accountTargetLanguageSearchOpensTheCatalogFromTheCombinedRow() {
         mount(withAccount = true)
         search("target language")
-        composeRule.onNodeWithTag("settings.search.result.ChatDefaults.translation.target").performScrollTo().performClick()
+        composeRule
+            .onNodeWithTag("settings.search.result.ChatDefaults.translation.target")
+            .performScrollTo()
+            .performClick()
         composeRule.onNodeWithTag("translation.language.search").assertDoesNotExist()
         composeRule.onNodeWithTag("settings.account.translation.enabled").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("translation.language.search").assertIsDisplayed()
-        composeRule
-            .onNode(hasContentDescription(context.getString(R.string.back)) and hasAnyAncestor(hasTestTag(WHITE_NOISE_CHOICE_PAGE_TAG)))
-            .performClick()
+        val back = hasContentDescription(context.getString(R.string.back))
+        composeRule.onNode(back and hasAnyAncestor(hasTestTag(WHITE_NOISE_CHOICE_PAGE_TAG))).performClick()
         composeRule.onNodeWithTag("translation.language.search").assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.translation_privacy_warning)).assertIsDisplayed()
     }

@@ -71,11 +71,21 @@ class DropdownAnchorPositionTest {
         )
         assertEquals(
             IntOffset(232, 150),
-            zero.calculatePosition(IntRect(312, 100, 360, 150), IntSize(360, 700), LayoutDirection.Rtl, IntSize(120, 200)),
+            zero.calculatePosition(
+                IntRect(312, 100, 360, 150),
+                IntSize(360, 700),
+                LayoutDirection.Rtl,
+                IntSize(120, 200),
+            ),
         )
         assertEquals(
             IntOffset(10, 150),
-            zero.calculatePosition(IntRect(312, 100, 360, 150), IntSize(360, 700), LayoutDirection.Rtl, IntSize(350, 200)),
+            zero.calculatePosition(
+                IntRect(312, 100, 360, 150),
+                IntSize(360, 700),
+                LayoutDirection.Rtl,
+                IntSize(350, 200),
+            ),
         )
     }
 

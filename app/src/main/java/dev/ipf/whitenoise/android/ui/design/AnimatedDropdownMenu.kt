@@ -57,14 +57,7 @@ internal fun AnimatedDropdownMenu(
     backRegistration: KeyboardSafePopupBackRegistration? = null,
     content: @Composable ColumnScope.(PopupSurfaceMotion) -> Unit,
 ) {
-    val density = LocalDensity.current
-    val position =
-        remember(density, offset) {
-            with(density) {
-                val horizontalMargin = WhiteNoiseSpacing.Related.roundToPx()
-                DropdownAnchorPositionProvider(offset.x.roundToPx(), offset.y.roundToPx(), 48.dp.roundToPx(), horizontalMargin)
-            }
-        }
+    val position = rememberDropdownAnchorPosition(offset)
 
     val body: @Composable (PopupSurfaceMotion) -> Unit = { surface ->
         Surface(
@@ -124,6 +117,22 @@ internal fun AnimatedDropdownMenu(
                 ),
         ) {
             Box(surface.modifier()) { body(surface) }
+        }
+    }
+}
+
+/** Resolves the popup offsets and window margins at the current display density. */
+@Composable
+private fun rememberDropdownAnchorPosition(offset: DpOffset): DropdownAnchorPositionProvider {
+    val density = LocalDensity.current
+    return remember(density, offset) {
+        with(density) {
+            DropdownAnchorPositionProvider(
+                dx = offset.x.roundToPx(),
+                dy = offset.y.roundToPx(),
+                verticalMargin = 48.dp.roundToPx(),
+                horizontalMargin = WhiteNoiseSpacing.Related.roundToPx(),
+            )
         }
     }
 }

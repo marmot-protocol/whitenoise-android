@@ -150,9 +150,12 @@ private fun <T : Any> accountRowState(
     appState: WhiteNoiseAppState,
     spec: ScopedSettingSpec<T>,
     accountRef: String?,
-): ScopedSettingRowState? = appState.settingForAccount(spec.key, accountRef)?.let { spec.rowState(it, SettingLevel.Account) }
+): ScopedSettingRowState? {
+    val setting = appState.settingForAccount(spec.key, accountRef) ?: return null
+    return spec.rowState(setting, SettingLevel.Account)
+}
 
-/** The account picker; it saves to [accountRef], the account it opened for, whatever account is active by then. */
+/** Saves the choice to [accountRef], the account that opened the picker. */
 @Composable
 private fun <T : Any> AccountSettingPicker(
     appState: WhiteNoiseAppState,

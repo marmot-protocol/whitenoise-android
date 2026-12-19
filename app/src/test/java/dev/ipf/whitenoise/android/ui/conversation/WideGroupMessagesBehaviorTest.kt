@@ -154,20 +154,7 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
                 profileReader = { null },
             )
         appState.saveWideDevice(true)
-        val groupController =
-            ConversationController(
-                appState = appState,
-                initialGroup =
-                    UiOtherFixtures.groupRecord("group-wide", "nostr-group-wide").copy(name = "Design team"),
-                initialMemberSnapshot =
-                    GroupMemberSnapshot(
-                        listOf(
-                            AppGroupMemberRecordFfi("self-a", account = "account-a", local = true),
-                            AppGroupMemberRecordFfi("member-b", account = null, local = false),
-                            AppGroupMemberRecordFfi("member-c", account = null, local = false),
-                        ),
-                    ),
-            )
+        val groupController = wideSettingsGroup(appState)
         composeRule.setContent {
             WhiteNoiseTheme {
                 GroupDetailsScreen(appState = appState, controller = groupController, onBack = {}, onLeft = {})
@@ -202,6 +189,22 @@ class WideGroupMessagesBehaviorTest : WideGroupMessagesTestFixtures() {
         composeRule.awaitSavedSettingUi(hasTestTag(row) and hasText("On") and deviceSource)
         groupController.onCleared()
     }
+
+    /** Creates the group used to test a chat-local Wide group messages override. */
+    private fun wideSettingsGroup(appState: WhiteNoiseAppState): ConversationController =
+        ConversationController(
+            appState = appState,
+            initialGroup =
+                UiOtherFixtures.groupRecord("group-wide", "nostr-group-wide").copy(name = "Design team"),
+            initialMemberSnapshot =
+                GroupMemberSnapshot(
+                    listOf(
+                        AppGroupMemberRecordFfi("self-a", account = "account-a", local = true),
+                        AppGroupMemberRecordFfi("member-b", account = null, local = false),
+                        AppGroupMemberRecordFfi("member-c", account = null, local = false),
+                    ),
+                ),
+        )
 
     /** Direct messages have no Wide group messages row in Chat settings. */
     @Test

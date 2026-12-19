@@ -130,9 +130,27 @@ class ScopedSettingKitScreenshotTest {
         /** Account and chat rows showing inherited and explicitly set values. */
         val ROW_STATES =
             listOf(
-                ScopedSettingRowState(WIDE_GROUP_MESSAGES, "On", SettingSource.Device, SettingLevel.Account, setHere = false),
-                ScopedSettingRowState(WIDE_GROUP_MESSAGES, "Off", SettingSource.Account, SettingLevel.Account, setHere = true),
-                ScopedSettingRowState(WIDE_GROUP_MESSAGES, "Off", SettingSource.Account, SettingLevel.Chat, setHere = false),
+                ScopedSettingRowState(
+                    WIDE_GROUP_MESSAGES,
+                    "On",
+                    SettingSource.Device,
+                    SettingLevel.Account,
+                    setHere = false,
+                ),
+                ScopedSettingRowState(
+                    WIDE_GROUP_MESSAGES,
+                    "Off",
+                    SettingSource.Account,
+                    SettingLevel.Account,
+                    setHere = true,
+                ),
+                ScopedSettingRowState(
+                    WIDE_GROUP_MESSAGES,
+                    "Off",
+                    SettingSource.Account,
+                    SettingLevel.Chat,
+                    setHere = false,
+                ),
                 ScopedSettingRowState(WIDE_GROUP_MESSAGES, "On", SettingSource.Chat, SettingLevel.Chat, setHere = true),
             )
     }

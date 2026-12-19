@@ -150,7 +150,10 @@ class GroupAdvancedSettingsIconsTest {
     }
 
     /** Restricts [matcher] to the chat's preference sections. */
-    private fun inPreferences(matcher: SemanticsMatcher): SemanticsMatcher = matcher and hasAnyAncestor(hasTestTag(PREFERENCES_TAG))
+    private fun inPreferences(matcher: SemanticsMatcher): SemanticsMatcher {
+        val preferences = hasAnyAncestor(hasTestTag(PREFERENCES_TAG))
+        return matcher and preferences
+    }
 
     /** Scrolls the preferences into view and captures their visible bounds. */
     private fun capture(name: String) {

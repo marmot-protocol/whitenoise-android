@@ -37,7 +37,14 @@ class ComposerToolbarLevelPageTest {
         var explicit by mutableStateOf<ComposerToolbarSettings?>(ComposerToolbarSettings(listOf(ComposerShortcut.More)))
         val saves = mutableListOf<ComposerToolbarSettings?>()
         rule.setUiOtherContent {
-            val request = ScopedSettingEditRequest(explicit, factory, onDismiss = {}, onSelect = { saves += it }, level = SettingLevel.Chat)
+            val request =
+                ScopedSettingEditRequest(
+                    explicit,
+                    factory,
+                    onDismiss = {},
+                    onSelect = { saves += it },
+                    level = SettingLevel.Chat,
+                )
             ComposerToolbarLevelPage(request)
         }
 
@@ -54,7 +61,15 @@ class ComposerToolbarLevelPageTest {
         var parent by mutableStateOf(factory)
         val saves = mutableListOf<ComposerToolbarSettings?>()
         rule.setUiOtherContent {
-            ComposerToolbarLevelPage(ScopedSettingEditRequest(null, parent, onDismiss = {}, onSelect = { saves += it }, level = SettingLevel.Chat))
+            ComposerToolbarLevelPage(
+                ScopedSettingEditRequest(
+                    null,
+                    parent,
+                    onDismiss = {},
+                    onSelect = { saves += it },
+                    level = SettingLevel.Chat,
+                ),
+            )
         }
 
         rule.runOnIdle { parent = ResolvedSetting(camera, SettingSource.Account, camera) }

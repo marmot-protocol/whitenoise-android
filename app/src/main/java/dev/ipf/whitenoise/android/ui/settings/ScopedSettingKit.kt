@@ -64,7 +64,9 @@ internal fun SettingsGroupScope.scopedSettingRow(
 ) {
     val spec = state.spec
     row(spec.key.id) { context ->
-        val scope = stringResource(if (state.level == SettingLevel.Chat) R.string.setting_this_chat else R.string.setting_this_account)
+        val scopeLabel =
+            if (state.level == SettingLevel.Chat) R.string.setting_this_chat else R.string.setting_this_account
+        val scope = stringResource(scopeLabel)
         val inheritedFrom =
             if (state.source == SettingSource.Account) R.string.setting_from_account else R.string.setting_from_device
         val inheritedLabel = stringResource(inheritedFrom)
@@ -75,7 +77,12 @@ internal fun SettingsGroupScope.scopedSettingRow(
             onClick = onOpen,
             modifier = Modifier.testTag(tag).semantics { if (!state.setHere) stateDescription = inheritedLabel },
             leading = null,
-            value = if (state.setHere) stringResource(R.string.setting_value_with_detail, state.label, scope) else state.label,
+            value =
+                if (state.setHere) {
+                    stringResource(R.string.setting_value_with_detail, state.label, scope)
+                } else {
+                    state.label
+                },
         )
     }
 }
@@ -136,7 +143,11 @@ internal fun <T : Any> scopedDefaultSubtitle(
         valueLabel
     } else {
         valueLabel + "\n" +
-            pluralStringResource(R.plurals.setting_customized_in_chats, request.customizedChats, request.customizedChats)
+            pluralStringResource(
+                R.plurals.setting_customized_in_chats,
+                request.customizedChats,
+                request.customizedChats,
+            )
     }
 
 /**
