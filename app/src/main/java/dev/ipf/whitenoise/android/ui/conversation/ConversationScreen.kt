@@ -158,7 +158,7 @@ internal fun ConversationScreen(
     // When opened from a chat-list message-body search hit (issue #290), the matched message id to scroll to and
     // briefly highlight once the timeline has paged it in. Null for every normal open path.
     focusMessageId: String? = null,
-    // True only when focusMessageId came from a search result, which lands with the search rules (#1945).
+    // Search results (#1945) and profile last-message jumps (#4892) share the search landing rules.
     focusFromSearch: Boolean = false,
     // Advances for repeated shell-level focus requests to the same message.
     focusMessageRequestId: Long = 0L,
@@ -1085,7 +1085,11 @@ internal fun ConversationScreen(
             acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
-    val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitConversationRoute)
+    val exitConversation =
+        rememberProfileJumpExit(presentationState, scrollCoordinator, staged, exitConversationRoute) {
+            composerDismissInProgressState.value = true
+            keyboardController?.hide()
+        }
     ChatsReturnShortcut(available = !freezeRoutePresentation && !transcriptRoutedAway, exit = exitConversation)
 
     ConversationImportedShareEffects(staged)
@@ -1478,6 +1482,7 @@ internal fun ConversationScreen(
             transcriptRoutedAway = transcriptRoutedAway,
             filterSheetOpen = conversationSearchState.filterSheetOpen,
             systemBackClosesConversation = systemBackClosesConversation,
+            surfaceState = presentationState,
             textSelectionActive = textSelectionMessageId != null,
             messageSelectionActive = selectionMode,
             navigationState = navigationState,
@@ -1879,15 +1884,9 @@ internal fun ConversationScreen(
             ttsFocusSessionId,
             navigationState.focusTargetRetry.generation,
         ) {
-            /** Reads the latest route- and account-scoped focus target for this effect generation. */
-            fun latestFocusMessageId(): String? =
-                resolveConversationFocusMessageId(
-                    appState,
-                    ttsFocusSessionId,
-                    focusMessageId,
-                    conversationAccountRef,
-                    controller.group.groupIdHex,
-                )
+            val latestFocusMessageId: () -> String? = {
+                latestFocusId(appState, controller, conversationAccountRef, ttsFocusSessionId, focusMessageId)
+            }
 
             var focus = latestFocusMessageId() ?: return@LaunchedEffect
             val navigationRequest = navigationState.beginRouteFocus()
@@ -1981,7 +1980,7 @@ internal fun ConversationScreen(
     val openDetailsFromHeader: () -> Unit = {
         settingsMotion.launchFromComposer(captureMenuImeBackdrop(displayedMenuImeBottom, imeInsets.getBottom(density)))
         keyboardController?.hide()
-        showDetails = true
+        presentationState.openDetailsManually()
     }
     val openConversationSearch =
         navigationState.searchShortcut(!freezeRoutePresentation && !transcriptRoutedAway && !selectionMode) {

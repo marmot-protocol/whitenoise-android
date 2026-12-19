@@ -192,6 +192,14 @@
         "test_ids": [
           "CON-002"
         ]
+      },
+      {
+        "surface": "Profile jumps reuse search-result landing with availability checks and Retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "messageNavigator.landSearchFocus(",
+        "test_ids": [
+          "PRO-016"
+        ]
       }
     ]
   },

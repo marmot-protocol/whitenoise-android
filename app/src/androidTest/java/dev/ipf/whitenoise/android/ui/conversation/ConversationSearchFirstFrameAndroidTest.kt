@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +27,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppPhase
@@ -58,6 +61,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +82,52 @@ class ConversationSearchFirstFrameAndroidTest {
 
     @Test
     fun olderSearchHitSurvivesPauseDuringFirstPlacement() = assertFirstDrawAtHit(pauseDuringPlacement = true)
+
+    /** A roster profile jump shows the older message and consumes Back inside the conversation. */
+    @Test
+    fun profileJumpLandsOnOlderMessageAndBackReturnsToGroupDetails() {
+        val fixture = composeRule.runOnUiThread { OlderSearchHitFixture() }
+        val surface = ConversationSurfaceState(returnToGroupDetailsInitially = true)
+        val leftConversation = AtomicBoolean()
+        try {
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
+            composeRule.runOnUiThread { ConversationTranscriptDrawProbe.observer = fixture::recordFirstDraw }
+            composeRule.setContent {
+                fixture.RenderConversation(0.dp, routeInMotion = false, surfaceState = surface) {
+                    leftConversation.set(true)
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.jumpRequested.isCompleted }
+            fixture.jumpReply.complete(Unit)
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.firstDraw.get() != null }
+            val first = checkNotNull(fixture.firstDraw.get())
+            assertTrue("older profile target must be visible", "msg:${fixture.targetId}" in first.visibleItemKeys)
+
+            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            // UiDevice.pressBack() reports injection success, not the Back effect: retry only while it
+            // reports failure, then wait for the group-details surface the consumed Back must show.
+            var backDispatched = false
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+                val shown =
+                    runCatching { composeRule.onNodeWithTag("chat_info.list").assertIsDisplayed() }.isSuccess
+                if (!shown && !backDispatched) {
+                    backDispatched = device.pressBack()
+                }
+                shown
+            }
+            composeRule.onNodeWithTag("chat_info.list").assertIsDisplayed()
+            composeRule.runOnIdle {
+                assertFalse(surface.returnToGroupDetailsOnBack.value)
+                assertFalse(leftConversation.get())
+            }
+        } finally {
+            composeRule.runOnUiThread {
+                ConversationTranscriptDrawProbe.observer = null
+                fixture.controller.onCleared()
+                fixture.jumpReply.cancel()
+            }
+        }
+    }
 
     /** A real Close tap restores the painted bookmark while the older page is still suspended. */
     @Test
@@ -334,12 +384,14 @@ private class OlderSearchHitFixture(
         if (frame.controller === controller) firstDraw.compareAndSet(null, frame)
     }
 
-    /** Mounts the conversation with an optional first-draw search target. */
+    /** Mounts the real conversation surface with an optional search target and group-details return. */
     @Composable
     fun RenderConversation(
         searchChromeInset: Dp,
         routeInMotion: Boolean,
+        surfaceState: ConversationSurfaceState? = null,
         focusFromSearch: Boolean = true,
+        onBack: () -> Unit = {},
     ) {
         ObserveRootDraws()
         CompositionLocalProvider(LocalConversationScrollEvidenceSink provides this) {
@@ -349,7 +401,8 @@ private class OlderSearchHitFixture(
                         appState = appState,
                         chat = chat,
                         controller = controller,
-                        onBack = {},
+                        onBack = onBack,
+                        surfaceState = surfaceState,
                         focusMessageId = targetId.takeIf { focusFromSearch },
                         focusFromSearch = focusFromSearch,
                         chatListOpen = true,

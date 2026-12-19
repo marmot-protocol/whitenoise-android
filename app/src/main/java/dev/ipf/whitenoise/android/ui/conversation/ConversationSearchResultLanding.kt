@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import androidx.compose.runtime.Composable
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageAvailability
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import java.util.Locale
 
@@ -40,21 +43,61 @@ internal fun searchTargetLanding(
     when {
         hidden || availability == MessageAvailability.MISSING -> SearchTargetLanding.UNAVAILABLE
         availability != MessageAvailability.AVAILABLE -> SearchTargetLanding.RETRY
-        target != null && target.noLongerShowable(nowMillis) -> SearchTargetLanding.UNAVAILABLE
+        target != null && target.isNoLongerShowableAt(nowMillis) -> SearchTargetLanding.UNAVAILABLE
         else -> SearchTargetLanding.NAVIGATE
     }
 
 /** Whether a loaded row may no longer be presented as the message search found. */
-private fun TimelineMessageRecordFfi.noLongerShowable(nowMillis: Long): Boolean =
+internal fun TimelineMessageRecordFfi.isNoLongerShowableAt(nowMillis: Long): Boolean =
     deleted || invalidationStatus != null || isRetentionExpiredForSearch(this, nowMillis)
+
+/**
+ * Every exit path (header arrow, shortcut, system Back) first honours a pending profile return.
+ */
+@Composable
+internal fun rememberProfileJumpExit(
+    surfaceState: ConversationSurfaceState,
+    scrollCoordinator: ConversationScrollCoordinator,
+    staged: ConversationStagedAttachments,
+    exitRoute: () -> Unit,
+    dismissComposer: () -> Unit,
+): () -> Unit {
+    val exitConversation = rememberConversationExit(scrollCoordinator, staged, exitRoute)
+    return {
+        if (surfaceState.consumeDetailsReturn()) {
+            scrollCoordinator.cancelForegroundRestoreForUserIntent()
+            dismissComposer()
+        } else {
+            exitConversation()
+        }
+    }
+}
+
+/**
+ * The latest route- and account-scoped focus target for a focus effect, or [focusMessageId] itself
+ * outside a read-aloud session. Moved out of ConversationScreen so its effect stays within budget.
+ */
+internal fun latestFocusId(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    conversationAccountRef: String?,
+    ttsFocusSessionId: Long?,
+    focusMessageId: String?,
+): String? =
+    resolveConversationFocusMessageId(
+        appState,
+        ttsFocusSessionId,
+        focusMessageId,
+        conversationAccountRef,
+        controller.group.groupIdHex,
+    )
 
 /** The canonical spelling of a message id, as MDK stores it: trimmed lowercase hex. */
 internal fun canonicalMessageId(messageIdHex: String): String = messageIdHex.trim().lowercase(Locale.ROOT)
 
 /**
- * Whether an opened conversation lands its focus target as a global-search result. Only an open that came from
- * search does; a voice, playback or attachment-speech destination keeps its own landing and wording, even though it
- * also names a message to focus.
+ * Whether a focused conversation uses search-result landing. Search results and profile last-message
+ * jumps share it; voice, playback and attachment-speech destinations keep their own landing and wording.
  */
 internal fun landsAsSearchResult(
     focusMessageId: String?,
@@ -112,7 +155,7 @@ internal suspend fun landSearchResult(steps: SearchResultLandingSteps): SearchTa
             val placement =
                 steps.center {
                     val current = steps.loadedRecord() ?: loadedRecord
-                    steps.hidden() || current?.noLongerShowable(steps.nowMillis()) == true
+                    steps.hidden() || current?.isNoLongerShowableAt(steps.nowMillis()) == true
                 }
             if (!steps.ownsNavigation() || placement == SearchResultPlacementOutcome.SUPERSEDED) return null
             if (placement == SearchResultPlacementOutcome.UNAVAILABLE) {

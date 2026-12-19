@@ -157,6 +157,7 @@ internal fun ConversationBackHandler(
     transcriptRoutedAway: Boolean,
     filterSheetOpen: Boolean,
     systemBackClosesConversation: Boolean,
+    surfaceState: ConversationSurfaceState,
     textSelectionActive: Boolean,
     messageSelectionActive: Boolean,
     navigationState: ConversationNavigationState,
@@ -186,11 +187,13 @@ internal fun ConversationBackHandler(
             composerDismissInProgress = composerDismissInProgress,
         )
 
+    val backAction = currentBackAction()
+    val transcriptHandlesBack = !transcriptRoutedAway && !filterSheetOpen
+    val returnsToDetails = surfaceState.returnToGroupDetailsOnBack.value
     BackHandler(
         enabled =
-            !transcriptRoutedAway &&
-                !filterSheetOpen &&
-                (systemBackClosesConversation || currentBackAction() != ConversationBackAction.NAVIGATE_UP),
+            transcriptHandlesBack &&
+                (systemBackClosesConversation || returnsToDetails || backAction != ConversationBackAction.NAVIGATE_UP),
     ) {
         scrollCoordinator.cancelForegroundRestoreForUserIntent()
         dev.ipf.whitenoise.android.state.WarmResumeTrace.conversationPhase(

@@ -222,6 +222,14 @@
         "test_ids": [
           "ACC-001"
         ]
+      },
+      {
+        "surface": "Group-scoped profile section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheet.kt",
+        "anchor": "ProfileSheetGroupSection(",
+        "test_ids": [
+          "PRO-016"
+        ]
       }
     ]
   },

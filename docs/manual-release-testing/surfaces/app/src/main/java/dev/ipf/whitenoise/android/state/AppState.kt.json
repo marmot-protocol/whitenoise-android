@@ -262,6 +262,14 @@
         "test_ids": [
           "MED-087"
         ]
+      },
+      {
+        "surface": "Pending profile sheet ownership",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "internal val pendingProfileSheet",
+        "test_ids": [
+          "PRO-016"
+        ]
       }
     ]
   },

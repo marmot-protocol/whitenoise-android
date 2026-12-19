@@ -21,6 +21,14 @@ internal class PendingProfileSheet {
     var pendingProfileNpub by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * The group member list or message this profile was opened from (#4892). Owned by this
+     * presentation generation, so it never follows the sheet into the next profile; null for
+     * every entry point outside a group.
+     */
+    var pendingProfileGroupContext by mutableStateOf<ProfileGroupContext?>(null)
+        private set
+
     /** Ephemeral metadata carried by a live user-directory result. */
     var pendingProfileMetadata by mutableStateOf<UserProfileMetadataFfi?>(null)
         private set
@@ -36,11 +44,13 @@ internal class PendingProfileSheet {
     var pendingProfileGroupsInCommon by mutableStateOf(false)
         private set
 
+    /** Opens a profile link as a fresh presentation without carrying any previous group or launch origin. */
     fun presentProfilePayload(raw: String): Boolean {
         val link = ProfileLink.parse(raw) ?: return false
         pendingProfilePresentationId++
         pendingProfileContour = null
         pendingProfileOrigin = null
+        pendingProfileGroupContext = null
         pendingProfileGroupsInCommon = false
         pendingProfileMetadata = null
         pendingProfileFromDiscovery = false
@@ -48,21 +58,25 @@ internal class PendingProfileSheet {
         return true
     }
 
+    /** Pins the source geometry and optional group to this presentation before publishing its target. */
     fun presentProfileWithContour(
         npub: String,
         groupsInCommon: Boolean,
         origin: Rect?,
         contour: SettingsContour?,
+        groupContext: ProfileGroupContext? = null,
     ) {
         pendingProfilePresentationId++
         pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
         pendingProfileContour = contour
+        pendingProfileGroupContext = groupContext
         pendingProfileGroupsInCommon = groupsInCommon
         pendingProfileMetadata = null
         pendingProfileFromDiscovery = false
         pendingProfileNpub = npub
     }
 
+    /** Preserves search metadata for the new target and clears any prior group binding. */
     fun presentDiscoveredProfile(
         npub: String,
         profile: UserProfileMetadataFfi?,
@@ -71,16 +85,19 @@ internal class PendingProfileSheet {
         pendingProfilePresentationId++
         pendingProfileContour = null
         pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
+        pendingProfileGroupContext = null
         pendingProfileGroupsInCommon = false
         pendingProfileMetadata = profile
         pendingProfileFromDiscovery = true
         pendingProfileNpub = npub
     }
 
+    /** Retires the presentation ID so in-flight lookups cannot update a later sheet. */
     fun clearPresentedProfile() {
         pendingProfilePresentationId++
         pendingProfileContour = null
         pendingProfileOrigin = null
+        pendingProfileGroupContext = null
         pendingProfileGroupsInCommon = false
         pendingProfileNpub = null
         pendingProfileMetadata = null

@@ -71,7 +71,7 @@ class ProfileStartGroupNavigationTest {
                     profileGroupForegroundState = foreground,
                     secureWindowEnabled = null,
                     profileSecurePolicy = SecureFlagPolicy.Inherit,
-                    onOpenConversation = { _, _ -> },
+                    onOpenConversation = { _, _, _ -> },
                     onDismissProfile = state::clearPresentedProfile,
                     onClosePicker = {},
                 ) {
@@ -235,7 +235,7 @@ class ProfileStartGroupNavigationTest {
                 profileGroupForegroundState = foregroundState,
                 secureWindowEnabled = null,
                 profileSecurePolicy = SecureFlagPolicy.Inherit,
-                onOpenConversation = { _, _ -> },
+                onOpenConversation = { _, _, _ -> },
                 onDismissProfile = fixture.appState::clearPresentedProfile,
                 onClosePicker = {},
             ) { Text(fixture.ownerSurface) }
@@ -258,7 +258,7 @@ class ProfileStartGroupNavigationTest {
                 profileGroupForegroundState = foregroundState,
                 secureWindowEnabled = null,
                 profileSecurePolicy = SecureFlagPolicy.Inherit,
-                onOpenConversation = { _, _ -> },
+                onOpenConversation = { _, _, _ -> },
                 onDismissProfile = fixture.appState::clearPresentedProfile,
                 onClosePicker = {},
             ) { Text(fixture.ownerSurface) }
@@ -284,7 +284,7 @@ class ProfileStartGroupNavigationTest {
                 profileGroupForegroundState = foregroundState,
                 secureWindowEnabled = null,
                 profileSecurePolicy = SecureFlagPolicy.Inherit,
-                onOpenConversation = { _, _ -> },
+                onOpenConversation = { _, _, _ -> },
                 onDismissProfile = fixture.appState::clearPresentedProfile,
                 onClosePicker = {},
             ) { Text(fixture.ownerSurface) }
@@ -353,7 +353,7 @@ class ProfileStartGroupNavigationTest {
                 profileGroupForegroundState = ProfileGroupForegroundState(),
                 secureWindowEnabled = null,
                 profileSecurePolicy = SecureFlagPolicy.Inherit,
-                onOpenConversation = { _, _ -> },
+                onOpenConversation = { _, _, _ -> },
                 onDismissProfile = fixture.appState::clearPresentedProfile,
                 onClosePicker = {},
             ) { Text(fixture.ownerSurface) }

@@ -59,6 +59,14 @@
         "test_ids": [
           "GRP-044"
         ]
+      },
+      {
+        "surface": "Member row opens a profile with its group context",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
+        "anchor": "controller.profileGroupContextFor(member.memberIdHex)",
+        "test_ids": [
+          "PRO-016"
+        ]
       }
     ]
   },

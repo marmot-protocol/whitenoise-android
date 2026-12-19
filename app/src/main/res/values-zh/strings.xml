@@ -2389,6 +2389,13 @@
     <string name="profile_actions">资料操作</string>
     <string name="profile_groups_section">群组</string>
     <string name="group_actions">群组操作</string>
+    <string name="profile_last_message_section">在此群组中</string>
+    <string name="profile_last_message">最后一条消息</string>
+    <string name="profile_last_message_loading">正在查找此设备上的消息…</string>
+    <string name="profile_last_message_none">此设备上没有这位成员在此群组中的可用消息。</string>
+    <string name="profile_last_message_unavailable">无法读取此人的消息。</string>
+    <string name="profile_last_message_attachment">附件</string>
+    <string name="profile_last_message_description">最后一条消息发送于 %1$s：%2$s</string>
     <string name="remove_from_group">移出群组</string>
     <string name="make_admin_question">将 %1$s 设为管理员？</string>
     <string name="remove_admin_question">撤销 %1$s 的管理员权限？</string>

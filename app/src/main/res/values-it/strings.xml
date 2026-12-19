@@ -2448,6 +2448,13 @@
     <string name="profile_actions">Azioni profilo</string>
     <string name="profile_groups_section">Gruppi</string>
     <string name="group_actions">Azioni gruppo</string>
+    <string name="profile_last_message_section">In questo gruppo</string>
+    <string name="profile_last_message">Ultimo messaggio</string>
+    <string name="profile_last_message_loading">Ricerca nei messaggi di questo dispositivo…</string>
+    <string name="profile_last_message_none">Su questo dispositivo non è disponibile alcun messaggio di questa persona in questo gruppo.</string>
+    <string name="profile_last_message_unavailable">Impossibile leggere i messaggi di questa persona.</string>
+    <string name="profile_last_message_attachment">Allegato</string>
+    <string name="profile_last_message_description">Ultimo messaggio inviato il %1$s: %2$s</string>
     <string name="remove_from_group">Rimuovi dal gruppo</string>
     <string name="make_admin_question">Rendere %1$s un admin?</string>
     <string name="remove_admin_question">Rimuovere %1$s come admin?</string>

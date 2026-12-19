@@ -1,0 +1,43 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ProfileSheetGroupSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
+        "anchor": "fun ProfileSheetGroupSection(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Latest-message jump resolves off-window groups and rejects stale completions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
+        "anchor": "suspend fun openProfileLastMessageGroup(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "Latest-message row open gate",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
+        "anchor": "canOpenProfileLastMessage(",
+        "test_ids": [
+          "PRO-016"
+        ]
+      },
+      {
+        "surface": "Latest-message lookup failure feedback",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupSection.kt",
+        "anchor": "R.string.search_result_open_failed_retry",
+        "test_ids": [
+          "PRO-016"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -2390,6 +2390,13 @@
     <string name="profile_actions">資料操作</string>
     <string name="profile_groups_section">群組</string>
     <string name="group_actions">群組操作</string>
+    <string name="profile_last_message_section">在此群組中</string>
+    <string name="profile_last_message">最後一則訊息</string>
+    <string name="profile_last_message_loading">正在尋找此裝置上的訊息…</string>
+    <string name="profile_last_message_none">這部裝置上沒有這位成員在此群組中的可用訊息。</string>
+    <string name="profile_last_message_unavailable">無法讀取此人的訊息。</string>
+    <string name="profile_last_message_attachment">附件</string>
+    <string name="profile_last_message_description">最後一則訊息傳送於 %1$s：%2$s</string>
     <string name="remove_from_group">移出群組</string>
     <string name="make_admin_question">將 %1$s 設為管理員？</string>
     <string name="remove_admin_question">撤銷 %1$s 的管理員權限？</string>

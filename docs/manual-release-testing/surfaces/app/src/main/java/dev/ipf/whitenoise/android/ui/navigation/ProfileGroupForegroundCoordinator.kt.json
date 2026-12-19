@@ -11,6 +11,16 @@
           "NAV-001"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Profile latest-message jump forwarding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ProfileGroupForegroundCoordinator.kt",
+        "anchor": "onOpenGroupAtMessage",
+        "test_ids": [
+          "PRO-016"
+        ]
+      }
     ]
   }
 }

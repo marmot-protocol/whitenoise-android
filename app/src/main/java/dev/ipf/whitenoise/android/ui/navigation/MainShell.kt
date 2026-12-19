@@ -271,9 +271,11 @@ internal fun MainShell(
     // Visible active-list head provenance while a conversation opened from
     // ChatsScreen is foregrounded. Published back to the list only after
     // setChatListVisible(true) flushes pending recompute (issue #1313).
-    var chatListReturnHeadSnap by remember {
-        mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
-    }
+    val chatListReturnHeadSnapState =
+        remember {
+            mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
+        }
+    var chatListReturnHeadSnap by chatListReturnHeadSnapState
     // Keep the folder across conversation navigation (#1897). Each account starts with none, including the chat
     // list's first pass for that account, because accounts share system folder IDs such as Archived.
     var selectedChatListFolderId by rememberChatListFolderSelection(appState)
@@ -359,10 +361,8 @@ internal fun MainShell(
     // Process-owned, so unmounting the shell for a frame cannot release the route's priority window (#586).
     val notificationFirstFrameGate = shellStateHolder.notificationFirstFrame.gate
 
-    /** Releases the process-owned priority window, only for [requestId] when one is given. */
-    fun releaseNotificationFirstFrameGate(requestId: Long? = null) {
-        shellStateHolder.notificationFirstFrame.markFirstFrameCommitted(requestId)
-    }
+    val releaseNotificationFirstFrameGate = shellStateHolder.notificationFirstFrame::markFirstFrameCommitted
+
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
         shellNavState =
@@ -1065,20 +1065,6 @@ internal fun MainShell(
         }
     }
 
-    // Navigate the shell to a (possibly different) group when a profile sheet's
-    // shared-group / Message action fires. The shell-owned profile coordinator
-    // uses this for both shell and in-conversation sheets (#635).
-    val openGroupFromProfile: (ChatListItem, Boolean) -> Unit = { item, justCreated ->
-        chatListReturnHeadSnap = openGroupFromProfileSheet(chatListReturnHeadSnap)
-        commitExplicitConversationOpen(item.group.groupIdHex)
-        selectedChatJustCreated = justCreated
-        // `justCreated` is true only for freshly-created DMs; group creation and
-        // existing-DM opens pass false. Reuse that DM-only invariant for the
-        // open-time subtitle hint (#998).
-        selectedChatOpenedAsDmHint = justCreated
-        shellNav(ShellNavEvent.OpenConversation(routeOf(item, ConversationOpenContext())))
-        appState.clearPresentedProfile()
-    }
     val openGroupFromGroupCreateCompletion: (ChatListItem, Long, ChatListReturnHead?) -> Unit = {
         item,
         requestToken,
@@ -1208,6 +1194,14 @@ internal fun MainShell(
             accountRef = conversationAccountRef,
             chatId = controllerChatId,
             runtimeGeneration = appState.runtimeGeneration,
+        )
+    // Navigate the shell to a (possibly different) group when a profile sheet fires (#635).
+    val openGroupFromProfile =
+        shellStateHolder.profileOpenGroupAction(
+            selectedConversationSurfaceState,
+            chatListReturnHeadSnapState,
+            ::commitExplicitConversationOpen,
+            appState::clearPresentedProfile,
         )
     val searchNavigationOwner = {
         shellStateHolder.shellNavigator.searchOwner(chatListOwner(), globalSearch, selectedConversationSurfaceState)
