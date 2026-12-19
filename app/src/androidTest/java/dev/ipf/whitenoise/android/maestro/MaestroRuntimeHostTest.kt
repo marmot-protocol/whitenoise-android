@@ -283,7 +283,7 @@ class MaestroRuntimeHostTest {
                     activity =
                         MaestroActivityOwner(
                             context.applicationContext as MaestroFixtureApplication,
-                            trackAppLock = appLockFixtureNoCredential || appLockFixtureCredential,
+                            trackAppLock = postcondition.orEmpty().startsWith("app-lock-"),
                         )
                     launchMaestroRuntimeActivity(context, fixture, checkNotNull(activity))
                     checkNotNull(activity).onActivity { originalActivity = it }

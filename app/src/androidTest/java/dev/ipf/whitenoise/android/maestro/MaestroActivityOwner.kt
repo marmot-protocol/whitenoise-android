@@ -18,6 +18,7 @@ internal class MaestroActivityOwner(
     trackAppLock: Boolean,
 ) {
     private val fixtureState = application.fixtureState
+
     // MaestroFixtureApplication omits production startup. Forward real activity edges for lock journeys.
     private val foregroundActivities =
         if (trackAppLock) {

@@ -932,7 +932,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
         root = runtime.ROOT / 'app/src/androidTest/java/dev/ipf/whitenoise/android/maestro'
         host = (root / 'MaestroRuntimeHostTest.kt').read_text()
         owner = (root / 'MaestroActivityOwner.kt').read_text()
-        self.assertIn('trackAppLock = appLockFixtureNoCredential || appLockFixtureCredential', host)
+        self.assertIn('trackAppLock = postcondition.orEmpty().startsWith("app-lock-")', host)
         self.assertIn('AppForegroundActivities(', owner)
         self.assertIn('fixtureState.setAppInForeground(foreground,', owner)
         self.assertLess(owner.index('application.registerActivityLifecycleCallbacks'),
