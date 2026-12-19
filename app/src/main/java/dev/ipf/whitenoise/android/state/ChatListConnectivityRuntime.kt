@@ -135,6 +135,19 @@ internal class ConnectivitySignalOwner {
             mutableSignals.value = mutableSignals.value.copy(relayHealthObserved = false)
         }
     }
+
+    /** Clears observed relay health and advances the probe fence across runtime replacement or backgrounding. */
+    fun invalidateRelayHealth() {
+        synchronized(lock) {
+            networkLifetime.advance()
+            mutableSignals.value =
+                mutableSignals.value.copy(
+                    relayHealthObserved = false,
+                    relayConnectedCount = 0,
+                    relaysConnected = false,
+                )
+        }
+    }
 }
 
 internal data class AccountCatchUpKey(
@@ -280,7 +293,7 @@ internal class AccountCatchUpCoordinator(
         return result
     }
 
-    /** Runs one request and hands ownership directly to the newest successor. */
+    /** Runs one request, releases [running] before completing waiters, and starts any queued successor. */
     private fun start(request: Request) {
         val startSequence =
             synchronized(lock) {
@@ -290,7 +303,9 @@ internal class AccountCatchUpCoordinator(
         catchUpWindow?.open()
         val job =
             scope.launch {
-                runCatchingCancellable { request.block() }
+                val outcome = runCatchingCancellable { request.block() }
+                val successor = releaseRunningAndTakeSuccessor(request)
+                outcome
                     .onSuccess { succeeded ->
                         request.result.complete(
                             AccountCatchUpResult(
@@ -300,27 +315,36 @@ internal class AccountCatchUpCoordinator(
                             ),
                         )
                     }.onFailure { request.result.completeExceptionally(it) }
+                successor?.let(::start)
             }
         job.invokeOnCompletion { cause -> finish(request, cause) }
     }
 
-    /** Completes cancellation and starts the successor outside the coordinator lock. */
-    private fun finish(
-        request: Request,
-        cause: Throwable?,
-    ) {
-        catchUpWindow?.close()
-        if (cause != null && !request.result.isCompleted) {
-            request.result.completeExceptionally(cause)
-        }
+    /** Atomically releases [request] from [running] and returns any queued successor once. */
+    private fun releaseRunningAndTakeSuccessor(request: Request): Request? {
+        var released = false
         val successor =
             synchronized(lock) {
                 if (running !== request) return@synchronized null
+                released = true
                 pending.also {
                     running = it
                     pending = null
                 }
             }
+        if (released) catchUpWindow?.close()
+        return successor
+    }
+
+    /** Completes cancellation and starts the successor outside the coordinator lock if still running. */
+    private fun finish(
+        request: Request,
+        cause: Throwable?,
+    ) {
+        val successor = releaseRunningAndTakeSuccessor(request)
+        if (cause != null && !request.result.isCompleted) {
+            request.result.completeExceptionally(cause)
+        }
         successor?.let(::start)
     }
 }

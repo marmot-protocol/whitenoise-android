@@ -70,3 +70,14 @@ internal fun WhiteNoiseAppState.createNetworkConnectivityHost(): AppNetworkConne
 
 /** Wakes disconnected MDK relays promptly on foreground route edges, rate-limited in [AppNetworkConnectivity]. */
 internal fun WhiteNoiseAppState.wakeDisconnectedRelaysForForeground() = network.requestForegroundRelayWake()
+
+/** Launches a fresh catch-up guaranteed to start after any pre-connect or pre-outage in-flight drain. */
+internal fun WhiteNoiseAppState.launchFreshCatchUpAccounts() = pushWakeRecovery.launchFreshCatchUpAccounts()
+
+/** Charging needs to be read again only if the default route's Wi-Fi or metering fact changed. */
+internal fun backupNetworkInputsChanged(
+    previous: Set<MediaAutoDownloadNetwork>,
+    current: Set<MediaAutoDownloadNetwork>,
+): Boolean =
+    (MediaAutoDownloadNetwork.WiFi in previous) != (MediaAutoDownloadNetwork.WiFi in current) ||
+        (MediaAutoDownloadNetwork.Metered in previous) != (MediaAutoDownloadNetwork.Metered in current)

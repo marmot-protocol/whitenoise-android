@@ -669,7 +669,10 @@ class WhiteNoiseAppState private constructor(
 
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
     private fun publishMarmotRuntime(runtime: AppMarmotRuntime) {
-        if (marmotRuntime !== runtime) AvatarImageLoader.clearStoredAvatars()
+        if (marmotRuntime !== runtime) {
+            AvatarImageLoader.clearStoredAvatars()
+            network.invalidateRelayHealth()
+        }
         marmotRuntime = runtime
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
@@ -689,6 +692,7 @@ class WhiteNoiseAppState private constructor(
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
         marmotRuntime = null
+        network.invalidateRelayHealth()
         attachmentPermissionRefresh.invalidateRuntime(null)
         maintenanceLifecycle.onRuntimeCleared(runtime.marmot)
     }
@@ -2137,6 +2141,7 @@ class WhiteNoiseAppState private constructor(
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
             AvatarImageLoader.clearStoredAvatars()
+            network.invalidateRelayHealth()
             diagnostics.observations.reset()
             notificationDelivery.nativePushFallback.invalidateAll()
         }
@@ -4107,6 +4112,7 @@ class WhiteNoiseAppState private constructor(
                 refreshAppSelfUpdateInstallPermission()
             }
         } else {
+            network.invalidateRelayHealth()
             notificationOpenPriority.onBackgrounded()
             receivedVoiceTranscripts.clear()
             appLock.onAppBackgrounded()

@@ -156,6 +156,12 @@ internal class AppNetworkConnectivity(
         validationLostOnActiveNetwork = validationLostOnActiveNetwork,
     )
 
+    /** Invalidates cached relay-health evidence across runtime replacements, wipes, and backgrounding. */
+    internal fun invalidateRelayHealth() = connectivitySignalOwner.invalidateRelayHealth()
+
+    /** Captures the current network/runtime generation for catch-up and live-stream session fencing. */
+    internal fun captureNetworkGeneration(): Long = connectivitySignalOwner.captureNetworkGeneration()
+
     /**
      * Rate-limited foreground relay wake used on real route edges (restore, handle handoff, or
      * foreground entry while relays read disconnected). Never called from steady polling.
@@ -590,11 +596,3 @@ internal class AppNetworkConnectivity(
         }
     }
 }
-
-/** Charging needs to be read again only if the default route's Wi-Fi or metering fact changed. */
-private fun backupNetworkInputsChanged(
-    previous: Set<MediaAutoDownloadNetwork>,
-    current: Set<MediaAutoDownloadNetwork>,
-): Boolean =
-    (MediaAutoDownloadNetwork.WiFi in previous) != (MediaAutoDownloadNetwork.WiFi in current) ||
-        (MediaAutoDownloadNetwork.Metered in previous) != (MediaAutoDownloadNetwork.Metered in current)

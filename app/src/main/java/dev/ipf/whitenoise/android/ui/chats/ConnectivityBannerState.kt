@@ -109,6 +109,11 @@ private fun ChatListConnectivityEffects(
     // would construct a new Flow on every recomposition (FlowOperatorInvokedInComposition).
     val relaysConnectedFlow = remember(appState) { appState.connectivitySignals.map { it.relaysConnected } }
     val runtimeRelayWakeFlow = remember(groupSync) { groupSync.relayEvents.drop(1).map { } }
+    val onConfirmedRelayDrop: () -> Unit = {
+        if (appState.connectivitySignals.value.relaysConfirmedDisconnected) {
+            controller.connectionOwner.onRelaysDisconnected()
+        }
+    }
     RelayLivenessPushEffect(
         appState = appState,
         activeAccountRef = activeAccountRef,
@@ -122,7 +127,7 @@ private fun ChatListConnectivityEffects(
         connectivitySignals = { appState.connectivitySignals.value },
         relaysConnectedFlow = relaysConnectedFlow,
         refreshRelayConnectivity = appState::refreshRelayConnectivity,
-        revalidateConnectionReadiness = controller::revalidateConnectionReadinessOnRelaySample,
+        revalidateConnectionReadiness = onConfirmedRelayDrop,
         externalWakes = runtimeRelayWakeFlow,
     )
     ActiveNetworkRefreshEffect(
@@ -152,12 +157,12 @@ private fun ChatListConnectivityEffects(
         foregroundEpoch = foregroundEpoch,
         revalidateConnectionReadiness = controller::revalidateConnectionReadiness,
         revalidateOnForeground = {
-            if (appState.connectivitySignals.value.relaysConfirmedDisconnected) {
+            if (!appState.connectivitySignals.value.relaysConfirmedConnected) {
                 appState.wakeDisconnectedRelaysForForeground()
             }
             controller.revalidateConnectionReadinessOnForeground()
         },
-        revalidateOnRelaySample = controller::revalidateConnectionReadinessOnRelaySample,
+        revalidateOnRelaySample = onConfirmedRelayDrop,
     )
 }
 
@@ -183,10 +188,9 @@ internal fun rememberConnectivityBannerPresentation(
     connection: ChatListConnectionOwner? = null,
     foregroundEpoch: Int = 0,
 ): ConnectivityBannerPresentation {
-    val recoveryKey = ChatListPendingRecovery(accountRef, runtimeGeneration)
     var presentation by
         remember(owner, accountRef, runtimeGeneration) {
-            mutableStateOf(initialConnectivityBannerState(target, connection?.pendingRecovery == recoveryKey))
+            mutableStateOf(initialBannerPresentation(target, connection, accountRef, runtimeGeneration))
         }
     val attempt = connection?.state?.evidenceEpoch
     val current =
@@ -205,14 +209,16 @@ internal fun rememberConnectivityBannerPresentation(
         }
     SideEffect {
         if (presentation != renderedPresentation) presentation = renderedPresentation
-        connection?.pendingRecovery = recoveryKey.takeIf { renderedPresentation.recoveryPending }
+        connection?.pendingRecovery = pendingRecoveryFor(renderedPresentation, accountRef, runtimeGeneration)
     }
     LaunchedEffect(connection, target, renderedPresentation.displayed, foregroundEpoch) {
         connection?.notePresentation(renderedPresentation.displayed.diagnosticPhase())
     }
-    val catchingUp = renderedPresentation.displayed == ConnectivityBannerState.CatchingUp
-    LaunchedEffect(connection, attempt, catchingUp) {
-        if (catchingUp) connection?.startCatchingUpCap()
+    val awaitingSettlement =
+        renderedPresentation.displayed == ConnectivityBannerState.CatchingUp &&
+            target == ConnectivityBannerTarget.Connected
+    LaunchedEffect(connection, attempt, awaitingSettlement) {
+        if (awaitingSettlement) connection?.startCatchingUpCap()
     }
     val readNeeded = renderedPresentation.needsRecoveryRead
     LaunchedEffect(owner, accountRef, runtimeGeneration, readNeeded, attempt) {
@@ -234,6 +240,33 @@ internal fun rememberConnectivityBannerPresentation(
     }
     return renderedPresentation
 }
+
+/** Restores any matching persisted pending-recovery state for a fresh chat-list composition. */
+private fun initialBannerPresentation(
+    target: ConnectivityBannerTarget,
+    connection: ChatListConnectionOwner?,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): ConnectivityBannerPresentation {
+    val pending = connection?.pendingRecovery?.takeIf { it.matches(accountRef, runtimeGeneration) }
+    return initialConnectivityBannerState(
+        target = target,
+        recoveryPending = pending != null,
+        sawDisconnectedBanner = pending?.sawDisconnectedBanner == true,
+    )
+}
+
+/** Persists pending recovery and whether Offline/Connecting was actually shown across navigation. */
+private fun pendingRecoveryFor(
+    presentation: ConnectivityBannerPresentation,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): ChatListPendingRecovery? =
+    ChatListPendingRecovery(
+        accountRef = accountRef,
+        runtimeGeneration = runtimeGeneration,
+        sawDisconnectedBanner = presentation.sawDisconnectedBanner,
+    ).takeIf { presentation.recoveryPending }
 
 private val INLINE_CONNECTIVITY_MIN_LABELED_WIDTH = 56.dp
 private val INLINE_CONNECTIVITY_ICON_GAP = 6.dp

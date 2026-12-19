@@ -829,7 +829,7 @@ class ChatsController private constructor(
                     }
                     val readinessCatchUp = pendingReadinessCatchUp
                     pendingReadinessCatchUp = null
-                    readinessCatchUp?.let(connectionOwner::observe)
+                    connectionOwner.observeOrReconcileReopen(readinessCatchUp)
                     folderSourceChanged =
                         streamLiveChatUpdates(
                             accountRef = accountRef,

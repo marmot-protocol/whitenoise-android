@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -295,6 +296,173 @@ class ChatListConnectionRecoveryTest {
                 second.complete(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
                 runCurrent()
                 assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
+            } finally {
+                owner.clear()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Reopening a live stream while already Ready on the same session restores Ready without another catch-up. */
+    @Test
+    fun liveStreamReopenRestoresReadyWithoutRepeatingFullCatchUp() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            var launches = 0
+            val owner =
+                ChatListConnectionOwner(
+                    runtimeGeneration = { 4 },
+                    hasValidatedInternet = { true },
+                    launchCatchUpRequest = {
+                        launches += 1
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    },
+                    hasCurrentSubscriptions = { true },
+                    hasConnectedRelays = { true },
+                    networkGeneration = { 9L },
+                )
+            try {
+                val first = owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.observeOrReconcileReopen(owner.launchCatchUp())
+                runCurrent()
+                assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
+                assertEquals(1, launches)
+
+                // Ordinary stream EOF/reopen while relays stay up restores Ready with no extra catch-up.
+                owner.finishSessionAttempt(first)
+                owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.observeOrReconcileReopen(null)
+                runCurrent()
+                assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
+                assertEquals(1, launches)
+            } finally {
+                owner.clear()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Reopening a live stream when no connected catch-up succeeded yet runs a fresh connected catch-up. */
+    @Test
+    fun liveStreamReopenLaunchesFreshConnectedCatchUpWhenNotYetReady() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            var relaysConnected = false
+            var freshLaunches = 0
+            val owner =
+                ChatListConnectionOwner(
+                    runtimeGeneration = { 4 },
+                    hasValidatedInternet = { true },
+                    launchCatchUpRequest = {
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    },
+                    launchFreshCatchUpRequest = {
+                        freshLaunches += 1
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Succeeded))
+                    },
+                    hasCurrentSubscriptions = { true },
+                    hasConnectedRelays = { relaysConnected },
+                )
+            try {
+                val first = owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.observeOrReconcileReopen(owner.launchCatchUp())
+                runCurrent()
+                assertEquals(ChatListConnectionPhase.Attempting, owner.state.phase)
+
+                relaysConnected = true
+                owner.finishSessionAttempt(first)
+                owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.observeOrReconcileReopen(null)
+                runCurrent()
+                assertEquals(1, freshLaunches)
+                assertEquals(ChatListConnectionPhase.Ready, owner.state.phase)
+            } finally {
+                owner.clear()
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** AccountCatchUpCoordinator releases running before completing waiters and queues fresh post-connect work. */
+    @Test
+    fun coordinatorReleasesRunningBeforeWaiterResumesAndNeverCoalescesPreConnectDrain() =
+        runTest {
+            val coordinator = AccountCatchUpCoordinator(this)
+            val key = AccountCatchUpKey(accountRef = "personal", runtimeGeneration = 4, networkGeneration = 8L)
+            val releaseFirst = CompletableDeferred<Boolean>()
+            var startedCalls = 0
+            val first =
+                coordinator.launch(key) {
+                    startedCalls += 1
+                    releaseFirst.await()
+                }
+            runCurrent()
+            assertEquals(1, startedCalls)
+
+            // Launching after the captured start sequence must queue a successor instead of sharing first.
+            val fresh =
+                coordinator.launchAfter(coordinator.captureStartSequence(), key) {
+                    startedCalls += 1
+                    true
+                }
+            assertNotSame(first, fresh)
+            releaseFirst.complete(true)
+            runCurrent()
+            assertEquals(AccountCatchUpOutcome.Succeeded, first.await().outcome)
+            assertEquals(AccountCatchUpOutcome.Succeeded, fresh.await().outcome)
+            assertEquals(2, startedCalls)
+
+            // An immediate launch right after completion starts a brand-new call instead of reusing finished work.
+            val third =
+                coordinator.launch(key) {
+                    startedCalls += 1
+                    true
+                }
+            assertNotSame(fresh, third)
+            runCurrent()
+            assertEquals(AccountCatchUpOutcome.Succeeded, third.await().outcome)
+            assertEquals(3, startedCalls)
+        }
+
+    /** Connected catch-up retry stops when backgrounded or locked and caps attempts to connectedRetryDelaysMs. */
+    @Test
+    fun connectedCatchUpRetryStopsWhenBackgroundedOrExhausted() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            var foregroundUnlocked = true
+            var launches = 0
+            val owner =
+                ChatListConnectionOwner(
+                    runtimeGeneration = { 4 },
+                    hasValidatedInternet = { true },
+                    launchCatchUpRequest = {
+                        launches += 1
+                        CompletableDeferred(AccountCatchUpResult(AccountCatchUpOutcome.Failed))
+                    },
+                    hasCurrentSubscriptions = { true },
+                    hasConnectedRelays = { true },
+                    connectedRetryDelaysMs = listOf(1_000L, 2_000L),
+                    canRetryInForeground = { foregroundUnlocked },
+                )
+            try {
+                owner.beginSessionAttempt(accountRef = "personal", bindEpoch = 7)
+                owner.observe(owner.launchCatchUp())
+                runCurrent()
+                assertEquals(1, launches)
+                assertTrue(owner.state.catchUpBackoffPending)
+
+                // Backgrounding/locking during backoff prevents firing the retry and clears backoff state.
+                foregroundUnlocked = false
+                advanceTimeBy(1_000L)
+                runCurrent()
+                assertEquals(1, launches)
+                assertFalse(owner.state.catchUpBackoffPending)
+
+                // Returning to foreground resumes; retries stop cleanly once connectedRetryDelaysMs is exhausted.
+                foregroundUnlocked = true
+                owner.onRelaysConnected()
+                runCurrent()
+                advanceTimeBy(10_000L)
+                runCurrent()
+                assertEquals(4, launches)
+                assertEquals(ChatListConnectionPhase.Idle, owner.state.phase)
             } finally {
                 owner.clear()
                 Dispatchers.resetMain()

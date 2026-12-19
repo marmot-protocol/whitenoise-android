@@ -215,11 +215,13 @@ private fun connectedBannerNext(
 
 /**
  * The first presentation for a composition. [recoveryPending] restores a reconnect that was still catching up when the
- * list left composition; its recovery is unknown until a fresh read.
+ * list left composition; [sawDisconnectedBanner] preserves whether an Offline/Connecting state was shown so leaving
+ * and returning during Updating cannot manufacture a false Connected flash.
  */
 internal fun initialConnectivityBannerState(
     target: ConnectivityBannerTarget,
     recoveryPending: Boolean = false,
+    sawDisconnectedBanner: Boolean = recoveryPending,
 ): ConnectivityBannerPresentation =
     when (target) {
         ConnectivityBannerTarget.Offline ->
@@ -242,7 +244,7 @@ internal fun initialConnectivityBannerState(
                 recoveryPending = true,
                 target = target,
                 recovery = MessageRecoveryEvidence.Unknown,
-                sawDisconnectedBanner = recoveryPending,
+                sawDisconnectedBanner = sawDisconnectedBanner,
             )
         ConnectivityBannerTarget.NoAttempt,
         ConnectivityBannerTarget.Connected,
@@ -256,7 +258,7 @@ internal fun initialConnectivityBannerState(
                 recoveryPending = recoveryPending,
                 target = target,
                 recovery = if (recoveryPending) MessageRecoveryEvidence.Unknown else MessageRecoveryEvidence.Settled,
-                sawDisconnectedBanner = recoveryPending,
+                sawDisconnectedBanner = sawDisconnectedBanner,
             )
     }
 

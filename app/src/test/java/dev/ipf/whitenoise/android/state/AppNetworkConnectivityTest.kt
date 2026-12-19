@@ -414,6 +414,19 @@ class AppNetworkConnectivityTest {
             assertTrue(signals.hasConfirmedNoInternet)
         }
 
+    /** Runtime replacement or backgrounding clears relay evidence and rejects an in-flight old-runtime sample. */
+    @Test
+    fun invalidateRelayHealthClearsConnectedEvidenceAndRejectsInFlightSample() =
+        runBlocking {
+            connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+            host.duringRead = { connectivity.invalidateRelayHealth() }
+            connectivity.refreshRelayConnectivity()
+            val afterInvalidation = connectivity.connectivitySignals.value
+            assertFalse(afterInvalidation.relayHealthObserved)
+            assertFalse(afterInvalidation.relaysConfirmedConnected)
+            assertFalse(afterInvalidation.relaysConnected)
+        }
+
     /** Records recovery callbacks with the generation visible at each one and serves a fully disconnected pool. */
     private inner class RecordingHost : AppNetworkConnectivityHost {
         override var appInForeground = true
