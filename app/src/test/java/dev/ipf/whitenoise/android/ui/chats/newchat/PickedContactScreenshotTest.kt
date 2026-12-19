@@ -178,6 +178,7 @@ class PickedContactScreenshotTest : ShotsComposeV2Test() {
         row.assertIsSelected().assert(youFollow)
         val badge = composeRule.onNodeWithTag(FOLLOWED_PERSON_BADGE_TEST_TAG, useUnmergedTree = true)
         badge.assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/share_user_pending_follow_list.png")
         composeRule.runOnIdle { follows.value = FollowedPeople.of(emptyList(), null, app.activeAccountRef) }
         row.assertIsSelected().assert(!youFollow)
         badge.assertDoesNotExist()
