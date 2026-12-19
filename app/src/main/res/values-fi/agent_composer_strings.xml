@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s. Työskentelee myös: %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s odottaa sinua</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s odottaa vastausta</string>
-    <string name="composer_agent_recipients">Osoitettu käyttäjälle %1$s</string>
-    <string name="composer_agent_split_caption">Jos liitteet jaetaan useaan viestiin, tämä kuvateksti näkyy vain ensimmäisessä viestissä.</string>
-    <string name="composer_agent_recipients_checking">Tarkistetaan viestin vastaanottavat agentit…</string>
 </resources>

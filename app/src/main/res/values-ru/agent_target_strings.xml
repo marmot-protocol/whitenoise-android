@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="agent_selector_target">Упоминать в моих сообщениях</string>
-    <string name="agent_selector_description_with_target">%1$s. Ваши сообщения упоминают %2$s</string>
+    <string name="agent_selector_description_with_target">%1$s. Кому — %2$s</string>
     <string name="agent_selector_mention_agent">Упоминать агента %1$s в моих сообщениях</string>
 </resources>

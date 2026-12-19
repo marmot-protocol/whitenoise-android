@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s. Également en cours : %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s vous attend</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s en attente d’une réponse</string>
-    <string name="composer_agent_recipients">À l’attention de %1$s</string>
-    <string name="composer_agent_split_caption">Si les pièces jointes sont réparties sur plusieurs messages, seul le premier contient ce texte.</string>
-    <string name="composer_agent_recipients_checking">Vérification des agents destinataires…</string>
 </resources>

@@ -32,12 +32,12 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerShortcutIconSize
 
-/** The mention target leads the button. Any other working agent can appear behind it. */
+/** The addressed agents lead the button. Otherwise another working agent can appear behind the shown one. */
 @Immutable
 internal data class AgentButtonFace(
     val shown: AgentSelectorEntry?,
     val alsoWorking: List<AgentSelectorEntry>,
-    val target: AgentSelectorEntry?,
+    val targets: List<AgentSelectorEntry>,
     val behind: AgentSelectorEntry? = alsoWorking.firstOrNull(),
     val sharedLabs: Set<AgentLab> = emptySet(),
     val fallbackMarks: Map<String, AgentFallbackMark> = emptyMap(),
@@ -49,28 +49,31 @@ internal fun AgentButtonFace.showsLabMark(entry: AgentSelectorEntry): Boolean = 
 /** Fallback monogram/palette overrides when same-lab agents without pictures would otherwise draw identical marks. */
 internal fun AgentButtonFace.fallbackMark(entry: AgentSelectorEntry): AgentFallbackMark? = fallbackMarks[entry.pubkeyHex]
 
-/** Holds the order of current workers while a mention takes priority over activity. */
+/** Holds the order of current workers while the addressed agents take priority over activity. */
 internal fun agentButtonFace(
     entries: List<AgentSelectorEntry>,
     held: String? = null,
     heldBehind: String? = null,
     mention: ComposerAgentMention? = null,
 ): AgentButtonFace {
-    val target =
+    val targets =
         if (mention == null) {
-            entries.firstOrNull { it.targeted }
+            entries.filter { it.targeted }
         } else {
-            entries.firstOrNull { it.pubkeyHex.equals(mention.pubkeyHex, ignoreCase = true) }
+            mention.pubkeyHexes.mapNotNull { hex ->
+                entries.firstOrNull { it.pubkeyHex.equals(hex, ignoreCase = true) }
+            }
         }
     val working = entries.filter { it.status == AgentStatus.Working }
     val shown =
-        target
+        targets.firstOrNull()
             ?: working.firstOrNull { it.pubkeyHex == held }
             ?: working.firstOrNull { it.pubkeyHex == heldBehind }
             ?: working.firstOrNull()
             ?: entries.singleOrNull()
     val alsoWorking = working.filter { it.pubkeyHex != shown?.pubkeyHex }
-    val behind = alsoWorking.firstOrNull { it.pubkeyHex == heldBehind } ?: alsoWorking.firstOrNull()
+    val behind =
+        targets.getOrNull(1) ?: alsoWorking.firstOrNull { it.pubkeyHex == heldBehind } ?: alsoWorking.firstOrNull()
     val sharedLabs =
         entries
             .mapNotNull { it.lab }
@@ -79,7 +82,7 @@ internal fun agentButtonFace(
             .filterValues { it > 1 }
             .keys
     val fallbackMarks = sharedLabFallbackMarks(entries, sharedLabs)
-    return AgentButtonFace(shown, alsoWorking, target, behind, sharedLabs, fallbackMarks)
+    return AgentButtonFace(shown, alsoWorking, targets, behind, sharedLabs, fallbackMarks)
 }
 
 /** Keeps current workers in order without leaving a finished worker on the button. */
@@ -98,7 +101,7 @@ internal fun rememberAgentButtonFace(
     return face
 }
 
-/** The front mark carries @ when the outgoing composer will mention it. */
+/** The front mark carries @ when the next message addresses the shown agents. */
 @Composable
 internal fun AgentFaceMarks(
     face: AgentButtonFace,
@@ -151,14 +154,14 @@ internal fun AgentFaceMarks(
             face.showsLabMark(shown),
             face.fallbackMark(shown),
         )
-        if (face.target != null) AgentMentionBadge(Modifier.align(Alignment.BottomEnd))
+        if (face.targets.isNotEmpty()) AgentMentionBadge(Modifier.align(Alignment.BottomEnd))
     }
 }
 
 internal const val AGENT_SELECTOR_ALSO_WORKING_TAG = "composer.agent.also"
 
 @Composable
-/** Marks the agent that the composer will mention. */
+/** Marks the agents that the next message addresses. */
 private fun AgentMentionBadge(modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Box(

@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s. Ayrıca çalışıyor: %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s seni bekliyor</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s yanıt bekliyor</string>
-    <string name="composer_agent_recipients">Mesaj %1$s için</string>
-    <string name="composer_agent_split_caption">Ekler birden fazla mesaja bölünürse bu açıklama yalnızca ilk mesajda yer alır.</string>
-    <string name="composer_agent_recipients_checking">Mesajın gönderileceği ajanlar kontrol ediliyor…</string>
 </resources>

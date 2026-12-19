@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s。同時在工作：%2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s。%2$s 等待你</string>
     <string name="agent_selector_description_other_waiting">%1$s。%2$s 等待回覆</string>
-    <string name="composer_agent_recipients">發給 %1$s</string>
-    <string name="composer_agent_split_caption">如果附件分成多則訊息傳送，只有第一則訊息會包含這段說明。</string>
-    <string name="composer_agent_recipients_checking">正在確認收件代理…</string>
 </resources>

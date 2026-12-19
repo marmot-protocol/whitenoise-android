@@ -253,7 +253,8 @@ internal fun AgentComposerSelector(
 }
 
 /**
- * The mention badge stays on its agent's mark. Several idle, untargeted agents share the neutral Agents mark.
+ * The @ badge marks the agents the next message addresses. Several idle, unaddressed agents share the neutral
+ * Agents mark.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -286,23 +287,23 @@ internal fun AgentSelectorButton(
                 val placeable = measurable.measure(Constraints.fixed(side, side))
                 layout(side, side) { placeable.placeRelative(0, 0) }
             },
+            contentAlignment = Alignment.Center,
         ) {
+            // Only the highlight is clipped round, so the @ badge in the face's corner stays whole.
             Box(
                 Modifier
                     .matchParentSize()
                     .shapedPressFeedback(press, CircleShape)
                     .background(if (expanded) openTint else Color.Transparent),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (face.shown == null) MultiAgentDisc(AgentAvatarSize) else AgentFaceMarks(face)
-            }
+            )
+            if (face.shown == null) MultiAgentDisc(AgentAvatarSize) else AgentFaceMarks(face)
         }
     }
 }
 
 /**
  * Builds the collapsed button's TalkBack label: the shown agent and its status, any other working agents by name, an
- * agent waiting on someone, and the agent the viewer's messages mention. Several idle untargeted agents are counted.
+ * agent waiting on someone, and the agents the next message addresses. Several idle unaddressed agents are counted.
  */
 @Composable
 private fun agentSelectorDescription(
@@ -325,11 +326,11 @@ private fun agentSelectorDescription(
             }
         description = stringResource(waiting, description, waitingEntry.name)
     }
-    val target = face.target
-    return if (target == null) {
+    return if (face.targets.isEmpty()) {
         description
     } else {
-        stringResource(R.string.agent_selector_description_with_target, description, target.name)
+        val addressed = listNames(face.targets.map { it.name })
+        stringResource(R.string.agent_selector_description_with_target, description, addressed)
     }
 }
 

@@ -1,35 +1,6 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/ComposerAgentRecipientPreview.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
-  "categories": {
-    "composable_surfaces": [
-      {
-        "surface": "ComposerAgentRecipientLabel",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/ComposerAgentRecipientPreview.kt",
-        "anchor": "fun ComposerAgentRecipientLabel(",
-        "test_ids": ["CON-100"]
-      }
-    ],
-    "source_coverage": [
-      {
-        "surface": "R.string.composer_agent_recipients",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/ComposerAgentRecipientPreview.kt",
-        "anchor": "R.string.composer_agent_recipients",
-        "test_ids": ["CON-100"]
-      },
-      {
-        "surface": "R.string.composer_agent_recipients_checking",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/ComposerAgentRecipientPreview.kt",
-        "anchor": "R.string.composer_agent_recipients_checking",
-        "test_ids": ["CON-100"]
-      },
-      {
-        "surface": "R.string.composer_agent_split_caption",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/ComposerAgentRecipientPreview.kt",
-        "anchor": "R.string.composer_agent_split_caption",
-        "test_ids": ["CON-100"]
-      }
-    ]
-  },
+  "categories": {},
   "discovery_exceptions": []
 }

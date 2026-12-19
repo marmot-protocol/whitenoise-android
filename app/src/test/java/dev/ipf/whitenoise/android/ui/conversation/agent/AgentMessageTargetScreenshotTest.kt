@@ -79,7 +79,7 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals(
-                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
+                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Addressed to Claude Code",
             )
         composeRule
             .onNodeWithTag("$AGENT_SELECTOR_AGENT_OPEN_TAG_PREFIX.${claude.pubkeyHex}")
@@ -108,7 +108,7 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         composeRule
             .onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG)
             .assertContentDescriptionEquals(
-                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Your messages mention Claude Code",
+                "Claude Code, ready. Agent options. Gemini CLI waiting for you. Addressed to Claude Code",
             )
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
