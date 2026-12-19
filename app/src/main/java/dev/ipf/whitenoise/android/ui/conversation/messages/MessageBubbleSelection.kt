@@ -4,28 +4,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.selectionRowIcon
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectionCheckbox
 import dev.ipf.whitenoise.android.ui.theme.amoledDirectionalAccentColor
 
+internal const val MESSAGE_BUBBLE_SELECTION_INDICATOR_TAG = "message-bubble-selection-indicator"
 internal val messageBubbleSelectionGutterWidth = 40.dp
-
-internal fun messageBubbleSelectionIcon(selected: Boolean): ImageVector = selectionRowIcon(selected)
 
 @Composable
 internal fun messageBubbleSelectionContentDescription(
@@ -68,6 +66,7 @@ internal fun Modifier.messageBubbleSelectionRow(
         this
     }
 
+/** Full-row tap target that owns checkbox semantics while message multi-selection is active. */
 @Composable
 internal fun BoxScope.MessageBubbleSelectionTapTarget(
     selected: Boolean,
@@ -81,12 +80,14 @@ internal fun BoxScope.MessageBubbleSelectionTapTarget(
             modifier
                 .matchParentSize()
                 .semantics {
+                    this.role = Role.Checkbox
                     this.selected = selected
                     this.contentDescription = contentDescription
                 }.clickable(enabled = batchSelectable, onClick = onToggleSelection),
     )
 }
 
+/** Leading gutter that renders the shared decorative circular mark for batch-selectable messages. */
 @Composable
 internal fun MessageBubbleSelectionGutter(
     batchSelectable: Boolean,
@@ -100,17 +101,7 @@ internal fun MessageBubbleSelectionGutter(
         contentAlignment = Alignment.Center,
     ) {
         if (batchSelectable) {
-            Icon(
-                imageVector = messageBubbleSelectionIcon(selected),
-                contentDescription = null,
-                tint =
-                    if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                modifier = Modifier.size(24.dp),
-            )
+            WhiteNoiseSelectionCheckbox(checked = selected, tag = MESSAGE_BUBBLE_SELECTION_INDICATOR_TAG)
         }
     }
 }

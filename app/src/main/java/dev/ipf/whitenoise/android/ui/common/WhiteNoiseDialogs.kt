@@ -16,7 +16,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -327,7 +326,7 @@ internal fun WhiteNoiseDialogToggleRow(
                     Switch(checked, onCheckedChange = null, enabled = enabled, modifier = silent)
                 }
                 DialogToggleControl.Checkbox -> {
-                    Checkbox(checked, onCheckedChange = null, enabled = enabled, modifier = silent)
+                    WhiteNoiseSelectionCheckbox(checked = checked, enabled = enabled)
                 }
             }
         }
@@ -568,7 +567,7 @@ fun WhiteNoiseDialogCheckRow(
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Checkbox(checked, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
+        WhiteNoiseSelectionCheckbox(checked = checked)
     }
 }
 
