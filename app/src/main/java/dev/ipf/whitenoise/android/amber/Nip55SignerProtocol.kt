@@ -61,6 +61,7 @@ object Nip55 {
     internal val LOGIN_PERMISSIONS =
         listOf(
             SignerPermission(SignerOp.SignEvent, 450), // identity proof
+            SignerPermission(SignerOp.SignEvent, 490), // identity proof v3 (PQ)
             SignerPermission(SignerOp.SignEvent, 30443), // mlsKeyPackage
             SignerPermission(SignerOp.SignEvent, 443), // mlsKeyPackageLegacy
             SignerPermission(SignerOp.SignEvent, 444), // mlsWelcome
