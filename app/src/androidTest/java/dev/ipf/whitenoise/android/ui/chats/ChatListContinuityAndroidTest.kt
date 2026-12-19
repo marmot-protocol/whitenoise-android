@@ -6,6 +6,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -49,8 +51,11 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,6 +77,7 @@ class ChatListContinuityAndroidTest {
     private var search by mutableStateOf(GlobalSearchState())
     private var mounted by mutableStateOf(true)
     private var opens = 0
+    private var openedMessageId: String? = null
     private lateinit var settings: ChatListDeviceSettings
     private val account = "continuity-emulator"
     private val firstRow = "c1".repeat(32)
@@ -418,9 +424,46 @@ class ChatListContinuityAndroidTest {
         assertEquals(0, opens)
     }
 
+    /** Lists a body hit and dispatches its source before the first filename read finishes. */
+    @Test
+    fun bodySearchResultIsUsableWhileTheFirstFilenameReadWaits() {
+        val messageId = "e1".repeat(32)
+        val body = timelineRecord(messageId, 10uL, "Quarterly report").copy(groupIdHex = firstRow)
+        val filenameStarted = CompletableDeferred<Unit>()
+        val filenameReply = CompletableDeferred<Unit>()
+        val reader =
+            GlobalSearchTimelineReader { query ->
+                if (query.search == null) {
+                    filenameStarted.complete(Unit)
+                    filenameReply.await()
+                    timelinePage()
+                } else {
+                    timelinePage(body)
+                }
+            }
+        try {
+            search = GlobalSearchState(isOpen = true, query = "report")
+            render(messageReader = reader)
+            rule.waitUntil(5_000) { filenameStarted.isCompleted }
+            rule
+                .onNodeWithTag("global.search.result.$firstRow:$messageId")
+                .assertIsDisplayed()
+                .performClick()
+            rule.runOnIdle {
+                assertEquals(messageId, openedMessageId)
+                assertTrue(!filenameReply.isCompleted)
+            }
+        } finally {
+            filenameReply.complete(Unit)
+        }
+    }
+
     /** Composes the same screen and state callbacks used by MainShell, without creating a native account. */
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun render(fadeProbe: Boolean = false) {
+    private fun render(
+        fadeProbe: Boolean = false,
+        messageReader: GlobalSearchTimelineReader? = null,
+    ) {
         val screen: @Composable () -> Unit = {
             WhiteNoiseTheme {
                 val scheme = MaterialTheme.colorScheme
@@ -428,15 +471,30 @@ class ChatListContinuityAndroidTest {
                 MaterialTheme(colorScheme = colors) {
                     Surface {
                         if (mounted) {
+                            val searchViewport =
+                                messageReader?.let { reader ->
+                                    rememberGlobalSearchViewport().also { viewport ->
+                                        remember(viewport, reader) {
+                                            val owner = account to state.runtimeGeneration
+                                            viewport.messageResults.obtain(owner) { scope ->
+                                                GlobalSearchResultsController(reader, scope)
+                                            }
+                                        }
+                                    }
+                                }
                             ChatsScreen(
                                 appState = state,
                                 controller = controller,
                                 onOpenSettings = {},
-                                onOpenGroup = { _, _, _, _ -> opens++ },
+                                onOpenGroup = { _, messageId, _, _ ->
+                                    opens++
+                                    openedMessageId = messageId
+                                },
                                 selectedFolderId = selectedFolder,
                                 onSelectFolder = { selectedFolder = it },
                                 globalSearchState = search,
                                 onGlobalSearchStateChange = { transform -> search = transform(search) },
+                                searchViewport = searchViewport,
                             )
                         }
                     }
