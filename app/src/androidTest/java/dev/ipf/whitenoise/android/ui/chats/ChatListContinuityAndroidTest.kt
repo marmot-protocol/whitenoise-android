@@ -58,10 +58,13 @@ import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hasEarlierChats
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
 import dev.ipf.whitenoise.android.ui.navigation.FloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.navigation.LocalFloatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,6 +88,7 @@ class ChatListContinuityAndroidTest {
     private var mounted by mutableStateOf(true)
     private var opens = 0
     private var openedRowId: String? = null
+    private var openedMessageId: String? = null
     private lateinit var settings: ChatListDeviceSettings
     private val account = "continuity-emulator"
     private val firstRow = "c1".repeat(32)
@@ -526,11 +530,46 @@ class ChatListContinuityAndroidTest {
         assertEquals(0, opens)
     }
 
+    /** Lists a body hit and dispatches its source before the first filename read finishes. */
+    @Test
+    fun bodySearchResultIsUsableWhileTheFirstFilenameReadWaits() {
+        val messageId = "e1".repeat(32)
+        val body = timelineRecord(messageId, 10uL, "Quarterly report").copy(groupIdHex = firstRow)
+        val filenameStarted = CompletableDeferred<Unit>()
+        val filenameReply = CompletableDeferred<Unit>()
+        val reader =
+            GlobalSearchTimelineReader { query ->
+                if (query.search == null) {
+                    filenameStarted.complete(Unit)
+                    filenameReply.await()
+                    timelinePage()
+                } else {
+                    timelinePage(body)
+                }
+            }
+        try {
+            search = GlobalSearchState(isOpen = true, query = "report")
+            render(messageReader = reader)
+            rule.waitUntil(5_000) { filenameStarted.isCompleted }
+            rule
+                .onNodeWithTag("global.search.result.$firstRow:$messageId")
+                .assertIsDisplayed()
+                .performClick()
+            rule.runOnIdle {
+                assertEquals(messageId, openedMessageId)
+                assertTrue(!filenameReply.isCompleted)
+            }
+        } finally {
+            filenameReply.complete(Unit)
+        }
+    }
+
     /** Composes the same screen and state callbacks used by MainShell, without creating a native account. */
     @OptIn(ExperimentalComposeUiApi::class)
     private fun render(
         fadeProbe: Boolean = false,
         bindAccount: Boolean = false,
+        messageReader: GlobalSearchTimelineReader? = null,
     ) {
         val screen: @Composable () -> Unit = {
             WhiteNoiseTheme {
@@ -540,18 +579,31 @@ class ChatListContinuityAndroidTest {
                     Surface {
                         if (mounted) {
                             if (bindAccount) LaunchedEffect(controller, account) { controller.bind(account) }
+                            val searchViewport =
+                                messageReader?.let { reader ->
+                                    rememberGlobalSearchViewport().also { viewport ->
+                                        remember(viewport, reader) {
+                                            val owner = account to state.runtimeGeneration
+                                            viewport.messageResults.obtain(owner) { scope ->
+                                                GlobalSearchResultsController(reader, scope)
+                                            }
+                                        }
+                                    }
+                                }
                             ChatsScreen(
                                 appState = state,
                                 controller = controller,
                                 onOpenSettings = {},
-                                onOpenGroup = { row, _, _, _ ->
+                                onOpenGroup = { row, messageId, _, _ ->
                                     opens++
                                     openedRowId = row.id
+                                    openedMessageId = messageId
                                 },
                                 selectedFolderId = selectedFolder,
                                 onSelectFolder = { selectedFolder = it },
                                 globalSearchState = search,
                                 onGlobalSearchStateChange = { transform -> search = transform(search) },
+                                searchViewport = searchViewport,
                             )
                         }
                     }

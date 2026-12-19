@@ -15,6 +15,7 @@ internal data class TrustedContactReference(
     val priority: Int,
     val nip05: String? = null,
     val distinctUsername: String? = null,
+    val pictureFingerprint: ProfilePictureFingerprint? = null,
 ) {
     // All visible rows share this snapshot. Normalize each reference once, off Main.
     val names = labels.map(String::trim).filter(String::isNotEmpty)
@@ -22,6 +23,7 @@ internal data class TrustedContactReference(
     val normalizedUsername = distinctUsername?.let { normalized.getOrNull(names.indexOf(it)) }
     val address = ImpersonationSkeleton.parseNip05(nip05)
     val domain = address?.second ?: ImpersonationSkeleton.extractNip05Domain(nip05Domain)
+    val displayLabel = names.firstOrNull() ?: nip05?.trim() ?: domain.orEmpty()
 }
 
 /** Severity of a detected lookalike impersonation signal. */
@@ -36,6 +38,7 @@ internal enum class LookalikeReason {
     Homoglyph,
     NearMatch,
     Nip05DomainLookalike,
+    ProfilePictureLookalike,
 }
 
 /** Result of a positive local impersonation match against a different trusted public key. */
@@ -51,6 +54,7 @@ internal data class LookalikeCandidate(
     val accountIdHex: String,
     val labels: List<String>,
     val nip05: String? = null,
+    val pictureFingerprint: ProfilePictureFingerprint? = null,
 )
 
 /**
@@ -103,16 +107,40 @@ internal object ImpersonationDetector {
                 .map(ImpersonationSkeleton::normalizeLabel)
         val candidateNip05 = ImpersonationSkeleton.parseNip05(candidate.nip05)
         val candidateDomain = candidateNip05?.second ?: ImpersonationSkeleton.extractNip05Domain(candidate.nip05)
-        val ineligible =
-            candidateHex == null ||
-                candidateHex in normalizedTrustedIds ||
-                (candidateLabels.isEmpty() && candidateDomain == null)
-        if (ineligible) return null
+        if (candidateHex == null || candidateHex in normalizedTrustedIds) return null
         val normalizedCandidate = PreparedCandidate(candidateHex, candidateLabels, candidateNip05, candidateDomain)
-        return trustedContacts
-            .mapNotNull { contact -> evaluateContact(normalizedCandidate, contact, dismissedPairs) }
-            .minWithOrNull(RankedMatchComparator)
-            ?.match
+        val textMatch =
+            if (candidateLabels.isEmpty() && candidateDomain == null) {
+                null
+            } else {
+                trustedContacts
+                    .mapNotNull { contact -> evaluateContact(normalizedCandidate, contact, dismissedPairs) }
+                    .minWithOrNull(RankedMatchComparator)
+                    ?.match
+            }
+        return textMatch ?: candidate.pictureFingerprint?.let { picture ->
+            pictureMatch(candidateHex, picture, trustedContacts, dismissedPairs)
+        }
+    }
+
+    /** A shared picture is weak evidence. Only name a contact when exactly one reference matches it. */
+    private fun pictureMatch(
+        candidateHex: String,
+        picture: ProfilePictureFingerprint,
+        contacts: List<TrustedContactReference>,
+        dismissedPairs: Set<Pair<String, String>>,
+    ): LookalikeMatch? {
+        val contact =
+            contacts.singleOrNull { it.pictureFingerprint?.resembles(picture) == true } ?: return null
+        val contactHex = normalizeHex(contact.accountIdHex)
+        val label = ProfileSanitizer.displayName(contact.displayLabel)
+        val eligible =
+            contactHex != null && contactHex != candidateHex && (candidateHex to contactHex) !in dismissedPairs
+        return if (eligible && label != null) {
+            LookalikeMatch(contactHex, label, LookalikeSeverity.Caution, LookalikeReason.ProfilePictureLookalike)
+        } else {
+            null
+        }
     }
 
     /** Evaluates one trusted contact against [candidate] and suppresses dismissed caution matches only. */
@@ -122,7 +150,7 @@ internal object ImpersonationDetector {
         dismissedPairs: Set<Pair<String, String>>,
     ): RankedMatch? {
         val contactHex = normalizeHex(contact.accountIdHex)
-        val displayLabel = contact.names.firstOrNull() ?: contact.nip05?.trim() ?: contact.domain.orEmpty()
+        val displayLabel = contact.displayLabel
         if (contactHex == null || contactHex == candidate.hex || displayLabel.isEmpty()) return null
         val labelMatch =
             bestLabelMatch(
@@ -412,10 +440,12 @@ internal object ImpersonationDetector {
             LookalikeReason.ExactSkeleton -> RANK_EXACT_SKELETON
             LookalikeReason.Nip05DomainLookalike -> RANK_NIP05_DOMAIN
             LookalikeReason.NearMatch -> RANK_NEAR_MATCH
+            LookalikeReason.ProfilePictureLookalike -> RANK_PROFILE_PICTURE
         }
 
     private const val RANK_HOMOGLYPH = 0
     private const val RANK_EXACT_SKELETON = 1
     private const val RANK_NIP05_DOMAIN = 2
     private const val RANK_NEAR_MATCH = 3
+    private const val RANK_PROFILE_PICTURE = 4
 }

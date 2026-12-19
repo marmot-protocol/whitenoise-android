@@ -554,13 +554,10 @@ internal fun ChatsScreen(
         } else {
             messageResults?.shownState(messageResultsQuery)
         }
-    // Pending until the session adopts this query, and on a return to a held session (#1945) until its first
-    // recheck lands, so a restored deep viewport never measures a shorter list and no row unverified since the
-    // reader came back is shown. An older query's rows stay listed only while just the typed text changed.
-    // A failed recheck stays pending too, so a restored deep anchor keeps its guard until Retry succeeds.
+    // A restored deep viewport waits for the full first batch or for a held session's recheck (#1945).
     val messageResultsPending =
         messageResultsMode &&
-            (scopePending || messageResultsState == null || messageResults?.recheckFailed == true)
+            (scopePending || messageResultsState?.awaitingFirstBatch != false || messageResults?.recheckFailed == true)
     val messageResultChats =
         rememberSearchChats(
             controller,
@@ -886,7 +883,7 @@ internal fun ChatsScreen(
         )
     // Capture restoration before the reset effect records a fresh dataset. Only an existing deep
     // viewport needs the complete body list to avoid clamping its retained message anchor.
-    val preservePendingSearchAnchor =
+    val holdSearchAnchor =
         rememberSearchBodyAnchorRestoration(
             datasetKey = chatListDatasetKey,
             sameDataset = searchViewport?.resetState(showArchived)?.appliedDatasetKey == chatListDatasetKey,
@@ -1549,7 +1546,7 @@ internal fun ChatsScreen(
                                 !blockLocalSearchRows(
                                     loading = messageResultsPending,
                                     hasLocalRows = visibleItems.isNotEmpty() || messageResultsMode,
-                                    preservePendingAnchor = preservePendingSearchAnchor,
+                                    preservePendingAnchor = holdSearchAnchor,
                                 )
                         if (keepChatListMounted) {
                             PreparedChatListAvatarContent(
@@ -1650,16 +1647,16 @@ internal fun ChatsScreen(
                                     requireNotNull(loadError),
                                     onRetry = controller::retryLoad,
                                 )
-                            // A failed recheck after Back keeps the deep anchor's guard and offers Retry, which
+                            // A failed first batch or recheck keeps the deep anchor's guard and offers Retry, which
                             // returns the reader to where they were once the rows are confirmed (#1945).
-                            messageResults?.recheckFailed == true && preservePendingSearchAnchor ->
+                            holdSearchAnchor && messageResultsPending && messageResultsState?.failed == true ->
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     GlobalSearchResultsFooter(messageResultsContent)
                                 }
                             blockLocalSearchRows(
                                 loading = messageResultsPending,
                                 hasLocalRows = visibleItems.isNotEmpty() || messageResultsMode,
-                                preservePendingAnchor = preservePendingSearchAnchor,
+                                preservePendingAnchor = holdSearchAnchor,
                             ) ->
                                 // A restored deep anchor still waits; fresh local name matches remain usable.
                                 LoadingScreen(message = stringResource(R.string.conversation_search_loading))

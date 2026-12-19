@@ -12,10 +12,10 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityEntryInput
 import dev.ipf.whitenoise.android.state.IdentityImportOutcome
-import dev.ipf.whitenoise.android.state.TransientNoticeKind
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
+import dev.ipf.whitenoise.android.state.recoverSavedProfileSetup
 import dev.ipf.whitenoise.android.state.removeUnlinkedAccount
 import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
@@ -245,6 +245,7 @@ internal fun OnboardingScreen(
         onContinueWithSavedAccount = appState::reactivateRetainedAccount,
         onRecoverSavedAccount = { accountRef ->
             if (inFlightAction == OnboardingAction.Idle) {
+                val selectionEpoch = appState.accountSwitchHandoff.capture()
                 inFlightAction = OnboardingAction.Importing
                 appState.launchMutation {
                     try {
@@ -253,20 +254,7 @@ internal fun OnboardingScreen(
                             val removed = appState.removeUnlinkedAccount(accountRef)
                             if (!removed) appState.present(R.string.unlinked_account_remove_failed)
                         } else {
-                            val recovered = appState.recoverSetup(accountRef)
-                            appState.presentTransient(
-                                if (recovered) {
-                                    R.string.onboarding_recover_setup_success
-                                } else {
-                                    R.string.onboarding_recover_setup_failed
-                                },
-                                kind =
-                                    if (recovered) {
-                                        TransientNoticeKind.Confirmation
-                                    } else {
-                                        TransientNoticeKind.Information
-                                    },
-                            )
+                            appState.recoverSavedProfileSetup(accountRef, selectionEpoch)
                         }
                     } finally {
                         inFlightAction = OnboardingAction.Idle

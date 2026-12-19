@@ -66,7 +66,7 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
         )
     val listed = owned.listed.await()
     val active = activeAccountRef == accountRef
-    val next = signOutOutcome(accounts, accountRef).nextActiveRef
+    val next = signOutOutcome(accounts, accountRef, accountSetup::eligible).nextActiveRef
     val gone = unlinkedCopyGone(listed, accountListLoaded, isListed = accounts.any { it.label == accountRef })
     if (!gone && unlinkNoticeNeeded(listed, active, hasNext = next != null)) {
         copies.runIfCurrent(accountRef, copy) {
@@ -83,7 +83,7 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
     // switch never waits on the cleanup, so it cannot override a choice the user makes while the cleanup runs, and a
     // switch that fails still leaves the cleanup to finish.
     if (active && next != null && copies.isCurrent(accountRef, copy)) {
-        setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) })
+        setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) }, openPendingSetup = false)
     }
     owned.done.join()
 }

@@ -4,14 +4,16 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 
 /** Reads what [request] asks for and returns the transition that applies it to the then-current state. */
-internal suspend fun completeGlobalSearchRequest(
-    reader: GlobalSearchTimelineReader,
+internal suspend fun GlobalSearchTimelineReader.completeGlobalSearchRequest(
     environment: GlobalSearchResultsEnvironment,
     current: GlobalSearchResultsQuery,
     request: GlobalSearchPageRequest,
     refreshBudget: Int,
+    onFirstBodyMatches: suspend (List<GlobalSearchResult>) -> Unit,
 ): (GlobalSearchResultsState) -> GlobalSearchResultsState {
-    val source = batchSource(reader, environment, current)
+    val showBodyMatches =
+        onFirstBodyMatches.takeIf { request.sequence == 0 && !request.refresh && current.searchesAttachmentNames }
+    val source = batchSource(this, environment, current, showBodyMatches)
     return if (request.refresh) {
         val (rows, through) = rereadGlobalSearchRange(source, request.cursor, refreshBudget, from = request.from)
         val apply: (GlobalSearchResultsState) -> GlobalSearchResultsState = {
@@ -55,18 +57,31 @@ private fun batchSource(
     reader: GlobalSearchTimelineReader,
     environment: GlobalSearchResultsEnvironment,
     current: GlobalSearchResultsQuery,
+    onFirstBodyMatches: (suspend (List<GlobalSearchResult>) -> Unit)?,
 ): GlobalSearchBatchSource<TimelineMessageRecordFfi> {
-    val hidden = HashMap<String, Set<String>>()
-    return GlobalSearchBatchSource(
-        readPage = searchTimelinePages(reader, current, includeBodyReadAhead = true),
-        cursorOf = { it.globalSearchCursor() },
-        admit = { record ->
+    /** Each pass checks current hidden rows when it admits its results. */
+    fun admission(): (TimelineMessageRecordFfi) -> GlobalSearchResult? {
+        val hidden = HashMap<String, Set<String>>()
+        return { record ->
             current.admit(
                 record,
                 { group -> hidden.getOrPut(group) { environment.hiddenMessageIds(group) } },
                 environment.nowMillis(),
             )
-        },
+        }
+    }
+
+    val showBodyPage: (suspend (List<TimelineMessageRecordFfi>) -> Unit)? =
+        onFirstBodyMatches?.let { publish ->
+            { records ->
+                val results = records.mapNotNull(admission())
+                if (results.isNotEmpty()) publish(results.distinctBy { it.key }.sortedByDescending { it.cursor })
+            }
+        }
+    return GlobalSearchBatchSource(
+        readPage = searchTimelinePages(reader, current, includeBodyReadAhead = true, onFirstBodyPage = showBodyPage),
+        cursorOf = { it.globalSearchCursor() },
+        admit = admission(),
     )
 }
 
@@ -75,9 +90,10 @@ internal fun searchTimelinePages(
     reader: GlobalSearchTimelineReader,
     current: GlobalSearchResultsQuery,
     includeBodyReadAhead: Boolean = false,
+    onFirstBodyPage: (suspend (List<TimelineMessageRecordFfi>) -> Unit)? = null,
 ): suspend (GlobalSearchCursor?, UInt) -> GlobalSearchRawPage<TimelineMessageRecordFfi> =
     if (current.fanOutGroups != null || current.searchesAttachmentNames) {
-        MergedSearchTimelinePages(reader, current, includeBodyReadAhead)::read
+        MergedSearchTimelinePages(reader, current, includeBodyReadAhead, onFirstBodyPage)::read
     } else {
         { cursor, limit ->
             val page = reader.page(current.toFfi(cursor, limit))
@@ -94,6 +110,7 @@ private class MergedSearchTimelinePages(
     private val reader: GlobalSearchTimelineReader,
     private val query: GlobalSearchResultsQuery,
     private val includeBodyReadAhead: Boolean,
+    private val onFirstBodyPage: (suspend (List<TimelineMessageRecordFfi>) -> Unit)?,
 ) {
     private class Lane(
         val group: String?,
@@ -102,14 +119,16 @@ private class MergedSearchTimelinePages(
     )
 
     private val lanes =
-        (query.fanOutGroups ?: listOf(query.groups?.singleOrNull())).flatMap { group ->
-            buildList {
-                add(Lane(group, filenames = false))
-                if (query.searchesAttachmentNames) add(Lane(group, filenames = true))
-            }
-        }
+        (query.fanOutGroups ?: listOf(query.groups?.singleOrNull()))
+            .flatMap { group ->
+                buildList {
+                    add(Lane(group, filenames = false))
+                    if (query.searchesAttachmentNames) add(Lane(group, filenames = true))
+                }
+            }.let { if (onFirstBodyPage == null) it else it.sortedBy { lane -> lane.filenames } }
 
     private val perChat = lanes.all { it.group != null }
+    private val firstFilenameLane = lanes.firstOrNull { it.filenames }
 
     /**
      * Only consume through the newest end of the lanes with more history. When reading separate chats, native
@@ -124,6 +143,7 @@ private class MergedSearchTimelinePages(
         var rowsRead = 0
         val pages =
             lanes.map { lane ->
+                publishFirstBodyPage(cursor, lane)
                 val old = lane.page
                 val remaining = old?.messages.orEmpty().filter { before == null || pageCursor(it) < before }
                 if (old != null && (remaining.isNotEmpty() || !old.hasMoreBefore)) {
@@ -153,6 +173,17 @@ private class MergedSearchTimelinePages(
             rowsRead = rowsRead,
             bodyReadAhead = bodyReadAhead,
         )
+    }
+
+    /** Offers the body pages before the first filename read without advancing the merged cursor. */
+    private suspend fun publishFirstBodyPage(
+        cursor: GlobalSearchCursor?,
+        lane: Lane,
+    ) {
+        if (cursor == null && lane === firstFilenameLane && onFirstBodyPage != null) {
+            // The body pages are verified independently. Keep the shared cursor for the completed merge.
+            onFirstBodyPage(lanes.takeWhile { !it.filenames }.flatMap { it.page?.messages.orEmpty() })
+        }
     }
 
     /** A single-chat cursor omits the group tie-breaker that MDK uses for an account-wide read. */
@@ -187,7 +218,7 @@ internal fun GlobalSearchResultsController.shownState(asked: GlobalSearchResults
         query != asked -> keptRowsFor(asked)
         recheckFailed -> GlobalSearchResultsState(generation = state.generation, batches = 1, failed = true)
         stale -> null
-        state.showsCarried -> state.copy(results = state.carried)
+        state.firstBodyMatches.isNotEmpty() || state.showsCarried -> state.copy(results = state.shownRows)
         else -> state
     }
 

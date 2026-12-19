@@ -10,11 +10,17 @@ class BackgroundPresentationPollingCoverageTest {
     /** Both remote-signer surfaces release their subscription when stopped, so the session watcher can sleep. */
     @Test
     fun remoteSignerStatusCollectorsFollowTheScreenLifecycle() {
-        val selector = source("ui/account/AccountSelectorSheet.kt").functionBody("AccountSelectorSheet")
+        val selectorSource = source("ui/account/AccountSelectorSheet.kt")
+        val selector = selectorSource.functionBody("AccountSelectorSheet")
+        val selectorState = selectorSource.functionBody("rememberAccountSelectorState")
         val settings =
             source("ui/settings/RemoteSignerAccountSection.kt").functionBody("rememberRemoteSignerAccountActions")
         val subscription = "appState.remoteSigners.statuses.collectAsStateWithLifecycle()"
-        assertTrue("account selector must release its signer status subscription on STOP", subscription in selector)
+        assertTrue("account selector owns the signer status subscription", "rememberAccountSelectorState(" in selector)
+        assertTrue(
+            "account selector must release its signer status subscription on STOP",
+            subscription in selectorState,
+        )
         assertTrue("account settings must release its signer status subscription on STOP", subscription in settings)
     }
 

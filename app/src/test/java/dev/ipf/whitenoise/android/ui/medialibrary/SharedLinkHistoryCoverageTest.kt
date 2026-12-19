@@ -27,13 +27,87 @@ import dev.ipf.whitenoise.android.ui.mdImage
 import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.mdText
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SharedLinkHistoryCoverageTest {
+    /** The first visible page can render while an older read is suspended. */
+    @Test
+    fun publishesVerifiedLinksBeforeAnOlderPageReturns() =
+        runTest {
+            val olderPageStarted = CompletableDeferred<Unit>()
+            val releaseOlderPage = CompletableDeferred<Unit>()
+            val firstRows = CompletableDeferred<List<SharedHistoryLink>>()
+            val tokens = mdParagraphDoc(mdAutolink("https://example.com/page"))
+            val newest = record(GROUP, "03", 30uL).copy(contentTokens = tokens)
+            val hidden = record(GROUP, "02", 20uL).copy(contentTokens = tokens)
+            val older = record(GROUP, "01", 10uL).copy(contentTokens = tokens)
+            val read =
+                async {
+                    readSharedLinkHistory(
+                        GROUP,
+                        setOf("02"),
+                        nowSeconds = { 100uL },
+                        onFirstLinks = { firstRows.complete(it) },
+                    ) { query ->
+                        if (query.before == null) {
+                            page(hidden, newest, hasMore = true)
+                        } else {
+                            assertEquals(20uL, query.before)
+                            assertEquals("02", query.beforeMessageId)
+                            olderPageStarted.complete(Unit)
+                            releaseOlderPage.await()
+                            page(older)
+                        }
+                    }
+                }
+
+            olderPageStarted.await()
+            assertTrue(firstRows.isCompleted)
+            assertFalse(read.isCompleted)
+            assertEquals(listOf("03"), firstRows.await().map { it.entry.messageIdHex })
+            releaseOlderPage.complete(Unit)
+            assertEquals(listOf("03", "01"), read.await().map { it.entry.messageIdHex })
+        }
+
+    /** A page with withdrawn links can yield to an eligible page before the history ends. */
+    @Test
+    fun offersLaterPageWhenFirstLinksCannotBePresented() =
+        runTest {
+            val tokens = mdParagraphDoc(mdAutolink("https://example.com/page"))
+            val newest = record(GROUP, "03", 30uL).copy(contentTokens = tokens)
+            val replacement = record(GROUP, "02", 20uL).copy(contentTokens = tokens)
+            val oldest = record(GROUP, "01", 10uL).copy(contentTokens = tokens)
+            val offered = mutableListOf<List<String>>()
+            val links =
+                readSharedLinkHistory(
+                    GROUP,
+                    emptySet(),
+                    nowSeconds = { 100uL },
+                    onFirstLinks = { rows ->
+                        val ids = rows.map { it.entry.messageIdHex }
+                        offered.add(ids)
+                        "02" in ids
+                    },
+                ) { query ->
+                    when (query.beforeMessageId) {
+                        null -> page(newest, hasMore = true)
+                        "03" -> page(replacement, hasMore = true)
+                        else -> {
+                            assertEquals(listOf(listOf("03"), listOf("03", "02")), offered)
+                            page(oldest)
+                        }
+                    }
+                }
+            assertEquals(listOf("03", "02", "01"), links.map { it.entry.messageIdHex })
+        }
+
     /** A probe traverses pages with no links and recognizes every supported web destination. */
     @Test
     fun findsOlderTypedLinksAfterAnEmptyPageAtTheSameTimestamp() =

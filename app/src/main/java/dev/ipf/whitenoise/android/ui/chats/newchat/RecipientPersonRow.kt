@@ -61,6 +61,7 @@ internal fun RecipientPersonRow(
             lookalikeSecondaryContent(
                 candidate.takeUnless { isFollowed }?.lookalikeCandidate(),
                 secondaryContent,
+                candidatePictureUrl = candidate.searchProfile?.picture,
             ),
         trailing = trailing,
     )

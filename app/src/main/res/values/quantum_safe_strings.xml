@@ -13,7 +13,6 @@
     <string name="key_package_d_tag">d-tag</string>
     <string name="key_package_quantum_safe_key">Quantum-safe key</string>
     <string name="chat_encryption_quantum_safe_title">Quantum-safe encryption</string>
-    <string name="chat_encryption_quantum_safe_subtitle">Upgraded to quantum-safe encryption.</string>
     <string name="chat_encryption_upgrading_title">Upgrading to quantum-safe…</string>
     <string name="chat_encryption_upgrading_subtitle">Waiting for the upgraded chat to arrive.</string>
     <string name="chat_encryption_unavailable_title">Quantum-safe upgrade unavailable</string>
