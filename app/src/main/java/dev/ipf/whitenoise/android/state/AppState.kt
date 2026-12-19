@@ -3128,7 +3128,7 @@ class WhiteNoiseAppState private constructor(
             preferences.edit().putString(ACTIVE_ACCOUNT_KEY, label).apply()
             recordAccountSwitchMark("published", label)
             settings.reloadMediaAutoDownloadMatrix()
-            if (switchingAccounts) scheduleShortcutAccountSwitchWarmup()
+            onAccountSwitchPublished(label, generation, switchingAccounts, currentSnapshot)
         }
 
         /** Warms only the activated account's existing self-profile cache. */
@@ -4117,7 +4117,7 @@ class WhiteNoiseAppState private constructor(
             }
         } else {
             notificationOpenPriority.onBackgrounded()
-            receivedVoiceTranscripts.clear()
+            clearBackgroundTransientCaches()
             appLock.onAppBackgrounded()
             conversationDictation.onAppBackgrounded()
             voiceNotes.onAppBackgrounded()
@@ -4157,7 +4157,7 @@ class WhiteNoiseAppState private constructor(
         updateNotificationSuppression(suppression.onTaskRemoved())
         conversationDictation.onTaskRemoved()
         if (voiceNotesLazy.isInitialized()) voiceNotes.onTaskRemoved()
-        receivedVoiceTranscripts.clear()
+        clearBackgroundTransientCaches()
         stopSpeaking()
         VoicePlaybackController.stop()
         VoicePlaybackController.clearDurationCache()

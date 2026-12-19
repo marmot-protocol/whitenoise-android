@@ -10,9 +10,16 @@ internal suspend fun WhiteNoiseAppState.routePendingAccountSetup(
     val label = request.label
     val native = marmotOrNull()
     val epoch = runtimeGeneration
+    val allowFastPath =
+        request.preloadPolicy == AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS &&
+            request.openPendingSetup
     val required =
         native != null &&
-            accountSetup.routeIfPending(label, openPendingSetup = request.openPendingSetup) {
+            accountSetup.routeIfPending(
+                account = label,
+                openPendingSetup = request.openPendingSetup,
+                allowConfirmedReadyFastPath = allowFastPath,
+            ) {
                 accountSwitchHandoff.isCurrent(selectionGeneration)
             }
     if (required) {

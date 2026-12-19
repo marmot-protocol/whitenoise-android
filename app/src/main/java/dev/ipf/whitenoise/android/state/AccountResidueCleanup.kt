@@ -66,6 +66,7 @@ internal suspend fun WhiteNoiseAppState.clearWipedAccountResidue(
     wipedShareAccount: String?,
     knownGroupIds: Set<String>,
 ): WipeFailureItem? {
+    evictWipedAccountSwitchCaches(wipedRef)
     ImageSearchCache.shared.clear()
     attemptResidueCleanup("clipboard") { clearOwnedSensitiveClipboard(appContext) }
     val editorCleanup = purgeWipedAccountSources(wipedRef, wipedShareAccount)

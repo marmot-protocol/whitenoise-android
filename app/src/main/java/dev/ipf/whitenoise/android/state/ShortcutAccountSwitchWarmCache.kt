@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -174,7 +175,11 @@ internal class ShortcutAccountSwitchWarmCache(
     internal fun sizeForTest(): Int = synchronized(lock) { entries.size }
 }
 
-/** Returns memory avatar hits immediately on interactive switches while letting cold disk decodes finish off-path. */
+/**
+ * Returns already-cached memory avatar hits immediately on interactive switches; cold disk/worker decodes
+ * are deferred until [launchPostPublishSwitchAvatarPrewarm] runs after `clearPreviousAccountState()` so they
+ * land in the new avatar cache lifetime instead of being evicted mid-flight.
+ */
 @Suppress("LongParameterList") // Carries the exact switch fence and preload policy into avatar preparation.
 internal fun WhiteNoiseAppState.startSwitchAvatarPrewarm(
     scope: CoroutineScope,
@@ -185,16 +190,41 @@ internal fun WhiteNoiseAppState.startSwitchAvatarPrewarm(
     decode: Boolean,
 ): Deferred<List<FirstFrameDurableAvatar>> =
     if (!plan.awaitColdAvatarWorkers && !plan.startupRestoration) {
-        val capturedRuntime = runtimeGeneration
-        mutationsScope.launch {
-            if (runtimeGeneration == capturedRuntime && accountSwitchHandoff.isCurrent(generation)) {
-                prewarmSwitchAvatars(accountRef, presentedRows, generation, plan, decode = true)
-            }
-        }
         CompletableDeferred(cachedFirstFrameDurableAvatars(accountRef, presentedRows))
     } else {
         scope.async { prewarmSwitchAvatars(accountRef, presentedRows, generation, plan, decode) }
     }
+
+/**
+ * Decodes uncached first-frame durable avatars off-path after account publication has already cleared the
+ * previous account's stored-avatar cache and advanced `AvatarImageLoader`'s cache lifetime.
+ */
+internal fun WhiteNoiseAppState.launchPostPublishSwitchAvatarPrewarm(
+    accountRef: String,
+    presentedRows: List<PresentedChatRowFfi>,
+    generation: Long,
+): Job {
+    val capturedRuntime = runtimeGeneration
+    return mutationsScope.launch(Dispatchers.Default) {
+        val stillCurrent = {
+            runtimeGeneration == capturedRuntime &&
+                activeAccountRef == accountRef &&
+                accountSwitchHandoff.isCurrent(generation)
+        }
+        if (stillCurrent()) {
+            prewarmFirstFrameDurableAvatars(
+                accountRef = accountRef,
+                rows = presentedRows,
+                preparation =
+                    FirstFrameAvatarPreparation(
+                        awaitColdWorkers = false,
+                        decode = true,
+                        stillCurrent = stillCurrent,
+                    ),
+            )
+        }
+    }
+}
 
 /** Effective profile-reset epoch for top-bar retained pixels, skipping interactive account-switch cache resets. */
 internal fun WhiteNoiseAppState.retainedTopBarAvatarResetEpoch(): Int = profiles.revisions.retainedAvatarResetEpoch
@@ -234,6 +264,31 @@ internal fun WhiteNoiseAppState.pruneShortcutWarmCacheForAccounts(refreshedAccou
             .filter { it.isSignedInSigningAccount() && accountSetup.eligible(it) }
             .mapTo(mutableSetOf(), AccountSummaryFfi::label)
     shortcutSwitchWarmCache.retainOnly(eligible)
+}
+
+/** Evicts transient warm switch state and cached action colors for one wiped account without touching others. */
+internal fun WhiteNoiseAppState.evictWipedAccountSwitchCaches(wipedRef: String) {
+    shortcutSwitchWarmCache.invalidate(wipedRef)
+    evictAccountActionColors(wipedRef)
+}
+
+/** Runs post-publish avatar prewarm and schedules idle warming for secondary shortcut accounts. */
+internal fun WhiteNoiseAppState.onAccountSwitchPublished(
+    label: String,
+    generation: Long,
+    switchingAccounts: Boolean,
+    snapshot: AccountSwitchLocalSnapshot?,
+) {
+    if (snapshot?.prewarmAvatarsAfterPublish == true && snapshot.presentedRows != null) {
+        launchPostPublishSwitchAvatarPrewarm(label, snapshot.presentedRows, generation)
+    }
+    if (switchingAccounts) scheduleShortcutAccountSwitchWarmup()
+}
+
+/** Clears transient sensitive caches at background and task-removal boundaries. */
+internal fun WhiteNoiseAppState.clearBackgroundTransientCaches() {
+    receivedVoiceTranscripts.clear()
+    shortcutSwitchWarmCache.clear()
 }
 
 /** Invalidates the affected account's warm switch snapshot whenever MDK emits a chat or group change event. */

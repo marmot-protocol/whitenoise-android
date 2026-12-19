@@ -34,6 +34,12 @@ internal fun WhiteNoiseAppState.updateActionColor(
         .value = color
 }
 
+/** Drops cached action-color slots owned by [accountRef] without disturbing other signed-in accounts. */
+internal fun WhiteNoiseAppState.evictAccountActionColors(accountRef: String) {
+    val account = accountRef.trim()
+    if (account.isNotEmpty()) actionColors.removeAll { it.accountRef == account }
+}
+
 /** Creates the immutable target channel before making it the persisted active choice. */
 fun WhiteNoiseAppState.setConversationVibrationPattern(
     groupIdHex: String,

@@ -244,6 +244,7 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
     retireSession: Boolean,
 ): Boolean {
     if (!prepareSharedPlaintextWipe(accountRef, retireSession)) return false
+    evictWipedAccountSwitchCaches(accountRef)
     val recorded =
         withContext(NonCancellable + Dispatchers.IO) {
             accountWipeCleanupMutex.withLock {

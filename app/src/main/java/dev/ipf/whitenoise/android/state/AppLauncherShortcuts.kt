@@ -92,10 +92,12 @@ internal class AppLauncherShortcuts(
      */
     fun scheduleHidePreviousAccountShortcuts(hide: () -> Unit) {
         val generation = shortcutHideGeneration.incrementAndGet()
-        shareShortcutPublishJob?.cancel()
+        val priorPublish = shareShortcutPublishJob?.also { it.cancel() }
+        shareShortcutPublishJob = null
         previousShortcutsHideJob =
             host.mutationsScope.launch(Dispatchers.IO) {
                 shortcutHideMutex.withLock {
+                    priorPublish?.join()
                     if (shortcutHideGeneration.get() != generation) {
                         return@withLock
                     }

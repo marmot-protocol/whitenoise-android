@@ -63,6 +63,7 @@ import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.marmotkit.UsageDiagnosticsSettingsFfi
 import dev.ipf.marmotkit.UsageDiagnosticsStatusFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -162,6 +163,8 @@ internal class NotificationBootstrapTestFixture(
     private val onNotificationSettings: ((accountRef: String) -> NotificationSettingsFfi?)? = null,
     private val onChatNotificationSettings: ((String, String) -> ChatNotificationSettingsFfi)? = null,
     private val onSetChatMuted: ((String, String, Long?) -> ChatNotificationSettingsFfi)? = null,
+    private val onSignOutAndWipe: ((accountRef: String) -> WipeOutcomeFfi)? = null,
+    private val onBeginOnboarding: ((nsec: String) -> OnboardingSnapshotFfi)? = null,
     nativePushFallbackPlatform: NativePushFallbackPlatform = AndroidNativePushFallbackPlatform(context),
     pushServerConfigProvider: () -> PushServerConfig? = PushServerConfig::current,
     fcmTokenReader: suspend () -> String? = { null },
@@ -306,6 +309,7 @@ internal class NotificationBootstrapTestFixture(
                 "onboardingRecoveryRequired" -> onOnboardingRecoveryRequired(arguments.str(0))
                 "recoverOnboarding" -> onRecoverOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
                 "onboardingSnapshot" -> onOnboardingSnapshot?.invoke(arguments.str(0))
+                "beginOnboarding" -> onBeginOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
                 "start" -> {
                     runtimeStartCalls.incrementAndGet()
                     runtimeStartGate.await()
@@ -491,6 +495,17 @@ internal class NotificationBootstrapTestFixture(
                     onSignOutAccount?.invoke(arguments.str(0))
                     SignOutOutcomeFfi(0u, emptyList(), LocalCleanupReportFfi(completed = true, reason = null))
                 }
+                "signOutAndWipe" ->
+                    onSignOutAndWipe?.invoke(arguments.str(0))
+                        ?: WipeOutcomeFfi(
+                            groupsLeft = 0u,
+                            groupLeaveFailures = emptyList(),
+                            keyPackagesDeleted = 1u,
+                            keyPackageFailures = emptyList(),
+                            localCleanup = LocalCleanupReportFfi(completed = true, reason = null),
+                            groupsLeftToSiblings = 0u,
+                            siblingsNotReached = false,
+                        )
                 "quarantinedGroups" -> emptyList<Any>()
                 "signInAccount" -> {
                     val accountRef = arguments.str(0)

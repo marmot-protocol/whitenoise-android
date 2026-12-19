@@ -417,6 +417,7 @@ class ShortcutAccountSwitchPerfCoverageTest {
             fixture.use {
                 fixture.bootstrap()
                 val app = fixture.appState
+                app.setAppInForeground(true)
                 assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
                 assertEquals(1, app.shortcutSwitchWarmCache.sizeForTest())
 
@@ -448,6 +449,7 @@ class ShortcutAccountSwitchPerfCoverageTest {
             fixture.use {
                 fixture.bootstrap()
                 val app = fixture.appState
+                app.setAppInForeground(true)
                 assertTrue(app.warmShortcutAccountSnapshot(ACCOUNT_B))
                 app.accountUnreadStore.updateCount(ACCOUNT_B, 2uL)
                 assertEquals(0, app.shortcutSwitchWarmCache.sizeForTest())
@@ -507,6 +509,7 @@ class ShortcutAccountSwitchPerfCoverageTest {
             fixture.use {
                 fixture.bootstrap()
                 val app = fixture.appState
+                app.setAppInForeground(true)
 
                 // Case 1: MDK event invalidates ACCOUNT_B after presentedChatList starts and before store.
                 invalidateDuringRead.set {
@@ -538,7 +541,8 @@ class ShortcutAccountSwitchPerfCoverageTest {
     @Test
     fun targetSelfProfileSeedAndActionColorsStayAccountScopedAcrossSwitches() {
         val accounts = listOf(account(ACCOUNT_A, ACCOUNT_A_ID), account(ACCOUNT_B, ACCOUNT_B_ID))
-        val seeds = accountSwitchProfileSeedIds(emptyList(), accounts, targetAccountRef = ACCOUNT_B)
+        val seeds =
+            accountSwitchProfileSeedIds(emptyList(), accounts, targetAccountRef = ACCOUNT_B, includeTargetSelf = true)
         assertTrue("target self-profile must be seeded before frame 1", ACCOUNT_B_ID in seeds)
         assertTrue("other top-bar account must also be seeded", ACCOUNT_A_ID in seeds)
 

@@ -103,6 +103,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
                 presentedRows = presentedRows,
                 firstFrameAvatars = firstFrameAvatars,
                 pickerRevisions = picker.revisions,
+                prewarmAvatarsAfterPublish = !plan.awaitColdAvatarWorkers && !plan.startupRestoration,
             ).also { snapshot ->
                 if (plan.includePresentationSeeds) recordAccountSwitchIdentityState(accountRef, snapshot)
             }
@@ -145,13 +146,18 @@ internal suspend fun WhiteNoiseAppState.prewarmSwitchAvatars(
             },
     )
 
-/** The bounded shortlist of other-account identities the top-bar picker renders. */
+/** The bounded shortlist of top-bar identities rendered on the switched account's first frame. */
 private fun WhiteNoiseAppState.switchTopBarIds(
     accountRef: String,
     plan: AccountSwitchPreloadPlan,
 ): List<String> {
     if (!plan.includeTopBarProfileSeeds) return emptyList()
-    return accountSwitchProfileSeedIds(emptyList(), accounts, accountRef)
+    return accountSwitchProfileSeedIds(
+        directPeerIds = emptyList(),
+        accounts = accounts,
+        targetAccountRef = accountRef,
+        includeTargetSelf = !plan.includePresentationSeeds,
+    )
 }
 
 /** Keeps the picker shortlist and its freshness checks together even when the account list changes. */

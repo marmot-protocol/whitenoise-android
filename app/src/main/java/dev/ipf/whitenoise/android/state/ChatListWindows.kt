@@ -156,6 +156,14 @@ internal class ChatListWindowSet private constructor(
         folder: Boolean = false,
     ): Boolean = installed(view, folder)?.hasMoreAfter == true
 
+    /** Whether every open window in this set retains its entire view without leading or trailing truncation. */
+    fun isComplete(): Boolean =
+        synchronized(frameLock) {
+            !closed &&
+                installed.isNotEmpty() &&
+                installed.values.all { snapshot -> !snapshot.hasMoreBefore && !snapshot.hasMoreAfter }
+        }
+
     /** Newest installed replacement for [view], or the folder's window over it, or null when it is not open. */
     fun installed(
         view: ChatListViewFfi,
