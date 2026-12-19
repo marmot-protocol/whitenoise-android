@@ -404,7 +404,7 @@ internal class ConversationMessageNavigator(
             var restoreIntent = expectedRestoreIntent
 
             /** A reader gesture or a newer target cancels any remaining bookmark work. */
-            fun stillWanted() = isCurrent() && scrollCoordinator.intentToken == restoreIntent
+            fun stillWanted() = isCurrent() && scrollCoordinator.intentToken.revision == restoreIntent.revision
 
             /** A logical message must still exist in the measured list before restoring its offset. */
             suspend fun restore(): Boolean {
