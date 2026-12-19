@@ -1,0 +1,263 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+private const val SHORTCUT_WARM_IDLE_DELAY_MS = 1_500L
+
+/** Captured fences verified before storing a background-warmed shortcut account snapshot. */
+private data class ShortcutWarmFence(
+    val runtimeGeneration: Int,
+    val profileResetEpoch: Int,
+    val publicProfileLifetime: Long,
+    val unreadRevision: Long,
+    val invalidationVersion: Long,
+    val topBarIds: List<String>,
+)
+
+/**
+ * Returns a valid warm presentation snapshot for an interactive quick switch without native or disk reads,
+ * refreshing `pickerRevisions` so a concurrent profile edit still wins at publication.
+ */
+internal fun WhiteNoiseAppState.takeWarmShortcutAccountSwitchSnapshot(
+    accountRef: String,
+    plan: AccountSwitchPreloadPlan,
+): AccountSwitchLocalSnapshot? {
+    val interactiveOnly = plan.loadLocalRows && !plan.includePresentationSeeds && !plan.startupRestoration
+    if (!interactiveOnly) return null
+    return if (isShortcutWarmCacheBlocked()) {
+        shortcutSwitchWarmCache.clear()
+        null
+    } else {
+        eligibleShortcutAccount(accountRef)?.let {
+            val topBarIds = accountSwitchProfileSeedIds(emptyList(), accounts, accountRef)
+            shortcutSwitchWarmCache
+                .takeIfValid(
+                    accountRef = accountRef,
+                    runtimeGeneration = runtimeGeneration,
+                    profileResetEpoch = retainedTopBarAvatarResetEpoch(),
+                    publicProfileLifetime = AvatarImageLoader.currentPublicProfileLifetime(),
+                    expectedTopBarIds = topBarIds,
+                )?.let { snapshot ->
+                    val freshRevisions =
+                        topBarIds.associateBy({ it.lowercase(Locale.ROOT) }, ::profileAccountRevisionForCompose)
+                    snapshot.copy(pickerRevisions = freshRevisions)
+                }
+        }
+    }
+}
+
+/**
+ * Captures the departing account's live projected chat list and in-memory avatars right before
+ * [clearPreviousAccountState] evicts them so switching back (B -> A) is single-frame instant.
+ */
+internal fun WhiteNoiseAppState.captureDepartingShortcutAccountSnapshot(previousAccountRef: String?) {
+    if (isShortcutWarmCacheBlocked()) return
+    val summary = eligibleShortcutAccount(previousAccountRef) ?: return
+    val label = summary.label
+    val startVersion = shortcutSwitchWarmCache.invalidationVersion(label)
+    val controller = chatsController?.takeIf { it.accountRef == label && it.hasLoadedLocalSnapshot }
+    val presentedRows = controller?.let(::buildPresentedRowsFromController)
+    if (presentedRows != null) {
+        val topBarIds = accountSwitchProfileSeedIds(emptyList(), accounts, label)
+        val profileSeeds = topBarIds.map { id -> accountSwitchProfileSeed(id, userProfileCached(id), displayName(id)) }
+        val snapshot =
+            AccountSwitchLocalSnapshot(
+                accountRef = label,
+                activeAccountIdHex = summary.accountIdHex,
+                rows = presentedRows.map { it.row },
+                groups = emptyList(),
+                memberIds = emptyList(),
+                profiles = profileSeeds,
+                presentedRows = presentedRows,
+                firstFrameAvatars = cachedFirstFrameDurableAvatars(label, presentedRows),
+                pickerRevisions = emptyMap(),
+            )
+        shortcutSwitchWarmCache.putIfUnchanged(
+            ShortcutAccountSwitchWarmCache.Entry(
+                accountRef = label,
+                runtimeGeneration = runtimeGeneration,
+                profileResetEpoch = retainedTopBarAvatarResetEpoch(),
+                publicProfileLifetime = AvatarImageLoader.currentPublicProfileLifetime(),
+                topBarIds = topBarIds,
+                snapshot = snapshot,
+            ),
+            expectedVersion = startVersion,
+        )
+    }
+}
+
+/**
+ * Schedules a low-priority idle warmup for up to [MAX_TOP_BAR_OTHER_ACCOUNTS] quick-switch accounts so their
+ * first interactive tap hits the warm transient cache without stalling startup or active switch frames.
+ */
+internal fun WhiteNoiseAppState.scheduleShortcutAccountSwitchWarmup(delayMs: Long = SHORTCUT_WARM_IDLE_DELAY_MS) {
+    val candidates =
+        if (canRunBackgroundWarmup()) quickSwitchAvatarAccounts().take(MAX_TOP_BAR_OTHER_ACCOUNTS) else emptyList()
+    if (candidates.isEmpty()) {
+        shortcutSwitchWarmCache.replaceWarmupJob(null)
+        return
+    }
+    val capturedRuntime = runtimeGeneration
+    val job =
+        mutationsScope.launch {
+            if (delayMs > 0L) delay(delayMs)
+            for (candidate in candidates) {
+                if (!isActive || !canRunBackgroundWarmup() || runtimeGeneration != capturedRuntime) return@launch
+                if (activeAccountRef != candidate.label) warmShortcutAccountSnapshot(candidate.label)
+            }
+        }
+    shortcutSwitchWarmCache.replaceWarmupJob(job)
+}
+
+/**
+ * Reads one secondary shortcut account's local chat-list projection and top-bar profile seeds off Main and
+ * caches the transient snapshot only if runtime, unread, lock, and account eligibility remain unchanged.
+ */
+internal suspend fun WhiteNoiseAppState.warmShortcutAccountSnapshot(accountRef: String): Boolean {
+    val summary =
+        if (isShortcutWarmCacheBlocked() || activeAccountRef == accountRef) {
+            null
+        } else {
+            eligibleShortcutAccount(accountRef)
+        }
+    if (summary == null) return false
+    val fence = captureShortcutWarmFence(accountRef)
+    val alreadyWarm =
+        shortcutSwitchWarmCache.hasValid(
+            accountRef,
+            fence.runtimeGeneration,
+            fence.profileResetEpoch,
+            fence.publicProfileLifetime,
+            fence.topBarIds,
+        )
+    return alreadyWarm || readAndStoreWarmShortcutSnapshot(summary, fence)
+}
+
+/** Whether App Lock or an active teardown currently forbids reading or populating warm switch snapshots. */
+private fun WhiteNoiseAppState.isShortcutWarmCacheBlocked(): Boolean =
+    appLock.screenVisible ||
+        signOutInProgress ||
+        wipeInProgress
+
+/** Whether background idle warming is permitted in the current foreground and runtime state. */
+private fun WhiteNoiseAppState.canRunBackgroundWarmup(): Boolean =
+    appInForeground &&
+        !isShortcutWarmCacheBlocked() &&
+        marmotOrNull() != null
+
+/** Returns [label]'s account summary only when it is a signed-in, setup-eligible signing account. */
+private fun WhiteNoiseAppState.eligibleShortcutAccount(label: String?): AccountSummaryFfi? =
+    label
+        ?.takeIf(String::isNotBlank)
+        ?.let { target -> accounts.firstOrNull { it.label == target } }
+        ?.takeIf { it.isSignedInSigningAccount() && accountSetup.eligible(it) }
+
+/** Captures the live runtime, profile, unread, and top-bar fences for one background warmup read. */
+private fun WhiteNoiseAppState.captureShortcutWarmFence(accountRef: String): ShortcutWarmFence =
+    ShortcutWarmFence(
+        runtimeGeneration = runtimeGeneration,
+        profileResetEpoch = retainedTopBarAvatarResetEpoch(),
+        publicProfileLifetime = AvatarImageLoader.currentPublicProfileLifetime(),
+        unreadRevision = accountUnreadStore.revisionFor(accountRef),
+        invalidationVersion = shortcutSwitchWarmCache.invalidationVersion(accountRef),
+        topBarIds = accountSwitchProfileSeedIds(emptyList(), accounts, accountRef),
+    )
+
+/** Performs the off-main local read and stores the resulting transient snapshot if [fence] still holds. */
+private suspend fun WhiteNoiseAppState.readAndStoreWarmShortcutSnapshot(
+    summary: AccountSummaryFfi,
+    fence: ShortcutWarmFence,
+): Boolean {
+    val accountRef = summary.label
+    val presentedRows =
+        runCatchingCancellable {
+            marmotIo(MarmotTraceSection.CHAT_LIST_READ) {
+                presentedChatList(accountRef, includeArchived = true)
+            }.rows
+        }.getOrNull()
+    val profileSeeds =
+        if (presentedRows != null) {
+            runCatchingCancellable { loadSwitchProfileSeeds(fence.topBarIds) }.getOrNull()
+        } else {
+            null
+        }
+    val valid = presentedRows != null && profileSeeds != null && isWarmFenceStillCurrent(accountRef, fence)
+    return if (valid) {
+        val rows = checkNotNull(presentedRows)
+        val snapshot =
+            AccountSwitchLocalSnapshot(
+                accountRef = accountRef,
+                activeAccountIdHex = summary.accountIdHex,
+                rows = rows.map { it.row },
+                groups = emptyList(),
+                memberIds = emptyList(),
+                profiles = checkNotNull(profileSeeds),
+                presentedRows = rows,
+                firstFrameAvatars = cachedFirstFrameDurableAvatars(accountRef, rows),
+                pickerRevisions = emptyMap(),
+            )
+        shortcutSwitchWarmCache.putIfUnchanged(
+            ShortcutAccountSwitchWarmCache.Entry(
+                accountRef = accountRef,
+                runtimeGeneration = fence.runtimeGeneration,
+                profileResetEpoch = fence.profileResetEpoch,
+                publicProfileLifetime = fence.publicProfileLifetime,
+                topBarIds = fence.topBarIds,
+                snapshot = snapshot,
+            ),
+            expectedVersion = fence.invalidationVersion,
+        )
+    } else {
+        false
+    }
+}
+
+/** Verifies every runtime, unread, lock, and account fence before admitting a background-warmed snapshot. */
+private fun WhiteNoiseAppState.isWarmFenceStillCurrent(
+    accountRef: String,
+    fence: ShortcutWarmFence,
+): Boolean {
+    val epochsCurrent =
+        runtimeGeneration == fence.runtimeGeneration &&
+            retainedTopBarAvatarResetEpoch() == fence.profileResetEpoch &&
+            AvatarImageLoader.currentPublicProfileLifetime() == fence.publicProfileLifetime
+    val accountCurrent =
+        !isShortcutWarmCacheBlocked() &&
+            activeAccountRef != accountRef &&
+            eligibleShortcutAccount(accountRef) != null
+    return epochsCurrent &&
+        accountCurrent &&
+        accountUnreadStore.revisionFor(accountRef) == fence.unreadRevision &&
+        accountSwitchProfileSeedIds(emptyList(), accounts, accountRef) == fence.topBarIds
+}
+
+/** Reconstructs authoritative [PresentedChatRowFfi] entries from [controller]'s live in-memory projection maps. */
+private fun buildPresentedRowsFromController(controller: ChatsController): List<PresentedChatRowFfi>? {
+    val result = ArrayList<PresentedChatRowFfi>(controller.chatRowsByGroup.size)
+    var complete = true
+    for ((key, row) in controller.chatRowsByGroup) {
+        val presentation = controller.selectedPresentationsByGroup[key]
+        val preview = controller.selectedPreviewsByGroup[key]
+        val actions = controller.selectedActionsByGroup[key]
+        if (presentation == null || preview == null || actions == null) {
+            complete = false
+            break
+        }
+        result +=
+            PresentedChatRowFfi(
+                row = row,
+                presentation = presentation,
+                preview = preview,
+                actions = actions,
+                draftVersion = null,
+                avatarAsset = controller.selectedAvatarAssetsByGroup[key],
+            )
+    }
+    return result.takeIf { complete }
+}

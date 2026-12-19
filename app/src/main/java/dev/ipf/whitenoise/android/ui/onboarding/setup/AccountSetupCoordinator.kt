@@ -11,7 +11,6 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
-import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
@@ -54,14 +53,19 @@ internal class AccountSetupCoordinator(
         val pending: Set<String>,
         val recoveryRequired: Set<String>,
         val readFailed: Set<String> = emptySet(),
+        val ready: Set<String> = emptySet(),
+        val runtimeGeneration: Int? = null,
+        val runtime: MarmotInterface? = null,
     )
 
     /** Rebuilds eligibility exclusively from MDK's persisted setup state. */
-    suspend fun accountsState(accounts: List<AccountSummaryFfi>): AccountsState =
-        app.marmotIo {
+    suspend fun accountsState(accounts: List<AccountSummaryFfi>): AccountsState {
+        val owner = app.setupRuntimeOwner()
+        return app.marmotIo {
             val recovery = mutableSetOf<String>()
             val pending = mutableSetOf<String>()
             val failed = mutableSetOf<String>()
+            val ready = mutableSetOf<String>()
             accounts.forEach { account ->
                 val accountRef = account.label
                 val recoveryRead = runCatchingCancellable { onboardingRecoveryRequired(accountRef) }
@@ -86,18 +90,39 @@ internal class AccountSetupCoordinator(
                     }
                     return@forEach
                 }
-                if (snapshotRead.getOrNull()?.requiresSetup() == true) pending += accountRef
+                if (snapshotRead.getOrNull()?.requiresSetup() == true) {
+                    pending += accountRef
+                } else {
+                    ready += accountRef
+                }
             }
-            AccountsState(pending = pending, recoveryRequired = recovery, readFailed = failed)
+            AccountsState(
+                pending = pending,
+                recoveryRequired = recovery,
+                readFailed = failed,
+                ready = ready,
+                runtimeGeneration = owner.epoch,
+                runtime = owner.runtime,
+            )
         }
+    }
 
     /** Publishes eligibility together with the account list after its stale-read guard accepts both. */
-    fun acceptAccounts(state: AccountsState) =
+    fun acceptAccounts(state: AccountsState) {
+        val matchesRuntime =
+            state.runtimeGeneration != null &&
+                state.runtime != null &&
+                state.runtimeGeneration == app.runtimeGeneration &&
+                state.runtime === app.marmotOrNull()
         eligibilityState.updateEligibility(
             nextPending = { state.pending },
             nextRecoveryRequired = { state.recoveryRequired },
             nextReadFailed = { state.readFailed },
+            confirmedReady = if (matchesRuntime) state.ready else emptySet(),
+            confirmedRuntimeGeneration = if (matchesRuntime) state.runtimeGeneration else null,
+            confirmedRuntime = if (matchesRuntime) state.runtime else null,
         )
+    }
 
     /** Whether MDK requires explicit destructive recovery before this account can resume setup. */
     fun needsRecovery(account: String): Boolean = eligibilityState.needsRecovery(account)
@@ -141,65 +166,10 @@ internal class AccountSetupCoordinator(
     ): Boolean {
         if (!mayRoute() || needsRecovery(account)) return true
         val owner = app.setupRuntimeOwner()
-
-        /** Cancels once the runtime is replaced, and reports whether a newer selection retired this route. */
-        fun superseded(): Boolean {
-            app.requireSetupOwner(owner)
-            return !mayRoute()
-        }
-        val recoveryRead =
-            withContext(Dispatchers.IO) {
-                runCatchingCancellable { owner.runtime.onboardingRecoveryRequired(account) }
-            }
-        return when {
-            superseded() -> true
-
-            recoveryRead.isFailure -> {
-                eligibilityState.markReadFailed(account)
-                appStateDebug {
-                    "onboarding recovery-state read failed for ${account.take(ACCOUNT_LOG_PREFIX_LENGTH)}"
-                }
-                true
-            }
-
-            recoveryRead.getOrThrow() -> {
-                eligibilityState.markRecoveryRequired(account)
-                true
-            }
-
-            else -> {
-                eligibilityState.clearRecoveryRequired(account)
-                val snapshotRead =
-                    withContext(Dispatchers.IO) {
-                        runCatchingCancellable { owner.runtime.onboardingSnapshot(account) }
-                    }
-                val snapshot = snapshotRead.getOrNull()
-                when {
-                    superseded() -> true
-
-                    snapshotRead.isFailure -> {
-                        eligibilityState.markReadFailed(account)
-                        appStateDebug {
-                            "onboarding checkpoint read failed for ${account.take(ACCOUNT_LOG_PREFIX_LENGTH)}"
-                        }
-                        true
-                    }
-
-                    snapshot?.requiresSetup() == true -> {
-                        if (openPendingSetup) {
-                            commands.open(snapshot, owner, mayRoute)
-                        } else {
-                            eligibilityState.markPending(account)
-                        }
-                        true
-                    }
-
-                    else -> {
-                        eligibilityState.markReady(account)
-                        false
-                    }
-                }
-            }
+        return if (isConfirmedReadyForSwitch(account, owner)) {
+            false
+        } else {
+            runLiveSetupRouteCheck(account, owner, openPendingSetup, mayRoute)
         }
     }
 
@@ -208,6 +178,7 @@ internal class AccountSetupCoordinator(
         account: String,
         mayRecover: () -> Boolean = { true },
     ): Boolean {
+        eligibilityState.invalidateReady(account)
         val owner = app.setupRuntimeOwner()
         val required = withContext(Dispatchers.IO) { owner.runtime.onboardingRecoveryRequired(account) }
         app.requireSetupOwner(owner)
@@ -399,6 +370,83 @@ private data class SetupRuntimeOwner(
     val epoch: Int,
 )
 
+/** Returns true when [account] is signed in and already confirmed ready for [owner] without pending setup. */
+private fun AccountSetupCoordinator.isConfirmedReadyForSwitch(
+    account: String,
+    owner: SetupRuntimeOwner,
+): Boolean =
+    controller?.account != account &&
+        appStateForBackupSetup.accounts.firstOrNull { it.label == account }?.signedOut == false &&
+        eligibilityState.isConfirmedReady(account, owner.epoch, owner.runtime)
+
+/** Runs the authoritative MDK onboarding recovery and checkpoint reads when the ready fast path does not apply. */
+private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
+    account: String,
+    owner: SetupRuntimeOwner,
+    openPendingSetup: Boolean,
+    mayRoute: () -> Boolean,
+): Boolean {
+    /** Cancels once the runtime is replaced, and reports whether a newer selection retired this route. */
+    fun superseded(): Boolean {
+        appStateForBackupSetup.requireSetupOwner(owner)
+        return !mayRoute()
+    }
+    val recoveryRead =
+        withContext(Dispatchers.IO) {
+            runCatchingCancellable { owner.runtime.onboardingRecoveryRequired(account) }
+        }
+    return when {
+        superseded() -> true
+
+        recoveryRead.isFailure -> {
+            eligibilityState.markReadFailed(account)
+            appStateDebug {
+                "onboarding recovery-state read failed for ${account.take(ACCOUNT_LOG_PREFIX_LENGTH)}"
+            }
+            true
+        }
+
+        recoveryRead.getOrThrow() -> {
+            eligibilityState.markRecoveryRequired(account)
+            true
+        }
+
+        else -> {
+            eligibilityState.updateEligibility(nextRecoveryRequired = { it - account })
+            val snapshotRead =
+                withContext(Dispatchers.IO) {
+                    runCatchingCancellable { owner.runtime.onboardingSnapshot(account) }
+                }
+            val snapshot = snapshotRead.getOrNull()
+            when {
+                superseded() -> true
+
+                snapshotRead.isFailure -> {
+                    eligibilityState.markReadFailed(account)
+                    appStateDebug {
+                        "onboarding checkpoint read failed for ${account.take(ACCOUNT_LOG_PREFIX_LENGTH)}"
+                    }
+                    true
+                }
+
+                snapshot?.requiresSetup() == true -> {
+                    if (openPendingSetup) {
+                        open(snapshot, owner.runtime, owner.epoch, mayRoute)
+                    } else {
+                        eligibilityState.markPending(account)
+                    }
+                    true
+                }
+
+                else -> {
+                    eligibilityState.markReady(account, owner.epoch, owner.runtime)
+                    false
+                }
+            }
+        }
+    }
+}
+
 private fun WhiteNoiseAppState.setupRuntimeOwner() = SetupRuntimeOwner(marmot(), runtimeGeneration)
 
 private fun WhiteNoiseAppState.requireSetupOwner(owner: SetupRuntimeOwner) {
@@ -424,74 +472,4 @@ private fun requireSetupAction(
     message: String,
 ) {
     if (!current) throw CancellationException(message)
-}
-
-/** Holds Compose-backed setup eligibility sets and invalidates backup scheduling on every state transition. */
-internal class AccountSetupEligibilityState {
-    private var pending by mutableStateOf(emptySet<String>())
-    private var recoveryRequired by mutableStateOf(emptySet<String>())
-    private var readFailed by mutableStateOf(emptySet<String>())
-
-    fun needsRecovery(account: String): Boolean = synchronized(this) { account in recoveryRequired }
-
-    fun eligible(account: AccountSummaryFfi): Boolean =
-        synchronized(this) {
-            account.label !in pending && account.label !in recoveryRequired
-        }
-
-    fun isReadFailed(account: String): Boolean = synchronized(this) { account in readFailed }
-
-    fun backupScheduleEligibility(account: AccountSummaryFfi): Boolean? =
-        synchronized(this) {
-            when {
-                account.label in readFailed -> null
-                account.label in pending || account.label in recoveryRequired -> false
-                else -> true
-            }
-        }
-
-    fun markReadFailed(account: String) {
-        updateEligibility(nextPending = { it + account }, nextReadFailed = { it + account })
-    }
-
-    fun markRecoveryRequired(account: String) =
-        updateEligibility(
-            nextPending = { it - account },
-            nextRecoveryRequired = { it + account },
-            nextReadFailed = { it - account },
-        )
-
-    fun clearRecoveryRequired(account: String) {
-        updateEligibility(nextRecoveryRequired = { it - account })
-    }
-
-    fun markPending(account: String) {
-        updateEligibility(nextPending = { it + account }, nextReadFailed = { it - account })
-    }
-
-    fun markReady(account: String) {
-        updateEligibility(nextPending = { it - account }, nextReadFailed = { it - account })
-    }
-
-    fun updateEligibility(
-        nextPending: (Set<String>) -> Set<String> = { it },
-        nextRecoveryRequired: (Set<String>) -> Set<String> = { it },
-        nextReadFailed: (Set<String>) -> Set<String> = { it },
-    ) {
-        val changed =
-            synchronized(this) {
-                val updatedPending = nextPending(pending)
-                val updatedRecovery = nextRecoveryRequired(recoveryRequired)
-                val updatedFailed = nextReadFailed(readFailed)
-                val diff =
-                    pending != updatedPending ||
-                        recoveryRequired != updatedRecovery ||
-                        readFailed != updatedFailed
-                pending = updatedPending
-                recoveryRequired = updatedRecovery
-                readFailed = updatedFailed
-                diff
-            }
-        if (changed) HistoryBackupScheduleSignals.invalidate()
-    }
 }

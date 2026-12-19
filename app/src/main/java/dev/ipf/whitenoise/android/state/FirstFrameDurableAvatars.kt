@@ -53,7 +53,7 @@ internal data class FirstFrameAvatarSelection(
 )
 
 /** The rows the restored chat list draws first, in first-frame order; archived rows are not on it. */
-private fun firstFrameChatListItems(
+internal fun firstFrameChatListItems(
     rows: List<PresentedChatRowFfi>,
     draftedAtSeconds: (groupIdHex: String) -> ULong? = { null },
 ): List<ChatListItem> =
@@ -66,7 +66,7 @@ private fun firstFrameChatListItems(
         .toList()
 
 /** Each renderable asset of [items] with its worker domain and display key, from the selecting row. */
-private fun durableAvatarSelectionsOf(
+internal fun durableAvatarSelectionsOf(
     items: List<ChatListItem>,
     accountRef: String?,
 ): List<FirstFrameAvatarSelection> =

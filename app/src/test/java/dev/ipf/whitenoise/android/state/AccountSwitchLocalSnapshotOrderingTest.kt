@@ -10,7 +10,7 @@ import org.junit.Test
 
 /** Local-ready account-switch boundary: profile seeds and the preload plan for every policy. */
 class AccountSwitchLocalSnapshotOrderingTest {
-    /** Profile seeds keep direct peers plus only the visible other accounts, excluding the target and overflow. */
+    /** Profile seeds keep direct peers, target self-profile, and visible other accounts while excluding overflow. */
     @Test
     fun profileSeedSetIncludesEveryVisibleOtherAccountAndExcludesOverflow() {
         val accounts =
@@ -18,8 +18,8 @@ class AccountSwitchLocalSnapshotOrderingTest {
                 StateRecords.accountSummary(label = "account-$index", accountIdHex = "id-$index")
             }
         val seeds = accountSwitchProfileSeedIds(listOf("peer", "ID-1"), accounts, targetAccountRef = "account-2")
-        assertEquals(listOf("peer", "ID-1", "id-3", "id-4"), seeds)
-        assertEquals(MAX_TOP_BAR_OTHER_ACCOUNTS + 1, seeds.size)
+        assertEquals(listOf("peer", "ID-1", "id-2", "id-3", "id-4"), seeds)
+        assertEquals(MAX_TOP_BAR_OTHER_ACCOUNTS + 2, seeds.size)
     }
 
     /** Every policy's row, presentation and top-bar seed decisions, including a rejected activation. */

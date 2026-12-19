@@ -63,7 +63,10 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
     plan: AccountSwitchPreloadPlan,
 ): AccountSwitchLocalSnapshot? =
     try {
-        coroutineScope {
+        takeWarmShortcutAccountSwitchSnapshot(accountRef, plan)?.also { warm ->
+            ensureAccountSwitchRequestIsCurrent(generation)
+            recordAccountSwitchPreloadStage(accountRef, "cached-chat-rows-ready", warm.rows.size)
+        } ?: coroutineScope {
             // The picker identities depend only on the account list. Start their bounded read
             // alongside the target rows and discard it if the visible accounts change.
             val initial = startPickerRead(this, switchTopBarIds(accountRef, plan))
@@ -77,7 +80,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
             val rows = presentedRows.map { it.row }
             recordAccountSwitchPreloadStage(accountRef, "cached-chat-rows-ready", rows.size)
             val avatarsDeferred =
-                async { prewarmSwitchAvatars(accountRef, presentedRows, generation, plan, prefetched == null) }
+                startSwitchAvatarPrewarm(this, accountRef, presentedRows, generation, plan, prefetched == null)
             val currentIds = switchTopBarIds(accountRef, plan)
             val picker =
                 if (initial.ids == currentIds) {
@@ -115,7 +118,7 @@ internal suspend fun WhiteNoiseAppState.loadAccountSwitchLocalSnapshot(
         null
     }
 
-private suspend fun WhiteNoiseAppState.prewarmSwitchAvatars(
+internal suspend fun WhiteNoiseAppState.prewarmSwitchAvatars(
     accountRef: String,
     rows: List<PresentedChatRowFfi>,
     generation: Long,
@@ -238,7 +241,7 @@ private suspend fun WhiteNoiseAppState.loadAccountSwitchMemberIds(
     }.getOrDefault(emptyList())
 }
 
-private suspend fun WhiteNoiseAppState.loadSwitchProfileSeeds(ids: List<String>): List<AccountSwitchProfileSeed> =
+internal suspend fun WhiteNoiseAppState.loadSwitchProfileSeeds(ids: List<String>): List<AccountSwitchProfileSeed> =
     if (profileReader != null || profileDisplayNameReader != null) {
         // Existing injected single-identity readers retain their fixture contract.
         coroutineScope {

@@ -233,6 +233,10 @@ internal class ProfileRevisions(
     // staleness-exempt: observable profile versions invalidate narrowly keyed Compose projections.
     var global by mutableIntStateOf(0)
         private set
+
+    // staleness-exempt: advances only on non-interactive profile/account resets so top-bar avatars skip switch churn.
+    var retainedAvatarResetEpoch by mutableIntStateOf(0)
+        private set
     private val accounts = ProfileAccountRevisions(maxAccounts)
     private val entities = ProfileAccountRevisions(maxAccounts)
 
@@ -272,10 +276,11 @@ internal class ProfileRevisions(
     fun postToMain(block: () -> Unit) = postToMain(Runnable(block))
 
     /** Cross-account cache invalidation: advances the global revision and drops per-account and entity revisions. */
-    fun invalidateAll() {
+    fun invalidateAll(resetRetainedAvatars: Boolean = true) {
         global += 1
         accounts.reset()
         entities.reset()
+        if (resetRetainedAvatars) retainedAvatarResetEpoch += 1
     }
 }
 

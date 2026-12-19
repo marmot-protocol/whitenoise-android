@@ -597,6 +597,7 @@ class WhiteNoiseAppState private constructor(
         if (thumbnailsRemoved > 0) mediaThumbnailRevisionState.update { it + 1L }
         publicJpegPreviewLoader.trimMemory(trim)
         stickers.trimMemory(trim)
+        shortcutSwitchWarmCache.trimMemory(trim)
     }
 
     /** Every account's sticker packs and images; the images share one budget. Main-confined. */
@@ -917,7 +918,9 @@ class WhiteNoiseAppState private constructor(
     /** Whether [accounts] came from a successful read. See [AccountInventory.loaded]. */
     internal var accountListLoaded by accountInventory::loaded
 
-    internal val accountUnreadStore = AccountUnreadStore()
+    internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
+    internal val wipeJournalIndex = AccountWipeJournalIndex()
+    internal val accountUnreadStore = AccountUnreadStore(shortcutSwitchWarmCache::invalidate)
     internal val runtimeMirrors = RuntimeMirrors()
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
@@ -993,7 +996,7 @@ class WhiteNoiseAppState private constructor(
     val fontScale: AppFontScale get() = settings.fontScale
     val appFont: AppFont get() = settings.appFont
 
-    private val accountScopedCaches = ScopedCacheRegistry()
+    internal val accountScopedCaches = ScopedCacheRegistry()
 
     /** Profile names, avatars and npubs for presentation, materialized off-main and scoped to the account caches. */
     internal val profiles =
@@ -1020,6 +1023,7 @@ class WhiteNoiseAppState private constructor(
             name = "action-colors",
             maxEntries = MAX_ACCOUNT_SCOPED_UI_CACHE_ENTRIES,
             observable = true,
+            preserveOnInteractiveSwitch = true,
         )
 
     val mediaAutoDownloadMatrix: MediaAutoDownloadMatrix get() = settings.mediaAutoDownloadMatrix
@@ -1334,7 +1338,10 @@ class WhiteNoiseAppState private constructor(
             stopSpeaking = ::stopSpeaking,
             stopVoicePlayback = ::stopPrivateVoicePlayback,
             stopVoiceRecording = ::interruptPrivateVoiceCapture,
-            onScreenShown = receivedVoiceTranscripts::clear,
+            onScreenShown = {
+                receivedVoiceTranscripts.clear()
+                shortcutSwitchWarmCache.clear()
+            },
             presentNotice = { present(it) },
             resumeForegroundWork = { if (appInForeground) initializedConversationDictation()?.onAppForegrounded() },
             resumeDeferredWork = ::resumePendingInviteNotificationIdentityRefreshes,
@@ -1770,6 +1777,7 @@ class WhiteNoiseAppState private constructor(
         value: TextFieldValue,
         textChanged: Boolean? = null,
     ) {
+        shortcutSwitchWarmCache.invalidate(accountRef)
         composerDraftExpansionBridge.setDraft(accountRef, groupIdHex, value, textChanged)
     }
 
@@ -2126,6 +2134,7 @@ class WhiteNoiseAppState private constructor(
         row: ChatListRowFfi,
     ) {
         val controllers = conversationControllers.snapshot()
+        accountRef?.let(shortcutSwitchWarmCache::invalidate)
         receivedVoiceTranscripts.updateGroupMembership(accountRef, row)
         controllers.forEach { controller -> controller.applyAuthoritativeChatListRow(accountRef, row) }
     }
@@ -2154,6 +2163,8 @@ class WhiteNoiseAppState private constructor(
     private fun applyDestructiveWipeRuntimeState(state: DestructiveAccountWipeRuntimeState) {
         if (runtimeGeneration != state.runtimeGeneration) {
             AvatarImageLoader.clearStoredAvatars()
+            shortcutSwitchWarmCache.clear()
+            actionColors.clear()
             diagnostics.observations.reset()
             notificationDelivery.nativePushFallback.invalidateAll()
         }
@@ -2903,6 +2914,7 @@ class WhiteNoiseAppState private constructor(
                     refreshNativeAttachmentPermissions()
                     releaseContactClearGuardForSignedInAccounts(refreshedAccounts)
                     forgetRelinkedKeptAccounts(refreshedAccounts)
+                    pruneShortcutWarmCacheForAccounts(refreshedAccounts)
                     publishedAccounts = refreshedAccounts
                 }
             if (accepted) {
@@ -2910,6 +2922,7 @@ class WhiteNoiseAppState private constructor(
                 launchMutation { refreshSignInReviewAfterAccountLoad() }
                 retainProfileAlertsForAccounts(refreshedAccounts) { accountListLifetime.isCurrent(requestToken) }
                 scheduleAccountResidueReconciliation(refreshedAccounts, requestToken)
+                scheduleShortcutAccountSwitchWarmup()
             }
             if (accountListLifetime.isCurrent(requestToken)) publishedAccounts else accounts
         }
@@ -2945,17 +2958,6 @@ class WhiteNoiseAppState private constructor(
             }
         return latestAccounts
     }
-
-    internal fun recordAccountSwitchPreloadStage(
-        accountRef: String,
-        stage: String,
-        rowCount: Int,
-    ) = performanceTrace.recordAccountSwitchPreloadStage(accountRef, stage, rowCount)
-
-    internal fun recordAccountSwitchIdentityState(
-        accountRef: String,
-        snapshot: AccountSwitchLocalSnapshot,
-    ) = performanceTrace.recordAccountSwitchIdentityState(accountRef, snapshot)
 
     internal fun consumeAccountSwitchLocalSnapshot(accountRef: String?) = accountSwitchHandoff.consume(accountRef)
 
@@ -3115,7 +3117,10 @@ class WhiteNoiseAppState private constructor(
         ) {
             val currentStartupProfiles = startupSeeds(prepared.profilePresentation)
             val currentSnapshot = pickerSnapshot(prepared)
-            if (switchingAccounts) clearPreviousAccountState()
+            if (switchingAccounts) {
+                captureDepartingShortcutAccountSnapshot(activeAccountRef)
+                clearPreviousAccountState()
+            }
             stageAccountSwitchLocalSnapshot(label, switchingAccounts, generation, currentSnapshot)
             currentStartupProfiles.forEach(::applyAccountSwitchProfileSeed)
             activeAccountRef = label
@@ -3123,6 +3128,7 @@ class WhiteNoiseAppState private constructor(
             preferences.edit().putString(ACTIVE_ACCOUNT_KEY, label).apply()
             recordAccountSwitchMark("published", label)
             settings.reloadMediaAutoDownloadMatrix()
+            if (switchingAccounts) scheduleShortcutAccountSwitchWarmup()
         }
 
         /** Warms only the activated account's existing self-profile cache. */
@@ -3169,26 +3175,6 @@ class WhiteNoiseAppState private constructor(
             }
         }
     }
-
-    internal fun recordAccountSwitchLocalRowsReady(
-        accountRef: String,
-        rowCount: Int,
-    ) = performanceTrace.recordAccountSwitchLocalRowsReady(accountRef, rowCount)
-
-    internal fun recordStartupAvatarPreparation(
-        renderableAssets: Int,
-        decodedAssets: Int,
-    ) = performanceTrace.recordStartupAvatarPreparation(renderableAssets, decodedAssets)
-
-    internal fun recordAccountSwitchMemberDerivedLocalReady(
-        accountRef: String,
-        rowCount: Int,
-    ) = performanceTrace.recordAccountSwitchMemberDerivedLocalReady(accountRef, rowCount)
-
-    internal fun recordAccountSwitchMark(
-        stage: String,
-        accountRef: String? = null,
-    ) = performanceTrace.recordAccountSwitchMark(stage, accountRef)
 
     internal fun recordAccountSwitchLocalSnapshotRendered(
         accountRef: String,
@@ -3309,8 +3295,9 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    private suspend fun hideConversationShortcutsFromDirectShare() {
-        withContext(Dispatchers.IO) {
+    /** Triggers background Direct Share shortcut hiding off the pre-publish critical path. */
+    private fun hideConversationShortcutsFromDirectShare() {
+        shortcuts.scheduleHidePreviousAccountShortcuts {
             localNotificationPresenter.hideConversationShortcutsFromDirectShare()
         }
     }
@@ -3340,7 +3327,7 @@ class WhiteNoiseAppState private constructor(
      * this boundary must never grow another hand-maintained field list.
      * Also retires in-flight observations before another identity becomes active.
      */
-    internal fun clearCrossAccountCaches() {
+    internal fun clearCrossAccountCaches(interactiveSwitch: Boolean = false) {
         assertMainThread { "clearCrossAccountCaches" }
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .resetForAccount()
@@ -3349,17 +3336,22 @@ class WhiteNoiseAppState private constructor(
         VoicePlaybackController.stop()
         VoicePlaybackController.clearDurationCache()
         receivedVoiceTranscripts.clear()
+        if (!interactiveSwitch) shortcutSwitchWarmCache.clear()
         diagnostics.observations.invalidate()
         marmotRuntime?.marmot?.let { engine ->
             notificationScope.launch { diagnostics.activity(engine, ProductAnalyticsActivityFfi.ACCOUNT_CHANGED) }
         }
         profileCacheLifetime.advance()
         inviteNameRefresh.clear()
-        accountScopedCaches.clearAll()
+        accountScopedCaches.clearAll(interactiveSwitch = interactiveSwitch)
         chatMuteOwner.clear()
-        clearProcessImageCaches()
+        if (interactiveSwitch) {
+            clearProcessImageCachesForInteractiveSwitch()
+        } else {
+            clearProcessImageCaches()
+        }
         pruneIdleGroupCommitLocks()
-        profiles.revisions.invalidateAll()
+        profiles.revisions.invalidateAll(resetRetainedAvatars = !interactiveSwitch)
     }
 
     /** Exercises the production account-cache invalidation boundary without starting an account switch. */

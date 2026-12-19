@@ -27,6 +27,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
@@ -77,7 +79,34 @@ internal class AppLauncherShortcuts(
         )
     internal var shareShortcutPublishJob: Job? = null
     internal var pinnedShortcutRefreshJob: Job? = null
+    internal var previousShortcutsHideJob: Job? = null
+    internal var hideShortcutsActionForTest: (() -> Unit)? = null
+    private val shortcutHideGeneration = AtomicLong()
+    private val shortcutHideMutex = Mutex()
     internal val pinnedShortcutPresentationRevision = AtomicLong()
+
+    /**
+     * Cancels any in-flight share-shortcut publish for the departing account and hides prior Direct Share targets
+     * on a generation-fenced background IO coroutine so account publication never blocks on ShortcutManager IPC.
+     * Newer hide requests supersede older ones, while runtime replacement never suppresses hiding departing targets.
+     */
+    fun scheduleHidePreviousAccountShortcuts(hide: () -> Unit) {
+        val generation = shortcutHideGeneration.incrementAndGet()
+        shareShortcutPublishJob?.cancel()
+        previousShortcutsHideJob =
+            host.mutationsScope.launch(Dispatchers.IO) {
+                shortcutHideMutex.withLock {
+                    if (shortcutHideGeneration.get() != generation) {
+                        return@withLock
+                    }
+                    runCatchingCancellable {
+                        (hideShortcutsActionForTest ?: hide).invoke()
+                    }.onFailure { failure ->
+                        appStateDebug(failure) { "background direct-share shortcut hide failed" }
+                    }
+                }
+            }
+    }
 
     /** What the broad pin refresh last wrote, apart from Direct Share, since pins can sit outside its top eight. */
     private val pinnedShortcutReceipt =
@@ -99,9 +128,11 @@ internal class AppLauncherShortcuts(
                 .take(MAX_SHARE_SHORTCUTS)
                 .associate { item -> item.group.groupIdHex to host.displayTitle(item, titleCopy) }
         shareShortcutPublishJob?.cancel()
+        val pendingHide = previousShortcutsHideJob
         shareShortcutPublishJob =
             host.mutationsScope.launch {
                 runCatchingCancellable {
+                    pendingHide?.join()
                     withContext(Dispatchers.IO) {
                         shareShortcutPublisher.publishWithEmojiLabels(
                             accountRef,

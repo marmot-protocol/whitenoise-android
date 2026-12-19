@@ -77,7 +77,7 @@ private suspend fun AccountSetupCoordinator.rereadOnboardingSnapshotForOwner(
             false
         }
         else -> {
-            eligibilityState.markReady(accountRef)
+            eligibilityState.markReady(accountRef, owner.generation, owner.runtime.marmot)
             true
         }
     }

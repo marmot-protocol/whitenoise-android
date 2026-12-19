@@ -11,7 +11,7 @@ internal fun WhiteNoiseAppState.pickerSnapshot(prep: PreparedAccountSessionActiv
 /** Drops the previous account's in-memory media, caches and notification settings at publication. */
 internal fun WhiteNoiseAppState.clearPreviousAccountState() {
     clearInMemoryMediaCaches()
-    clearCrossAccountCaches()
+    clearCrossAccountCaches(interactiveSwitch = true)
     notificationDelivery.localNotificationSettings = null
 }
 
@@ -35,3 +35,40 @@ internal fun WhiteNoiseAppState.latestPickerProfiles(snapshot: AccountSwitchLoca
         }
     return snapshot.copy(profiles = profiles)
 }
+
+/** Records one account-switch preload stage against the shared performance trace. */
+internal fun WhiteNoiseAppState.recordAccountSwitchPreloadStage(
+    accountRef: String,
+    stage: String,
+    rowCount: Int,
+) = performanceTrace.recordAccountSwitchPreloadStage(accountRef, stage, rowCount)
+
+/** Records the identity-state counts observed on an account-switch local snapshot. */
+internal fun WhiteNoiseAppState.recordAccountSwitchIdentityState(
+    accountRef: String,
+    snapshot: AccountSwitchLocalSnapshot,
+) = performanceTrace.recordAccountSwitchIdentityState(accountRef, snapshot)
+
+/** Records that the target account's local chat rows reached the UI layer. */
+internal fun WhiteNoiseAppState.recordAccountSwitchLocalRowsReady(
+    accountRef: String,
+    rowCount: Int,
+) = performanceTrace.recordAccountSwitchLocalRowsReady(accountRef, rowCount)
+
+/** Records startup avatar decode counts for performance tracing. */
+internal fun WhiteNoiseAppState.recordStartupAvatarPreparation(
+    renderableAssets: Int,
+    decodedAssets: Int,
+) = performanceTrace.recordStartupAvatarPreparation(renderableAssets, decodedAssets)
+
+/** Records that member-derived local chat-list metadata finished preparing for [accountRef]. */
+internal fun WhiteNoiseAppState.recordAccountSwitchMemberDerivedLocalReady(
+    accountRef: String,
+    rowCount: Int,
+) = performanceTrace.recordAccountSwitchMemberDerivedLocalReady(accountRef, rowCount)
+
+/** Records one named milestone marker on the active account-switch performance trace. */
+internal fun WhiteNoiseAppState.recordAccountSwitchMark(
+    stage: String,
+    accountRef: String? = null,
+) = performanceTrace.recordAccountSwitchMark(stage, accountRef)

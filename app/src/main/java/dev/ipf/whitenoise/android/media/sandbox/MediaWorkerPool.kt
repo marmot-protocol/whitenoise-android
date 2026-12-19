@@ -78,12 +78,12 @@ internal class MediaWorkerPool(
                 val left = TimeUnit.NANOSECONDS.toMillis(until - System.nanoTime())
                 if (left <= 0L) return null
                 when (val step = synchronized(lock) { nextStep(domain, reusable, current, demand) }) {
-                    is ClaimStep.Claimed -> return step.worker
-                    is ClaimStep.Await -> step.latch.await(minOf(left, WAIT_SLICE_MS), TimeUnit.MILLISECONDS)
-                    is ClaimStep.AwaitDeath -> awaitDeath(step.worker, minOf(left, WAIT_SLICE_MS))
-                    is ClaimStep.Evict -> retire(step.worker)
-                    is ClaimStep.Start -> if (!start(step.worker)) return null
-                    ClaimStep.Refused -> return null
+                    is MediaWorkerClaimStep.Claimed -> return step.worker
+                    is MediaWorkerClaimStep.Await -> step.latch.await(minOf(left, WAIT_SLICE_MS), TimeUnit.MILLISECONDS)
+                    is MediaWorkerClaimStep.AwaitDeath -> awaitDeath(step.worker, minOf(left, WAIT_SLICE_MS))
+                    is MediaWorkerClaimStep.Evict -> retire(step.worker)
+                    is MediaWorkerClaimStep.Start -> if (!start(step.worker)) return null
+                    MediaWorkerClaimStep.Refused -> return null
                 }
             }
         } finally {
@@ -143,11 +143,13 @@ internal class MediaWorkerPool(
         reusable: Boolean,
         current: () -> Boolean,
         demand: SlotDemand,
-    ): ClaimStep {
-        if (closed || !current()) return ClaimStep.Refused
+    ): MediaWorkerClaimStep {
+        if (closed || !current()) return MediaWorkerClaimStep.Refused
         // The single-use fence: no single-use input while the previous single-use generation may live.
         if (!reusable) {
-            singleUseFence?.let { previous -> if (previous.dead.count != 0L) return ClaimStep.AwaitDeath(previous) }
+            singleUseFence?.let { previous ->
+                if (previous.dead.count != 0L) return MediaWorkerClaimStep.AwaitDeath(previous)
+            }
             singleUseFence = null
         }
         // The domain fence: one live generation per domain, and a retiring one dies before the domain is served.
@@ -155,18 +157,18 @@ internal class MediaWorkerPool(
             // Waiting on its own domain's worker, it needs no new generation, so it holds no other domain back.
             settlePriority(demand)
             return when {
-                owner.retiring -> ClaimStep.AwaitDeath(owner)
-                owner.busy -> ClaimStep.Await(signal)
-                else -> ClaimStep.Claimed(owner.also { it.busy = true })
+                owner.retiring -> MediaWorkerClaimStep.AwaitDeath(owner)
+                owner.busy -> MediaWorkerClaimStep.Await(signal)
+                else -> MediaWorkerClaimStep.Claimed(owner.also { it.busy = true })
             }
         }
-        if (heldBackForForeground(domain, demand)) return ClaimStep.Await(signal)
+        if (heldBackForForeground(domain, demand)) return MediaWorkerClaimStep.Await(signal)
         generations.firstOrNull(MediaWorker::clean)?.let { ready ->
             ready.domain = domain
             ready.reusable = reusable
             ready.busy = true
             if (!reusable) singleUseFence = ready
-            return ClaimStep.Claimed(ready)
+            return MediaWorkerClaimStep.Claimed(ready)
         }
         // A starting spare is speculative: wait for it only briefly while a slot could start a fresh one.
         generations
@@ -175,11 +177,11 @@ internal class MediaWorkerPool(
             ?.let { youngest ->
                 val waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - youngest.reservedAtNanos)
                 val young = waitedMs < MediaWorkerResidency.startingGraceMs(STARTING_GRACE_MS)
-                if (young || generations.size >= capacity) return ClaimStep.Await(youngest.connected)
+                if (young || generations.size >= capacity) return MediaWorkerClaimStep.Await(youngest.connected)
             }
         if (generations.size < capacity) {
             satisfy(demand)
-            return ClaimStep.Start(reserve())
+            return MediaWorkerClaimStep.Start(reserve())
         }
         // Every slot is taken, so this claim waits for one. Slots already being freed are awaited while they cover
         // every waiting claim, never doubled by another eviction, otherwise one more eviction runs alongside them.
@@ -188,17 +190,17 @@ internal class MediaWorkerPool(
             slotDemand++
         }
         val freeing = generations.filter { it.retiring && it.dead.count != 0L }
-        if (freeing.size >= slotDemand) return ClaimStep.AwaitDeath(freeing.first())
+        if (freeing.size >= slotDemand) return MediaWorkerClaimStep.AwaitDeath(freeing.first())
         evictionVictim(domain)?.let { victim ->
             // Marked here, under the lock, so no claim for the victim's domain takes it before RETIRE.
             victim.retiring = true
-            return ClaimStep.Evict(victim)
+            return MediaWorkerClaimStep.Evict(victim)
         }
-        if (generations.any { it.busy }) return ClaimStep.Await(signal)
+        if (generations.any { it.busy }) return MediaWorkerClaimStep.Await(signal)
         // Every slot is held by a generation whose lifetime is unresolved, never exceed the bound.
-        generations.firstOrNull { it.dead.count != 0L }?.let { return ClaimStep.AwaitDeath(it) }
+        generations.firstOrNull { it.dead.count != 0L }?.let { return MediaWorkerClaimStep.AwaitDeath(it) }
         // Only generations already dead and not yet released hold the slots: their release signals.
-        return if (generations.isEmpty()) ClaimStep.Refused else ClaimStep.Await(signal)
+        return if (generations.isEmpty()) MediaWorkerClaimStep.Refused else MediaWorkerClaimStep.Await(signal)
     }
 
     /**
@@ -269,7 +271,7 @@ internal class MediaWorkerPool(
         val retireNow =
             synchronized(lock) {
                 worker.busy = false
-                if (!worker.served) {
+                if (!worker.served && !worker.retiring) {
                     worker.domain = null
                     worker.reusable = false
                     worker.retireOnRelease = false
@@ -573,11 +575,19 @@ internal class MediaWorkerPool(
         if (unbind) runCatching { context.unbindService(worker.connection) }
     }
 
-    /**
-     * Marks every live generation, clean spares included, as retiring and returns them for [retire].
-     * Callers capture this under their own state change so later generations are never swept up.
-     */
-    fun detachAll(): List<MediaWorker> = synchronized(lock) { generations.toList().onEach { it.retiring = true } }
+    /** Marks non-preserved generations retiring and wakes waiters; clean spares survive when [preserveCleanSpares]. */
+    fun detachAll(preserveCleanSpares: Boolean = false): List<MediaWorker> =
+        synchronized(lock) {
+            generations
+                .filter { !preserveCleanSpares || it.domain != null || it.served }
+                .onEach { it.retiring = true }
+                .also { if (it.isNotEmpty()) signalLocked() }
+        }
+
+    /** Dispatches [RETIRE] Binder IPCs off the caller's thread onto the pool's IPC handler thread. */
+    fun retireAsync(workers: List<MediaWorker>) {
+        if (workers.isNotEmpty()) handler.post { workers.forEach { retire(it) } }
+    }
 
     /**
      * Releases a generation's binding and death link after its death, a definitive bind refusal or a binding
@@ -631,30 +641,6 @@ internal class MediaWorkerPool(
                 if (worker.holdReported) false else true.also { worker.holdReported = true }
             }
         if (first) android.util.Log.w("MediaDecode", "Worker lifetime unresolved: $reason")
-    }
-
-    private sealed interface ClaimStep {
-        class Claimed(
-            val worker: MediaWorker,
-        ) : ClaimStep
-
-        class Await(
-            val latch: CountDownLatch,
-        ) : ClaimStep
-
-        class AwaitDeath(
-            val worker: MediaWorker,
-        ) : ClaimStep
-
-        class Evict(
-            val worker: MediaWorker,
-        ) : ClaimStep
-
-        class Start(
-            val worker: MediaWorker,
-        ) : ClaimStep
-
-        data object Refused : ClaimStep
     }
 
     companion object {

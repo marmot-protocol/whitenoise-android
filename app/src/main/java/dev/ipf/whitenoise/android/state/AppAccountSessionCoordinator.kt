@@ -62,7 +62,11 @@ internal interface AppAccountSessionActivation {
         runtime: Int,
     ): Boolean
 
-    /** Removes old platform share targets before the target account becomes visible. */
+    /**
+     * Triggers hiding old platform share targets before the target account becomes visible.
+     * Production dispatches the platform ShortcutManager IPC asynchronously on a generation-fenced
+     * background IO coroutine so `publish()` never stalls awaiting Binder IPC.
+     */
     suspend fun hidePreviousAccountShortcuts()
 
     /** Retires the previous profile's linking UI and any locally started, unconfirmed link. */
