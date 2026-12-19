@@ -776,11 +776,9 @@ class AndroidCiGateTest(unittest.TestCase):
                 # Negative Gradle fixture builds in tooling must not disable Gradle User Home cache cleanup.
                 self.assertIn('cache-cleanup: always\n', step)
             else:
-                # Single lint writer (Zapstore, non-schedule) prevents Play+Zapstore and push+schedule collisions.
+                # Both lint flavors write their per-flavor matrix cache on shared-branch pushes; schedule stays read-only.
                 self.assertIn(
-                    "cache-read-only: ${{ matrix.flavor != 'Zapstore' || github.event_name == 'schedule' || ("
-                    + shared
-                    + ') }}',
+                    "cache-read-only: ${{ github.event_name == 'schedule' || (" + shared + ') }}',
                     step,
                 )
         self.assertNotIn('uses: actions/cache@', self.workflow)

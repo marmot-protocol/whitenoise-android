@@ -1264,12 +1264,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Zapstore non-schedule shared-branch runs own the lint cache write so Play and
-      # overlapping scheduled runs (which lint test sources) do not collide on ReserveCacheError.
+      # Retain each flavor's lint cache on shared-branch pushes; keep scheduled runs (which
+      # lint test sources) read-only so overlapping runs do not collide on ReserveCacheError.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ matrix.flavor != 'Zapstore' || github.event_name == 'schedule' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
+          cache-read-only: ${{ github.event_name == 'schedule' || (github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master') }}
 
       - name: Read MarmotKit artifact pin
         id: marmotkit
