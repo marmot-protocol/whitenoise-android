@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.conversation.messages
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.ForwardEligibility
@@ -13,20 +16,68 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.ui.share.DestinationPickerConfirmButton
 
 /** Whether the active forward picker may confirm submission right now; false while a local re-probe is pending. */
 internal val LocalForwardConfirmEnabled = compositionLocalOf { true }
 
-/** Supplies [enabled] to the forward picker confirm button without widening [ForwardMessagePickerFullScreen]. */
+/** Whether confirm keeps the picker dialog visibly open until async pre-submit verification succeeds. */
+internal val LocalForwardDeferConfirmDismiss = compositionLocalOf { false }
+
+/** Supplies [enabled] and [deferConfirmDismiss] to the forward picker without widening its signature. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun ForwardConfirmGate(
     enabled: Boolean,
+    deferConfirmDismiss: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalForwardConfirmEnabled provides enabled, content = content)
+    CompositionLocalProvider(
+        LocalForwardConfirmEnabled provides enabled,
+        LocalForwardDeferConfirmDismiss provides deferConfirmDismiss,
+        content = content,
+    )
+}
+
+/** Renders the forward picker's sticky confirm bar, deferring dialog dismissal when async verification owns it. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun ForwardPickerConfirmBar(
+    selected: List<String>,
+    needsReview: Boolean,
+    query: String,
+    folderId: String?,
+    selectedAccountRef: String?,
+    originGroupIdHex: String,
+    appState: WhiteNoiseAppState,
+    onReview: () -> Unit,
+    onForward: (String, List<String>) -> Boolean,
+    onDismiss: () -> Unit,
+    onStartFailed: () -> Unit,
+) {
+    val deferDismiss = LocalForwardDeferConfirmDismiss.current
+    DestinationPickerConfirmButton(
+        label = forwardConfirmLabel(selected.size),
+        icon = R.drawable.ic_forward,
+        needsReview = needsReview,
+        enabled = forwardConfirmEnabled(selected, needsReview, query, folderId),
+        onClick = {
+            if (needsReview) {
+                onReview()
+            } else {
+                val owner = selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
+                val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
+                val dismissOnAccept: () -> Unit = if (deferDismiss) ({}) else onDismiss
+                val accepted =
+                    owner != null && confirmForwardTargets(recipients, { onForward(owner, it) }, dismissOnAccept)
+                if (!accepted) onStartFailed()
+            }
+        },
+        modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
+    )
 }
 
 /** True when destinations are selected, review state allows confirmation, and no forward re-probe is pending. */

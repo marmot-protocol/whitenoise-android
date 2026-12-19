@@ -30,11 +30,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentLocalAssetFfi
+import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
@@ -44,6 +49,7 @@ import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.localAssetFixture
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
@@ -69,6 +75,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
+import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Media cache changes refresh selections, cards and viewer actions without invalidating the root. */
 @RunWith(RobolectricTestRunner::class)
@@ -248,6 +257,29 @@ class ConversationMediaCacheSelectionTest {
         forward.assertDoesNotExist()
     }
 
+    /**
+     * A transient native probe failure after cache eviction keeps the open viewer picker mounted
+     * with confirm blocked.
+     */
+    @Test
+    fun transientNativeProbeErrorKeepsViewerForwardPickerMounted() {
+        val probeAttempts = AtomicInteger(0)
+        val conversation =
+            mountAlbumViewer(library = false) {
+                probeAttempts.incrementAndGet()
+                throw IOException("transient storage busy")
+            }
+        composeRule.runOnIdle { cacheMediaBytes(conversation, 1) }
+        awaitForwardEnabled()
+        composeRule.onNodeWithTag(VIEWER_FORWARD).assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
+        composeRule.runOnIdle { conversation.appState.removeMediaMemoryCacheEntry(cacheKey(conversation, 0)) }
+        composeRule.waitUntil(5_000) { probeAttempts.get() >= 3 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
+        composeRule.onNodeWithTag("forward.confirm").assertIsNotEnabled()
+    }
+
     /** Waits for the viewer to observe the new cache entry and enable Forward. */
     private fun awaitForwardEnabled() {
         composeRule.waitUntil(5_000) {
@@ -257,8 +289,13 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /** Hold image decoding apart from cache admission so only explicit downloads change eligibility. */
-    private fun mountAlbumViewer(library: Boolean): ConversationController {
-        val conversation = testChat(ALBUM)
+    private fun mountAlbumViewer(
+        library: Boolean,
+        nativeLocalAssets: (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi> = { targets ->
+            targets.map { localAssetFixture(null, 0uL) }
+        },
+    ): ConversationController {
+        val conversation = testChat(ALBUM, nativeLocalAssets)
         composeRule.runOnIdle { cacheMediaBytes(conversation) }
         val tiles =
             buildVisibleSharedMediaTiles(
@@ -375,7 +412,12 @@ class ConversationMediaCacheSelectionTest {
     }
 
     /** Starts a conversation over two text messages around one locator-less media message. */
-    private fun testChat(refs: List<MediaAttachmentReferenceFfi> = listOf(LOCATORLESS_PHOTO)): ConversationController {
+    private fun testChat(
+        refs: List<MediaAttachmentReferenceFfi> = listOf(LOCATORLESS_PHOTO),
+        nativeLocalAssets: (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi> = { targets ->
+            targets.map { localAssetFixture(null, 0uL) }
+        },
+    ): ConversationController {
         val group = conversationTimelineTestGroup()
         val records =
             listOf(
@@ -388,9 +430,29 @@ class ConversationMediaCacheSelectionTest {
             )
         val subscription = ScriptedConversationTimelineSubscription(timelinePage(*records.toTypedArray()))
         val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
+        val boundary =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, args ->
+                when (method.name.substringBefore('-')) {
+                    "displayName" -> "Fixture"
+                    "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                    "attachmentLocalAssets" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        nativeLocalAssets(args[2] as List<AttachmentLocalTargetFfi>)
+                    }
+                    else -> error("Unexpected native call: ${method.name}")
+                }
+            } as MarmotInterface
+        val appState =
+            conversationTimelineTestAppState(
+                scripted.subscriptions,
+                marmotRuntime = AppMarmotRuntime("media-cache-selection-test", boundary),
+            )
         val conversation =
             ConversationController(
-                appState = conversationTimelineTestAppState(scripted.subscriptions),
+                appState = appState,
                 initialGroup = group,
                 initialMemberSnapshot = conversationTimelineMemberSnapshot(),
                 groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },

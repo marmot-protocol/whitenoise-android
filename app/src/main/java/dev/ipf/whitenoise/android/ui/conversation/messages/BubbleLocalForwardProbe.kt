@@ -54,9 +54,13 @@ internal suspend fun probeBubbleLocalForwardRevision(
             appState.runtimeGeneration == generation &&
             appState.mediaCacheRevision.value == revision
     }
-    val outcome = probeBubbleWithBoundedRetry(controller, messageId, missing, sameContext)
+    val outcome =
+        try {
+            probeBubbleWithBoundedRetry(controller, messageId, missing, sameContext)
+        } finally {
+            isProbing.value = false
+        }
     if (!sameContext()) {
-        isProbing.value = false
         probedNative.value = null
         cachedSources.value = emptySet()
         return

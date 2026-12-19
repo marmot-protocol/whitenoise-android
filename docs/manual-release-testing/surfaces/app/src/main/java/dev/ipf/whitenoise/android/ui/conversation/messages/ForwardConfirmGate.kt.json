@@ -12,6 +12,15 @@
         ]
       },
       {
+        "surface": "ForwardPickerConfirmBar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+        "anchor": "fun ForwardPickerConfirmBar(",
+        "test_ids": [
+          "MED-015",
+          "MSG-010"
+        ]
+      },
+      {
         "surface": "RestoredForwardMediaSheetHost",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
         "anchor": "internal fun RestoredForwardMediaSheetHost(",

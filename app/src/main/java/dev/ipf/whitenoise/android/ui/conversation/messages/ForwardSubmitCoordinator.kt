@@ -42,17 +42,16 @@ internal class ForwardSheetSubmitCoordinator(
     private val requestId: String,
     private val sourceAccountRef: String?,
     private val payloads: List<ForwardMessagePayload>,
-    private val canSubmit: () -> Boolean,
-    private val verifySubmit: (suspend () -> Boolean)?,
-    private val onDismiss: () -> Unit,
+    internal var canSubmit: () -> Boolean,
+    internal var verifySubmit: (suspend () -> Boolean)?,
+    internal var onDismiss: () -> Unit,
 ) {
     var verifying by mutableStateOf(false)
         private set
 
-    private var suppressConfirmDismiss = false
     private var verifyJob: Job? = null
 
-    /** Starts forwarding immediately when no off-main verification is required, or verifies native bytes first. */
+    /** Starts forwarding immediately when no off-main verification is required, or verifies live state first. */
     fun onForward(
         destinationAccountRef: String,
         targetGroupIds: List<String>,
@@ -72,13 +71,13 @@ internal class ForwardSheetSubmitCoordinator(
         }
     }
 
+    /** Verifies native/off-window eligibility off-main while keeping the picker visible until acceptance succeeds. */
     private fun launchVerifiedForward(
         verifier: suspend () -> Boolean,
         destinationAccountRef: String,
         targetGroupIds: List<String>,
         targetTitles: Map<String, String>,
     ) {
-        suppressConfirmDismiss = true
         verifying = true
         verifyJob?.cancel()
         verifyJob =
@@ -98,12 +97,8 @@ internal class ForwardSheetSubmitCoordinator(
             }
     }
 
-    /** Suppresses the synchronous confirm-dismiss while async verification owns dismissal; Back/Close still cancel. */
+    /** Cancels any in-flight verification, discards persistence and dismisses when Back or Close is pressed. */
     fun onPickerDismiss() {
-        if (suppressConfirmDismiss) {
-            suppressConfirmDismiss = false
-            return
-        }
         cancel()
         appState.forwardRequestPersistence.discard(requestId)
         onDismiss()
@@ -115,6 +110,7 @@ internal class ForwardSheetSubmitCoordinator(
         verifyJob = null
     }
 
+    /** Hands validated payloads to the app-owned forwarding coordinator for [destinationAccountRef]. */
     private fun startForward(
         destinationAccountRef: String,
         targetGroupIds: List<String>,
@@ -131,7 +127,10 @@ internal class ForwardSheetSubmitCoordinator(
     }
 }
 
-/** Remembers a [ForwardSheetSubmitCoordinator] bound to the sheet's composition scope and cancels on dispose. */
+/**
+ * Remembers a [ForwardSheetSubmitCoordinator] keyed strictly on stable sheet identity so parent recompositions
+ * keep fresh callbacks without recreating the coordinator or cancelling an in-flight verification job.
+ */
 @Composable
 @Suppress("LongParameterList")
 internal fun rememberForwardSheetSubmitCoordinator(
@@ -145,7 +144,7 @@ internal fun rememberForwardSheetSubmitCoordinator(
 ): ForwardSheetSubmitCoordinator {
     val scope = rememberCoroutineScope()
     val coordinator =
-        remember(scope, appState, requestId, sourceAccountRef, payloads, canSubmit, verifySubmit, onDismiss) {
+        remember(scope, appState, requestId, sourceAccountRef, payloads) {
             ForwardSheetSubmitCoordinator(
                 scope = scope,
                 appState = appState,
@@ -157,6 +156,9 @@ internal fun rememberForwardSheetSubmitCoordinator(
                 onDismiss = onDismiss,
             )
         }
+    coordinator.canSubmit = canSubmit
+    coordinator.verifySubmit = verifySubmit
+    coordinator.onDismiss = onDismiss
     DisposableEffect(coordinator) {
         onDispose { coordinator.cancel() }
     }

@@ -24,9 +24,7 @@ import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
-import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
-import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ForwardAttachmentSource
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
@@ -104,15 +102,14 @@ class ForwardLocalAttachmentRound6RegressionTest {
         val oldIdB = "a2".repeat(32)
         val locatorRef = locatorBackedPhoto("https://blossom.example/a1")
         val storedRows =
-            listOf(
-                recordWithMedia(oldIdA, 1uL, locatorRef),
-                recordWithMedia(oldIdB, 2uL, locatorRef),
-                timelineRecord(FORWARD_TEST_MEDIA_ID, 3uL, plaintext = ""),
+            mapOf(
+                oldIdA to recordWithMedia(oldIdA, 1uL, locatorRef),
+                oldIdB to recordWithMedia(oldIdB, 2uL, locatorRef),
             )
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
-                onTimelineMessages = { query -> serveCursorPage(storedRows, query) },
+                onOpenMessageWindow = { id -> storedRows[id] },
             ) { targets -> targets.map { localAssetFixture("retained", 128uL) } }
         val store = installInMemoryForwardStore(conversation)
         attachDestinationChat(conversation)
@@ -354,6 +351,7 @@ class ForwardLocalAttachmentRound6RegressionTest {
         assertNotNull(conversation.boundAccountRef)
     }
 
+    /** Mounts the batch selection observer and optional batch forward sheet over [timelineState]. */
     private fun mountBatchObserver(
         conversation: ConversationController,
         selected: SnapshotStateMap<String, BatchMessageSelection>,
@@ -392,6 +390,7 @@ class ForwardLocalAttachmentRound6RegressionTest {
         }
     }
 
+    /** Mounts bubble and viewer forward surfaces with a shortened freshness probe interval. */
     private fun mountFreshnessSurfaces(
         conversation: ConversationController,
         bubbleAvailRef: AtomicReference<MessageBubbleForwardAvailability?>,
@@ -429,6 +428,7 @@ class ForwardLocalAttachmentRound6RegressionTest {
         }
     }
 
+    /** Verifies pre-submit coordinator blocks submission once native-retained bytes are evicted. */
     private fun assertPreSubmitBlocksEvictedNativePayload(
         conversation: ConversationController,
         payload: ForwardMessagePayload.Media,
@@ -501,6 +501,7 @@ class ForwardLocalAttachmentRound6RegressionTest {
         }
     }
 
+    /** Mutates the controller timeline and Compose state together inside an idle frame. */
     private fun updateTimeline(
         conversation: ConversationController,
         timelineState: MutableState<List<TimelineMessage>>,
@@ -514,19 +515,23 @@ class ForwardLocalAttachmentRound6RegressionTest {
         }
     }
 
+    /** Waits until the forward picker's confirm button is enabled. */
     private fun awaitConfirmEnabled() {
         composeRule.waitUntil(timeoutMillis = 5_000) { isConfirmEnabled() }
     }
 
+    /** True when the forward picker's confirm button is currently enabled. */
     private fun isConfirmEnabled(): Boolean =
         runCatching {
             composeRule.onNodeWithTag("forward.confirm").assertIsEnabled()
             true
         }.getOrDefault(false)
 
+    /** Builds a Blossom locator-backed photo reference for off-window tests. */
     private fun locatorBackedPhoto(url: String): MediaAttachmentReferenceFfi =
         FORWARD_TEST_LOCATORLESS_PHOTO.copy(locators = listOf(MediaLocatorFfi(kind = "blossom-v1", value = url)))
 
+    /** Builds a timeline record carrying one accepted media reference. */
     private fun recordWithMedia(
         id: String,
         timestamp: ULong,
@@ -538,6 +543,7 @@ class ForwardLocalAttachmentRound6RegressionTest {
             sourceEpoch = reference.sourceEpoch,
         )
 
+    /** Builds a media forward payload targeting [messageIdHex] and [reference]. */
     private fun mediaPayload(
         conversation: ConversationController,
         messageIdHex: String,
@@ -550,6 +556,7 @@ class ForwardLocalAttachmentRound6RegressionTest {
             attachments = listOf(ForwardAttachmentSource(0, reference)),
         )
 
+    /** Builds a pending forward request pre-targeted at `dest-group`. */
     private fun pendingRequest(
         requestId: String,
         conversation: ConversationController,
@@ -563,26 +570,4 @@ class ForwardLocalAttachmentRound6RegressionTest {
             destinationAccountRef = requireNotNull(conversation.boundAccountRef),
             selectedGroupIds = listOf("dest-group"),
         )
-
-    /** Serves indexed Before/After/head cursor pages over [rows] ordered oldest-to-newest. */
-    private fun serveCursorPage(
-        rows: List<TimelineMessageRecordFfi>,
-        query: TimelineMessageQueryFfi,
-    ): TimelinePageFfi {
-        val beforeId = query.beforeMessageId
-        val afterId = query.afterMessageId
-        val selected =
-            when {
-                beforeId != null -> {
-                    val idx = rows.indexOfFirst { it.messageIdHex.equals(beforeId, ignoreCase = true) }
-                    if (idx > 0) listOf(rows[idx - 1]) else emptyList()
-                }
-                afterId != null -> {
-                    val idx = rows.indexOfFirst { it.messageIdHex.equals(afterId, ignoreCase = true) }
-                    if (idx in 0 until rows.lastIndex) listOf(rows[idx + 1]) else emptyList()
-                }
-                else -> rows.lastOrNull()?.let(::listOf).orEmpty()
-            }
-        return timelinePage(*selected.toTypedArray())
-    }
 }

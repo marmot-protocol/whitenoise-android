@@ -13,13 +13,34 @@ import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentPageReadFfi
+import dev.ipf.marmotkit.ConversationAnchorKindFfi
+import dev.ipf.marmotkit.ConversationAnchorOutcomeFfi
+import dev.ipf.marmotkit.ConversationCapabilitiesFfi
+import dev.ipf.marmotkit.ConversationHeaderFfi
+import dev.ipf.marmotkit.ConversationMessageFfi
+import dev.ipf.marmotkit.ConversationMessageReferencesFfi
+import dev.ipf.marmotkit.ConversationOpenModeFfi
+import dev.ipf.marmotkit.ConversationOpenReadStateFfi
+import dev.ipf.marmotkit.ConversationParticipationFfi
+import dev.ipf.marmotkit.ConversationPresentationFfi
+import dev.ipf.marmotkit.ConversationReactionsFfi
+import dev.ipf.marmotkit.ConversationWindowRevisionFfi
+import dev.ipf.marmotkit.ConversationWindowSnapshotFfi
+import dev.ipf.marmotkit.ConversationWindowSubscription
 import dev.ipf.marmotkit.EncryptedMediaVersionFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.NoPointer
+import dev.ipf.marmotkit.PresentationResolutionFfi
+import dev.ipf.marmotkit.PresentationSourceFfi
+import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.ProductRecordResultFfi
-import dev.ipf.marmotkit.TimelineMessageQueryFfi
-import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.SelectedMessageDraftFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.media.DiskByteCache
@@ -48,15 +69,116 @@ internal class ForwardTestAttachmentVersion : AttachmentHistoryVersion(NoPointer
     override fun close() = Unit
 }
 
-/** Allocates a [ForwardTestAttachmentVersion] without running UniFFI's native cleaner constructor. */
+/** Allocates a native handle stub without running UniFFI's native cleaner constructor. */
 @Suppress("UNCHECKED_CAST")
-internal fun allocateForwardTestAttachmentVersion(): AttachmentHistoryVersion {
+private fun <T> allocateNativeStub(type: Class<T>): T {
     val unsafeClass = Class.forName("sun.misc.Unsafe")
     val field = unsafeClass.getDeclaredField("theUnsafe").apply { isAccessible = true }
     return unsafeClass
         .getMethod("allocateInstance", Class::class.java)
-        .invoke(field.get(null), ForwardTestAttachmentVersion::class.java) as AttachmentHistoryVersion
+        .invoke(field.get(null), type) as T
 }
+
+private val TEST_VERSION_CLASS = ForwardTestAttachmentVersion::class.java
+
+/** Allocates a [ForwardTestAttachmentVersion] without running UniFFI's native cleaner constructor. */
+internal fun allocateForwardTestAttachmentVersion(): AttachmentHistoryVersion = allocateNativeStub(TEST_VERSION_CLASS)
+
+/** One-message [ConversationWindowSubscription] stub serving a scripted snapshot for off-window lookup tests. */
+internal class ForwardTestMessageWindow : ConversationWindowSubscription(NoPointer) {
+    @Volatile var scriptedSnapshot: ConversationWindowSnapshotFfi? = null
+
+    override fun snapshot(): ConversationWindowSnapshotFfi? = scriptedSnapshot
+
+    override suspend fun cancel() = Unit
+
+    override fun close() = Unit
+}
+
+/** Allocates a [ForwardTestMessageWindow] returning [record] (or throws when null to match MDK absence). */
+internal fun allocateForwardTestMessageWindow(record: TimelineMessageRecordFfi?): ConversationWindowSubscription {
+    if (record == null) throw MarmotKitException.ConversationWindowMessageNotRetained()
+    return allocateNativeStub(ForwardTestMessageWindow::class.java).apply {
+        scriptedSnapshot = forwardTestWindowSnapshot(record)
+    }
+}
+
+/** Builds a minimal [ConversationHeaderFfi] for off-window lookup tests. */
+private fun forwardTestWindowHeader(): ConversationHeaderFfi =
+    ConversationHeaderFfi(
+        selected =
+            ConversationPresentationFfi(
+                title = PresentationTextFfi.Literal("Chat"),
+                avatar = SelectedAvatarFfi.Placeholder("group", PresentationSourceFfi.GROUP_FALLBACK),
+                titleSource = PresentationSourceFfi.GROUP_FALLBACK,
+                avatarSource = PresentationSourceFfi.GROUP_FALLBACK,
+                peerId = null,
+                resolution = PresentationResolutionFfi.FALLBACK,
+            ),
+        memberCount = 2uL,
+        archived = false,
+        epoch = 1uL,
+        lifecycle = GroupLifecycleStateFfi.STABLE,
+        disbanding = false,
+        unrecoverable = false,
+        avatarAsset = null,
+        capabilities =
+            ConversationCapabilitiesFfi(
+                participation = ConversationParticipationFfi.ACTIVE,
+                isSelfAdmin = false,
+                isLastAdmin = false,
+                canSend = true,
+                canInvite = false,
+                canEditGroup = false,
+                canLeave = true,
+                requiresSelfDemoteBeforeLeave = false,
+                canCancelLeave = false,
+                canEnableDisbanding = false,
+                canDisband = false,
+            ),
+    )
+
+/** Builds a minimal [ConversationWindowSnapshotFfi] wrapping [record] for off-window lookup tests. */
+private fun forwardTestWindowSnapshot(record: TimelineMessageRecordFfi): ConversationWindowSnapshotFfi =
+    ConversationWindowSnapshotFfi(
+        revision = ConversationWindowRevisionFfi("gen", 1uL),
+        header = forwardTestWindowHeader(),
+        messages =
+            listOf(
+                ConversationMessageFfi(
+                    timeline = record,
+                    references =
+                        ConversationMessageReferencesFfi(
+                            messageIdHex = record.messageIdHex,
+                            sender = record.sender,
+                            replyAuthor = null,
+                            mentions = emptyList(),
+                            mentionsTruncated = false,
+                            mentionsViewer = false,
+                            replyMentions = emptyList(),
+                            replyMentionsTruncated = false,
+                            system = null,
+                            reactions = ConversationReactionsFfi(0uL, 0uL, emptyList(), 0uL),
+                        ),
+                ),
+            ),
+        identities = emptyList(),
+        readState =
+            ConversationOpenReadStateFfi(
+                initialized = true,
+                lastReadMessageIdHex = null,
+                lastReadTimelineAt = null,
+                manuallyMarkedUnread = false,
+                unreadCount = 0uL,
+                unreadMentionCount = 0uL,
+                firstUnreadMessageIdHex = null,
+            ),
+        draft = SelectedMessageDraftFfi(allocateNativeStub(MessageDraftRevisionFfi::class.java), null),
+        pendingConfirmation = false,
+        anchor = ConversationAnchorOutcomeFfi(ConversationAnchorKindFfi.LATEST, 0u),
+        hasMoreBefore = false,
+        hasMoreAfter = false,
+    )
 
 internal val FORWARD_TEST_MEDIA_ID = "b4".repeat(32)
 internal val FORWARD_TEST_SOURCE_MEDIA_ID = "c5".repeat(32)
@@ -148,8 +270,8 @@ internal fun createForwardLocalProbeController(
     controllers: MutableList<ConversationController>,
     allMethods: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
     sourceMessageIdHex: String? = null,
-    extraRecords: List<dev.ipf.marmotkit.TimelineMessageRecordFfi> = emptyList(),
-    onTimelineMessages: ((TimelineMessageQueryFfi) -> TimelinePageFfi)? = null,
+    extraRecords: List<TimelineMessageRecordFfi> = emptyList(),
+    onOpenMessageWindow: ((String) -> TimelineMessageRecordFfi?)? = null,
     onAttachmentHistoryPage: (() -> AttachmentPageReadFfi)? = null,
     onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
 ): ConversationController {
@@ -176,7 +298,7 @@ internal fun createForwardLocalProbeController(
         .apply { isAccessible = true }
         .set(appState, disk)
     val boundary =
-        buildForwardProbeMarmotBoundary(allMethods, onTimelineMessages, onAttachmentHistoryPage, onLocalAssets)
+        buildForwardProbeMarmotBoundary(allMethods, onOpenMessageWindow, onAttachmentHistoryPage, onLocalAssets)
     WhiteNoiseAppState::class.java
         .getDeclaredField("marmotRuntime")
         .apply { isAccessible = true }
@@ -194,35 +316,57 @@ internal fun createForwardLocalProbeController(
     return created
 }
 
+/** Delegating [MarmotInterface] wrapper so checked [MarmotKitException] throws bypass Java proxy wrapping. */
+private class ForwardProbeMarmotInterface(
+    private val delegate: MarmotInterface,
+    private val allMethods: CopyOnWriteArrayList<String>,
+    private val onOpenMessageWindow: ((String) -> TimelineMessageRecordFfi?)?,
+) : MarmotInterface by delegate {
+    /** Serves scripted off-window records or throws [MarmotKitException.ConversationWindowMessageNotRetained]. */
+    @Suppress("LongParameterList")
+    override suspend fun openConversationWindow(
+        accountRef: String,
+        groupIdHex: String,
+        mode: ConversationOpenModeFfi,
+        messageIdHex: String?,
+        initialRows: UInt?,
+        timeoutMs: UInt,
+    ): ConversationWindowSubscription {
+        allMethods += "openConversationWindow"
+        val resolver = onOpenMessageWindow ?: error("Unexpected openConversationWindow($messageIdHex)")
+        return allocateForwardTestMessageWindow(messageIdHex?.let(resolver))
+    }
+}
+
 private fun buildForwardProbeMarmotBoundary(
     allMethods: CopyOnWriteArrayList<String>,
-    onTimelineMessages: ((TimelineMessageQueryFfi) -> TimelinePageFfi)?,
+    onOpenMessageWindow: ((String) -> TimelineMessageRecordFfi?)?,
     onAttachmentHistoryPage: (() -> AttachmentPageReadFfi)?,
     onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
-): MarmotInterface =
-    Proxy.newProxyInstance(
-        MarmotInterface::class.java.classLoader,
-        arrayOf(MarmotInterface::class.java),
-    ) { _, method, args ->
-        val name = method.name.substringBefore('-')
-        allMethods += name
-        when (name) {
-            "displayName" -> "Fixture"
-            "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-            "attachmentHistoryVersion" -> allocateForwardTestAttachmentVersion()
-            "attachmentHistoryPage" ->
-                onAttachmentHistoryPage?.invoke() ?: error("Unexpected attachmentHistoryPage")
-            "timelineMessages" ->
-                onTimelineMessages?.invoke(args[1] as TimelineMessageQueryFfi)
-                    ?: error("Unexpected timelineMessages")
-            "attachmentLocalAssets" -> {
-                @Suppress("UNCHECKED_CAST")
-                val targets = args[2] as List<AttachmentLocalTargetFfi>
-                runBlocking { onLocalAssets(targets) }
+): MarmotInterface {
+    val proxy =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { _, method, args ->
+            val name = method.name.substringBefore('-')
+            allMethods += name
+            when (name) {
+                "displayName" -> "Fixture"
+                "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+                "attachmentHistoryVersion" -> allocateForwardTestAttachmentVersion()
+                "attachmentHistoryPage" ->
+                    onAttachmentHistoryPage?.invoke() ?: error("Unexpected attachmentHistoryPage")
+                "attachmentLocalAssets" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val targets = args[2] as List<AttachmentLocalTargetFfi>
+                    runBlocking { onLocalAssets(targets) }
+                }
+                else -> error("Unexpected native call: $name")
             }
-            else -> error("Unexpected native call: $name")
-        }
-    } as MarmotInterface
+        } as MarmotInterface
+    return ForwardProbeMarmotInterface(proxy, allMethods, onOpenMessageWindow)
+}
 
 /** Advances [appState]'s runtime generation counter as occurs when the Marmot runtime is replaced. */
 internal fun bumpForwardTestRuntimeGeneration(appState: WhiteNoiseAppState) {

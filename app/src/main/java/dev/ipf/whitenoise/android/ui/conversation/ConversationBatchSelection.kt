@@ -23,7 +23,6 @@ import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
-import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
 import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
@@ -333,14 +332,16 @@ private suspend fun verifyBatchNativeSlotsForSubmit(
             .flatMap { it.localForwardSlots() }
             .distinct()
             .filterNot { controller.hasCachedAttachment(it.messageIdHex, it.attachmentIndex) }
-    val outcome = if (missing.isEmpty()) null else controller.resolveLocalForwardAttachmentSlotsWithStatus(missing)
-    val sameContext =
+    val sameContext = {
         appState.activeAccountRef == account &&
             appState.runtimeGeneration == generation &&
             appState.mediaCacheRevision.value == revision
+    }
+    val outcome =
+        if (missing.isEmpty()) null else probeBatchSlotsWithRetry(controller, missing, sameContext)
     return when {
-        missing.isEmpty() -> sameContext
-        !sameContext || outcome == null -> false
+        missing.isEmpty() -> sameContext()
+        !sameContext() || outcome == null -> false
         else -> {
             missing.forEach { slot ->
                 actionStates.settledNativeSlots[slot] =

@@ -490,7 +490,10 @@ internal fun ForwardMessageSheet(
             verifySubmit = verifySubmit,
             onDismiss = onDismiss,
         )
-    ForwardConfirmGate(confirmEnabled && !submitCoordinator.verifying) {
+    ForwardConfirmGate(
+        enabled = confirmEnabled && !submitCoordinator.verifying,
+        deferConfirmDismiss = verifySubmit != null,
+    ) {
         ForwardMessagePickerFullScreen(
             origin = origin,
             appState = appState,

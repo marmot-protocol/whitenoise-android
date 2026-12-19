@@ -116,12 +116,13 @@ internal class MediaViewerForwardNativeCache(
                 val messageIdHex = requireNotNull(item).record.messageIdHex
                 val revision = controller.appState.mediaCacheRevision.value
                 val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
-                val outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, missing)
-                val sameContext =
+                val sameContext = {
                     controller.appState.activeAccountRef == accountRef &&
                         controller.appState.runtimeGeneration == runtimeGeneration &&
                         controller.appState.mediaCacheRevision.value == revision
-                if (sameContext) {
+                }
+                val outcome = probeWithRetry(messageIdHex, key, sameContext)
+                if (sameContext()) {
                     resolvedByMessage[messageIdHex] = NativeProbeEntry(key, outcome.available, outcome.authoritative)
                     outcome.authoritative && outcome.available.containsAll(missing)
                 } else {
@@ -167,6 +168,7 @@ internal class MediaViewerForwardNativeCache(
         }
     }
 
+    /** Probes initial native availability for [key] and periodically refreshes positive verdicts while mounted. */
     private suspend fun runViewerProbeLifecycle(
         messageIdHex: String,
         key: NativeProbeKey,
@@ -197,6 +199,7 @@ internal class MediaViewerForwardNativeCache(
         }
     }
 
+    /** Retries an indeterminate viewer native probe with bounded backoff while owner and cache revision hold. */
     private suspend fun probeWithRetry(
         messageIdHex: String,
         key: NativeProbeKey,

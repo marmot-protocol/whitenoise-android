@@ -1,9 +1,16 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ConversationOpenModeFfi
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.withAuthoritativeEdits
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /** Authoritative off-window validation outcome for one restored media forward source. */
 internal enum class ForwardOffWindowSourceOutcome {
@@ -26,19 +33,6 @@ internal sealed interface TimelineRecordLookupResult {
     data object Missing : TimelineRecordLookupResult
 
     data object TransientError : TimelineRecordLookupResult
-}
-
-/** Cursor step for [lookupTimelineMessageRecord]. */
-private sealed interface ForwardLookupCursor {
-    val messageIdHex: String
-
-    data class Before(
-        override val messageIdHex: String,
-    ) : ForwardLookupCursor
-
-    data class After(
-        override val messageIdHex: String,
-    ) : ForwardLookupCursor
 }
 
 /**
@@ -81,12 +75,16 @@ private fun ConversationController.evaluateOffWindowLookupResult(
         TimelineRecordLookupResult.TransientError -> ForwardOffWindowSourceOutcome.Indeterminate
         TimelineRecordLookupResult.Missing -> ForwardOffWindowSourceOutcome.Invalid
         is TimelineRecordLookupResult.Found -> {
+            val recordEdit =
+                withAuthoritativeEdits(emptyMap(), authoritativeEditsOf(listOf(lookup.record)))[
+                    payload.sourceMessageIdHex,
+                ]
             val state =
                 ForwardMediaSourceState.validateLoadedItem(
                     controller = this,
                     liveItem = timelineMessageFromProjection(lookup.record),
                     payload = payload,
-                    liveEdit = editsByTarget[payload.sourceMessageIdHex],
+                    liveEdit = recordEdit ?: editsByTarget[payload.sourceMessageIdHex],
                     nowSeconds = nowSeconds,
                 )
             when (state) {
@@ -98,47 +96,50 @@ private fun ConversationController.evaluateOffWindowLookupResult(
     }
 
 /**
- * Steps to one exact group row through MDK's indexed timeline cursors (with a single-row chat fallback),
- * separating an authoritative absence from a transient FFI failure.
+ * Opens an atomic one-message MDK window on [messageIdHex] (matching `PlaybackSourceAvailability` and
+ * `AgentActivityThreadParents`), separating typed authoritative absence (`ConversationWindowMessageNotRetained`
+ * or an authoritative snapshot without the row) from transient failures while always releasing the native handle.
  */
 @Suppress("SwallowedException", "TooGenericExceptionCaught")
-internal fun MarmotInterface.lookupTimelineMessageRecord(
+internal suspend fun MarmotInterface.lookupTimelineMessageRecord(
     account: String,
     groupIdHex: String,
     messageIdHex: String,
 ): TimelineRecordLookupResult {
     if (messageIdHex.isBlank()) return TimelineRecordLookupResult.Missing
-
-    fun adjacent(cursor: ForwardLookupCursor?): TimelineMessageRecordFfi? {
-        val query =
-            TimelineMessageQueryFfi.page(
-                groupIdHex = groupIdHex,
-                search = null,
-                before = 0uL.takeIf { cursor is ForwardLookupCursor.Before },
-                beforeMessageId = (cursor as? ForwardLookupCursor.Before)?.messageIdHex,
-                after = 0uL.takeIf { cursor is ForwardLookupCursor.After },
-                afterMessageId = (cursor as? ForwardLookupCursor.After)?.messageIdHex,
-                limit = 1u,
-            )
-        val rows = timelineMessages(account, query).messages
-        return if (cursor is ForwardLookupCursor.After) rows.firstOrNull() else rows.lastOrNull()
-    }
-
+    currentCoroutineContext().ensureActive()
     return try {
-        val previous = adjacent(ForwardLookupCursor.Before(messageIdHex))
-        val candidate =
-            if (previous != null) {
-                adjacent(ForwardLookupCursor.After(previous.messageIdHex))
-            } else {
-                val next = adjacent(ForwardLookupCursor.After(messageIdHex))
-                if (next != null) {
-                    adjacent(ForwardLookupCursor.Before(next.messageIdHex))
-                } else {
-                    adjacent(null)
+        withContext(NonCancellable) {
+            openConversationWindow(
+                accountRef = account,
+                groupIdHex = groupIdHex,
+                mode = ConversationOpenModeFfi.MESSAGE,
+                messageIdHex = messageIdHex,
+                initialRows = 1u,
+                timeoutMs = CONVERSATION_WINDOW_DEFAULT_DEADLINE,
+            ).use { native ->
+                try {
+                    val snapshot = native.snapshot() ?: return@use TimelineRecordLookupResult.TransientError
+                    val matched =
+                        snapshot.messages
+                            .firstOrNull { message ->
+                                message.timeline.messageIdHex.equals(messageIdHex, ignoreCase = true) &&
+                                    message.timeline.groupIdHex.equals(groupIdHex, ignoreCase = true)
+                            }?.timeline
+                    if (matched != null) {
+                        TimelineRecordLookupResult.Found(matched)
+                    } else {
+                        TimelineRecordLookupResult.Missing
+                    }
+                } finally {
+                    withContext(NonCancellable) { native.cancel() }
                 }
             }
-        val matched = candidate?.takeIf { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }
-        if (matched != null) TimelineRecordLookupResult.Found(matched) else TimelineRecordLookupResult.Missing
+        }
+    } catch (_: MarmotKitException.ConversationWindowMessageNotRetained) {
+        TimelineRecordLookupResult.Missing
+    } catch (e: CancellationException) {
+        throw e
     } catch (_: Exception) {
         TimelineRecordLookupResult.TransientError
     }
@@ -176,7 +177,7 @@ internal suspend fun ConversationController.resolveForwardNativeTargets(
                 attachmentIndex = slot.attachmentIndex,
                 sourceMessageIdHex = nativeAttachmentSourceId(slot.messageIdHex),
             )
-        val immediate = request.nativeTarget()
+        val immediate = runCatching { request.nativeTarget() }.getOrNull()
         if (immediate != null) {
             direct += ResolvedForwardNativeSlot(slot, immediate)
         } else {

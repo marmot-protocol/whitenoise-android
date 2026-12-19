@@ -92,7 +92,6 @@ import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.share.DestinationFilterIncomplete
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilterState
 import dev.ipf.whitenoise.android.ui.share.DestinationFolderFilters
-import dev.ipf.whitenoise.android.ui.share.DestinationPickerConfirmButton
 import dev.ipf.whitenoise.android.ui.share.ShareChatPickerAccountSheet
 import dev.ipf.whitenoise.android.ui.share.destinationFolderInputsComplete
 import dev.ipf.whitenoise.android.ui.share.rememberDestinationFolderRows
@@ -476,25 +475,22 @@ internal fun ForwardMessagePickerContent(
         },
         bottomBar = {
             StickyFormActionBar {
-                DestinationPickerConfirmButton(
-                    label = forwardConfirmLabel(selected.size),
-                    icon = R.drawable.ic_forward,
+                ForwardPickerConfirmBar(
+                    selected = selected,
                     needsReview = needsReview,
-                    enabled = forwardConfirmEnabled(selected, needsReview, query, filter.folderId),
-                    onClick = {
-                        if (needsReview) {
-                            filter.reviewSelected()
-                            closeSearch()
-                            listState.requestScrollToItem(0)
-                        } else {
-                            val owner = destination.selectedAccountRef?.takeIf { appState.isForwardOwnerSignedIn(it) }
-                            val recipients = forwardRecipientGroupIds(selected, originGroupIdHex)
-                            startFailed =
-                                owner == null ||
-                                !confirmForwardTargets(recipients, { onForward(owner, it) }, onDismiss)
-                        }
+                    query = query,
+                    folderId = filter.folderId,
+                    selectedAccountRef = destination.selectedAccountRef,
+                    originGroupIdHex = originGroupIdHex,
+                    appState = appState,
+                    onReview = {
+                        filter.reviewSelected()
+                        closeSearch()
+                        listState.requestScrollToItem(0)
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("forward.confirm"),
+                    onForward = onForward,
+                    onDismiss = onDismiss,
+                    onStartFailed = { startFailed = true },
                 )
             }
         },
@@ -576,7 +572,7 @@ internal fun ForwardMessagePickerContent(
 
 /** Labels confirmation with the number of selected forward destinations. */
 @Composable
-private fun forwardConfirmLabel(count: Int): String =
+internal fun forwardConfirmLabel(count: Int): String =
     if (count == 0) {
         stringResource(R.string.forward)
     } else {

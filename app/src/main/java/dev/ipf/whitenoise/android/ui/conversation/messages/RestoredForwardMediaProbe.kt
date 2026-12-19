@@ -258,16 +258,35 @@ internal suspend fun observeRestoredProbeLifecycle(
     }
 }
 
-/** Re-verifies native-only restored slots off-main right before forward submission. */
-@Suppress("LongParameterList")
-internal suspend fun verifyRestoredNativeSlotsForSubmit(
+/**
+ * Re-verifies off-window restored media sources and native-only slots off-main right before forward submission,
+ * rejecting stale captions, edits, deletions or evicted bytes even for locator-backed or host-cached rows.
+ */
+@Suppress("LongParameterList", "ReturnCount")
+internal suspend fun verifyRestoredForwardForSubmit(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     account: String?,
     generation: Int,
     mediaPayloads: List<ForwardMessagePayload.Media>,
+    offWindowVerdictState: MutableState<RestoredSourceVerdict?>,
     probeVerdictState: MutableState<RestoredProbeVerdict?>,
 ): Boolean {
+    val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
+    if (liveSourceState == ForwardMediaSourceState.Invalid) return false
+    val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
+    if (pendingPayloads.isNotEmpty()) {
+        if (account == null) return false
+        val freshSource =
+            validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
+                ?: return false
+        offWindowVerdictState.value = freshSource
+        if (freshSource.resolve(liveSourceState, pendingPayloads, account, generation) !=
+            ForwardMediaSourceState.Valid
+        ) {
+            return false
+        }
+    }
     val liveRevision = appState.mediaCacheRevision.value
     val liveMissing = missingRestoredForwardSlots(controller, mediaPayloads)
     if (liveMissing.isEmpty()) return true
@@ -283,7 +302,9 @@ internal suspend fun verifyRestoredNativeSlotsForSubmit(
             forceRefresh = true,
         )
     probeVerdictState.value = refreshed
-    return refreshed != null && refreshed.satisfies(liveMissing)
+    return refreshed != null &&
+        refreshed.matches(account, generation, liveRevision, liveMissing) &&
+        refreshed.satisfies(liveMissing)
 }
 
 /** Snapshot of restored media validation, confirmation gating and pre-submit verification. */
@@ -307,19 +328,19 @@ internal fun rememberRestoredForwardValidation(
     val generation = appState.runtimeGeneration
     val liveSourceState = restoredMediaSourceState(controller, mediaPayloads)
     val pendingPayloads = pendingRestoredMediaPayloads(controller, mediaPayloads, liveSourceState)
-    var offWindowVerdict by remember(request.requestId) { mutableStateOf<RestoredSourceVerdict?>(null) }
+    val offWindowVerdictState = remember(request.requestId) { mutableStateOf<RestoredSourceVerdict?>(null) }
     LaunchedEffect(request.requestId, account, generation, pendingPayloads) {
         if (pendingPayloads.isNotEmpty() && account != null) {
             validatePendingRestoredSources(appState, controller, account, generation, pendingPayloads)
-                ?.let { offWindowVerdict = it }
+                ?.let { offWindowVerdictState.value = it }
         }
     }
     val sourceState =
-        offWindowVerdict?.resolve(liveSourceState, pendingPayloads, account, generation) ?: liveSourceState
+        offWindowVerdictState.value?.resolve(liveSourceState, pendingPayloads, account, generation) ?: liveSourceState
     val missingSlots = missingRestoredForwardSlots(controller, mediaPayloads)
     val probeState = remember(request.requestId) { mutableStateOf<RestoredProbeVerdict?>(null) }
     LaunchedEffect(request.requestId, account, generation, revision, missingSlots, sourceState, freshnessMs) {
-        if (missingSlots.isNotEmpty() && sourceState != ForwardMediaSourceState.Invalid) {
+        if (missingSlots.isNotEmpty() && sourceState == ForwardMediaSourceState.Valid) {
             observeRestoredProbeLifecycle(
                 appState,
                 controller,
@@ -336,7 +357,14 @@ internal fun rememberRestoredForwardValidation(
     return RestoredForwardValidationState(
         gate = gate,
         canSubmit = {
-            canSubmitRestoredForward(appState, controller, request, mediaPayloads, offWindowVerdict, probeState.value)
+            canSubmitRestoredForward(
+                appState,
+                controller,
+                request,
+                mediaPayloads,
+                offWindowVerdictState.value,
+                probeState.value,
+            )
         },
         verifySubmit =
             restoredVerifySubmit(
@@ -344,8 +372,10 @@ internal fun rememberRestoredForwardValidation(
                 controller,
                 request.payloads,
                 mediaPayloads,
+                pendingPayloads,
                 account,
                 generation,
+                offWindowVerdictState,
                 probeState,
             ),
     )
@@ -376,25 +406,28 @@ internal fun restoredForwardGateState(
     )
 }
 
-/** Builds an off-main pre-submit verifier only when [payloads] depend on native-retained locator-less bytes. */
+/** Builds an off-main pre-submit verifier when restored rows are off-window or rely on native-retained bytes. */
 @Suppress("LongParameterList")
 internal fun restoredVerifySubmit(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     payloads: List<ForwardMessagePayload>,
     mediaPayloads: List<ForwardMessagePayload.Media>,
+    pendingPayloads: List<ForwardMessagePayload.Media>,
     account: String?,
     generation: Int,
+    offWindowVerdictState: MutableState<RestoredSourceVerdict?>,
     probeVerdictState: MutableState<RestoredProbeVerdict?>,
 ): (suspend () -> Boolean)? =
-    if (payloadsNeedNativeSubmitVerification(payloads, controller)) {
+    if (pendingPayloads.isNotEmpty() || payloadsNeedNativeSubmitVerification(payloads, controller)) {
         {
-            verifyRestoredNativeSlotsForSubmit(
+            verifyRestoredForwardForSubmit(
                 appState,
                 controller,
                 account,
                 generation,
                 mediaPayloads,
+                offWindowVerdictState,
                 probeVerdictState,
             )
         }

@@ -96,6 +96,8 @@ private suspend fun refreshMountedBatchNativeSlots(
     sameContext: () -> Boolean,
 ) {
     var outcome = initialOutcome
+    var confirmedByMessage =
+        mergeBatchNativeIndices(provisionalNative, batchIndicesByMessage(outcome.available))
     var keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty() && freshnessIntervalMs > 0L
     while (keepRefreshing) {
         delay(freshnessIntervalMs)
@@ -122,10 +124,13 @@ private suspend fun refreshMountedBatchNativeSlots(
                     currentMissing,
                     observedRevision,
                     owner,
-                    provisionalNative,
+                    confirmedByMessage,
                     outcome,
                     probeState,
                 )
+                if (outcome.authoritative) {
+                    confirmedByMessage = batchIndicesByMessage(outcome.available)
+                }
                 keepRefreshing = outcome.authoritative && outcome.available.isNotEmpty()
             } else {
                 keepRefreshing = false
@@ -135,7 +140,7 @@ private suspend fun refreshMountedBatchNativeSlots(
 }
 
 /** Retries an indeterminate batch native probe with bounded backoff while owner and cache revision hold. */
-private suspend fun probeBatchSlotsWithRetry(
+internal suspend fun probeBatchSlotsWithRetry(
     controller: ConversationController,
     slots: List<ForwardLocalAttachmentSlot>,
     sameContext: () -> Boolean,
@@ -154,6 +159,21 @@ private suspend fun probeBatchSlotsWithRetry(
     }
     return outcome
 }
+
+/** Groups available native slots by message id for batch selection projection. */
+private fun batchIndicesByMessage(slots: Set<ForwardLocalAttachmentSlot>): Map<String, Set<Int>> =
+    slots.groupBy({ it.messageIdHex }, { it.attachmentIndex }).mapValues { (_, indices) -> indices.toSet() }
+
+/** Merges previously confirmed and newly resolved native indices per message id. */
+private fun mergeBatchNativeIndices(
+    base: Map<String, Set<Int>>,
+    extra: Map<String, Set<Int>>,
+): Map<String, Set<Int>> =
+    buildMap {
+        (base.keys + extra.keys).forEach { messageId ->
+            put(messageId, base[messageId].orEmpty() + extra[messageId].orEmpty())
+        }
+    }
 
 /** Records batch slot verdicts and reconciles selection without dropping open indeterminate pickers. */
 @Suppress("LongParameterList")
@@ -181,20 +201,13 @@ private fun applyBatchProbeOutcome(
                 authoritative = outcome.authoritative,
             )
     }
-    val resolvedByMessage =
-        outcome.available
-            .groupBy({ it.messageIdHex }, { it.attachmentIndex })
-            .mapValues { (_, indices) -> indices.toSet() }
+    val resolvedByMessage = batchIndicesByMessage(outcome.available)
     val nativeByMessage =
         if (outcome.authoritative) {
             resolvedByMessage
         } else {
             // Preserve previously confirmed indices so an indeterminate error keeps the open picker alive.
-            buildMap {
-                (provisionalNative.keys + resolvedByMessage.keys).forEach { messageId ->
-                    put(messageId, provisionalNative[messageId].orEmpty() + resolvedByMessage[messageId].orEmpty())
-                }
-            }
+            mergeBatchNativeIndices(provisionalNative, resolvedByMessage)
         }
     applyBatchSelectionReconciliation(
         controller,
