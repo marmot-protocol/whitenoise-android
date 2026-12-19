@@ -23,7 +23,10 @@ class MainActivityAppUnlockLifecycleCoverageTest {
             "BiometricPrompt callback must be attached before Compose requests authentication",
             composeIndex > installIndex,
         )
-        assertFalse("requestAppUnlock must reuse the lifecycle-bound prompt", requestBody.contains("BiometricPrompt("))
+        val constructor = Regex("""\bBiometricPrompt\s*\(""")
+        assertFalse("requestAppUnlock must reuse the lifecycle-bound prompt", constructor.containsMatchIn(requestBody))
+        val factory = source.substringAfter("private fun createAppUnlockPrompt(").substringBefore("object :")
+        assertTrue("The lifecycle factory constructs the prompt", constructor.containsMatchIn(factory))
     }
 
     @Test

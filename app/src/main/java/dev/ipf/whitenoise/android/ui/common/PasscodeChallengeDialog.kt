@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -316,7 +317,7 @@ private fun PasscodeChallengeDialogBody(
                         R.string.app_lock_passcode_challenge_subtitle
                     },
                 ),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         )
         if (!storageUnavailable) {
             PasscodeSecureInputField(
@@ -332,7 +333,7 @@ private fun PasscodeChallengeDialogBody(
             Text(
                 text = countdown,
                 color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                 modifier = Modifier.testTag("passcode.challenge.lockout"),
             )
         }
@@ -340,7 +341,7 @@ private fun PasscodeChallengeDialogBody(
             Text(
                 text = stringResource(R.string.app_lock_biometric_invalidated),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
             )
         }
         if (onLaunchBiometrics != null) {

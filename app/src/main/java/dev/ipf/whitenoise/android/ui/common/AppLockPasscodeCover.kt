@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
@@ -138,7 +140,6 @@ internal fun AppLockPasscodeCover(
         AppLockPasscodeInputSection(
             state = state,
             input = input,
-            context = context,
             onSubmit = submit,
             onUseBiometrics = onUseBiometrics,
             onRetryStorage = onRetryStorage,
@@ -147,7 +148,12 @@ internal fun AppLockPasscodeCover(
             onClick = { forgotStep = ForgotPasscodeStep.Explain },
             enabled = !state.verifying,
             modifier = Modifier.testTag("app.lock.forgot"),
-        ) { Text(stringResource(R.string.app_lock_forgot_passcode)) }
+        ) {
+            Text(
+                text = stringResource(R.string.app_lock_forgot_passcode),
+                style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+            )
+        }
     }
 
     ForgotPasscodeLocalEraseDialogs(
@@ -238,19 +244,17 @@ private fun PasscodeCoverHeader(storageUnavailable: Boolean) {
                     R.string.app_lock_passcode_locked_body
                 },
             ),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
     )
 }
 
 /** Shows current verification feedback, storage retry, and the available unlock controls. */
-@Suppress("LongParameterList")
 @Composable
 private fun AppLockPasscodeInputSection(
     state: AppLockPasscodeCoverState,
     input: TextFieldState,
-    context: Context,
     onSubmit: () -> Unit,
     onUseBiometrics: () -> Unit,
     onRetryStorage: () -> Unit,
@@ -267,6 +271,7 @@ private fun AppLockPasscodeInputSection(
     PasscodeVerificationStatus(state.verifying, state.lockoutRemainingMillis, state.lockoutAnnouncement) { countdown ->
         Text(
             text = countdown,
+            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().testTag("app.lock.lockout"),
@@ -279,19 +284,18 @@ private fun AppLockPasscodeInputSection(
             modifier = Modifier.fillMaxWidth().testTag("app.lock.biometric_invalidated"),
         )
     }
-    if (state.lockoutRemainingMillis == 0L) {
-        state.error?.let {
-            Text(
-                text = it.resolve(context),
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("app.lock.error")
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+    state.error?.takeIf { state.lockoutRemainingMillis == 0L }?.let {
+        Text(
+            text = it.resolve(LocalContext.current),
+            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("app.lock.error")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
     if (state.storageUnavailable) {
         WhiteNoiseButton(
@@ -417,7 +421,7 @@ private fun ForgotPasscodeConfirmation(
     ) {
         Text(
             text = stringResource(R.string.app_lock_forgot_confirm_body, keyword),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         )
         WhiteNoiseTextField(
             state = keywordInput,
