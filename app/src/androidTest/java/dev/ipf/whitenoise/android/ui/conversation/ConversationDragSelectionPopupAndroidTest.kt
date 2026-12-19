@@ -133,6 +133,9 @@ class ConversationDragSelectionPopupAndroidTest {
             composeRule.onNodeWithText(composeRule.activity.getString(R.string.select)).performScrollTo().performClick()
             composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
             composeRule
+                .onNodeWithText(composeRule.activity.getString(R.string.conversation_select_messages))
+                .assertIsDisplayed()
+            composeRule
                 .onNodeWithContentDescription(composeRule.activity.getString(R.string.forward))
                 .performClick()
             composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertIsDisplayed()

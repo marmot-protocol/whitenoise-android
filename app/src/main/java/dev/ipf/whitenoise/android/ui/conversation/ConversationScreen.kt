@@ -74,6 +74,7 @@ import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
@@ -136,7 +137,6 @@ import dev.ipf.whitenoise.android.ui.rememberRecentEmojiRecentsOwner
 import dev.ipf.whitenoise.android.ui.settings.ChatComposerToolbarPage
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.settings.SettingsCardMorph
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -2151,16 +2151,27 @@ internal fun ConversationScreen(
             val completedOutcomes = mutableListOf<BatchDeleteOperationOutcome>()
             try {
                 val result =
-                    executeBatchDelete(
-                        attempts = attempts,
-                        // The controller revalidates current moderation
-                        // capability on every initial attempt and retry.
-                        deleteForEveryone = { record ->
-                            controller.deleteMessageResult(record, presentFailure = false)
+                    runCatchingCancellable(
+                        onCancellation = {
+                            batchDeleteRetryState =
+                                reconcileCancelledBatchDelete(
+                                    selectedMessages = selectedMessages,
+                                    completedOutcomes = completedOutcomes,
+                                    priorRetryState = priorRetryState,
+                                    restrictLocalActions = controller.restrictsLocalMessageActions,
+                                )
                         },
-                        hideLocally = controller::hideMessageForMeResult,
-                        onOutcome = completedOutcomes::add,
-                    )
+                    ) {
+                        executeBatchDelete(
+                            attempts = attempts,
+                            // The controller revalidates moderation on every attempt.
+                            deleteForEveryone = { record ->
+                                controller.deleteMessageResult(record, presentFailure = false)
+                            },
+                            hideLocally = controller::hideMessageForMeResult,
+                            onOutcome = completedOutcomes::add,
+                        )
+                    }.getOrThrow()
                 val retryState =
                     priorRetryState?.afterRetry(result)
                         ?: BatchDeleteRetryState.from(result)
@@ -2177,19 +2188,6 @@ internal fun ConversationScreen(
                 } else {
                     batchDeleteRetryState = retryState.takeUnless { controller.restrictsLocalMessageActions }
                 }
-            } catch (cancellation: CancellationException) {
-                // Keep unresolved work selected, but do not retry operations
-                // that committed before lifecycle/user cancellation arrived.
-                val completedResult = BatchDeleteResult(completedOutcomes)
-                completedOutcomes
-                    .filter(BatchDeleteOperationOutcome::succeeded)
-                    .forEach { selectedMessages.remove(it.attempt.selection.action.messageId) }
-                val updatedRetryState =
-                    priorRetryState?.afterRetry(completedResult)
-                        ?: BatchDeleteRetryState.from(completedResult)
-                batchDeleteRetryState =
-                    updatedRetryState.takeIf { it.failures.isNotEmpty() && !controller.restrictsLocalMessageActions }
-                throw cancellation
             } finally {
                 batchDeleteSubmissionGuard.finish()
                 batchDeleteInFlight = false

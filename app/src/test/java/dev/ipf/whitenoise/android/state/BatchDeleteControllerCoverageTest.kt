@@ -35,8 +35,9 @@ class BatchDeleteControllerCoverageTest {
         // so a notification-routed early open keeps one owner across the
         // account-switch flip while real owner changes still reset the state.
         val ownerKeys = "controller, chat.id, conversationAccountRef, appState.runtimeGeneration"
-        val cancellationStart = conversation.indexOf("catch (cancellation: CancellationException)")
-        val cancellationEnd = conversation.indexOf("finally", cancellationStart)
+        val batchDelete =
+            conversation.substringAfter("fun startBatchDelete(").substringBefore("val openDetailsDescription")
+        val cancellationCleanup = batchDelete.substringAfter("onCancellation = {").substringBefore("},")
         assertTrue(
             "failed selections, retry state, and the submission guard must reset together when their owner changes",
             "val selectedMessages = presentationState.selectedMessages" in conversation &&
@@ -54,13 +55,13 @@ class BatchDeleteControllerCoverageTest {
         assertTrue(
             "cancellation must preserve first-attempt failures, reconcile completed work, " +
                 "and propagate without publishing an error",
-            cancellationStart >= 0 &&
-                cancellationEnd > cancellationStart &&
-                "completedOutcomes" in conversation.substring(cancellationStart, cancellationEnd) &&
-                "BatchDeleteRetryState.from(completedResult)" in
-                conversation.substring(cancellationStart, cancellationEnd) &&
-                "throw cancellation" in conversation.substring(cancellationStart, cancellationEnd) &&
-                "appState.present" !in conversation.substring(cancellationStart, cancellationEnd),
+            "runCatchingCancellable(" in batchDelete &&
+                "batchDeleteRetryState = reconcileCancelledBatchDelete(" in cancellationCleanup &&
+                "completedOutcomes = completedOutcomes" in cancellationCleanup &&
+                "priorRetryState = priorRetryState" in cancellationCleanup &&
+                "restrictLocalActions = controller.restrictsLocalMessageActions" in cancellationCleanup &&
+                "appState.present" !in cancellationCleanup &&
+                "}.getOrThrow()" in batchDelete,
         )
     }
 }

@@ -199,7 +199,7 @@ internal fun MessageBubbleActionMenuHost(
         onSelectText = textSelection::beginTextSelection,
         onForward = messageActions::beginForward,
         onSelect = {
-            if (batchSelectable && !actionsReadOnly) {
+            if (batchSelectable && !localActionsRestricted) {
                 onActionMenuOpenChange(false)
                 onToggleSelection()
             }

@@ -148,6 +148,22 @@ internal fun restoreBatchDeleteSelection(
     }
 }
 
+/** Keeps unresolved selections and reconciles completed deletes when the batch is cancelled. */
+internal fun reconcileCancelledBatchDelete(
+    selectedMessages: MutableMap<String, BatchMessageSelection>,
+    completedOutcomes: List<BatchDeleteOperationOutcome>,
+    priorRetryState: BatchDeleteRetryState?,
+    restrictLocalActions: Boolean,
+): BatchDeleteRetryState? {
+    completedOutcomes.filter(BatchDeleteOperationOutcome::succeeded).forEach { outcome ->
+        selectedMessages.remove(outcome.attempt.selection.action.messageId)
+    }
+    if (restrictLocalActions) return null
+    val completedResult = BatchDeleteResult(completedOutcomes)
+    val retryState = priorRetryState?.afterRetry(completedResult) ?: BatchDeleteRetryState.from(completedResult)
+    return retryState.takeIf { it.failures.isNotEmpty() }
+}
+
 /** Reads the current selection in the confirmation's scope while the dialog is open. */
 @Composable
 @Suppress("FunctionNaming")
