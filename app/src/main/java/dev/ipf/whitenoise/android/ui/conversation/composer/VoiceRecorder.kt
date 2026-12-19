@@ -169,7 +169,7 @@ internal fun MicHoldButton(
     }
 }
 
-/** Starts recording or consumes press+release on [PointerEventPass.Initial] so onClick cannot double-fire. */
+/** Starts recording or consumes the declined release on [PointerEventPass.Initial] so onClick cannot double-fire. */
 private suspend fun AwaitPointerEventScope.startOrConsumeDeclined(
     down: PointerInputChange,
     controller: dev.ipf.whitenoise.android.audio.VoiceRecordingController,
