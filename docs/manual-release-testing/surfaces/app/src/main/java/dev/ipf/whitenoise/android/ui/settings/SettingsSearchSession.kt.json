@@ -1,0 +1,26 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchSession.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Query edits reset results; detail return retains viewport",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchSession.kt",
+        "anchor": "resultList.requestScrollToItem(0)",
+        "test_ids": [
+          "SET-042",
+          "SET-044"
+        ]
+      },
+      {
+        "surface": "Search rejects a result from a previous account or runtime",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchSession.kt",
+        "anchor": "owner == (appState.activeAccountRef to appState.runtimeGeneration)",
+        "test_ids": [
+          "SET-043"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
