@@ -60,38 +60,28 @@ private class NotificationGroupDismissalPlatform(
             false
         }
 
-    /** Revokes action tokens (and one-shot invite tap tokens) once no replacement card is live. */
+    /** Revokes action tokens once no replacement card is live under this card's tag and id. */
     private fun revokeActionTokenIfAbsent(target: NotificationGroupChild) {
         ConversationCardPostSynchronizer.withLock(target.tag, target.id, ConversationCardOp.DISMISS_CANCEL) {
             if (read(manager).none { it.tag == target.tag && it.id == target.id }) {
-                retireDismissedCardTokens(target)
+                tapTokens.removeAction(target.tag)
             }
         }
     }
 
-    /** Removes tap tokens for retired one-shot cards and revokes action tokens for conversation cards. */
-    private fun retireDismissedCardTokens(target: NotificationGroupChild) {
-        if (LocalNotificationFormatter.conversationScopeOfCard(target.tag, target.id) == null) {
-            tapTokens.remove(target.tag)
-        } else {
-            tapTokens.removeAction(target.tag)
-        }
-    }
-
-    /** Cancels one matching notification generation under its card lock and retires its tokens. */
     private fun cancelMatching(target: NotificationGroupChild): Boolean =
         ConversationCardPostSynchronizer.withLock(target.tag, target.id, ConversationCardOp.DISMISS_CANCEL) {
             NotificationGroupReconciler.mutate(context, request) {
                 val live = read(manager).firstOrNull { it.tag == target.tag && it.id == target.id }
                 if (live == null) {
-                    retireDismissedCardTokens(target)
+                    tapTokens.removeAction(target.tag)
                     true
                 } else if (UserEventNotificationGroup.child(live) != target) {
                     true
                 } else {
                     compat.cancel(target.tag, target.id)
                     ConversationCardPostedRegistry.clearPosted(target.tag, target.id)
-                    retireDismissedCardTokens(target)
+                    tapTokens.removeAction(target.tag)
                     read(manager).none { UserEventNotificationGroup.child(it) == target }
                 }
             }
