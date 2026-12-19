@@ -7,6 +7,8 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotAndroid
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotOptions
+import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
@@ -36,20 +38,22 @@ class StartupProfileRecoveryAndroidTest {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
             MarmotAndroid.initialize(context)
             val root = Files.createTempDirectory(context.cacheDir.toPath(), "profile-recovery-").toFile()
-            val relays = listOf("wss://profile-recovery.invalid")
             try {
-                withTimeout(60_000L) {
-                    val profiles =
-                        withContext(Dispatchers.IO) {
-                            val seed = Marmot(root.path, relays, marmotDeploymentWhiteNoise())
-                            try {
-                                seed.start()
-                                seed.createIdentity(relays, relays) to seed.createIdentity(relays, relays)
-                            } finally {
-                                seed.shutdownAndClose()
+                LoopbackNostrRelay().use { relay ->
+                    withTimeout(60_000L) {
+                        val relays = listOf(relay.url)
+                        val profiles =
+                            withContext(Dispatchers.IO) {
+                                val seed = openFixtureRuntime(root.path, relays)
+                                try {
+                                    seed.start()
+                                    seed.createIdentity(relays, relays) to seed.createIdentity(relays, relays)
+                                } finally {
+                                    withContext(NonCancellable) { seed.shutdownAndClose() }
+                                }
                             }
-                        }
-                    assertStartup(context, root.path, root.name, profiles.first, profiles.second)
+                        assertStartup(context, root.path, root.name, relays, profiles.first, profiles.second)
+                    }
                 }
             } finally {
                 context.deleteSharedPreferences(root.name)
@@ -59,15 +63,35 @@ class StartupProfileRecoveryAndroidTest {
             Unit
         }
 
+    /** Uses one device-local relay for identity publication and the reopened runtime. */
+    private fun openFixtureRuntime(
+        path: String,
+        relays: List<String>,
+    ): Marmot =
+        Marmot.newWithConfiguration(
+            path,
+            relays,
+            MarmotOptions(
+                relayPolicy = RelayPolicyFfi.ALLOW_LOOPBACK,
+                deployment =
+                    marmotDeploymentWhiteNoise().copy(
+                        recoveryOperatedRelays = relays,
+                        discoveryIndexerRelays = relays,
+                        newGroupMediaEndpoints = emptyList(),
+                    ),
+            ),
+        )
+
     /** Runs production bootstrap against the reopened account store with one blocked FFI result. */
     private suspend fun assertStartup(
         context: Context,
         runtimePath: String,
         preferenceName: String,
+        relays: List<String>,
         blocked: AccountSummaryFfi,
         healthy: AccountSummaryFfi,
     ) {
-        val native = withContext(Dispatchers.IO) { Marmot(runtimePath, emptyList(), marmotDeploymentWhiteNoise()) }
+        val native = withContext(Dispatchers.IO) { openFixtureRuntime(runtimePath, relays) }
         val observed =
             object : MarmotInterface by native {
                 /** Leaves all native reads intact except the injected recovery result. */
