@@ -4,7 +4,6 @@ import dev.ipf.whitenoise.android.appMainKotlinFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Invariant gate for #3289: every Android call to an MDK group change that can be refused as catching up or
@@ -17,15 +16,14 @@ class GroupChangeAdmissionCoverageTest {
     @Test
     fun everyGuardedGroupChangeAsksTheUser() {
         val calls =
-            sources().flatMap { file ->
-                val lines = file.readLines()
+            sourceLines().flatMap { (name, lines) ->
                 val admittedBodies = groupChangeBodies(lines)
                 lines.indices
                     // Binding calls are unqualified inside marmotIo; a dotted call is a host wrapper, not MDK.
-                    .filter { index -> GUARDED.any { Regex("""(?<![.\w])$it\(""").containsMatchIn(lines[index]) } }
+                    .filter { index -> GUARDED_CALL_REGEX.containsMatchIn(lines[index]) }
                     .filterNot { lines[it].contains("fun ") }
                     .map { index ->
-                        Triple(file.name, index + 1, admittedBodies.filter { index - it.first in 1..WINDOW })
+                        Triple(name, index + 1, admittedBodies.filter { index - it.first in 1..WINDOW })
                     }
             }
         assertTrue("no guarded group change found; the gate is reading the wrong sources", calls.size >= MIN_CALLS)
@@ -41,15 +39,15 @@ class GroupChangeAdmissionCoverageTest {
     @Test
     fun noGroupChangeTakesTheCommitLockInside() {
         val nested =
-            sources().flatMap { file ->
-                val lines = file.readLines()
+            sourceLines().flatMap { (name, lines) ->
+                val bodiesByStart = groupChangeBodies(lines).associate { (body, start) -> start to body }
                 lines.indices
                     .filter { "runGroupChange(" in lines[it] && "fun " !in lines[it] }
                     .filter { index ->
-                        val body = groupChangeBodies(lines).first { it.second == index }.first
+                        val body = bodiesByStart.getValue(index)
                         val change = lines.subList(body + 1, minOf(lines.size, body + NESTED_WINDOW))
                         change.any { "withGroupCommitLock(" in it }
-                    }.map { "${file.name}:${it + 1}" }
+                    }.map { "$name:${it + 1}" }
             }
         assertTrue("runGroupChange must not take the commit lock inside its change: $nested", nested.isEmpty())
     }
@@ -57,14 +55,13 @@ class GroupChangeAdmissionCoverageTest {
     /** Every user-visible retry keeps its action; membership actions also keep the exact affected people. */
     @Test
     fun retryQuestionsKeepActionAndAffectedPeople() {
-        sources().forEach { file ->
-            val lines = file.readLines()
+        sourceLines().forEach { (name, lines) ->
             groupChangeBodies(lines).forEach { (body, start) ->
                 val header = lines.subList(start, body + 1).joinToString(" ")
-                assertTrue("${file.name}:${start + 1} loses the action", "actionLabel =" in header)
+                assertTrue("$name:${start + 1} loses the action", "actionLabel =" in header)
                 val native = lines.subList(body + 1, minOf(lines.size, body + WINDOW + 1)).joinToString(" ")
-                if (MEMBER_CHANGES.any { Regex("""(?<![.\w])$it\(""").containsMatchIn(native) }) {
-                    assertTrue("${file.name}:${start + 1} loses affected people", "affectedMemberIds =" in header)
+                if (MEMBER_CHANGE_REGEX.containsMatchIn(native)) {
+                    assertTrue("$name:${start + 1} loses affected people", "affectedMemberIds =" in header)
                 }
             }
         }
@@ -78,7 +75,7 @@ class GroupChangeAdmissionCoverageTest {
                 (start until minOf(lines.size, start + HEADER_WINDOW)).firstOrNull { index ->
                     val line =
                         lines[index]
-                            .replace(Regex("\"(?:\\\\.|[^\"\\\\])*\""), "")
+                            .replace(STRING_LITERAL_REGEX, "")
                             .substringBefore("//")
                     argumentDepth += line.count { it == '(' } - line.count { it == ')' }
                     argumentDepth == 0 && line.trimEnd().endsWith(") {")
@@ -103,10 +100,14 @@ class GroupChangeAdmissionCoverageTest {
         assertEquals(listOf(5 to 0), groupChangeBodies(lines))
     }
 
-    /** Production Kotlin sources under the app package. */
-    private fun sources(): List<File> = appMainKotlinFiles()
+    /** Production Kotlin source lines cached once per test process under the app package. */
+    private fun sourceLines(): List<Pair<String, List<String>>> = cachedSourceLines
 
     private companion object {
+        val cachedSourceLines: List<Pair<String, List<String>>> by lazy {
+            appMainKotlinFiles().map { file -> file.name to file.readLines() }
+        }
+
         /** Binding methods whose MDK operation runs the group-change admission check (mdk#2258, mdk#2255). */
         val GUARDED =
             listOf(
@@ -142,6 +143,12 @@ class GroupChangeAdmissionCoverageTest {
                 "promoteAdminDetailed",
                 "demoteAdminDetailed",
             )
+
+        val GUARDED_CALL_REGEX = Regex("""(?<![.\w])(?:${GUARDED.joinToString("|")})\(""")
+
+        val MEMBER_CHANGE_REGEX = Regex("""(?<![.\w])(?:${MEMBER_CHANGES.joinToString("|")})\(""")
+
+        val STRING_LITERAL_REGEX = Regex("\"(?:\\\\.|[^\"\\\\])*\"")
 
         /** Maximum metadata header size; the callback's original body window remains unchanged. */
         const val HEADER_WINDOW = 32
