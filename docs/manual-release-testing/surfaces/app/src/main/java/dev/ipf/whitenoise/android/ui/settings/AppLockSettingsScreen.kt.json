@@ -1,0 +1,267 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AppLockSettingsScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "fun AppLockSettingsScreen(",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002",
+          "SEC-029",
+          "SEC-031"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:app_lock_auth_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_auth_unavailable",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_biometric_enroll_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_biometric_enroll_subtitle",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_biometric_enroll_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_biometric_enroll_title",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_biometric_invalidated_setting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_biometric_invalidated_setting",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_biometric_shortcut",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_biometric_shortcut",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_biometric_shortcut_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_biometric_shortcut_detail",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_biometric_shortcut_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_biometric_shortcut_unavailable",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_change_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_change_passcode",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_change_passcode_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_change_passcode_detail",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_method_device",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_device_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_method_device_detail",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_method_off",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_off_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_method_off_detail",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_method_passcode",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_passcode_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_method_passcode_detail",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_method_section",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002",
+          "SEC-029",
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_passcode_auth_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_passcode_auth_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_passcode_section",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_passcode_section",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.app_lock_setup_detail",
+        "test_ids": [
+          "SEC-001"
+        ]
+      },
+      {
+        "surface": "setting:auto_lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.auto_lock",
+        "test_ids": [
+          "SEC-003",
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:explanation_privacy_app_lock_biometrics",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.explanation_privacy_app_lock_biometrics",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "setting:explanation_privacy_app_lock_change_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.explanation_privacy_app_lock_change_passcode",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:explanation_privacy_auto_lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.explanation_privacy_auto_lock",
+        "test_ids": [
+          "SEC-003",
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:explanation_privacy_security_settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.explanation_privacy_security_settings",
+        "test_ids": [
+          "SEC-001"
+        ]
+      },
+      {
+        "surface": "setting:open_android_security_settings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.open_android_security_settings",
+        "test_ids": [
+          "SEC-001"
+        ]
+      },
+      {
+        "surface": "setting:require_app_unlock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.require_app_unlock",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002",
+          "SEC-029",
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:require_device_authentication",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.require_device_authentication",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002"
+        ]
+      },
+      {
+        "surface": "setting:toast_app_lock_screen_lock_required",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+        "anchor": "R.string.toast_app_lock_screen_lock_required",
+        "test_ids": [
+          "SEC-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

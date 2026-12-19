@@ -672,6 +672,47 @@
       "remaining": "Audit direct navigation and exceptional-state assertions for AnimatedProfileAvatarOverlay; related manual IDs provide no screen execution proof."
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+      "symbol": "ForgotPasscodeLocalEraseDialogs",
+      "bindings": [
+        {
+          "case": "app-lock-no-credential-warm-resume",
+          "opened_by": {
+            "id": "app.lock.forgot"
+          },
+          "entry_assertion": {
+            "text": "Forgot White Noise passcode\\?"
+          },
+          "selector": {
+            "id": "app.lock.forgot.continue"
+          },
+          "scope": "Open the recovery explanation from the locked app, then cancel and unlock with the fixture PIN."
+        }
+      ],
+      "remaining": "Typed confirmation, Android storage clearing and recovery after a failed clear."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+      "symbol": "PasscodeChallengeDialog",
+      "bindings": [
+        {
+          "case": "app-lock-no-credential-warm-resume",
+          "opened_by": {
+            "id": "app_lock.method.off"
+          },
+          "entry_assertion": {
+            "id": "passcode.challenge.dialog"
+          },
+          "selector": {
+            "id": "passcode.challenge.confirm",
+            "enabled": false
+          },
+          "scope": "Turning App lock off requires a fresh PIN. Continue starts disabled until the tester enters it."
+        }
+      ],
+      "remaining": "Other protected actions, cancellation, retry delays and biometric verification."
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockScreen.kt",
       "symbol": "AppLockScreen",
       "bindings": [
@@ -3587,6 +3628,67 @@
           }
         }
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+      "symbol": "AppLockPasscodeSetupDialog",
+      "bindings": [
+        {
+          "case": "app-lock-no-credential-warm-resume",
+          "opened_by": {
+            "id": "app_lock.method.passcode"
+          },
+          "entry_assertion": {
+            "id": "passcode.setup.dialog"
+          },
+          "selector": {
+            "id": "passcode.setup.save",
+            "enabled": false
+          },
+          "scope": "Without a device credential, Save starts disabled. Confirm a matching app PIN and verify the cover on resume."
+        }
+      ],
+      "remaining": "Passphrases, invalid inputs, changes, interrupted setup and storage failures."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+      "symbol": "PasscodeKindPicker",
+      "bindings": [
+        {
+          "case": "app-lock-no-credential-warm-resume",
+          "opened_by": {
+            "id": "passcode.setup.kind.passphrase"
+          },
+          "selector": {
+            "id": "passcode.setup.kind.passphrase",
+            "checked": true
+          },
+          "scope": "Switch from PIN to passphrase and back before saving a PIN on a phone without a screen lock."
+        }
+      ],
+      "remaining": "Saving and changing a passphrase, clearing a partial entry when switching types."
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt",
+      "symbol": "AppLockSettingsScreen",
+      "bindings": [
+        {
+          "case": "app-lock-no-credential-warm-resume",
+          "opened_by": {
+            "id": "privacy.device_authentication"
+          },
+          "entry_assertion": {
+            "id": "app_lock.method.group"
+          },
+          "selector": {
+            "id": "app_lock.method.device",
+            "enabled": false,
+            "checked": false
+          },
+          "scope": "Privacy & security opens App lock. On an emulator with no device credential, Device screen lock is disabled and White Noise passcode remains available."
+        }
+      ],
+      "remaining": "Physical-device enrollment, method migration and delay boundaries."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountKeysScreen.kt",

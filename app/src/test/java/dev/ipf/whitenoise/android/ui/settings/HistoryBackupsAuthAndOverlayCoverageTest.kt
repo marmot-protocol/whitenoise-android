@@ -73,15 +73,15 @@ class HistoryBackupsAuthAndOverlayCoverageTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    /** Production auth wiring binds all four History backups actions to `rememberDeviceCredentialChallenge`. */
+    /** Production auth wiring binds all four History backups actions to `rememberAppLockSensitiveChallenge`. */
     @Test
-    fun historyBackupsAuthUsesCryptoBoundDeviceCredentialChallenges() {
+    fun historyBackupsAuthUsesTheConfiguredAppLockMethod() {
         val authSource = appModuleSource(AUTH_FILE)
         val rememberAuth = authSource.functionBody("rememberHistoryBackupsActionAuth")
-        assertTrue("rememberDeviceCredentialChallenge(R.string.history_backups_setup_auth_title" in rememberAuth)
-        assertTrue("rememberDeviceCredentialChallenge(R.string.history_backups_new_words_auth_title" in rememberAuth)
-        assertTrue("rememberDeviceCredentialChallenge(R.string.history_backups_reveal_auth_title" in rememberAuth)
-        assertTrue("rememberDeviceCredentialChallenge(R.string.history_backups_turn_off_auth_title" in rememberAuth)
+        for (action in listOf("setup", "new_words", "reveal", "turn_off")) {
+            val title = "R.string.history_backups_${action}_auth_title"
+            assertTrue("rememberAppLockSensitiveChallenge(appState, $title" in rememberAuth)
+        }
         assertTrue("Lifecycle.Event.ON_STOP" in rememberAuth)
         assertTrue("onDispose(auth::cancel)" in rememberAuth)
 

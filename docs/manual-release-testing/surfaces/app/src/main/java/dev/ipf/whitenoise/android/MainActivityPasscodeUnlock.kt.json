@@ -1,0 +1,49 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivityPasscodeUnlock.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "string:app_lock_auth_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivityPasscodeUnlock.kt",
+        "anchor": "R.string.app_lock_auth_failed",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "string:app_lock_auth_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivityPasscodeUnlock.kt",
+        "anchor": "R.string.app_lock_auth_unavailable",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "string:app_lock_biometric_prompt_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivityPasscodeUnlock.kt",
+        "anchor": "R.string.app_lock_biometric_prompt_subtitle",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "string:app_lock_prompt_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivityPasscodeUnlock.kt",
+        "anchor": "R.string.app_lock_prompt_title",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "string:app_lock_use_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/MainActivityPasscodeUnlock.kt",
+        "anchor": "R.string.app_lock_use_passcode",
+        "test_ids": [
+          "SEC-032"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -3,21 +3,11 @@ package dev.ipf.whitenoise.android
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class MainActivityAppUnlockLifecycleCoverageTest {
-    private val source by lazy {
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/MainActivity.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing MainActivity.kt source file")
-    }
-    private val appSource by lazy {
-        listOf(
-            File("src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt"),
-            File("app/src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseApp.kt"),
-        ).firstOrNull(File::isFile)?.readText() ?: error("Missing WhiteNoiseApp.kt source file")
-    }
+    private val source by lazy { androidSource("MainActivity.kt") }
+    private val appSource by lazy { androidSource("ui/WhiteNoiseApp.kt") }
+    private val promptSource by lazy { androidSource("MainActivityPasscodeUnlock.kt") }
 
     /**
      * The unlock prompt is attached in onCreate before Compose, and a request reuses it instead of building a new one.
@@ -33,16 +23,21 @@ class MainActivityAppUnlockLifecycleCoverageTest {
             "BiometricPrompt callback must be attached before Compose requests authentication",
             composeIndex > installIndex,
         )
-        assertFalse("requestAppUnlock must reuse the lifecycle-bound prompt", requestBody.contains("BiometricPrompt("))
+        val constructor = Regex("""\bBiometricPrompt\s*\(""")
+        assertFalse("requestAppUnlock must reuse the lifecycle-bound prompt", constructor.containsMatchIn(requestBody))
+        val factory = source.substringAfter("private fun createAppUnlockPrompt(").substringBefore("object :")
+        assertTrue("The lifecycle factory constructs the prompt", constructor.containsMatchIn(factory))
     }
 
     @Test
     fun successfulUnlockRequiresKeystoreBackedCryptoBeforeCompletingTheSession() {
         val launchBody = functionBody("launchAppUnlockPrompt")
         val callbackBody = functionBody("createAppUnlockPrompt")
-        val ownershipCheckIndex = callbackBody.indexOf("appState.appLock.sessions.owns(sessionId, hostId)")
+        val ownershipCheckIndex = callbackBody.indexOf("lock.sessions.owns(sessionId, hostId)")
         val cryptoVerificationIndex = callbackBody.indexOf("appUnlockCryptoGate.verify(result, expectedCipher)")
-        val sessionCompletionIndex = callbackBody.indexOf("appState.appLock.sessions.complete(")
+        val completion = promptSource.functionBody("finishPromptAuthentication")
+        val verifiedCheck = completion.indexOf("if (!verified)")
+        val sessionCompletionIndex = completion.indexOf("sessions.complete(")
 
         assertTrue(launchBody.contains("appUnlockCryptoGate.createCryptoObject()"))
         assertTrue(launchBody.contains("appUnlockPromptHostState.expectedCipher = cryptoObject.cipher"))
@@ -52,14 +47,14 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         assertTrue(cryptoVerificationIndex > ownershipCheckIndex)
         assertTrue(
             "Keystore-backed crypto must succeed before the app unlock session completes",
-            sessionCompletionIndex > cryptoVerificationIndex,
+            verifiedCheck >= 0 && sessionCompletionIndex > verifiedCheck,
         )
     }
 
     @Test
     fun promptHostStateIsVisibleToAndroidxReflection() {
-        assertTrue(source.contains("internal class AppUnlockPromptHostState : ViewModel()"))
-        assertFalse(source.contains("private class AppUnlockPromptHostState : ViewModel()"))
+        assertTrue(promptSource.contains("internal class AppUnlockPromptHostState : ViewModel()"))
+        assertFalse(promptSource.contains("private class AppUnlockPromptHostState : ViewModel()"))
     }
 
     @Test
@@ -68,6 +63,10 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         val requestBody = functionBody("requestAppUnlock")
 
         assertTrue(installBody.contains("shouldReattachAppUnlockPrompt("))
+        assertTrue(
+            "An unfinished or consumed operation must restart",
+            "appUnlockPromptHostState.expectedCipher != null" in installBody,
+        )
         assertTrue(installBody.contains("retainedHostSessionMatches = appUnlockPromptHostState.sessionId == sessionId"))
         assertTrue(installBody.contains("appState.appLock.sessions.activeSessionId?.takeIf { sessionId ->"))
         assertTrue(installBody.contains("replaceExistingHost = true"))
@@ -85,14 +84,14 @@ class MainActivityAppUnlockLifecycleCoverageTest {
         val callbackBody = functionBody("createAppUnlockPrompt")
 
         assertTrue(callbackBody.contains("if (sessionId == null || hostId == null) return"))
-        assertTrue(callbackBody.contains("appState.appLock.markUnlockSucceeded("))
+        assertTrue(promptSource.functionBody("finishPromptAuthentication").contains("markUnlockSucceeded("))
         assertTrue(callbackBody.contains("appState.appLock.sessions.terminate("))
         assertTrue(
-            callbackBody.contains(
-                "foregroundReturnExpiryElapsedRealtime(",
-            ),
+            promptSource.functionBody("finishPromptAuthentication").contains("foregroundReturnExpiryElapsedRealtime("),
         )
-        assertTrue(callbackBody.contains("stale-success-ignored"))
+        assertTrue(promptSource.contains("stale-success-ignored"))
+        assertTrue(callbackBody.contains("foregroundGeneration == lock.foregroundAccessGeneration"))
+        assertTrue(callbackBody.contains("lock.passcode.permitsBiometricSuccess(generation)"))
         assertTrue(callbackBody.contains("stale-error-ignored"))
         assertTrue(source.contains("appState.appLock.sessions.clearForegroundReturn()"))
     }
@@ -109,17 +108,18 @@ class MainActivityAppUnlockLifecycleCoverageTest {
 
     @Test
     fun protectedRetryCannotReplaceAnActivePlatformPrompt() {
-        assertTrue(appSource.contains("onRetry = { appState.appLock.requestUnlock() }"))
+        assertTrue(appSource.contains("AppLockScreen(appState.appLock)"))
+        assertTrue(androidSource("ui/common/AppLockScreen.kt").contains("onRetry = { appLock.requestUnlock() }"))
         assertFalse(appSource.contains("retryAppUnlock"))
     }
 
     /** App Lock settings weakening, Dialog FLAG_SECURE, deep-link gating, and voice capture fail closed (#5130). */
     @Test
     fun appLockPrivacySettingsDialogSecureFlagAndDeepLinkBoundariesHold() {
-        val privacy = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt")
+        val privacy = androidSource("ui/settings/AppLockSettingsScreen.kt")
         assertTrue(
-            "DevicePrivacyScreen must create a device-credential challenge",
-            "rememberDeviceCredentialChallenge(" in privacy,
+            "App lock settings must verify the configured unlock method",
+            "rememberAppLockSensitiveChallenge(" in privacy,
         )
         assertTrue(
             "Disabling App Lock must route through requestAppLockRequiredChange",
@@ -157,6 +157,8 @@ class MainActivityAppUnlockLifecycleCoverageTest {
             "stopVoiceRecording()" in appLock.functionBody("stopPrivateAudio"),
         )
     }
+
+    private fun androidSource(path: String): String = appModuleSource("src/main/java/dev/ipf/whitenoise/android/$path")
 
     private fun functionBody(name: String): String {
         val signature = "private fun $name("

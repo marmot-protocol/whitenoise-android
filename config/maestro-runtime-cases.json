@@ -3351,7 +3351,7 @@
       "manual_ids": [
         "SEC-001"
       ],
-      "assertions": "On a real emulator without an OS credential, require the disabled unchecked device-authentication switch, setup guidance, available Android security action and absent Auto-lock/lock cover. Toolbar Back returns to Settings and Chats. Independent native proof checks real Keyguard/biometric unavailability before UI and at completion, unchanged lock preferences, three original identities, Alice session and both original messages. No PIN setup, lock/unlock success or full SEC-001 completion claim.",
+      "assertions": "On an emulator without an OS credential, open App lock from Privacy & security. Verify Off is selected, Device screen lock is disabled with setup guidance and White Noise passcode and Android security settings are available. Auto-lock and the cover stay hidden. Toolbar Back returns through Privacy & security and Settings to Chats. Native checks verify the absence of OS credentials and biometrics, App lock off at completion, three original identities, the Alice session and both messages.",
       "postcondition": "app-lock-unavailable"
     },
     "app-lock-no-credential-rotation": {
@@ -3360,16 +3360,19 @@
         "SEC-001",
         "NAV-009"
       ],
-      "assertions": "On a real emulator without an OS credential, require the disabled unchecked device-authentication switch, setup guidance, available Android security action and absent Auto-lock/lock cover. Both orientations retain the actual unavailable state; return to portrait and Chats. Handled rotation does not qualify Activity recreation. Independent native proof checks real Keyguard/biometric unavailability before UI and at completion, unchanged lock preferences, three original identities, Alice session and both original messages. No PIN setup, lock/unlock success or full SEC-001 completion claim.",
+      "assertions": "Check that App lock keeps Off selected, Device screen lock disabled with setup guidance, White Noise passcode available and Auto-lock hidden in both orientations. Return to portrait and Chats. Handled rotation does not exercise Activity recreation. Native checks verify the absence of OS credentials and biometrics, App lock off at completion, three original identities, the Alice session and both messages.",
       "postcondition": "app-lock-unavailable"
     },
     "app-lock-no-credential-warm-resume": {
       "suite": "app-lock",
       "manual_ids": [
         "SEC-001",
+        "SEC-029",
+        "SEC-031",
+        "SEC-033",
         "NAV-010"
       ],
-      "assertions": "On a real emulator without an OS credential, require the disabled unchecked device-authentication switch, setup guidance, available Android security action and absent Auto-lock/lock cover. Home and foreground return retain the actual unavailable state without stopping the generated native host. Independent native proof checks real Keyguard/biometric unavailability before UI and at completion, unchanged lock preferences, three original identities, Alice session and both original messages. No PIN setup, lock/unlock success or full SEC-001 completion claim.",
+      "assertions": "With no OS credential, open App lock, press Home and return to the same host. Verify Off is selected, Device screen lock remains disabled and White Noise passcode is available. Set a disposable app PIN, resume behind the cover, cancel the recovery explanation and unlock with the PIN. Choose Off and verify the PIN again. No storage is cleared. Native checks verify the absence of OS credentials and biometrics, App lock off at completion, three original identities, the Alice session and both messages.",
       "postcondition": "app-lock-unavailable"
     },
     "app-lock-no-credential-security-return": {
@@ -3377,7 +3380,7 @@
       "manual_ids": [
         "SEC-001"
       ],
-      "assertions": "On a real emulator without an OS credential, require the disabled unchecked device-authentication switch, setup guidance, available Android security action and absent Auto-lock/lock cover. Open the real Android security screen, hosted by Settings or Permission Controller, and return without configuring a credential; require the unchanged unavailable state. Independent native proof checks real Keyguard/biometric unavailability before UI and at completion, unchanged lock preferences, three original identities, Alice session and both original messages. No PIN setup, lock/unlock success or full SEC-001 completion claim.",
+      "assertions": "Open Android security settings from App lock on an emulator without an OS credential. Check that Android Settings or Permission Controller takes over. Return without configuring a credential and verify Off is selected, Device screen lock remains disabled and White Noise passcode is available. Native checks verify the absence of OS credentials and biometrics, App lock off at completion, three original identities, the Alice session and both messages.",
       "postcondition": "app-lock-unavailable"
     },
     "app-lock-credential-cancel-retry": {
@@ -3386,7 +3389,7 @@
         "SEC-002",
         "SEC-004"
       ],
-      "assertions": "A generation-owned synthetic PIN on a disposable hosted API34 AVD enables the real device-authentication switch. Cancel actual Android authentication, require the opaque app cover, cancellation error and Retry with protected UI absent, then enter the synthetic PIN through real Android UI. Native samples require secure cancelled cover, a later accepted unlocked session, persisted enabled preference, three identities and both original messages; same-process production callback markers prove accepted crypto/session retry. Independent OS probes require no enrolled biometric alternative and restored no-credential baseline after cleanup. No full SEC-002/SEC-004, frame-by-frame flash, Recents, prompt recreation or other-API claim.",
+      "assertions": "Select Device screen lock using a synthetic PIN on a disposable hosted API 34 emulator. Cancel Android authentication and verify that the opaque cover shows the error and Retry while hiding App lock and Chats. Retry with the real Android prompt and check Device screen lock is selected. Native checks verify the secure cover, accepted session, enabled preference, three identities, both messages, absent biometrics and OS PIN cleanup. Recents, prompt recreation and frame-by-frame visibility still need manual checks.",
       "postcondition": "app-lock-credential-retry"
     },
     "app-lock-credential-cover-rotation-retry": {
@@ -3396,7 +3399,7 @@
         "SEC-004",
         "NAV-009"
       ],
-      "assertions": "Cancel actual Android PIN authentication on a generation-owned disposable API34 AVD, rotate the cancelled opaque app cover to landscape and back, require the error, Retry and hidden protected UI in both orientations, then perform a real PIN retry. Ordered native samples require the secure cancelled cover in both orientations and a later unlocked session; actual accepted crypto/session markers, enabled preference, three identities, both original messages and independently restored OS credential baseline are mandatory. Rotation of the cancelled app cover does not claim rotation/recreation of the pending Android prompt, frame-by-frame flash, Recents or full manual acceptance.",
+      "assertions": "Select Device screen lock and cancel Android PIN authentication on the disposable API 34 emulator. Rotate the covered app to landscape and back. Check the error, Retry and hidden protected UI in both orientations, then unlock through Android. Native checks verify the secure cover in both orientations, accepted session, enabled preference, three identities, both messages and OS PIN cleanup. Rotation during the Android prompt still needs a manual check.",
       "postcondition": "app-lock-credential-rotation"
     },
     "app-lock-credential-warm-resume-disable": {
@@ -3407,7 +3410,7 @@
         "NAV-010"
       ],
       "postcondition": "app-lock-credential-warm-disabled",
-      "assertions": "After real PIN cancellation/retry, Home and warm foreground return with the generated host alive must demand another actual PIN and restore Chats. Disable through the production switch, require the unchecked state and absent Auto-lock, then Home and warm return with Chats visible and no app/system PIN cover. Native samples require exactly the second accepted retry, disabled state, real stopped/foreground lifecycle without a newer session, false persisted requirement, original accounts/messages, process-bound accepted cipher callbacks and owned-PIN OS restoration. No process-death, delay-boundary, notification or frame-by-frame claim."
+      "assertions": "After PIN cancellation and retry, press Home and return to the same host. Unlock through Android and return to Chats. Choose Off in App lock and complete a fresh Android PIN prompt. Check Off is selected and Auto-lock disappears. Press Home and return to Chats without another lock prompt. Native checks verify the second unlock, disabled preference, foreground transitions, unchanged accounts and messages, accepted session callbacks and OS PIN cleanup. Process death and elapsed delay boundaries still need manual checks."
     },
     "app-lock-credential-delay-picker-return": {
       "suite": "app-lock",
@@ -3416,7 +3419,7 @@
         "NAV-009"
       ],
       "postcondition": "app-lock-credential-delay",
-      "assertions": "After real PIN cancellation/retry, select Immediately and After1/5/15 minutes in the actual Auto-lock picker, reopen each selected radio, cancel and rotate the final picker landscape/portrait without mutation, then return to Chats. Independent native samples require all four explicit stored preference values in order and the final15m production state/store, alongside accepted cipher retry, accounts/original messages and owned-PIN OS restoration. This selects and persists every delay; it does not qualify elapsed delay boundaries, process recreation, routed notifications or full SEC003."
+      "assertions": "After PIN cancellation and retry, choose Immediately, then 1, 5 and 15 minutes in Auto-lock. Complete a fresh Android PIN prompt for each increase and reopen the picker to verify the selected radio. Cancel and rotate the final picker both ways, then return to Chats. Native checks verify the four stored values in order, final 15-minute delay, accepted unlock, unchanged accounts and messages and OS PIN cleanup. Elapsed delays and process recreation still need manual checks."
     },
     "keys-public-copy": {
       "suite": "keys",

@@ -258,12 +258,40 @@
         }
       ]
     },
-    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt": {
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockSettingsScreen.kt": {
       "controls": [
         {
           "declaration": "\"auto_lock\"",
           "represented_by": "Privacy.auto_lock"
         },
+        {
+          "declaration": "\"biometric_shortcut\"",
+          "represented_by": "AppLock.biometric_shortcut"
+        },
+        {
+          "declaration": "\"change_passcode\"",
+          "represented_by": "AppLock.change_passcode"
+        },
+        {
+          "declaration": "\"method_device\"",
+          "represented_by": "AppLock.method_device"
+        },
+        {
+          "declaration": "\"method_off\"",
+          "represented_by": "AppLock.method_off"
+        },
+        {
+          "declaration": "\"method_passcode\"",
+          "represented_by": "AppLock.method_passcode"
+        },
+        {
+          "declaration": "\"security_settings\"",
+          "represented_by": "Privacy.security_settings"
+        }
+      ]
+    },
+    "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt": {
+      "controls": [
         {
           "declaration": "\"blocked_users\"",
           "represented_by": "DevicePrivacy.blocked_users"
@@ -295,10 +323,6 @@
         {
           "declaration": "\"screen_security\"",
           "represented_by": "DevicePrivacy.screen_security"
-        },
-        {
-          "declaration": "\"security_settings\"",
-          "represented_by": "Privacy.security_settings"
         }
       ]
     },
@@ -1050,6 +1074,9 @@
     },
     "DevicePrivacy": {
       "catalog_id": "home.PrivacySecurity"
+    },
+    "AppLock": {
+      "catalog_id": "DevicePrivacy.device_authentication"
     },
     "DiagnosticsImprovements": {
       "catalog_id": "DevicePrivacy.diagnostics"

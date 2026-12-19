@@ -580,23 +580,21 @@ internal fun WhiteNoiseAppState.lateRowIdentity(
 ): LateRowIdentity {
     val contact = item.privatePictureContact()
     val stored = item.storedNotificationAvatar(account)
-    val loader: (suspend () -> Bitmap?)? =
-        if (contact == null && stored == null) {
-            null
-        } else {
-            {
-                if (!appLock.screenVisible) contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
-                stored?.takeUnless { appLock.screenVisible }?.let { row ->
-                    val picture =
-                        durableAvatar(row.asset, account, acquireMissing = false, domain = row.domain)
-                            ?.takeUnless { appLock.screenVisible }
-                    if (picture != null && contact != null) {
-                        notificationContactRowPictures.record(account, contact, row.asset)
-                    }
-                    picture?.asAndroidBitmap()
-                }
-            }
+    if (contact == null && stored == null) return LateRowIdentity(null, null)
+    val loader: AvatarLoader = {
+        if (!appLock.notificationContentHidden) {
+            contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
         }
+        stored?.takeUnless { appLock.notificationContentHidden }?.let { row ->
+            val picture =
+                durableAvatar(row.asset, account, acquireMissing = false, domain = row.domain)
+                    ?.takeUnless { appLock.notificationContentHidden }
+            if (picture != null && contact != null) {
+                notificationContactRowPictures.record(account, contact, row.asset)
+            }
+            picture?.asAndroidBitmap()
+        }
+    }
     return LateRowIdentity(loader, contact)
 }
 
@@ -621,13 +619,13 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
     val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
     val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
     val groupId = group?.groupIdHex
-    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.screenVisible } } }
+    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.notificationContentHidden } } }
         ?: if (groupId == null || key == null) {
             null
         } else {
             {
                 when {
-                    appLock.screenVisible -> null
+                    appLock.notificationContentHidden -> null
                     !notificationRemoteAvatarFetchAllowed() -> GroupAvatarImageLoader.peek(key)?.asAndroidBitmap()
                     else ->
                         runCatchingCancellable {
@@ -674,7 +672,7 @@ private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
 ): Boolean {
     appStateDebug {
         "notification eligibility outcome=${if (firstPost.shouldPost) "post" else "skip"} " +
-            "trigger=${update.trigger} app_lock=${appLock.screenVisible} engine_muted=${firstPost.engineMuted}"
+            "trigger=${update.trigger} app_lock=${appLock.notificationContentHidden} engine_muted=${firstPost.engineMuted}"
     }
     val gateStartedAt = SystemClock.elapsedRealtime()
     val candidateState =
@@ -694,7 +692,7 @@ private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
         return false
     }
 
-    val redactContent = appLock.screenVisible
+    val redactContent = appLock.notificationContentHidden
     val onNotificationWritten = {
         notificationProfileRepeats.finish(update, posted = true, nowMs = System.currentTimeMillis())
         recordNotificationFirstPostTiming(
@@ -707,7 +705,7 @@ private suspend fun WhiteNoiseAppState.postInitialNotificationUpdate(
     var postedRedacted = redactContent
     // Lock activation can race the suspending presenter setup. Retry only
     // as a redacted card, under the same generation and eligibility gates.
-    if (!posted && !redactContent && appLock.screenVisible) {
+    if (!posted && !redactContent && appLock.notificationContentHidden) {
         postedRedacted = true
         posted = showRedactedNotificationUpdate(update, firstPost, onNotificationWritten)
     }
@@ -1217,7 +1215,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
 ): NotificationFirstPost {
     val stage = notificationFirstPostContentCoordinator.startStage()
     val result =
-        if (shouldPost && !appLock.screenVisible) {
+        if (shouldPost && !appLock.notificationContentHidden) {
             notificationFirstPostContentCoordinator.resolve(stage) {
                 coroutineScope {
                     val avatar =
@@ -1265,7 +1263,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
  * current at each write.
  */
 internal fun WhiteNoiseAppState.readyNotificationAvatars(update: NotificationUpdateFfi): PreWarmedNotificationAvatars {
-    if (appLock.screenVisible) return PreWarmedNotificationAvatars(null, null)
+    if (appLock.notificationContentHidden) return PreWarmedNotificationAvatars(null, null)
     val senderUrl =
         profiles.cachedAvatarUrl(update.sender.accountIdHex) ?: update.sender.pictureUrl
     val item = notificationChatListItem(update)

@@ -70,7 +70,7 @@ internal class HistoryBackupsActionGate(
 }
 
 /**
- * Remembers the CryptoObject-bound device-credential gate scoped to [ownerKey] and [setup]. Pending challenges are
+ * Uses the configured App Lock method for the history actions of [ownerKey] and [setup]. Pending challenges are
  * cancelled on `ON_STOP`, disposal, setup transitions, and account teardown or App Lock.
  */
 @Composable
@@ -82,12 +82,14 @@ internal fun rememberHistoryBackupsActionAuth(
 ): HistoryBackupsActionAuth {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val onUnavailable = { appState.present(R.string.toast_app_lock_screen_lock_required) }
-    val setupChallenge = rememberDeviceCredentialChallenge(R.string.history_backups_setup_auth_title, onUnavailable)
+    val setupChallenge =
+        rememberAppLockSensitiveChallenge(appState, R.string.history_backups_setup_auth_title) { onUnavailable() }
     val rotateChallenge =
-        rememberDeviceCredentialChallenge(R.string.history_backups_new_words_auth_title, onUnavailable)
-    val revealChallenge = rememberDeviceCredentialChallenge(R.string.history_backups_reveal_auth_title, onUnavailable)
+        rememberAppLockSensitiveChallenge(appState, R.string.history_backups_new_words_auth_title) { onUnavailable() }
+    val revealChallenge =
+        rememberAppLockSensitiveChallenge(appState, R.string.history_backups_reveal_auth_title) { onUnavailable() }
     val turnOffChallenge =
-        rememberDeviceCredentialChallenge(R.string.history_backups_turn_off_auth_title, onUnavailable)
+        rememberAppLockSensitiveChallenge(appState, R.string.history_backups_turn_off_auth_title) { onUnavailable() }
     val defaultChallenges =
         remember(setupChallenge, rotateChallenge, revealChallenge, turnOffChallenge) {
             mapOf(

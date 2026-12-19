@@ -4,18 +4,20 @@ appId: dev.ipf.whitenoise.android.maestrolab
     id: app.unlock
 - runFlow: enter-device-pin.yaml
 - assertVisible:
-    id: privacy.device_protection.group
-- scrollUntilVisible:
-    element:
-      text: '(?s).*Require device authentication.*'
-    direction: UP
+    id: app_lock.method.group
 - assertVisible:
-    id: privacy.device_authentication
+    id: app_lock.method.device
     enabled: true
     checked: true
-    containsChild:
-      text: '(?s).*Require device authentication.*'
-- assertVisible: Auto-lock
+- scrollUntilVisible:
+    element:
+      id: app_lock.auto_lock
+    direction: DOWN
+- assertVisible:
+    id: app_lock.auto_lock
+- tapOn: Back
+- assertVisible:
+    id: privacy.device_protection.group
 - tapOn: Back
 - assertVisible: Settings
 - tapOn: Back

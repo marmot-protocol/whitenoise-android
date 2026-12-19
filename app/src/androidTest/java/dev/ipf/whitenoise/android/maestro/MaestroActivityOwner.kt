@@ -4,7 +4,9 @@ import android.content.Intent
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import dev.ipf.whitenoise.android.AppForegroundActivities
 import dev.ipf.whitenoise.android.MainActivity
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationCameraActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -13,8 +15,26 @@ import kotlinx.coroutines.withTimeout
 /** Real lifecycle ownership survives shipping one-shot intent consumption and launcher reentry. */
 internal class MaestroActivityOwner(
     private val application: MaestroFixtureApplication,
+    trackAppLock: Boolean,
 ) {
     private val fixtureState = application.fixtureState
+
+    // MaestroFixtureApplication omits production startup. Forward real activity edges for lock journeys.
+    private val foregroundActivities =
+        if (trackAppLock) {
+            AppForegroundActivities(
+                tracks = { it is MainActivity || it is ConversationCameraActivity },
+                hostsConversation = { it is MainActivity },
+                onConversationHostChanged = fixtureState::setConversationHostVisible,
+                onChanged = { _, foreground ->
+                    if (!foreground || !fixtureState.appInForeground) {
+                        fixtureState.setAppInForeground(foreground, dismissRetainedVisibleConversation = false)
+                    }
+                },
+            )
+        } else {
+            null
+        }
     private val monitor = ActivityLifecycleMonitorRegistry.getInstance()
     private val observed = linkedMapOf<MainActivity, Stage>()
     private var registered = false
@@ -35,6 +55,7 @@ internal class MaestroActivityOwner(
             }
             monitor.addLifecycleCallback(callback)
             registered = true
+            foregroundActivities?.let { application.registerActivityLifecycleCallbacks(it) }
             application.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         withTimeout(30_000L) {
@@ -78,7 +99,10 @@ internal class MaestroActivityOwner(
             }
         } finally {
             withContext(Dispatchers.Main.immediate) {
-                if (registered) monitor.removeLifecycleCallback(callback)
+                if (registered) {
+                    foregroundActivities?.let { application.unregisterActivityLifecycleCallbacks(it) }
+                    monitor.removeLifecycleCallback(callback)
+                }
                 registered = false
             }
         }

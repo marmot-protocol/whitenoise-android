@@ -29,6 +29,7 @@ internal data class FirstRunSettingsAccess(
             SettingsDetail.NotificationProfiles,
             SettingsDetail.NotificationDelivery,
             SettingsDetail.DevicePrivacy,
+            SettingsDetail.AppLock,
             SettingsDetail.Data,
             SettingsDetail.HelpSupport,
             SettingsDetail.LearnWhiteNoise,

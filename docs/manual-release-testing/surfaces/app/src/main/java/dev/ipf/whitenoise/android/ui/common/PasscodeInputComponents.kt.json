@@ -1,0 +1,99 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PasscodeSecureInputField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "fun PasscodeSecureInputField(",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "PasscodeVerificationStatus",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "fun PasscodeVerificationStatus(",
+        "test_ids": [
+          "SEC-030"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "string:app_lock_hide_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "R.string.app_lock_hide_passcode",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_lockout_announced",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "R.string.app_lock_passcode_lockout_announced",
+        "test_ids": [
+          "SEC-030"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_lockout_ended",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "R.string.app_lock_passcode_lockout_ended",
+        "test_ids": [
+          "SEC-030"
+        ]
+      },
+      {
+        "surface": "string:app_lock_show_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "R.string.app_lock_show_passcode",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_checking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "R.string.app_lock_passcode_checking",
+        "test_ids": [
+          "SEC-029",
+          "SEC-030",
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_lockout_wait",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "R.string.app_lock_passcode_lockout_wait",
+        "test_ids": [
+          "SEC-029",
+          "SEC-030",
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passphrase_field_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "R.string.app_lock_passphrase_field_label",
+        "test_ids": [
+          "SEC-029",
+          "SEC-030",
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_pin_field_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeInputComponents.kt",
+        "anchor": "R.string.app_lock_pin_field_label",
+        "test_ids": [
+          "SEC-029",
+          "SEC-030",
+          "SEC-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

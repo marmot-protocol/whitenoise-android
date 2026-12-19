@@ -659,13 +659,19 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertEqual(int(journeys.group(1)), inventory()['case_count'])
 
     def test_long_input_timeout_fits_existing_fixture_and_cleanup_reserves(self):
-        """Measured typing and folder-replacement overruns cannot silently enlarge the host lifetime or shard allowance."""
-        self.assertEqual(set(runtime.UI_TIMEOUTS), {'polls-question-boundary', 'folder-rules-replace-saved-confirm'})
-        for name, seconds in runtime.UI_TIMEOUTS.items():
+        """Long UI journeys must fit the host lifetime and shard cleanup allowance."""
+        expected = {
+            'polls-question-boundary': 240,
+            'folder-rules-replace-saved-confirm': 180,
+            'app-lock-credential-delay-picker-return': 210,
+            'app-lock-credential-warm-resume-disable': 180,
+            'app-lock-no-credential-warm-resume': 180,
+        }
+        self.assertEqual(runtime.UI_TIMEOUTS, expected)
+        for name, seconds in expected.items():
             self.assertIn(name, runtime.CASES)
             self.assertLess(seconds + 30, 300)  # Native host's existing handoff deadline.
             self.assertLess(120 + seconds + 60 + 60 + 30 + 30 + 30 + 20, runtime.CASE_RESERVE_SECONDS)
-        for name, seconds in (('polls-question-boundary', 240), ('folder-rules-replace-saved-confirm', 180)):
             with tempfile.TemporaryDirectory() as temporary, patch.object(runtime.subprocess, 'run') as run:
                 runtime.run_ui(name, Path(temporary))
                 self.assertEqual(run.call_args.kwargs['timeout'], seconds)
@@ -861,7 +867,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertEqual(commands[external + 1], {
             'assertVisible': {'id': '^com.android.(settings|permissioncontroller):id/.*'}})
         self.assertEqual(commands[external + 2], {
-            'assertNotVisible': {'id': 'privacy.device_protection.group'}})
+            'assertNotVisible': {'id': 'app_lock.method.group'}})
+        self.assertEqual(commands[external + 3:external + 5], ['back', {'assertVisible': {'id': 'app_lock.method.group'}}])
         self.assertEqual(runtime.CASES[path.stem]['postcondition'], 'app-lock-unavailable')
 
     def test_scanner_popup_uses_exported_recovery_controls_and_native_permission_proof(self):
@@ -920,6 +927,18 @@ class RuntimeEvidenceTest(unittest.TestCase):
             self.assertEqual(text.count('runFlow: ../fixtures/clear-profile-lightning.yaml'), 2)
             self.assertNotIn('longPressOn', text)
 
+    def test_app_lock_runtime_tracks_real_foreground_edges_until_fixture_close(self):
+        """The isolated app omits production onCreate. A Home trip must reach the lock policy."""
+        root = runtime.ROOT / 'app/src/androidTest/java/dev/ipf/whitenoise/android/maestro'
+        host = (root / 'MaestroRuntimeHostTest.kt').read_text()
+        owner = (root / 'MaestroActivityOwner.kt').read_text()
+        self.assertIn('trackAppLock = postcondition.orEmpty().startsWith("app-lock-")', host)
+        self.assertIn('AppForegroundActivities(', owner)
+        self.assertIn('fixtureState.setAppInForeground(foreground,', owner)
+        self.assertLess(owner.index('application.registerActivityLifecycleCallbacks'),
+                        owner.index('application.startActivity('))
+        self.assertIn('application.unregisterActivityLifecycleCallbacks', owner[owner.index('suspend fun close'):])
+
     def test_runtime_lifecycle_owner_keeps_actual_activity_identity_and_destroyed_cleanup(self):
         """Consumed share/launcher Intents must not break ownership or weaken cleanup certification."""
         root = runtime.ROOT / 'app/src/androidTest/java/dev/ipf/whitenoise/android/maestro'
@@ -939,7 +958,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertIn('if (invoked) return@withTimeout', read)
         self.assertIn('delay(100L)', read)
         host = (root / 'MaestroRuntimeHostTest.kt').read_text()
-        self.assertLess(host.index('activity = MaestroActivityOwner'), host.index('launchMaestroRuntimeActivity(context'))
+        compact = ' '.join(host.split())
+        self.assertLess(compact.index('activity = MaestroActivityOwner('), compact.index('launchMaestroRuntimeActivity(context'))
         self.assertLess(host.index('activity?.close()'), host.index('"closed.json"'))
         for stage in ('activityClosed', 'listenerStopped', 'nativeClosed'):
             self.assertLess(host.index(f'check({stage}.isSuccess)'), host.index('"closed.json"'))
@@ -1893,26 +1913,28 @@ class RuntimeEvidenceTest(unittest.TestCase):
 
     def test_switch_assertions_use_checked_accessibility_state(self):
         """Regression: selected is not Android switch state and can prevent actual teardown."""
-        paths = [('.maestro/fixtures/assert-no-credential-privacy.yaml', [False]),
-                 ('.maestro/runtime/accounts-signout-keep-invitations.yaml', [True, False]),
+        paths = [('.maestro/runtime/accounts-signout-keep-invitations.yaml', [True, False]),
                  ('.maestro/runtime/accounts-signout-warm-resume.yaml', [True, False])]
         for path, expected in paths:
             _, commands = list(yaml.safe_load_all((runtime.ROOT / path).read_text()))
             states = []
             for command in commands:
                 node = command.get('assertVisible') if isinstance(command, dict) else None
-                if isinstance(node, dict) and (node.get('id') == 'profile_keys.signout_invitation_keys'
-                                              or node.get('containsChild', {}).get('text') == '^Require device authentication$'):
+                if isinstance(node, dict) and node.get('id') == 'profile_keys.signout_invitation_keys':
                     self.assertNotIn('selected', node)
                     self.assertIs(type(node.get('checked')), bool)
                     states.append(node['checked'])
             self.assertEqual(states, expected)
 
-    def test_credential_helpers_check_the_actual_switch_and_radio_parent(self):
+    def test_app_lock_radio_choices_use_checked_state(self):
         """Shared retry/reopen helpers must not reintroduce state checks on plain text labels."""
         root = runtime.ROOT / '.maestro'
         paths = list((root / 'fixtures').glob('*.yaml')) + list((root / 'runtime').glob('app-lock-*.yaml'))
         checked = 0
+        selections = set()
+        # Compose exposes radio roles through AccessibilityNodeInfo.isChecked.
+        methods = {f'app_lock.method.{name}' for name in ('off', 'device', 'passcode')}
+        kinds = {'passcode.setup.kind.pin', 'passcode.setup.kind.passphrase'}
         for path in paths:
             documents = list(yaml.safe_load_all(path.read_text()))
             for command in documents[1]:
@@ -1920,12 +1942,25 @@ class RuntimeEvidenceTest(unittest.TestCase):
                     continue
                 for key in ('assertVisible', 'tapOn'):
                     node = command.get(key)
-                    if isinstance(node, dict) and 'checked' in node:
+                    if not isinstance(node, dict):
+                        continue
+                    control = node.get('id', '')
+                    if control == 'privacy.device_authentication':
+                        self.assertNotIn('checked', node)
+                        self.assertNotIn('selected', node)
+                    if control in methods or control in kinds:
+                        self.assertNotIn('selected', node)
+                        self.assertNotIn('text', node)
+                        if control in kinds:
+                            self.assertEqual(path.name, 'app-passcode-roundtrip.yaml')
+                        if key == 'assertVisible' or 'checked' in node:
+                            self.assertIs(type(node.get('checked')), bool)
+                            if key == 'assertVisible':
+                                selections.add((control, node['checked']))
+                        continue
+                    if 'checked' in node:
                         self.assertNotIn('text', node, path.name)
-                        label = node.get('containsChild', {}).get('text', '')
-                        if 'Require device authentication' in label:
-                            self.assertEqual(node.get('id'), 'privacy.device_authentication', path.name)
-                        elif 'id' in node:
+                        if 'id' in node:
                             self.assertIn((path.name, node['id']), {
                                 ('select-library-mode.yaml', 'global.library.mode.${LIBRARY_KIND}'),
                                 ('select-library-messages.yaml', 'global.library.mode.Messages'),
@@ -1934,7 +1969,9 @@ class RuntimeEvidenceTest(unittest.TestCase):
                         else:
                             self.assertTrue(node.get('containsChild', {}).get('text'), path.name)
                         checked += 1
-        self.assertGreaterEqual(checked, 10)
+        self.assertGreaterEqual(checked, 8)
+        expected = {(method, value) for method in methods for value in (True, False)}
+        self.assertEqual(selections, expected | {(kind, True) for kind in kinds})
         source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt').read_text()
         self.assertIn('modifier = Modifier.testTag("privacy.device_authentication"),', source)
         folder_source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt').read_text()
@@ -2737,16 +2774,22 @@ class CredentialControlTest(unittest.TestCase):
         root = runtime.ROOT / '.maestro'
         warm = (root / 'runtime/app-lock-credential-warm-resume-disable.yaml').read_text()
         self.assertEqual(warm.count('runFlow: ../fixtures/runtime-warm-resume.yaml'), 2)
-        self.assertIn('runFlow: ../fixtures/enter-device-pin.yaml', warm)
+        pin_prompt = {'runFlow': '../fixtures/enter-device-pin.yaml'}
+        steps = list(yaml.safe_load_all(warm))[1]
+        disable = steps.index({'tapOn': {'id': 'app_lock.method.off', 'enabled': True, 'checked': False}})
+        self.assertEqual(steps[disable + 1], pin_prompt)
+        self.assertEqual(steps.count(pin_prompt), 2)
         self.assertEqual(runtime.CASES['app-lock-credential-warm-resume-disable']['manual_ids'],
                          ['SEC-002', 'SEC-004', 'NAV-010'])
         delay = (root / 'runtime/app-lock-credential-delay-picker-return.yaml').read_text()
-        for label in ('Immediately', 'After 1 minute', 'After 5 minutes', 'After 15 minutes'):
-            self.assertIn(label, delay)
+        commands = list(yaml.safe_load_all(delay))[1]
+        self.assertIn({'tapOn': '^Immediately$'}, commands)
+        for label in ('After 1 minute', 'After 5 minutes', 'After 15 minutes'):
+            choice = commands.index({'tapOn': f'^{label}$'})
+            self.assertEqual(commands[choice + 1], pin_prompt)
         self.assertIn('LANDSCAPE_LEFT', delay)
         self.assertIn('PORTRAIT', delay)
         self.assertEqual(delay.count('- tapOn: Cancel'), 2)
-        commands = list(yaml.safe_load_all(delay))[1]
         self.assertTrue(any('assertNotVisible' in command and command['assertNotVisible'] == 'Cancel'
                             for command in commands if isinstance(command, dict)))
         for text in (warm, delay):
@@ -2756,6 +2799,19 @@ class CredentialControlTest(unittest.TestCase):
                     self.assertNotIn('stopApp: true', text)
                 else:
                     self.assertNotIn(forbidden, text)
+
+    def test_no_device_credential_pin_flow_cancels_recovery_and_requires_a_fresh_pin_to_disable(self):
+        path = runtime.ROOT / '.maestro/runtime/app-lock-no-credential-warm-resume.yaml'
+        commands = expanded_flow_commands(path)
+        taps = [step['tapOn'] for step in commands if isinstance(step, dict) and 'tapOn' in step]
+        controls = [tap.get('id') if isinstance(tap, dict) else tap for tap in taps]
+        forgot = controls.index('app.lock.forgot')
+        self.assertEqual(controls[forgot:], [
+            'app.lock.forgot', 'Cancel', 'app.lock.passcode.input', 'app.unlock',
+            'app_lock.method.off', 'passcode.challenge.input', 'passcode.challenge.confirm',
+        ])
+        self.assertIn({'assertVisible': {'id': 'app_lock.method.off', 'enabled': True, 'checked': True}},
+                      commands[commands.index({'tapOn': {'id': 'passcode.challenge.confirm', 'enabled': True}}) + 1:])
 
     def test_restoration_commands_share_a_bounded_deadline(self):
         from scripts import maestro_credential as credential

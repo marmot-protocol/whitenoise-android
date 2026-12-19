@@ -23,7 +23,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
@@ -45,6 +44,7 @@ import dev.ipf.whitenoise.android.notifications.startNotificationRouteTrace
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.share.parseShareRequest
 import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
+import dev.ipf.whitenoise.android.state.AppLockMethod
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.AppThemeMode
@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.state.HostPerformanceRuntimeOwner
 import dev.ipf.whitenoise.android.state.WarmResumeTrace
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.actionColorArgb
+import dev.ipf.whitenoise.android.state.isStrongBiometricAvailable
 import dev.ipf.whitenoise.android.state.shouldReattachAppUnlockPrompt
 import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.ui.WhiteNoiseApp
@@ -70,7 +71,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
-import javax.crypto.Cipher
 
 class MainActivity : AppCompatActivity() {
     private val activityCreatedAtElapsedMs = SystemClock.elapsedRealtime()
@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
     private val pinTapGate by lazy { PinnedShortcutTapGate(appState, pendingPinTapState) }
     private lateinit var appUnlockPrompt: BiometricPrompt
     private val appUnlockCryptoGate by lazy(::AppUnlockCryptoGate)
+    private val passcodeBiometricCryptoGate by lazy(::PasscodeBiometricCryptoGate)
     private var attachedAppUnlockSessionId: Long? = null
     private val appUnlockHostId = appUnlockHostIds.incrementAndGet()
     private val appUnlockPromptHostState: AppUnlockPromptHostState by viewModels()
@@ -564,36 +565,47 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    /** Reattach a retained AndroidX prompt without authenticating twice for the same session. */
     private fun requestAppUnlock() {
         if (!::appState.isInitialized || !appState.appLock.screenVisible) return
         val sessionId = appState.appLock.sessions.activeSessionId
-        // A replacement Activity constructs BiometricPrompt early so AndroidX reconnects this callback to its retained
-        // prompt. Never call authenticate() a second time for that same logical session.
         val alreadyAttached =
             sessionId != null &&
                 attachedAppUnlockSessionId == sessionId &&
                 attachedAppUnlockHostId == appUnlockHostId &&
                 appState.appLock.sessions.owns(sessionId, appUnlockHostId)
         if (sessionId == null || alreadyAttached) return
-        if (
-            appState.appLock.sessions.attachHost(
-                sessionId = sessionId,
-                hostId = appUnlockHostId,
-                replaceExistingHost = false,
-            )
-        ) {
+        val lock = appState.appLock
+        val prompt =
+            !lock.usesPasscodeCover ||
+                lock.passcode.shouldLaunchBiometricPrompt(sessionId, isStrongBiometricAvailable(this))
+        if (prompt && lock.sessions.attachHost(sessionId, appUnlockHostId, replaceExistingHost = false)) {
             launchAppUnlockPrompt(sessionId)
         }
     }
 
+    /** Bind the prompt to its host and credential before starting Android authentication. */
     private fun launchAppUnlockPrompt(sessionId: Long) {
         attachedAppUnlockSessionId = sessionId
         attachedAppUnlockHostId = appUnlockHostId
-        appUnlockPromptHostState.sessionId = sessionId
-        appUnlockPromptHostState.expectedCipher = null
-        // Bind this callback instance to this exact logical session and host. AndroidX may rebind its retained prompt
-        // to a replacement Activity, so AppState remains the authority for accepting terminal callbacks.
+        with(appState.appLock) {
+            val generation = passcode.credentialGeneration.get()
+            appUnlockPromptHostState.bind(sessionId, method, generation, foregroundAccessGeneration)
+        }
         appUnlockPrompt = createAppUnlockPrompt(sessionId = sessionId, hostId = appUnlockHostId)
+        if (appState.appLock.usesPasscodeCover) {
+            launchPasscodeUnlock(
+                sessionId = sessionId,
+                appLock = appState.appLock,
+                gate = passcodeBiometricCryptoGate,
+                prompt = appUnlockPrompt,
+                hostState = appUnlockPromptHostState,
+                hostId = appUnlockHostId,
+                onTerminated = ::clearAttachedAppUnlockPrompt,
+                onTrace = { traceAppUnlock(sessionId, it) },
+            )
+            return
+        }
         val promptInfo =
             BiometricPrompt.PromptInfo
                 .Builder()
@@ -613,20 +625,16 @@ class MainActivity : AppCompatActivity() {
                     hostId = appUnlockHostId,
                 )
             ) {
-                appUnlockPromptHostState.clear()
+                clearAttachedAppUnlockPrompt()
                 appState.appLock.markUnlockFailed(AppText.Resource(R.string.app_lock_auth_unavailable))
-                attachedAppUnlockSessionId = null
-                attachedAppUnlockHostId = null
                 traceAppUnlock(sessionId, "prompt-launch-error")
             }
         }
     }
 
     private fun installAppUnlockPrompt() {
-        // AndroidX reconnects through an Activity-scoped ViewModel. Our paired
-        // ViewModel survives the same configuration-change boundary; a fresh
-        // Activity receives no matching token, so it abandons only the dead
-        // logical session and launches one new prompt under the opaque cover.
+        // Only an active AndroidX prompt retains a cipher. Restart preparation or verification
+        // interrupted by Activity recreation under a fresh session and the same opaque cover.
         var abandonedSession = false
         val reattachedSessionId =
             appState.appLock.sessions.activeSessionId?.takeIf { sessionId ->
@@ -636,6 +644,7 @@ class MainActivity : AppCompatActivity() {
                         hasAttachedHost = appState.appLock.sessions.hasAttachedHost,
                         retainedHostSessionMatches = appUnlockPromptHostState.sessionId == sessionId,
                     ) &&
+                    appUnlockPromptHostState.expectedCipher != null &&
                     appState.appLock.sessions.attachHost(
                         sessionId = sessionId,
                         hostId = appUnlockHostId,
@@ -647,7 +656,7 @@ class MainActivity : AppCompatActivity() {
                     true
                 } else {
                     appState.appLock.sessions.clear()
-                    appUnlockPromptHostState.clear()
+                    clearAttachedAppUnlockPrompt()
                     abandonedSession = true
                     traceAppUnlock(sessionId, "prompt-not-retained")
                     false
@@ -663,6 +672,7 @@ class MainActivity : AppCompatActivity() {
         if (abandonedSession) appState.appLock.requestUnlock()
     }
 
+    /** Ignore terminal callbacks after another Activity or unlock session takes ownership. */
     private fun createAppUnlockPrompt(
         sessionId: Long?,
         hostId: Long?,
@@ -673,58 +683,51 @@ class MainActivity : AppCompatActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     if (sessionId == null || hostId == null) return
-                    if (!appState.appLock.sessions.owns(sessionId, hostId)) {
-                        traceAppUnlock(sessionId, "stale-success-ignored")
-                    } else {
-                        val expectedCipher = appUnlockPromptHostState.expectedCipher
-                        appUnlockPromptHostState.expectedCipher = null
-                        if (!appUnlockCryptoGate.verify(result, expectedCipher)) {
-                            if (
-                                appState.appLock.sessions.terminate(
-                                    sessionId = sessionId,
-                                    hostId = hostId,
+                    val lock = appState.appLock
+                    if (!lock.sessions.owns(sessionId, hostId)) {
+                        traceAppUnlock(sessionId, AppUnlockPromptResult.Stale.traceEvent)
+                        return
+                    }
+                    val expectedCipher = appUnlockPromptHostState.consumeCipher()
+
+                    fun finish(verified: Boolean) {
+                        val dismiss = foregroundConversationDismissal.shouldDismissAfterUnlock()
+                        val event =
+                            lock.finishPromptAuthentication(
+                                sessionId,
+                                hostId,
+                                verified,
+                                hostResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
+                                dismissRetainedConversation = dismiss,
+                            )
+                        if (event != AppUnlockPromptResult.Stale) clearAttachedAppUnlockPrompt()
+                        if (event == AppUnlockPromptResult.Accepted) appLockBackgroundSecureFlag.release()
+                        traceAppUnlock(sessionId, event.traceEvent)
+                    }
+                    if (appUnlockPromptHostState.expectedMethod == AppLockMethod.Passcode) {
+                        val generation = appUnlockPromptHostState.expectedCredentialGeneration
+                        val foregroundGeneration = appUnlockPromptHostState.expectedForegroundGeneration
+                        lifecycleScope.launch {
+                            val verified =
+                                verifyPasscodeBiometricUnlock(
+                                    lock,
+                                    passcodeBiometricCryptoGate,
+                                    result,
+                                    expectedCipher,
+                                    generation,
                                 )
-                            ) {
-                                appUnlockPromptHostState.clear()
-                                appState.appLock.markUnlockFailed(AppText.Resource(R.string.app_lock_auth_failed))
-                                attachedAppUnlockSessionId = null
-                                attachedAppUnlockHostId = null
-                                traceAppUnlock(sessionId, "prompt-crypto-failed")
-                            }
-                        } else {
-                            val accepted =
-                                appState.appLock.sessions.complete(
-                                    sessionId = sessionId,
-                                    hostId = hostId,
-                                    foregroundReturnExpiresAtElapsedRealtime =
-                                        foregroundReturnExpiryElapsedRealtime(
-                                            nowElapsedRealtime = SystemClock.elapsedRealtime(),
-                                            hostResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
-                                        ),
-                                )
-                            if (accepted) {
-                                appUnlockPromptHostState.clear()
-                                appState.appLock.markUnlockSucceeded(
-                                    dismissRetainedVisibleConversation =
-                                        foregroundConversationDismissal.shouldDismissAfterUnlock(),
-                                )
-                                attachedAppUnlockSessionId = null
-                                attachedAppUnlockHostId = null
-                                traceAppUnlock(sessionId, "prompt-succeeded")
-                                appLockBackgroundSecureFlag.release()
-                            } else {
-                                traceAppUnlock(sessionId, "stale-success-ignored")
-                            }
+                            val eligible = verified && lock.passcode.permitsBiometricSuccess(generation)
+                            val current = foregroundGeneration == lock.foregroundAccessGeneration
+                            finish(eligible && lock.canCommitPasscodeUnlock() && current)
                         }
+                    } else {
+                        finish(!lock.usesPasscodeCover && appUnlockCryptoGate.verify(result, expectedCipher))
                     }
                 }
 
                 override fun onAuthenticationFailed() {
-                    sessionId ?: return
-                    hostId ?: return
-                    if (
-                        appState.appLock.sessions.owns(sessionId, hostId)
-                    ) {
+                    if (sessionId == null || hostId == null) return
+                    if (appState.appLock.sessions.owns(sessionId, hostId)) {
                         appState.appLock.markUnlockFailed(AppText.Resource(R.string.app_lock_auth_failed))
                         traceAppUnlock(sessionId, "prompt-attempt-failed")
                     }
@@ -734,18 +737,12 @@ class MainActivity : AppCompatActivity() {
                     errorCode: Int,
                     errString: CharSequence,
                 ) {
-                    sessionId ?: return
-                    hostId ?: return
-                    if (
-                        appState.appLock.sessions.terminate(
-                            sessionId = sessionId,
-                            hostId = hostId,
-                        )
-                    ) {
-                        appUnlockPromptHostState.clear()
-                        appState.appLock.markUnlockFailed(appLockAuthErrorMessage(errorCode))
-                        attachedAppUnlockSessionId = null
-                        attachedAppUnlockHostId = null
+                    if (sessionId == null || hostId == null) return
+                    if (appState.appLock.sessions.terminate(sessionId, hostId)) {
+                        val passcode = appUnlockPromptHostState.expectedMethod == AppLockMethod.Passcode
+                        val silentDismiss = passcode && isPasscodeBiometricDismissError(errorCode)
+                        clearAttachedAppUnlockPrompt()
+                        if (!silentDismiss) appState.appLock.markUnlockFailed(appLockAuthErrorMessage(errorCode))
                         traceAppUnlock(sessionId, "prompt-terminated")
                     } else {
                         traceAppUnlock(sessionId, "stale-error-ignored")
@@ -753,6 +750,13 @@ class MainActivity : AppCompatActivity() {
                 }
             },
         )
+
+    /** Forget both the pending cipher and its Activity association. */
+    private fun clearAttachedAppUnlockPrompt() {
+        appUnlockPromptHostState.clear()
+        attachedAppUnlockSessionId = null
+        attachedAppUnlockHostId = null
+    }
 
     private fun traceAppUnlock(
         sessionId: Long,
@@ -795,13 +799,3 @@ private val Configuration.isNightModeActive: Boolean
 internal const val BENCHMARK_RECREATE_ACTIVITY_EXTRA =
     "dev.ipf.whitenoise.android.extra.BENCHMARK_RECREATE_ACTIVITY"
 private val appUnlockHostIds = AtomicLong()
-
-internal class AppUnlockPromptHostState : ViewModel() {
-    var sessionId: Long? = null
-    var expectedCipher: Cipher? = null
-
-    fun clear() {
-        sessionId = null
-        expectedCipher = null
-    }
-}

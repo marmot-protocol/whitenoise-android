@@ -589,16 +589,6 @@
         ]
       },
       {
-        "surface": "setting:require_device_authentication",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
-        "anchor": "R.string.require_device_authentication",
-        "test_ids": [
-          "SET-042",
-          "SET-043",
-          "SET-044"
-        ]
-      },
-      {
         "surface": "setting:settings_data_usage",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
         "anchor": "R.string.settings_data_usage",
@@ -1172,6 +1162,78 @@
         "anchor": "R.string.ask_before_opening_files",
         "test_ids": [
           "SEC-027"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_device",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.app_lock_method_device",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_device_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.app_lock_method_device_detail",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.app_lock_method_off",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_off_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.app_lock_method_off_detail",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.app_lock_method_passcode",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_method_passcode_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.app_lock_method_passcode_detail",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:explanation_privacy_app_lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.explanation_privacy_app_lock",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:require_app_unlock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.require_app_unlock",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
         ]
       }
     ],

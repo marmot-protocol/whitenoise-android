@@ -373,7 +373,7 @@ internal class LoopbackNostrRelay(
     /** Drops every open WebSocket client without shutting down the relay, simulating a severed transport. */
     fun disconnectAllClients(): Long {
         val cutAt = SystemClock.elapsedRealtime()
-        clients.toList().forEach(Client::close)
+        synchronized(lock) { clients.toList() }.forEach(Client::close)
         return cutAt
     }
 
@@ -531,7 +531,7 @@ internal class LoopbackNostrRelay(
             } catch (_: IOException) {
                 // A closed relay or client ends this connection.
             } finally {
-                clients -= this
+                synchronized(lock) { clients -= this }
             }
         }
 

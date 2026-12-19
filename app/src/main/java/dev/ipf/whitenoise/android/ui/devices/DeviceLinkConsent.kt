@@ -47,6 +47,7 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.DeviceLinkRequest
 import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -62,6 +63,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
+import dev.ipf.whitenoise.android.ui.common.rememberPasscodeChallengeHost
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -83,6 +85,7 @@ internal data class DeviceLinkConsentProfile(
     val avatarUrl: String?,
 )
 
+/** Protects the inbound link prompt and keeps repeated requests ineligible for approval. */
 @Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkConsentDialog(
@@ -121,6 +124,7 @@ internal fun DeviceLinkConsentDialog(
                         },
                         onClose = watcher::close,
                         onReport = onReport,
+                        appLock = appState.appLock,
                         content = content,
                     )
                 }
@@ -130,9 +134,9 @@ internal fun DeviceLinkConsentDialog(
 }
 
 /**
- * Presents the anti-scam consent step before revealing the emoji comparison, requiring fresh biometric-or-PIN
- * verification when a screen lock is configured (failing closed on prompt/Keystore errors and re-locking on `ON_STOP`),
- * while allowing phones without a screen lock to proceed.
+ * Reveals the emoji comparison after the call warning and the configured credential check.
+ * A phone without a screen lock still requires the White Noise passcode when enabled.
+ * Leaving the screen cancels pending prompts and clears the approval.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -142,6 +146,7 @@ internal fun DeviceLinkConsentGate(
     stillCurrent: () -> Boolean,
     onClose: () -> Unit,
     onReport: () -> Unit,
+    appLock: AppLockController,
     createPrompt: (Activity?) -> DeviceLinkCredentialPrompt = ::DeviceLinkCredentialPrompt,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
@@ -154,13 +159,20 @@ internal fun DeviceLinkConsentGate(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = context.findActivity()
     val device = remember(activity, prompt.promptId, comparing.code) { createPrompt(activity) }
-    DisposableEffect(device) { onDispose(device::cancel) }
+    val passcodeHost = rememberPasscodeChallengeHost(appLock)
+    DisposableEffect(device, passcodeHost, prompt.promptId, comparing.code) {
+        onDispose {
+            device.cancel()
+            passcodeHost.cancel()
+        }
+    }
     var verified by remember(prompt.promptId, comparing.code) { mutableStateOf(false) }
     var error by remember(prompt.promptId, comparing.code) { mutableStateOf<Int?>(null) }
     val audio = context.getSystemService(AudioManager::class.java)
     var call by rememberLinkCallWarning(audio, lifecycle, verified, prompt.promptId)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         device.cancel()
+        passcodeHost.cancel()
         verified = false
         call = LinkCallWarning(onCall = false, warnedAt = 0L, canContinue = true)
     }
@@ -180,18 +192,9 @@ internal fun DeviceLinkConsentGate(
                 val currentCall = linkCallWarning(audio, call)
                 call = currentCall
                 if (currentCall.canContinue && canReveal()) {
-                    device.request { outcome ->
-                        if (canReveal()) {
-                            verified = outcome.allowsAction
-                            error =
-                                when (outcome) {
-                                    CredentialOutcome.Unavailable -> R.string.link_device_action_failed
-                                    CredentialOutcome.Verified,
-                                    CredentialOutcome.NoCredentialConfigured,
-                                    CredentialOutcome.Cancelled,
-                                    -> null
-                                }
-                        }
+                    requestConsentCredential(device, appLock, passcodeHost, canReveal) { outcome ->
+                        verified = outcome.allowsAction
+                        error = R.string.link_device_action_failed.takeIf { outcome == CredentialOutcome.Unavailable }
                     }
                 }
             },

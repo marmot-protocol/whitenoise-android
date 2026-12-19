@@ -1,0 +1,77 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+---
+# Public synthetic app PIN for this disposable Maestro account only.
+- tapOn:
+    id: app_lock.method.passcode
+- assertVisible:
+    id: passcode.setup.dialog
+- assertVisible:
+    id: passcode.setup.kind.pin
+    checked: true
+- tapOn:
+    id: passcode.setup.kind.passphrase
+- assertVisible:
+    id: passcode.setup.kind.passphrase
+    checked: true
+- tapOn:
+    id: passcode.setup.kind.pin
+- assertVisible:
+    id: passcode.setup.kind.pin
+    checked: true
+- assertVisible:
+    id: passcode.setup.save
+    enabled: false
+- tapOn:
+    id: passcode.setup.first
+- inputText: '703826'
+- hideKeyboard
+- tapOn:
+    id: passcode.setup.confirm
+- inputText: '703826'
+- hideKeyboard
+- tapOn:
+    id: passcode.setup.save
+    enabled: true
+- assertVisible:
+    id: app_lock.method.passcode
+    checked: true
+- runFlow: runtime-warm-resume.yaml
+- assertVisible:
+    id: app.lock
+- assertVisible:
+    id: app.lock.passcode.input
+- assertNotVisible:
+    id: app_lock.method.group
+- tapOn:
+    id: app.lock.forgot
+- assertVisible: 'Forgot White Noise passcode\?'
+- assertVisible:
+    id: app.lock.forgot.continue
+- tapOn: Cancel
+- assertVisible:
+    id: app.lock
+- tapOn:
+    id: app.lock.passcode.input
+- inputText: '703826'
+- hideKeyboard
+- tapOn:
+    id: app.unlock
+    enabled: true
+- assertVisible:
+    id: app_lock.method.passcode
+    checked: true
+- tapOn:
+    id: app_lock.method.off
+- assertVisible:
+    id: passcode.challenge.dialog
+- assertVisible:
+    id: passcode.challenge.confirm
+    enabled: false
+- tapOn:
+    id: passcode.challenge.input
+- inputText: '703826'
+- hideKeyboard
+- tapOn:
+    id: passcode.challenge.confirm
+    enabled: true
+- runFlow: assert-no-credential-privacy.yaml

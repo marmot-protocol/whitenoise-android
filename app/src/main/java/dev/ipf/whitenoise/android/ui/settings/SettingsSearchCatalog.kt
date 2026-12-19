@@ -273,7 +273,12 @@ private fun privacySearchEntries(): List<SettingsSearchEntry> =
             summaryRes = R.string.incognito_keyboard_detail,
         ),
         CatalogRow("ask_before_opening_files", R.string.ask_before_opening_files, "2"),
-        CatalogRow("device_authentication", R.string.require_device_authentication, "2"),
+        CatalogRow(
+            "device_authentication",
+            R.string.require_app_unlock,
+            "2",
+            summaryRes = R.string.explanation_privacy_app_lock,
+        ),
         CatalogRow("blocked_users", R.string.blocked_users, "4"),
         CatalogRow(
             "default_disappearing_messages",
@@ -282,7 +287,27 @@ private fun privacySearchEntries(): List<SettingsSearchEntry> =
             summaryRes = R.string.default_disappearing_messages_detail,
         ),
         CatalogRow("diagnostics", R.string.diagnostics_improvements, "8"),
-    )
+    ) +
+        CatalogSection("AppLock", R.string.require_app_unlock, SettingsDetail.AppLock).entries(
+            CatalogRow(
+                "method_off",
+                R.string.app_lock_method_off,
+                "2",
+                summaryRes = R.string.app_lock_method_off_detail,
+            ),
+            CatalogRow(
+                "method_device",
+                R.string.app_lock_method_device,
+                "2",
+                summaryRes = R.string.app_lock_method_device_detail,
+            ),
+            CatalogRow(
+                "method_passcode",
+                R.string.app_lock_method_passcode,
+                "2",
+                summaryRes = R.string.app_lock_method_passcode_detail,
+            ),
+        )
 
 private fun speechSearchEntries(): List<SettingsSearchEntry> =
     CatalogSection("TextToSpeech", R.string.settings_read_aloud, SettingsDetail.TextToSpeech).entries(

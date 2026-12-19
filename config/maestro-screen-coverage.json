@@ -89,6 +89,16 @@
     "DevicePrivacy": [
       "settings-privacy"
     ],
+    "AppLock": [
+      "app-lock-no-credential-back",
+      "app-lock-no-credential-rotation",
+      "app-lock-no-credential-warm-resume",
+      "app-lock-no-credential-security-return",
+      "app-lock-credential-cancel-retry",
+      "app-lock-credential-cover-rotation-retry",
+      "app-lock-credential-warm-resume-disable",
+      "app-lock-credential-delay-picker-return"
+    ],
     "DiagnosticsImprovements": [
       "nested-diagnostics"
     ],

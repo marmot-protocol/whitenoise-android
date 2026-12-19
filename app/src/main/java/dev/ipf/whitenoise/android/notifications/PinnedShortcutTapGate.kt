@@ -37,13 +37,15 @@ internal class PinnedShortcutTapGate(
         appContext = appState.appContext,
     )
 
+    private var replaying: Intent? = null
+
     /** True while the lock decision for this pin tap is still loading; the tap is retained for [release]. */
     fun hold(intent: Intent?): Boolean {
         val validAction =
             intent?.action == PinnedConversationNavigation.ACTION_OPEN &&
                 PinnedConversationNavigation.capability(intent, appContext) != null
         if (!validAction) return false
-        evaluateForeground()
+        if (intent !== replaying) evaluateForeground()
         val waiting = lockDecision() == PinnedShortcutLockDecision.WAIT
         pending.held = if (waiting) Intent(intent) else null
         return waiting
@@ -85,7 +87,18 @@ internal class PinnedShortcutTapGate(
     ): Job =
         scope.launch {
             snapshotFlow { evaluationPending() }.collect { pending ->
-                if (!pending) release()?.let(replay)
+                if (!pending) replayHeldTap(replay)
             }
         }
+
+    /** Reuse the settled decision only for this synchronous delivery. A newer WAIT still holds the tap. */
+    private fun replayHeldTap(replay: (Intent) -> Unit) {
+        val intent = release() ?: return
+        replaying = intent
+        try {
+            replay(intent)
+        } finally {
+            replaying = null
+        }
+    }
 }

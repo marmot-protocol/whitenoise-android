@@ -70,6 +70,7 @@ class AccountResidueCoverageTest {
             "tts_timing_preferences" to Decision.Device("speech timing setting"),
             "whitenoise" to Decision.ByKey,
             "whitenoise.app_lock.keystore" to Decision.Device("app lock setting"),
+            "whitenoise.app_lock.passcode.v1" to Decision.Device("installation-wide passcode verifier and retry state"),
             "whitenoise.attachment_installer_handoff.keystore" to Decision.Registry("consumeInstallerHandoff"),
             "whitenoise.attachment_network_waits.keystore" to
                 Decision.Registry("AutomaticAttachmentNetworkWaits.get(appContext).forgetAccounts("),

@@ -11,3 +11,5 @@ appId: dev.ipf.whitenoise.android.maestrolab
 - assertNotVisible: Maestro group
 - assertNotVisible:
     id: privacy.device_protection.group
+- assertNotVisible:
+    id: app_lock.method.group

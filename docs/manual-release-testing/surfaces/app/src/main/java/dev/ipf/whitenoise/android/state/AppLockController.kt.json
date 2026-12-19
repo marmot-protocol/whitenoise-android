@@ -15,7 +15,7 @@
       {
         "surface": "Ordered off-main app-lock timestamp persistence",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt",
-        "anchor": "private fun persistTimestamp(",
+        "anchor": "fun persistTimestamp(",
         "test_ids": [
           "SEC-002"
         ]
@@ -33,14 +33,6 @@
         "surface": "Boot-relative unlock baseline captured at unlock and background",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt",
         "anchor": "nowElapsedRealtime: Long = SystemClock.elapsedRealtime()",
-        "test_ids": [
-          "SEC-002"
-        ]
-      },
-      {
-        "surface": "Read Aloud during App Lock background grace",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt",
-        "anchor": "fun enforceBackgroundAudioLockBoundary(",
         "test_ids": [
           "SEC-002"
         ]

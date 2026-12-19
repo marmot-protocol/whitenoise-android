@@ -1,6 +1,14 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -41,14 +49,17 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.runOnIdle { assertFalse(state.forceIncognitoKeyboard) }
     }
 
-    /** Without a device credential the authentication switch is disabled and Android security settings are offered. */
-    @Test fun withoutCredentialAuthenticationIsDisabledAndSecuritySettingsOffered() {
+    /** App lock offers its own passcode on devices without an Android screen lock. */
+    @Test fun withoutDeviceCredentialWhiteNoisePasscodeIsStillAvailable() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-insecure")
         show(state, secure = false)
-        composeRule.onNodeWithText("Require device authentication").assertIsNotEnabled()
+        composeRule.onNodeWithTag("privacy.device_authentication").performClick()
+        composeRule.onNodeWithTag("app_lock.method.device").assertIsNotEnabled()
         composeRule.onNodeWithText("Set a device screen lock first.").assertExists()
         composeRule.onNodeWithText("Open Android security settings").assertExists()
-        composeRule.onNodeWithText("Auto-lock").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_lock.auto_lock").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_lock.method.passcode").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("Set White Noise passcode").assertExists()
     }
 
     /** With a credential and the lock on, weakening Auto-Lock or disabling App Lock requires a verified challenge. */
@@ -67,17 +78,18 @@ class PrivacySecurityScreenBehaviorTest {
                 if (allowChallenge) onAuthenticated()
             }
         show(state, secure = true, challenge = challenge)
+        composeRule.onNodeWithTag("privacy.device_authentication").performClick()
         composeRule.onNodeWithText("Open Android security settings").assertDoesNotExist()
         composeRule.onNodeWithText("Immediately").assertExists()
 
         // Extending Auto-Lock or disabling App Lock fails closed when the challenge is cancelled/rejected.
-        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithTag("app_lock.auto_lock").performClick()
         composeRule.onNodeWithText("After 5 minutes").performClick()
         composeRule.runOnIdle {
             assertEquals(1, challengeRequests)
             assertEquals(AppLockDelay.Immediately, state.appLock.lockDelay)
         }
-        composeRule.onNodeWithTag("privacy.device_authentication").performClick()
+        composeRule.onNodeWithTag("app_lock.method.off").performClick()
         composeRule.runOnIdle {
             assertEquals(2, challengeRequests)
             assertTrue(state.appLock.required)
@@ -85,7 +97,7 @@ class PrivacySecurityScreenBehaviorTest {
 
         // Accepting the challenge allows extending Auto-Lock; tightening needs no extra challenge.
         allowChallenge = true
-        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithTag("app_lock.auto_lock").performClick()
         composeRule.onNodeWithText("After 5 minutes").performClick()
         composeRule.runOnIdle {
             assertEquals(3, challengeRequests)
@@ -94,7 +106,7 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithText("After 15 minutes").assertDoesNotExist()
         composeRule.onNodeWithText("After 5 minutes").assertExists()
 
-        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithTag("app_lock.auto_lock").performClick()
         composeRule.onNodeWithText("After 1 minute").performClick()
         composeRule.runOnIdle {
             assertEquals(3, challengeRequests)
@@ -102,7 +114,7 @@ class PrivacySecurityScreenBehaviorTest {
         }
 
         // Disabling App Lock succeeds once the challenge authenticates.
-        composeRule.onNodeWithTag("privacy.device_authentication").performClick()
+        composeRule.onNodeWithTag("app_lock.method.off").performClick()
         composeRule.runOnIdle {
             assertEquals(4, challengeRequests)
             assertFalse(state.appLock.required)
@@ -121,10 +133,11 @@ class PrivacySecurityScreenBehaviorTest {
         }
     }
 
+    /** Check the diagnostics summary separately from the App lock status. */
     @Test fun declinedReceiptSummarisesAsOff() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-declined")
         show(state, secure = false)
-        composeRule.onNodeWithText("Off").assertExists()
+        composeRule.onNode(hasText("Off") and hasAnyAncestor(hasTestTag("privacy.diagnostics.group"))).assertExists()
     }
 
     /** The account default starts Off and applies the chosen duration on tap. */
@@ -175,13 +188,24 @@ class PrivacySecurityScreenBehaviorTest {
     ) {
         runBlocking { state.refreshSecurityPrivacySettings() }
         composeRule.setUiOtherContent(darkTheme = false) {
-            DevicePrivacyScreen(
-                appState = state,
-                onBack = { backCount++ },
-                onOpenDiagnostics = { diagnosticsOpened++ },
-                credentialAvailableOverride = secure,
-                appLockChallenge = challenge,
-            )
+            var appLockOpened by remember { mutableStateOf(false) }
+            if (appLockOpened) {
+                AppLockSettingsScreen(
+                    appState = state,
+                    onBack = { appLockOpened = false },
+                    deviceCredentialAvailableOverride = secure,
+                    strongBiometricAvailableOverride = false,
+                    appLockChallenge = challenge,
+                )
+            } else {
+                DevicePrivacyScreen(
+                    appState = state,
+                    onBack = { backCount++ },
+                    onOpenAppLock = { appLockOpened = true },
+                    onOpenDiagnostics = { diagnosticsOpened++ },
+                    credentialAvailableOverride = secure,
+                )
+            }
         }
     }
 

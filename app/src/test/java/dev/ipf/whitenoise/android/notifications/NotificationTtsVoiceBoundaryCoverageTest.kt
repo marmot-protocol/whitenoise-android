@@ -184,11 +184,13 @@ class NotificationTtsVoiceBoundaryCoverageTest {
         )
     }
 
+    /** Background playback and history access must stop at the same monotonic boundary. */
     @Test
     fun appLockAndHistoryPagerEnforceMonotonicExpiry() {
-        val appLock = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockController.kt")
-        val scheduleStop = appLock.functionBody("scheduleTtsStopAtLockBoundary")
-        val enforceBoundary = appLock.functionBody("enforceBackgroundAudioLockBoundary")
+        val audioBoundary =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppLockControllerBackgroundAudio.kt")
+        val scheduleStop = audioBoundary.functionBody("scheduleTtsStopAtLockBoundary")
+        val enforceBoundary = audioBoundary.functionBody("enforceBackgroundAudioLockBoundary")
         assertTrue(
             "scheduleTtsStopAtLockBoundary must use monotonic elapsedRealtime and stopPrivateAudio",
             "elapsedRealtime()" in scheduleStop && "stopPrivateAudio()" in scheduleStop,
@@ -196,7 +198,7 @@ class NotificationTtsVoiceBoundaryCoverageTest {
         assertTrue(
             "enforceBackgroundAudioLockBoundary must allow no-credential state and stop on expiry",
             "if (!required || !credentialAvailable) return true" in enforceBoundary &&
-                "isNotificationActionsAllowedAt(nowElapsedRealtime)" in enforceBoundary &&
+                "isNotificationActionsAllowedAt(nowElapsed)" in enforceBoundary &&
                 "stopPrivateAudio()" in enforceBoundary,
         )
 

@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.state.LinkedDeviceManagementNative
 import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
 import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewNative
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -55,10 +56,7 @@ import org.robolectric.annotation.Config
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 
-/**
- * Enforces biometric-or-PIN Keystore CryptoObject authentication across device-linking consent, starting a new
- * link/move, removing a linked device, and repairing a device link (#5102).
- */
+/** Verifies Keystore-bound authentication for linking, moving, removing and repairing devices. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en-rUS-w360dp-h2400dp-mdpi")
@@ -392,6 +390,7 @@ class DeviceLinkAuthCoverageTest {
         lifecycleOwner: FakeLifecycleOwner,
         harness: ScriptedAuthHarness,
     ) {
+        val appLock = UiOtherFixtures.appState(composeRule.activity, null).appLock
         val prompt =
             DeviceLinkPromptFfi(
                 promptId = "prompt-1",
@@ -403,6 +402,7 @@ class DeviceLinkAuthCoverageTest {
             WhiteNoiseTheme {
                 CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
                     DeviceLinkConsentGate(
+                        appLock = appLock,
                         prompt = prompt,
                         profile = DeviceLinkConsentProfile("Work", "work", null),
                         stillCurrent = { true },
