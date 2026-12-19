@@ -64,6 +64,7 @@
         "anchor": "fun WhiteNoiseChoiceRow(",
         "test_ids": [
           "DIC-001",
+          "DIC-006",
           "NTF-051",
           "SET-006",
           "AXY-024"

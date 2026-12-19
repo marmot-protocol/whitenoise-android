@@ -42,7 +42,7 @@ internal object BubbleColorsEditor : ScopedSettingEditor<BubbleColors> {
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             BubbleColorsPage(
-                request = ScopedSettingEditRequest(request.explicit, request.parent, dismiss, request.onSelect),
+                request = request.copy(onDismiss = dismiss),
                 destination = "bubble-colors",
                 modifier = Modifier.exposePerformanceTestTags().testTag("scoped_setting.${BUBBLE_COLORS.key.id}"),
             )

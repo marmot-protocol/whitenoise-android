@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.design.AnimatedDropdownMenu
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /**
@@ -100,7 +101,8 @@ private fun WhiteNoiseMenuSectionLabel(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier =
             Modifier
-                .padding(horizontal = MenuSectionLabelInset, vertical = MenuSectionGap)
+                .padding(MenuDefaults.DropdownMenuItemContentPadding)
+                .padding(vertical = MenuSectionGap)
                 .semantics { heading() },
     )
 }
@@ -180,5 +182,4 @@ data class WhiteNoiseMenuItem(
 )
 
 private val MenuIconSize = 24.dp
-private val MenuSectionGap = 4.dp
-private val MenuSectionLabelInset = 12.dp
+private val MenuSectionGap = Dimens.spaceXs

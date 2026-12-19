@@ -109,13 +109,7 @@ internal fun <T> WhiteNoiseChoicePage(
                         value = query,
                         onValueChange = { query = it },
                         placeholder = searchPlaceholder,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = WhiteNoiseSpacing.CompactScreenMargin,
-                                    vertical = WhiteNoiseSpacing.Related,
-                                ).testTag(searchTag),
+                        modifier = Modifier.fillMaxWidth().padding(ChoicePageListPadding).testTag(searchTag),
                     )
                 }
                 WhiteNoiseLazyColumn(
@@ -125,17 +119,13 @@ internal fun <T> WhiteNoiseChoicePage(
                             .fillMaxSize()
                             .selectableGroup()
                             .semantics { collectionInfo = CollectionInfo(visible.size, 1) },
-                    contentPadding =
-                        PaddingValues(
-                            horizontal = WhiteNoiseSpacing.Related,
-                            vertical = WhiteNoiseSpacing.Related,
-                        ),
+                    contentPadding = ChoicePageListPadding,
                 ) {
                     if (visible.isEmpty() && emptyText != null) {
                         item(key = "empty") {
                             Text(
                                 emptyText,
-                                modifier = Modifier.padding(WhiteNoiseSpacing.CompactScreenMargin),
+                                modifier = Modifier.padding(EmptyChoicePadding),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -164,14 +154,23 @@ private fun <T> PopupSurfaceMotion.ChoicePageRow(
         modifier = modifier,
         subtitle = choice.subtitle,
         accessibilityLabel = choice.accessibilityLabel,
+        horizontalContentPadding = WhiteNoiseSpacing.Related,
         leading = choice.leading,
         trailing = choice.trailing,
     )
 }
 
+/** Shared gutter for the search field and the results below it. */
+private val ChoicePageListPadding =
+    PaddingValues(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = WhiteNoiseSpacing.Related)
+
 /** Keeps the pinned row on the list rows' inset, above the search field. */
 private val PinnedRowPadding =
-    PaddingValues(start = WhiteNoiseSpacing.Related, end = WhiteNoiseSpacing.Related, top = WhiteNoiseSpacing.Related)
+    PaddingValues(
+        start = WhiteNoiseSpacing.CompactScreenMargin,
+        end = WhiteNoiseSpacing.CompactScreenMargin,
+        top = WhiteNoiseSpacing.Related,
+    )
 
 /** Test tag on the page's scaffold. */
 internal const val WHITE_NOISE_CHOICE_PAGE_TAG = "choice_page"
@@ -184,3 +183,6 @@ internal const val PINNED_CHOICE_INDEX = -1
 
 /** Rows kept above the current choice when the page opens scrolled to it. */
 private const val ROWS_ABOVE_SELECTED = 2
+
+private val EmptyChoicePadding =
+    PaddingValues(horizontal = WhiteNoiseSpacing.Related, vertical = WhiteNoiseSpacing.CompactScreenMargin)

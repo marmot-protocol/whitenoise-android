@@ -20,6 +20,8 @@ import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.state.settingOwner
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.group.chatSettingRowTag
@@ -51,6 +53,8 @@ internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journe
     appState.save(journey.spec, SettingScope.Device, journey.device)
     appState.save(journey.spec, SettingScope.Account(owner), journey.account)
     val controller = journeyController(appState)
+    val chooseLanguage = journey.spec == TRANSLATION_TARGET
+    val overviewSpec = if (chooseLanguage) TRANSLATION_ENABLED else journey.spec
     var step by mutableIntStateOf(STEP_DEVICE)
     val failures = mutableListOf<AssertionError>()
     try {
@@ -69,16 +73,18 @@ internal fun <T : Any> ComposeContentTestRule.captureScopedSettingJourney(journe
         step = STEP_ACCOUNT
         waitForIdle()
         capture(journey, 2, "account", failures)
-        onNodeWithTag(chatDefaultsRowTag(journey.spec)).performClick()
+        onNodeWithTag(chatDefaultsRowTag(overviewSpec)).performScrollTo().performClick()
+        if (chooseLanguage) onNodeWithTag(chatDefaultsRowTag(TRANSLATION_TARGET)).performScrollTo().performClick()
         capture(journey, 3, "account_picker", failures)
         step = STEP_CHAT
         waitForIdle()
         onNodeWithTag("chat_info.chat_settings").performScrollTo().performClick()
         waitForIdle()
-        val row = onNodeWithTag(chatSettingRowTag(journey.spec)).performScrollTo()
+        val row = onNodeWithTag(chatSettingRowTag(overviewSpec)).performScrollTo()
         capture(journey, 4, "chat", failures)
         appState.save(journey.spec, SettingScope.Chat(owner, controller.group.groupIdHex), journey.chat)
         row.performClick()
+        if (chooseLanguage) onNodeWithTag(chatSettingRowTag(TRANSLATION_TARGET)).performScrollTo().performClick()
         capture(journey, 5, "chat_picker", failures)
     } finally {
         controller.onCleared()
