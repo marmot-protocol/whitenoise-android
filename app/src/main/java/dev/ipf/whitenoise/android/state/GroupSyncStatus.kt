@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.AccountRecoveryStatusFfi
 import dev.ipf.marmotkit.GroupEventKindFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -132,6 +133,10 @@ internal class GroupSyncStatus(
     private var readOwner: ReadOwner? = null
     private val readRequests = MutableStateFlow(0L)
     private val changes = MutableStateFlow(0L)
+    private val relayEventsMutable = MutableStateFlow(0L)
+
+    /** Monotonic wake counter bumped on runtime relay/recovery/error events for immediate health resampling. */
+    val relayEvents = relayEventsMutable.asStateFlow()
 
     var facts by mutableStateOf<Map<String, GroupSyncFacts>>(emptyMap())
         private set
@@ -160,7 +165,13 @@ internal class GroupSyncStatus(
                 update(event.accountLabel) { facts ->
                     facts.copy(stalledAt = facts.stalledAt + (event.groupIdHex.lowercase() to clock()))
                 }
-            is MarmotEventFfi.RecoveryStatusChanged -> requestRead(event.accountLabel)
+            is MarmotEventFfi.RecoveryStatusChanged -> {
+                requestRead(event.accountLabel)
+                relayEventsMutable.update { it + 1L }
+            }
+            is MarmotEventFfi.RelayHealthChanged,
+            is MarmotEventFfi.AccountError,
+            -> relayEventsMutable.update { it + 1L }
             is MarmotEventFfi.HistoryNoticesChanged -> requestRead(event.accountLabel)
             else -> Unit
         }

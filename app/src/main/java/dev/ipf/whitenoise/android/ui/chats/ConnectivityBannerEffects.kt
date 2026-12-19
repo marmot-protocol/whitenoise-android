@@ -18,13 +18,17 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConnectivitySignals
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.LocalShellHostLifecycleOwner
-import kotlinx.coroutines.delay
+import dev.ipf.whitenoise.android.ui.settings.followRelayLivenessWhileStarted
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
@@ -161,17 +165,19 @@ internal fun RelayConnectivityPollingEffect(
     relaysConnectedFlow: Flow<Boolean>,
     refreshRelayConnectivity: suspend () -> Unit,
     revalidateConnectionReadiness: () -> Unit,
+    externalWakes: Flow<Unit> = emptyFlow(),
 ) {
     val currentDisplayed by rememberUpdatedState(displayed)
     val currentForegroundEpoch by rememberUpdatedState(foregroundEpoch)
     val stopped = rememberChatListPollingStopped()
     val currentStopped by rememberUpdatedState(stopped)
-    LaunchedEffect(effectOwner) {
+    LaunchedEffect(effectOwner, externalWakes) {
         val wakeEvents =
             relayPollWakeEvents(
                 displayedStates = snapshotFlow { currentDisplayed },
                 relaysConnected = relaysConnectedFlow,
                 foregroundResumes = snapshotFlow { currentForegroundEpoch }.drop(1).map { },
+                externalWakes = externalWakes,
             )
         snapshotFlow { currentStopped }.collectLatest { isStopped ->
             // A newer emission here — the activity stopping again — cancels whatever the previous
@@ -180,16 +186,78 @@ internal fun RelayConnectivityPollingEffect(
             while (true) {
                 refreshRelayConnectivity()
                 val signals = connectivitySignals()
-                if (signals.hasAppNetwork && !signals.relaysConnected) {
+                if (!signals.hasConfirmedNoInternet && !signals.relaysConnected) {
                     revalidateConnectionReadiness()
                 }
                 val pollDelay = relayPollDelayMillis(currentDisplayed, signals.relaysConnected)
-                if (pollDelay == CONNECTIVITY_RELAY_POLL_MILLIS) {
-                    delay(pollDelay)
-                } else {
-                    withTimeoutOrNull(pollDelay) { wakeEvents.first() }
+                val wakeSource = if (pollDelay == CONNECTIVITY_RELAY_POLL_MILLIS) externalWakes else wakeEvents
+                withTimeoutOrNull(pollDelay) {
+                    flow {
+                        emitAll(wakeSource)
+                        awaitCancellation()
+                    }.first()
                 }
             }
+        }
+    }
+}
+
+/**
+ * Watches MDK's push-based relay liveness stream for the active account while the chat list is
+ * started. Emissions trigger an immediate coalesced [onRelayLivenessChanged] snapshot read so
+ * configured relay drops and reconnects appear without waiting for the fallback poll.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun RelayLivenessPushEffect(
+    appState: WhiteNoiseAppState,
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+    onRelayLivenessChanged: suspend () -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val onChanged by rememberUpdatedState(onRelayLivenessChanged)
+    LaunchedEffect(appState, activeAccountRef, runtimeGeneration, lifecycle) {
+        val account = activeAccountRef ?: return@LaunchedEffect
+        appState.followRelayLivenessWhileStarted(account, lifecycle) { nextSnapshot ->
+            onChanged()
+            while (true) {
+                val next = nextSnapshot() ?: break
+                if (next.isNotEmpty()) onChanged()
+            }
+        }
+    }
+}
+
+/**
+ * Fires [onRelaysConnected] whenever observed relay connectivity transitions from not-connected to
+ * connected while the chat list is started, ensuring a fresh connected catch-up runs after relays
+ * finish handshaking.
+ */
+@Composable
+@Suppress("FunctionNaming")
+internal fun RelayConnectedFollowUpEffect(
+    effectOwner: Any,
+    activeAccountRef: String?,
+    runtimeGeneration: Int,
+    connectivitySignals: Flow<ConnectivitySignals>,
+    onRelaysConnected: () -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val notifyConnected by rememberUpdatedState(onRelaysConnected)
+    LaunchedEffect(effectOwner, activeAccountRef, runtimeGeneration, lifecycle, connectivitySignals) {
+        var lastConnected: Boolean? = null
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            connectivitySignals
+                .map { it.relaysConfirmedConnected }
+                .distinctUntilChanged()
+                .collect { connected ->
+                    val previous = lastConnected
+                    lastConnected = connected
+                    if (previous == false && connected) {
+                        notifyConnected()
+                    }
+                }
         }
     }
 }
@@ -225,7 +293,7 @@ internal fun ActiveNetworkRefreshEffect(
         var lastOnline: Boolean? = null
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             connectivitySignals
-                .map { it.hasAppNetwork }
+                .map { !it.hasConfirmedNoInternet }
                 .distinctUntilChanged()
                 .collect { online ->
                     val previous = lastOnline

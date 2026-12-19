@@ -664,24 +664,7 @@ class WhiteNoiseAppState private constructor(
     internal val network =
         AppNetworkConnectivity(
             context = appContext,
-            host =
-                object : AppNetworkConnectivityHost {
-                    override val appInForeground get() = this@WhiteNoiseAppState.appInForeground
-
-                    override suspend fun readRelayHealth() = marmotIo { relayHealth() }
-
-                    @Suppress("MaxLineLength")
-                    override fun schedulePendingPushWakeCatchUpDrain() = pushWakeRecovery.schedulePendingPushWakeCatchUpDrain()
-
-                    override fun requestNetworkPermissionRefresh() {
-                        attachmentPermissionRefresh.requestNetworkPermissionRefresh()
-                    }
-
-                    override fun onUsableInternetRestoring() = pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()
-
-                    @Suppress("MaxLineLength")
-                    override fun onUsableInternetRestored(generation: Long) = notificationNetworkRecovery.noteNetworkRestored(generation)
-                },
+            host = createNetworkConnectivityHost(),
         )
 
     /** Publishes a runtime, invalidates obsolete permission work, and seeds synchronization for retained accounts. */
@@ -4021,7 +4004,7 @@ class WhiteNoiseAppState private constructor(
         get() = network.validatedConnectivityRecoveryGeneration
 
     /** Coordinates retained receiver-gated catch-up outside the main state source. */
-    private val notificationNetworkRecovery =
+    internal val notificationNetworkRecovery =
         NotificationNetworkRecoveryCoordinator(
             scope = notificationScope,
             shouldContinue = { !networkNotificationRecoverySuppressed && hasValidatedInternet() },

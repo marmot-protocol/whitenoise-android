@@ -16,9 +16,35 @@ data class ConnectivitySignals(
     val hasValidatedInternet: Boolean = false,
     val relaysConnected: Boolean = true,
     val hasActiveNetwork: Boolean = false,
+    val defaultNetworkIsVpn: Boolean = false,
+    val hasPhysicalInternetNetwork: Boolean = true,
+    val activeNetworkHasCaptivePortal: Boolean = false,
+    val validationLostOnActiveNetwork: Boolean = false,
+    val relayHealthObserved: Boolean = false,
+    val relayTotalCount: Int = 0,
+    val relayConnectedCount: Int = 0,
 ) {
     /** Foreground requests can work when the OS validation endpoint is blocked. */
     val hasAppNetwork: Boolean get() = hasActiveNetwork
+
+    /** True when the default route has a real upstream rather than a VPN stranded without physical internet. */
+    val hasUsableRoute: Boolean get() = hasActiveNetwork && (!defaultNetworkIsVpn || hasPhysicalInternetNetwork)
+
+    /** True only after a fresh relay snapshot on the current usable route observed at least one connected relay. */
+    val relaysConfirmedConnected: Boolean get() = hasUsableRoute && relayHealthObserved && relayConnectedCount > 0
+
+    /** True when a fresh relay snapshot on the current usable route observed configured/pool relays with none up. */
+    val relaysConfirmedDisconnected: Boolean
+        get() = hasUsableRoute && relayHealthObserved && relayTotalCount > 0 && relayConnectedCount == 0
+
+    /**
+     * Positive OS-confirmed offline state without timers. Connected relays always veto captive-portal or
+     * validation-loss flags so privacy ROMs with blocked OS probes never falsely report Offline while working.
+     */
+    val hasConfirmedNoInternet: Boolean
+        get() =
+            !hasUsableRoute ||
+                (!relaysConfirmedConnected && (activeNetworkHasCaptivePortal || validationLostOnActiveNetwork))
 }
 
 internal class ConnectivitySignalOwner {
@@ -34,36 +60,78 @@ internal class ConnectivitySignalOwner {
     fun isNetworkGenerationCurrent(captured: Long): Boolean = networkLifetime.isCurrent(captured)
 
     /** Publishes validation/foreground-route changes and invalidates stale network probes. */
+    @Suppress("LongParameterList") // Atomic snapshot update across independent OS/transport flags.
     fun update(
         hasValidatedInternet: Boolean? = null,
         relaysConnected: Boolean? = null,
         hasActiveNetwork: Boolean? = null,
+        defaultNetworkIsVpn: Boolean? = null,
+        hasPhysicalInternetNetwork: Boolean? = null,
+        activeNetworkHasCaptivePortal: Boolean? = null,
+        validationLostOnActiveNetwork: Boolean? = null,
     ) {
         synchronized(lock) {
             val current = mutableSignals.value
-            val nextHasValidatedInternet = hasValidatedInternet ?: current.hasValidatedInternet
-            val nextHasActiveNetwork = hasActiveNetwork ?: current.hasActiveNetwork
-            if (nextHasValidatedInternet != current.hasValidatedInternet ||
-                nextHasActiveNetwork != current.hasActiveNetwork
-            ) {
-                networkLifetime.advance()
-            }
-            mutableSignals.value =
+            val updated =
                 current.copy(
-                    hasValidatedInternet = nextHasValidatedInternet,
-                    hasActiveNetwork = nextHasActiveNetwork,
+                    hasValidatedInternet = hasValidatedInternet ?: current.hasValidatedInternet,
+                    hasActiveNetwork = hasActiveNetwork ?: current.hasActiveNetwork,
+                    defaultNetworkIsVpn = defaultNetworkIsVpn ?: current.defaultNetworkIsVpn,
+                    hasPhysicalInternetNetwork = hasPhysicalInternetNetwork ?: current.hasPhysicalInternetNetwork,
+                    activeNetworkHasCaptivePortal =
+                        activeNetworkHasCaptivePortal ?: current.activeNetworkHasCaptivePortal,
+                    validationLostOnActiveNetwork =
+                        validationLostOnActiveNetwork ?: current.validationLostOnActiveNetwork,
+                )
+            if (routeInputsChanged(current, updated)) networkLifetime.advance()
+            val nextUsableRoute = updated.hasUsableRoute
+            mutableSignals.value =
+                updated.copy(
+                    relayHealthObserved = nextUsableRoute && current.relayHealthObserved,
+                    relayConnectedCount = if (nextUsableRoute) current.relayConnectedCount else 0,
                     relaysConnected =
                         relaysConnectedOnNetworkChange(
-                            isOnline = nextHasActiveNetwork,
+                            isOnline = nextUsableRoute,
                             cached = relaysConnected ?: current.relaysConnected,
                         ),
                 )
         }
     }
 
+    /** Reports whether route or validation flags changed in a way that invalidates in-flight probes. */
+    private fun routeInputsChanged(
+        previous: ConnectivitySignals,
+        next: ConnectivitySignals,
+    ): Boolean =
+        previous.hasValidatedInternet != next.hasValidatedInternet ||
+            previous.hasActiveNetwork != next.hasActiveNetwork ||
+            previous.hasUsableRoute != next.hasUsableRoute
+
+    /** Records a fresh relay-health sample for the current usable route. */
+    fun updateRelayHealth(
+        connectedRelays: Int,
+        totalRelays: Int,
+        relaysConnected: Boolean,
+    ) {
+        synchronized(lock) {
+            val current = mutableSignals.value
+            val usableRoute = current.hasUsableRoute
+            mutableSignals.value =
+                current.copy(
+                    relayHealthObserved = usableRoute,
+                    relayTotalCount = totalRelays.coerceAtLeast(0),
+                    relayConnectedCount = if (usableRoute) connectedRelays.coerceAtLeast(0) else 0,
+                    relaysConnected = relaysConnectedOnNetworkChange(isOnline = usableRoute, cached = relaysConnected),
+                )
+        }
+    }
+
     /** Invalidates probes after a network callback reports a different network identity. */
     fun noteNetworkIdentityChange() {
-        networkLifetime.advance()
+        synchronized(lock) {
+            networkLifetime.advance()
+            mutableSignals.value = mutableSignals.value.copy(relayHealthObserved = false)
+        }
     }
 }
 

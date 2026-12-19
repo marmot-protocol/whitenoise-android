@@ -131,23 +131,6 @@ internal fun ChatListConnectionState.applyCatchUpResult(
         AccountCatchUpOutcome.Superseded -> this
     }
 
-internal fun ChatListConnectionState.readyFromLiveUpdate(
-    accountRef: String,
-    runtimeGeneration: Int,
-    bindEpoch: Long,
-    sessionAttemptId: Long,
-    hasValidatedInternet: Boolean,
-): ChatListConnectionState =
-    if (
-        hasValidatedInternet &&
-        sessionIdentityOrNull() ==
-        ChatListConnectionSessionIdentity(accountRef, runtimeGeneration, bindEpoch, sessionAttemptId)
-    ) {
-        copy(phase = ChatListConnectionPhase.Ready)
-    } else {
-        this
-    }
-
 internal fun ChatListConnectionState.finishSessionAttempt(
     accountRef: String,
     runtimeGeneration: Int,
@@ -182,6 +165,9 @@ private fun ChatListConnectionState.sessionIdentityOrNull(): ChatListConnectionS
  */
 internal const val CHAT_LIST_CATCHING_UP_CAP_MS = 30_000L
 
+/** Bounded retry delays when a catch-up fails while relays are connected and recovery is open. */
+internal val CONNECTED_CATCH_UP_RETRY_DELAYS_MS = listOf(2_000L, 5_000L, 10_000L, 30_000L)
+
 /** The account and runtime whose reconnect has not yet seen message recovery settle. */
 internal data class ChatListPendingRecovery(
     val accountRef: String?,
@@ -189,31 +175,40 @@ internal data class ChatListPendingRecovery(
 )
 
 /**
- * Owns observable readiness and stale-result fences. The compatibility-named
- * hasValidatedInternet input is foreground route availability, not OS probe validation.
+ * Owns observable readiness and stale-result fences. Transport availability is supplied by
+ * [hasValidatedInternet] (true when OS has no confirmed offline state) together with
+ * [hasConnectedRelays] and [hasObservedDisconnectedRelays] so zero-relay local drains cannot
+ * falsely settle recovery.
  */
-@Suppress("TooManyFunctions") // Readiness transitions and their diagnostics share one fenced owner.
+@Suppress("TooManyFunctions", "LongParameterList") // Cohesive fenced owner with injectable test hooks.
 internal class ChatListConnectionOwner(
     private val runtimeGeneration: () -> Int,
     private val hasValidatedInternet: () -> Boolean,
     private val launchCatchUpRequest: () -> Deferred<AccountCatchUpResult>,
     private val hasCurrentSubscriptions: () -> Boolean,
     private val diagnostics: ChatListConnectionDiagnostics? = null,
+    private val hasConnectedRelays: () -> Boolean = { true },
+    private val hasObservedDisconnectedRelays: () -> Boolean = { false },
+    private val connectedRetryDelaysMs: List<Long> = CONNECTED_CATCH_UP_RETRY_DELAYS_MS,
 ) {
     constructor(
         appState: WhiteNoiseAppState,
         hasCurrentSubscriptions: () -> Boolean,
     ) : this(
         runtimeGeneration = { appState.runtimeGeneration },
-        hasValidatedInternet = { appState.connectivitySignals.value.hasAppNetwork },
+        hasValidatedInternet = { !appState.connectivitySignals.value.hasConfirmedNoInternet },
         launchCatchUpRequest = appState::launchCatchUpAccounts,
         hasCurrentSubscriptions = hasCurrentSubscriptions,
         diagnostics = ChatListConnectionDiagnostics(appState::chatListConnectionDiagnosticConfiguration),
+        hasConnectedRelays = { appState.connectivitySignals.value.relaysConfirmedConnected },
+        hasObservedDisconnectedRelays = { appState.connectivitySignals.value.relaysConfirmedDisconnected },
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var readinessJob: Job? = null
     private var cleared = false
+    private var observingConnectedCatchUp = false
+    private var connectedRetryAttempt = 0
 
     var state by mutableStateOf(ChatListConnectionState())
         private set
@@ -253,6 +248,8 @@ internal class ChatListConnectionOwner(
         bindEpoch: Long,
     ) {
         readinessJob?.cancel()
+        observingConnectedCatchUp = false
+        connectedRetryAttempt = 0
         catchingUpCapJob?.cancel()
         catchingUpCapAttempt = null
         catchingUpCapReached = null
@@ -293,22 +290,93 @@ internal class ChatListConnectionOwner(
         val token = state.evidenceTokenOrNull() ?: return
         if (!state.phase.canAcceptReadiness) return
         readinessJob?.cancel()
+        val startedWithConnectedRelays = hasConnectedRelays()
+        observingConnectedCatchUp = startedWithConnectedRelays
         readinessJob =
             scope.launch {
                 val result = awaitReadinessCatchUp(catchUp, token)
                 val ownsResult = state.matches(token)
+                if (!ownsResult) return@launch
+                applyObservedCatchUpOutcome(token, result, startedWithConnectedRelays)
+            }
+    }
+
+    /**
+     * Settles readiness only when the catch-up ran with connected relays (or before any relay drop
+     * was observed). Zero-relay local drains keep the attempt open, pre-connect drains that finish
+     * after relays came up re-run once over the connected relays, and connected failures retry with
+     * bounded backoff while recovery remains active.
+     */
+    private suspend fun applyObservedCatchUpOutcome(
+        token: ChatListConnectionEvidenceToken,
+        result: AccountCatchUpResult,
+        startedWithConnectedRelays: Boolean,
+    ) {
+        when (result.outcome) {
+            AccountCatchUpOutcome.Succeeded -> applyCatchUpSuccess(token, result, startedWithConnectedRelays)
+            AccountCatchUpOutcome.Failed -> applyCatchUpFailure(token, result)
+            AccountCatchUpOutcome.Superseded -> {
+                observingConnectedCatchUp = false
+                diagnostics?.event(PerformancePhase.CONNECTION_CATCH_UP_SUPERSEDED, state)
+            }
+        }
+    }
+
+    /** Applies a succeeded catch-up outcome, guarding against zero-relay and pre-connect local drains. */
+    private fun applyCatchUpSuccess(
+        token: ChatListConnectionEvidenceToken,
+        result: AccountCatchUpResult,
+        startedWithConnectedRelays: Boolean,
+    ) {
+        diagnostics?.event(PerformancePhase.CONNECTION_CATCH_UP_SUCCEEDED, state)
+        when {
+            hasObservedDisconnectedRelays() -> observingConnectedCatchUp = false
+            !startedWithConnectedRelays && hasConnectedRelays() -> {
+                readinessJob = null
+                observe(launchCatchUpRequest())
+            }
+            else -> {
+                observingConnectedCatchUp = false
+                connectedRetryAttempt = 0
                 state = state.applyCatchUpResult(token, result)
-                if (ownsResult) {
-                    diagnostics?.event(
-                        when (result.outcome) {
-                            AccountCatchUpOutcome.Succeeded -> PerformancePhase.CONNECTION_CATCH_UP_SUCCEEDED
-                            AccountCatchUpOutcome.Failed -> PerformancePhase.CONNECTION_CATCH_UP_FAILED
-                            AccountCatchUpOutcome.Superseded -> PerformancePhase.CONNECTION_CATCH_UP_SUPERSEDED
-                        },
-                        state,
-                    )
+                if (state.phase == ChatListConnectionPhase.Ready) {
+                    diagnostics?.event(PerformancePhase.CONNECTION_READY, state)
                 }
             }
+        }
+    }
+
+    /** Applies a failed catch-up outcome, keeping recovery open and retrying while relays stay up. */
+    private suspend fun applyCatchUpFailure(
+        token: ChatListConnectionEvidenceToken,
+        result: AccountCatchUpResult,
+    ) {
+        observingConnectedCatchUp = false
+        diagnostics?.event(PerformancePhase.CONNECTION_CATCH_UP_FAILED, state)
+        when {
+            hasObservedDisconnectedRelays() -> Unit
+            canRetryConnectedCatchUp() -> retryConnectedCatchUp(token)
+            else -> state = state.applyCatchUpResult(token, result)
+        }
+    }
+
+    /** True when the current attempt is eligible for a bounded connected catch-up retry. */
+    private fun canRetryConnectedCatchUp(): Boolean =
+        state.phase == ChatListConnectionPhase.Attempting &&
+            hasConnectedRelays() &&
+            hasValidatedInternet() &&
+            connectedRetryDelaysMs.isNotEmpty()
+
+    /** Waits for the next bounded retry backoff and relaunches catch-up if the attempt is still live. */
+    private suspend fun retryConnectedCatchUp(token: ChatListConnectionEvidenceToken) {
+        val delayIndex = connectedRetryAttempt.coerceAtMost(connectedRetryDelaysMs.lastIndex)
+        connectedRetryAttempt += 1
+        delay(connectedRetryDelaysMs[delayIndex])
+        val stillConnected = hasConnectedRelays() && hasValidatedInternet()
+        if (!cleared && state.matches(token) && stillConnected) {
+            readinessJob = null
+            observe(launchCatchUpRequest())
+        }
     }
 
     /** A failed native request settles readiness; cancellation still unwinds the owning observer. */
@@ -330,21 +398,21 @@ internal class ChatListConnectionOwner(
             )
         }.getOrElse { AccountCatchUpResult(AccountCatchUpOutcome.Failed) }
 
-    /** Publishes live-update readiness only when the captured attempt remains current. */
-    fun noteLiveUpdate(attempt: ChatListConnectionState) {
-        val account = attempt.accountRef ?: return
-        val previousPhase = state.phase
-        state =
-            state.readyFromLiveUpdate(
-                accountRef = account,
-                runtimeGeneration = attempt.runtimeGeneration,
-                bindEpoch = attempt.bindEpoch,
-                sessionAttemptId = attempt.sessionAttemptId,
-                hasValidatedInternet = hasValidatedInternet(),
-            )
-        if (state.phase != previousPhase && state.phase == ChatListConnectionPhase.Ready) {
-            diagnostics?.event(PerformancePhase.CONNECTION_READY, state)
-        }
+    /**
+     * Starts a fresh connected catch-up when relays transition from disconnected to connected while
+     * recovery is pending or the current attempt did not start over connected relays.
+     */
+    fun onRelaysConnected() {
+        if (cleared || !hasValidatedInternet() || !hasCurrentSubscriptions()) return
+        val needsConnectedCatchUp =
+            pendingRecovery != null ||
+                state.phase == ChatListConnectionPhase.Idle ||
+                (state.phase == ChatListConnectionPhase.Attempting && !observingConnectedCatchUp)
+        if (!needsConnectedCatchUp) return
+        connectedRetryAttempt = 0
+        state = state.beginReadinessRefresh(presentAttempt = true)
+        diagnostics?.begin(PerformancePhase.CONNECTION_RELAY_SAMPLE, state)
+        observe(launchCatchUp())
     }
 
     /** Attributes only boundaries belonging to the current account/runtime/subscription attempt. */
@@ -378,6 +446,8 @@ internal class ChatListConnectionOwner(
             )
         if (finished != state) {
             readinessJob?.cancel()
+            observingConnectedCatchUp = false
+            connectedRetryAttempt = 0
             state = finished
             diagnostics?.event(PerformancePhase.CONNECTION_SESSION_ENDED, state)
         }
@@ -421,6 +491,8 @@ internal class ChatListConnectionOwner(
     /** Invalidates current readiness and cancels any result awaiting publication. */
     fun invalidate(source: PerformancePhase = PerformancePhase.CONNECTION_INVALIDATED) {
         readinessJob?.cancel()
+        observingConnectedCatchUp = false
+        connectedRetryAttempt = 0
         if (source != PerformancePhase.CONNECTION_INVALIDATED) diagnostics?.begin(source, state)
         if (state.phase != ChatListConnectionPhase.Idle) state = state.invalidateReadiness()
         diagnostics?.event(PerformancePhase.CONNECTION_INVALIDATED, state)
@@ -430,6 +502,8 @@ internal class ChatListConnectionOwner(
     fun clear() {
         cleared = true
         readinessJob?.cancel()
+        observingConnectedCatchUp = false
+        connectedRetryAttempt = 0
         scope.cancel()
         diagnostics?.clear()
         pendingRecovery = null

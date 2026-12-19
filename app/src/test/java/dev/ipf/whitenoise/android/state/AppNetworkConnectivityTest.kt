@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class AppNetworkConnectivityTest {
     private val host = RecordingHost()
     private val recoveryClock = TestCoroutineScheduler()
+    private var nowMs = 10_000L
     private var backupReports = 0
     private val connectivity =
         AppNetworkConnectivity(
@@ -39,6 +40,7 @@ class AppNetworkConnectivityTest {
             host = host,
             recoveryScope = CoroutineScope(StandardTestDispatcher(recoveryClock)),
             reportHistoryBackupConditions = { backupReports++ },
+            monotonicClock = { nowMs },
         )
 
     /**
@@ -308,12 +310,77 @@ class AppNetworkConnectivityTest {
         assertTrue(racedConnectivity.isSystemSaverRestrictingAutomaticDownloads())
     }
 
+    /** VPN without a physical upstream, captive portal, and lost prior validation report confirmed no-internet. */
+    @Test
+    fun confirmedOsOfflineSignalsAndGrapheneRelayVeto() =
+        runBlocking {
+            connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = false, validatedAvailable = false)
+            connectivity.noteActiveNetworkSnapshot(
+                isOnline = true,
+                identityChanged = true,
+                defaultCapabilities = DefaultNetworkCapabilities(isVpn = true, isValidated = true),
+            )
+            assertTrue(
+                "VPN without physical upstream is offline",
+                connectivity.connectivitySignals.value.hasConfirmedNoInternet,
+            )
+
+            // Physical upstream returns beneath VPN: usable route restored.
+            connectivity.notePhysicalNetwork(handle = WIFI, physicalAvailable = true, validatedAvailable = false)
+            assertFalse(
+                "VPN with physical upstream is usable even if OS probes are blocked",
+                connectivity.connectivitySignals.value.hasConfirmedNoInternet,
+            )
+
+            // Non-VPN captive portal reports offline until relays connect.
+            connectivity.noteActiveNetworkSnapshot(
+                isOnline = true,
+                identityChanged = true,
+                defaultCapabilities = DefaultNetworkCapabilities(isVpn = false, hasCaptivePortal = true),
+            )
+            assertTrue(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+
+            // Validation gained then lost on the same non-VPN handle reports offline.
+            connectivity.noteActiveNetworkSnapshot(
+                isOnline = true,
+                identityChanged = true,
+                defaultCapabilities = DefaultNetworkCapabilities(isVpn = false, isValidated = true),
+            )
+            assertFalse(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+            connectivity.noteActiveNetworkSnapshot(
+                isOnline = true,
+                defaultCapabilities = DefaultNetworkCapabilities(isVpn = false, isValidated = false),
+            )
+            assertTrue(connectivity.connectivitySignals.value.hasConfirmedNoInternet)
+        }
+
+    /** Foreground relay wakes run on route restore and handoff edges, rate-limited so bursts never hammer relays. */
+    @Test
+    fun foregroundRelayWakeFiresOnRestoreAndHandoffWithRateLimit() {
+        connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+        assertEquals(1, host.foregroundRelayWakes)
+
+        // Immediate handle switch within the rate-limit window does not double-wake.
+        connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+        assertEquals(1, host.foregroundRelayWakes)
+
+        // After the rate-limit window, a Wi-Fi <-> cellular handoff wakes disconnected relays immediately.
+        nowMs += FOREGROUND_RELAY_WAKE_MIN_INTERVAL_MILLIS
+        connectivity.noteActiveNetworkSnapshot(isOnline = true, identityChanged = true)
+        assertEquals(2, host.foregroundRelayWakes)
+    }
+
     /** Records recovery callbacks with the generation visible at each one and serves a fully disconnected pool. */
     private inner class RecordingHost : AppNetworkConnectivityHost {
         override var appInForeground = true
         val edges = mutableListOf<String>()
         var healthReads = 0
+        var foregroundRelayWakes = 0
         var duringRead: () -> Unit = {}
+
+        override fun wakeDisconnectedRelaysForForegroundConnectivity() {
+            foregroundRelayWakes++
+        }
 
         /** Serves a pool with no connected relay after running the test's in-flight action. */
         override suspend fun readRelayHealth(): RelayHealthFfi {

@@ -59,6 +59,30 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
         capture("chat_list_top_bar_one_account_catching_up_light.png")
     }
 
+    @Test fun oneAccountCatchingUpAmoled() {
+        render(accountCount = 1, dark = true, amoled = true, connectivityState = ConnectivityBannerState.CatchingUp)
+        capture("chat_list_top_bar_one_account_catching_up_amoled.png")
+    }
+
+    @Test fun oneAccountConnectedDark() {
+        render(accountCount = 1, dark = true, amoled = false, connectivityState = ConnectivityBannerState.JustConnected)
+        capture("chat_list_top_bar_one_account_connected_dark.png")
+    }
+
+    @Test fun threeAccountsOfflineAmoled() {
+        render(accountCount = 3, dark = true, amoled = true, connectivityState = ConnectivityBannerState.Offline)
+        capture("chat_list_top_bar_three_accounts_offline_amoled.png")
+    }
+
+    @Test fun threeAccountsCatchingUpRtlLargeText() {
+        render(
+            accountCount = 3,
+            look = ShotsLook(darkTheme = true, rtl = true, fontScale = 2f),
+            connectivityState = ConnectivityBannerState.CatchingUp,
+        )
+        capture("chat_list_top_bar_three_accounts_catching_up_rtl_large_text.png")
+    }
+
     @Test fun searchFiltersActionLight() {
         renderSearch(ShotsLook(), filterActionWithCount = true)
         capture("chat_list_top_bar_search_filters_light.png")
@@ -183,7 +207,23 @@ class ChatListTopBarScreenshotTest : ShotsComposeV2Test() {
         appState: WhiteNoiseAppState? = null,
         updateInfo: AppUpdateInfo? = null,
     ) {
-        composeRule.setThemedSurface(ShotsLook(darkTheme = dark, amoled = amoled)) {
+        render(
+            accountCount = accountCount,
+            look = ShotsLook(darkTheme = dark, amoled = amoled),
+            connectivityState = connectivityState,
+            appState = appState,
+            updateInfo = updateInfo,
+        )
+    }
+
+    private fun render(
+        accountCount: Int,
+        look: ShotsLook,
+        connectivityState: ConnectivityBannerState = ConnectivityBannerState.Connecting,
+        appState: WhiteNoiseAppState? = null,
+        updateInfo: AppUpdateInfo? = null,
+    ) {
+        composeRule.setScaledSurface(look) {
             Box(modifier = Modifier.fillMaxWidth().testTag(TAG)) {
                 val state = appState ?: remember { testAppState(accountCount) }
                 InertChatListTopBar(

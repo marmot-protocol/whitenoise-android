@@ -28,6 +28,25 @@
         "test_ids": [
           "CHL-050"
         ]
+      },
+      {
+        "surface": "ChatListConnectivityEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "anchor": "fun ChatListConnectivityEffects(",
+        "test_ids": [
+          "CHL-030",
+          "CHL-050"
+        ]
+      },
+      {
+        "surface": "ConnectivityIndicatorGlyph",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ConnectivityBannerState.kt",
+        "anchor": "fun ConnectivityIndicatorGlyph(",
+        "test_ids": [
+          "CHL-001",
+          "CHL-030",
+          "CHL-050"
+        ]
       }
     ],
     "source_coverage": [

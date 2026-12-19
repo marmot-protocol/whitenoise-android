@@ -84,6 +84,7 @@ class NotificationNetworkReconnectCoverageTest {
     @Test
     fun restoredEdgeReachesNotificationReconnectThroughTheLiveReceiver() {
         val appState = stateSource("AppState.kt")
+        val networkHost = stateSource("AppNetworkConnectivityHost.kt")
         val notificationContent = stateSource("AppStateNotificationContent.kt")
         val bridge = appState.propertyInitializerCall("notificationNetworkRecovery")
         val receiver = appState.functionBody("ensureNotificationReceiverForNetworkReconnect")
@@ -91,8 +92,12 @@ class NotificationNetworkReconnectCoverageTest {
         val restoredOverride = "override fun onUsableInternetRestored(generation: Long) ="
 
         assertTrue(
+            "AppState must wire its network connectivity host",
+            "host = createNetworkConnectivityHost()" in appState,
+        )
+        assertTrue(
             "the restored edge must schedule notification reconnect with its generation",
-            "$restoredOverride notificationNetworkRecovery.noteNetworkRestored(generation)" in appState,
+            "$restoredOverride notificationNetworkRecovery.noteNetworkRestored(generation)" in networkHost,
         )
         assertTrue(
             "notification reconnect must reuse the current listener and await its shared receiver state",
@@ -156,9 +161,10 @@ class NotificationNetworkReconnectCoverageTest {
         )
         val restoringForward =
             "override fun onUsableInternetRestoring() = pushWakeRecovery.resumePushWakeEpisodeFromLifecycle()"
+        val networkHost = stateSource("AppNetworkConnectivityHost.kt")
         assertTrue(
             "AppState must forward the restoring edge to push-wake recovery",
-            restoringForward in appState,
+            "host = createNetworkConnectivityHost()" in appState && restoringForward in networkHost,
         )
     }
 

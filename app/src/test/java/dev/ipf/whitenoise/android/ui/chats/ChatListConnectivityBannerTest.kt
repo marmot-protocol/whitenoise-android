@@ -227,13 +227,188 @@ class ChatListConnectivityBannerTest {
         assertEquals(ConnectivityBannerState.Hidden, next.displayed)
         assertFalse(next.needsRecoveryRead)
         assertEquals(
-            CONNECTIVITY_RELAY_STEADY_POLL_MILLIS,
+            CONNECTIVITY_RELAY_POLL_MILLIS,
             relayPollDelayMillis(ConnectivityBannerState.CatchingUp, relaysConnected = true),
         )
         assertEquals(
             CONNECTIVITY_RELAY_POLL_MILLIS,
             relayPollDelayMillis(ConnectivityBannerState.CatchingUp, relaysConnected = false),
         )
+    }
+
+    /** Relay drops show Connecting regardless of catch-up phase, and never flash Connected with 0 relays up. */
+    @Test fun relayDisconnectShowsConnectingAcrossAllConnectionPhases() {
+        val disconnected =
+            ConnectivitySignals(
+                hasValidatedInternet = true,
+                hasActiveNetwork = true,
+                relaysConnected = false,
+                relayHealthObserved = true,
+                relayTotalCount = 3,
+                relayConnectedCount = 0,
+            )
+        for (phase in ChatListConnectionPhase.entries) {
+            assertEquals(
+                "phase=$phase must show Connecting when relays are confirmed disconnected",
+                ConnectivityBannerTarget.Connecting,
+                connectivityBannerTarget(disconnected, ACTIVE_ACCOUNT, RUNTIME_GENERATION, connectionState(phase)),
+            )
+        }
+        // Signed-out still stays hidden.
+        assertEquals(
+            ConnectivityBannerTarget.NoAttempt,
+            connectivityBannerTarget(
+                disconnected,
+                null,
+                RUNTIME_GENERATION,
+                connectionState(ChatListConnectionPhase.Idle),
+            ),
+        )
+    }
+
+    /** Once relays connect during an active attempt, target progresses immediately from Connecting to Updating. */
+    @Test fun connectedAttemptProgressesFromConnectingToCatchingUpThenConnected() {
+        val connectingSignals =
+            ConnectivitySignals(
+                hasValidatedInternet = true,
+                hasActiveNetwork = true,
+                relaysConnected = false,
+                relayHealthObserved = true,
+                relayTotalCount = 3,
+                relayConnectedCount = 0,
+            )
+        val connectedSignals =
+            connectingSignals.copy(relaysConnected = true, relayConnectedCount = 2)
+        val offline = initialConnectivityBannerState(ConnectivityBannerTarget.Offline)
+        val connectingTarget =
+            connectivityBannerTarget(
+                connectingSignals,
+                ACTIVE_ACCOUNT,
+                RUNTIME_GENERATION,
+                connectionState(ChatListConnectionPhase.Attempting),
+            )
+        assertEquals(ConnectivityBannerTarget.Connecting, connectingTarget)
+        val connecting = connectivityBannerNext(offline, connectingTarget, MessageRecoveryEvidence.Unknown)
+        assertEquals(ConnectivityBannerState.Connecting, connecting.displayed)
+
+        val updatingTarget =
+            connectivityBannerTarget(
+                connectedSignals,
+                ACTIVE_ACCOUNT,
+                RUNTIME_GENERATION,
+                connectionState(ChatListConnectionPhase.Attempting),
+            )
+        assertEquals(ConnectivityBannerTarget.Updating, updatingTarget)
+        val catchingUp = connectivityBannerNext(connecting, updatingTarget, MessageRecoveryEvidence.Unknown)
+        assertEquals(ConnectivityBannerState.CatchingUp, catchingUp.displayed)
+        assertTrue(catchingUp.sawDisconnectedBanner)
+        assertFalse(catchingUp.needsRecoveryRead)
+
+        val readyTarget =
+            connectivityBannerTarget(
+                connectedSignals,
+                ACTIVE_ACCOUNT,
+                RUNTIME_GENERATION,
+                connectionState(ChatListConnectionPhase.Ready),
+            )
+        val awaitingRead = connectivityBannerNext(catchingUp, readyTarget, MessageRecoveryEvidence.Unknown)
+        assertEquals(ConnectivityBannerState.CatchingUp, awaitingRead.displayed)
+        assertTrue(awaitingRead.needsRecoveryRead)
+
+        val settled = connectivityBannerNext(awaitingRead, readyTarget, MessageRecoveryEvidence.Settled)
+        assertEquals(ConnectivityBannerState.JustConnected, settled.displayed)
+    }
+
+    /** Confirmed OS offline signals yield Offline, while connected relays veto false Offline on blocked probes. */
+    @Test fun osOfflineSignalsDifferentiateNoInternetWhileConnectedRelaysVetoBlockedProbes() {
+        val ready = connectionState(ChatListConnectionPhase.Ready)
+        val vpnWithoutPhysical =
+            ConnectivitySignals(
+                hasActiveNetwork = true,
+                defaultNetworkIsVpn = true,
+                hasPhysicalInternetNetwork = false,
+            )
+        val captivePortal =
+            ConnectivitySignals(
+                hasActiveNetwork = true,
+                activeNetworkHasCaptivePortal = true,
+            )
+        val validationLost =
+            ConnectivitySignals(
+                hasActiveNetwork = true,
+                validationLostOnActiveNetwork = true,
+            )
+        assertEquals(
+            ConnectivityBannerTarget.Offline,
+            connectivityBannerTarget(vpnWithoutPhysical, ACTIVE_ACCOUNT, RUNTIME_GENERATION, ready),
+        )
+        assertEquals(
+            ConnectivityBannerTarget.Offline,
+            connectivityBannerTarget(captivePortal, ACTIVE_ACCOUNT, RUNTIME_GENERATION, ready),
+        )
+        assertEquals(
+            ConnectivityBannerTarget.Offline,
+            connectivityBannerTarget(validationLost, ACTIVE_ACCOUNT, RUNTIME_GENERATION, ready),
+        )
+
+        // Connected relays over a physical route veto captive-portal / validation-loss (GrapheneOS invariant).
+        val grapheneConnected =
+            ConnectivitySignals(
+                hasActiveNetwork = true,
+                hasValidatedInternet = false,
+                hasPhysicalInternetNetwork = true,
+                activeNetworkHasCaptivePortal = true,
+                validationLostOnActiveNetwork = true,
+                relaysConnected = true,
+                relayHealthObserved = true,
+                relayTotalCount = 2,
+                relayConnectedCount = 2,
+            )
+        assertEquals(
+            ConnectivityBannerTarget.Connected,
+            connectivityBannerTarget(grapheneConnected, ACTIVE_ACCOUNT, RUNTIME_GENERATION, ready),
+        )
+    }
+
+    /** A zero-relay pool at startup is unknown (neither confirmed connected nor confirmed disconnected). */
+    @Test fun zeroRelayPoolAtStartupIsUnknownAndShowsConnectingDuringAttempt() {
+        val zeroPool =
+            ConnectivitySignals(
+                hasActiveNetwork = true,
+                hasValidatedInternet = true,
+                relayHealthObserved = true,
+                relayTotalCount = 0,
+                relayConnectedCount = 0,
+            )
+        assertFalse(zeroPool.relaysConfirmedConnected)
+        assertFalse(zeroPool.relaysConfirmedDisconnected)
+        assertEquals(
+            ConnectivityBannerTarget.Connecting,
+            connectivityBannerTarget(
+                zeroPool,
+                ACTIVE_ACCOUNT,
+                RUNTIME_GENERATION,
+                connectionState(ChatListConnectionPhase.Attempting),
+            ),
+        )
+    }
+
+    /** Updating without having displayed Offline or Connecting never manufactures a Connected flash. */
+    @Test fun updatingWithoutPriorDisconnectedBannerClearsDirectlyToHidden() {
+        val steady =
+            ConnectivityBannerPresentation(
+                displayed = ConnectivityBannerState.Hidden,
+                recoveryPending = false,
+                target = ConnectivityBannerTarget.Connected,
+                sawDisconnectedBanner = false,
+            )
+        val updating =
+            connectivityBannerNext(steady, ConnectivityBannerTarget.Updating, MessageRecoveryEvidence.Unknown)
+        assertEquals(ConnectivityBannerState.CatchingUp, updating.displayed)
+        assertFalse(updating.sawDisconnectedBanner)
+        val settled =
+            connectivityBannerNext(updating, ConnectivityBannerTarget.Connected, MessageRecoveryEvidence.Settled)
+        assertEquals(ConnectivityBannerState.Hidden, settled.displayed)
     }
 
     @Test fun steadyStateConnectedNeverPollsOnTheFastCadence() {

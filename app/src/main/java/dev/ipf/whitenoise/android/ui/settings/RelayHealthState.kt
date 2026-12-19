@@ -161,7 +161,7 @@ internal fun rememberAccountRelayHealth(
  * Hands [follow] the next-snapshot read of [account]'s relay liveness stream while [lifecycle] is started, and opens
  * the stream again after it ends or fails to open. The subscription is always released off the main thread.
  */
-private suspend fun WhiteNoiseAppState.followRelayLivenessWhileStarted(
+internal suspend fun WhiteNoiseAppState.followRelayLivenessWhileStarted(
     account: String,
     lifecycle: Lifecycle,
     follow: suspend (next: suspend () -> List<RelayLivenessFfi>?) -> Unit,
