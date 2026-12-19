@@ -13,15 +13,17 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
@@ -48,6 +50,7 @@ import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.WindowInsetsSettleTracker
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -88,17 +91,19 @@ class ConversationSearchFirstFrameAndroidTest {
                 OlderSearchHitFixture(context.getSharedPreferences(store, Context.MODE_PRIVATE))
             }
         val releasePage = CompletableDeferred<Unit>()
+        val window = composeRule.runOnUiThread { WindowInsetsSettleTracker.install(context) }
         try {
             runBlocking { withContext(Dispatchers.Main.immediate) { fixture.prepareSearchReturn(releasePage) } }
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
             composeRule.setContent { fixture.RenderConversation(0.dp, routeInMotion = false, focusFromSearch = false) }
             val transcript = composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
-            transcript.performTouchInput {
-                swipeDown(startY = top + height * 0.2f, endY = bottom - height * 0.1f, durationMillis = 450L)
-            }
+            transcript.dragTowardOlderMessages()
             val saved = awaitSettledReadingAnchor(fixture)
             composeRule.onNodeWithTag(CONVERSATION_HEADER_SEARCH_TAG).performClick()
-            composeRule.onNodeWithTag("conversation.searchField").performTextInput("Fixture message 20")
+            composeRule.onNodeWithTag("conversation.searchField").assertExists()
+            hideSearchKeyboard(window)
+            // Move away from the bookmark without coupling the Close test to a particular search landing.
+            transcript.dragTowardOlderMessages()
             awaitSettledReadingAnchor(fixture, otherThan = saved.messageId)
             composeRule.runOnUiThread { fixture.loadOlderPage() }
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.olderPageBlocked }
@@ -106,7 +111,10 @@ class ConversationSearchFirstFrameAndroidTest {
 
             val closeDescription = context.getString(R.string.conversation_search_close)
             composeRule.onNodeWithContentDescription(closeDescription).performClick()
-            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+            composeRule.waitUntil(
+                "the original reading row and offset to return while paging is held",
+                DRAW_TIMEOUT_MS,
+            ) {
                 fixture.viewport
                     .get()
                     ?.settledReadingAnchor()
@@ -115,10 +123,28 @@ class ConversationSearchFirstFrameAndroidTest {
             assertTrue(fixture.olderPageBlocked)
         } finally {
             composeRule.runOnUiThread {
+                window.close()
                 fixture.controller.onCleared()
                 releasePage.complete(Unit)
             }
             context.deleteSharedPreferences(store)
+        }
+    }
+
+    /** Moves across the mounted transcript without a fling to the edge of the loaded page. */
+    private fun SemanticsNodeInteraction.dragTowardOlderMessages() =
+        performTouchInput {
+            swipeDown(startY = top + height * 0.25f, endY = top + height * 0.65f, durationMillis = 700L)
+        }
+
+    /** Holds Find open while the keyboard leaves and the window finishes resizing. */
+    private fun hideSearchKeyboard(window: WindowInsetsSettleTracker) {
+        composeRule.runOnUiThread {
+            val decor = composeRule.activity.window.decorView
+            checkNotNull(ViewCompat.getWindowInsetsController(decor)).hide(WindowInsetsCompat.Type.ime())
+        }
+        composeRule.waitUntil("the Find viewport to settle with the keyboard hidden", DRAW_TIMEOUT_MS) {
+            composeRule.runOnUiThread(window::settled)
         }
     }
 
@@ -128,7 +154,9 @@ class ConversationSearchFirstFrameAndroidTest {
         otherThan: String? = null,
     ): ConversationScrollAnchor {
         var settled: ConversationScrollAnchor? = null
-        composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+        val description =
+            if (otherThan == null) "the reading anchor to settle" else "a different reading anchor to settle"
+        composeRule.waitUntil(description, DRAW_TIMEOUT_MS) {
             val anchor = fixture.viewport.get()?.settledReadingAnchor()
             settled = anchor?.takeIf { it.messageId != otherThan }
             settled != null
