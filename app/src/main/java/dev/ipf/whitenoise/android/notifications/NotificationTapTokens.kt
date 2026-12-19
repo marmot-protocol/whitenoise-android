@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import java.security.MessageDigest
@@ -13,12 +15,14 @@ class NotificationTapTokens internal constructor(
     openPreferences: () -> SharedPreferences,
     private val randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val protectedKeys: () -> Set<String> = { emptySet() },
 ) {
     constructor(
         preferences: SharedPreferences,
         randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
         nowMillis: () -> Long = System::currentTimeMillis,
-    ) : this({ preferences }, randomBytes, nowMillis)
+        protectedKeys: () -> Set<String> = { emptySet() },
+    ) : this({ preferences }, randomBytes, nowMillis, protectedKeys)
 
     internal val preferences by lazy(openPreferences)
     internal val boundTap by lazy { NotificationBoundTap(preferences) }
@@ -117,8 +121,14 @@ class NotificationTapTokens internal constructor(
                 .sortedBy { (_, lastUsed) -> lastUsed }
         val overflow = tokenKeys.size - MAX_STORED_TOKENS
         if (overflow <= 0) return
+        val protectedStorageKeys =
+            runCatching { protectedKeys() }
+                .getOrDefault(emptySet())
+                .flatMapTo(mutableSetOf()) { key -> listOf(storageKey(key), storageKey(actionTokenKey(key))) }
+        val evictable = tokenKeys.filterNot { (key, _) -> key in protectedStorageKeys }
+        if (evictable.isEmpty()) return
         val editor = preferences.edit()
-        tokenKeys.take(overflow).forEach { (key, _) -> editor.removeToken(key) }
+        evictable.take(overflow).forEach { (key, _) -> editor.removeToken(key) }
         editor.apply()
     }
 
@@ -147,8 +157,38 @@ class NotificationTapTokens internal constructor(
 
         fun create(context: Context): NotificationTapTokens {
             val appContext = context.applicationContext
-            return NotificationTapTokens({ appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) })
+            return NotificationTapTokens(
+                openPreferences = { appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) },
+                protectedKeys = { activeProtectedNotificationKeys(appContext) },
+            )
         }
+
+        private fun activeProtectedNotificationKeys(context: Context): Set<String> =
+            buildSet {
+                add(NotificationProfileTileRoute.TAP_KEY)
+                add("user-event-group-summary")
+                runCatching {
+                    context
+                        .getSystemService(NotificationManager::class.java)
+                        ?.activeNotifications
+                        .orEmpty()
+                        .forEach { sbn ->
+                            val tag = sbn.tag?.takeIf(String::isNotBlank) ?: return@forEach
+                            add(tag)
+                            if (
+                                (sbn.id == SignInAlertNotifier.REVIEW_ID || sbn.id == SignInAlertNotifier.COMPROMISE_ID) &&
+                                tag.contains('|')
+                            ) {
+                                add(SignInAlertNavigation.tapKey(tag.substringAfter('|'), sbn.id))
+                            }
+                        }
+                }
+                runCatching {
+                    ShortcutManagerCompat.getDynamicShortcuts(context).forEach { shortcut ->
+                        NotificationNavigation.notificationKeyFrom(shortcut.intent)?.let(::add)
+                    }
+                }
+            }
 
         internal fun actionTokenKey(notificationTag: String): String = ACTION_TOKEN_KEY_PREFIX + notificationTag
 

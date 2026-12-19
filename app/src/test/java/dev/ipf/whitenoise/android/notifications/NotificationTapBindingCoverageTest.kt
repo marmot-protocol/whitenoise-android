@@ -331,6 +331,83 @@ class NotificationTapBindingCoverageTest {
         )
     }
 
+    /** Pruning past 512 tokens protects active card and shortcut keys while still evicting retired tokens. */
+    @Test
+    fun pruningProtectsActiveCardAndShortcutCredentialsBeyondTokenLimit() {
+        var now = 1_000L
+        val activeKeys = mutableSetOf("active-card-key")
+        val prefs = context.getSharedPreferences("tap-token-pruning-test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val tokens =
+            NotificationTapTokens(
+                preferences = prefs,
+                nowMillis = { now++ },
+                protectedKeys = { activeKeys.toSet() },
+            )
+        val activeToken = tokens.tokenFor("active-card-key", "account-a")
+        val retiredOldestToken = tokens.tokenFor("retired-oldest-key", "account-a")
+
+        repeat(NotificationTapTokens.MAX_STORED_TOKENS + 10) { index ->
+            tokens.tokenFor("churn-key-$index", "account-a")
+        }
+
+        assertTrue(
+            "active card token must survive >512 credential churn",
+            tokens.isValid("active-card-key", activeToken),
+        )
+        assertFalse(
+            "oldest unprotected token must be pruned",
+            tokens.isValid("retired-oldest-key", retiredOldestToken),
+        )
+    }
+
+    /** Conversation shortcuts carry no stale single-message anchor and detect tap-token renewal. */
+    @Test
+    fun conversationShortcutsOmitStaleMessageAnchorsAndTrackCredentialRenewal() {
+        val tokens = NotificationTapTokens.create(context)
+        val factory = NotificationInteractionFactory(context, tokens)
+        val update =
+            dev.ipf.marmotkit.NotificationUpdateFfi(
+                accountRef = "account-a",
+                groupIdHex = "group-a",
+                messageIdHex = "msg-first",
+                notificationKey = "account-a|group-a",
+                trigger = dev.ipf.marmotkit.NotificationTriggerFfi.NEW_MESSAGE,
+                isDm = true,
+                groupName = null,
+                sender = dev.ipf.marmotkit.NotificationUserFfi("aa".repeat(32), "Alice", null),
+                previewText = "Hello",
+                reactionEmoji = null,
+                reactedToPreview = null,
+                isMention = false,
+                trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.USER_CONTENT,
+                isAgentGroup = false,
+                targetMember = null,
+            )
+        val content =
+            LocalNotificationContent(
+                notificationTag = "account-a|group-a",
+                notificationId = LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID,
+                title = "Alice",
+                body = "Hello",
+                senderName = "Alice",
+                senderKey = "aa".repeat(32),
+                selfName = "Me",
+                selfKey = "bb".repeat(32),
+                isGroupConversation = false,
+                conversationTitle = "Alice",
+            )
+
+        val shortcutIntent = factory.conversationShortcutOpenIntent(update, content)
+        val parsed = parse(shortcutIntent, tokens)
+        assertEquals(NotificationTarget("account-a", "group-a", null, NotificationTargetKind.MESSAGE), parsed)
+
+        val beforeDigest = factory.shortcutCredentialDigest(content.notificationTag, update.accountRef)
+        tokens.remove(content.notificationTag)
+        val afterDigest = factory.shortcutCredentialDigest(content.notificationTag, update.accountRef)
+        assertNotEquals("renewing the token must change the shortcut snapshot digest", beforeDigest, afterDigest)
+    }
+
     private fun isolatedNoBackupContext(dir: File): Context =
         object : ContextWrapper(context) {
             override fun getNoBackupFilesDir(): File = dir

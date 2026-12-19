@@ -207,6 +207,7 @@ internal class NotificationConversationShortcuts(
                     senderAvatarGenerationId = ownedSenderAvatar?.generationId,
                     directShareEligible = directShareEligible,
                     previewRevision = NotificationPreviewPreferences.capture(context).revision,
+                    credentialDigest = interactions.shortcutCredentialDigest(content.notificationTag, update.accountRef),
                 )
             shortcutLastUsed[shortcutId] = shortcutAccessClock.incrementAndGet()
             if (shortcutSnapshots[shortcutId] == snapshot) {
@@ -437,4 +438,5 @@ private data class ConversationShortcutSnapshot(
     val senderAvatarGenerationId: Int?,
     val directShareEligible: Boolean,
     val previewRevision: Long,
+    val credentialDigest: String,
 )

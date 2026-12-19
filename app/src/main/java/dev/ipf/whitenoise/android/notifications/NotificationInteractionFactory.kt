@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import dev.ipf.whitenoise.android.ui.chats.chatReadIcon
 
 /** Prepared message notification actions that can re-sign inside the card lock or retry without picture chips. */
@@ -32,14 +33,22 @@ internal class NotificationInteractionFactory(
         Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             NotificationNavigation.fromUpdate(update)?.let { target ->
+                // Dynamic conversation shortcuts open the conversation itself without freezing an older message anchor.
+                val conversationTarget = target.copy(messageIdHex = null)
                 NotificationNavigation.applyToIntent(
                     this,
-                    target,
+                    conversationTarget,
                     content.notificationTag,
-                    tapTokens.tokenFor(content.notificationTag, target.accountRef),
+                    tapTokens.tokenFor(content.notificationTag, conversationTarget.accountRef),
                 )
             }
         }
+
+    /** Stable digest of the conversation shortcut's current tap token so credential renewal triggers republication. */
+    internal fun shortcutCredentialDigest(
+        notificationTag: String,
+        accountRef: String,
+    ): String = attachmentIdentityDigest(tapTokens.tokenFor(notificationTag, accountRef))
 
     /**
      * Prepares the card's Reply, Mark read, and quick-reaction chip artwork off the card lock on Android's native

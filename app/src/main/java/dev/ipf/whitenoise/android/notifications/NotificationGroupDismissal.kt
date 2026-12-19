@@ -60,12 +60,20 @@ private class NotificationGroupDismissalPlatform(
             false
         }
 
-    /** Revokes action tokens once no replacement card is live under this card's tag and id. */
+    /** Revokes action tokens (and one-shot invite tap tokens) once no replacement card is live. */
     private fun revokeActionTokenIfAbsent(target: NotificationGroupChild) {
         ConversationCardPostSynchronizer.withLock(target.tag, target.id, ConversationCardOp.DISMISS_CANCEL) {
             if (read(manager).none { it.tag == target.tag && it.id == target.id }) {
-                tapTokens.removeAction(target.tag)
+                retireDismissedCardTokens(target)
             }
+        }
+    }
+
+    private fun retireDismissedCardTokens(target: NotificationGroupChild) {
+        if (LocalNotificationFormatter.conversationScopeOfCard(target.tag, target.id) == null) {
+            tapTokens.remove(target.tag)
+        } else {
+            tapTokens.removeAction(target.tag)
         }
     }
 
@@ -74,14 +82,14 @@ private class NotificationGroupDismissalPlatform(
             NotificationGroupReconciler.mutate(context, request) {
                 val live = read(manager).firstOrNull { it.tag == target.tag && it.id == target.id }
                 if (live == null) {
-                    tapTokens.removeAction(target.tag)
+                    retireDismissedCardTokens(target)
                     true
                 } else if (UserEventNotificationGroup.child(live) != target) {
                     true
                 } else {
                     compat.cancel(target.tag, target.id)
                     ConversationCardPostedRegistry.clearPosted(target.tag, target.id)
-                    tapTokens.removeAction(target.tag)
+                    retireDismissedCardTokens(target)
                     read(manager).none { UserEventNotificationGroup.child(it) == target }
                 }
             }
