@@ -69,12 +69,12 @@ internal enum class FileTransferDirection {
     Upload,
 }
 
-/** File-card presentation kept separate from transfer/lifecycle ownership for deterministic UI coverage. */
+/** Renders file metadata immediately; a null [transferState] shows the file type while availability is checked. */
 @Composable
 internal fun MediaFileBubbleContent(
     reference: MediaAttachmentReferenceFfi,
     presentation: AttachmentPresentation,
-    transferState: AttachmentTransferState,
+    transferState: AttachmentTransferState?,
     openPending: Boolean = false,
     timestampText: String? = null,
     showStatus: Boolean = false,
@@ -86,26 +86,33 @@ internal fun MediaFileBubbleContent(
     untrustedSenderBlocked: Boolean = false,
 ) {
     val progressDescription =
-        when (cancellationState) {
-            AttachmentCancellationState.Pending -> stringResource(R.string.media_cancelling_download)
-            AttachmentCancellationState.Unconfirmed -> stringResource(R.string.media_cancel_unconfirmed)
-            AttachmentCancellationState.None ->
-                when {
-                    openPending && transferState == AttachmentTransferState.Available ->
-                        stringResource(R.string.media_preparing_attachment)
-                    transferState == AttachmentTransferState.StorageBlocked -> null
-                    else -> nativeProgressDescription(nativeProgress, transferState, untrustedSenderBlocked)
-                }
+        transferState?.let {
+            when (cancellationState) {
+                AttachmentCancellationState.Pending -> stringResource(R.string.media_cancelling_download)
+                AttachmentCancellationState.Unconfirmed -> stringResource(R.string.media_cancel_unconfirmed)
+                AttachmentCancellationState.None ->
+                    when {
+                        openPending && transferState == AttachmentTransferState.Available ->
+                            stringResource(R.string.media_preparing_attachment)
+                        transferState == AttachmentTransferState.StorageBlocked -> null
+                        else -> nativeProgressDescription(nativeProgress, transferState, untrustedSenderBlocked)
+                    }
+            }
         }
+    val typeLabel = attachmentTypeLabel(presentation)
     val metadataText =
-        compactFileTransferMetadata(
-            progress = nativeProgress,
-            host = transferState,
-            cancellationState = cancellationState,
-            openPending = openPending,
-            fallbackTypeLabel = attachmentTypeLabel(presentation),
-            untrustedSenderBlocked = untrustedSenderBlocked,
-        )
+        if (transferState == null) {
+            typeLabel
+        } else {
+            compactFileTransferMetadata(
+                progress = nativeProgress,
+                host = transferState,
+                cancellationState = cancellationState,
+                openPending = openPending,
+                fallbackTypeLabel = typeLabel,
+                untrustedSenderBlocked = untrustedSenderBlocked,
+            )
+        }
     FileBubbleContent(
         fileName = reference.displayName.ifBlank { safeDocumentDisplayName(reference.fileName) },
         presentation = presentation,
@@ -115,7 +122,7 @@ internal fun MediaFileBubbleContent(
         metadataIsError =
             transferState == AttachmentTransferState.Failed ||
                 transferState == AttachmentTransferState.StorageBlocked ||
-                cancellationState == AttachmentCancellationState.Unconfirmed,
+                (transferState != null && cancellationState == AttachmentCancellationState.Unconfirmed),
         trailingMetadataText = timestampText,
         trailingMetadataIsError = false,
         trailingStatus = status.takeIf { showStatus },
@@ -135,7 +142,7 @@ internal fun MediaFileBubbleContent(
 internal fun FileBubbleContent(
     fileName: String,
     presentation: AttachmentPresentation,
-    transferState: AttachmentTransferState,
+    transferState: AttachmentTransferState?,
     openPending: Boolean = false,
     metadataText: String,
     metadataIsError: Boolean,
@@ -203,7 +210,7 @@ internal fun FileBubbleContent(
 
 /** Trailing glyph: a chevron only when tapping opens an available file, or a warning when unavailable. */
 @Composable
-private fun FileCardTrailingAffordance(transferState: AttachmentTransferState) {
+private fun FileCardTrailingAffordance(transferState: AttachmentTransferState?) {
     val iconRes =
         when (transferState) {
             AttachmentTransferState.Available -> R.drawable.ic_chevron_right
@@ -327,7 +334,7 @@ private fun FileTrailingMetadata(
 @Composable
 internal fun FileTransferControl(
     presentation: AttachmentPresentation,
-    transferState: AttachmentTransferState,
+    transferState: AttachmentTransferState?,
     loadingDescription: String = stringResource(R.string.media_downloading),
     direction: FileTransferDirection = FileTransferDirection.Download,
     openPending: Boolean = false,
@@ -339,7 +346,7 @@ internal fun FileTransferControl(
 ) {
     val cancelAction =
         onCancelTransfer.takeIf {
-            direction == FileTransferDirection.Download && transferState.isTransferInProgress()
+            direction == FileTransferDirection.Download && transferState?.isTransferInProgress() == true
         }
     val colors = fileTransferControlColors(transferState)
     val cancelDescription = stringResource(R.string.media_cancel_download)
@@ -372,7 +379,12 @@ internal fun FileTransferControl(
             shape = CircleShape,
             color = colors.container,
             contentColor = colors.content,
-            border = if (transferState == AttachmentTransferState.Available) amoledSurfaceBorderStroke() else null,
+            border =
+                if (transferState == AttachmentTransferState.Available || transferState == null) {
+                    amoledSurfaceBorderStroke()
+                } else {
+                    null
+                },
             modifier = Modifier.size(FileTransferControlSurfaceSize),
         ) {
             Box(Modifier.shapedPressFeedback(cancelPress, CircleShape), contentAlignment = Alignment.Center) {
@@ -398,7 +410,7 @@ private data class FileTransferControlColors(
 
 /** The control colors for [state]: the error role for a failed or storage-blocked body. */
 @Composable
-private fun fileTransferControlColors(state: AttachmentTransferState): FileTransferControlColors =
+private fun fileTransferControlColors(state: AttachmentTransferState?): FileTransferControlColors =
     when (state) {
         AttachmentTransferState.Failed,
         AttachmentTransferState.StorageBlocked,
@@ -407,7 +419,9 @@ private fun fileTransferControlColors(state: AttachmentTransferState): FileTrans
                 MaterialTheme.colorScheme.errorContainer,
                 MaterialTheme.colorScheme.onErrorContainer,
             )
-        AttachmentTransferState.Available ->
+        AttachmentTransferState.Available,
+        null,
+        ->
             FileTransferControlColors(
                 MaterialTheme.colorScheme.surfaceContainerHighest,
                 MaterialTheme.colorScheme.onSurfaceVariant,
@@ -422,7 +436,7 @@ private fun fileTransferControlColors(state: AttachmentTransferState): FileTrans
 /** What a screen reader hears for the file card's control in [state]. */
 @Composable
 private fun fileTransferStateDescription(
-    state: AttachmentTransferState,
+    state: AttachmentTransferState?,
     loadingDescription: String,
     category: AttachmentIconCategory,
 ): String =
@@ -435,14 +449,16 @@ private fun fileTransferStateDescription(
         AttachmentTransferState.Remote,
         AttachmentTransferState.NotRetained,
         -> stringResource(R.string.media_tap_to_download)
-        AttachmentTransferState.Available -> attachmentTypeDescription(category)
+        AttachmentTransferState.Available,
+        null,
+        -> attachmentTypeDescription(category)
     }
 
 /** The file card's control glyph for [state] and [direction]. */
 @Composable
 private fun FileTransferIcon(
     presentation: AttachmentPresentation,
-    state: AttachmentTransferState,
+    state: AttachmentTransferState?,
     direction: FileTransferDirection,
     contentColor: Color,
     openPending: Boolean,
@@ -490,7 +506,9 @@ private fun FileTransferIcon(
         AttachmentTransferState.NotRetained,
         AttachmentTransferState.Cancelled,
         -> Icon(Icons.Default.ArrowDownward, contentDescription = null, modifier = Modifier.size(20.dp))
-        AttachmentTransferState.Available ->
+        AttachmentTransferState.Available,
+        null,
+        ->
             Icon(fileIconFor(presentation.iconCategory), contentDescription = null, modifier = Modifier.size(24.dp))
     }
 }

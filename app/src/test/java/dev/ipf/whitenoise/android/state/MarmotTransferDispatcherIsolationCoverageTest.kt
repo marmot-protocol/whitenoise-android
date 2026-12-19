@@ -9,6 +9,8 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.core.ForwardAttachmentSource
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
+import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.kotlinBlockFrom
 import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.media.ImageUploadDraft
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
@@ -433,9 +435,16 @@ class MarmotTransferDispatcherIsolationCoverageTest {
     /** Positive control ensuring latency-critical short local/control-plane FFI calls stay on `marmotIo`. */
     private fun assertShortCallsRemainOnMarmotIo() {
         assertTrue("marmotIo { parseMarkdown(text) }" in mainSource("state/TimelineMarkdownHydration.kt"))
-        assertTrue(
-            "appState.marmotIo { markTimelineMessageRead(" in mainSource("state/ConversationControllerReadState.kt"),
-        )
+        val submitVisibleRead =
+            mainSource("state/ConversationControllerReadState.kt").functionBody("submitVisibleReadUpTo")
+        val marmotIoStart = submitVisibleRead.indexOf("appState.marmotIo {")
+        assertTrue(marmotIoStart >= 0)
+        val marmotIoBlock =
+            submitVisibleRead.kotlinBlockFrom(
+                submitVisibleRead.indexOf('{', marmotIoStart),
+                "submitVisibleReadUpTo marmotIo",
+            )
+        assertTrue("markTimelineMessageRead(" in marmotIoBlock && "marmotTransfer" !in submitVisibleRead)
         assertTrue("marmotIo(MarmotTraceSection.TEXT_SEND)" in mainSource("state/DurableLocalSends.kt"))
         assertTrue("marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(" in mainSource("state/AppState.kt"))
         assertTrue(".async { marmotIo(block) }" in mainSource("state/AppStateForwardTransport.kt"))

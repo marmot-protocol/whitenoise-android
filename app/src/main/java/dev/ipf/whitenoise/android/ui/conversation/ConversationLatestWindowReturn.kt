@@ -75,8 +75,9 @@ internal fun newestEdgeRequest(
     controller: ConversationController,
     anchored: Boolean,
     scrollCoordinator: ConversationScrollCoordinator,
+    pagingRows: ConversationPagingRows,
 ): NewestEdgeRequest {
-    val (newestVisibleIndex, newestEdgeIndex) = newestEdgeGeometry(timelineViewport, controller)
+    val (newestVisibleIndex, newestEdgeIndex) = newestEdgeGeometry(timelineViewport, controller, pagingRows)
     val newestMessageVisible = newestVisibleIndex <= newestEdgeIndex
     val pageInFlight = controller.isLoadingPage
     val frame = controller.window.frame
@@ -155,12 +156,13 @@ internal fun parkTarget(
  * The lowest list index on screen and the newest message's list index, read together. An edit-only page has no
  * message-backed tail yet, so its newest edge is the rows below it, which keeps forward paging available.
  */
-internal fun newestEdgeGeometry(
+private fun newestEdgeGeometry(
     timelineViewport: ConversationTimelineViewport,
     controller: ConversationController,
+    pagingRows: ConversationPagingRows,
 ): Pair<Int, Int> {
-    val renderedSize = controller.timeline.count(::conversationTimelineRowVisible)
-    val trailingRowCount = controller.conversationTrailingRowCount(renderedSize)
+    val (renderedSize, pendingAttachmentCount) = pagingRows.read(controller)
+    val trailingRowCount = controller.conversationTrailingRowCount(renderedSize, pendingAttachmentCount)
     val newestEdgeIndex = conversationTimelineTailListIndex(renderedSize, trailingRowCount) ?: trailingRowCount
     val newestVisibleIndex =
         timelineViewport
@@ -175,7 +177,8 @@ internal fun newestEdgeGeometry(
 internal fun newestMessageOnScreen(
     timelineViewport: ConversationTimelineViewport,
     controller: ConversationController,
-): Boolean = newestEdgeGeometry(timelineViewport, controller).let { (visible, edge) -> visible <= edge }
+    pagingRows: ConversationPagingRows,
+): Boolean = newestEdgeGeometry(timelineViewport, controller, pagingRows).let { (visible, edge) -> visible <= edge }
 
 /**
  * Brings the transcript to its physical newest edge for Jump to newest, a landing's return to the newest and a send's

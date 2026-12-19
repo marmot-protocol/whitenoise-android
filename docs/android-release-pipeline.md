@@ -32,7 +32,7 @@ mandatory. Budget changes need a measured baseline and a documented allowance.
 
 | Workflow | Trigger & Effect | Approval boundary |
 | --- | --- | --- |
-| **Android Production Build** | Triggered on `push` to `master` (or manual dispatch). `prepare` builds and verifies the ARM64 direct APK and four-ABI Play AAB and retains the bundle for 30 days. On `master` push (or `upload_play_internal=true`), an isolated `play-internal` job verifies a passing **Android Reproducible Release Verify** run for the exact SHA and uploads the reviewed AAB to Play **internal testing only**. | `android-release-signing` for build; separate `google-play-internal` approval for Play upload |
+| **Android Production Build** | Triggered on `push` to `master` (or manual dispatch). The workflow waits up to one hour for passing full Android CI on the exact source SHA. After signing approval, `prepare` rechecks that evidence, then builds and verifies the ARM64 direct APK and four-ABI Play AAB and retains the bundle for 30 days. On `master` push (or `upload_play_internal=true`), an isolated `play-internal` job verifies a passing **Android Reproducible Release Verify** run for the exact SHA and uploads the reviewed AAB to Play **internal testing only**. | `android-release-signing` for build; separate `google-play-internal` approval for Play upload |
 | **Android Release - GitHub Draft or Play Internal** | Manual dispatch to prepare a GitHub **draft** or retry Play **internal testing only** from an existing reviewed bundle (auto-resolves the unique verified `master` bundle when `build_run_id` and `manifest_sha256` are omitted). For `play-internal`, pins the candidate and verifies a passing **Android Reproducible Release Verify** run before approval and re-verifies it after approval. | Drafts use the `android-github-draft` environment on `master`. Play requires `google-play-internal` approval. |
 | **Android GitHub Release (Tag Promotion)** | Triggered on pushing an immutable `vYYYY.MM.DD` tag on `master`. Verifies `origin/master` ancestry and passing **Android Reproducible Release Verify**, then publishes the GitHub Release from the exact reviewed bundle without rebuilding. | Release-tag-only `android-github-release` environment and maintainer/admin tag creation ruleset (`v*`) |
 | **Android Zapstore - PUBLIC Publication** | Publish the reviewed APK and listing publicly. This has no private/internal track. Fresh submissions verify a passing **Android Reproducible Release Verify** run in `prepare` before retaining submission intent or writing publicly; already-public and retained-intent runs still allow verification-only readback. | Separate manual dispatch, version-specific typed confirmation, and `zapstore-production` approval |
@@ -252,7 +252,8 @@ to upgrade the publishing tool.
 2. Merging to `master` automatically starts **Android Production Build** (and
    **Android Reproducible Release Verify**). You can also dispatch **Android
    Production Build** manually on `master`.
-3. Approve `android-release-signing`. The `prepare` job checks configuration,
+3. Once full Android CI passes for the release commit, approve
+   `android-release-signing`. The `prepare` job rechecks CI, checks configuration,
    builds both variants, checks APK package/version/signer/ABI and Play bundle
    validity, package/version/upload signer/four ABIs, and requires separate Play
    and Zapstore R8 mappings for crash retracing. Both mappings are retained in

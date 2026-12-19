@@ -6,8 +6,8 @@ channel boundary, and one immutable public release tag (`vYYYY.MM.DD`).
 
 | Branch | MarmotKit channel | Builds | Purpose |
 | --- | --- | --- | --- |
-| `develop` (default) | Daily RC (`0.20.0-rc.*`) | `White Noise Staging` (`dev.ipf.whitenoise.android.staging`) | Continuous dogfooding & fast feedback; never bump versions or changelogs here |
-| `master` | Stable only (`0.20.0`, CI enforced) | `White Noise` Production (`dev.ipf.whitenoise.android`) | Frozen 2–4 day internal soak (Play Internal + sideload APK) → zero-rebuild public release |
+| `develop` (default) | Daily RC (`X.Y.Z-rc.N`) | `White Noise Staging` (`dev.ipf.whitenoise.android.staging`) | Continuous dogfooding & fast feedback; never bump versions or changelogs here |
+| `master` | Stable only (`X.Y.Z`, CI enforced) | `White Noise` Production (`dev.ipf.whitenoise.android`) | Frozen 2–4 day internal soak (Play Internal + sideload APK) → zero-rebuild public release |
 
 For signing keys, artifact verification, Play Console specifics, and Zapstore
 publication recovery, see [android-release-pipeline.md](android-release-pipeline.md).
@@ -18,8 +18,10 @@ publication recovery, see [android-release-pipeline.md](android-release-pipeline
 - Ordinary PRs run [compilation and static Android CI checks](ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
   After merge, full Android CI verifies the latest pushed `develop` commit.
   The twice-daily staging APK is built by a separate workflow.
-- Daily MDK Release Candidates land on `develop` via `.github/workflows/marmotkit-rc-bump.yml`
-  (or `just sync-rc`).
+- The daily `marmotkit-rc-bump.yml` workflow can open a draft PR for a newer MDK
+  Release Candidate. For a manual update, use `just sync-rc` to preview the change
+  and follow the [RC sync instructions](updating-marmotkit.md#manual-rc-sync-for-develop)
+  to apply it and validate the resulting pin.
 - A scheduled build on `develop` (03:07 and 15:07 UTC, plus manual dispatch on `develop` when needed) builds
   a signed `White Noise Staging` APK (`.github/workflows/android-staging-apk.yml`)
   with `-staging-<shortsha>` appended after full Android CI passes on that exact
@@ -70,9 +72,10 @@ When Staging looks healthy and full Android CI has passed on the exact
 ## 3. Multi-day internal soak on `master`
 
 - Merging to `master` automatically starts:
-  - **Android Production Build** (`.github/workflows/android-production-release.yml`): pauses at
-    `android-release-signing` for 1-click approval, requires green full Android CI for the
-    exact `master` release commit, builds and verifies the ARM64 direct APK +
+  - **Android Production Build** (`.github/workflows/android-production-release.yml`): waits up to
+    one hour for green full Android CI on the exact `master` release commit, then
+    requests `android-release-signing` approval. It rechecks the CI evidence after
+    approval, builds and verifies the ARM64 direct APK +
     4-ABI Play AAB + R8 mappings + `release-manifest.json` (retained 30 days), and then queues
     **Play Internal** behind 1-click `google-play-internal` approval. **Play Internal** enforces
     a passing **Android Reproducible Release Verify** (`push` or `workflow_dispatch`) run for

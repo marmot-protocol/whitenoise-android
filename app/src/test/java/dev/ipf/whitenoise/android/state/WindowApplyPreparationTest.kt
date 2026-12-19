@@ -78,6 +78,29 @@ class WindowApplyPreparationTest {
         assertEquals(listOf(changedId), projected)
     }
 
+    /** A re-read of unchanged reply and nested-Markdown rows decodes new arrays and must project nothing. */
+    @Test
+    fun extendPreparationOfRereadReplyAndNestedMarkdownRowsProjectsNothing() {
+        val replyId = "aa".repeat(32)
+        val nestedId = "bb".repeat(32)
+
+        /** One native read of both rows, with freshly allocated Markdown arrays. */
+        fun read() =
+            listOf(
+                timelineRecord(replyId, 1uL, "reply")
+                    .copy(replyToMessageIdHex = "reply-1", replyPreview = replyPreview(1)),
+                timelineRecord(nestedId, 2uL, "nested").copy(contentTokens = stateBNestedMarkdown("nested")),
+            )
+        val prepared =
+            prepareWindowApply(
+                page = TimelinePageFfi(read(), hasMoreBefore = false, hasMoreAfter = false),
+                snapshot = WindowApplySnapshot(read(), emptySet(), heldOrder = mapOf(replyId to 7uL, nestedId to 8uL)),
+                replaceWindow = false,
+            )
+        assertEquals(WindowApplyMode.EXTEND, prepared.mode)
+        assertEquals(emptyList<PreparedWindowRow>(), prepared.rowsNeedingProjection)
+    }
+
     /** A non-forced window sharing no ordered row with the held ones prepares as a replacement. */
     @Test
     fun extendPreparationWithoutASharedRowFallsBackToReplace() {
@@ -293,8 +316,7 @@ class WindowApplyPreparationTest {
             messageIdHex = "reply-$index",
             sender = "reply-sender",
             plaintext = "quoted-$index",
-            contentTokens =
-                stateBMarkdown(),
+            contentTokens = stateBNestedMarkdown("quoted-$index"),
             kind = 9uL,
             mediaJson = null,
             media = emptyList(),

@@ -1086,17 +1086,7 @@ class ChatsController private constructor(
      * applying it here keeps badges and reopen dividers current even when no
      * OS notification was posted (issue #1251).
      */
-    fun applyChatListRow(row: ChatListRowFfi) {
-        if (accountRef == null) return
-        val key = chatRowKey(row.groupIdHex)
-        val current = optimisticChatListPreviewByGroup[key]?.baselineRow ?: chatRowsByGroup[key]
-        if (current == null) {
-            foldChatRow(row)
-            return
-        }
-        val merged = mergeMarkReadChatListRow(current, row) ?: return
-        foldChatRow(merged)
-    }
+    fun applyChatListRow(row: ChatListRowFfi) = applyMarkReadChatListRow(row)
 
     /**
      * Flip the archived flag on `groupIdHex` from the chat-list surface
@@ -1413,16 +1403,7 @@ class ChatsController private constructor(
     internal suspend fun markUnread(
         item: ChatListItem,
         owner: ChatListActionOwner? = captureChatListActionOwner(),
-    ): Boolean {
-        if (owner == null || !chatListActionIsCurrent(owner)) return false
-        val account = owner.accountRef
-        return !item.removedFromGroup(appState.activeAccount?.accountIdHex) &&
-            runAdmittedChatListAction(
-                owner,
-                "markUnread",
-                command = { setChatManuallyUnread(account, item.group.groupIdHex, true) },
-            ) { row -> applyChatListActionRow(row) }
-    }
+    ): Boolean = commitMarkUnread(item, owner)
 
     /** Pin or unpin one chat; newly pinned chats enter at the top of the pinned block. */
     internal suspend fun setPinned(
@@ -1613,23 +1594,18 @@ class ChatsController private constructor(
         if (isCleared) return
         val unreadAccountRef = accountRef
         val attentionReady = unreadAccountRef == null || appState.hasReadyAccountAttentionTotal(unreadAccountRef)
-        if (!presentationLifetime.isHostStarted && attentionReady) {
-            pendingStoppedRecompute = true
-            presentationLifetime.beginVisiblePublication()
-            return
-        }
-        pendingStoppedRecompute = false
+        if (deferHiddenRecompute(attentionReady)) return
         forwardTargetsRevision += 1L
         val unreadAccountIdHex = boundAccountIdHex()
         val projected = currentProjectedItems(unreadAccountIdHex)
-        if (unreadAccountRef != null) {
+        if (!attentionReady) {
             appState.updateAccountUnreadProjection(
                 accountRef = unreadAccountRef,
                 unreadCount = accountUnreadCount(projected, unreadAccountIdHex),
                 hasManualUnread = accountHasManualUnread(projected, unreadAccountIdHex),
             )
         }
-        // Hidden behind an open chat: defer projection rebuild and enrichment until the list returns (#6).
+        // Hidden without a Ready total, the projection only fed the unread fallback; publication waits for return (#6).
         if (!presentationLifetime.beginVisiblePublication()) return
         val (visible, archived) =
             partitionProjectedChatListItems(projected, unreadAccountRef, CHAT_LIST_AVATAR_WARM_ROWS)

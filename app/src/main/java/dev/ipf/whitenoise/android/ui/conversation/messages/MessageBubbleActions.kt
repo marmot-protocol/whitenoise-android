@@ -11,8 +11,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.canPublishReaction
 import dev.ipf.whitenoise.android.state.confirmedReplyTarget
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.PollMessageActionOwner
 import dev.ipf.whitenoise.android.ui.conversation.currentPollActionTarget
@@ -43,6 +45,7 @@ internal class MessageBubbleActions(
         val isPollRecord: Boolean,
         val deleted: Boolean,
         val actionsReadOnly: Boolean,
+        val localActionsRestricted: Boolean,
         val deleteCapability: MessageDeleteCapability,
         val resolveForwardPayload: () -> ForwardMessagePayload?,
         val visibleTranslation: String?,
@@ -93,7 +96,8 @@ internal class MessageBubbleActions(
     /** Hides the message on this device only, closing the dialog once the controller confirms the removal. */
     fun performDeleteForMe() {
         with(latest.value) {
-            if (surfaces.deleteInFlight) return
+            if (surfaces.deleteInFlight || !deleteCapability.canDeleteForMe) return
+            if (controller.automaticMediaBlockedByPendingInvite) return
             surfaces.deleteInFlight = true
             appState.launchMutation {
                 try {
@@ -220,7 +224,7 @@ internal class MessageBubbleActions(
     fun beginForward() {
         with(latest.value) {
             surfaces.forwardOrigin = null
-            if (deleted || actionsReadOnly) return
+            if (deleted || localActionsRestricted || controller.restrictsLocalMessageActions) return
             val forwardPayload = resolveForwardPayload() ?: return
             // Keep the dimmed menu below the picker until its window is dismissed.
             onForwardMenuHandoff()

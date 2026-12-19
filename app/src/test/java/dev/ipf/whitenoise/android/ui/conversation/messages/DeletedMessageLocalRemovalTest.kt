@@ -20,9 +20,11 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -48,6 +50,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroup
 import dev.ipf.whitenoise.android.state.hideMessageForMe
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.MsgMediaTimelineRow
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.NoDrafts
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.emptyMarkdownDocument
@@ -160,6 +163,60 @@ class DeletedMessageLocalRemovalTest {
         placeholder().performTouchInput { longClick() }
         composeRule.onNodeWithText(string(R.string.select), substring = false).assertDoesNotExist()
         composeRule.onNodeWithText(string(R.string.delete_for_me), substring = false).assertDoesNotExist()
+    }
+
+    /** The retained message menu offers only actions that can run outside the source chat. */
+    @Test
+    fun readOnlyHistoryOffersCopySelectForwardAndOnlyLocalDeletion() {
+        renderLive(composerGate = ComposerGate.NOTICE)
+        liveMessage().performTouchInput { longClick() }
+        composeRule.onNodeWithText(string(R.string.copy), substring = false).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.forward), substring = false).assertIsDisplayed()
+        composeRule.messageAction(string(R.string.select)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.reply), substring = false).assertDoesNotExist()
+        composeRule.onNodeWithTag(FOCUSED_REACTION_RAIL_TEST_TAG).assertDoesNotExist()
+        composeRule.messageAction(string(R.string.delete)).performScrollTo().performClick()
+        composeRule.onNodeWithText(string(R.string.delete_for_me), substring = false).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.delete_for_everyone), substring = false).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.cancel), substring = false).performClick()
+        composeRule.waitForIdle()
+        liveMessage().performTouchInput { longClick() }
+        composeRule.onNodeWithText(string(R.string.forward), substring = false).performClick()
+        composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertIsDisplayed()
+    }
+
+    /** A source that becomes a pending invite drops the picker and keeps the local actions closed. */
+    @Test
+    fun inviteTransitionClosesForwardPickerAndRestrictsMessageActions() {
+        val surface = renderLive(composerGate = ComposerGate.NOTICE)
+        liveMessage().performTouchInput { longClick() }
+        composeRule.onNodeWithText(string(R.string.forward), substring = false).performClick()
+        composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertIsDisplayed()
+
+        surface.updateComposerGate(ComposerGate.INVITE)
+        composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertDoesNotExist()
+
+        liveMessage().performTouchInput { longClick() }
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+        val more = string(R.string.more_message_actions)
+        if (composeRule.onAllNodesWithText(more).fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithText(more).performScrollTo().performClick()
+        }
+        composeRule.onNodeWithText(string(R.string.forward)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.select)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.delete)).assertDoesNotExist()
+    }
+
+    /** Captures the production menu shown over retained history. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun readOnlyHistoryActionMenuScreenshot() {
+        renderLive(composerGate = ComposerGate.NOTICE)
+        liveMessage().performTouchInput { longClick() }
+        composeRule.messageAction(string(R.string.select)).assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG)
+            .captureRoboImage("src/test/snapshots/read_only_history_action_menu_light.png")
     }
 
     @Test
@@ -396,11 +453,13 @@ class DeletedMessageLocalRemovalTest {
         }
     }
 
+    /** Mounts a committed message under the requested transcript policy. */
     @Suppress("LongMethod")
     private fun renderLive(
         body: String = LIVE_BODY,
         collapseLongMessages: Boolean = false,
         reactions: TimelineReactionSummaryFfi = emptyReactionSummary(),
+        composerGate: ComposerGate = ComposerGate.COMPOSER,
     ): LiveTestSurface {
         val appState = appState(backingPreferences, reactions.userReactions)
         val controller = ConversationController(appState = appState, initialGroup = group())
@@ -415,6 +474,7 @@ class DeletedMessageLocalRemovalTest {
             )
         seedTimeline(controller, item)
         lateinit var markDeleted: () -> Unit
+        val gate = mutableStateOf(composerGate)
 
         composeRule.setContent {
             var actionMenuOpen by remember { mutableStateOf(false) }
@@ -434,12 +494,17 @@ class DeletedMessageLocalRemovalTest {
                         isActionMenuOpen = actionMenuOpen,
                         onActionMenuOpenChange = { actionMenuOpen = it },
                         collapseLongMessages = collapseLongMessages,
+                        readOnly = gate.value != ComposerGate.COMPOSER,
+                        restrictLocalActions = gate.value.restrictsLocalMessageActions,
                     ).Content()
                 }
             }
         }
         composeRule.waitForIdle()
-        return LiveTestSurface { composeRule.runOnUiThread { markDeleted() } }
+        return LiveTestSurface(
+            markDeleted = { composeRule.runOnUiThread { markDeleted() } },
+            updateComposerGate = { value -> composeRule.runOnUiThread { gate.value = value } },
+        )
     }
 
     private fun appState(
@@ -592,6 +657,7 @@ class DeletedMessageLocalRemovalTest {
 
     private data class LiveTestSurface(
         val markDeleted: () -> Unit,
+        val updateComposerGate: (ComposerGate) -> Unit,
     )
 
     private class CommitControllablePreferences(

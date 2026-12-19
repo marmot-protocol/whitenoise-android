@@ -9,7 +9,8 @@
         "anchor": "fun MessageBubbleActionMenuHost(",
         "test_ids": [
           "MSG-004",
-          "MSG-040"
+          "MSG-040",
+          "MSG-055"
         ]
       },
       {

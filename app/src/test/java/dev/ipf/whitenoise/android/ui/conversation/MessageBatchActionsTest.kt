@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -405,30 +406,62 @@ class MessageBatchActionsTest {
             assertEquals(1, state.failedLocalHides)
         }
 
+    /** A delete that fails after the chat becomes restricted must not reopen selection. */
+    @Test
+    fun failedBatchDeleteRestoresSelectionOnlyWhileLocalActionsAreAllowed() =
+        runTest {
+            val failed = selection("local", 100uL, 1uL)
+            val result =
+                executeBatchDelete(
+                    attempts = batchDeleteAttempts(listOf(failed), BatchDeleteScope.LOCAL_ONLY),
+                    deleteForEveryone = { error("Only local deletion is expected") },
+                    hideLocally = { Result.failure(IOException()) },
+                )
+            val retryState = BatchDeleteRetryState.from(result)
+            val selected = mutableMapOf("previous" to selection("previous", 200uL, 2uL))
+
+            restoreBatchDeleteSelection(selected, retryState, restrictLocalActions = true)
+            assertTrue(selected.isEmpty())
+
+            restoreBatchDeleteSelection(selected, retryState, restrictLocalActions = false)
+            assertEquals(mapOf("local" to failed), selected)
+        }
+
+    /** A cancelled batch reconciles completed deletes and retains only actual failures for retry. */
     @Test
     fun cancellationEscapesWithoutBecomingAFailureOutcome() =
         runTest {
             val completed = mutableListOf<BatchDeleteOperationOutcome>()
+            val selections =
+                listOf(
+                    selection("committed", 100uL, 1uL),
+                    selection("failed", 200uL, 2uL),
+                    selection("cancel", 300uL, 3uL),
+                )
+            val cancellation = CancellationException("screen left")
             try {
                 executeBatchDelete(
-                    attempts =
-                        batchDeleteAttempts(
-                            listOf(selection("committed", 100uL, 1uL), selection("cancel", 200uL, 2uL)),
-                            BatchDeleteScope.LOCAL_ONLY,
-                        ),
+                    attempts = batchDeleteAttempts(selections, BatchDeleteScope.LOCAL_ONLY),
                     deleteForEveryone = { Result.success(Unit) },
                     hideLocally = { messageId ->
-                        if (messageId == "committed") {
-                            Result.success(Unit)
-                        } else {
-                            Result.failure(CancellationException("screen left"))
+                        when (messageId) {
+                            "committed" -> Result.success(Unit)
+                            "failed" -> Result.failure(IOException())
+                            else -> Result.failure(cancellation)
                         }
                     },
                     onOutcome = completed::add,
                 )
                 fail("Expected cancellation")
-            } catch (_: CancellationException) {
-                assertEquals(listOf("committed"), completed.map { it.attempt.selection.action.messageId })
+            } catch (failure: CancellationException) {
+                assertSame(cancellation, failure)
+                assertEquals(listOf("committed", "failed"), completed.map { it.attempt.selection.action.messageId })
+                val selected = selections.associateByTo(mutableMapOf()) { it.action.messageId }
+                val retry =
+                    reconcileCancelledBatchDelete(selected, completed, null, restrictLocalActions = false)
+                assertEquals(setOf("failed", "cancel"), selected.keys)
+                assertEquals(listOf("failed"), retry?.failedAttempts?.map { it.selection.action.messageId })
+                assertNull(reconcileCancelledBatchDelete(selected, completed, retry, restrictLocalActions = true))
             }
         }
 

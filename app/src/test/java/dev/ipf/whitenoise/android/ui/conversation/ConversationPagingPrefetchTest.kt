@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.state.ConversationPagingTraceSection
+import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.localTimelineMessage
+import dev.ipf.whitenoise.android.state.timelineAppMessage
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,6 +13,25 @@ import org.junit.Test
 
 /** The scroll-driven decisions behind an older page: when to fetch, and which row to report as the window anchor. */
 class ConversationPagingPrefetchTest {
+    /** Repeated layout reads skip ordinary rows and walk a mixed publication only once. */
+    @Test
+    fun pagingRowCountsReuseTheCurrentTimelinePublication() {
+        val pagingRows = ConversationPagingRows(MutableStateFlow(emptyMap()))
+        val messages = List(200) { localTimelineMessage(timelineAppMessage(it.toString())) }
+        val ordinary = CountingPagingTimeline(messages)
+        val edit = localTimelineMessage(timelineAppMessage("edit").copy(kind = 1009uL))
+        val mixed = CountingPagingTimeline(listOf(edit) + messages.drop(1))
+
+        repeat(120) {
+            assertEquals(200, pagingRows.read(ordinary, false, null, "group").renderedSize)
+        }
+        assertEquals(0, ordinary.rowsRead)
+        repeat(120) {
+            assertEquals(199, pagingRows.read(mixed, true, null, "group").renderedSize)
+        }
+        assertEquals(200, mixed.rowsRead)
+    }
+
     /** The page behind the oldest row is fetched only once the reader is within the prefetch margin. */
     @Test
     fun prefetchArmsOnlyWithinTheMargin() {
@@ -164,5 +187,20 @@ class ConversationPagingPrefetchTest {
         const val OLDEST_ROW = 40
         val MESSAGE_ID = "ab".repeat(32)
         val OTHER_ID = "cd".repeat(32)
+    }
+}
+
+/** An immutable test timeline that records how many rows a paging projection inspected. */
+internal class CountingPagingTimeline(
+    private val rows: List<TimelineMessage>,
+) : AbstractList<TimelineMessage>() {
+    var rowsRead = 0
+        private set
+    override val size: Int get() = rows.size
+
+    /** Counts each inspected row. */
+    override fun get(index: Int): TimelineMessage {
+        rowsRead++
+        return rows[index]
     }
 }

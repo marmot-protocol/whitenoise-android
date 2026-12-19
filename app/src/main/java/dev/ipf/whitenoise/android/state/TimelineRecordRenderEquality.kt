@@ -1,7 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelineReplyPreviewFfi
+import dev.ipf.whitenoise.android.core.markdownDocumentsContentEqual
 
 /**
  * Whether two timeline records would render the same bubble. Ephemeral observation and ordering
@@ -35,10 +36,10 @@ private fun timelineRecordBodyEqual(
     b: TimelineMessageRecordFfi,
 ): Boolean =
     a.plaintext == b.plaintext &&
-        markdownDocumentsRenderEqual(a.contentTokens, b.contentTokens) &&
+        markdownDocumentsContentEqual(a.contentTokens, b.contentTokens) &&
         a.tags == b.tags &&
         a.replyToMessageIdHex == b.replyToMessageIdHex &&
-        a.replyPreview == b.replyPreview &&
+        replyPreviewsRenderEqual(a.replyPreview, b.replyPreview) &&
         a.mediaJson == b.mediaJson &&
         a.media == b.media &&
         a.poll == b.poll &&
@@ -79,11 +80,15 @@ private fun timelineRecordAnnotationsEqual(
         a.importedFrom == b.importedFrom &&
         a.historyImportProvenance == b.historyImportProvenance
 
-/** Compares parsed Markdown while preserving byte-array content semantics for blank-line metadata. */
-private fun markdownDocumentsRenderEqual(
-    a: MarkdownDocumentFfi,
-    b: MarkdownDocumentFfi,
+/** Compares quoted replies field by field, with their Markdown compared by content rather than array identity. */
+private fun replyPreviewsRenderEqual(
+    a: TimelineReplyPreviewFfi?,
+    b: TimelineReplyPreviewFfi?,
 ): Boolean =
-    a.truncated == b.truncated &&
-        a.blocks == b.blocks &&
-        a.blankLinesBefore.contentEquals(b.blankLinesBefore)
+    a === b ||
+        (
+            a != null &&
+                b != null &&
+                markdownDocumentsContentEqual(a.contentTokens, b.contentTokens) &&
+                a.copy(contentTokens = b.contentTokens) == b
+        )

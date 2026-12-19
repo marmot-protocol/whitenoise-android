@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.isEligibleForwardTarget
 import dev.ipf.whitenoise.android.state.isForwardTargetDmPeerBlocked
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.sendAgentRequest
 import dev.ipf.whitenoise.android.state.textSendAccount
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
@@ -314,9 +315,12 @@ class BlockedDmOutboundGateTest {
                         isActionMenuOpen = menuOpen.value,
                         onActionMenuOpenChange = { menuOpen.value = it },
                         readOnly = readOnly.value,
+                        restrictLocalActions = controller.restrictsLocalMessageActions,
                     ).Content()
                 }
                 composeRule.waitForIdle()
+                composeRule.onNodeWithText(context.getString(R.string.forward)).assertDoesNotExist()
+                composeRule.onNodeWithText(context.getString(R.string.select)).assertDoesNotExist()
                 clickMessageMenuDelete(context)
                 composeRule.onNodeWithText(context.getString(R.string.delete_for_me)).assertIsDisplayed()
                 composeRule.onNodeWithText(context.getString(R.string.delete_for_everyone)).assertDoesNotExist()

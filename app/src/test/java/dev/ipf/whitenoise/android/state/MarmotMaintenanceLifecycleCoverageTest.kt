@@ -2,14 +2,15 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Invariant gate for MDK maintenance pause/resume pairing (#3580):
+ * Invariant gate for MDK maintenance pause/resume pairing (#3580, #5641):
  * foreground/background/task-removal edges, runtime startup/replacement, account inventory changes,
  * and background push/notification wakes stay wired to [MarmotMaintenanceLifecycle], and all native
- * pause/resume calls stay off-main on `marmotIoDispatcher`.
+ * pause/resume calls stay off-main on `marmotTransferDispatcher` away from `marmotIoDispatcher`.
  */
 class MarmotMaintenanceLifecycleCoverageTest {
     private val appState = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AppState.kt")
@@ -64,10 +65,11 @@ class MarmotMaintenanceLifecycleCoverageTest {
         assertTrue(pushWakeRecovery.contains("withMaintenanceWakeLease { appState.marmotTransfer("))
     }
 
-    /** Verifies native pause/resume calls stay off-main on `marmotIoDispatcher` and propagate cancellation. */
+    /** Verifies native pause/resume calls stay off-main on `marmotTransferDispatcher` and propagate cancellation. */
     @Test
     fun nativeMaintenanceCallsStayOffMainAndPropagateCancellation() {
-        assertTrue(appState.contains("newMaintenanceLifecycle(marmotIoDispatcher,"))
+        assertTrue(appState.contains("newMaintenanceLifecycle(marmotTransferDispatcher,"))
+        assertFalse(appState.contains("newMaintenanceLifecycle(marmotIoDispatcher,"))
         assertTrue(binding.contains("ioDispatcher = ioDispatcher"))
         val drainBody = lifecycle.functionBody("drainAccount")
         assertTrue(drainBody.contains("runCatchingCancellable"))

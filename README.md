@@ -15,6 +15,19 @@ For UI work, the [Android design guide](docs/android-ui-patterns.md) explains
 which choices come from Material, which belong to White Noise, and how to
 review them using examples from the app.
 
+## Local setup
+
+Use JDK 17 and the Android SDK platform matching the `compileSdk` in
+[app/build.gradle.kts](app/build.gradle.kts), currently Android 37.1. Set
+`JAVA_HOME` to your JDK and configure the SDK location in Android Studio or
+`local.properties`. Install `just` and Bash for the recipes below, or use the
+Gradle wrapper directly. Use Android SDK Platform-Tools for device commands.
+
+APK packaging prepares the native media decoder. On Linux x86_64, install
+Python 3.12 or later and the NDK pinned in `app/build.gradle.kts`. On macOS,
+follow the [decoder cache setup](native/media-decoder/README.md#reusing-the-decoder-cache-on-macos)
+for the checkout and ABIs you want to build.
+
 ## Common Commands
 
 ```bash
@@ -74,8 +87,9 @@ batch related edits into one candidate push, reuse matching results, retry diagn
 transient failures selectively, and request preview APKs only when testing needs them.
 Core code validation and final readiness/merge requirements remain mandatory.
 
-Every pull request or push to `master` or `develop` starts
-`.github/workflows/android-ci.yml`. The workflow uses read-only credentials and public build inputs. Existing detekt findings remain frozen in
+[Android CI](.github/workflows/android-ci.yml) runs for pull requests targeting
+`develop` or `master` and for pushes to both branches. It uses read-only
+credentials and public build inputs. Existing detekt findings remain frozen in
 `config/detekt/detekt-baseline.xml`.
 
 With the queue precheck switch unset, ready PRs into `master` run the complete Zapstore unit,
@@ -88,12 +102,14 @@ distributions. Separate runners shorten the serial path while repeating setup.
 Compare wall time and summed runner minutes. Local contributors can use
 `-PciTestForks=3` when appropriate for their machine.
 
-Ordinary `develop` PRs compile Play and Zapstore app, unit-test and instrumented-test sources
-and run static checks. Visual changes use the precheck,
-including hosted Zapstore screenshot verification. The same precheck serves
-eligible `master` PRs with `ANDROID_CI_MODE=merge-queue`. The full matrix runs on
-`develop` pushes, in every `master` merge group, and on PRs with risky inputs or
-`ci:full`. A separate workflow cancels older `develop` push runs after checking
+Ordinary `develop` PRs compile Play and Zapstore app, unit-test and
+instrumented-test sources, run static checks, and run changed JVM test classes
+when CI can identify them. Visual changes use the Zapstore screenshot precheck
+unless the diff or `ci:full` selects full CI. The same precheck serves eligible
+`master` PRs with `ANDROID_CI_MODE=merge-queue`. Full core CI runs on `develop`
+pushes, in `master` merge groups and on PRs selected for full CI. The unsigned
+production and staging R8 jobs run on full PRs and in merge groups. A separate
+workflow cancels older `develop` push runs after checking
 the current tip. Set `ANDROID_DEVELOP_CI_MODE=full` to restore the full PR
 matrix on `develop`. See the [CI request policy](docs/ci-request-policy.md#queue-gated-pr-feedback-and-full-integration).
 
@@ -105,18 +121,22 @@ Before a `develop` PR is ready for review, run the
 [local precommit gate](docs/ci-request-policy.md#local-precommit-gate) and record
 the results in the PR.
 A direct merge into `master` requires full current-base qualification. The queue
-requires fresh full integration validation plus independent authorization.
+requires fresh full integration validation. Follow the [merge queue guide](docs/android-serial-merge-queue.md)
+for approval policy and verify the live required checks.
 
-Only ordinary Markdown changes in the complete PR diff can use the docs shortcut;
-tooling/manual-guide/metadata validators still run. The complete diff retains
+When full CI is not selected, the docs shortcut applies if every file in the
+complete PR diff matches the [documentation allowlist](scripts/check_ci_changes.py).
+Tooling, manual-guide and
+metadata validators and the required aggregate still run. The complete diff retains
 earlier code changes during docs fixups. Compose compiler reports run on eligible
 branch pushes, nightly and manual dispatch. Unsigned reproduction remains a
 risk-selected supplemental campaign, including on merge groups. Separate release workflows retain their
 conservative qualification policy;
 release qualification remains tied to the exact release candidate.
 
-Each full unit suite runs as four parallel shards per distribution, selected by a
-hash of the top-level test class name (`-PciTestShard`/`-PciTestShardCount`). A
+Each full unit suite runs as four parallel shards per distribution, using measured
+class weights where available and a class-name hash for unmeasured classes
+(`-PciTestShard`/`-PciTestShardCount`). A
 separate `coverage` job merges the Zapstore shards' Kover binary reports
 (`kover-binary-Zapstore-<shard>`) with the compiled classes from shard 0
 (`kover-classes-Zapstore`), applies the coverage gate and floors, and checks that
@@ -150,8 +170,9 @@ the pinned setup action. Unit-test jobs use two forks to fit the hosted
 runner's memory. The path-filtered campaigns (release runtime, reproducible
 build, instrumented tests) and PR screenshots also use GitHub-hosted runners.
 
-`.github/workflows/invariant-gate.yml` runs on every pull request to `master`,
-including description edits, without compiling anything. The checker script runs
+The [invariant gate workflow](.github/workflows/invariant-gate.yml) runs when
+pull requests targeting `develop` or `master` are opened, edited, reopened or
+updated with commits. It does not compile the app. The checker script runs
 from the base revision, and the pull request's registry is fetched through the API
 as data. The workflow file itself is protected by review, not by the
 check; see the registry page for what is and is not protected. A pull request that closes a bug
@@ -172,13 +193,13 @@ permissions and results stay explicit:
 - `.github/workflows/dependency-submission.yml` supplies GitHub's dependency
   graph with the resolved Gradle graph after each `develop` or `master` update so repository
   vulnerability alerts can evaluate direct and transitive Gradle dependencies.
-  Only this submission workflow receives `contents: write`.
+  The submission job needs `contents: write` to update the graph.
 
 Both security workflows pin every third-party action to a full commit SHA,
 cancel superseded work, and have bounded job timeouts. CodeQL's Gradle setup
 reuses dependencies but always compiles under the extractor; the dependency-submission action
 manages its own Gradle execution. Dependency submission runs only from trusted
-`develop` and `master` pushes because it is the sole workflow with `contents: write`.
+`develop` and `master` pushes, using the dependency snapshot for the pushed branch.
 
 Pushes to `master` also run `.github/workflows/android-instrumented.yml`, a
 separate emulator workflow for `:app:connectedDevZapstoreDebugAndroidTest`
@@ -284,7 +305,7 @@ emulator — and cover onboarding, chat lists, conversations, settings, media,
 account switching, and other committed UI states across themes and accessibility
 configurations.
 
-Robolectric 4.17 on JDK 17+ needs explicit Java module openings. The shared
+Robolectric uses explicit Java module openings on JDK 17 and later. The shared
 `tasks.withType<Test>()` configuration in `app/build.gradle.kts` supplies the
 [upstream-required flags](https://robolectric.org/getting-started/#running-with-java-17-and-higher)
 to unit-test JVMs, including screenshot and synthetic-corpus replay tasks.
@@ -313,6 +334,14 @@ screen that renders it. Run the control’s screenshot tests and all affected
 screen tests on both Play and Zapstore. For example, a change to
 `FullSpectrumColorPicker` needs `FullSpectrumColorPickerScreenshotTest`,
 `ActionColorScreenshotTest` and `ChatBubbleColorsPreviewScreenshotTest`.
+
+For settings changes, compare the proposed screenshots with the current
+baselines and check the row controls separately from the value indicators.
+Include dialogs and sheets that show the changed rows behind them.
+Keep leading icons on settings buttons when simplifying the displayed value
+or its source. Cover required affordances with assertions that fail if they
+disappear, even after the screenshots are regenerated. Rerun edited test
+classes after the final test change.
 
 **Re-baseline after an intentional UI change.** When you deliberately change a
 covered composable, regenerate the baselines and commit the updated PNGs:
@@ -452,9 +481,9 @@ notes, and store assets together, run:
 just production-release <version>
 ```
 
-The manual **Android Production Build** workflow creates the candidate without
-publishing. A separate workflow distributes reviewed artifacts to a GitHub draft
-or Play internal testing. Public Zapstore publication requires its own workflow,
+The manual **Android Production Build** workflow prepares the candidate. Leave
+`upload_play_internal` off to build without uploading to Play. A separate workflow
+can distribute a reviewed bundle to a GitHub draft or Play internal testing. Public Zapstore publication requires its own workflow,
 version-specific confirmation, and protected-environment approval.
 
 The verified bundle is written to `build/production-release/`. Zapstore and
@@ -478,10 +507,12 @@ required. After one successful preparation, Gradle `--offline` builds reuse the
 verified artifact from the Gradle user-home cache. Set
 `WHITENOISE_MARMOTKIT_CACHE_DIR` only when an explicit shared cache location is
 needed.
-For an air-gapped first build, provide the exact pinned ZIP with
-`-Pwhitenoise.marmotkit.artifactFile=/path/to/marmotkit-android-0.9.12.zip`
-or `WHITENOISE_MARMOTKIT_ARTIFACT_FILE`; the same checksum and provenance checks
-still apply.
+To prepare MarmotKit without network access, use the ZIP named by `artifact-url`
+in the current `MARMOT_VERSION` lock. Pass
+`-Pwhitenoise.marmotkit.artifactFile=/path/to/pinned-marmotkit.zip` or set
+`WHITENOISE_MARMOTKIT_ARTIFACT_FILE` to that file. Checksum and provenance
+verification still run. An offline Gradle build also needs the SDK and cached
+Gradle dependencies.
 Python 3 is required for artifact preparation. Gradle selects `python3` on
 Unix-like hosts and `python` on Windows; set `WHITENOISE_PYTHON` to override the
 executable name or path.

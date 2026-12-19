@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.R
@@ -17,28 +18,32 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Keeps the production history owner mounted across the Details-to-Links transition. */
+/** Keeps the production history owner mounted across Details and its Shared destination. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun SharedLinksTestRoute(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    attachmentCategories: Set<AttachmentCategoryFfi> = emptySet(),
     onJumpToMessage: (String) -> Unit,
 ) {
-    var inLibrary by remember { mutableStateOf(false) }
-    val tiles = rememberSharedMediaTiles(controller, appState, inLibrary)
-    if (inLibrary) {
-        MediaLibraryRoute(
-            tiles,
-            history = null,
+    var selected by remember { mutableStateOf<SharedContentCategory?>(null) }
+    val tiles = rememberSharedMediaTiles(controller, appState, selected != null)
+    val category = selected
+    if (category != null) {
+        SharedContentDestination(
+            tiles = tiles,
+            history = attachmentCategories,
             controller = controller,
             appState = appState,
-            category = SharedContentCategory.Links,
-            onBack = { inLibrary = false },
+            selectedCategory = category,
+            onSelectCategory = { selected = it },
+            onBack = { selected = null },
             onJumpToMessage = onJumpToMessage,
         )
     } else if (tiles.urls.isNotEmpty()) {
-        TextButton(onClick = { inLibrary = true }) { Text(stringResource(R.string.shared_content_in_chat)) }
+        val firstCategory = tiles.sharedCategories(attachmentCategories).first()
+        TextButton(onClick = { selected = firstCategory }) { Text(stringResource(R.string.shared_content_in_chat)) }
     }
 }
 
@@ -48,6 +53,11 @@ internal class SharedLinksHistoryFixture(
     private val older: TimelinePageFfi,
 ) : AutoCloseable {
     private val headReads = AtomicInteger()
+
+    /** Counts the presence probe and any later reads from the newest page. */
+    val headReadCount: Int
+        get() = headReads.get()
+
     val fullReadStarted = CountDownLatch(1)
     val releaseFullRead = CountDownLatch(1)
     val olderPageStarted = CountDownLatch(1)

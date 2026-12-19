@@ -25,6 +25,20 @@ internal fun ChatsController.updateChatListHostStarted(started: Boolean) {
     if (resumed) flushStoppedChatListCatchUp(previousShownKeys)
 }
 
+/**
+ * While the list is hidden and MDK's complete attention total is Ready, the badge needs no row projection, so a
+ * recompute only marks the visible publication pending for return. A started host still advances the forward-target
+ * revision for mounted readers (the open chat, forward and share sheets); a stopped host defers it to start.
+ */
+internal fun ChatsController.deferHiddenRecompute(attentionReady: Boolean): Boolean {
+    val deferred = attentionReady && !presentationLifetime.isShown
+    pendingStoppedRecompute = deferred && !presentationLifetime.isHostStarted
+    if (!deferred) return false
+    if (!pendingStoppedRecompute) forwardTargetsRevision += 1L
+    presentationLifetime.beginVisiblePublication()
+    return true
+}
+
 /** Runs deferred profile, entering-avatar decode, and forward-target catch-up after a stopped background interval. */
 internal fun ChatsController.flushStoppedChatListCatchUp(previousShownKeys: Set<String> = emptySet()) {
     if (pendingStoppedRecompute) {
@@ -179,8 +193,8 @@ internal fun ChatsController.foldChatRow(
     val folded =
         when {
             current == null -> row
-            trigger != null -> reduceSubscriptionChatListRow(current, row, trigger)
-            else -> row
+            trigger != null -> reduceSubscriptionChatListRow(current, row.reusingMarkdownOf(current), trigger)
+            else -> row.reusingMarkdownOf(current)
         }
     val observesNewActivity = observesSubscriptionActivity(current, folded, trigger)
     if (current != null && row.unreadCount > folded.unreadCount) {
@@ -190,6 +204,7 @@ internal fun ChatsController.foldChatRow(
         )
     }
     if (folded == current) {
+        appState.attachedChatList.noteIncomingManualUnread(accountRef, current, folded, trigger, recomputeNow = true)
         settleInvitationFromMdk(folded)
         appState.publishConversationChatListRow(accountRef, folded)
         return
@@ -212,6 +227,8 @@ internal fun ChatsController.foldChatRow(
                 materializeOptimisticChatListPreview(key, state)
             }
         }
+    appState.attachedChatList.noteIncomingManualUnread(accountRef, current, effectivePublicationRow, trigger)
+    reconcileCachedReadRowActions(key, current, effectivePublicationRow)
     appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
     if (membershipChanged) noteMaterializedGroupMembershipChanged(removal = MembershipRemoval.None)
     settleInvitationFromMdk(effectivePublicationRow)
@@ -274,12 +291,17 @@ internal fun ChatsController.replaceChatRows(
         val effectivePublicationRow =
             replaceChatRow(
                 key = key,
-                row = row,
+                row = row.reusingMarkdownOf(previous),
                 previous = previous,
                 previousSequence = previousSequences[key],
                 wasMaterialized = wasMaterialized,
                 optimisticState = optimisticChatListPreviewByGroup[key],
             )
+        appState.attachedChatList.noteIncomingManualUnread(
+            accountRef = accountRef,
+            previous = previous,
+            accepted = effectivePublicationRow,
+        )
         appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
         settleInvitationFromMdk(effectivePublicationRow)
     }

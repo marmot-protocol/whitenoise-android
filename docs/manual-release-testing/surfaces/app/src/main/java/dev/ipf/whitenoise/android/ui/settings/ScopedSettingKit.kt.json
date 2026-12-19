@@ -43,6 +43,14 @@
     ],
     "composable_surfaces": [
       {
+        "surface": "Scoped Chat settings and Chat defaults row",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
+        "anchor": "fun SettingsGroupScope.scopedSettingRow(",
+        "test_ids": [
+          "SET-124"
+        ]
+      },
+      {
         "surface": "ScopedSettingPicker",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ScopedSettingKit.kt",
         "anchor": "fun <T : Any> ScopedSettingPicker(",

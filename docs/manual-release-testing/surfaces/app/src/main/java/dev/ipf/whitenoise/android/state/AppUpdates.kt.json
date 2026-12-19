@@ -8,6 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppUpdates.kt",
         "anchor": "suspend fun refreshIfStale(",
         "test_ids": [
+          "NTF-013",
           "SYS-008"
         ]
       }

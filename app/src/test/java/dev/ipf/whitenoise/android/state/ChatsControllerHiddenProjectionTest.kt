@@ -1,0 +1,136 @@
+package dev.ipf.whitenoise.android.state
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountAttentionEntryFfi
+import dev.ipf.marmotkit.AccountAttentionSnapshotFfi
+import dev.ipf.marmotkit.AccountAttentionStateFfi
+import dev.ipf.marmotkit.AccountAttentionTotalFfi
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowTrace
+
+/** Counts full chat-list projections while a conversation covers the list, using the production trace slice. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class ChatsControllerHiddenProjectionTest {
+    /** Starts each case with an empty, enabled platform trace so only its own projections count. */
+    @Before
+    fun enableTracing() {
+        ShadowTrace.reset()
+        ShadowTrace.setEnabled(true)
+    }
+
+    /** Leaves no fake trace state for another test. */
+    @After
+    fun resetTracing() = ShadowTrace.reset()
+
+    /** A Ready native total owns the badge, so hidden updates project nothing and return projects once. */
+    @Test
+    fun readyTotalSkipsHiddenProjectionsAndReturnPublishesTheLatestRowsOnce() {
+        val appState = testAppState()
+        appState.runtimeMirrors.attention.install(readySnapshot(unread = 7uL))
+        withController(appState) { controller ->
+            val revision = controller.forwardTargetsRevision
+            val badge = appState.unreadCountForAccount(ACCOUNT_REF)
+            ShadowTrace.reset()
+            ShadowTrace.setEnabled(true)
+            controller.setChatListVisible(false)
+            repeat(3) { update ->
+                controller.applyChatListRow(unreadRow(count = (update + 2).toULong()))
+                controller.recompute()
+            }
+            assertEquals("hidden updates must not project the list", 0, projections())
+            assertTrue("mounted sheets still observe hidden updates", controller.forwardTargetsRevision > revision)
+            assertEquals("a fold must not replace a Ready total", badge, appState.unreadCountForAccount(ACCOUNT_REF))
+            controller.setChatListVisible(true)
+            assertEquals("return projects the latest rows exactly once", 1, projections())
+            val shown = controller.items.single()
+            assertEquals(4uL, shown.projection?.unreadCount)
+            assertEquals(badge, appState.unreadCountForAccount(ACCOUNT_REF))
+        }
+    }
+
+    /** Without a Ready total the hidden recompute still projects, because its fold is the badge's only source. */
+    @Test
+    fun missingTotalKeepsTheHiddenUnreadFallback() {
+        val appState = testAppState()
+        withController(appState) { controller ->
+            ShadowTrace.reset()
+            ShadowTrace.setEnabled(true)
+            controller.setChatListVisible(false)
+            controller.applyChatListRow(unreadRow(count = 5uL))
+            controller.recompute()
+            assertTrue(projections() > 0)
+            assertEquals(5uL, appState.unreadCountForAccount(ACCOUNT_REF))
+        }
+    }
+
+    /** Seeds one published row through the real controller, runs [block] and clears the controller. */
+    private fun withController(
+        appState: WhiteNoiseAppState,
+        block: (ChatsController) -> Unit,
+    ) {
+        val controller =
+            ChatsController(
+                appState = appState,
+                initialAccountRef = ACCOUNT_REF,
+                memberSnapshotLoader = { _, _ -> emptyList() },
+            )
+        try {
+            controller.setChatListVisible(false)
+            controller.applyChatListRow(row())
+            controller.applyLocalGroupUpdate(
+                StateRecords.groupRecord(groupIdHex = GROUP, nostrGroupIdHex = "nostr-$GROUP", name = GROUP),
+            )
+            controller.setChatListVisible(true)
+            block(controller)
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Full retained-window projections recorded since the last trace reset. */
+    private fun projections(): Int = ShadowTrace.getPreviousSections().count { it == CHAT_LIST_PROJECTION_TRACE }
+
+    /** The seeded native row with no unread messages. */
+    private fun row() =
+        StateRecords.chatListRow(
+            groupIdHex = GROUP,
+            title = GROUP,
+            conversationCreatedAt = 1uL,
+            activitySortAt = 1uL,
+        )
+
+    /** A newer native update carrying [count] unread messages. */
+    private fun unreadRow(count: ULong) = row().copy(hasUnread = true, unreadCount = count, updatedAt = 1uL + count)
+
+    /** A complete MDK attention total for the test account. */
+    private fun readySnapshot(unread: ULong): AccountAttentionSnapshotFfi {
+        val total = AccountAttentionTotalFfi(unread, 0uL, unread, 0uL)
+        val entry = AccountAttentionEntryFfi(ACCOUNT_ID, AccountAttentionStateFfi.Ready(total))
+        return AccountAttentionSnapshotFfi("generation", 1uL, listOf(entry))
+    }
+
+    /** An in-memory account shell with no native runtime. */
+    private fun testAppState(): WhiteNoiseAppState =
+        WhiteNoiseAppState(
+            context = ApplicationProvider.getApplicationContext<Context>(),
+            draftStore = DraftStore(NoOpDraftPersistence),
+            accountIdHexResolver = { null },
+            accounts = listOf(StateRecords.accountSummary(label = ACCOUNT_REF, accountIdHex = ACCOUNT_ID)),
+            activeAccountRef = ACCOUNT_REF,
+        )
+
+    private companion object {
+        const val ACCOUNT_REF = "account"
+        const val GROUP = "group-a"
+        val ACCOUNT_ID = "a".repeat(64)
+    }
+}
