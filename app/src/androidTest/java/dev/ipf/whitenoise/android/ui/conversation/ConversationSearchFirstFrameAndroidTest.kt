@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -11,30 +13,49 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ResponsivenessDeviceAcceptance
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationJumpOutcome
 import dev.ipf.whitenoise.android.state.ConversationWindowUnchangedReason
+import dev.ipf.whitenoise.android.state.HEADER_SHORTCUTS_SETTING
+import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
+import dev.ipf.whitenoise.android.state.SettingScope
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineGroupRoster
 import dev.ipf.whitenoise.android.state.conversationTimelineMemberSnapshot
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.notificationChatListRow
+import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,6 +66,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Observes the viewport on the real Android draw that first exposes a global search result. */
 @PullRequestDeviceSmoke
+@ResponsivenessDeviceAcceptance
 @RunWith(AndroidJUnit4::class)
 class ConversationSearchFirstFrameAndroidTest {
     @get:Rule
@@ -55,6 +77,60 @@ class ConversationSearchFirstFrameAndroidTest {
 
     @Test
     fun olderSearchHitSurvivesPauseDuringFirstPlacement() = assertFirstDrawAtHit(pauseDuringPlacement = true)
+
+    /** A real Close tap restores the painted bookmark while the older page is still suspended. */
+    @Test
+    fun closingSearchReturnsToTheLoadedMessageWhileAnOlderPageIsInFlight() {
+        val context = composeRule.activity
+        val store = "search-return-${System.nanoTime()}"
+        val fixture =
+            composeRule.runOnUiThread {
+                OlderSearchHitFixture(context.getSharedPreferences(store, Context.MODE_PRIVATE))
+            }
+        val releasePage = CompletableDeferred<Unit>()
+        try {
+            runBlocking { withContext(Dispatchers.Main.immediate) { fixture.prepareSearchReturn(releasePage) } }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
+            composeRule.setContent { fixture.RenderConversation(0.dp, routeInMotion = false, focusFromSearch = false) }
+            val transcript = composeRule.onNode(hasScrollToIndexAction())
+            transcript.performTouchInput {
+                swipeDown(startY = top + height * 0.2f, endY = bottom - height * 0.1f, durationMillis = 450L)
+            }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+                fixture.viewport.get()?.mode is ConversationScrollMode.ReadingHistory
+            }
+            composeRule.waitForIdle()
+            val saved = checkNotNull(fixture.viewport.get()).anchor
+            checkNotNull(saved.messageId)
+            composeRule.onNodeWithTag(CONVERSATION_HEADER_SEARCH_TAG).performClick()
+            transcript.performScrollToIndex(25)
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+                fixture.viewport
+                    .get()
+                    ?.anchor
+                    ?.messageId
+                    ?.let { it != saved.messageId } == true
+            }
+            composeRule.runOnUiThread { fixture.loadOlderPage() }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.olderPageBlocked }
+
+            val closeDescription = context.getString(R.string.conversation_search_close)
+            composeRule.onNodeWithContentDescription(closeDescription).performClick()
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+                fixture.viewport
+                    .get()
+                    ?.anchor
+                    ?.let { it.messageId == saved.messageId && it.pixelOffset == saved.pixelOffset } == true
+            }
+            assertTrue(fixture.olderPageBlocked)
+        } finally {
+            composeRule.runOnUiThread {
+                fixture.controller.onCleared()
+                releasePage.complete(Unit)
+            }
+            context.deleteSharedPreferences(store)
+        }
+    }
 
     private fun assertFirstDrawAtHit(pauseDuringPlacement: Boolean) {
         val activity = composeRule.activity
@@ -130,7 +206,9 @@ class ConversationSearchFirstFrameAndroidTest {
 private const val DRAW_TIMEOUT_MS = 10_000L
 
 /** The recent page excludes the hit and the exact jump returns enough newer rows to require scrolling. */
-private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
+private class OlderSearchHitFixture(
+    preferences: SharedPreferences? = null,
+) : ConversationScrollEvidenceSink {
     private val group = conversationTimelineTestGroup()
     private val members = conversationTimelineMemberSnapshot()
     private val rows =
@@ -155,7 +233,7 @@ private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
         }
     private val liveSubscriptions = ScriptedConversationLiveSubscriptions(listOf(window), group).subscriptions
     private val appState =
-        conversationTimelineTestAppState(liveSubscriptions).also {
+        conversationTimelineTestAppState(liveSubscriptions, preferences = preferences).also {
             WhiteNoiseAppState::class.java
                 .getDeclaredMethod("setPhase", AppPhase::class.java)
                 .apply { isAccessible = true }
@@ -189,8 +267,25 @@ private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
     val completedRootDraws = AtomicInteger()
     val firstDraw = AtomicReference<ConversationTranscriptDraw?>()
     val placementActive = AtomicBoolean()
+    val viewport = AtomicReference<ConversationViewportEvidence>()
+    val olderPageBlocked: Boolean get() = controller.isLoadingOlder && window.backwardsCallCount > 0
 
+    /** Holds the fixture's older-page response and exposes the real search shortcut in the header. */
+    suspend fun prepareSearchReturn(release: CompletableDeferred<Unit>) {
+        window.beforeBackwardsReply = { release.await() }
+        appState
+            .saveSetting(HEADER_SHORTCUTS_SETTING, SettingScope.Device, listOf(HeaderShortcut.Search))
+            .getOrThrow()
+    }
+
+    /** Starts a real controller page using the fixture's held native reply. */
+    fun loadOlderPage() {
+        CoroutineScope(Dispatchers.Main.immediate).launch { controller.loadOlderTimelinePage() }
+    }
+
+    /** Records the actual viewport and observes when the search-hit placement starts. */
     override fun onViewport(snapshot: ConversationViewportEvidence) {
+        viewport.set(snapshot)
         val jump = snapshot.mode as? ConversationScrollMode.ProgrammaticJump
         placementActive.set(jump?.reason == ConversationScrollReason.FocusMessage && jump.targetMessageId == targetId)
     }
@@ -201,10 +296,12 @@ private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
         if (frame.controller === controller) firstDraw.compareAndSet(null, frame)
     }
 
+    /** Mounts the conversation with an optional first-draw search target. */
     @Composable
     fun RenderConversation(
         searchChromeInset: Dp,
         routeInMotion: Boolean,
+        focusFromSearch: Boolean = true,
     ) {
         ObserveRootDraws()
         CompositionLocalProvider(LocalConversationScrollEvidenceSink provides this) {
@@ -215,8 +312,8 @@ private class OlderSearchHitFixture : ConversationScrollEvidenceSink {
                         chat = chat,
                         controller = controller,
                         onBack = {},
-                        focusMessageId = targetId,
-                        focusFromSearch = true,
+                        focusMessageId = targetId.takeIf { focusFromSearch },
+                        focusFromSearch = focusFromSearch,
                         chatListOpen = true,
                         routeTransitionInProgress = routeInMotion,
                     )

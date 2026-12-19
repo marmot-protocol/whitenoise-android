@@ -6,6 +6,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -44,13 +46,17 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.PullRequestDeviceSmoke
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ResponsivenessDeviceAcceptance
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.timelinePage
+import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -62,6 +68,7 @@ import org.junit.runner.RunWith
 
 /** Actual chat-list navigation and row ownership on an emulator, using local authoritative projections. */
 @PullRequestDeviceSmoke
+@ResponsivenessDeviceAcceptance
 @RunWith(AndroidJUnit4::class)
 class ChatListContinuityAndroidTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -72,6 +79,8 @@ class ChatListContinuityAndroidTest {
     private var search by mutableStateOf(GlobalSearchState())
     private var mounted by mutableStateOf(true)
     private var opens = 0
+    private var openedRowId: String? = null
+    private var openedMessageId: String? = null
     private lateinit var settings: ChatListDeviceSettings
     private val account = "continuity-emulator"
     private val firstRow = "c1".repeat(32)
@@ -142,6 +151,58 @@ class ChatListContinuityAndroidTest {
         rule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + CHAT_LIST_ROW_PLACEMENT_MAX_MILLIS)
         rule.onNodeWithTag("chat.row.$firstRow").performClick()
         assertEquals(1, opens)
+    }
+
+    /** A pointer tap opens a stationary row until the promotion reaches the viewport. */
+    @Test
+    fun deepViewportKeepsPointerInputDuringOffscreenHeadPromotion() {
+        val rows = List(32) { (it + 3).toString(16).padStart(64, '0') }
+        rule.runOnUiThread {
+            controller.applyChatListRow(chatRow(firstRow, "First local group", 200uL))
+            controller.applyChatListRow(chatRow(secondRow, "Second local group", 199uL))
+            rows.forEachIndexed { index, id ->
+                controller.applyChatListRow(chatRow(id, "Local group ${index + 3}", 100uL - index.toULong()))
+            }
+        }
+        rule.waitUntil(5_000) { controller.items.size == 34 }
+        render()
+        rule.onNodeWithTag("chats.list").performScrollToIndex(18)
+        val stationaryId = rows[16]
+        val stationaryRow = rule.onNodeWithTag("chat.row.$stationaryId").assertExists()
+        rule.onNodeWithTag("chat.row.${rows[2]}").assertDoesNotExist()
+        rule.mainClock.autoAdvance = false
+
+        /** Applies a promotion and advances the first frame of row motion. */
+        fun promote(
+            id: String,
+            activity: ULong,
+        ) {
+            rule.runOnIdle {
+                controller.applyChatListRow(chatRow(id, "Promoted local group", activity))
+                controller.recompute(false)
+                assertEquals(id, controller.items.first().id)
+            }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            rule.waitForIdle()
+        }
+
+        promote(rows[2], 300uL)
+        stationaryRow.performTouchInput {
+            down(center)
+            up()
+        }
+        rule.runOnIdle {
+            assertEquals(1, opens)
+            assertEquals(stationaryId, openedRowId)
+        }
+
+        rule.onNodeWithTag("chat.row.${rows[17]}").assertExists()
+        promote(rows[17], 400uL)
+        stationaryRow.performTouchInput {
+            down(center)
+            up()
+        }
+        rule.runOnIdle { assertEquals("a reorder through the viewport must block the tap", 1, opens) }
     }
 
     /** Active/archived viewports keep separate scroll state but share one interruptible horizontal transition owner. */
@@ -418,9 +479,46 @@ class ChatListContinuityAndroidTest {
         assertEquals(0, opens)
     }
 
+    /** Lists a body hit and dispatches its source before the first filename read finishes. */
+    @Test
+    fun bodySearchResultIsUsableWhileTheFirstFilenameReadWaits() {
+        val messageId = "e1".repeat(32)
+        val body = timelineRecord(messageId, 10uL, "Quarterly report").copy(groupIdHex = firstRow)
+        val filenameStarted = CompletableDeferred<Unit>()
+        val filenameReply = CompletableDeferred<Unit>()
+        val reader =
+            GlobalSearchTimelineReader { query ->
+                if (query.search == null) {
+                    filenameStarted.complete(Unit)
+                    filenameReply.await()
+                    timelinePage()
+                } else {
+                    timelinePage(body)
+                }
+            }
+        try {
+            search = GlobalSearchState(isOpen = true, query = "report")
+            render(messageReader = reader)
+            rule.waitUntil(5_000) { filenameStarted.isCompleted }
+            rule
+                .onNodeWithTag("global.search.result.$firstRow:$messageId")
+                .assertIsDisplayed()
+                .performClick()
+            rule.runOnIdle {
+                assertEquals(messageId, openedMessageId)
+                assertTrue(!filenameReply.isCompleted)
+            }
+        } finally {
+            filenameReply.complete(Unit)
+        }
+    }
+
     /** Composes the same screen and state callbacks used by MainShell, without creating a native account. */
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun render(fadeProbe: Boolean = false) {
+    private fun render(
+        fadeProbe: Boolean = false,
+        messageReader: GlobalSearchTimelineReader? = null,
+    ) {
         val screen: @Composable () -> Unit = {
             WhiteNoiseTheme {
                 val scheme = MaterialTheme.colorScheme
@@ -428,15 +526,31 @@ class ChatListContinuityAndroidTest {
                 MaterialTheme(colorScheme = colors) {
                     Surface {
                         if (mounted) {
+                            val searchViewport =
+                                messageReader?.let { reader ->
+                                    rememberGlobalSearchViewport().also { viewport ->
+                                        remember(viewport, reader) {
+                                            val owner = account to state.runtimeGeneration
+                                            viewport.messageResults.obtain(owner) { scope ->
+                                                GlobalSearchResultsController(reader, scope)
+                                            }
+                                        }
+                                    }
+                                }
                             ChatsScreen(
                                 appState = state,
                                 controller = controller,
                                 onOpenSettings = {},
-                                onOpenGroup = { _, _, _, _ -> opens++ },
+                                onOpenGroup = { row, messageId, _, _ ->
+                                    opens++
+                                    openedRowId = row.id
+                                    openedMessageId = messageId
+                                },
                                 selectedFolderId = selectedFolder,
                                 onSelectFolder = { selectedFolder = it },
                                 globalSearchState = search,
                                 onGlobalSearchStateChange = { transform -> search = transform(search) },
+                                searchViewport = searchViewport,
                             )
                         }
                     }
