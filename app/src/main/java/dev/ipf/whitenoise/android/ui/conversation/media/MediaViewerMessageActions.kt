@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import java.util.UUID
@@ -84,6 +85,17 @@ internal fun ConversationMediaViewerOwner.matchesPageSource(
         sourceController.ownsRetainedForegroundPresentation &&
         sourceController.boundAccountRef == accountRef &&
         sourceController.group.groupIdHex.equals(page.groupIdHex ?: conversationId, ignoreCase = true)
+
+/** Binds viewer forwarding to the active account, runtime and original conversation. */
+private fun ConversationMediaViewerOwner.canForwardPage(
+    page: MediaViewerPage,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): Boolean =
+    matchesPageSource(page, controller) &&
+        appState.activeAccountRef == accountRef &&
+        appState.runtimeGeneration == runtimeGeneration &&
+        controller.group.groupIdHex == conversationId
 
 /** The viewer forwards a complete native source message, never a renumbered subset of its album. */
 @Suppress("LongParameterList")
@@ -166,15 +178,10 @@ internal fun rememberMediaViewerForwardActions(
         page: MediaViewerPage,
         atSeconds: ULong,
     ): ForwardEligibility? {
-        val current =
-            attached &&
-                owner.matchesPageSource(page, controller) &&
-                appState.activeAccountRef == owner.accountRef &&
-                appState.runtimeGeneration == owner.runtimeGeneration &&
-                controller.group.groupIdHex == owner.conversationId
+        val current = attached && owner.canForwardPage(page, controller, appState)
         val item =
             controller
-                .takeIf { current && !it.group.pendingConfirmation }
+                .takeIf { current && !it.restrictsLocalMessageActions }
                 ?.timeline
                 ?.firstOrNull { it.record.messageIdHex == page.messageIdHex } ?: return null
         val references = controller.mediaReferencesFor(item)
@@ -232,6 +239,7 @@ internal fun rememberMediaViewerForwardActions(
             sourceAccountRef = owner.accountRef,
             originGroupIdHex = owner.conversationId,
             newRequestId = activeRequest.requestId,
+            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
             onDismiss = {
                 request = null
                 requestedPage = null

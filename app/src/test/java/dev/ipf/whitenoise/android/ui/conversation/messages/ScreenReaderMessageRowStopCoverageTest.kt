@@ -431,7 +431,6 @@ class ScreenReaderMessageRowStopCoverageTest {
                 showSenderName = true,
                 showSenderAvatar = true,
                 collapseLongMessages = false,
-                readOnly = false,
                 parseMarkdown = { document },
             )
         }

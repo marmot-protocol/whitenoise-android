@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemTimelineRow
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentThreadDestination
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.composer.messageActionPolicy
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.TtsQuickTransportViewportLock
@@ -284,7 +285,7 @@ internal fun TimelineRow(
                     showSenderName = senderDecoration.showName,
                     showSenderAvatar = senderDecoration.showAvatar,
                     collapseLongMessages = collapseLongMessages,
-                    readOnly = composerGate != ComposerGate.COMPOSER,
+                    actionPolicy = composerGate.messageActionPolicy(controller),
                     ttsQuickTransportViewportLock = ttsQuickTransportViewportLock,
                     ttsSentenceLayoutSink = ttsSentenceLayoutSink,
                     onTtsSentenceSeek = onTtsSentenceSeek,

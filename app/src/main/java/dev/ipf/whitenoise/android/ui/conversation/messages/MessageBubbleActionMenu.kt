@@ -77,7 +77,7 @@ internal fun MessageBubbleActionMenuHost(
     val translateMessage = inputs.translateMessage
     val audioTranscription = inputs.audioTranscription
     val voiceTranscription = inputs.voiceTranscription
-    val canSpeakAloud = inputs.canSpeakAloud
+    val localActionsRestricted = actionInputs.localActionsRestricted
     val ttsBodyExpanded = inputs.ttsPresentation.ttsBodyExpanded
     val keptMessages = inputs.keptMessages
     val keptMessageKey = inputs.keptMessageKey
@@ -104,14 +104,14 @@ internal fun MessageBubbleActionMenuHost(
         canDelete = deleteCapability.canDeleteAtAll,
         localDeleteOnly = deleted,
         canEdit = inputs.canEdit,
-        canForward = !deleted && !actionsReadOnly && forwardEligibility is ForwardEligibility.Eligible,
+        canForward = !deleted && !localActionsRestricted && forwardEligibility is ForwardEligibility.Eligible,
         forwardBlockedReason =
-            if (!isPollRecord && !deleted && !actionsReadOnly) {
+            if (!isPollRecord && !deleted && !localActionsRestricted) {
                 (forwardEligibility as? ForwardEligibility.Blocked)?.reason
             } else {
                 null
             },
-        canSelect = !actionsReadOnly && batchSelectable,
+        canSelect = !localActionsRestricted && batchSelectable,
         // Whole-message Copy keeps using its actual clipboard payload,
         // including card-style bubbles whose body is rendered by the
         // card rather than the text renderer — a poll card copies its
@@ -149,7 +149,7 @@ internal fun MessageBubbleActionMenuHost(
             }
         },
         onTranscribe = audioTranscription?.takeUnless { deleted }?.menuAction(voiceTranscription),
-        canSpeak = !deleted && canSpeakAloud,
+        canSpeak = !deleted && inputs.canSpeakAloud,
         canSpeakCodeLiterally = rememberCanSpeakCodeLiterally(menuExpanded, deleted, inputs, focused, record),
         canSelectText = !isPollRecord && !deleted && !bodyTextToRender.isNullOrBlank(),
         canKeepOnScreen =
@@ -199,7 +199,7 @@ internal fun MessageBubbleActionMenuHost(
         onSelectText = textSelection::beginTextSelection,
         onForward = messageActions::beginForward,
         onSelect = {
-            if (batchSelectable && !actionsReadOnly) {
+            if (batchSelectable && !localActionsRestricted) {
                 onActionMenuOpenChange(false)
                 onToggleSelection()
             }

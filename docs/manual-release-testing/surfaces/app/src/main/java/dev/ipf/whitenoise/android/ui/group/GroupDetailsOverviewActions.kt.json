@@ -28,6 +28,7 @@
         "anchor": "fun ChatSettingsPreferencesGroup(",
         "test_ids": [
           "GRP-001",
+          "GRP-019",
           "SET-033",
           "SET-124"
         ]

@@ -216,6 +216,8 @@ internal fun SharedContentDestination(
                 (it == SharedContentCategory.Links && selectedCategory == it && tiles.linkStatus?.loading == true)
         }
     val active = if (selectedCategory in categories) selectedCategory else categories.firstOrNull() ?: selectedCategory
+    // A fallback to Links also opens its history without changing the requested tab.
+    SideEffect { if (active == SharedContentCategory.Links) tiles.linkStatus?.onOpen?.invoke() }
     val title = if (categories.size > 1) stringResource(R.string.shared_content_in_chat) else null
     val tabBar: (@Composable () -> Unit)? =
         if (categories.size > 1) {

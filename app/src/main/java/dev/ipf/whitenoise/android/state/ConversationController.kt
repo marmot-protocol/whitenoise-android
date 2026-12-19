@@ -2564,19 +2564,6 @@ class ConversationController(
     suspend fun loadNewerTimelinePage(origin: PagingOrigin = PagingOrigin.EXPLICIT): Boolean = loadNewerPage(origin)
 
     /**
-     * Page the exact chat-list first-unread boundary into the initial window.
-     * Unlike interactive reply navigation, entry positioning must not silently
-     * substitute a newer row after an arbitrary page cap. The subscription
-     * loader's no-progress and exhaustion guards still bound this traversal.
-     */
-    suspend fun loadConversationEntryUnreadMessageAvailable(messageIdHex: String): Boolean {
-        while (!timelineRecords.containsKey(messageIdHex) && hasMoreBefore) {
-            if (!loadOlderPage()) break
-        }
-        return timelineRecords.containsKey(messageIdHex)
-    }
-
-    /**
      * Move the bounded window toward a message at a known timeline position, paging in whichever direction it lies —
      * [loadUntilMessageAvailable] only walks older, so it can never reach a target newer than the loaded window and
      * drags the window further away with each retry.

@@ -105,42 +105,11 @@ internal fun rememberSettingsRouteRenderer(
     // back fell through to the Activity and exited the app. Always
     // claim back here — pop the detail when on a subscreen, otherwise
     // hand control to the chats list (mirroring the top-bar back arrow).
-    val searchResources = LocalContext.current.resources
-    val searchOwner = listOf<Any?>(appState.activeAccountRef, appState.runtimeGeneration)
-    var searchOpen by rememberSaveable(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf(false) }
-    var searchQuery by rememberSaveable(appState.activeAccountRef, appState.runtimeGeneration) { mutableStateOf("") }
-    var searchOriginId by rememberSaveable(appState.activeAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<String?>(null)
-    }
-    val searchResultList =
-        rememberSaveable(
-            appState.activeAccountRef,
-            appState.runtimeGeneration,
-            saver = LazyListState.Saver,
-        ) { LazyListState() }
-    var searchRevealed by rememberSaveable(
-        appState.activeAccountRef,
-        appState.runtimeGeneration,
-    ) { mutableStateOf(false) }
-    val catalog = rememberDeferredSettingsCatalog(searchOpen || searchOriginId != null)
-    val searchOrigin = searchOriginId?.let { originId -> catalog.firstOrNull { it.id == originId } }
-    val eligibility = settingsSearchEligibility(appState, searchOpen)
-    val searchConfiguration = LocalConfiguration.current
-    val searchDocuments =
-        remember(searchOpen, searchConfiguration, eligibility, catalog) {
-            prepareSettingsSearchIfOpen(searchOpen, catalog, eligibility, searchResources::getString)
-        }
-    LaunchedEffect(appState.appLock.screenVisible, appState.signOutInProgress, appState.wipeInProgress) {
-        if (appState.appLock.screenVisible || appState.signOutInProgress || appState.wipeInProgress) {
-            searchOpen = false
-            searchQuery = ""
-            searchOriginId = null
-        }
-    }
+    val search = SettingsSearchSession.rememberSession(appState)
 
     /** Replaces the open pages with [next], the pages above home. */
     fun show(next: List<ShellRoute.Settings>) {
-        if (next.isEmpty()) searchOriginId = null
+        if (next.isEmpty()) search.clearOrigin()
         onStackChange(listOf(ShellRoute.Settings(null)) + next)
     }
 
@@ -158,14 +127,7 @@ internal fun rememberSettingsRouteRenderer(
         if (detail != null && detail == firstRunHelpRoot) onBackToChats() else show(places.dropLast(1))
     }
     settingsBackHandler(appState.signOutInProgress, detail, {
-        if (searchOrigin != null) {
-            searchOriginId = null
-        } else if (searchOpen) {
-            searchOpen = false
-            searchQuery = ""
-        } else {
-            onBackToChats()
-        }
+        if (!search.backFromHome()) onBackToChats()
     }, ::back)
 
     var openProfilePictureActions by
@@ -176,52 +138,23 @@ internal fun rememberSettingsRouteRenderer(
     }
     return SettingsRouteRenderer(motionDepth) { route ->
         CompositionLocalProvider(
-            LocalSettingsSearchTarget provides
-                searchOrigin?.takeIf { it.destination == route && eligibility.allows(it) },
-            LocalSettingsSearchRevealConsumed provides searchRevealed,
-            LocalSettingsSearchOnReveal provides { searchRevealed = true },
+            LocalSettingsSearchTarget provides search.targetFor(route),
+            LocalSettingsSearchRevealConsumed provides search.revealed,
+            LocalSettingsSearchOnReveal provides search::markRevealed,
         ) {
             if (route == null) {
                 SettingsHomeScreen(
                     appState = appState,
-                    onBackToChats = { if (searchOrigin != null) searchOriginId = null else onBackToChats() },
-                    searchOpen = searchOpen && searchOrigin == null,
-                    searchQuery = searchQuery,
-                    searchEligibility = eligibility,
-                    searchDocuments = searchDocuments,
+                    onBackToChats = { if (!search.dismissHomeReveal()) onBackToChats() },
+                    search = search,
+                    searchOpen = search.showSearch,
+                    searchQuery = search.query,
                     suppressSearchMotion = suppressMotion,
                     selfUpdateEnabled = selfUpdateEnabled,
-                    onSearchOpenChange = {
-                        if (it) searchOriginId = null
-                        searchOpen = it
-                        if (!it) searchQuery = ""
-                    },
-                    onSearchQueryChange = { value ->
-                        val next = value.take(SETTINGS_SEARCH_MAX_QUERY)
-                        if (next != searchQuery) {
-                            searchQuery = next
-                            // An edit starts at the strongest result. Detail return does not edit
-                            // the query, so its saved result viewport remains unchanged.
-                            searchResultList.requestScrollToItem(0)
-                        }
-                    },
-                    searchResultList = searchResultList,
                     onSearchSelection = { entry ->
-                        val currentDocument =
-                            prepareSettingsSearch(
-                                listOf(entry),
-                                settingsSearchEligibilitySnapshot(appState, eligibility.pushAvailable),
-                                searchResources::getString,
-                            )
-                        if (searchOwner == listOf<Any?>(appState.activeAccountRef, appState.runtimeGeneration) &&
-                            searchSettings(currentDocument, searchQuery).isNotEmpty()
-                        ) {
-                            searchOriginId = entry.id
-                            searchRevealed = false
-                            // A home control stays on home with its origin, which reveals it there.
-                            entry.destination?.let { open(it, fromHome = true) }
-                                ?: onStackChange(listOf(ShellRoute.Settings(null)))
-                        }
+                        // A home control stays on home with its origin, which reveals it there.
+                        entry.destination?.let { open(it, fromHome = true) }
+                            ?: onStackChange(listOf(ShellRoute.Settings(null)))
                     },
                     onOpenDetail = { open(it, fromHome = true) },
                     onOpenProfilePictureActions = {
@@ -424,13 +357,9 @@ private fun SettingsHomeScreen(
     appState: WhiteNoiseAppState,
     onBackToChats: () -> Unit,
     onOpenDetail: (SettingsDetail) -> Unit,
+    search: SettingsSearchSession,
     searchOpen: Boolean,
     searchQuery: String,
-    searchEligibility: SettingsSearchEligibility,
-    searchDocuments: List<SettingsSearchDocument>,
-    onSearchOpenChange: (Boolean) -> Unit,
-    onSearchQueryChange: (String) -> Unit,
-    searchResultList: LazyListState,
     suppressSearchMotion: Boolean,
     onSearchSelection: (SettingsSearchEntry) -> Unit,
     onOpenProfilePictureActions: () -> Unit,
@@ -459,20 +388,18 @@ private fun SettingsHomeScreen(
     }
 
     val keyboard = LocalSoftwareKeyboardController.current
-    val eligibility = searchEligibility
     val homeConfiguration = LocalConfiguration.current
     val homeAccount = rememberSettingsHomeAccount(appState, activeAccount, homeConfiguration)
     SettingsHomeContent(
         searchOpen = searchOpen,
         searchQuery = searchQuery,
-        onSearchOpenChange = onSearchOpenChange,
-        onSearchQueryChange = onSearchQueryChange,
-        searchResults = rememberSettingsSearchResults(searchOpen, searchDocuments, searchQuery),
-        searchResultList = searchResultList,
+        onSearchOpenChange = search::setOpen,
+        onSearchQueryChange = search::editQuery,
+        searchResults = search.results(searchOpen, searchQuery),
+        searchResultList = search.resultList,
         searchAnimationsEnabled = !suppressSearchMotion && rememberSystemAnimationsEnabled(),
         onSearchSelection = { entry ->
-            if (canActivateSettingsSearchResult(appState, entry, eligibility.pushAvailable)) {
-                keyboard?.hide()
+            if (search.select(appState, entry) { keyboard?.hide() }) {
                 onSearchSelection(entry)
             }
         },
@@ -546,21 +473,6 @@ private fun SettingsHomeScreen(
             onDismiss = { showSignOut = false },
         )
     }
-}
-
-/** Recheck the existing memory prerequisites and live platform capability only at activation. */
-private fun canActivateSettingsSearchResult(
-    appState: WhiteNoiseAppState,
-    entry: SettingsSearchEntry,
-    pushAvailable: Boolean,
-): Boolean {
-    val current =
-        settingsSearchEligibilitySnapshot(
-            appState,
-            if (entry.pushRequired) appState.nativePushCapability().isAvailable else pushAvailable,
-        )
-    val sessionInteractive = !appState.signOutInProgress && !appState.appLock.screenVisible && !appState.wipeInProgress
-    return current.allows(entry) && sessionInteractive
 }
 
 /**

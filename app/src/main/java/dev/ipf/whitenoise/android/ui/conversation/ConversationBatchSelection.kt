@@ -14,11 +14,14 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
+import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 
 internal data class ConversationBatchSelectionUiState(
     val selections: List<BatchMessageSelection>,
@@ -39,33 +42,48 @@ internal fun rememberConversationBatchSelectionUiState(
     activeAccountRef: String?,
     runtimeGeneration: Int,
     composerGate: ComposerGate,
+    restrictLocalActions: Boolean,
     appState: WhiteNoiseAppState,
 ): State<ConversationBatchSelectionUiState> {
     val orderedSelections =
         remember(chatId, activeAccountRef, runtimeGeneration, selectedMessages) {
             derivedStateOf(structuralEqualityPolicy()) { orderedBatchSelections(selectedMessages.values) }
         }
-    return remember(orderedSelections, appState, appState.profileRevisionForCompose, composerGate) {
+    return remember(
+        orderedSelections,
+        appState,
+        appState.profileRevisionForCompose,
+        composerGate,
+        restrictLocalActions,
+    ) {
         derivedStateOf(structuralEqualityPolicy()) {
-            val selections = orderedSelections.value
+            val selections =
+                if (composerGate == ComposerGate.COMPOSER) {
+                    orderedSelections.value
+                } else {
+                    orderedSelections.value.map { selection ->
+                        selection.copy(action = selection.action.copy(canDeleteForEveryone = false))
+                    }
+                }
             val actionItems =
                 selections.map { selection ->
                     selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId))
                 }
-            val forwardPayloads = batchForwardPayloads(actionItems)
+            val forwardPayloads =
+                if (restrictLocalActions) emptyList() else batchForwardPayloads(actionItems)
             ConversationBatchSelectionUiState(
                 selections = selections,
                 actionItems = actionItems,
                 copyText = batchCopyText(actionItems),
                 forwardPayloads = forwardPayloads,
                 forwardBlockedReason =
-                    if (forwardPayloads.isEmpty()) {
+                    if (!restrictLocalActions && forwardPayloads.isEmpty()) {
                         actionItems.firstNotNullOfOrNull(BatchMessageActionItem::forwardBlockedReason)
                     } else {
                         null
                     },
                 deleteBreakdown = batchDeleteBreakdown(actionItems),
-                actionAvailability = batchSelectionActionAvailability(actionItems, composerGate),
+                actionAvailability = batchSelectionActionAvailability(actionItems, composerGate, restrictLocalActions),
             )
         }
     }
@@ -89,6 +107,61 @@ internal fun BatchForwardSnapshotEffect(batch: ConversationBatchSelection) {
     LaunchedEffect(payloads.isEmpty()) {
         batch.forwardSnapshot = batchForwardSnapshotFor(batch.forwardSnapshot, payloads)
     }
+}
+
+/** Hosts the captured batch payloads only while the source still allows forwarding. */
+@Composable
+@Suppress("FunctionNaming")
+internal fun ConversationBatchForwardHost(
+    batch: ConversationBatchSelection,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+) {
+    val payloads = batch.forwardSnapshot ?: return
+    if (batch.ui.forwardPayloads.isNotEmpty()) {
+        ForwardMessageSheet(
+            origin = batch.forwardOrigin,
+            appState = appState,
+            payloads = payloads,
+            sourceAccountRef = controller.boundAccountRef,
+            originGroupIdHex = controller.group.groupIdHex,
+            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
+            onDismiss = {
+                batch.forwardSnapshot = null
+                batch.selectedMessages.clear()
+            },
+        )
+    }
+}
+
+/** Keeps failed deletes selected for retry only while message selection is still allowed. */
+internal fun restoreBatchDeleteSelection(
+    selectedMessages: MutableMap<String, BatchMessageSelection>,
+    retryState: BatchDeleteRetryState,
+    restrictLocalActions: Boolean,
+) {
+    selectedMessages.clear()
+    if (restrictLocalActions) return
+    retryState.failedAttempts.forEach { attempt ->
+        val selection = attempt.selection
+        selectedMessages[selection.action.messageId] = selection
+    }
+}
+
+/** Keeps unresolved selections and reconciles completed deletes when the batch is cancelled. */
+internal fun reconcileCancelledBatchDelete(
+    selectedMessages: MutableMap<String, BatchMessageSelection>,
+    completedOutcomes: List<BatchDeleteOperationOutcome>,
+    priorRetryState: BatchDeleteRetryState?,
+    restrictLocalActions: Boolean,
+): BatchDeleteRetryState? {
+    completedOutcomes.filter(BatchDeleteOperationOutcome::succeeded).forEach { outcome ->
+        selectedMessages.remove(outcome.attempt.selection.action.messageId)
+    }
+    if (restrictLocalActions) return null
+    val completedResult = BatchDeleteResult(completedOutcomes)
+    val retryState = priorRetryState?.afterRetry(completedResult) ?: BatchDeleteRetryState.from(completedResult)
+    return retryState.takeIf { it.failures.isNotEmpty() }
 }
 
 /** Reads the current selection in the confirmation's scope while the dialog is open. */

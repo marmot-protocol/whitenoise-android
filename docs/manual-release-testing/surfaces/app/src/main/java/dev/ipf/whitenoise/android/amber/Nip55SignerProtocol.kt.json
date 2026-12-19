@@ -26,6 +26,14 @@
         "test_ids": [
           "ONB-012"
         ]
+      },
+      {
+        "surface": "Amber NIP-55 login permissions including kind 490 v3 identity proof",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/amber/Nip55SignerProtocol.kt",
+        "anchor": "internal val LOGIN_PERMISSIONS =",
+        "test_ids": [
+          "ONB-012"
+        ]
       }
     ]
   },

@@ -96,8 +96,9 @@ Run `python3 scripts/translation_worklist.py` to check the resource files. You
 can add `--base "$(git merge-base origin/develop HEAD)"` to see new or changed English keys and their
 affected locales. A changed source entry calls for a review of its meaning.
 Name the locale and screens in your PR. List the checks you ran and flag wording that needs a fluent reviewer.
-Screenshot tests render in English, so a PR that edits a shipped locale under
-`app/src/main/res/` should include `Visual changes: none` in its description when you open the PR.
+Some screenshot tests render in other locales, including German Diagnostics and
+first-run screens and right-to-left layouts. Check the baselines for the affected
+screens and use `Visual changes: none` if their renders are unchanged.
 
 For a new locale, ask for the stable PR preview. Set the preview app's language
 to **System default**, then put your target language first in Android's language
@@ -124,9 +125,9 @@ that contains:
 - `app_name` overlays in `app/src/debug/res/values-<qualifier>/` and
   `app/src/staging/res/values-<qualifier>/`, so those builds keep the
   *White Noise Dev* and *White Noise Staging* names;
-- the locale's entries in `LocalizationResourceTest`: agent connector copy
-  requirements, the read-aloud follow label, and any words the language spells
-  like English;
+- any intentional matches with the English string in the
+  `LocalizationResourceTest` exceptions. The test discovers the locale from
+  its resources;
 - a [style note](translations/README.md) in `docs/translations/<qualifier>.md`;
 - the language in the App language check of the
   [manual release testing guide](manual-release-testing.md) and its picker
