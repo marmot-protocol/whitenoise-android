@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Dp
@@ -61,6 +62,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -125,6 +127,42 @@ class ConversationSearchFirstFrameAndroidTest {
                 ConversationTranscriptDrawProbe.observer = null
                 fixture.controller.onCleared()
                 fixture.jumpReply.cancel()
+            }
+        }
+    }
+
+    /** Scrolling to older messages starts exactly one automatic request while the native reply is held. */
+    @Test
+    fun scrollingToTheOldestLoadedRowsRequestsAnAutomaticPage() {
+        val fixture = composeRule.runOnUiThread { OlderSearchHitFixture() }
+        val releasePage = CompletableDeferred<Unit>()
+        try {
+            composeRule.runOnUiThread { fixture.holdOlderReply(releasePage) }
+            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
+            val oldestIndex = composeRule.runOnUiThread { fixture.controller.timeline.lastIndex }
+            val prefetchIndex = oldestIndex - OLDER_PAGE_PREFETCH_ROWS
+            composeRule.setContent { fixture.RenderConversation(0.dp, routeInMotion = false, focusFromSearch = false) }
+            composeRule.waitUntil("the newest viewport to be measured", DRAW_TIMEOUT_MS) {
+                fixture.viewport.get()?.let { it.visibleItems.isNotEmpty() && !it.canScrollBackward } == true
+            }
+            assertTrue(
+                "the newest viewport starts outside the older prefetch range",
+                fixture.oldestVisibleIndex < prefetchIndex,
+            )
+            assertEquals(0, fixture.olderPageRequests)
+
+            composeRule
+                .onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
+                .performScrollToIndex(oldestIndex)
+
+            composeRule.waitUntil("the viewport to reach the prefetch range and request history", DRAW_TIMEOUT_MS) {
+                fixture.oldestVisibleIndex >= prefetchIndex && fixture.olderPageBlocked
+            }
+            assertEquals(1, fixture.olderPageRequests)
+        } finally {
+            composeRule.runOnUiThread {
+                fixture.controller.onCleared()
+                releasePage.complete(Unit)
             }
         }
     }
@@ -356,11 +394,24 @@ private class OlderSearchHitFixture(
     val firstDraw = AtomicReference<ConversationTranscriptDraw?>()
     val placementActive = AtomicBoolean()
     val viewport = AtomicReference<ConversationViewportEvidence>()
-    val olderPageBlocked: Boolean get() = controller.isLoadingOlder && window.backwardsCallCount > 0
+    val oldestVisibleIndex: Int
+        get() =
+            viewport
+                .get()
+                ?.visibleItems
+                ?.lastOrNull { conversationAnchorMessageId(it.key) != null }
+                ?.index ?: -1
+    val olderPageRequests: Int get() = window.backwardsCallCount
+    val olderPageBlocked: Boolean get() = controller.isLoadingOlder && olderPageRequests > 0
+
+    /** Keeps an older-page request observable until the test releases the native reply. */
+    fun holdOlderReply(release: CompletableDeferred<Unit>) {
+        window.beforeBackwardsReply = { release.await() }
+    }
 
     /** Holds the fixture's older-page response and exposes the real search shortcut in the header. */
     suspend fun prepareSearchReturn(release: CompletableDeferred<Unit>) {
-        window.beforeBackwardsReply = { release.await() }
+        holdOlderReply(release)
         appState
             .saveSetting(HEADER_SHORTCUTS_SETTING, SettingScope.Device, listOf(HeaderShortcut.Search))
             .getOrThrow()
