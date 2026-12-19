@@ -96,14 +96,26 @@ internal class NotificationOpenPriorityCoordinator(
         return target
     }
 
+    /** Returns the staged cold-start message target when eligible to direct startup, without consuming it. */
+    fun peekEligibleColdStartMessageTarget(
+        appLockRequired: Boolean,
+        appLockScreenVisible: Boolean,
+        appLockEvaluationPending: Boolean,
+    ): NotificationTarget? =
+        eligibleColdStartMessageTarget(
+            target = coldStartTarget,
+            appLockRequired = appLockRequired,
+            appLockScreenVisible = appLockScreenVisible,
+            appLockEvaluationPending = appLockEvaluationPending,
+        )
+
     /** True when a staged cold-start target may safely skip speculative previous-account prefetch. */
     fun hasEligibleColdStartMessageTarget(
         appLockRequired: Boolean,
         appLockScreenVisible: Boolean,
         appLockEvaluationPending: Boolean,
     ): Boolean =
-        eligibleColdStartMessageTarget(
-            target = coldStartTarget,
+        peekEligibleColdStartMessageTarget(
             appLockRequired = appLockRequired,
             appLockScreenVisible = appLockScreenVisible,
             appLockEvaluationPending = appLockEvaluationPending,

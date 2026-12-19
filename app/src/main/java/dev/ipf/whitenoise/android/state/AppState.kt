@@ -2558,7 +2558,7 @@ class WhiteNoiseAppState private constructor(
             if (error is CancellationException) throw error
         } finally {
             chatMuteOwner.upgrades.endBootstrap()
-            abandonStartupChatListPrefetch()
+            abandonStartupChatListPrefetch(keepNotificationRow = bootstrapCompleted)
         }
     }
 
@@ -4698,20 +4698,6 @@ class WhiteNoiseAppState private constructor(
         val owner = accounts.firstOrNull { it.label == accountRef }?.accountIdHex
         return chatListItemFromNotificationProjection(projection, owner)
     }
-
-    /**
-     * Read the notification target's exact pre-read chat-list row. Failure or a
-     * missing row intentionally fails the targeted fast path so navigation waits
-     * for the broad authoritative list instead of opening with a fabricated zero
-     * unread count.
-     */
-    private suspend fun loadNotificationChatListProjection(
-        accountRef: String,
-        groupIdHex: String,
-    ): ChatListRowFfi =
-        marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) }
-            ?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-            ?: throw NoSuchElementException("notification chat-list projection unavailable")
 
     private suspend fun loadAuthoritativeChatListItem(
         accountRef: String,

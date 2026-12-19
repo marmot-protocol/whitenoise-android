@@ -13,6 +13,7 @@ import androidx.work.await
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
+import dev.ipf.whitenoise.android.state.ensureNotificationActionRuntimeReady
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendNotificationReaction
 import kotlinx.coroutines.Dispatchers
@@ -130,7 +131,7 @@ class NotificationReactionWorker(
     ): Result {
         val started =
             runCatchingCancellable {
-                withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationRuntimeStarted() }
+                withContext(Dispatchers.Main.immediate) { application.appState.ensureNotificationActionRuntimeReady() }
             }.isSuccess
         if (!started) {
             Log.w(TAG, "notification_reaction_runtime_start_failed")
@@ -209,6 +210,7 @@ class NotificationReactionWorker(
                     action = input.action,
                     reaction = input.reaction,
                     dismissalBaselineMs = input.actionStartedAtMs,
+                    restoreAttempts = 1,
                 )
             }.onFailure { Log.w(TAG, "notification_reaction_card_cleanup_failed") }
             retryStore.clear(retryKey)

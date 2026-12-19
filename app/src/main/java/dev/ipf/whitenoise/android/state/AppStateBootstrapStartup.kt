@@ -52,6 +52,17 @@ internal suspend fun WhiteNoiseAppState.ensureNotificationRuntimeStartedImpl(): 
         catchUpSucceeded
     }
 
+/**
+ * Ensures the native runtime and account inventory are ready for a notification quick action
+ * (Mark read, Reply, or Quick-react). On a warm process where bootstrap already completed and
+ * accounts are loaded, returns immediately without blocking on push-wake drains or
+ * `refreshLocalNotificationSettings()` FFI.
+ */
+internal suspend fun WhiteNoiseAppState.ensureNotificationActionRuntimeReady() {
+    if (bootstrapCompleted && accounts.isNotEmpty() && marmotOrNull() != null) return
+    ensureNotificationRuntimeStarted()
+}
+
 /** Starts push catch-up with the drain waiter armed while holding a maintenance wake lease. */
 internal suspend fun WhiteNoiseAppState.ensureNotificationPushDrainImpl(timeoutMs: Long): Boolean =
     withMaintenanceWakeLease {
@@ -133,6 +144,7 @@ internal fun WhiteNoiseAppState.resolveStartupActivationTargets(): List<StartupA
         coldTarget?.let { target ->
             accounts.firstOrNull { it.label == target.accountRef && !it.signedOut && accountSetup.eligible(it) }
         }
+    if (preferred == null) abandonStartupNotificationRowPrefetch()
     val restored = startupAccount()
     val initial = preferred ?: restored ?: return emptyList()
     val signingAlternates =

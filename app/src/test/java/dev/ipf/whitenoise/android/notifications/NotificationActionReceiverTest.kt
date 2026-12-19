@@ -28,6 +28,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Executes [NotificationActionReceiver.onReceive] through a real broadcast
@@ -104,6 +108,34 @@ class NotificationActionReceiverTest {
         awaitFinishCount("an overrunning enqueue must finish at the receiver budget", deadlineFinishes)
         assertEquals(1, successFinishes.get())
         assertEquals(1, failureFinishes.get())
+    }
+
+    /** Validation finishing past the monotonic deadline never dispatches even before the watchdog wakes. */
+    @Test
+    fun expiredTokenValidationNeverDispatchesEvenBeforeWatchdogFires() {
+        val receiver = NotificationActionReceiver()
+        val action = testNotificationAction(NotificationActionKind.MARK_READ)
+        val finishes = AtomicInteger(0)
+        val dispatched = AtomicBoolean(false)
+        val clockNanos = AtomicLong(1_000L)
+        val budgetMs = 60_000L
+
+        receiver.launchInboundActionOrchestration(
+            appContext = application,
+            intent = markReadIntent(action),
+            finish = { finishes.incrementAndGet() },
+            budgetMs = budgetMs,
+            parseAction = { _, _ ->
+                // Advance the monotonic clock past the deadline while the 60s watchdog is still asleep.
+                clockNanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(budgetMs))
+                action
+            },
+            dispatchAction = { dispatched.set(true) },
+            monotonicClockNanos = clockNanos::get,
+        )
+        awaitFinishCount("expired validation must finish immediately without waiting on the watchdog", finishes)
+        assertEquals(1, finishes.get())
+        assertFalse("action dispatch must not execute once monotonic deadline elapsed", dispatched.get())
     }
 
     /** The orchestration runs on real Default threads, so this waits for its finish callback. */

@@ -59,13 +59,23 @@ class NotificationTtsVoiceBoundaryCoverageTest {
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/NotificationActionReceiver.kt")
         val onReceive = receiver.functionBody("onReceive")
         val readableIdx = onReceive.indexOf("readableInboundIntent(intent)")
-        val parseIdx = onReceive.indexOf("NotificationActions.parse(")
-        val validActionIdx = onReceive.indexOf("::isValidAction")
+        val envelopeIdx = onReceive.indexOf("hasPlausibleNotificationActionEnvelope(safeIntent)")
         val goAsyncIdx = onReceive.indexOf("goAsync()")
 
-        assertTrue("onReceive must guard with readableInboundIntent first", readableIdx >= 0 && parseIdx > readableIdx)
-        assertTrue("onReceive must verify action signatures before goAsync", validActionIdx > parseIdx)
-        assertTrue("onReceive must verify before goAsync", goAsyncIdx > validActionIdx)
+        assertTrue(
+            "onReceive must guard with readableInboundIntent first",
+            readableIdx >= 0 && envelopeIdx > readableIdx,
+        )
+        assertTrue("onReceive must check action envelope before goAsync", goAsyncIdx > envelopeIdx)
+        assertFalse(
+            "onReceive must not open SharedPreferences token storage synchronously on Main",
+            "NotificationTapTokens.create(" in onReceive,
+        )
+        val parseTrusted = receiver.functionBody("parseTrustedNotificationAction")
+        assertTrue(
+            "off-main parsing must verify live action signatures via NotificationTapTokens",
+            "NotificationActions.parse(intent, tokens::isValidAction)" in parseTrusted,
+        )
 
         val actionModel =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/notifications/NotificationAction.kt")
