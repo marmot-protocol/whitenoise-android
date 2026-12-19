@@ -63,14 +63,6 @@
         ]
       },
       {
-        "surface": "R.string.voice_message_permission_denied",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVoiceCapture.kt",
-        "anchor": "R.string.voice_message_permission_denied",
-        "test_ids": [
-          "MED-008"
-        ]
-      },
-      {
         "surface": "Interrupted voice send notice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVoiceCapture.kt",
         "anchor": "R.string.voice_send_interrupted",
