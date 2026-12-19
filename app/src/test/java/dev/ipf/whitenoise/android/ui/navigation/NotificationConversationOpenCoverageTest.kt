@@ -237,9 +237,11 @@ class NotificationConversationOpenCoverageTest {
             "the gate must be read from the hoisted owner",
             "val notificationFirstFrameGate = shellStateHolder.notificationFirstFrame.gate" in source,
         )
+        val routing = sourceFile("MainShellNotificationRouting.kt").readText()
         assertTrue(
             "release must go through the hoisted owner, scoped by request",
-            "shellStateHolder.notificationFirstFrame.release(requestId)" in source,
+            "shellStateHolder.notificationFirstFrame.abandonEarlyOpen(requestId)" in source &&
+                "release(requestId)" in routing,
         )
         assertFalse("unmounting the shell must not release the gate", "onDispose { ownedGate?.release() }" in source)
         assertFalse(
@@ -421,18 +423,53 @@ class NotificationConversationOpenCoverageTest {
     @Test fun notificationArmAndCommitRevealTheTranscriptAboveObstructingOverlays() {
         val shell = mainShellSource()
         val routing = sourceFile("MainShellNotificationRouting.kt").readText()
-        val arm = shell.between("override fun armRequest()", "override fun closeConversationForAccountSwitch()")
-        assertTrue("armRequest must clear competing overlays", "dismissCompetingOverlaysForNotificationRoute(" in arm)
+        val arm = shell.between("onArmRequest = {", "onCloseConversationForAccountSwitch =")
+        val dismissHelper =
+            shell.between("fun dismissCompetingNotificationOverlays()", "NotificationOpenRouteEffect(")
+        assertTrue("armRequest must clear competing overlays", "dismissCompetingNotificationOverlays()" in arm)
+        assertTrue(
+            "overlay helper must delegate to shared dismissal",
+            "dismissCompetingOverlaysForNotificationRoute(" in dismissHelper,
+        )
+        assertTrue(
+            "overlay helper must signal list dialogs to dismiss",
+            "notificationArmRevision += 1L" in dismissHelper,
+        )
         assertTrue("cleanup must dismiss any presented profile sheet", "appState.clearPresentedProfile()" in routing)
         assertTrue("cleanup must dismiss any promoted share picker", "clearSharePickerRequest()" in routing)
         assertTrue("cleanup must retire any staged share chat open", "pendingStagedShareOpen = null" in routing)
         assertTrue("cleanup must dismiss any open search filter sheet", "dismissFilterSheet(" in routing)
-        assertTrue("armRequest must signal list dialogs to dismiss", "notificationArmRevision += 1L" in arm)
         assertTrue(
             "shell must clear conversation overlays on notification open",
             "DismissConversationOverlaysOnNotificationOpen(" in shell &&
+                "rememberSaveable { mutableLongStateOf(0L) }" in routing &&
                 "surfaceState.showDetails.value = false" in routing &&
                 "surfaceState.showComposerSettings.value = false" in routing,
+        )
+        val backOut = shell.between("fun finishAbandonedNotificationOpen(", "fun backOutOfConversation(")
+        assertTrue("back-out must retire early-open switch ownership", "abandonEarlyOpen(" in backOut)
+        val picker = shell.between("onPickerAccountActivated = {", "onQuickSwitchToAccount =")
+        assertTrue(
+            "account picker must retire early-open switch ownership",
+            "retireNotificationSwitchOwnership(" in picker,
+        )
+        val ttsSwitch =
+            shell.between(
+                "is TtsDestinationNavigationStep.SwitchAccount -> {",
+                "is TtsDestinationNavigationStep.OpenConversation ->",
+            )
+        assertTrue(
+            "TTS switch must retire early-open switch ownership",
+            "retireNotificationSwitchOwnership(" in ttsSwitch,
+        )
+        val accountEffect = shell.between("LaunchedEffect(appState.activeAccountRef) {", "SignInDevicesRouteEffect(")
+        assertTrue(
+            "account change reset must retire early-open ownership",
+            "retireNotificationSwitchOwnership(" in accountEffect,
+        )
+        assertTrue(
+            "completed early open must clear earlyOpenRequestId",
+            "if (earlyOpenLandsPinnedAccount) notificationRoute.runtimeSlots.earlyOpenRequestId = 0L" in accountEffect,
         )
     }
 
@@ -477,11 +514,18 @@ class NotificationConversationOpenCoverageTest {
         return if (whole) completion else commit
     }
 
-    /** The text after [start] and before the following [end]. */
+    /** The text after [start] and before the following [end], failing loudly if either delimiter is missing. */
     private fun String.between(
         start: String,
         end: String,
-    ): String = substringAfter(start).substringBefore(end)
+    ): String {
+        val startIndex = indexOf(start)
+        assertTrue("missing start delimiter: $start", startIndex >= 0)
+        val bodyStart = startIndex + start.length
+        val endIndex = indexOf(end, startIndex = bodyStart)
+        assertTrue("missing end delimiter after `$start`: $end", endIndex >= 0)
+        return substring(bodyStart, endIndex)
+    }
 
     private fun mainShellSource(): String =
         listOf(

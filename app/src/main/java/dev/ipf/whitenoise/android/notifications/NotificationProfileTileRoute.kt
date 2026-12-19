@@ -54,14 +54,14 @@ internal class NotificationProfileTileRoute : ViewModel() {
         const val ACTION_OPEN = "dev.ipf.whitenoise.android.action.OPEN_NOTIFICATION_PROFILE_CHOOSER"
         private const val EXTRA_TAP_TOKEN = "dev.ipf.whitenoise.android.extra.NOTIFICATION_PROFILE_TILE_TOKEN"
         internal const val TAP_KEY = "notification-profile-tile"
-        private const val DEVICE_TOKEN_OWNER = "__device_notification_profile_tile__"
 
         /** Builds an authenticated Quick Settings tile handoff intent for [MainActivity]. */
         fun intent(context: Context): Intent =
             Intent(context, MainActivity::class.java).apply {
                 action = ACTION_OPEN
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val token = NotificationTapTokens.create(context).tokenFor(TAP_KEY, DEVICE_TOKEN_OWNER)
+                val token =
+                    NotificationTapTokens.create(context).tokenFor(TAP_KEY, NotificationTapTokens.DEVICE_SCOPED_OWNER)
                 putExtra(EXTRA_TAP_TOKEN, token)
             }
     }

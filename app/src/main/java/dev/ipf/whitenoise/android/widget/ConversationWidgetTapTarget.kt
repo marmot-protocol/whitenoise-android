@@ -78,7 +78,7 @@ private suspend fun resolveNativeTargetGroupId(
         // The check's own deadline yields null, an enclosing deadline or cancellation still propagates.
         withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {
             state.marmotIo {
-                if (listAccounts().none { it.label == request.account }) {
+                if (listAccounts().none { it.label == request.account && !it.signedOut }) {
                     null
                 } else {
                     groupDetails(request.account, request.group).group.groupIdHex.takeIf { it.isNotBlank() }

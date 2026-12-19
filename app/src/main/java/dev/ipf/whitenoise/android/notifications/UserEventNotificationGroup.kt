@@ -35,7 +35,6 @@ internal object UserEventNotificationGroup {
     const val ACTION_OPEN_SUMMARY = "dev.ipf.whitenoise.android.action.OPEN_NOTIFICATION_GROUP"
     internal const val EXTRA_SUMMARY_TAP_TOKEN = "dev.ipf.whitenoise.android.extra.SUMMARY_TAP_TOKEN"
     internal const val SUMMARY_TAP_KEY = "user-event-group-summary"
-    internal const val SUMMARY_TOKEN_OWNER = "__device_user_event_summary__"
     const val EXTRA_TAGS = "tags"
     const val EXTRA_IDS = "ids"
     const val EXTRA_GENERATIONS = "generations"
@@ -231,7 +230,7 @@ internal fun userEventSummaryOpenIntent(context: Context): Intent =
         val token =
             NotificationTapTokens.create(context).tokenFor(
                 UserEventNotificationGroup.SUMMARY_TAP_KEY,
-                UserEventNotificationGroup.SUMMARY_TOKEN_OWNER,
+                NotificationTapTokens.DEVICE_SCOPED_OWNER,
             )
         putExtra(UserEventNotificationGroup.EXTRA_SUMMARY_TAP_TOKEN, token)
     }

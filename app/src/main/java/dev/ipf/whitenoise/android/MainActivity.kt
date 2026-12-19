@@ -389,6 +389,7 @@ class MainActivity : AppCompatActivity() {
         deliveredToRunningActivity: Boolean = false,
     ) {
         if (consumeActivityInternalNavigationIntent(intent)) {
+            profileLinks.replace(null)
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
@@ -396,6 +397,8 @@ class MainActivity : AppCompatActivity() {
         // after the gate has consumed or superseded it.
         if (pinTapGate.hold(intent)) {
             notificationInboundState.supersedeTap(appState.notificationOpenPriority)
+            clearCompetingInternalRoutesForInbound()
+            profileLinks.replace(null)
             setIntent(Intent(this, MainActivity::class.java))
             return
         }

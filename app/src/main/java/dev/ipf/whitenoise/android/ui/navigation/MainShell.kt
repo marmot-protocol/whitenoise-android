@@ -624,33 +624,30 @@ internal fun MainShell(
 
     NotificationOpenRouteEffect(
         router =
-            NotificationOpenRouter(
+            buildMainShellNotificationOpenRouter(
                 appState = appState,
                 chats = chatsController,
-                firstFrame = shellStateHolder.notificationFirstFrame,
+                shellStateHolder = shellStateHolder,
                 state = notificationRoute,
-                shell =
-                    buildMainShellNotificationOpenShell(
-                        selectedOpenContext = { selectedChatOpenContext },
-                        onArmRequest = {
-                            nextQuickAccountSwitchRequestId += 1L
-                            quickAccountSwitchTransition = null
-                            dismissCompetingNotificationOverlays()
-                            supersedePendingTtsDestinationNavigation()
-                            shellNavState = armShellNotificationRequest(shellNavState, profileGroupForegroundState)
-                        },
-                        onCloseConversationForAccountSwitch = ::closeConversationForNotificationRoute,
-                        onExitSettings = { shellNav(ShellNavEvent.ExitSettings) },
-                        onOpenRoutedConversation = { item, openContext ->
-                            updateSettingsViewport(SettingsHomeViewportEvent.OpenConversation)
-                            shellNavState = reduceNotificationConversationOpen(shellNavState, item.group.groupIdHex)
-                            selectedChatJustCreated = false
-                            selectedChatOpenedAsDmHint = false
-                            chatListReturnHeadSnap = resetChatListReturnHeadSnap()
-                            shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))
-                        },
-                        onTargetHandled = onNotificationTargetHandled,
-                    ),
+                selectedOpenContext = { selectedChatOpenContext },
+                onArmRequest = {
+                    nextQuickAccountSwitchRequestId += 1L
+                    quickAccountSwitchTransition = null
+                    dismissCompetingNotificationOverlays()
+                    supersedePendingTtsDestinationNavigation()
+                    shellNavState = armShellNotificationRequest(shellNavState, profileGroupForegroundState)
+                },
+                onCloseConversationForAccountSwitch = ::closeConversationForNotificationRoute,
+                onExitSettings = { shellNav(ShellNavEvent.ExitSettings) },
+                onOpenRoutedConversation = { item, openContext ->
+                    updateSettingsViewport(SettingsHomeViewportEvent.OpenConversation)
+                    shellNavState = reduceNotificationConversationOpen(shellNavState, item.group.groupIdHex)
+                    selectedChatJustCreated = false
+                    selectedChatOpenedAsDmHint = false
+                    chatListReturnHeadSnap = resetChatListReturnHeadSnap()
+                    shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))
+                },
+                onTargetHandled = onNotificationTargetHandled,
             ),
         inboundTarget = inboundNotificationTarget,
         inboundRequestId = inboundNotificationRequestId,
@@ -836,6 +833,7 @@ internal fun MainShell(
                 selectedChatOpenContext.pinnedAccountRef == current &&
                 selectedChatOpenContext.notificationRouteTraceRequestId == notificationRoute.earlyOpenRequestId
         if (shouldResetNavOnAccountChange(previousActiveAccountRef, current) && !earlyOpenLandsPinnedAccount) {
+            shellStateHolder.retireNotificationSwitchOwnership(appState.runtimeGeneration)
             val ttsOwnsAccountChange =
                 pendingTtsAccountSwitchOwnership.ownsAccountChange(
                     previousAccountRef = previousActiveAccountRef,
@@ -862,6 +860,7 @@ internal fun MainShell(
         if (switchedFrom != null && current != null && shouldResetNavOnAccountChange(switchedFrom, current)) {
             shellNav(ShellNavEvent.AccountSwitched(switchedFrom, current, notificationRoute.earlyOpenRequestId))
         }
+        if (earlyOpenLandsPinnedAccount) notificationRoute.runtimeSlots.earlyOpenRequestId = 0L
         previousActiveAccountRef = nextNavAccountRef(previousActiveAccountRef, current)
     }
 
@@ -992,6 +991,7 @@ internal fun MainShell(
             TtsDestinationNavigationStep.AwaitAccountSwitch -> Unit
 
             is TtsDestinationNavigationStep.SwitchAccount -> {
+                shellStateHolder.retireNotificationSwitchOwnership(appState.runtimeGeneration)
                 pendingTtsDestinationNavigation = request.copy(accountSwitchRequested = true)
                 pendingTtsAccountSwitchOwnership =
                     TtsDestinationAccountSwitchOwnership(
@@ -1451,10 +1451,9 @@ internal fun MainShell(
             fun finishAbandonedNotificationOpen(requestId: Long?) {
                 // Leaving before the first frame abandons the request's trace. Finishing an already
                 // completed request is a no-op.
-                if (requestId != null) {
-                    shellStateHolder.notificationFirstFrame.release(requestId)
-                    NotificationRouteTrace.finishRequest(requestId)
-                }
+                if (requestId == null) return
+                shellStateHolder.notificationFirstFrame.abandonEarlyOpen(requestId)
+                NotificationRouteTrace.finishRequest(requestId)
             }
 
             fun backOutOfConversation(content: ConversationTransitionContent) {
@@ -1593,6 +1592,7 @@ internal fun MainShell(
                                     showPlaybackTransport = playbackInChatList && !conversationBesideList,
                                     onQuickSwitchAccount = { requestQuickAccountSwitch(it) },
                                     onPickerAccountActivated = {
+                                        shellStateHolder.retireNotificationSwitchOwnership(appState.runtimeGeneration)
                                         // The sheet owns cancellation through publication. Only its accepted
                                         // activation can claim the first target frame, before recomposition.
                                         val source = previousActiveAccountRef

@@ -487,6 +487,26 @@ class NotificationOpenRouteSeamTest {
             COROUTINE_SUSPENDED
         }
 
+    /** Abandoning an early open (Back) or retiring switch ownership stops a held activation from hijacking. */
+    @Test fun abandonEarlyOpenAndRetireSwitchOwnershipStopHeldActivationFromHijacking() {
+        val retiredWork = openEarlyWhileActivationIsHeld()
+        assertEquals(requestId, firstFrame.earlyOpenRequestId(appState.runtimeGeneration))
+
+        firstFrame.abandonEarlyOpen(requestId)
+        assertEquals(0L, firstFrame.earlyOpenRequestId(appState.runtimeGeneration))
+        activationHold.read(0).release.countDown()
+        awaitCondition("held activation never finished") { retiredWork.all(Job::isCompleted) }
+        repeat(SETTLE_POLLS) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(POLL_MILLIS)
+        }
+        assertEquals(
+            "abandoned early open must not hijack active account when activation finishes",
+            NotificationRouteHarness.SOURCE_ACCOUNT,
+            appState.activeAccountRef,
+        )
+    }
+
     /** Runs one routing pass for the inactive-account tap and waits until its exact preload is held. */
     private fun startRetiredSwitch() {
         runBlocking { router.route(target, requestId) }
@@ -598,7 +618,11 @@ class NotificationOpenRouteSeamTest {
         NotificationOpenRouteState(
             routingSlot = mutableStateOf(true),
             armedRequestIdSlot = mutableLongStateOf(0L),
-            runtimeSlots = NotificationRuntimeRouteSlots(),
+            runtimeSlots =
+                NotificationRuntimeRouteSlots(
+                    readProcessEarlyOpenRequestId = { firstFrame.earlyOpenRequestId(composedRuntime.value) },
+                    writeProcessEarlyOpenRequestId = { firstFrame.setEarlyOpenRequestId(composedRuntime.value, it) },
+                ),
             inviteSlots = NotificationInviteRouteSlots(),
             preloadSlot = NotificationPreloadSlot(notificationMessagePreloadKey(target, requestId)),
             currency = NotificationOpenCurrency(request, composedRuntime) { appState.runtimeGeneration },

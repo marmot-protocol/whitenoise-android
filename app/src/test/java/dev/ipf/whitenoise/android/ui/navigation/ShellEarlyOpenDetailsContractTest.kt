@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,8 @@ import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
+import dev.ipf.whitenoise.android.ui.conversation.rememberConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import kotlinx.coroutines.cancel
@@ -212,6 +215,46 @@ class ShellEarlyOpenDetailsContractTest {
         assertFalse("nothing of the superseded conversation stays composed", transcriptShown())
         assertEquals(0, composed(hasText(TARGET_ACCOUNT_MESSAGE, substring = true)))
         assertEquals(0, composed(hasText(SOURCE_ACCOUNT_MESSAGE, substring = true)))
+    }
+
+    /** Recreation with the same notificationOpenRequestId preserves restored Group Info and composer settings. */
+    @Test fun recreationPreservesConversationOverlaysForAlreadyDismissedNotificationRequest() {
+        val restoration = StateRestorationTester(composeRule)
+        val openRequestId = mutableLongStateOf(10L)
+        lateinit var currentSurface: ConversationSurfaceState
+        restoration.setContent {
+            val surface =
+                rememberConversationSurfaceState(
+                    controllerIdentity = "chat-controller",
+                    accountRef = TARGET_ACCOUNT,
+                    chatId = SHARED_GROUP,
+                    runtimeGeneration = 1,
+                )
+            currentSurface = surface
+            DismissConversationOverlaysOnNotificationOpen(surface, openRequestId.longValue)
+        }
+        composeRule.runOnIdle {
+            assertFalse(currentSurface.showDetails.value)
+            assertFalse(currentSurface.showComposerSettings.value)
+            currentSurface.showDetails.value = true
+            currentSurface.showComposerSettings.value = true
+        }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle {
+            assertTrue("recreation must not clear restored Group Info", currentSurface.showDetails.value)
+            assertTrue(
+                "recreation must not clear restored composer settings",
+                currentSurface.showComposerSettings.value,
+            )
+            openRequestId.longValue = 11L
+        }
+        composeRule.runOnIdle {
+            assertFalse("a newer notification open must clear Group Info", currentSurface.showDetails.value)
+            assertFalse(
+                "a newer notification open must clear composer settings",
+                currentSurface.showComposerSettings.value,
+            )
+        }
     }
 
     /** True once the open conversation was committed by notification request [requestId]. */

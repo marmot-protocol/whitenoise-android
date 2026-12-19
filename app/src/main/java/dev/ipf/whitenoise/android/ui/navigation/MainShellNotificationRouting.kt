@@ -3,10 +3,11 @@ package dev.ipf.whitenoise.android.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
@@ -39,6 +40,16 @@ internal fun cancelPendingQuickAccountSwitch(
     }
 }
 
+/** Retires an abandoned early-opened conversation so its background switch cannot hijack later navigation. */
+internal fun NotificationFirstFramePriority.abandonEarlyOpen(requestId: Long) {
+    if (earlyOpenRouteRequestId == requestId) {
+        earlyOpenRouteGeneration = -1
+        earlyOpenRouteRequestId = 0L
+    }
+    claimRoute()
+    release(requestId)
+}
+
 /** Retires process-owned early-open tracking and route claims when competing navigation takes over. */
 internal fun MainShellStateHolder.retireNotificationSwitchOwnership(runtimeGeneration: Int) {
     notificationFirstFrame.setEarlyOpenRequestId(runtimeGeneration, 0L)
@@ -57,14 +68,14 @@ internal fun MainShellStateHolder.retireNotificationForUserNavigation(
     retireNotificationSwitchOwnership(runtimeGeneration)
 }
 
-/** Clears same-chat Group Info and composer settings synchronously when a notification open lands. */
+/** Clears same-chat Group Info and composer settings once per notification open request, surviving recreation. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun DismissConversationOverlaysOnNotificationOpen(
     surfaceState: ConversationSurfaceState,
     notificationOpenRequestId: Long,
 ) {
-    val dismissedId = remember(surfaceState) { mutableLongStateOf(0L) }
+    val dismissedId = rememberSaveable { mutableLongStateOf(0L) }
     if (notificationOpenRequestId != 0L && dismissedId.longValue != notificationOpenRequestId) {
         dismissedId.longValue = notificationOpenRequestId
         surfaceState.showDetails.value = false
@@ -100,39 +111,50 @@ internal fun reduceNotificationConversationOpen(
         ShellNavigationEvent.NotificationRoutedConversationOpened(groupIdHex),
     ).state
 
-/** Builds the [NotificationOpenShell] bridge for [MainShell] without inflating its body. */
+/** Builds the [NotificationOpenRouter] for [MainShell] without inflating its body. */
 @Suppress("LongParameterList")
-internal fun buildMainShellNotificationOpenShell(
+internal fun buildMainShellNotificationOpenRouter(
+    appState: WhiteNoiseAppState,
+    chats: ChatsController,
+    shellStateHolder: MainShellStateHolder,
+    state: NotificationOpenRouteState,
     selectedOpenContext: () -> ConversationOpenContext,
     onArmRequest: () -> Unit,
     onCloseConversationForAccountSwitch: () -> Unit,
     onExitSettings: () -> Unit,
     onOpenRoutedConversation: (ChatListItem, ConversationOpenContext) -> Unit,
     onTargetHandled: (NotificationTarget, Long) -> Unit,
-): NotificationOpenShell =
-    object : NotificationOpenShell {
-        override val selectedOpenContext: ConversationOpenContext
-            get() = selectedOpenContext()
+): NotificationOpenRouter =
+    NotificationOpenRouter(
+        appState = appState,
+        chats = chats,
+        firstFrame = shellStateHolder.notificationFirstFrame,
+        state = state,
+        shell =
+            object : NotificationOpenShell {
+                override val selectedOpenContext: ConversationOpenContext
+                    get() = selectedOpenContext()
 
-        override fun armRequest() = onArmRequest()
+                override fun armRequest() = onArmRequest()
 
-        override fun closeConversationForAccountSwitch() = onCloseConversationForAccountSwitch()
+                override fun closeConversationForAccountSwitch() = onCloseConversationForAccountSwitch()
 
-        override fun fallBackToChatList() {
-            onExitSettings()
-            onCloseConversationForAccountSwitch()
-        }
+                override fun fallBackToChatList() {
+                    onExitSettings()
+                    onCloseConversationForAccountSwitch()
+                }
 
-        override fun openRoutedConversation(
-            item: ChatListItem,
-            openContext: ConversationOpenContext,
-        ) = onOpenRoutedConversation(item, openContext)
+                override fun openRoutedConversation(
+                    item: ChatListItem,
+                    openContext: ConversationOpenContext,
+                ) = onOpenRoutedConversation(item, openContext)
 
-        override fun targetHandled(
-            target: NotificationTarget,
-            requestId: Long,
-        ) = onTargetHandled(target, requestId)
-    }
+                override fun targetHandled(
+                    target: NotificationTarget,
+                    requestId: Long,
+                ) = onTargetHandled(target, requestId)
+            },
+    )
 
 /** Handles app-update and grouped-summary notification taps by returning cleanly to Chats. */
 @Composable
