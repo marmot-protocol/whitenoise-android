@@ -196,9 +196,7 @@ internal fun ConversationController.upsertProjectedRecord(
         // downloadMedia round-trip — re-downloading bytes we literally
         // just uploaded.
         handoffOwnMediaCacheOnReconcile(optimisticKey, record)
-        optimisticMessages.remove(optimisticKey)
-        optimisticSendPhases.remove(optimisticKey)
-        messageById.remove(optimisticId)
+        retireReconciledOptimistic(optimisticKey, optimisticId)
         if (optimisticId == acceptedPendingTextOptimisticId) {
             acceptedPendingTextOptimisticIds.remove(record.messageIdHex)
         }

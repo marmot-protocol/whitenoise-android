@@ -52,6 +52,7 @@ private fun timelineRecordMetadataEqual(
     timelineRecordStatusAndRetentionEqual(a, b) &&
         timelineRecordAnnotationsEqual(a, b)
 
+/** Compares deletion, invalidation, retention, and reaction state between two records. */
 private fun timelineRecordStatusAndRetentionEqual(
     a: TimelineMessageRecordFfi,
     b: TimelineMessageRecordFfi,
@@ -64,6 +65,7 @@ private fun timelineRecordStatusAndRetentionEqual(
         a.retentionExpiresAt == b.retentionExpiresAt &&
         a.reactions == b.reactions
 
+/** Compares edit, agent, thread, group-system, report, and import metadata between two records. */
 private fun timelineRecordAnnotationsEqual(
     a: TimelineMessageRecordFfi,
     b: TimelineMessageRecordFfi,

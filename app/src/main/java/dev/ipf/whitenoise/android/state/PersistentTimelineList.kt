@@ -4,15 +4,18 @@ package dev.ipf.whitenoise.android.state
  * Immutable 32-way structurally shared random-access list for timeline snapshots and detached
  * anchor-key lists.
  *
- * Appending or replacing a row copies only the O(log_32 N) path of small (<= 32-element) arrays
- * instead of copying all N elements on the main thread.
+ * Appending or replacing a row copies only the O(log_32 N) path of small (<= 32-element) nodes,
+ * caching each node's polynomial hash and element count so both structural equality and
+ * [hashCode] stay O(log_32 N) / O(1) while preserving the exact [List] contract.
  */
 internal class PersistentTimelineList<T> private constructor(
-    private val root: Array<Any?>,
-    override val size: Int,
+    private val root: TreeNode,
     private val shift: Int,
 ) : AbstractList<T>(),
     RandomAccess {
+    override val size: Int get() = root.elementCount
+
+    /** Returns the element at [index] in O(log_32 N) steps. */
     @Suppress("UNCHECKED_CAST")
     override fun get(index: Int): T {
         if (index !in 0 until size) {
@@ -21,23 +24,23 @@ internal class PersistentTimelineList<T> private constructor(
         var node = root
         var level = shift
         while (level > 0) {
-            node = node[(index ushr level) and MASK] as Array<Any?>
+            node = node.items[(index ushr level) and MASK] as TreeNode
             level -= BITS
         }
-        return node[index and MASK] as T
+        return node.items[index and MASK] as T
     }
 
     /** Returns a new list with [element] appended at the tail via structural sharing. */
     fun append(element: T): PersistentTimelineList<T> {
         if (size == 0) {
-            return PersistentTimelineList(arrayOf(element), 1, 0)
+            return PersistentTimelineList(leafNode(arrayOf(element)), 0)
         }
         val capacity = 1 shl (shift + BITS)
         return if (size == capacity) {
-            val newRoot = arrayOf<Any?>(root, newSingletonPath(shift, element))
-            PersistentTimelineList(newRoot, size + 1, shift + BITS)
+            val newRoot = internalNode(arrayOf(root, newSingletonPath(shift, element)))
+            PersistentTimelineList(newRoot, shift + BITS)
         } else {
-            PersistentTimelineList(appendAt(root, shift, size, element), size + 1, shift)
+            PersistentTimelineList(appendAt(root, shift, size, element), shift)
         }
     }
 
@@ -58,7 +61,7 @@ internal class PersistentTimelineList<T> private constructor(
         if (index !in 0 until size) {
             throw IndexOutOfBoundsException("Index $index out of bounds for size $size")
         }
-        return PersistentTimelineList(replaceAt(root, shift, index, element), size, shift)
+        return PersistentTimelineList(replaceAt(root, shift, index, element), shift)
     }
 
     /**
@@ -71,17 +74,26 @@ internal class PersistentTimelineList<T> private constructor(
             other is PersistentTimelineList<*> ->
                 size == other.size &&
                     shift == other.shift &&
-                    (size == 0 || nodesEqual(root, other.root, shift))
+                    (size == 0 || (root.polyHash == other.root.polyHash && nodesEqual(root, other.root, shift)))
             else -> super.equals(other)
         }
 
-    override fun hashCode(): Int = super.hashCode()
+    /** Exact [List.hashCode] computed in O(1) from the cached root polynomial hash. */
+    override fun hashCode(): Int = pow31(size) + root.polyHash
+
+    private class TreeNode(
+        val items: Array<Any?>,
+        val elementCount: Int,
+        val polyHash: Int,
+    )
 
     companion object {
         private const val BITS = 5
         private const val BRANCH = 1 shl BITS
         private const val MASK = BRANCH - 1
-        private val EMPTY = PersistentTimelineList<Any?>(emptyArray(), 0, 0)
+        private const val HASH_PRIME = 31
+        private val EMPTY_NODE = TreeNode(emptyArray(), 0, 0)
+        private val EMPTY = PersistentTimelineList<Any?>(EMPTY_NODE, 0)
 
         /** Shared empty instance. */
         @Suppress("UNCHECKED_CAST")
@@ -95,8 +107,43 @@ internal class PersistentTimelineList<T> private constructor(
                 else -> buildFromList(items)
             }
 
+        /** Computes `31^exponent` modulo 2^32 via binary exponentiation. */
+        private fun pow31(exponent: Int): Int {
+            var result = 1
+            var base = HASH_PRIME
+            var exp = exponent
+            while (exp > 0) {
+                if ((exp and 1) != 0) result *= base
+                base *= base
+                exp = exp ushr 1
+            }
+            return result
+        }
+
+        /** Builds a leaf [TreeNode] caching its element count and polynomial hash. */
+        private fun leafNode(items: Array<Any?>): TreeNode {
+            var hash = 0
+            for (index in items.indices) {
+                hash = HASH_PRIME * hash + (items[index]?.hashCode() ?: 0)
+            }
+            return TreeNode(items, items.size, hash)
+        }
+
+        /** Builds an internal [TreeNode] combining its child counts and polynomial hashes in O(branch). */
+        private fun internalNode(children: Array<Any?>): TreeNode {
+            var count = 0
+            var hash = 0
+            for (index in children.indices) {
+                val child = children[index] as TreeNode
+                hash = hash * pow31(child.elementCount) + child.polyHash
+                count += child.elementCount
+            }
+            return TreeNode(children, count, hash)
+        }
+
+        /** Builds a balanced 32-way tree bottom-up from [items]. */
         private fun <T> buildFromList(items: List<T>): PersistentTimelineList<T> {
-            var levelNodes = ArrayList<Array<Any?>>((items.size + BRANCH - 1) / BRANCH)
+            var levelNodes = ArrayList<TreeNode>((items.size + BRANCH - 1) / BRANCH)
             var offset = 0
             while (offset < items.size) {
                 val end = minOf(offset + BRANCH, items.size)
@@ -104,12 +151,12 @@ internal class PersistentTimelineList<T> private constructor(
                 for (i in offset until end) {
                     leaf[i - offset] = items[i]
                 }
-                levelNodes.add(leaf)
+                levelNodes.add(leafNode(leaf))
                 offset = end
             }
             var shift = 0
             while (levelNodes.size > 1) {
-                val parents = ArrayList<Array<Any?>>((levelNodes.size + BRANCH - 1) / BRANCH)
+                val parents = ArrayList<TreeNode>((levelNodes.size + BRANCH - 1) / BRANCH)
                 var nodeOffset = 0
                 while (nodeOffset < levelNodes.size) {
                     val end = minOf(nodeOffset + BRANCH, levelNodes.size)
@@ -117,70 +164,74 @@ internal class PersistentTimelineList<T> private constructor(
                     for (i in nodeOffset until end) {
                         parent[i - nodeOffset] = levelNodes[i]
                     }
-                    parents.add(parent)
+                    parents.add(internalNode(parent))
                     nodeOffset = end
                 }
                 levelNodes = parents
                 shift += BITS
             }
-            return PersistentTimelineList(levelNodes[0], items.size, shift)
+            return PersistentTimelineList(levelNodes[0], shift)
         }
 
+        /** Creates a single-element path of depth [level] for a new rightmost branch. */
         private fun newSingletonPath(
             level: Int,
             element: Any?,
-        ): Array<Any?> {
-            var node = arrayOf<Any?>(element)
+        ): TreeNode {
+            var node = leafNode(arrayOf(element))
             var current = 0
             while (current < level) {
-                node = arrayOf(node)
+                node = internalNode(arrayOf(node))
                 current += BITS
             }
             return node
         }
 
-        @Suppress("UNCHECKED_CAST")
+        /** Appends [element] at [index], copying and rehashing only the O(log_32 N) path. */
         private fun appendAt(
-            node: Array<Any?>,
+            node: TreeNode,
             level: Int,
             index: Int,
             element: Any?,
-        ): Array<Any?> {
+        ): TreeNode {
             val slot = (index ushr level) and MASK
             if (level == 0) {
-                val copy = node.copyOf(node.size + 1)
+                val copy = node.items.copyOf(node.items.size + 1)
                 copy[slot] = element
-                return copy
+                val nextHash = HASH_PRIME * node.polyHash + (element?.hashCode() ?: 0)
+                return TreeNode(copy, node.elementCount + 1, nextHash)
             }
-            return if (slot < node.size) {
-                val copy = node.copyOf()
-                copy[slot] = appendAt(node[slot] as Array<Any?>, level - BITS, index, element)
-                copy
-            } else {
-                val copy = node.copyOf(node.size + 1)
-                copy[slot] = newSingletonPath(level - BITS, element)
-                copy
-            }
+            val copy =
+                if (slot < node.items.size) {
+                    node.items.copyOf().also {
+                        it[slot] = appendAt(node.items[slot] as TreeNode, level - BITS, index, element)
+                    }
+                } else {
+                    node.items.copyOf(node.items.size + 1).also {
+                        it[slot] = newSingletonPath(level - BITS, element)
+                    }
+                }
+            return internalNode(copy)
         }
 
-        @Suppress("UNCHECKED_CAST")
+        /** Compares two subtrees tail-first, skipping identical references and hash-mismatched nodes. */
         private fun nodesEqual(
-            left: Array<Any?>,
-            right: Array<Any?>,
+            left: TreeNode,
+            right: TreeNode,
             level: Int,
         ): Boolean {
             if (left === right) return true
-            var equal = left.size == right.size
+            var equal = left.items.size == right.items.size && left.polyHash == right.polyHash
             // Scan from the tail so in-place tail replacements detect mismatches in O(1).
-            var index = left.lastIndex
+            var index = left.items.lastIndex
             while (index >= 0 && equal) {
                 equal =
                     if (level == 0) {
-                        left[index] === right[index] || left[index] == right[index]
+                        left.items[index] === right.items[index] || left.items[index] == right.items[index]
                     } else {
                         nodesEqual(
-                            left[index] as Array<Any?>,
-                            right[index] as Array<Any?>,
+                            left.items[index] as TreeNode,
+                            right.items[index] as TreeNode,
                             level - BITS,
                         )
                     }
@@ -189,22 +240,25 @@ internal class PersistentTimelineList<T> private constructor(
             return equal
         }
 
-        @Suppress("UNCHECKED_CAST")
+        /** Replaces the element at [index], copying and updating hashes only along the O(log_32 N) path. */
         private fun replaceAt(
-            node: Array<Any?>,
+            node: TreeNode,
             level: Int,
             index: Int,
             element: Any?,
-        ): Array<Any?> {
+        ): TreeNode {
             val slot = (index ushr level) and MASK
-            val copy = node.copyOf()
-            copy[slot] =
-                if (level == 0) {
-                    element
-                } else {
-                    replaceAt(node[slot] as Array<Any?>, level - BITS, index, element)
-                }
-            return copy
+            val copy = node.items.copyOf()
+            if (level == 0) {
+                val previousHash = copy[slot]?.hashCode() ?: 0
+                val nextHash = element?.hashCode() ?: 0
+                copy[slot] = element
+                val tailWeight = pow31(copy.lastIndex - slot)
+                val updatedPolyHash = node.polyHash + (nextHash - previousHash) * tailWeight
+                return TreeNode(copy, node.elementCount, updatedPolyHash)
+            }
+            copy[slot] = replaceAt(node.items[slot] as TreeNode, level - BITS, index, element)
+            return internalNode(copy)
         }
     }
 }
@@ -220,6 +274,7 @@ internal class UniqueTimelineList(
     RandomAccess {
     override val size: Int get() = backing.size
 
+    /** Returns the timeline message at [index]. */
     override fun get(index: Int): TimelineMessage = backing[index]
 
     /** Returns a new snapshot with [elements] appended via structural sharing, keeping [lineageId]. */
@@ -239,6 +294,7 @@ internal class UniqueTimelineList(
             lineageId = lineageId,
         )
 
+    /** Compares snapshots via [PersistentTimelineList.equals] when both are unique snapshots. */
     override fun equals(other: Any?): Boolean =
         when {
             this === other -> true
@@ -246,6 +302,7 @@ internal class UniqueTimelineList(
             else -> super.equals(other)
         }
 
+    /** Delegates to [PersistentTimelineList.hashCode] in O(1). */
     override fun hashCode(): Int = backing.hashCode()
 
     companion object {

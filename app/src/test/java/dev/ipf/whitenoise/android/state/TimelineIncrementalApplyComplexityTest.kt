@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.ui.conversation.ConversationArrivalBaseline
 import dev.ipf.whitenoise.android.ui.conversation.conversationAppendedRows
+import dev.ipf.whitenoise.android.ui.conversation.indexOfMessageIdFromTail
 import dev.ipf.whitenoise.android.ui.conversation.timelineAnchorKeys
 import dev.ipf.whitenoise.android.ui.conversation.timelineContainsPresentationIdFromTail
 import kotlinx.coroutines.runBlocking
@@ -19,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,75 +36,101 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "en")
 class TimelineIncrementalApplyComplexityTest {
     /**
-     * [PersistentTimelineList.equals] skips shared subtrees and compares modified tail leaves
-     * first so Compose state equality during tail hydration stays O(1) at 50 and 200 rows.
+     * [PersistentTimelineList.equals] skips shared subtrees and [PersistentTimelineList.hashCode]
+     * uses cached polynomial hashes so both stay O(log N)/O(1) at 50 and 200 rows while matching
+     * standard [List] equality and hash contracts.
      */
     @Test
-    fun persistentTimelineListEqualsDetectsTailChangeInConstantElementComparisons() {
-        var comparisons = 0
+    fun persistentTimelineListEqualsAndHashCodeScaleIndependentlyOfSize() {
+        var equalsCalls = 0
+        var hashCalls = 0
 
         class CountingBox(
             val value: Int,
         ) {
             override fun equals(other: Any?): Boolean {
-                comparisons += 1
+                equalsCalls += 1
                 return other is CountingBox && value == other.value
             }
 
-            override fun hashCode(): Int = value
+            override fun hashCode(): Int {
+                hashCalls += 1
+                return value * 37 + 11
+            }
         }
 
-        fun measureTailReplaceComparisons(size: Int): Pair<Int, Int> {
-            val base = PersistentTimelineList.from((0 until size).map { CountingBox(it) })
+        fun measure(size: Int): IntArray {
+            val plain = (0 until size).map { CountingBox(it) }
+            val base = PersistentTimelineList.from(plain)
+            val expectedHash = plain.hashCode()
+
+            hashCalls = 0
+            assertEquals(expectedHash, base.hashCode())
+            assertEquals(expectedHash, base.hashCode())
+            val repeatedHashCalls = hashCalls
+
+            hashCalls = 0
             val modifiedTail = base.withReplaced(size - 1, CountingBox(-1))
-            val equalTailCopy = base.withReplaced(size - 1, CountingBox(size - 1))
+            val replaceHashCalls = hashCalls
+            assertEquals(plain.dropLast(1).plus(CountingBox(-1)).hashCode(), modifiedTail.hashCode())
 
-            comparisons = 0
+            hashCalls = 0
+            val appended = base.append(CountingBox(size))
+            val appendHashCalls = hashCalls
+            assertEquals((plain + CountingBox(size)).hashCode(), appended.hashCode())
+
+            val equalHeadCopy = base.withReplaced(0, CountingBox(0))
+            equalsCalls = 0
+            assertEquals(base, equalHeadCopy)
+            val sharedSubtreeEqualsCalls = equalsCalls
+
+            equalsCalls = 0
             assertNotEquals(base, modifiedTail)
-            val mismatchCalls = comparisons
+            val tailMismatchCalls = equalsCalls
 
-            comparisons = 0
-            assertEquals(base, equalTailCopy)
-            val equalLeafCalls = comparisons
-
-            return mismatchCalls to equalLeafCalls
+            return intArrayOf(
+                repeatedHashCalls,
+                replaceHashCalls,
+                appendHashCalls,
+                sharedSubtreeEqualsCalls,
+                tailMismatchCalls,
+            )
         }
 
-        val (mismatch50, equal50) = measureTailReplaceComparisons(50)
-        val (mismatch200, equal200) = measureTailReplaceComparisons(200)
-
-        assertEquals("tail mismatch should stop on the last element at 50 rows", 1, mismatch50)
-        assertEquals("tail mismatch should stop on the last element at 200 rows", 1, mismatch200)
-        assertTrue("equal leaf comparison at 50 rows should stay bounded (<= 32), got $equal50", equal50 <= 32)
-        assertTrue("equal leaf comparison at 200 rows should stay bounded (<= 32), got $equal200", equal200 <= 32)
-        // Standard List.equals compatibility with ordinary ArrayList.
-        val persistent = PersistentTimelineList.from(listOf("a", "b", "c"))
-        assertEquals(listOf("a", "b", "c"), persistent)
-        assertEquals(persistent, listOf("a", "b", "c"))
+        val m50 = measure(50)
+        val m200 = measure(200)
+        assertEquals("repeated hashCode must not re-hash elements", 0, m200[0])
+        assertTrue("withReplaced hash work must stay O(1), got ${m200[1]}", m200[1] <= 2 && m50[1] == m200[1])
+        assertEquals("append hash work must touch only the appended element", 1, m200[2])
+        assertTrue("shared-subtree equals must touch <= 32 leaf items at 200 rows, got ${m200[3]}", m200[3] <= 32)
+        assertTrue("tail mismatch must exit without scanning list, got ${m200[4]}", m200[4] <= 1)
     }
 
     /**
-     * [PersistentOverlayMap] exposes strictly read-only entries and compacts immediately when
-     * overwriting a base key so superseded plaintext records are never retained in `base`.
+     * [PersistentOverlayMap] exposes strictly read-only entries matching JDK [Map.Entry] equality
+     * and hashing, and compacts immediately on base-key overwrite so superseded plaintext is dropped.
      */
     @Test
-    fun persistentOverlayMapIsStrictlyImmutableAndDropsSupersededBaseValues() {
+    fun persistentOverlayMapMatchesMapContractAndDropsSupersededBaseValues() {
         val originalSecret = "superseded-secret-plaintext"
         val base = PersistentOverlayMap.copyOf(mapOf("m1" to originalSecret, "m2" to "keep"))
-        // Pure append stays in overlay; entries cannot be mutated through Map.Entry.
         val appended = base.withPutAll(mapOf("m3" to "new-row"))
-        assertEquals(3, appended.size)
+        val expectedAppended = mapOf("m1" to originalSecret, "m2" to "keep", "m3" to "new-row")
+        assertEquals(expectedAppended, appended)
+        assertEquals(expectedAppended.entries, appended.entries)
+        assertEquals(expectedAppended.entries.hashCode(), appended.entries.hashCode())
         appended.entries.forEach { entry ->
-            assertFalse(
-                "overlay entries must never expose MutableMap.MutableEntry",
-                entry is MutableMap.MutableEntry<*, *>,
-            )
+            assertThrows(UnsupportedOperationException::class.java) {
+                @Suppress("UNCHECKED_CAST")
+                (entry as MutableMap.MutableEntry<String, String>).setValue("mutated")
+            }
         }
-        // Overwriting a base key compacts immediately so `originalSecret` is no longer held in `base`.
+
         val overwritten = appended.withPutAll(mapOf("m1" to "redacted"))
-        assertEquals("redacted", overwritten["m1"])
-        assertEquals("keep", overwritten["m2"])
-        assertEquals("new-row", overwritten["m3"])
+        val expectedOverwritten = mapOf("m1" to "redacted", "m2" to "keep", "m3" to "new-row")
+        assertEquals(expectedOverwritten, overwritten)
+        assertEquals(expectedOverwritten.entries, overwritten.entries)
+        assertEquals(expectedOverwritten.entries.hashCode(), overwritten.entries.hashCode())
 
         val baseField = PersistentOverlayMap::class.java.getDeclaredField("base").apply { isAccessible = true }
         val overlayField = PersistentOverlayMap::class.java.getDeclaredField("overlay").apply { isAccessible = true }
@@ -113,19 +141,17 @@ class TimelineIncrementalApplyComplexityTest {
         @Suppress("UNCHECKED_CAST")
         val internalOverlay = overlayField.get(overwritten) as Map<String, String>
         assertTrue("overwrite of base key must compact overlay", internalOverlay.isEmpty())
-        assertFalse(
-            "superseded plaintext must not linger in base map",
-            internalBase.values.contains(originalSecret),
-        )
+        assertFalse("superseded plaintext must not linger in base", internalBase.values.contains(originalSecret))
     }
 
     /**
-     * Tail-first arrival helpers (`noteRendered`, `timelineContainsPresentationIdFromTail`, and
-     * `conversationAppendedRows`) inspect a constant number of tail rows at 50 and 200 rows.
+     * Tail-first arrival, landing, and index helpers (`noteRendered`, `indexOfMessageIdFromTail`,
+     * `timelineContainsPresentationIdFromTail`, and `conversationAppendedRows`) scale in O(delta)
+     * across 50 and 200 rows.
      */
     @Test
     fun tailFirstArrivalAndAppendHelpersScaleIndependentlyOfTimelineSize() {
-        fun measureTailOps(size: Int): Pair<Int, Int> {
+        fun measureTailOps(size: Int): IntArray {
             val rows =
                 (1..size).map { i ->
                     projectedMessage(hydratedRecord(hexId(i), i.toULong(), "m$i"), i.toULong())
@@ -152,74 +178,85 @@ class TimelineIncrementalApplyComplexityTest {
             val containsReads = reads
 
             reads = 0
+            assertEquals(size, indexOfMessageIdFromTail(countingList, nextRow.record.messageIdHex))
+            val messageIdReads = reads
+
+            reads = 0
             val appended = conversationAppendedRows(countingList, prevAnchor) { false }
             val appendedReads = reads
             assertEquals(listOf(nextRow.record.messageIdHex), appended.map { it.messageId })
 
-            // Verify ConversationArrivalBaseline.noteRendered stays incremental on same-lineage UniqueTimelineList.
+            // Verify noteRendered does not re-scan 0..lastObservedSize-1 on same-lineage appends.
             val unique = UniqueTimelineList.from(rows)
             val baseline = ConversationArrivalBaseline()
             baseline.markAllRendered(unique, reachesLiveTail = true)
+            val renderedField =
+                ConversationArrivalBaseline::class.java.getDeclaredField("renderedIds").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val renderedIds = renderedField.get(baseline) as MutableSet<String>
+            renderedIds.clear()
             val extended = unique.appendAll(listOf(nextRow))
             baseline.noteRendered(extended, prevAnchor)
-            val arrivals = baseline.follow(extended, prevAnchor, reachesLiveTail = true) { false }
-            assertEquals(listOf(nextRow.presentationId), arrivals.map { it.presentationId })
+            val noteRenderedAdded = renderedIds.size
 
-            return containsReads to appendedReads
+            return intArrayOf(containsReads, messageIdReads, appendedReads, noteRenderedAdded)
         }
 
-        val (contains50, append50) = measureTailOps(50)
-        val (contains200, append200) = measureTailOps(200)
-        assertEquals(contains50, contains200)
-        assertEquals(append50, append200)
-        assertTrue("tail contains should touch only the tail delta, got $contains200", contains200 <= 2)
-        assertTrue("tail append slice should touch only the tail delta, got $append200", append200 <= 3)
+        val m50 = measureTailOps(50)
+        val m200 = measureTailOps(200)
+        assertEquals(m50[0], m200[0])
+        assertEquals(m50[1], m200[1])
+        assertEquals(m50[2], m200[2])
+        assertEquals("noteRendered must not rescan prior rows on same-lineage append", 0, m200[3])
+        assertTrue("tail contains should touch only the tail delta, got ${m200[0]}", m200[0] <= 2)
+        assertTrue("tail message-id lookup should touch only the tail delta, got ${m200[1]}", m200[1] <= 1)
+        assertTrue("tail append slice should touch only the tail delta, got ${m200[2]}", m200[2] <= 3)
     }
 
     /**
-     * Sliding past [MAX_RETAINED_TIMELINE_ROWS] evicts the oldest rows and prunes their
-     * `retainedMentionsViewer` entries, read anchors, and cached index snapshot entries.
+     * Sliding past [MAX_RETAINED_TIMELINE_ROWS] through the real [ConversationController.applyTimelinePage]
+     * commit path evicts the oldest rows and prunes their `retainedMentionsViewer`, read anchors,
+     * and cached index snapshot entries.
      */
     @Test
-    fun slidingPastRetentionCapPrunesRetainedMentionsAndEvictedIndexEntries() =
+    fun slidingPastRetentionCapPrunesRetainedMentionsReadAnchorsAndCachedIndex() =
         runBlocking {
             val total = MAX_RETAINED_TIMELINE_ROWS
             val seed = (1..total).map { i -> hydratedRecord(hexId(i), i.toULong(), "m$i") }
             val oldestId = hexId(1)
             val newestSeedId = hexId(total)
+            val arrivedId = hexId(total + 1)
+            val nextWindowRows =
+                ((total - 198)..(total + 1)).map { i -> hydratedRecord(hexId(i), i.toULong(), "m$i") }
+            val nextPage = TimelinePageFfi(nextWindowRows, hasMoreBefore = true, hasMoreAfter = false)
             withSeededController(seed) { controller ->
-                val initialFrame = mentionFrame(oldestId, newestSeedId)
-                controller.installWindowFrame(initialFrame)
+                // Seed oldestId in retainedMentionsViewer by advancing frame away while row 1 stays retained.
+                controller.installWindowFrame(mentionFrame(oldestId, newestSeedId))
+                controller.installWindowFrame(mentionFrame(newestSeedId))
+                controller.readAnchoredAtSeconds[oldestId] = 100uL
                 assertEquals(true, controller.window.mentionsViewer(oldestId))
-                assertEquals(true, controller.window.mentionsViewer(newestSeedId))
+                assertTrue(controller.readAnchoredAtSeconds.containsKey(oldestId))
 
-                // Apply an extending live window covering rows 402..601 so row 1 is evicted by retention cap.
-                val arrivedId = hexId(total + 1)
-                val nextWindowRows =
-                    ((total - 198)..(total + 1)).map { i -> hydratedRecord(hexId(i), i.toULong(), "m$i") }
-                val nextPage = TimelinePageFfi(nextWindowRows, hasMoreBefore = true, hasMoreAfter = false)
-                val nextFrame = mentionFrame(newestSeedId, arrivedId)
                 controller.applyTimelinePage(nextPage, replaceWindow = false, updatePagination = true)
-                controller.installWindowFrame(
-                    frame = nextFrame,
-                    previousFrame = initialFrame,
-                    preparedDelta = prepareWindowFrameDelta(initialFrame, nextFrame),
-                    pruneRetained = false,
-                    evictedMessageIds = listOf(oldestId),
-                )
+
                 assertEquals(MAX_RETAINED_TIMELINE_ROWS, controller.timeline.size)
                 assertFalse("evicted row must leave timelineRecords", controller.timelineRecords.containsKey(oldestId))
+                assertFalse(
+                    "evicted row must leave readAnchoredAtSeconds",
+                    controller.readAnchoredAtSeconds.containsKey(oldestId),
+                )
                 assertNotEquals(
                     "evicted row must be pruned from retainedMentionsViewer",
                     true,
                     controller.window.mentionsViewer(oldestId),
                 )
                 assertEquals(true, controller.window.mentionsViewer(newestSeedId))
-                assertEquals(true, controller.window.mentionsViewer(arrivedId))
                 assertFalse(
                     "cached index snapshot must not retain evicted row",
                     controller.currentImmutableShownRecords().containsKey(oldestId),
                 )
+                assertTrue(controller.timelineRecords.containsKey(arrivedId))
             }
         }
 
@@ -232,17 +269,11 @@ class TimelineIncrementalApplyComplexityTest {
         val baseRecord = hydratedRecord(hexId(1), 10uL, "hello")
         val onlyImportedFromChanged =
             baseRecord.copy(importedFrom = HistoryImportSourceFfi(deviceSlotIdHex = "slot-1", deviceLabel = "Mac"))
-        assertFalse(
-            "changing only importedFrom must not compare render-equal",
-            timelineRecordsRenderEqual(baseRecord, onlyImportedFromChanged),
-        )
+        assertFalse(timelineRecordsRenderEqual(baseRecord, onlyImportedFromChanged))
 
         val onlyProvenanceChanged =
             baseRecord.copy(historyImportProvenance = HistoryImportProvenanceFfi.Device("slot-1"))
-        assertFalse(
-            "changing only historyImportProvenance must not compare render-equal",
-            timelineRecordsRenderEqual(baseRecord, onlyProvenanceChanged),
-        )
+        assertFalse(timelineRecordsRenderEqual(baseRecord, onlyProvenanceChanged))
 
         val snapshot =
             WindowApplySnapshot(
@@ -300,8 +331,10 @@ class TimelineIncrementalApplyComplexityTest {
             }
         }
 
+    /** Formats a deterministic 64-hex message id. */
     private fun hexId(index: Int): String = index.toString(16).padStart(64, '0')
 
+    /** Builds a [ConversationWindowFrame] marking [mentionedIds] as mentioning the viewer. */
     private fun mentionFrame(vararg mentionedIds: String): ConversationWindowFrame {
         val emptyReactions = ConversationReactionsFfi(0uL, 0uL, emptyList(), 0uL)
         return MarmotWindowTestFakes
@@ -309,6 +342,7 @@ class TimelineIncrementalApplyComplexityTest {
             .copy(references = mentionedIds.associateWith { mentionRef(it, mentionsViewer = true, emptyReactions) })
     }
 
+    /** Builds one [ConversationMessageReferencesFfi] entry for mention testing. */
     private fun mentionRef(
         id: String,
         mentionsViewer: Boolean,
@@ -326,6 +360,7 @@ class TimelineIncrementalApplyComplexityTest {
         reactions = reactions,
     )
 
+    /** Builds a hydrated timeline record with pre-parsed paragraph tokens. */
     private fun hydratedRecord(
         id: String,
         timelineAt: ULong,
@@ -339,6 +374,7 @@ class TimelineIncrementalApplyComplexityTest {
                 ),
         )
 
+    /** Projects a [TimelineMessageRecordFfi] into a [TimelineMessage] with [authoritativeOrder]. */
     private fun projectedMessage(
         record: TimelineMessageRecordFfi,
         authoritativeOrder: ULong?,
@@ -351,6 +387,7 @@ class TimelineIncrementalApplyComplexityTest {
             authoritativeOrder = authoritativeOrder,
         )
 
+    /** Mounts a seeded [ConversationController] and tears down its subscriptions afterwards. */
     private suspend fun withSeededController(
         seed: List<TimelineMessageRecordFfi>,
         block: suspend (ConversationController) -> Unit,

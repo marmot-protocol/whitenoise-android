@@ -42,6 +42,16 @@ internal fun ConversationController.captureTimedWindowSnapshot(nanoTime: () -> L
     return snapshot to (nanoTime() - startedAt).coerceAtLeast(0L)
 }
 
+/** True when read/send-retention maps must be scanned against the live window instead of skipped. */
+internal fun ConversationController.needsReadAnchorWindowRetain(
+    fastExtend: Boolean,
+    departedIds: Set<String>,
+    hadOptimisticMessages: Boolean,
+): Boolean {
+    val hadRemovalOrOptimistic = departedIds.isNotEmpty() || hadOptimisticMessages || optimisticMessages.isNotEmpty()
+    return !fastExtend || hadRemovalOrOptimistic
+}
+
 /** Finalizes overlays, retention, window-frame installation, index snapshot, and reaction tallies on commit. */
 @Suppress("LongParameterList") // Single commit-tail coordination helper extracted from ConversationController.
 internal fun ConversationController.finalizePreparedWindowCommit(
@@ -136,7 +146,7 @@ internal fun ConversationController.updatedRecordsForFastCommit(
  */
 internal fun ConversationController.tryPublishHydratedRowsInPlace(
     updatedRowIds: Set<String>,
-    previousOrderSize: Int,
+    previousItemCount: Int,
     previousRecordCount: Int,
 ): Boolean {
     val currentTimeline = timeline as? UniqueTimelineList
@@ -144,9 +154,9 @@ internal fun ConversationController.tryPublishHydratedRowsInPlace(
         currentTimeline != null &&
             updatedRowIds.isNotEmpty() &&
             hasSteadyAuthoritativeTailState() &&
-            timelineOrder.size == previousOrderSize &&
+            timelineItemsById.size == previousItemCount &&
             timelineRecords.size == previousRecordCount &&
-            currentTimeline.size == timelineOrder.size &&
+            currentTimeline.size == timelineItemsById.size &&
             appState.hiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex).isEmpty()
     val nextTimeline =
         if (membershipUnchanged) {

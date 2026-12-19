@@ -2758,6 +2758,7 @@ class ConversationController(
                 pendingProjectionIds = pendingProjectionsAwaitingBridge.keys,
                 liveIndexMutationRevision = if (fastExtend) timelineIndexRevision.value else null,
             )
+        val hadOptimisticMessages = optimisticMessages.isNotEmpty()
         val tailAppendBaseCount = captureTailAppendEligibility(prepared, commitPlan, fastExtend)
         commitPlan.departedIds.forEach(::removeProjectedRecord)
         if (prepared.mode == WindowApplyMode.REPLACE) trimStateForWindowReplacement()
@@ -2778,7 +2779,7 @@ class ConversationController(
             if (prepared.mode == WindowApplyMode.REPLACE) automaticPaging.newer.reset()
         }
         refreshAuthoritativeOrderForPrepared(applied, prepared, commitPlan, fastExtend)
-        if (!fastExtend || commitPlan.departedIds.isNotEmpty() || optimisticMessages.isNotEmpty()) {
+        if (needsReadAnchorWindowRetain(fastExtend, commitPlan.departedIds, hadOptimisticMessages)) {
             readAnchoredAtSeconds.retainTimelineWindow()
             retentionAtSendByMessageId.retainTimelineWindow()
         }

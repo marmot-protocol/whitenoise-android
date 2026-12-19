@@ -52,6 +52,21 @@ internal fun timelineContainsPresentationIdFromTail(
     presentationId: String?,
 ): Boolean = indexOfPresentationIdFromTail(timeline, presentationId) >= 0
 
+/** Finds [messageId] scanning from the live tail so incoming-append landing probes resolve in O(delta). */
+internal fun indexOfMessageIdFromTail(
+    timeline: List<TimelineMessage>,
+    messageId: String,
+): Int {
+    var found = -1
+    for (index in timeline.lastIndex downTo 0) {
+        if (timeline[index].record.messageIdHex == messageId) {
+            found = index
+            break
+        }
+    }
+    return found
+}
+
 /**
  * Which rows the open chat has already rendered, so a row that a display-position reorder moves past the followed
  * anchor is never announced as an arrival. Rows the follow pass saw and rows an older page added above the anchor

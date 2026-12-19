@@ -1227,12 +1227,9 @@ internal fun ConversationScreen(
 
     /** Resolves a message id to its current list index after every leading structural row. */
     fun currentTimelineListIndex(messageId: String): Int? {
-        val visibleTimeline = controller.timeline.filter(::conversationTimelineRowVisible)
-        val timelineIndex =
-            visibleTimeline
-                .indexOfFirst { it.record.messageIdHex == messageId }
-                .takeIf { it >= 0 }
-                ?: return null
+        val visibleTimeline =
+            visibleConversationTimeline(controller.timeline, controller.timelineMayContainHiddenRows)
+        val timelineIndex = indexOfMessageIdFromTail(visibleTimeline, messageId).takeIf { it >= 0 } ?: return null
         val liveSize = visibleTimeline.size
         return conversationTimelineListIndex(
             timelineIndex = timelineIndex,

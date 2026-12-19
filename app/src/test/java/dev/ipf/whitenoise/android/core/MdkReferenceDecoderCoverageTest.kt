@@ -307,6 +307,10 @@ class MdkReferenceDecoderCoverageTest {
             "withContext(Dispatchers.Default)" in candidateSelectorBody,
         )
         val needsReadBody = cardPresentation.functionBody("isLaterPageCardCandidate")
+        assertTrue(
+            "isLaterPageCardCandidate must check hasUncachedNostrEventReference for uncached occurrences",
+            "hasUncachedNostrEventReference(" in needsReadBody,
+        )
         assertFalse(
             "isLaterPageCardCandidate must not reference sync nostrEventReferences",
             "nostrEventReferences(" in needsReadBody || "::nostrEventReferences" in needsReadBody,

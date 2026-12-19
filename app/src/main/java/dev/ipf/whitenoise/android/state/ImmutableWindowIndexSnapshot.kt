@@ -32,8 +32,10 @@ internal class PersistentOverlayMap<K, V> private constructor(
     /** True when the overlay is large enough that off-main preparation should compact it. */
     val needsCompaction: Boolean get() = overlay.size >= COMPACT_THRESHOLD
 
+    /** Returns the latest overlay value for [key], falling back to the shared base map. */
     override fun get(key: K): V? = if (overlay.containsKey(key)) overlay[key] else base[key]
 
+    /** Returns true when [key] exists in either the overlay or the shared base map. */
     override fun containsKey(key: K): Boolean = overlay.containsKey(key) || base.containsKey(key)
 
     override val entries: Set<Map.Entry<K, V>>
@@ -66,6 +68,7 @@ internal class PersistentOverlayMap<K, V> private constructor(
     /** Merges [overlay] into a fresh flat base map; intended to run off the main thread. */
     fun compact(): PersistentOverlayMap<K, V> = if (overlay.isEmpty()) this else compactWith(emptyMap())
 
+    /** Flattens [base], [overlay], and [extra] into a fresh base map with an empty overlay. */
     private fun compactWith(extra: Map<K, V>): PersistentOverlayMap<K, V> {
         val merged = LinkedHashMap<K, V>(size + extra.size)
         merged.putAll(base)
@@ -74,41 +77,40 @@ internal class PersistentOverlayMap<K, V> private constructor(
         return PersistentOverlayMap(merged, emptyMap(), merged.size)
     }
 
-    private data class ImmutableEntry<K, V>(
-        override val key: K,
-        override val value: V,
-    ) : Map.Entry<K, V>
-
     private class OverlayEntrySet<K, V>(
         private val base: Map<K, V>,
         private val overlay: Map<K, V>,
         override val size: Int,
     ) : AbstractSet<Map.Entry<K, V>>() {
+        /** Iterates read-only entries across [overlay] and unshadowed [base] keys. */
         override fun iterator(): Iterator<Map.Entry<K, V>> =
             object : Iterator<Map.Entry<K, V>> {
                 private val overlayIterator = overlay.entries.iterator()
                 private val baseIterator = base.entries.iterator()
                 private var nextEntry: Map.Entry<K, V>? = advance()
 
+                /** Advances to the next unshadowed entry wrapped as a JDK immutable entry. */
                 private fun advance(): Map.Entry<K, V>? {
                     var found: Map.Entry<K, V>? =
                         if (overlayIterator.hasNext()) {
                             val entry = overlayIterator.next()
-                            ImmutableEntry(entry.key, entry.value)
+                            java.util.AbstractMap.SimpleImmutableEntry(entry.key, entry.value)
                         } else {
                             null
                         }
                     while (found == null && baseIterator.hasNext()) {
                         val candidate = baseIterator.next()
                         if (!overlay.containsKey(candidate.key)) {
-                            found = ImmutableEntry(candidate.key, candidate.value)
+                            found = java.util.AbstractMap.SimpleImmutableEntry(candidate.key, candidate.value)
                         }
                     }
                     return found
                 }
 
+                /** Returns true while another entry remains. */
                 override fun hasNext(): Boolean = nextEntry != null
 
+                /** Returns the next read-only entry. */
                 override fun next(): Map.Entry<K, V> {
                     val current = nextEntry ?: throw NoSuchElementException()
                     nextEntry = advance()

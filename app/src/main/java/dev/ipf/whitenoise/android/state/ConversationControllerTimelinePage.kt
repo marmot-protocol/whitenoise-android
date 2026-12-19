@@ -354,10 +354,11 @@ private suspend fun ConversationController.hydrateTimelineMarkdown(records: List
     return hydrated
 }
 
+/** Applies off-main parsed Markdown tokens to currently shown rows and republishes in place when possible. */
 internal fun ConversationController.applyHydratedTimelineMarkdown(records: List<TimelineMessageRecordFfi>) {
     assertMainThread { "applyHydratedTimelineMarkdown" }
     val baseSnapshot = cachedWindowIndexSnapshot?.takeIf { it.revision == timelineIndexRevision.value }
-    val previousOrderSize = timelineOrder.size
+    val previousItemCount = timelineItemsById.size
     val previousRecordCount = timelineRecords.size
     val hydratedById = linkedMapOf<String, TimelineMessageRecordFfi>()
     records.forEach { hydrated ->
@@ -371,16 +372,17 @@ internal fun ConversationController.applyHydratedTimelineMarkdown(records: List<
         hydratedById[hydrated.messageIdHex] = updated
     }
     if (hydratedById.isEmpty()) return
-    if (timelineOrder.size == previousOrderSize && timelineRecords.size == previousRecordCount) {
+    if (timelineItemsById.size == previousItemCount && timelineRecords.size == previousRecordCount) {
         advanceCachedIndexSnapshot(baseSnapshot, hydratedById, emptyMap())
     } else {
         cachedWindowIndexSnapshot = null
     }
-    if (!tryPublishHydratedRowsInPlace(hydratedById.keys, previousOrderSize, previousRecordCount)) {
+    if (!tryPublishHydratedRowsInPlace(hydratedById.keys, previousItemCount, previousRecordCount)) {
         publishTimelineFromIndexes()
     }
 }
 
+/** Aggregates authoritative edit summaries across only the rows known to carry edits. */
 internal fun ConversationController.aggregateTimelineEdits(): Map<String, EditState> =
     if (editedTimelineRecordIds.isEmpty()) {
         emptyMap()
