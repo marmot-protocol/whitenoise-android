@@ -70,6 +70,7 @@ class RetainedConversationStatesTest {
         assertNotSame(held.messages, states.optimisticMessages(ACCOUNT, "a"))
     }
 
+    /** An account wipe empties every collection the account's conversations hold. */
     @Test
     fun accountWipeEmptiesEveryHeldCollectionAndDropsAllRecords() {
         val first = fill("a")
@@ -152,6 +153,7 @@ class RetainedConversationStatesTest {
         assertFalse(states.acceptedPendingTextOptimisticIds(ACCOUNT, "b").containsKey("event"))
     }
 
+    /** A reset keeps the conversations selected by their media sends and wipes the rest. */
     @Test
     fun aResetKeepsTheConversationsItSelectsByTheirMediaSends() {
         val sending = fill("a")
@@ -168,6 +170,7 @@ class RetainedConversationStatesTest {
         assertSame(sending.messages, states.optimisticMessages(ACCOUNT, "a"))
     }
 
+    /** A conversation key matches its own account and not an account whose ref is a prefix of it. */
     @Test
     fun aConversationKeyBelongsOnlyToItsOwnAccount() {
         val key = RetainedConversationStates.key("alice", "group")

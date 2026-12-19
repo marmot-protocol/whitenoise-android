@@ -16,6 +16,7 @@ import org.robolectric.annotation.Config
 class MediaSessionSendsTest {
     private val appState = mediaSendReconciliationAppState()
 
+    /** A switch lets every send finish for its account and drops only conversations with nothing in flight. */
     @Test
     fun aSwitchCancelsNoSendAndEndsOnlyIdleConversations() {
         val composer = send("composer", RetainedDraftHandling.COMPOSER_SELECTION)
@@ -35,6 +36,7 @@ class MediaSessionSendsTest {
         assertEquals(setOf(conversation("composer"), conversation("collection"), conversation("uploading")), retained())
     }
 
+    /** Sign-out cancels the departing account's sends and leaves another account's sends running. */
     @Test
     fun signingOutEndsThatAccountsSendsAndKeepsAnotherAccountsSends() {
         val signedOut = send("composer", RetainedDraftHandling.COMPOSER_SELECTION)
@@ -47,6 +49,7 @@ class MediaSessionSendsTest {
         assertEquals(setOf(RetainedConversationStates.key("bob", "other")), retained())
     }
 
+    /** A wipe of a background account cancels only that account's sends. */
     @Test
     fun aBackgroundWipeEndsOnlyTheWipedAccountsSends() {
         val wiped = send("wiped", RetainedDraftHandling.COLLECTION_CHUNK, account = "bob")
@@ -59,6 +62,7 @@ class MediaSessionSendsTest {
         assertEquals(setOf(conversation("active")), retained())
     }
 
+    /** Retains one media send in [groupIdHex] and tracks a running job for it. */
     private fun send(
         groupIdHex: String,
         handling: RetainedDraftHandling,
@@ -71,7 +75,9 @@ class MediaSessionSendsTest {
         }
     }
 
+    /** The retained-state key of [groupIdHex] for the test's account. */
     private fun conversation(groupIdHex: String) = RetainedConversationStates.key(ACCOUNT_REF, groupIdHex)
 
+    /** Every conversation that still has retained state. */
     private fun retained() = appState.retainedConversationStates.conversationsWhere { _, _ -> true }
 }

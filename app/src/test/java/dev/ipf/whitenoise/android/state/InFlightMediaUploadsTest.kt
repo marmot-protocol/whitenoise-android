@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InFlightMediaUploadsTest {
+    /** Cancelling every conversation cancels each tracked job and stops tracking it. */
     @Test
     fun cancelWhereCancelsTrackedJobsAndClearsRegistry() {
         val registry = InFlightMediaUploads()
@@ -22,6 +23,7 @@ class InFlightMediaUploadsTest {
         assertEquals(0, registry.cancelWhere { true })
     }
 
+    /** A job shared by several uploads is cancelled once. */
     @Test
     fun cancelWhereCancelsEachCoroutineOnlyOnceWhenSeveralUploadsShareAJob() {
         val registry = InFlightMediaUploads()
@@ -34,6 +36,7 @@ class InFlightMediaUploadsTest {
         assertTrue(batchJob.isCancelled)
     }
 
+    /** A finished job does not untrack the newer job that replaced it under the same key. */
     @Test
     fun completedStaleJobDoesNotRemoveReplacementForSameUploadKey() {
         val registry = InFlightMediaUploads()
@@ -49,6 +52,7 @@ class InFlightMediaUploadsTest {
         assertTrue(replacement.isCancelled)
     }
 
+    /** Only the selected conversations are cancelled; the others stay tracked. */
     @Test
     fun cancelWhereEndsOnlyTheSelectedConversationsAndKeepsTrackingTheRest() {
         val registry = InFlightMediaUploads()
