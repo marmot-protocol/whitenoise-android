@@ -7,6 +7,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalCursorBlinkEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -218,6 +219,9 @@ class GlobalSearchScopeCoverageTest {
     /** While a newer snapshot resolves, the same query keeps its proven scope, so results neither pause nor blink. */
     @Test fun sameQueryKeepsItsScopeWhileANewerSnapshotResolves() {
         val model = prepared()
+        val message = timelineRecord(SOURCE_MESSAGE, 20uL, "hello").copy(groupIdHex = ACTION_TARGET)
+        model.timelineResults = timelinePage(message)
+        val result = rule.onNodeWithTag("global.search.result.$ACTION_TARGET:$SOURCE_MESSAGE")
         var calls = 0
         val release = CompletableDeferred<Unit>()
         model.chatListQueryIds = { _, _ ->
@@ -231,13 +235,13 @@ class GlobalSearchScopeCoverageTest {
         }
         val folder = createFolder(model, ChatFolderRule(includeMuted = true))
         openSearch(GlobalSearchState(isOpen = true, query = "hello", folderFilters = setOf(folder)))
-        awaitReads { model.scopedGroups.isNotEmpty() }
-        settle()
+        awaitReads { result.isDisplayed() }
         model.timelineQueries.clear()
         rule.runOnIdle { model.controller.applyChatListRow(chatRow(ARRIVED_CHAT)) }
         awaitReads { calls >= 2 }
         settle()
         assertTrue("the held scope is not searched again: ${model.timelineQueries}", model.timelineQueries.isEmpty())
+        result.assertIsDisplayed()
         rule.onNodeWithTag(GLOBAL_SEARCH_RESULTS_LOADING_TAG).assertDoesNotExist()
         release.complete(Unit)
         awaitReads { GROUP_EXTRA in model.scopedGroups }
