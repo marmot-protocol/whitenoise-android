@@ -458,8 +458,10 @@ internal object GlobalSearchResultsReducer {
     fun cancel(
         state: GlobalSearchResultsState,
         request: GlobalSearchPageRequest,
-    ): GlobalSearchResultsState =
-        if (request == state.inFlight) state.copy(inFlight = null, firstBodyMatches = emptyList()) else state
+    ): GlobalSearchResultsState {
+        if (request != state.inFlight) return state
+        return state.copy(inFlight = null, firstBodyMatches = emptyList())
+    }
 }
 
 /**
