@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 
 /** UI-ready projection of one selected, user-visible message in timeline order. */
@@ -201,7 +202,8 @@ internal fun batchForwardSnapshotFor(
             .associateBy(ForwardMessagePayload::sourceMessageIdHex)
     val mediaValid =
         snapshot.filterIsInstance<ForwardMessagePayload.Media>().all { media ->
-            liveMediaById[media.sourceMessageIdHex] == media
+            val live = liveMediaById[media.sourceMessageIdHex]
+            live != null && matchesForwardMediaPayload(live, media)
         }
     return snapshot.takeIf { mediaValid }
 }

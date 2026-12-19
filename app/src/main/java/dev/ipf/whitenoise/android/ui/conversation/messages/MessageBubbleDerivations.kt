@@ -259,7 +259,18 @@ internal fun rememberMessageBubbleForwardAvailability(
         MessageBubbleForwardAvailability(
             eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cacheState.cachedSources.value) },
             isReprobing = cacheState.isProbing,
-            resolvePayload = { (resolve(cacheState.readCurrent()) as? ForwardEligibility.Eligible)?.payload },
+            resolvePayload = {
+                resolveLiveBubbleForwardPayload(
+                    controller = controller,
+                    fallbackItem = item,
+                    fallbackEditState = editState,
+                    fallbackDeleted = deleted,
+                    fallbackInvalidated = invalidated,
+                    fallbackPersistedFailure = persistedFailure,
+                    fallbackAttachments = attachments,
+                    cachedAttachmentIndices = cacheState.readCurrent(),
+                )
+            },
         )
     }
 }
@@ -274,7 +285,7 @@ private const val MILLIS_PER_SECOND = 1000L
  * to the projector with its cached attachments.
  */
 @Suppress("LongParameterList") // Each input is supplied by the calling bubble's remember block.
-private fun messageBubbleForwardEligibility(
+internal fun messageBubbleForwardEligibility(
     item: TimelineMessage,
     editState: EditState?,
     deleted: Boolean,

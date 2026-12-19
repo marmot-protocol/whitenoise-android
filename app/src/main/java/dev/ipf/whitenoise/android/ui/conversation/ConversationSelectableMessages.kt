@@ -11,16 +11,17 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ForwardLocalAttachmentSlot
+import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
-import dev.ipf.whitenoise.android.state.isLiveMediaForwardPayloadUnchanged
 import dev.ipf.whitenoise.android.state.isOptimisticMessageId
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
+import dev.ipf.whitenoise.android.state.validateLiveMediaForwardPayload
 import kotlinx.coroutines.flow.collectLatest
 import java.util.IdentityHashMap
 
@@ -96,29 +97,22 @@ internal suspend fun observeBatchSelectionCache(
         val tracksCache =
             selectedIds.any { id ->
                 timeline.selectableMessages[id]?.action?.forwardingUsesMediaCache == true ||
-                    selectedMessages[id]?.action?.forwardingUsesMediaCache == true
+                    selectedMessages[id]?.action?.forwardingUsesMediaCache == true ||
+                    id in probeState.retainedOffWindowMediaByMessage
             }
         selectedIds to if (tracksCache) mediaCacheRevisionState.value else null
     }.collectLatest { (selectedIds, observedRevision) ->
         if (selectedIds.isEmpty()) {
             probeState.forwardProbeInFlight.value = false
+            probeState.retainedOffWindowMediaByMessage.clear()
             return@collectLatest
         }
         val currentOwner = controller.appState.activeAccountRef to controller.appState.runtimeGeneration
-        val sameOwner =
-            probeState.lastForwardProbeOwner == currentOwner ||
-                (probeState.lastForwardProbeOwner == null && controller.boundAccountRef == currentOwner.first)
-        if (probeState.lastForwardProbeOwner != currentOwner) {
-            if (!sameOwner) probeState.settledNativeSlots.clear()
-            probeState.lastForwardProbeOwner = currentOwner
-        }
-        val missingSlots = collectMissingBatchNativeForwardSlots(selectedIds, selectedMessages, timeline, controller)
+        val sameOwner = probeState.syncProbeOwner(selectedIds, selectedMessages, currentOwner, controller)
+        val missingSlots =
+            collectMissingBatchNativeForwardSlots(selectedIds, selectedMessages, timeline, controller, probeState)
         val provisionalNative =
-            if (sameOwner) {
-                probeState.provisionalNativeIndices(selectedIds, selectedMessages, currentOwner, missingSlots)
-            } else {
-                emptyMap()
-            }
+            probeState.provisionalNativeIndices(sameOwner, selectedIds, selectedMessages, currentOwner, missingSlots)
         if (missingSlots.isNotEmpty()) probeState.forwardProbeInFlight.value = true
         applyBatchSelectionReconciliation(
             controller,
@@ -127,6 +121,7 @@ internal suspend fun observeBatchSelectionCache(
             pendingTimelineRemovedMessageIds,
             eligibilityNowSeconds,
             provisionalNative,
+            probeState,
         )
         val liveMissingSlots = missingSlots.filter { it.messageIdHex in selectedMessages }
         if (liveMissingSlots.isEmpty()) {
@@ -194,6 +189,7 @@ private suspend fun reconcileBatchNativeSlotsOffMain(
         pendingTimelineRemovedMessageIds,
         eligibilityNowSeconds,
         nativeByMessage,
+        probeState,
     )
 }
 
@@ -203,6 +199,7 @@ private fun collectMissingBatchNativeForwardSlots(
     selectedMessages: Map<String, BatchMessageSelection>,
     timeline: ConversationTimelineSelectionIndex,
     controller: ConversationController,
+    probeState: ConversationBatchActionStates,
 ): List<ForwardLocalAttachmentSlot> =
     buildList {
         selectedIds.forEach { id ->
@@ -218,10 +215,12 @@ private fun collectMissingBatchNativeForwardSlots(
                 }
             } else {
                 val retainedMedia =
-                    selectedMessages[id]
-                        ?.takeIf { it.action.forwardingUsesMediaCache }
-                        ?.action
-                        ?.forwardPayload as? ForwardMessagePayload.Media
+                    (
+                        selectedMessages[id]
+                            ?.takeIf { it.action.forwardingUsesMediaCache }
+                            ?.action
+                            ?.forwardPayload as? ForwardMessagePayload.Media
+                    ) ?: probeState.retainedOffWindowMediaByMessage[id]
                 retainedMedia?.localForwardSlots()?.forEach { slot ->
                     if (!controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)) {
                         add(slot)
@@ -240,6 +239,7 @@ private fun applyBatchSelectionReconciliation(
     pendingTimelineRemovedMessageIds: Set<String>,
     eligibilityNowSeconds: ULong,
     nativeByMessage: Map<String, Set<Int>>,
+    probeState: ConversationBatchActionStates,
 ) {
     val currentSelection = selectedMessages.toMap()
     if (currentSelection.isEmpty()) return
@@ -263,13 +263,19 @@ private fun applyBatchSelectionReconciliation(
                         }
                     } else {
                         reconcileOffWindowSelection(
+                            id,
                             snapshot,
                             controller,
                             eligibilityNowSeconds,
                             nativeByMessage[id].orEmpty(),
+                            probeState,
                         )
                     }
-                if (refreshed != null) put(id, refreshed)
+                if (refreshed != null) {
+                    val freshMedia = refreshed.action.forwardPayload as? ForwardMessagePayload.Media
+                    if (freshMedia != null) probeState.retainedOffWindowMediaByMessage[id] = freshMedia
+                    put(id, refreshed)
+                }
             }
         }
     val reconciled =
@@ -280,7 +286,10 @@ private fun applyBatchSelectionReconciliation(
             pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds,
             invalidVisibleMessageIds = timeline.invalidVisibleMessageIds,
         )
-    currentSelection.keys.filterNot(reconciled::containsKey).forEach(selectedMessages::remove)
+    currentSelection.keys.filterNot(reconciled::containsKey).forEach { removedId ->
+        selectedMessages.remove(removedId)
+        probeState.retainedOffWindowMediaByMessage.remove(removedId)
+    }
     reconciled.forEach { (messageId, updated) ->
         if (messageId in selectedMessages && selectedMessages[messageId] != updated) {
             selectedMessages[messageId] = updated
@@ -288,29 +297,49 @@ private fun applyBatchSelectionReconciliation(
     }
 }
 
-/** Revalidates a retained off-window media selection against live edits, expiry and local attachment bytes. */
+/** Revalidates and recovers a retained off-window media selection against live edits, expiry and local bytes. */
+@Suppress("LongParameterList")
 private fun reconcileOffWindowSelection(
+    messageId: String,
     snapshot: BatchMessageSelection,
     controller: ConversationController,
     eligibilityNowSeconds: ULong,
     nativeIndices: Set<Int>,
+    probeState: ConversationBatchActionStates,
 ): BatchMessageSelection? {
-    val media = snapshot.action.forwardPayload as? ForwardMessagePayload.Media ?: return null
-    val unchanged = controller.isLiveMediaForwardPayloadUnchanged(media, eligibilityNowSeconds)
+    val media =
+        (snapshot.action.forwardPayload as? ForwardMessagePayload.Media)
+            ?: probeState.retainedOffWindowMediaByMessage[messageId]
+            ?: return null
+    val sourceState =
+        controller.validateLiveMediaForwardPayload(
+            media,
+            allowOffWindowRetained = true,
+            nowSeconds = eligibilityNowSeconds,
+        )
+    if (sourceState == ForwardMediaSourceState.Invalid) {
+        probeState.retainedOffWindowMediaByMessage.remove(messageId)
+    }
     val bytesReady =
         media.localForwardSlots().all { slot ->
             controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) ||
                 slot.attachmentIndex in nativeIndices
         }
-    return snapshot
-        .takeUnless { unchanged && bytesReady }
-        ?.copy(
-            action =
-                snapshot.action.copy(
-                    forwardPayload = null,
-                    forwardBlockedReason = ForwardBlockedReason.UnavailableAttachment,
-                ),
-        )
+    return if (sourceState == ForwardMediaSourceState.Valid && bytesReady) {
+        snapshot
+            .takeIf { it.action.forwardPayload != media }
+            ?.copy(action = snapshot.action.copy(forwardPayload = media, forwardBlockedReason = null))
+    } else {
+        snapshot
+            .takeIf { it.action.forwardPayload != null }
+            ?.copy(
+                action =
+                    snapshot.action.copy(
+                        forwardPayload = null,
+                        forwardBlockedReason = ForwardBlockedReason.UnavailableAttachment,
+                    ),
+            )
+    }
 }
 
 /** Only delivered messages with accepted media can gain or lose Forward as cached bytes change. */

@@ -47,6 +47,7 @@ internal class MediaViewerForwardNativeCache(
     private val controller: ConversationController,
 ) {
     private val resolvedByMessage = mutableStateMapOf<String, NativeProbeEntry>()
+    private val activeMountCounts = mutableMapOf<String, Int>()
 
     /** Locator-less attachment indices on [item] currently absent from Android's host caches. */
     fun missingHostIndicesFor(item: TimelineMessage): List<Int> {
@@ -97,9 +98,9 @@ internal class MediaViewerForwardNativeCache(
     }
 
     /**
-     * Runs one lifecycle-bound off-main native probe for [item] whenever no complete authoritative hit exists for the
-     * key. Misses and transient errors settle for the open surface (failing closed) without blocking a fresh probe on
-     * viewer reopen or after a native availability change.
+     * Runs one lifecycle-bound off-main native probe for [item] while any viewer or forward surface is observing
+     * [item]. When all surfaces for [item] leave composition, its cached entry is dropped so reopening after
+     * native-only acquisition, hourly Keep media eviction, or a transient failure always re-probes fresh.
      */
     @Composable
     @Suppress("FunctionNaming")
@@ -111,6 +112,18 @@ internal class MediaViewerForwardNativeCache(
     ) {
         if (item == null || accountRef == null) return
         val messageIdHex = item.record.messageIdHex
+        DisposableEffect(messageIdHex) {
+            activeMountCounts[messageIdHex] = (activeMountCounts[messageIdHex] ?: 0) + 1
+            onDispose {
+                val remaining = (activeMountCounts[messageIdHex] ?: 1) - 1
+                if (remaining <= 0) {
+                    activeMountCounts.remove(messageIdHex)
+                    resolvedByMessage.remove(messageIdHex)
+                } else {
+                    activeMountCounts[messageIdHex] = remaining
+                }
+            }
+        }
         val missing = missingHostIndicesFor(item)
         if (missing.isEmpty()) return
         val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
@@ -123,10 +136,11 @@ internal class MediaViewerForwardNativeCache(
                     existing.available.containsAll(key.missing)
             if (completeHit) return@LaunchedEffect
             val outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing)
-            val sameOwner =
+            val sameContext =
                 controller.appState.activeAccountRef == accountRef &&
-                    controller.appState.runtimeGeneration == runtimeGeneration
-            if (sameOwner) {
+                    controller.appState.runtimeGeneration == runtimeGeneration &&
+                    controller.appState.mediaCacheRevision.value == revision
+            if (sameContext) {
                 resolvedByMessage[messageIdHex] =
                     NativeProbeEntry(key, outcome.available, outcome.authoritative)
             }
@@ -135,6 +149,7 @@ internal class MediaViewerForwardNativeCache(
 
     /** Clears settled probe verdicts when the viewer's controller leaves composition. */
     fun clear() {
+        activeMountCounts.clear()
         resolvedByMessage.clear()
     }
 }

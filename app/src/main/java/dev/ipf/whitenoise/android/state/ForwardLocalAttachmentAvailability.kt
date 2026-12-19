@@ -48,41 +48,95 @@ internal fun ForwardMessagePayload.Media.localForwardSlots(): List<ForwardLocalA
             .takeIf { forwardMediaNeedsLocalBytes(attachment.reference) }
     }
 
-/**
- * Revalidates non-cache media state directly against [ConversationController] so a caption edit, deletion,
- * expiry or invalidation cannot slip past an open or restored forward picker before UI reconciliation catches up.
- */
-@Suppress("ReturnCount") // Early exits fail closed on deletion, expiry or mismatched projection.
-internal fun ConversationController.isLiveMediaForwardPayloadUnchanged(
-    payload: ForwardMessagePayload.Media,
-    nowSeconds: ULong = (System.currentTimeMillis() / FORWARD_MILLIS_PER_SECOND).toULong(),
-): Boolean {
-    val id = payload.sourceMessageIdHex
-    if (id in deletedMessageIds || id in pendingTimelineRemovedMessageIds) return false
-    if (payload.expiresAtSeconds?.let { it > 0uL && nowSeconds >= it } == true) return false
-    val liveItem = timeline.firstOrNull { it.record.messageIdHex == id }
-    if (liveItem == null) {
-        val liveEdit = editsByTarget[id]
-        return liveEdit == null || liveEdit.latestText.takeIf { it.isNotBlank() } == payload.caption
+/** Tri-state live non-cache source validation for an open or restored media forward payload. */
+internal enum class ForwardMediaSourceState {
+    /** Authoritative timeline state for this source message has not been established yet. */
+    Pending,
+
+    /** Source message is present, unchanged, non-expired and forward-eligible aside from local bytes. */
+    Valid,
+
+    /** Source message was deleted, edited, expired, invalidated or otherwise changed from the captured payload. */
+    Invalid,
+    ;
+
+    companion object {
+        /** Projects [liveItem] without cache gating and compares it against [payload]. */
+        internal fun validateLoadedItem(
+            controller: ConversationController,
+            liveItem: TimelineMessage,
+            payload: ForwardMessagePayload.Media,
+            liveEdit: dev.ipf.whitenoise.android.core.EditState?,
+            nowSeconds: ULong,
+        ): ForwardMediaSourceState {
+            val invalid =
+                liveItem.projected?.deleted == true ||
+                    liveItem.projected?.invalidationStatus != null ||
+                    liveItem.projected?.let(::usesPersistedFailurePresentation) == true
+            val committed = liveItem.status == MessageStatus.Received || liveItem.status == MessageStatus.Sent
+            return when {
+                liveItem.isInitialSeed -> Pending
+                invalid || !committed -> Invalid
+                else -> {
+                    val record = liveItem.record
+                    val references = controller.mediaReferencesFor(liveItem)
+                    val eligibility =
+                        MessageProjector.forwardEligibility(
+                            message = record,
+                            mediaReferences = references,
+                            editedText = liveEdit?.latestText?.takeIf { record.kind == FORWARD_CHAT_MESSAGE_KIND },
+                            cachedAttachmentIndices = references.indices.toSet(),
+                            nowSeconds = nowSeconds,
+                        )
+                    val live = (eligibility as? ForwardEligibility.Eligible)?.payload as? ForwardMessagePayload.Media
+                    if (live != null && matchesForwardMediaPayload(live, payload)) Valid else Invalid
+                }
+            }
+        }
     }
-    val invalid =
-        liveItem.projected?.deleted == true ||
-            liveItem.projected?.invalidationStatus != null ||
-            liveItem.projected?.let(::usesPersistedFailurePresentation) == true
-    val committed = liveItem.status == MessageStatus.Received || liveItem.status == MessageStatus.Sent
-    if (invalid || !committed) return false
-    val record = liveItem.record
-    val references = mediaReferencesFor(liveItem)
-    val editState = editsByTarget[id]
-    val eligibility =
-        MessageProjector.forwardEligibility(
-            message = record,
-            mediaReferences = references,
-            editedText = editState?.latestText?.takeIf { record.kind == FORWARD_CHAT_MESSAGE_KIND },
-            cachedAttachmentIndices = references.indices.toSet(),
-            nowSeconds = nowSeconds,
-        )
-    return (eligibility as? ForwardEligibility.Eligible)?.payload == payload
+}
+
+/**
+ * Compares two media forward payloads on every forward-relevant field while ignoring derived display metadata
+ * (`displayName`) so persisted requests written before `displayName` serialization still match live MDK rows.
+ */
+internal fun matchesForwardMediaPayload(
+    live: ForwardMessagePayload.Media,
+    expected: ForwardMessagePayload.Media,
+): Boolean =
+    live.sourceGroupIdHex == expected.sourceGroupIdHex &&
+        live.sourceMessageIdHex == expected.sourceMessageIdHex &&
+        live.caption == expected.caption &&
+        live.expiresAtSeconds == expected.expiresAtSeconds &&
+        live.attachments.size == expected.attachments.size &&
+        live.attachments.zip(expected.attachments).all { (left, right) ->
+            left.attachmentIndex == right.attachmentIndex &&
+                left.reference.copy(displayName = "") == right.reference.copy(displayName = "")
+        }
+
+/**
+ * Revalidates non-cache media state directly against [ConversationController] as a tri-state verdict so startup
+ * seeds and unloaded older rows stay [ForwardMediaSourceState.Pending] instead of falsely approving or discarding.
+ */
+@Suppress("ReturnCount") // Early exits separate Invalid, Pending and authoritative Valid verdicts cleanly.
+internal fun ConversationController.validateLiveMediaForwardPayload(
+    payload: ForwardMessagePayload.Media,
+    allowOffWindowRetained: Boolean,
+    nowSeconds: ULong = (System.currentTimeMillis() / FORWARD_MILLIS_PER_SECOND).toULong(),
+): ForwardMediaSourceState {
+    val id = payload.sourceMessageIdHex
+    val removed = id in deletedMessageIds || id in pendingTimelineRemovedMessageIds
+    val expired = payload.expiresAtSeconds?.let { it > 0uL && nowSeconds >= it } == true
+    val liveEdit = editsByTarget[id]
+    val captionEdited = liveEdit != null && liveEdit.latestText.takeIf { it.isNotBlank() } != payload.caption
+    if (removed || expired || captionEdited) return ForwardMediaSourceState.Invalid
+    if (!hasPublishedAuthoritativeTimeline || initialTimelineSeedActive) return ForwardMediaSourceState.Pending
+    val liveItem = timeline.firstOrNull { it.record.messageIdHex == id }
+    return if (liveItem == null) {
+        if (allowOffWindowRetained) ForwardMediaSourceState.Valid else ForwardMediaSourceState.Pending
+    } else {
+        ForwardMediaSourceState.validateLoadedItem(this, liveItem, payload, liveEdit, nowSeconds)
+    }
 }
 
 private const val FORWARD_MILLIS_PER_SECOND = 1000L
