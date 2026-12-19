@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
@@ -64,8 +65,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import java.util.TimeZone
 
 /** Records every frame showing Jump to newest; a reader who never left the tail must never see it. */
@@ -301,6 +304,12 @@ class ConversationJumpToNewestRouteCoverageTest {
                 routeRecord(id, (401 + i).toULong(), text)
             }
         publishLiveWindow(listOf(oldest) + between + later, mentions = listOf(oldest.messageIdHex, later.messageIdHex))
+        val window = checkNotNull(controller).window
+        awaitConversationCondition {
+            // Advance the live-window batch timeout on Robolectric's paused looper.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+            window.mentionsViewer(oldest.messageIdHex) == true && window.mentionsViewer(later.messageIdHex) == true
+        }
         settle(30)
         val label = context.getString(R.string.conversation_jump_to_mention)
         composeRule.onNode(hasContentDescription(label, substring = true)).performTouchInput { click() }
