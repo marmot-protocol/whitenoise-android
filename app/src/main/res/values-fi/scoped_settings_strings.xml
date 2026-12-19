@@ -13,7 +13,6 @@
     <string name="setting_from_account">Tililtä</string>
     <string name="setting_this_chat">Tämä keskustelu</string>
     <string name="setting_this_account">Tämä tili</string>
-    <string name="setting_value_with_detail">%1$s · %2$s</string>
     <string name="setting_use_account_default">Käytä tilin oletusta</string>
     <string name="setting_use_device_default">Käytä laitteen oletusta</string>
     <string name="setting_use_theme_colors">Käytä teeman värejä</string>

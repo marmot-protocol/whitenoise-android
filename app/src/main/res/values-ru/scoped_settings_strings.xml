@@ -15,7 +15,6 @@
     <string name="setting_from_account">Из аккаунта</string>
     <string name="setting_this_chat">Этот чат</string>
     <string name="setting_this_account">Этот аккаунт</string>
-    <string name="setting_value_with_detail">%1$s · %2$s</string>
     <string name="setting_use_account_default">Как в аккаунте</string>
     <string name="setting_use_device_default">Как на устройстве</string>
     <string name="setting_use_theme_colors">Использовать цвета темы</string>

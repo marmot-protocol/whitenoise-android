@@ -6,7 +6,8 @@ name: presentation-modal-translation-chat-on
 - assertVisible: "Use account default.*"
 - assertVisible: "On"
 - assertVisible: "Off"
-- tapOn: "On"
+- tapOn:
+    id: translation.mode.option.true
 - assertVisible: "Automatically translate messages"
 - tapOn: "Back"
 - assertVisible:

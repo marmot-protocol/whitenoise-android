@@ -79,7 +79,7 @@ internal object ChoiceDialogDefaults {
  * closes the dialog; Cancel only dismisses. [label] and [labelFontFamily] receive resolved values so
  * callers precompute localized strings and preview typefaces in composition. [trailing] draws an optional cue after a
  * choice's text and [accessibilityLabel] replaces what TalkBack reads for that choice.
- * [introductoryText] appears before the choices in visual and accessibility order.
+ * [introductoryText] appears before the choices in visual and accessibility order. [rowModifier] identifies a choice.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -97,6 +97,7 @@ internal fun <T> ChoiceDialog(
     trailing: (T) -> (@Composable () -> Unit)? = { null },
     accessibilityLabel: (T) -> String? = { null },
     introductoryText: String? = null,
+    rowModifier: (T) -> Modifier = { Modifier },
 ) {
     WhiteNoiseAlertDialog(
         onDismissRequest = onDismiss,
@@ -124,6 +125,7 @@ internal fun <T> ChoiceDialog(
                             onClick = { close { onSelect(value) } },
                             enabled = acceptsInput,
                             fontFamily = labelFontFamily(value),
+                            modifier = rowModifier(value),
                             subtitle = subtitle(value),
                             accessibilityLabel = accessibilityLabel(value),
                             trailing = trailing(value),

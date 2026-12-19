@@ -12,7 +12,6 @@
     <string name="setting_from_account">来自账户</string>
     <string name="setting_this_chat">此聊天</string>
     <string name="setting_this_account">此账户</string>
-    <string name="setting_value_with_detail">%1$s · %2$s</string>
     <string name="setting_use_account_default">沿用账户默认设置</string>
     <string name="setting_use_device_default">沿用设备默认设置</string>
     <string name="setting_use_theme_colors">使用主题颜色</string>

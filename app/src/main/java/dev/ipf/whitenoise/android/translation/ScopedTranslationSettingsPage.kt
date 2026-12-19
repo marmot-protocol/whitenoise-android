@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.settings.scopedDefaultSubtitle
 import dev.ipf.whitenoise.android.ui.settings.scopedDefaultTitle
 import dev.ipf.whitenoise.android.ui.settings.valueLabel
+import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 
 /** One row shows automatic translation and its target, including an unavailable saved language. */
 @Composable
@@ -85,7 +86,11 @@ internal fun ScopedTranslationSettingsPage(
     ) {
         var chooseLanguage by rememberSaveable { mutableStateOf(openLanguageOnEntry) }
         val target = language.explicit ?: language.parent.value
-        SettingsScaffold(title = stringResource(R.string.chat_translation_settings), onBack = dismiss) {
+        SettingsScaffold(
+            title = stringResource(R.string.chat_translation_settings),
+            onBack = dismiss,
+            modifier = Modifier.exposePerformanceTestTags(),
+        ) {
             SettingsList {
                 item("mode_heading") { SettingsSection(stringResource(R.string.translation_automatic)) }
                 item("privacy") { SettingsExplainer(stringResource(R.string.translation_privacy_warning)) }
@@ -133,6 +138,7 @@ private fun ScopedTranslationModeChoices(request: ScopedSettingEditRequest<Boole
                     title = stringResource(option.label),
                     selected = request.explicit == option.value,
                     onClick = { request.onSelect(option.value) },
+                    modifier = Modifier.testTag("translation.mode.option.${option.value}"),
                 )
             }
         }

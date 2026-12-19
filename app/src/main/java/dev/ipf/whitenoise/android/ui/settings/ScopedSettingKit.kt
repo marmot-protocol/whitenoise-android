@@ -169,6 +169,10 @@ internal fun <T : Any> ScopedChoiceDialog(
         selected = request.explicit,
         label = { value -> value?.let(labels::getValue) ?: defaultTitle },
         subtitle = { value -> defaultSubtitle.takeIf { value == null } },
+        rowModifier = { value ->
+            val option = value?.let(spec.key.codec::encode) ?: "default"
+            Modifier.testTag("scoped_setting.${spec.key.id}.option.$option")
+        },
         supportingText = description.takeUnless { spec.describeBeforeChoices },
         introductoryText = description.takeIf { spec.describeBeforeChoices },
         onDismiss = request.onDismiss,

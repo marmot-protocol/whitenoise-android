@@ -8368,7 +8368,7 @@
         {
           "case": "presentation-selection-autoread-on",
           "selector": {
-            "text": "On"
+            "id": "scoped_setting.tts_auto_read.option.true"
           },
           "scope": "Per-chat Read messages aloud picker with Default naming the device's On; choosing On closes the dialog, then stores On for the chat.",
           "entry_assertion": {

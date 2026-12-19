@@ -13,7 +13,6 @@
     <string name="setting_from_account">Da conta</string>
     <string name="setting_this_chat">Esta conversa</string>
     <string name="setting_this_account">Esta conta</string>
-    <string name="setting_value_with_detail">%1$s · %2$s</string>
     <string name="setting_use_account_default">Usar o padrão da conta</string>
     <string name="setting_use_device_default">Usar o padrão do dispositivo</string>
     <string name="setting_use_theme_colors">Usar as cores do tema</string>
