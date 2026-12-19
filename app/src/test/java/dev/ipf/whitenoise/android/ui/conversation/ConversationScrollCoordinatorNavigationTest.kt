@@ -388,7 +388,7 @@ class ConversationScrollCoordinatorNavigationTest : ConversationScrollCoordinato
                     jumpResult =
                         coordinator.programmaticJump(
                             targetMessageId = null,
-                            reason = ConversationScrollReason.UnreadTail,
+                            reason = ConversationScrollReason.JumpToNewest,
                             resultingMode = ConversationScrollMode.FollowingTail,
                         ) {
                             engineAnswered.await()
@@ -625,114 +625,18 @@ class ConversationScrollCoordinatorNavigationTest : ConversationScrollCoordinato
             assertEquals(listOf(ScrollWrite.Animate(0, 0)), writer.writes)
         }
 
+    /** A failed page leaves the reader in history without issuing a tail write. */
     @Test
-    fun jumpToUnreadOrNewest_topAlignsUnreadThenSecondTapFollowsTail() =
-        runTest {
-            val writer = RecordingScrollWriter()
-            val coordinator = readingCoordinator(writer, "reader", 14)
-            var prepareTailCalls = 0
-            val firstOutcome =
-                coordinator.jumpToUnreadOrNewest(
-                    pendingUnreadMessageId = "unread",
-                    resolveUnreadIndex = { 40 },
-                    isUnreadTopAligned = { writer.firstVisibleItemIndex == 40 },
-                    readUnreadLayout = shortUnreadRowLayout,
-                    awaitLayout = {},
-                    prepareTail = {
-                        prepareTailCalls += 1
-                        true
-                    },
-                    resolveTailIndex = { 88 },
-                )
-            val firstStage = listOf(ScrollWrite.Snap(30, 0), ScrollWrite.Animate(40, SHORT_UNREAD_READING_START))
-            assertEquals(ConversationJumpToNewestOutcome.UnreadStart, firstOutcome)
-            assertEquals(firstStage, writer.writes)
-            assertEquals(ConversationScrollMode.ReadingHistory("unread", 0), coordinator.mode)
-            assertEquals(0, prepareTailCalls)
-            val followedNewArrival =
-                coordinator.followTailIfAllowed(
-                    resolveTailIndex = { 89 },
-                    reason = ConversationScrollReason.NewMessage,
-                    awaitFrame = {},
-                )
-            assertFalse(followedNewArrival)
-            val secondOutcome =
-                coordinator.jumpToUnreadOrNewest(
-                    pendingUnreadMessageId = null,
-                    resolveUnreadIndex = { null },
-                    isUnreadTopAligned = { false },
-                    readUnreadLayout = shortUnreadRowLayout,
-                    awaitLayout = {},
-                    prepareTail = {
-                        prepareTailCalls += 1
-                        true
-                    },
-                    resolveTailIndex = { 88 },
-                )
-            assertEquals(ConversationJumpToNewestOutcome.Tail, secondOutcome)
-            assertEquals(firstStage + ScrollWrite.Snap(88, 0), writer.writes)
-            assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
-            assertEquals(1, prepareTailCalls)
-        }
-
-    /** A tall row is scrolled by its overhang past the viewport, so its beginning still meets the top. */
-    @Test
-    fun jumpToUnreadOrNewest_placesATallUnreadRowAtItsBeginning() =
+    fun newestJumpDoesNotClaimTailWhenNewestPageCannotLoad() =
         runTest {
             val writer = RecordingScrollWriter()
             val coordinator = readingCoordinator(writer, "reader", 14)
             val outcome =
-                coordinator.jumpToUnreadOrNewest(
-                    pendingUnreadMessageId = "unread",
-                    resolveUnreadIndex = { 40 },
-                    isUnreadTopAligned = { writer.firstVisibleItemIndex == 40 },
-                    readUnreadLayout = { ConversationMentionJumpLayout(UNREAD_VIEWPORT_END, 800) },
-                    awaitLayout = {},
+                coordinator.jumpToNewestEdge(
+                    placeTail = { false },
                     resolveTailIndex = { 88 },
                 )
-            assertEquals(ConversationJumpToNewestOutcome.UnreadStart, outcome)
-            assertEquals(
-                listOf(ScrollWrite.Snap(30, 0), ScrollWrite.Animate(40, 800 - UNREAD_VIEWPORT_END)),
-                writer.writes,
-            )
-        }
-
-    /** An unread row that never becomes measurable cannot be top-aligned, so the same tap reaches the tail. */
-    @Test
-    fun jumpToUnreadOrNewest_unmeasurableUnreadRowFallsThroughToTail() =
-        runTest {
-            val writer = RecordingScrollWriter()
-            val coordinator = ConversationScrollCoordinator(writer)
-            val outcome =
-                coordinator.jumpToUnreadOrNewest(
-                    pendingUnreadMessageId = "unread",
-                    resolveUnreadIndex = { 40 },
-                    isUnreadTopAligned = { false },
-                    readUnreadLayout = { ConversationMentionJumpLayout(UNREAD_VIEWPORT_END, null) },
-                    awaitLayout = {},
-                    resolveTailIndex = { 88 },
-                )
-            assertEquals(ConversationJumpToNewestOutcome.Tail, outcome)
-            assertEquals(ScrollWrite.Snap(88, 0), writer.writes.last())
-            assertEquals(ConversationScrollMode.FollowingTail, coordinator.mode)
-        }
-
-    @Test
-    fun jumpToUnreadOrNewest_doesNotClaimTailWhenNewestPageCannotLoad() =
-        runTest {
-            val writer = RecordingScrollWriter()
-            val coordinator = readingCoordinator(writer, "reader", 14)
-            val outcome =
-                coordinator.jumpToUnreadOrNewest(
-                    pendingUnreadMessageId = null,
-                    resolveUnreadIndex = { null },
-                    isUnreadTopAligned = { false },
-                    readUnreadLayout = shortUnreadRowLayout,
-                    awaitLayout = {},
-                    prepareTail = { false },
-                    resolveTailIndex = { 88 },
-                )
-            assertEquals(ConversationJumpToNewestOutcome.Cancelled, outcome)
+            assertFalse(outcome)
             assertEquals(emptyList<ScrollWrite>(), writer.writes)
             assertEquals(ConversationScrollMode.ReadingHistory("reader", 14), coordinator.mode)
         }

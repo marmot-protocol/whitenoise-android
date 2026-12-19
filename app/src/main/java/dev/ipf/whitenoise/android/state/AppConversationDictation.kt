@@ -240,7 +240,7 @@ internal class AppConversationDictation(
 
     /**
      * Runs on the process mutationsScope's main dispatcher, as do composer mode changes.
-     * Origin resolution, the draft claim and mounted-controller admission have no suspension between them.
+     * The draft claim is taken with origin resolution. Mounted admission rechecks the route after native reads.
      * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
      */
     internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {

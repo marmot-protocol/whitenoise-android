@@ -500,8 +500,6 @@ class ConversationTtsFollowPolicyTest {
             ConversationScrollReason.Mention,
             ConversationScrollReason.Search,
             ConversationScrollReason.JumpToNewest,
-            ConversationScrollReason.UnreadStart,
-            ConversationScrollReason.UnreadTail,
         ).forEach { reason ->
             assertTrue("$reason should suspend follow", reason.suspendsReadAloudFollow)
         }

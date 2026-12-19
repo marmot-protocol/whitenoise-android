@@ -17,16 +17,17 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], manifest = Config.NONE)
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationMentionCorrectionTest {
+    /** A second layout change after correction requires a fresh measurement before the landing succeeds. */
     @Test
     fun heightChangeDuringCorrectionRequiresAnotherFreshCorrection() =
         runTest {
             var height: Int? = null
-            val writer = Writer(onSnap = { height = 900 })
+            val writer = Writer(onSnap = { if (height != null) height = 900 })
             val reached =
                 ConversationScrollCoordinator(writer).jumpToMentionReadingStart(
                     targetMessageId = "mention",
                     resolveTargetIndex = { 5 },
-                    readLayout = { ConversationMentionJumpLayout(500, height) },
+                    readLayout = { ConversationMentionJumpLayout(500, height, hasOlderNeighbour = false) },
                     awaitLayout = { if (height == null) height = 800 },
                 )
             assertTrue(reached)
@@ -69,7 +70,13 @@ class ConversationMentionCorrectionTest {
                         coordinator.jumpToMentionReadingStart(
                             targetMessageId = "mention",
                             resolveTargetIndex = { 5 },
-                            readLayout = { ConversationMentionJumpLayout(500, if (measured) 800 else null) },
+                            readLayout = {
+                                ConversationMentionJumpLayout(
+                                    viewportEndOffsetPx = 500,
+                                    itemHeightPx = if (measured) 800 else null,
+                                    hasOlderNeighbour = false,
+                                )
+                            },
                             awaitLayout = {
                                 measured = true
                                 if (++frames == 2) {
