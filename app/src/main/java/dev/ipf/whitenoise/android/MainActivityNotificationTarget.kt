@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android
 
 import android.content.Intent
+import dev.ipf.whitenoise.android.audio.clearMicrophoneRecovery
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import dev.ipf.whitenoise.android.notifications.NotificationNavigation
 import dev.ipf.whitenoise.android.notifications.NotificationProfileTileRoute
@@ -9,7 +10,9 @@ import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
 
 private val INTERNAL_NAVIGATION_ACTIONS =
@@ -19,11 +22,13 @@ private val INTERNAL_NAVIGATION_ACTIONS =
         PinnedConversationNavigation.ACTION_OPEN,
         SignInAlertNavigation.ACTION_OPEN,
         NotificationNavigation.ACTION_OPEN,
+        UserEventNotificationGroup.ACTION_OPEN_SUMMARY,
     )
 
 /**
- * Authenticates and consumes internal Activity actions (`SignInAlert`, Quick Settings profile tile, and app-update
- * notification taps). Unauthenticated external callers are ignored and never supersede pending routes.
+ * Authenticates and consumes internal Activity actions (`SignInAlert`, Quick Settings profile tile, app-update
+ * notification taps, and grouped summary taps). Unauthenticated external callers are ignored and never supersede
+ * pending routes.
  */
 @Suppress("LongParameterList")
 internal fun consumeInternalNavigationIntent(
@@ -35,19 +40,40 @@ internal fun consumeInternalNavigationIntent(
     foregroundConversationDismissal: ForegroundConversationDismissalCoordinator,
     notificationProfileTileRoute: NotificationProfileTileRoute,
     onUpdateTap: () -> Unit,
+    onClearUpdateTap: () -> Unit = {},
+    onSummaryTap: () -> Unit = {},
+    onClearSummaryTap: () -> Unit = {},
 ): Boolean {
     val signInAlertAccount = SignInAlertNavigation.accountRef(intent, tokens)
     val opensTile = signInAlertAccount == null && notificationProfileTileRoute.accept(intent, tokens)
     val opensUpdate = signInAlertAccount == null && !opensTile && AppUpdateNavigation.isUpdateTap(intent, tokens)
-    if (signInAlertAccount == null && !opensTile && !opensUpdate) return false
-    // Before the sign-in alert clears the pending tap, so that tap's open priority is released with it.
+    val opensSummary =
+        signInAlertAccount == null &&
+            !opensTile &&
+            !opensUpdate &&
+            UserEventNotificationGroup.isSummaryTap(intent, tokens)
+    if (signInAlertAccount == null && !opensTile && !opensUpdate && !opensSummary) return false
+    // Supersede any pending chat target (both live and saved) and incompatible internal routes uniformly.
     notificationInboundState.supersedeTap(appState.notificationOpenPriority)
+    pinTapGate.supersede()
+    appState.conversationDictation.clearMicrophoneRecovery()
+    if (signInAlertAccount == null) {
+        appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
+    }
+    if (!opensTile) notificationProfileTileRoute.dismiss()
+    if (!opensUpdate) onClearUpdateTap()
+    if (!opensSummary) onClearSummaryTap()
     signInAlertAccount?.let {
         SignInAlertNavigation.open(it, appState, pinTapGate, notificationInboundState, foregroundConversationDismissal)
+        notificationInboundState.rememberPendingSignInAlertAccount(it)
     }
     if (opensUpdate) {
-        pinTapGate.supersede()
+        foregroundConversationDismissal.onNotificationRouteObserved()
         onUpdateTap()
+    }
+    if (opensSummary) {
+        foregroundConversationDismissal.onNotificationRouteObserved()
+        onSummaryTap()
     }
     return true
 }

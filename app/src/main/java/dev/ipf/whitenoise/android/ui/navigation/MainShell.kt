@@ -111,6 +111,8 @@ internal fun MainShell(
     shareImport: dev.ipf.whitenoise.android.share.InboundShareImportState? = null,
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
+    inboundSummaryTap: Int = 0,
+    onSummaryTapHandled: (Int) -> Unit = {},
     diagnosticsPrompt: @Composable () -> Unit = {},
     inboundChatLinkPending: Boolean = false,
 ) {
@@ -321,6 +323,9 @@ internal fun MainShell(
     var routingAppUpdate by remember(inboundAppUpdateTap) {
         mutableStateOf(inboundAppUpdateTap != 0)
     }
+    var routingSummaryTap by remember(inboundSummaryTap) {
+        mutableStateOf(inboundSummaryTap != 0)
+    }
     // Tracks whether an in-flight group-create completion may still open its
     // conversation. Explicit shell navigation advances [navigationGeneration]
     // and invalidates a captured pending generation (issue #1953).
@@ -511,7 +516,7 @@ internal fun MainShell(
         if (!inChats || (!scopedGlobalSearchState.isOpen && selectedChat == null)) {
             globalSearch.finishConversationSearch()
             selectedChatListFolderId = origin.previousFolderId
-            val inboundRoutePending = routingNotification || routingShare || routingAppUpdate
+            val inboundRoutePending = routingNotification || routingShare || routingAppUpdate || routingSummaryTap
             val routeOccupied = inboundRoutePending || inboundChatLinkPending || appState.pendingProfileNpub != null
             if (inChats && chatListOwner() != null && !routeOccupied) {
                 chatsController.chatItemForGroup(origin.groupId)?.let { openChatFromList(it) }
@@ -704,6 +709,14 @@ internal fun MainShell(
         val tap = inboundAppUpdateTap
         if (tap == 0 || appState.phase != AppPhase.Ready) return@LaunchedEffect
         retireNotificationSwitchOwnership()
+        appState.clearPresentedProfile()
+        profileGroupForegroundState.close()
+        clearSharePickerRequest()
+        shellStateHolder.pendingStagedShareOpen = null
+        if (globalSearch.scopedState.filterSheetOpen) {
+            globalSearch.update(GlobalSearchTransitions.dismissFilterSheet(globalSearch.scopedState))
+        }
+        notificationArmRevision += 1L
         supersedePendingTtsDestinationNavigation()
         closeConversationForNotificationRoute()
         shellNav(ShellNavEvent.ReturnToChats)
@@ -711,6 +724,27 @@ internal fun MainShell(
         routingAppUpdate = false
         appState.showAppUpdateBannerFromNotification()
         onAppUpdateTapHandled(tap)
+    }
+
+    // A tapped grouped summary notification lands deterministically on Chats, clearing obstructing overlays.
+    LaunchedEffect(inboundSummaryTap, appState.phase) {
+        val tap = inboundSummaryTap
+        if (tap == 0 || appState.phase != AppPhase.Ready) return@LaunchedEffect
+        retireNotificationSwitchOwnership()
+        appState.clearPresentedProfile()
+        profileGroupForegroundState.close()
+        clearSharePickerRequest()
+        shellStateHolder.pendingStagedShareOpen = null
+        if (globalSearch.scopedState.filterSheetOpen) {
+            globalSearch.update(GlobalSearchTransitions.dismissFilterSheet(globalSearch.scopedState))
+        }
+        notificationArmRevision += 1L
+        supersedePendingTtsDestinationNavigation()
+        closeConversationForNotificationRoute()
+        shellNav(ShellNavEvent.ReturnToChats)
+        notificationRoute.routing = false
+        routingSummaryTap = false
+        onSummaryTapHandled(tap)
     }
 
     val openChatForShare: (ChatListItem) -> Unit = { item ->
@@ -1264,6 +1298,7 @@ internal fun MainShell(
                     !routingNotification &&
                     !routingShare &&
                     !routingAppUpdate &&
+                    !routingSummaryTap &&
                     pendingTtsDestinationNavigation == null,
         )
     val attachmentOpenSelectedChat = selectedChat
@@ -1279,6 +1314,7 @@ internal fun MainShell(
                     !routingNotification &&
                     !routingShare &&
                     !routingAppUpdate &&
+                    !routingSummaryTap &&
                     pendingTtsDestinationNavigation == null
             }
     val attachmentOpenDestinationGroupId =
@@ -1438,6 +1474,7 @@ internal fun MainShell(
                     routingNotification ||
                     routingShare ||
                     routingAppUpdate ||
+                    routingSummaryTap ||
                     pendingTtsDestinationNavigation != null -> null
                 // The morph between the list's New message button and the composer assumes one
                 // pane replaces the other. Beside each other both stay put.
@@ -1534,7 +1571,11 @@ internal fun MainShell(
             }
 
             val suppressBaseMotion =
-                routingNotification || routingShare || routingAppUpdate || pendingTtsDestinationNavigation != null
+                routingNotification ||
+                    routingShare ||
+                    routingAppUpdate ||
+                    routingSummaryTap ||
+                    pendingTtsDestinationNavigation != null
             val suppressConversationMotion =
                 transitionContent?.openContext.suppressesNotificationRouteMotion(suppressBaseMotion)
             val routeTransition =
@@ -1776,7 +1817,7 @@ internal fun MainShell(
             // so the previous account's list cannot be tapped while they resolve.
             val listBesideConversation =
                 twoPane &&
-                    !(routingNotification || routingShare || routingAppUpdate) &&
+                    !(routingNotification || routingShare || routingAppUpdate || routingSummaryTap) &&
                     pendingTtsDestinationNavigation == null
             TwoPaneChatFrame(twoPane = listBesideConversation, listPane = { movableMainRoute() }) {
                 ConversationRouteAnimatedContent(
@@ -1790,7 +1831,7 @@ internal fun MainShell(
                     when (
                         resolveMainShellContentRoute(
                             conversationOpen = animatedConversation != null,
-                            routingNotification = routingNotification || routingShare || routingAppUpdate,
+                            routingNotification = routingNotification || routingShare || routingAppUpdate || routingSummaryTap,
                             routingTtsReturn = pendingTtsDestinationNavigation != null,
                         )
                     ) {

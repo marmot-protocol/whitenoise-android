@@ -32,6 +32,10 @@ internal object UserEventNotificationGroup {
     const val EXTRA_LEGACY_POST_TIME = "dev.ipf.whitenoise.notify.legacy_post_time"
     const val EXTRA_SUMMARY_STATE = "dev.ipf.whitenoise.notify.group_summary_state"
     const val ACTION_DISMISS = "dev.ipf.whitenoise.notify.DISMISS_GROUP_GENERATIONS"
+    const val ACTION_OPEN_SUMMARY = "dev.ipf.whitenoise.android.action.OPEN_NOTIFICATION_GROUP"
+    private const val EXTRA_SUMMARY_TAP_TOKEN = "dev.ipf.whitenoise.android.extra.SUMMARY_TAP_TOKEN"
+    private const val SUMMARY_TAP_KEY = "user-event-group-summary"
+    private const val SUMMARY_TOKEN_OWNER = "__device_user_event_summary__"
     const val EXTRA_TAGS = "tags"
     const val EXTRA_IDS = "ids"
     const val EXTRA_GENERATIONS = "generations"
@@ -132,14 +136,30 @@ internal object UserEventNotificationGroup {
                 PendingIntent.getActivity(
                     context,
                     SUMMARY_OPEN_REQUEST,
-                    Intent(context, MainActivity::class.java)
-                        .setAction("${context.packageName}.OPEN_NOTIFICATION_GROUP"),
+                    summaryOpenIntent(context),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             ).setDeleteIntent(deleteIntent(context, children, state))
             .addExtras(Bundle().apply { putString(EXTRA_SUMMARY_STATE, state) })
             .build()
     }
+
+    /** Builds an authenticated summary-tap intent that lands deterministically on Chats. */
+    fun summaryOpenIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_SUMMARY
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val token = NotificationTapTokens.create(context).tokenFor(SUMMARY_TAP_KEY, SUMMARY_TOKEN_OWNER)
+            putExtra(EXTRA_SUMMARY_TAP_TOKEN, token)
+        }
+
+    /** True only for an authenticated bundled summary notification tap issued by this install. */
+    fun isSummaryTap(
+        intent: Intent?,
+        tokens: NotificationTapTokens,
+    ): Boolean =
+        intent?.action == ACTION_OPEN_SUMMARY &&
+            tokens.isValid(SUMMARY_TAP_KEY, intent.getStringExtra(EXTRA_SUMMARY_TAP_TOKEN))
 
     private fun deleteIntent(
         context: Context,

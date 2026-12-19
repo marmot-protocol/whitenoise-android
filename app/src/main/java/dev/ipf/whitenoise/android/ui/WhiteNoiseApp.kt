@@ -175,6 +175,8 @@ internal fun WhiteNoiseApp(
     onChatLinkResolved: (payload: String?, target: NotificationTarget?) -> Unit = { _, _ -> },
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
+    inboundSummaryTap: Int = 0,
+    onSummaryTapHandled: (Int) -> Unit = {},
     onRequestAppUnlock: () -> Unit = {},
 ) {
     SideEffect {
@@ -235,7 +237,8 @@ internal fun WhiteNoiseApp(
         inboundNotificationTarget != null ||
             inboundProfilePayload != null ||
             mainShellStateHolder.hasPendingShareRoute ||
-            inboundAppUpdateTap != 0
+            inboundAppUpdateTap != 0 ||
+            inboundSummaryTap != 0
     val diagnosticsRootUnobstructed =
         !inboundRoutePending &&
             appState.pendingWipeReport == null &&
@@ -652,6 +655,8 @@ internal fun WhiteNoiseApp(
                                                         },
                                                         inboundAppUpdateTap = inboundAppUpdateTap,
                                                         onAppUpdateTapHandled = onAppUpdateTapHandled,
+                                                        inboundSummaryTap = inboundSummaryTap,
+                                                        onSummaryTapHandled = onSummaryTapHandled,
                                                         inboundChatLinkPending = chatLinkReadsHeld,
                                                     )
                                                 }

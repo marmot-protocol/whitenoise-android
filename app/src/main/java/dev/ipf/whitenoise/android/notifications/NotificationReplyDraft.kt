@@ -147,19 +147,43 @@ class NotificationInboundState(
         }
     }
 
+    /** Unfinished warm sign-in alert tap saved across process death while waiting behind App Lock. */
+    internal val pendingSignInAlertAccount: String?
+        get() =
+            savedState
+                .get<Bundle>(PENDING_SIGN_IN_ALERT_KEY)
+                ?.takeIf { it.getLong(SIGN_IN_ALERT_GENERATION_KEY, -1L) == routeGeneration }
+                ?.getString(SIGN_IN_ALERT_ACCOUNT_KEY)
+                ?.takeIf(String::isNotBlank)
+
+    internal fun rememberPendingSignInAlertAccount(accountRef: String) {
+        savedState[PENDING_SIGN_IN_ALERT_KEY] =
+            Bundle().apply {
+                putLong(SIGN_IN_ALERT_GENERATION_KEY, routeGeneration)
+                putString(SIGN_IN_ALERT_ACCOUNT_KEY, accountRef)
+            }
+    }
+
+    internal fun clearPendingSignInAlertAccount() {
+        savedState.remove<Bundle>(PENDING_SIGN_IN_ALERT_KEY)
+    }
+
     /** Records a newer route that bypasses [route] (a sign-in alert, a profile chooser or an update tap) or a link. */
     override fun supersede() {
         routeGeneration += 1
         savedState[ROUTE_GENERATION_KEY] = routeGeneration
         savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        savedState.remove<Bundle>(PENDING_SIGN_IN_ALERT_KEY)
     }
 
     /**
-     * Records a route that bypasses [route] (a sign-in alert, profile chooser, update tap or held pinned-shortcut tap;
-     * a held tap is the newest route, so older ones yield) and retires an unacknowledged tap's open priority with it.
+     * Records a route that bypasses [route] (a sign-in alert, profile chooser, update tap, summary tap or held
+     * pinned-shortcut tap; a held tap is the newest route, so older ones yield), clears any live pending target
+     * and retires its open priority with it.
      */
     internal fun supersedeTap(priority: NotificationOpenPriorityCoordinator) {
         val pendingTap = target?.let { requestId }
+        target = null
         supersede()
         priority.supersedeTap(pendingTap)
     }
@@ -210,6 +234,10 @@ private const val NOTIFICATION_ACCOUNT_KEY = "account"
 private const val NOTIFICATION_GROUP_KEY = "group"
 private const val NOTIFICATION_MESSAGE_KEY = "message"
 private const val NOTIFICATION_KIND_KEY = "kind"
+
+private const val PENDING_SIGN_IN_ALERT_KEY = "inbound_pending_sign_in_alert"
+private const val SIGN_IN_ALERT_GENERATION_KEY = "generation"
+private const val SIGN_IN_ALERT_ACCOUNT_KEY = "account"
 
 internal const val NOTIFICATION_BOUND_ROUTE_QUERY = "bound"
 

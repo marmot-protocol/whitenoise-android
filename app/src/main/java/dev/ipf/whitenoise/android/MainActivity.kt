@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapState
+import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
 import dev.ipf.whitenoise.android.notifications.notificationTapLifecycle
 import dev.ipf.whitenoise.android.notifications.routeInboundIntent
 import dev.ipf.whitenoise.android.notifications.startNotificationRouteTrace
@@ -195,6 +196,17 @@ class MainActivity : AppCompatActivity() {
                         mainShellStateHolder.selectedChatOpenContext.value.pinnedAccountRef == saved.accountRef
                 launch == null && inboundNotificationTarget == null && !alreadyEarlyOpenedInProcess
             }?.let { applyInboundRouting(it, null, null, warmResumeLifecycleClass, rememberPendingTap = true) }
+        notificationInboundState.pendingSignInAlertAccount
+            ?.takeIf { launch == null && appState.signInAlerts.devicesRequest == null }
+            ?.let { accountRef ->
+                SignInAlertNavigation.open(
+                    accountRef = accountRef,
+                    appState = appState,
+                    pinTapGate = pinTapGate,
+                    inbound = notificationInboundState,
+                    foreground = foregroundConversationDismissal,
+                )
+            }
         launchReplay.launched(routed = launch != null)
         pinTapGate.replayWhenDecided(lifecycleScope, launchReplay.continuing(::consumeIntent))
         installAppUnlockPrompt()
@@ -280,6 +292,11 @@ class MainActivity : AppCompatActivity() {
                     notificationInboundState.clearSavedPendingNotificationTap(saved.accountRef)
                 }
             }
+            LaunchedEffect(state.signInAlerts.devicesRequest) {
+                if (state.signInAlerts.devicesRequest == null) {
+                    notificationInboundState.clearPendingSignInAlertAccount()
+                }
+            }
             AppLockRecentsProtection(appLockBackgroundSecureFlag, state.appLock)
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
@@ -308,9 +325,9 @@ class MainActivity : AppCompatActivity() {
                             if (target != null) applyInboundRouting(target, null, null, warmResumeLifecycleClass)
                         },
                         inboundAppUpdateTap = appUpdateTaps.pending,
-                        onAppUpdateTapHandled = { handled ->
-                            if (appUpdateTaps.pending == handled) appUpdateTaps.pending = 0
-                        },
+                        onAppUpdateTapHandled = { handled -> appUpdateTaps.clearUpdateTap(handled) },
+                        inboundSummaryTap = appUpdateTaps.summaryPending,
+                        onSummaryTapHandled = { handled -> appUpdateTaps.clearSummaryTap(handled) },
                         onRequestAppUnlock = ::requestAppUnlock,
                     )
                 }
@@ -434,7 +451,10 @@ class MainActivity : AppCompatActivity() {
                 notificationInboundState = notificationInboundState,
                 foregroundConversationDismissal = foregroundConversationDismissal,
                 notificationProfileTileRoute = notificationProfileTileRoute,
-                onUpdateTap = { appUpdateTaps.pending += 1 },
+                onUpdateTap = appUpdateTaps::recordUpdateTap,
+                onClearUpdateTap = appUpdateTaps::clearUpdateTap,
+                onSummaryTap = appUpdateTaps::recordSummaryTap,
+                onClearSummaryTap = appUpdateTaps::clearSummaryTap,
             )
         ) {
             setIntent(Intent(this, MainActivity::class.java))
@@ -483,12 +503,18 @@ class MainActivity : AppCompatActivity() {
     ) {
         // Revoke before ON_RESUME: Compose can still show the old chat when this route arrives.
         val hasNewRoute = target != null || share != null || data != null
-        if (hasNewRoute) appState.conversationDictation.clearMicrophoneRecovery()
+        if (hasNewRoute) {
+            appState.conversationDictation.clearMicrophoneRecovery()
+            appUpdateTaps.clearUpdateTap()
+            appUpdateTaps.clearSummaryTap()
+            notificationProfileTileRoute.dismiss()
+            appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
+            notificationInboundState.clearPendingSignInAlertAccount()
+        }
         val routing = notificationInboundState.route(target, share, data, profileLinks.payload, inboundShareRequest)
         foregroundConversationDismissal.onInboundRoute(hasNotificationTarget = target != null, data = data)
         if (target != null) {
             if (rememberPendingTap) notificationInboundState.rememberPendingNotificationTap(target)
-            appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
             appState.startNotificationRouteTrace(routing.notificationRequestId, lifecycleClass, target)
         }
         if (hasNewRoute) profileLinks.replace(routing.profilePayload)
@@ -499,7 +525,10 @@ class MainActivity : AppCompatActivity() {
     /** Whether a pending notification tap, sign-in alert, chat link or its chooser owns this foreground (#4186). */
     private fun inboundRouteOwnsForeground(): Boolean =
         inboundIntentOwnsForeground(
-            inboundNotificationTarget != null || appState.signInAlerts.devicesRequest != null,
+            inboundNotificationTarget != null ||
+                appState.signInAlerts.devicesRequest != null ||
+                appUpdateTaps.pending != 0 ||
+                appUpdateTaps.summaryPending != 0,
             profileLinks.payload,
             readsHeld = appState.suppression.readsHeld,
         )
