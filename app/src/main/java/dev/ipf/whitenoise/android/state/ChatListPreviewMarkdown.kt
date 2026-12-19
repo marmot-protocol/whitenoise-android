@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
+import dev.ipf.whitenoise.android.core.markdownDocumentsContentEqual
 
 /**
  * The last-message text a chat row should run through the markdown parser,
@@ -58,3 +59,20 @@ internal fun chatRowPreviewMarkdownFallbackSource(row: ChatListRowFfi): String? 
                 ?.blocks
                 ?.isEmpty() == true
         }
+
+/**
+ * [this] row holding [previous]'s preview document when both documents have the same content.
+ *
+ * Every native read decodes fresh Markdown arrays, and generated `equals` compares those by identity, so an
+ * unchanged row would otherwise never equal the held one: the fold dedup would miss, and every rebuilt
+ * [ChatListItem] would recompose its row and re-render its preview. Only the document instance is swapped; the
+ * row and its other fields stay this read's.
+ */
+internal fun ChatListRowFfi.reusingMarkdownOf(previous: ChatListRowFfi?): ChatListRowFfi {
+    val message = lastMessage ?: return this
+    val held =
+        previous?.lastMessage?.contentTokens?.takeIf {
+            it !== message.contentTokens && markdownDocumentsContentEqual(it, message.contentTokens)
+        }
+    return if (held == null) this else copy(lastMessage = message.copy(contentTokens = held))
+}
