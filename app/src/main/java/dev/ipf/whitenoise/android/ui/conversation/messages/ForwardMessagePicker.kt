@@ -480,7 +480,7 @@ internal fun ForwardMessagePickerContent(
                     label = forwardConfirmLabel(selected.size),
                     icon = R.drawable.ic_forward,
                     needsReview = needsReview,
-                    enabled = selected.isNotEmpty() && (!needsReview || query.isNotBlank() || filter.folderId != null),
+                    enabled = forwardConfirmEnabled(selected, needsReview, query, filter.folderId),
                     onClick = {
                         if (needsReview) {
                             filter.reviewSelected()

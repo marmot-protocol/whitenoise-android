@@ -455,7 +455,7 @@ private fun ForwardTargetProgressRow(
  * unresolved request; explicit dismissal or acceptance discards that entry.
  */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun ForwardMessageSheet(
     appState: WhiteNoiseAppState,
     payloads: List<ForwardMessagePayload>,
@@ -465,9 +465,10 @@ internal fun ForwardMessageSheet(
     restoredRequest: PendingForwardRequest? = null,
     origin: Rect? = null,
     newRequestId: String? = null,
+    confirmEnabled: Boolean = true,
+    canSubmit: () -> Boolean = { true },
 ) {
-    // Plain remember on purpose: the encrypted store owns recreation, and the
-    // saved-state Bundle must not carry forward-request identifiers.
+    // Plain remember on purpose: the encrypted store owns recreation, and no request IDs enter saved-state Bundle.
     val requestId =
         remember(originGroupIdHex, newRequestId, restoredRequest?.requestId) {
             restoredRequest?.requestId ?: newRequestId ?: UUID.randomUUID().toString()
@@ -482,49 +483,49 @@ internal fun ForwardMessageSheet(
         appState.forwardRequestPersistence.discard(requestId)
         onDismiss()
     }
-    ForwardMessagePickerFullScreen(
-        origin = origin,
-        appState = appState,
-        messageCount = payloads.size,
-        attachmentCount =
-            payloads.sumOf { payload ->
-                (payload as? ForwardMessagePayload.Media)?.attachments?.size ?: 0
+    ForwardConfirmGate(confirmEnabled) {
+        ForwardMessagePickerFullScreen(
+            origin = origin,
+            appState = appState,
+            messageCount = payloads.size,
+            attachmentCount =
+                payloads.sumOf { payload ->
+                    (payload as? ForwardMessagePayload.Media)?.attachments?.size ?: 0
+                },
+            originGroupIdHex = originGroupIdHex,
+            sourceAccountRef = sourceAccountRef,
+            onDismiss = dismissAndDiscard,
+            onForward = { destinationAccountRef, targetGroupIds ->
+                val started =
+                    sourceAccountRef != null &&
+                        canSubmit() &&
+                        appState.forwarding.start(
+                            targetGroupIds = targetGroupIds,
+                            messages = payloads,
+                            sourceAccountRef = sourceAccountRef,
+                            destinationAccountRef = destinationAccountRef,
+                            targetTitles = pickerTitles,
+                        )
+                if (started) appState.forwardRequestPersistence.discard(requestId)
+                started
             },
-        originGroupIdHex = originGroupIdHex,
-        sourceAccountRef = sourceAccountRef,
-        onDismiss = dismissAndDiscard,
-        onForward = { destinationAccountRef, targetGroupIds ->
-            val started =
-                sourceAccountRef != null &&
-                    appState.forwarding.start(
-                        targetGroupIds = targetGroupIds,
-                        messages = payloads,
-                        sourceAccountRef = sourceAccountRef,
-                        destinationAccountRef = destinationAccountRef,
-                        targetTitles = pickerTitles,
-                    )
-            if (started) appState.forwardRequestPersistence.discard(requestId)
-            started
-        },
-        initialDestinationAccountRef = restoredRequest?.destinationAccountRef,
-        initialSelectedGroupIds = restoredRequest?.selectedGroupIds.orEmpty(),
-        onPickerStateChanged = { destinationAccountRef, selectedGroupIds, titles ->
-            pickerTitles = titles
-            if (sourceAccountRef != null) {
-                appState.forwardRequestPersistence.persist(
-                    PendingForwardRequest(
-                        requestId = requestId,
-                        sourceAccountRef = sourceAccountRef,
-                        originGroupIdHex = originGroupIdHex,
-                        payloads = payloads,
-                        destinationAccountRef = destinationAccountRef,
-                        selectedGroupIds = selectedGroupIds,
-                    ),
-                    restored = restoredRequest != null,
+            initialDestinationAccountRef = restoredRequest?.destinationAccountRef,
+            initialSelectedGroupIds = restoredRequest?.selectedGroupIds.orEmpty(),
+            onPickerStateChanged = { destinationAccountRef, selectedGroupIds, titles ->
+                pickerTitles = titles
+                persistForwardSheetState(
+                    appState,
+                    requestId,
+                    sourceAccountRef,
+                    originGroupIdHex,
+                    payloads,
+                    destinationAccountRef,
+                    selectedGroupIds,
+                    restoredRequest != null,
                 )
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 /** Outcome of validating one persisted forward request against a conversation. */

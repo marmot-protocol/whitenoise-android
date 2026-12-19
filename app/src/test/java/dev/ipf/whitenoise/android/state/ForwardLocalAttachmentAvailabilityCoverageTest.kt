@@ -1,32 +1,20 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
-import dev.ipf.marmotkit.EncryptedMediaVersionFfi
-import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
-import dev.ipf.marmotkit.ProductRecordResultFfi
+import dev.ipf.whitenoise.android.core.EditState
+import dev.ipf.whitenoise.android.core.ForwardAttachmentSource
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
-import dev.ipf.whitenoise.android.core.MessageAttachments
-import dev.ipf.whitenoise.android.media.DiskByteCache
-import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
-import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
-import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineSelectionIndex
-import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerForwardActions
-import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerPage
-import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet
-import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleForwardAvailability
-import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageBubbleForwardAvailability
-import dev.ipf.whitenoise.android.ui.conversation.observeBatchSelectionCache
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.ui.conversation.canSubmitBatchForward
+import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOwner
+import dev.ipf.whitenoise.android.ui.conversation.media.MediaViewerForwardRequestHost
+import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardNativeCache
+import dev.ipf.whitenoise.android.ui.conversation.messages.overlayState
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -44,12 +32,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.lang.reflect.Proxy
-import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import javax.crypto.spec.SecretKeySpec
 
 /** Verifies locator-less forward eligibility probes MarmotKit retention without downloads or returning bytes. */
 @RunWith(RobolectricTestRunner::class)
@@ -112,8 +97,18 @@ class ForwardLocalAttachmentAvailabilityCoverageTest {
             assertEquals(1, probeCalls.size)
             assertEquals(2, probeCalls.single().size)
             assertTrue(
-                "probe must never trigger network download or payload reads: $allMethods",
-                allMethods.none { it in setOf("downloadMedia", "readAttachmentAsset", "requestAttachmentTransfer") },
+                "probe must never trigger network download, demand or payload reads: $allMethods",
+                allMethods.none {
+                    it in
+                        setOf(
+                            "downloadMedia",
+                            "readAttachmentAsset",
+                            "requestExplicitAttachment",
+                            "requestAutomaticAttachment",
+                            "downloadAttachmentAgain",
+                            "requestAttachmentTransfer",
+                        )
+                },
             )
         }
 
@@ -203,67 +198,11 @@ class ForwardLocalAttachmentAvailabilityCoverageTest {
             assertEquals(SOURCE_MEDIA_ID, probedTargets.single().sourceMessageIdHex)
         }
 
-    /** Holds references to the three mounted production forward surfaces under test. */
-    private class MountedForwardSurfaces(
-        val selectedMessages: androidx.compose.runtime.snapshots.SnapshotStateMap<String, BatchMessageSelection>,
-        val viewerPage: MediaViewerPage,
-        val viewerEligibility: MutableState<ForwardEligibility?> = mutableStateOf(null),
-        val pendingRemovedIds: MutableState<Set<String>> = mutableStateOf(emptySet()),
-        var bubbleAvailability: MessageBubbleForwardAvailability? = null,
-        var viewerActions: MediaViewerForwardActions? = null,
-    )
-
     /** Mounts bubble forward availability, viewer actions, and batch selection observer over [conversation]. */
-    private fun mountForwardSurfaces(conversation: ConversationController): MountedForwardSurfaces {
-        val mediaItem = conversation.timeline.single { it.record.messageIdHex == MEDIA_ID }
-        val attachments = MessageAttachmentSet(conversation.attachmentsFor(mediaItem), emptyList())
-        val mounted =
-            MountedForwardSurfaces(
-                selectedMessages = mutableStateMapOf(),
-                viewerPage =
-                    MediaViewerPage(
-                        messageIdHex = MEDIA_ID,
-                        attachmentIndex = 0,
-                        reference = LOCATORLESS_PHOTO,
-                        mine = false,
-                        sender = mediaItem.record.sender,
-                        recordedAt = mediaItem.record.recordedAt,
-                        groupIdHex = conversation.group.groupIdHex,
-                    ),
-            )
-        composeRule.setContent {
-            mounted.bubbleAvailability =
-                rememberMessageBubbleForwardAvailability(
-                    item = mediaItem,
-                    editState = null,
-                    deleted = false,
-                    invalidated = false,
-                    persistedFailure = false,
-                    attachments = attachments,
-                    controller = conversation,
-                    appState = conversation.appState,
-                )
-            val actions = rememberMediaViewerForwardActions(conversation, conversation.appState)
-            mounted.viewerActions = actions
-            mounted.viewerEligibility.value = actions.eligibility(mounted.viewerPage)
-            val revisionState = conversation.appState.mediaCacheRevision.collectAsState()
-            val selectable =
-                projectSelectableMessages(conversation.timeline, conversation, eligibilityNowSeconds = 10uL)
-            val index = ConversationTimelineSelectionIndex(conversation.timeline, lazyOf(selectable))
-            val removed = mounted.pendingRemovedIds.value
-            LaunchedEffect(conversation, removed) {
-                observeBatchSelectionCache(
-                    controller = conversation,
-                    selectedMessages = mounted.selectedMessages,
-                    timeline = index,
-                    pendingTimelineRemovedMessageIds = removed,
-                    eligibilityNowSeconds = 10uL,
-                    mediaCacheRevisionState = revisionState,
-                )
-            }
-        }
-        return mounted
-    }
+    private fun mountForwardSurfaces(conversation: ConversationController): MountedForwardSurfaces =
+        composeRule.mountForwardFixture(
+            conversation = conversation,
+        )
 
     /** Bubble menu, swipe payload resolver, viewer actions, and batch selection stay forwardable via native probe. */
     @Test
@@ -345,15 +284,216 @@ class ForwardLocalAttachmentAvailabilityCoverageTest {
         }
         composeRule.waitUntil(5_000) { bubbleStarted.isCompleted }
         composeRule.runOnIdle {
-            assertTrue(
-                "bubble eligibility must not drop to Blocked while same-owner native re-probe is pending",
-                mounted.bubbleAvailability?.eligibility?.value is ForwardEligibility.Eligible,
-            )
+            val availability = requireNotNull(mounted.bubbleAvailability)
+            val eligible = availability.eligibility.value as? ForwardEligibility.Eligible
+            assertNotNull("bubble eligibility must stay Eligible during same-owner native re-probe", eligible)
+            val overlay =
+                availability.overlayState(
+                    isActionMenuOpen = false,
+                    forwardSheetOpen = true,
+                    forwardSnapshot = eligible?.payload,
+                    deleted = false,
+                )
+            assertTrue("open bubble picker must remain visible during re-probe", overlay.pickerVisible)
+            assertFalse("confirmation must be disabled while re-probe is pending", overlay.confirmEnabled)
+            assertFalse("submission must be rejected while re-probe is pending", overlay.canConfirm())
         }
         gate.set(null)
         started.set(null)
         pauseBubble.complete(Unit)
         composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            val availability = requireNotNull(mounted.bubbleAvailability)
+            val eligible = availability.eligibility.value as ForwardEligibility.Eligible
+            val overlay =
+                availability.overlayState(
+                    isActionMenuOpen = false,
+                    forwardSheetOpen = true,
+                    forwardSnapshot = eligible.payload,
+                    deleted = false,
+                )
+            assertTrue("confirmation re-enables once re-probe settles", overlay.confirmEnabled)
+            assertTrue("submission succeeds once re-probe settles", overlay.canConfirm())
+        }
+    }
+
+    /** Transient native probe errors fail closed without poisoning retries when the viewer reopens. */
+    @Test
+    fun transientNativeProbeErrorRetriesWhenViewerReopens() {
+        val failNext = AtomicReference(true)
+        val firstFailureRan = CompletableDeferred<Unit>()
+        val conversation =
+            createController { targets ->
+                if (failNext.get()) {
+                    firstFailureRan.complete(Unit)
+                    error("transient native error")
+                }
+                targets.map { localAssetFixture("recovered-${it.attachmentIndex}", 512uL) }
+            }
+        val mounted = mountForwardSurfaces(conversation)
+        val blocked = ForwardEligibility.Blocked(ForwardBlockedReason.UnavailableAttachment)
+        composeRule.waitUntil(5_000) {
+            firstFailureRan.isCompleted && mounted.viewerEligibility.value == blocked
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle {
+            failNext.set(false)
+            mounted.viewerOpen.value = false
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            mounted.viewerOpen.value = true
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(5_000) { mounted.viewerEligibility.value is ForwardEligibility.Eligible }
+    }
+
+    /** Batch submission blocks while a replacement probe is pending or after a live cache bump or payload edit. */
+    @Test
+    fun batchSubmissionGatesPendingProbeAndStalePayloads() {
+        val gate = AtomicReference<CompletableDeferred<Unit>?>(null)
+        val started = AtomicReference<CompletableDeferred<Unit>?>(null)
+        val conversation =
+            createController { targets ->
+                started.get()?.complete(Unit)
+                gate.get()?.let { withTimeout(5_000) { it.await() } }
+                targets.map { localAssetFixture("retained-${it.attachmentIndex}", 512uL) }
+            }
+        val mounted = mountForwardSurfaces(conversation)
+        composeRule.runOnIdle {
+            mounted.selectedMessages[MEDIA_ID] =
+                requireNotNull(projectSelectableMessages(conversation.timeline, conversation, 10uL)[MEDIA_ID])
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(5_000) { mounted.selectedMessages[MEDIA_ID]?.action?.forwardPayload != null }
+        val payload = requireNotNull(mounted.selectedMessages[MEDIA_ID]?.action?.forwardPayload)
+        assertTrue(
+            canSubmitBatchForward(listOf(payload), conversation, mounted.selectedMessages, mounted.batchActionStates),
+        )
+
+        val pause = CompletableDeferred<Unit>()
+        val probeStarted = CompletableDeferred<Unit>()
+        gate.set(pause)
+        started.set(probeStarted)
+        composeRule.runOnIdle { conversation.appState.cacheMediaPlaintext("unrelated-batch-key", byteArrayOf(1)) }
+        composeRule.waitUntil(5_000) {
+            probeStarted.isCompleted && mounted.batchActionStates.forwardProbeInFlight.value
+        }
+        assertFalse(
+            "batch submission must fail while replacement probe is unresolved",
+            canSubmitBatchForward(listOf(payload), conversation, mounted.selectedMessages, mounted.batchActionStates),
+        )
+        val staleCaption = (payload as ForwardMessagePayload.Media).copy(caption = "stale")
+        gate.set(null)
+        started.set(null)
+        pause.complete(Unit)
+        composeRule.waitUntil(5_000) { !mounted.batchActionStates.forwardProbeInFlight.value }
+        assertTrue(
+            canSubmitBatchForward(listOf(payload), conversation, mounted.selectedMessages, mounted.batchActionStates),
+        )
+        assertFalse(
+            "batch submission must reject a snapshot whose caption no longer matches live selection",
+            canSubmitBatchForward(
+                listOf(staleCaption),
+                conversation,
+                mounted.selectedMessages,
+                mounted.batchActionStates,
+            ),
+        )
+    }
+
+    /** Editing a caption while a batch replacement probe suspends updates the selected snapshot synchronously. */
+    @Test
+    fun batchSelectionReprojectsCaptionEditSynchronouslyWhileProbeSuspends() {
+        val gate = AtomicReference<CompletableDeferred<Unit>?>(null)
+        val conversation =
+            createController { targets ->
+                gate.get()?.let { withTimeout(5_000) { it.await() } }
+                targets.map { localAssetFixture("retained-${it.attachmentIndex}", 512uL) }
+            }
+        val mounted = mountForwardSurfaces(conversation)
+        composeRule.runOnIdle {
+            mounted.selectedMessages[MEDIA_ID] =
+                requireNotNull(projectSelectableMessages(conversation.timeline, conversation, 10uL)[MEDIA_ID])
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(5_000) { mounted.selectedMessages[MEDIA_ID]?.action?.forwardPayload != null }
+
+        val pause = CompletableDeferred<Unit>()
+        gate.set(pause)
+        composeRule.runOnIdle {
+            conversation.editsByTarget = mapOf(MEDIA_ID to EditState("updated caption", 1, emptyList()))
+            conversation.appState.cacheMediaPlaintext("caption-edit-bump", byteArrayOf(1))
+        }
+        composeRule.waitUntil(5_000) {
+            val payload = mounted.selectedMessages[MEDIA_ID]?.action?.forwardPayload as? ForwardMessagePayload.Media
+            payload?.caption == "updated caption" && mounted.batchActionStates.forwardProbeInFlight.value
+        }
+        gate.set(null)
+        pause.complete(Unit)
+    }
+
+    /** An open viewer request discards immediately when prospective source validity changes mid-probe. */
+    @Test
+    fun viewerRequestHostDiscardsImmediatelyOnSourceChangeWhileProbeSuspends() {
+        val pause = CompletableDeferred<Unit>()
+        val probeStarted = CompletableDeferred<Unit>()
+        val conversation =
+            createController { targets ->
+                probeStarted.complete(Unit)
+                withTimeout(5_000) { pause.await() }
+                targets.map { localAssetFixture("retained-${it.attachmentIndex}", 512uL) }
+            }
+        val mediaItem = conversation.timeline.single { it.record.messageIdHex == MEDIA_ID }
+        val payload =
+            ForwardMessagePayload.Media(
+                sourceGroupIdHex = conversation.group.groupIdHex,
+                sourceMessageIdHex = MEDIA_ID,
+                caption = null,
+                attachments = listOf(ForwardAttachmentSource(0, LOCATORLESS_PHOTO)),
+            )
+        val request =
+            PendingForwardRequest(
+                requestId = "viewer-req-1",
+                sourceAccountRef = requireNotNull(conversation.boundAccountRef),
+                originGroupIdHex = conversation.group.groupIdHex,
+                payloads = listOf(payload),
+                destinationAccountRef = null,
+                selectedGroupIds = emptyList(),
+            )
+        val prospective = mutableStateOf<ForwardEligibility?>(ForwardEligibility.Eligible(payload))
+        val discarded = AtomicReference(false)
+        val owner =
+            ConversationMediaViewerOwner(
+                conversation.boundAccountRef,
+                conversation.group.groupIdHex,
+                conversation.appState.runtimeGeneration,
+            )
+        composeRule.setContent {
+            val nativeCache = rememberMediaViewerForwardNativeCache(conversation)
+            MediaViewerForwardRequestHost(
+                appState = conversation.appState,
+                owner = owner,
+                activeRequest = if (discarded.get()) null else request,
+                requestedItem = mediaItem,
+                settledEligibility = ForwardEligibility.Blocked(ForwardBlockedReason.UnavailableAttachment),
+                prospectiveEligibility = prospective.value,
+                nativeCache = nativeCache,
+                revision = 0L,
+                canSubmit = { false },
+                onDiscard = { discarded.set(true) },
+            )
+        }
+        composeRule.waitUntil(5_000) { probeStarted.isCompleted }
+        composeRule.runOnIdle { assertFalse("picker must stay open while prospective matches", discarded.get()) }
+        composeRule.runOnIdle {
+            prospective.value = null
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(5_000) { discarded.get() }
+        pause.complete(Unit)
     }
 
     /** Batch selection probes once per update, never resurrects deselection, and removes deleted rows synchronously. */
@@ -419,86 +559,20 @@ class ForwardLocalAttachmentAvailabilityCoverageTest {
         allMethods: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
         sourceMessageIdHex: String? = null,
         onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
-    ): ConversationController {
-        val group = conversationTimelineTestGroup()
-        val base = timelineRecord(MEDIA_ID, 2uL, plaintext = "")
-        val mediaRecord =
-            base.copy(
-                media = MessageAttachments.acceptedOutcomes(listOf(LOCATORLESS_PHOTO)),
-                sourceEpoch = LOCATORLESS_PHOTO.sourceEpoch,
-                sourceMessageIdHex = sourceMessageIdHex ?: base.sourceMessageIdHex,
-            )
-        val subscription = ScriptedConversationTimelineSubscription(timelinePage(mediaRecord))
-        val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
-        val appState = conversationTimelineTestAppState(scripted.subscriptions)
-        val disk =
-            DiskByteCache(
-                Files.createTempDirectory("forward-local-probe").toFile(),
-                maxBytes = 1024 * 1024,
-                keyProvider = DiskByteCacheKeyProvider { SecretKeySpec(ByteArray(32) { 9 }, "AES") },
-            )
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("diskMediaCache")
-            .apply { isAccessible = true }
-            .set(appState, disk)
-        val boundary =
-            Proxy.newProxyInstance(
-                MarmotInterface::class.java.classLoader,
-                arrayOf(MarmotInterface::class.java),
-            ) { _, method, args ->
-                val name = method.name.substringBefore('-')
-                allMethods += name
-                when (name) {
-                    "displayName" -> "Fixture"
-                    "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
-                    "attachmentLocalAssets" -> {
-                        @Suppress("UNCHECKED_CAST")
-                        val targets = args[2] as List<AttachmentLocalTargetFfi>
-                        runBlocking { onLocalAssets(targets) }
-                    }
-                    else -> error("Unexpected native call: $name")
-                }
-            } as MarmotInterface
-        WhiteNoiseAppState::class.java
-            .getDeclaredField("marmotRuntime")
-            .apply { isAccessible = true }
-            .set(appState, AppMarmotRuntime("forward-local-probe-test", boundary))
-        val created =
-            ConversationController(
-                appState = appState,
-                initialGroup = group,
-                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-                groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-                startOnConstruction = true,
-            )
-        controllers += created
-        awaitConversationCondition { created.timeline.size == 1 }
-        return created
-    }
+    ): ConversationController =
+        createForwardLocalProbeController(
+            controllers = controllers,
+            allMethods = allMethods,
+            sourceMessageIdHex = sourceMessageIdHex,
+            onLocalAssets = onLocalAssets,
+        )
 
     /** Advances [appState]'s runtime generation counter as occurs when the Marmot runtime is replaced. */
-    private fun bumpRuntimeGeneration(appState: WhiteNoiseAppState) {
-        val field = WhiteNoiseAppState::class.java.getDeclaredField("runtimeGeneration\$delegate")
-        field.isAccessible = true
-        val state = field.get(appState) as androidx.compose.runtime.MutableIntState
-        state.intValue += 1
-    }
+    private fun bumpRuntimeGeneration(appState: WhiteNoiseAppState) = bumpForwardTestRuntimeGeneration(appState)
 
     private companion object {
-        val MEDIA_ID = "b4".repeat(32)
-        val SOURCE_MEDIA_ID = "c5".repeat(32)
-        val LOCATORLESS_PHOTO =
-            MediaAttachmentReferenceFfi(
-                locators = emptyList(),
-                ciphertextSha256 = "e1".repeat(32),
-                plaintextSha256 = "e2".repeat(32),
-                nonceHex = "e3".repeat(12),
-                fileName = "photo.png",
-                mediaType = "image/png",
-                version = EncryptedMediaVersionFfi.V1,
-                sourceEpoch = 1uL,
-                dim = null,
-                thumbhash = null,
-            )
+        val MEDIA_ID = FORWARD_TEST_MEDIA_ID
+        val SOURCE_MEDIA_ID = FORWARD_TEST_SOURCE_MEDIA_ID
+        val LOCATORLESS_PHOTO = FORWARD_TEST_LOCATORLESS_PHOTO
     }
 }

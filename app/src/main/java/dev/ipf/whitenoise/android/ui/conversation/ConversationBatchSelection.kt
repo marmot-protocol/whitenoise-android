@@ -14,11 +14,14 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.forwardMediaNeedsLocalBytes
+import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
+import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 
 internal data class ConversationBatchSelectionUiState(
     val selections: List<BatchMessageSelection>,
@@ -143,9 +146,66 @@ internal class ConversationBatchActionStates {
     // Non-null while the batch picker is open: the payloads captured when it opened.
     val forwardSnapshot = mutableStateOf<List<ForwardMessagePayload>?>(null)
     val forwardOrigin = mutableStateOf<Rect?>(null)
+    val forwardProbeInFlight = mutableStateOf(false)
+    val lastForwardProbeRevision = mutableStateOf<Long?>(null)
+    var lastForwardProbeOwner: Pair<String?, Int>? = null
+    val lastForwardNativeByMessage = mutableMapOf<String, Set<Int>>()
     val infoOrigin = mutableStateOf<Rect?>(null)
     val attachmentSaveInFlight = mutableStateOf(false)
     val infoSelection = mutableStateOf<BatchMessageSelection?>(null)
+}
+
+/** Hosts the batch forward picker while gating confirmation on live probe settlement and payload validity. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+internal fun BatchForwardSheetHost(
+    appState: WhiteNoiseAppState,
+    controller: ConversationController,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
+    actionStates: ConversationBatchActionStates,
+    onDismiss: () -> Unit,
+) {
+    val payloads = actionStates.forwardSnapshot.value ?: return
+    ForwardMessageSheet(
+        origin = actionStates.forwardOrigin.value,
+        appState = appState,
+        payloads = payloads,
+        sourceAccountRef = controller.boundAccountRef,
+        originGroupIdHex = controller.group.groupIdHex,
+        confirmEnabled = !actionStates.forwardProbeInFlight.value,
+        canSubmit = { canSubmitBatchForward(payloads, controller, selectedMessages, actionStates) },
+        onDismiss = onDismiss,
+    )
+}
+
+/** Revalidates live owner, probe settlement and payload availability when confirming a batch forward. */
+internal fun canSubmitBatchForward(
+    payloads: List<ForwardMessagePayload>,
+    controller: ConversationController,
+    selectedMessages: Map<String, BatchMessageSelection>,
+    actionStates: ConversationBatchActionStates,
+): Boolean {
+    val account = controller.boundAccountRef
+    val ownerReady =
+        payloads.isNotEmpty() &&
+            !actionStates.forwardProbeInFlight.value &&
+            account != null &&
+            controller.appState.activeAccountRef == account
+    if (!ownerReady) return false
+    val liveRevision = controller.appState.mediaCacheRevision.value
+    val liveById = selectedMessages.mapValues { it.value.action.forwardPayload }
+    return payloads.all { payload ->
+        val matchesLive = liveById[payload.sourceMessageIdHex] == payload
+        if (!matchesLive) {
+            false
+        } else if (payload !is ForwardMessagePayload.Media) {
+            true
+        } else {
+            val needsLocal = payload.attachments.filter { forwardMediaNeedsLocalBytes(it.reference) }
+            needsLocal.all { controller.hasCachedAttachment(payload.sourceMessageIdHex, it.attachmentIndex) } ||
+                actionStates.lastForwardProbeRevision.value == liveRevision
+        }
+    }
 }
 
 /** Batch delete state, which also starts over when the conversation controller changes. */

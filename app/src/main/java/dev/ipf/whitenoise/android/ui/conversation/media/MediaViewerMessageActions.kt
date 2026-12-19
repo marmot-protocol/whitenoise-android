@@ -123,13 +123,208 @@ internal class MediaViewerForwardActions(
     val forward: (MediaViewerPage) -> Boolean,
 )
 
+/** Resolves the live timeline row for [page] only while [owner] still matches [controller] and [appState]. */
+private fun liveViewerForwardItem(
+    page: MediaViewerPage,
+    attached: Boolean,
+    owner: ConversationMediaViewerOwner,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+): TimelineMessage? {
+    val current =
+        attached &&
+            owner.matchesPageSource(page, controller) &&
+            appState.activeAccountRef == owner.accountRef &&
+            appState.runtimeGeneration == owner.runtimeGeneration &&
+            controller.group.groupIdHex == owner.conversationId
+    return controller
+        .takeIf { current && !it.group.pendingConfirmation }
+        ?.timeline
+        ?.firstOrNull { it.record.messageIdHex == page.messageIdHex }
+}
+
+/** Evaluates viewer forward eligibility for [page] against explicit [cachedIndices] without side effects. */
+@Suppress("LongParameterList")
+private fun viewerForwardEligibilityWithCache(
+    page: MediaViewerPage,
+    item: TimelineMessage,
+    owner: ConversationMediaViewerOwner,
+    controller: ConversationController,
+    atSeconds: ULong,
+    cachedIndices: Set<Int>,
+): ForwardEligibility? {
+    val references = controller.mediaReferencesFor(item)
+    val available =
+        item.record.groupIdHex == owner.conversationId &&
+            controller.isMessageMine(item.record) == page.mine &&
+            page.messageIdHex !in controller.deletedMessageIds &&
+            page.messageIdHex !in controller.pendingTimelineRemovedMessageIds
+    return mediaViewerForwardEligibility(
+        page,
+        item,
+        references,
+        available,
+        cachedIndices,
+        atSeconds,
+        controller.editsByTarget[page.messageIdHex]?.latestText,
+    )
+}
+
+/** Pure eligibility lookup using settled native probe verdicts at one explicit cache [revision]. */
+@Suppress("LongParameterList")
+private fun viewerForwardEligibilityAtRevision(
+    page: MediaViewerPage,
+    attached: Boolean,
+    owner: ConversationMediaViewerOwner,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    nativeCache: MediaViewerForwardNativeCache,
+    atSeconds: ULong,
+    revision: Long,
+): ForwardEligibility? {
+    val item = liveViewerForwardItem(page, attached, owner, controller, appState) ?: return null
+    val cached =
+        nativeCache.cachedIndicesFor(
+            messageIdHex = item.record.messageIdHex,
+            candidateIndices = controller.forwardLocalCandidateIndices(item),
+            accountRef = appState.activeAccountRef,
+            runtimeGeneration = appState.runtimeGeneration,
+            revision = revision,
+        )
+    return viewerForwardEligibilityWithCache(page, item, owner, controller, atSeconds, cached)
+}
+
+/** Evaluates the open viewer picker's live submission gate against the live cache revision and clock. */
+@Suppress("LongParameterList")
+private fun viewerForwardCanSubmit(
+    activeRequest: PendingForwardRequest?,
+    activePage: MediaViewerPage?,
+    attached: Boolean,
+    owner: ConversationMediaViewerOwner,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    nativeCache: MediaViewerForwardNativeCache,
+): Boolean {
+    val expected = activeRequest?.payloads?.singleOrNull()
+    val atSeconds = (System.currentTimeMillis().coerceAtLeast(0L) / 1_000L).toULong()
+    val liveEligibility =
+        activePage?.let {
+            viewerForwardEligibilityAtRevision(
+                it,
+                attached,
+                owner,
+                controller,
+                appState,
+                nativeCache,
+                atSeconds,
+                appState.mediaCacheRevision.value,
+            )
+        }
+    return expected != null && (liveEligibility as? ForwardEligibility.Eligible)?.payload == expected
+}
+
+/** Builds a new [PendingForwardRequest] when [page] is currently eligible at the live cache revision. */
+@Suppress("LongParameterList")
+private fun buildViewerForwardRequest(
+    page: MediaViewerPage,
+    attached: Boolean,
+    owner: ConversationMediaViewerOwner,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    nativeCache: MediaViewerForwardNativeCache,
+): PendingForwardRequest? {
+    val atSeconds = (System.currentTimeMillis().coerceAtLeast(0L) / 1_000L).toULong()
+    val liveEligibility =
+        viewerForwardEligibilityAtRevision(
+            page,
+            attached,
+            owner,
+            controller,
+            appState,
+            nativeCache,
+            atSeconds,
+            appState.mediaCacheRevision.value,
+        )
+    val payload = (liveEligibility as? ForwardEligibility.Eligible)?.payload ?: return null
+    return PendingForwardRequest(
+        requestId = UUID.randomUUID().toString(),
+        sourceAccountRef = requireNotNull(owner.accountRef),
+        originGroupIdHex = owner.conversationId,
+        payloads = listOf(payload),
+        destinationAccountRef = null,
+        selectedGroupIds = emptyList(),
+    )
+}
+
+/** Computes prospective viewer eligibility assuming every locator-less attachment slot is locally present. */
+private fun prospectiveViewerForwardEligibility(
+    page: MediaViewerPage?,
+    item: TimelineMessage?,
+    owner: ConversationMediaViewerOwner,
+    controller: ConversationController,
+    atSeconds: ULong,
+): ForwardEligibility? {
+    if (page == null || item == null) return null
+    val allLocal = controller.forwardLocalCandidateIndices(item).toSet()
+    return viewerForwardEligibilityWithCache(page, item, owner, controller, atSeconds, allLocal)
+}
+
+/** Builds the viewer's forward action callbacks without growing [rememberMediaViewerForwardActions]. */
+@Suppress("LongParameterList")
+private fun viewerForwardActions(
+    attached: () -> Boolean,
+    owner: ConversationMediaViewerOwner,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    nativeCache: MediaViewerForwardNativeCache,
+    nowSeconds: ULong,
+    mediaCacheRevision: androidx.compose.runtime.State<Long>,
+    hasActiveRequest: () -> Boolean,
+    onAcceptRequest: (MediaViewerPage, PendingForwardRequest) -> Unit,
+): MediaViewerForwardActions =
+    MediaViewerForwardActions(
+        eligibility = { page ->
+            if (hasActiveRequest()) {
+                null
+            } else {
+                val revision = mediaCacheRevision.value
+                val item = liveViewerForwardItem(page, attached(), owner, controller, appState)
+                nativeCache.ObserveProbe(item, appState.activeAccountRef, appState.runtimeGeneration, revision)
+                viewerForwardEligibilityAtRevision(
+                    page,
+                    attached(),
+                    owner,
+                    controller,
+                    appState,
+                    nativeCache,
+                    nowSeconds,
+                    revision,
+                )
+            }
+        },
+        forward = { page ->
+            val created =
+                if (hasActiveRequest()) {
+                    null
+                } else {
+                    buildViewerForwardRequest(page, attached(), owner, controller, appState, nativeCache)
+                }
+            if (created != null) {
+                onAcceptRequest(page, created)
+                true
+            } else {
+                false
+            }
+        },
+    )
+
 /**
  * Keeps the existing encrypted forward request and picker outside the transient media dialog.
  * Source changes cancel the request; native forwarding still owns destination selection, retention,
  * transport, retry, and process recreation. No saved-state Bundle receives message content.
  */
 @Composable
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod")
 internal fun rememberMediaViewerForwardActions(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
@@ -139,137 +334,69 @@ internal fun rememberMediaViewerForwardActions(
     var request by remember(controller) { mutableStateOf<PendingForwardRequest?>(null) }
     var requestedPage by remember(controller) { mutableStateOf<MediaViewerPage?>(null) }
     val retentionExpiries =
-        remember(controller.timeline) {
-            controller.timeline.mapNotNull { it.record.retentionExpiresAt }
-        }
+        remember(controller.timeline) { controller.timeline.mapNotNull { it.record.retentionExpiresAt } }
     val nowSeconds = rememberForwardEligibilityNowSeconds(retentionExpiries)
     val mediaCacheRevision = appState.mediaCacheRevision.collectAsState()
     val nativeCache = rememberMediaViewerForwardNativeCache(controller)
 
-    /** Resolves the live timeline item for [page] only while the viewer owner still matches [controller]. */
-    fun liveItemFor(page: MediaViewerPage): TimelineMessage? {
-        val current =
-            attached &&
-                owner.matchesPageSource(page, controller) &&
-                appState.activeAccountRef == owner.accountRef &&
-                appState.runtimeGeneration == owner.runtimeGeneration &&
-                controller.group.groupIdHex == owner.conversationId
-        return controller
-            .takeIf { current && !it.group.pendingConfirmation }
-            ?.timeline
-            ?.firstOrNull { it.record.messageIdHex == page.messageIdHex }
-    }
-
-    /** Evaluates forward eligibility for [page] against explicit [cachedIndices] without triggering side effects. */
-    fun eligibilityWithCache(
-        page: MediaViewerPage,
-        item: TimelineMessage,
-        atSeconds: ULong,
-        cachedIndices: Set<Int>,
-    ): ForwardEligibility? {
-        val references = controller.mediaReferencesFor(item)
-        val available =
-            item.record.groupIdHex == owner.conversationId &&
-                controller.isMessageMine(item.record) == page.mine &&
-                page.messageIdHex !in controller.deletedMessageIds &&
-                page.messageIdHex !in controller.pendingTimelineRemovedMessageIds
-        return mediaViewerForwardEligibility(
-            page,
-            item,
-            references,
-            available,
-            cachedIndices,
-            atSeconds,
-            controller.editsByTarget[page.messageIdHex]?.latestText,
-        )
-    }
-
-    /** Pure eligibility lookup using the live cache revision and settled native probe verdicts. */
-    fun liveEligibilityFor(
-        page: MediaViewerPage,
-        atSeconds: ULong,
-    ): ForwardEligibility? {
-        val item = liveItemFor(page) ?: return null
-        val cached =
-            nativeCache.cachedIndicesFor(
-                messageIdHex = item.record.messageIdHex,
-                candidateIndices = controller.forwardLocalCandidateIndices(item),
-                accountRef = appState.activeAccountRef,
-                runtimeGeneration = appState.runtimeGeneration,
-                revision = appState.mediaCacheRevision.value,
-            )
-        return eligibilityWithCache(page, item, atSeconds, cached)
-    }
-
     DisposableEffect(controller) {
         onDispose {
             attached = false
-            // A changed owner must not leave a request that can surface under another account/runtime.
-            val changedOwner =
+            val ownerChanged =
                 appState.activeAccountRef != owner.accountRef ||
                     appState.runtimeGeneration != owner.runtimeGeneration
-            if (changedOwner) {
-                request?.let { appState.forwardRequestPersistence.discard(it.requestId) }
-            }
+            if (ownerChanged) request?.let { appState.forwardRequestPersistence.discard(it.requestId) }
         }
     }
+    val activeRequest = request
     val activePage = requestedPage
-    val activeItem = activePage?.let(::liveItemFor)
-    val composedRevision = if (request != null) mediaCacheRevision.value else 0L
-    val liveRevision = appState.mediaCacheRevision.value.coerceAtLeast(composedRevision)
+    val activeItem = activePage?.let { liveViewerForwardItem(it, attached, owner, controller, appState) }
+    val requestRevision = if (activeRequest != null) mediaCacheRevision.value else 0L
+    val settled =
+        activePage?.let {
+            viewerForwardEligibilityAtRevision(
+                it,
+                attached,
+                owner,
+                controller,
+                appState,
+                nativeCache,
+                nowSeconds,
+                requestRevision,
+            )
+        }
+    val prospective = prospectiveViewerForwardEligibility(activePage, activeItem, owner, controller, nowSeconds)
+    val canSubmit = {
+        viewerForwardCanSubmit(activeRequest, activePage, attached, owner, controller, appState, nativeCache)
+    }
+    val discard = {
+        request = null
+        requestedPage = null
+    }
     MediaViewerForwardRequestHost(
         appState = appState,
         owner = owner,
-        activeRequest = request,
+        activeRequest = activeRequest,
         requestedItem = activeItem,
-        settledEligibility = activePage?.let { liveEligibilityFor(it, nowSeconds) },
-        prospectiveEligibility =
-            if (activePage != null && activeItem != null) {
-                eligibilityWithCache(
-                    activePage,
-                    activeItem,
-                    nowSeconds,
-                    controller.forwardLocalCandidateIndices(activeItem).toSet(),
-                )
-            } else {
-                null
-            },
+        settledEligibility = settled,
+        prospectiveEligibility = prospective,
         nativeCache = nativeCache,
-        revision = liveRevision,
-        onDiscard = {
-            request = null
-            requestedPage = null
-        },
+        revision = requestRevision,
+        canSubmit = canSubmit,
+        onDiscard = discard,
     )
-    return MediaViewerForwardActions(
-        eligibility = { page ->
-            if (request != null) {
-                null
-            } else {
-                val revision = mediaCacheRevision.value
-                val item = liveItemFor(page)
-                nativeCache.ObserveProbe(item, appState.activeAccountRef, appState.runtimeGeneration, revision)
-                liveEligibilityFor(page, nowSeconds)
-            }
-        },
-        forward = { page ->
-            val atSeconds = (System.currentTimeMillis().coerceAtLeast(0L) / 1_000L).toULong()
-            val payload = (liveEligibilityFor(page, atSeconds) as? ForwardEligibility.Eligible)?.payload
-            if (request != null || payload == null) {
-                false
-            } else {
-                requestedPage = page
-                request =
-                    PendingForwardRequest(
-                        requestId = UUID.randomUUID().toString(),
-                        sourceAccountRef = requireNotNull(owner.accountRef),
-                        originGroupIdHex = owner.conversationId,
-                        payloads = listOf(payload),
-                        destinationAccountRef = null,
-                        selectedGroupIds = emptyList(),
-                    )
-                true
-            }
+    return viewerForwardActions(
+        { attached },
+        owner,
+        controller,
+        appState,
+        nativeCache,
+        nowSeconds,
+        mediaCacheRevision,
+        { request != null },
+        { page, created ->
+            requestedPage = page
+            request = created
         },
     )
 }

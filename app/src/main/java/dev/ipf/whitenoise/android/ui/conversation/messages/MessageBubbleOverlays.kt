@@ -156,6 +156,8 @@ private fun MessageBubbleSheets(
             payloads = listOf(openForwardPayload),
             sourceAccountRef = controller.boundAccountRef,
             originGroupIdHex = record.groupIdHex,
+            confirmEnabled = inputs.forwardConfirmEnabled,
+            canSubmit = inputs.canConfirmForward,
             onDismiss = {
                 surfaces.forwardSheetOpen = false
                 surfaces.forwardSnapshot = null

@@ -98,12 +98,14 @@ internal fun messageBubbleCanCopyText(
 /** Lazily projects eligibility for menu/accessibility and rechecks the source on gesture commit. */
 internal class MessageBubbleForwardAvailability(
     val eligibility: State<ForwardEligibility>,
+    val isReprobing: State<Boolean>,
     val resolvePayload: () -> ForwardMessagePayload?,
 )
 
 /** Tracks live host-cached plus revision-matched native-retained indices for locator-less bubble attachments. */
 internal class BubbleLocalForwardCacheState(
     val cachedSources: State<Set<Int>>,
+    val isProbing: State<Boolean>,
     val readCurrent: () -> Set<Int>,
 )
 
@@ -129,42 +131,28 @@ private fun rememberBubbleLocalForwardCacheState(
         }
     val cachedSources = remember(readHostCache) { mutableStateOf<Set<Int>>(readHostCache()) }
     val probedNative = remember(readHostCache) { mutableStateOf<BubbleNativeProbeVerdict?>(null) }
+    val isProbing = remember(readHostCache) { mutableStateOf(false) }
     if (cacheOnlyIndices.isNotEmpty()) {
         LaunchedEffect(readHostCache, appState) {
             appState.mediaCacheRevision.collectLatest { revision ->
-                val account = appState.activeAccountRef
-                val generation = appState.runtimeGeneration
-                val hostCached = readHostCache()
-                val missing = cacheOnlyIndices.filterNot(hostCached::contains)
-                if (missing.isEmpty()) {
-                    probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, emptySet())
-                    cachedSources.value = hostCached
-                    return@collectLatest
-                }
-                val previous = probedNative.value
-                val sameOwnerAsPrevious =
-                    previous != null && previous.accountRef == account && previous.runtimeGeneration == generation
-                if (!sameOwnerAsPrevious) {
-                    cachedSources.value = hostCached
-                } else if (hostCached.isNotEmpty()) {
-                    cachedSources.value = cachedSources.value + hostCached
-                }
-                val nativeCached = controller.resolveLocalForwardAttachmentIndices(messageId, missing)
-                val stillSameOwner =
-                    appState.activeAccountRef == account && appState.runtimeGeneration == generation
-                if (stillSameOwner) {
-                    probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, nativeCached)
-                    cachedSources.value = readHostCache() + nativeCached
-                } else {
-                    probedNative.value = null
-                    cachedSources.value = emptySet()
-                }
+                probeBubbleLocalForwardRevision(
+                    messageId,
+                    cacheOnlyIndices,
+                    revision,
+                    controller,
+                    appState,
+                    readHostCache,
+                    cachedSources,
+                    probedNative,
+                    isProbing,
+                )
             }
         }
     }
-    return remember(readHostCache, cachedSources, probedNative, appState) {
+    return remember(readHostCache, cachedSources, probedNative, isProbing, appState) {
         BubbleLocalForwardCacheState(
             cachedSources = cachedSources,
+            isProbing = isProbing,
             readCurrent = {
                 val account = appState.activeAccountRef
                 val generation = appState.runtimeGeneration
@@ -180,6 +168,54 @@ private fun rememberBubbleLocalForwardCacheState(
                 readHostCache() + native
             },
         )
+    }
+}
+
+/** Probes one cache revision for a bubble's locator-less attachments while keeping [isProbing] accurate. */
+@Suppress("LongParameterList")
+private suspend fun probeBubbleLocalForwardRevision(
+    messageId: String,
+    cacheOnlyIndices: List<Int>,
+    revision: Long,
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    readHostCache: () -> Set<Int>,
+    cachedSources: androidx.compose.runtime.MutableState<Set<Int>>,
+    probedNative: androidx.compose.runtime.MutableState<BubbleNativeProbeVerdict?>,
+    isProbing: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    val account = appState.activeAccountRef
+    val generation = appState.runtimeGeneration
+    val hostCached = readHostCache()
+    val missing = cacheOnlyIndices.filterNot(hostCached::contains)
+    if (missing.isEmpty()) {
+        isProbing.value = false
+        probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, emptySet())
+        cachedSources.value = hostCached
+        return
+    }
+    val previous = probedNative.value
+    val sameOwnerAsPrevious =
+        previous != null && previous.accountRef == account && previous.runtimeGeneration == generation
+    if (!sameOwnerAsPrevious) {
+        cachedSources.value = hostCached
+    } else if (hostCached.isNotEmpty()) {
+        cachedSources.value = cachedSources.value + hostCached
+    }
+    isProbing.value = true
+    val nativeCached =
+        try {
+            controller.resolveLocalForwardAttachmentIndices(messageId, missing)
+        } finally {
+            isProbing.value = false
+        }
+    val stillSameOwner = appState.activeAccountRef == account && appState.runtimeGeneration == generation
+    if (stillSameOwner) {
+        probedNative.value = BubbleNativeProbeVerdict(account, generation, revision, nativeCached)
+        cachedSources.value = readHostCache() + nativeCached
+    } else {
+        probedNative.value = null
+        cachedSources.value = emptySet()
     }
 }
 
@@ -221,6 +257,7 @@ internal fun rememberMessageBubbleForwardAvailability(
             )
         MessageBubbleForwardAvailability(
             eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cacheState.cachedSources.value) },
+            isReprobing = cacheState.isProbing,
             resolvePayload = { (resolve(cacheState.readCurrent()) as? ForwardEligibility.Eligible)?.payload },
         )
     }

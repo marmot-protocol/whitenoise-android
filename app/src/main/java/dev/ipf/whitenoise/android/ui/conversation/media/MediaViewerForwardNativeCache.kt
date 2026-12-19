@@ -11,7 +11,7 @@ import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
-import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndices
+import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentIndicesWithStatus
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 
 /** Remembers a viewer-scoped native-retained forward availability cache bound to [controller]. */
@@ -32,15 +32,16 @@ private data class NativeProbeKey(
     val missing: List<Int>,
 )
 
-/** Snapshot of one settled native probe for a viewer message. */
+/** Snapshot of one settled native probe for a viewer message; non-authoritative misses retry on reopen. */
 private data class NativeProbeEntry(
     val key: NativeProbeKey,
     val available: Set<Int>,
+    val authoritative: Boolean,
 )
 
 /**
  * Caches off-main MarmotKit retained-attachment probes per viewer message keyed by owner, runtime generation and
- * media cache revision. All read helpers are pure and fail closed until [ObserveProbe] settles for the live key.
+ * media cache revision. All read helpers are pure and fail closed until [ObserveProbe] settles for the key.
  */
 internal class MediaViewerForwardNativeCache(
     private val controller: ConversationController,
@@ -82,7 +83,7 @@ internal class MediaViewerForwardNativeCache(
         return if (probed != null) hostCached + probed.available else hostCached
     }
 
-    /** True while [item] has host-missing locator-less slots whose probe for the exact live key has not settled. */
+    /** True while [item] has host-missing locator-less slots whose probe for the exact key has not settled. */
     fun isProbePending(
         item: TimelineMessage?,
         accountRef: String?,
@@ -95,7 +96,10 @@ internal class MediaViewerForwardNativeCache(
         return resolvedByMessage[requireNotNull(item).record.messageIdHex]?.key != key
     }
 
-    /** Runs one lifecycle-bound off-main native probe for [item] whenever its live probe key is unsettled. */
+    /**
+     * Runs one lifecycle-bound off-main native probe for [item] whenever no authoritative verdict exists for the
+     * key. Transient errors settle for the open surface (failing closed) without blocking a retry on viewer reopen.
+     */
     @Composable
     @Suppress("FunctionNaming")
     fun ObserveProbe(
@@ -110,13 +114,15 @@ internal class MediaViewerForwardNativeCache(
         if (missing.isEmpty()) return
         val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
         LaunchedEffect(messageIdHex, key) {
-            if (resolvedByMessage[messageIdHex]?.key == key) return@LaunchedEffect
-            val resolved = controller.resolveLocalForwardAttachmentIndices(messageIdHex, key.missing)
+            val existing = resolvedByMessage[messageIdHex]
+            if (existing != null && existing.key == key && existing.authoritative) return@LaunchedEffect
+            val outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing)
             val sameOwner =
                 controller.appState.activeAccountRef == accountRef &&
                     controller.appState.runtimeGeneration == runtimeGeneration
             if (sameOwner) {
-                resolvedByMessage[messageIdHex] = NativeProbeEntry(key, resolved)
+                resolvedByMessage[messageIdHex] =
+                    NativeProbeEntry(key, outcome.available, outcome.authoritative)
             }
         }
     }
@@ -128,8 +134,9 @@ internal class MediaViewerForwardNativeCache(
 }
 
 /**
- * Keeps an active viewer forward picker alive while a same-source native re-probe settles after a cache trim,
- * while discarding immediately if the source message, caption, expiry or owner changed.
+ * Keeps an active viewer forward picker visible while a same-source native re-probe settles after a cache trim,
+ * disabling confirmation until settled, revalidating live state on submission, and discarding immediately if the
+ * source message, caption, expiry or owner changed.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -142,6 +149,7 @@ internal fun MediaViewerForwardRequestHost(
     prospectiveEligibility: ForwardEligibility?,
     nativeCache: MediaViewerForwardNativeCache,
     revision: Long,
+    canSubmit: () -> Boolean,
     onDiscard: () -> Unit,
 ) {
     if (activeRequest == null) return
@@ -169,6 +177,8 @@ internal fun MediaViewerForwardRequestHost(
             sourceAccountRef = owner.accountRef,
             originGroupIdHex = owner.conversationId,
             newRequestId = activeRequest.requestId,
+            confirmEnabled = !awaitingProbe,
+            canSubmit = canSubmit,
             onDismiss = onDiscard,
         )
     }

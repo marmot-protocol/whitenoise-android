@@ -107,7 +107,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerChrom
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberOriginGuardedResultLauncher
 import dev.ipf.whitenoise.android.ui.conversation.messages.FocusedMessageScaffold
-import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageDetailsScreen
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
 import dev.ipf.whitenoise.android.ui.conversation.messages.dismissTextSelectionOnOutsideTap
@@ -771,6 +770,7 @@ internal fun ConversationScreen(
             pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
             eligibilityNowSeconds = eligibilityNowSeconds,
             mediaCacheRevisionState = mediaCacheRevisionState,
+            actionStates = batchActionStates,
         )
     }
     val selectionMode = presentationState.hasSelectedMessages
@@ -2487,19 +2487,16 @@ internal fun ConversationScreen(
     @Composable
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     fun conversationOverlays() {
-        batchForwardSnapshot?.let { payloads ->
-            ForwardMessageSheet(
-                origin = batchForwardOrigin,
-                appState = appState,
-                payloads = payloads,
-                sourceAccountRef = controller.boundAccountRef,
-                originGroupIdHex = controller.group.groupIdHex,
-                onDismiss = {
-                    batchForwardSnapshot = null
-                    selectedMessages.clear()
-                },
-            )
-        }
+        BatchForwardSheetHost(
+            appState = appState,
+            controller = controller,
+            selectedMessages = selectedMessages,
+            actionStates = batchActionStates,
+            onDismiss = {
+                batchForwardSnapshot = null
+                selectedMessages.clear()
+            },
+        )
 
         batchInfoSelection?.let { infoSelection ->
             val infoRecord = infoSelection.record

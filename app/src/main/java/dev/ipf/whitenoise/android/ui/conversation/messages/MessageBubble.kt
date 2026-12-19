@@ -65,7 +65,6 @@ import dev.ipf.whitenoise.android.audio.tts.TtsSeekResult
 import dev.ipf.whitenoise.android.audio.tts.TtsState
 import dev.ipf.whitenoise.android.audio.tts.resolveTtsSpeakableSource
 import dev.ipf.whitenoise.android.core.ForwardEligibility
-import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineInvalidationPresentation
@@ -566,14 +565,8 @@ internal fun MessageBubble(
             controller,
             appState,
         )
-    val forwardEligibility =
-        if (isActionMenuOpen || surfaces.forwardSheetOpen) forward.eligibility.value else null
-    val forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload
-    // Text is self-contained; a media snapshot still needs its live source.
-    val openForwardPayload =
-        surfaces.forwardSnapshot?.takeIf { it is ForwardMessagePayload.Text || forwardPayload != null }
-    val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
-    if (surfaces.forwardSheetOpen && openForwardPayload == null) {
+    val forwardOverlay = forward.overlayState(isActionMenuOpen, surfaces, deleted)
+    if (surfaces.forwardSheetOpen && forwardOverlay.openPayload == null) {
         LaunchedEffect(Unit) {
             surfaces.forwardSheetOpen = false
             surfaces.forwardSnapshot = null
@@ -2193,9 +2186,7 @@ internal fun MessageBubble(
                             canShare = canShareMessage,
                             onShare = ::shareMessage,
                             onSave = ::saveAttachments,
-                            forwardEligibility = forwardEligibility,
-                            openForwardPayload = openForwardPayload,
-                            forwardPickerVisible = forwardPickerVisible,
+                            forwardOverlay = forwardOverlay,
                             reactionTallies = reactionTallies,
                             quickReactionEmojis = quickReactionEmojis,
                             recentEmojis = recentEmojis,
