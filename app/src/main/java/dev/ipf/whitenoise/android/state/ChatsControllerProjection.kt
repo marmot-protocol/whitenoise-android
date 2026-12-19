@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.annotation.VisibleForTesting
+import androidx.tracing.Trace
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -241,10 +242,18 @@ internal fun ChatsController.lastKnownPresentation(
 /** Resolves the bound account identity, falling back to the active account before binding completes. */
 internal fun ChatsController.projectionAccountIdHex(): String? = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
 
+/** Trace slice for one full retained-window projection, the main-thread cost hidden updates must not pay. */
+internal const val CHAT_LIST_PROJECTION_TRACE = "WhiteNoise.chatList.projection"
+
 /** Projects the existing backing rows without retaining another presentation snapshot. */
 internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? = projectionAccountIdHex()): List<ChatListItem> {
-    val projector = rowProjector(activeAccountIdHex)
-    return chatRows.map(projector::retained)
+    Trace.beginSection(CHAT_LIST_PROJECTION_TRACE)
+    try {
+        val projector = rowProjector(activeAccountIdHex)
+        return chatRows.map(projector::retained)
+    } finally {
+        Trace.endSection()
+    }
 }
 
 /** Creates a synchronous projector over the current controller-owned inputs for the selected account. */

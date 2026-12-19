@@ -1613,23 +1613,18 @@ class ChatsController private constructor(
         if (isCleared) return
         val unreadAccountRef = accountRef
         val attentionReady = unreadAccountRef == null || appState.hasReadyAccountAttentionTotal(unreadAccountRef)
-        if (!presentationLifetime.isHostStarted && attentionReady) {
-            pendingStoppedRecompute = true
-            presentationLifetime.beginVisiblePublication()
-            return
-        }
-        pendingStoppedRecompute = false
+        if (deferHiddenRecompute(attentionReady)) return
         forwardTargetsRevision += 1L
         val unreadAccountIdHex = boundAccountIdHex()
         val projected = currentProjectedItems(unreadAccountIdHex)
-        if (unreadAccountRef != null) {
+        if (!attentionReady) {
             appState.updateAccountUnreadProjection(
                 accountRef = unreadAccountRef,
                 unreadCount = accountUnreadCount(projected, unreadAccountIdHex),
                 hasManualUnread = accountHasManualUnread(projected, unreadAccountIdHex),
             )
         }
-        // Hidden behind an open chat: defer projection rebuild and enrichment until the list returns (#6).
+        // Hidden without a Ready total, the projection only fed the unread fallback; publication waits for return (#6).
         if (!presentationLifetime.beginVisiblePublication()) return
         val (visible, archived) =
             partitionProjectedChatListItems(projected, unreadAccountRef, CHAT_LIST_AVATAR_WARM_ROWS)

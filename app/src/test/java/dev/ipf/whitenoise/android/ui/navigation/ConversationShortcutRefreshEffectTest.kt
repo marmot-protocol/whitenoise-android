@@ -3,11 +3,16 @@ package dev.ipf.whitenoise.android.ui.navigation
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Looper
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import org.junit.Assert.assertEquals
@@ -38,6 +43,7 @@ class ConversationShortcutRefreshEffectTest {
                 owner = this,
                 accountRef = "personal",
                 ready = true,
+                deferred = false,
                 targetRevision = { targets.intValue.toLong() },
                 profileRevision = { profile.intValue },
                 publish = { publications += title.value },
@@ -82,6 +88,7 @@ class ConversationShortcutRefreshEffectTest {
                 owner = this,
                 accountRef = "personal",
                 ready = true,
+                deferred = false,
                 targetRevision = { targets.intValue.toLong() },
                 profileRevision = { 0 },
                 publish = { publications += 1 },
@@ -106,6 +113,7 @@ class ConversationShortcutRefreshEffectTest {
                 owner = this,
                 accountRef = "personal",
                 ready = true,
+                deferred = false,
                 targetRevision = { 0L },
                 profileRevision = { profile.intValue },
                 publish = { publications += 1 },
@@ -127,9 +135,15 @@ class ConversationShortcutRefreshEffectTest {
         var pinRefreshes = 0
         composeRule.setContent {
             if (mounted.value) {
-                ConversationShortcutRefreshEffect(this, "personal", ready.value, { 0L }, { 0 }, { publications += 1 }) {
-                    pinRefreshes += 1
-                }
+                ConversationShortcutRefreshEffect(
+                    owner = this,
+                    accountRef = "personal",
+                    ready = ready.value,
+                    deferred = false,
+                    targetRevision = { 0L },
+                    profileRevision = { 0 },
+                    publish = { publications += 1 },
+                ) { pinRefreshes += 1 }
             }
         }
         awaitPublication { publications == 1 }
@@ -145,6 +159,47 @@ class ConversationShortcutRefreshEffectTest {
         settle()
         assertEquals(1, publications)
         assertEquals(0, pinRefreshes)
+    }
+
+    /**
+     * A list covered by a conversation keeps advancing its revision for mounted sheets, but Direct Share is only
+     * seen outside the app: a burst re-projects nothing, a stop publishes what was missed, and return republishes.
+     */
+    @Test fun coveredListDefersRepublicationUntilItsReturnOrAStop() {
+        val targets = mutableIntStateOf(0)
+        val deferred = mutableStateOf(false)
+        val host = TestLifecycleOwner()
+        var publications = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides host) {
+                ConversationShortcutRefreshEffect(
+                    owner = this,
+                    accountRef = "personal",
+                    ready = true,
+                    deferred = deferred.value,
+                    targetRevision = { targets.intValue.toLong() },
+                    profileRevision = { 0 },
+                    publish = { publications += 1 },
+                    refreshPins = {},
+                )
+            }
+        }
+        awaitPublication { publications == 1 }
+        composeRule.runOnIdle { deferred.value = true }
+        settle()
+        assertEquals("covering the list is not itself a change", 1, publications)
+        repeat(3) {
+            composeRule.runOnIdle { targets.intValue += 1 }
+            settle()
+        }
+        assertEquals("hidden bursts do not re-project the targets", 1, publications)
+        composeRule.runOnIdle { host.registry.currentState = Lifecycle.State.CREATED }
+        assertEquals("leaving the app publishes the missed bursts", 2, publications)
+        composeRule.runOnIdle { host.registry.currentState = Lifecycle.State.RESUMED }
+        composeRule.runOnIdle { deferred.value = false }
+        awaitPublication { publications == 3 }
+        settle()
+        assertEquals(3, publications)
     }
 
     /** Pump Android's paused main queue so the production coalescing delay reaches its publication boundary. */
@@ -172,6 +227,12 @@ class ConversationShortcutRefreshEffectTest {
             .apply {
                 eraseColor(color)
             }.asImageBitmap()
+
+    /** A host whose stop the test drives directly; the effect observes it through [LocalLifecycleOwner]. */
+    private class TestLifecycleOwner : LifecycleOwner {
+        val registry = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+        override val lifecycle: Lifecycle = registry
+    }
 
     private companion object {
         const val PROFILE = "https://example.invalid/avatar.png"

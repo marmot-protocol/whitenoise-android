@@ -710,23 +710,7 @@ internal fun MainShell(
             true
         }
 
-    ConversationShortcutRefreshEffect(
-        owner = chatsController,
-        accountRef = appState.activeAccountRef,
-        ready = chatsController.boundAccountRef == appState.activeAccountRef && !chatsController.isLoading,
-        targetRevision = { chatsController.forwardTargetsRevision },
-        profileRevision = { appState.profileRevisionForCompose },
-        publish = {
-            if (chatsController.boundAccountRef == appState.activeAccountRef && !chatsController.isLoading) {
-                appState.publishShareShortcuts(chatsController.forwardTargets())
-            }
-        },
-        refreshPins = {
-            if (chatsController.boundAccountRef == appState.activeAccountRef && !chatsController.isLoading) {
-                appState.refreshPinnedShortcuts(chatsController.forwardTargets())
-            }
-        },
-    )
+    ChatListShortcutRefreshEffect(appState, chatsController, listHidden = selectedChat != null && !twoPane)
 
     LaunchedEffect(appState.appLock.screenVisible) {
         if (appState.appLock.screenVisible) {

@@ -25,6 +25,20 @@ internal fun ChatsController.updateChatListHostStarted(started: Boolean) {
     if (resumed) flushStoppedChatListCatchUp(previousShownKeys)
 }
 
+/**
+ * While the list is hidden and MDK's complete attention total is Ready, the badge needs no row projection, so a
+ * recompute only marks the visible publication pending for return. A started host still advances the forward-target
+ * revision for mounted readers (the open chat, forward and share sheets); a stopped host defers it to start.
+ */
+internal fun ChatsController.deferHiddenRecompute(attentionReady: Boolean): Boolean {
+    val deferred = attentionReady && !presentationLifetime.isShown
+    pendingStoppedRecompute = deferred && !presentationLifetime.isHostStarted
+    if (!deferred) return false
+    if (!pendingStoppedRecompute) forwardTargetsRevision += 1L
+    presentationLifetime.beginVisiblePublication()
+    return true
+}
+
 /** Runs deferred profile, entering-avatar decode, and forward-target catch-up after a stopped background interval. */
 internal fun ChatsController.flushStoppedChatListCatchUp(previousShownKeys: Set<String> = emptySet()) {
     if (pendingStoppedRecompute) {
