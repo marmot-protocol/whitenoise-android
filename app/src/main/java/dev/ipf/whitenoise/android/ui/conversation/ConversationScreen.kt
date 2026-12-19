@@ -62,6 +62,7 @@ import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
@@ -73,6 +74,7 @@ import dev.ipf.whitenoise.android.state.loadTeamReporting
 import dev.ipf.whitenoise.android.state.logUnreadCountDivergence
 import dev.ipf.whitenoise.android.state.reconcile
 import dev.ipf.whitenoise.android.state.recordProductObservation
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.sendSticker
 import dev.ipf.whitenoise.android.state.snapshotReply
 import dev.ipf.whitenoise.android.state.timelineMayContainHiddenRows
@@ -791,6 +793,10 @@ internal fun ConversationScreen(
             notificationOpenRequestId,
         )
     val composerGate = composerPresentation.gate
+    val restrictLocalActions = composerGate.restrictsLocalMessageActions || controller.restrictsLocalMessageActions
+    LaunchedEffect(restrictLocalActions) {
+        if (restrictLocalActions) selectedMessages.clear()
+    }
 
     val timelineUnderlayEnabled =
         composerGate == ComposerGate.COMPOSER &&
@@ -807,6 +813,7 @@ internal fun ConversationScreen(
             activeAccountRef = conversationAccountRef,
             runtimeGeneration = appState.runtimeGeneration,
             composerGate = composerGate,
+            restrictLocalActions = restrictLocalActions,
             appState = appState,
         )
     val renderedSize = renderedTimeline.size
@@ -2140,7 +2147,8 @@ internal fun ConversationScreen(
         attempts: List<BatchDeleteAttempt>,
         priorRetryState: BatchDeleteRetryState?,
     ) {
-        if (attempts.isEmpty() || !batchDeleteSubmissionGuard.tryStart()) return
+        if (attempts.isEmpty() || controller.automaticMediaBlockedByPendingInvite) return
+        if (!batchDeleteSubmissionGuard.tryStart()) return
         batchDeleteInFlight = true
         appState.launchMutation {
             val completedOutcomes = mutableListOf<BatchDeleteOperationOutcome>()
@@ -2486,13 +2494,14 @@ internal fun ConversationScreen(
     @Composable
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     fun conversationOverlays() {
-        batchForwardSnapshot?.let { payloads ->
+        batchForwardSnapshot?.takeIf { batch.ui.forwardPayloads.isNotEmpty() }?.let { payloads ->
             ForwardMessageSheet(
                 origin = batchForwardOrigin,
                 appState = appState,
                 payloads = payloads,
                 sourceAccountRef = controller.boundAccountRef,
                 originGroupIdHex = controller.group.groupIdHex,
+                sourceActionsRestricted = { controller.restrictsLocalMessageActions },
                 onDismiss = {
                     batchForwardSnapshot = null
                     selectedMessages.clear()
@@ -2521,7 +2530,7 @@ internal fun ConversationScreen(
             )
         }
 
-        if (showBatchDeleteConfirm) {
+        if (showBatchDeleteConfirm && !restrictLocalActions) {
             ConversationBatchDeleteConfirmation(
                 uiState = batchSelectionUi,
                 deleteInFlight = batchDeleteInFlight,

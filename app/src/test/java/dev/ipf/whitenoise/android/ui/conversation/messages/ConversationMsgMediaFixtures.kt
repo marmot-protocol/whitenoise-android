@@ -354,6 +354,7 @@ internal object ConversationMsgMediaFixtures {
         val showSenderAvatar: Boolean = false,
         val collapseLongMessages: Boolean = true,
         val readOnly: Boolean = false,
+        val restrictLocalActions: Boolean = readOnly,
         val ttsHighlightPassage: TtsPassage? = null,
         val ttsReadAloudProgress: TtsReadAloudProgress? = null,
         val quickReactionEmojis: List<String> = emptyList(),
@@ -387,6 +388,7 @@ internal object ConversationMsgMediaFixtures {
                 showSenderAvatar = showSenderAvatar,
                 collapseLongMessages = collapseLongMessages,
                 readOnly = readOnly,
+                restrictLocalActions = restrictLocalActions,
                 ttsHighlightPassage = ttsHighlightPassage,
                 ttsReadAloudProgress = ttsReadAloudProgress,
             )
@@ -411,6 +413,7 @@ internal object ConversationMsgMediaFixtures {
         val onForwardMenuHandoff: () -> Unit = {},
         val collapseLongMessages: Boolean = false,
         val readOnly: Boolean = false,
+        val restrictLocalActions: Boolean = readOnly,
         val parseMarkdown: suspend (String) -> MarkdownDocumentFfi = { appState.parseMarkdownOrEmpty(it) },
     ) {
         @Composable
@@ -445,6 +448,7 @@ internal object ConversationMsgMediaFixtures {
                 showSenderAvatar = false,
                 collapseLongMessages = collapseLongMessages,
                 readOnly = readOnly,
+                restrictLocalActions = restrictLocalActions,
                 parseMarkdown = parseMarkdown,
             )
     }

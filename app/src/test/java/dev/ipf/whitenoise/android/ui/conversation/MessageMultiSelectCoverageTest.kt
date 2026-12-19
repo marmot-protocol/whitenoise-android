@@ -100,9 +100,10 @@ class MessageMultiSelectCoverageTest {
                 ?.get(1)
                 .orEmpty()
 
+        val stateKeys = listOf("orderedSelections", "profileRevisionForCompose", "composerGate", "restrictLocalActions")
         assertTrue(
-            "The remembered UI state follows selected rows, profile names, and the composer gate",
-            listOf("orderedSelections", "profileRevisionForCompose", "composerGate").all { it in keys },
+            "The remembered UI state follows selected rows, profile names and action policy",
+            stateKeys.all { it in keys },
         )
         assertTrue(
             "Selection consumers derive labels and actions only when their state is read",
@@ -122,7 +123,7 @@ class MessageMultiSelectCoverageTest {
         )
         assertTrue(
             source.contains(
-                "actionAvailability = batchSelectionActionAvailability(actionItems, composerGate)",
+                "batchSelectionActionAvailability(actionItems, composerGate, restrictLocalActions)",
             ),
         )
     }
@@ -141,7 +142,8 @@ class MessageMultiSelectCoverageTest {
     @Test
     fun forwardingClearsSelectionThroughThePickerDismissalBoundary() {
         val source = source("ConversationScreen.kt").replace(Regex("\\s+"), " ")
-        val forwardSheet = source.substringAfter("batchForwardSnapshot?.let").substringBefore("batchInfoSelection?.let")
+        val forwardSheet =
+            source.substringAfter("batchForwardSnapshot?.takeIf").substringBefore("batchInfoSelection?.let")
 
         assertTrue("onDismiss = { batchForwardSnapshot = null selectedMessages.clear() }" in forwardSheet)
         // The picker forwards the payloads captured when it opened, not the live selection.
@@ -170,7 +172,7 @@ class MessageMultiSelectCoverageTest {
         assertTrue(source.contains("messageBubbleSelectionGutterWidth"))
         assertTrue(source.contains("if (mine) Spacer(Modifier.weight(1f))"))
         assertTrue(!source.contains(".matchParentSize()"))
-        assertTrue(actionMenu.contains("canSelect = !actionsReadOnly && batchSelectable"))
+        assertTrue(actionMenu.contains("canSelect = !localActionsRestricted && batchSelectable"))
         assertTrue(actionMenu.contains("val batchSelectable = inputs.batchSelectable"))
         assertTrue(
             source.replace(Regex("\\s+"), " ").contains(

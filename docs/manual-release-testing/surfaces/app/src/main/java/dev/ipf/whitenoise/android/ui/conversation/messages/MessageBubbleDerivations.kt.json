@@ -46,11 +46,12 @@
         ]
       },
       {
-        "surface": "Automatic translation eligibility excludes disappearing messages, own sends and read-only previews",
+        "surface": "Automatic translation eligibility excludes disappearing messages, own sends, blocked DMs and pending invites",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleDerivations.kt",
         "anchor": "internal fun messageBubbleAutomaticTranslationEligible(",
         "test_ids": [
-          "CON-045"
+          "CON-045",
+          "MSG-055"
         ]
       }
     ]

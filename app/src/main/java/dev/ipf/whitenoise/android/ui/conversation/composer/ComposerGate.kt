@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 /**
- * The four things the conversation bottom bar can render for the membership
+ * The states the conversation bottom bar can render for the membership
  * gate. Pulled out of Compose as a pure decision so [conversationComposerGate]
  * can be unit-tested and pinned against regression (issues #545, #623, and
  * #802).
@@ -37,6 +37,11 @@ internal enum class ComposerGate {
      * in [conversationComposerGate].
      */
     PENDING,
+    ;
+
+    /** Pending invites and blocked DMs restrict selection, forwarding and automatic translation. */
+    val restrictsLocalMessageActions: Boolean
+        get() = this == INVITE || this == BLOCKED
 }
 
 /**

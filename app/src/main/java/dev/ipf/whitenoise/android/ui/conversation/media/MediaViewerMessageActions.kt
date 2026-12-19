@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import java.util.UUID
@@ -174,7 +175,7 @@ internal fun rememberMediaViewerForwardActions(
                 controller.group.groupIdHex == owner.conversationId
         val item =
             controller
-                .takeIf { current && !it.group.pendingConfirmation }
+                .takeIf { current && !it.restrictsLocalMessageActions }
                 ?.timeline
                 ?.firstOrNull { it.record.messageIdHex == page.messageIdHex } ?: return null
         val references = controller.mediaReferencesFor(item)
@@ -232,6 +233,7 @@ internal fun rememberMediaViewerForwardActions(
             sourceAccountRef = owner.accountRef,
             originGroupIdHex = owner.conversationId,
             newRequestId = activeRequest.requestId,
+            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
             onDismiss = {
                 request = null
                 requestedPage = null

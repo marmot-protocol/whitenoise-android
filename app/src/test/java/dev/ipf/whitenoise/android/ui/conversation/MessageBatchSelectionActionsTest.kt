@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import org.junit.Assert.assertEquals
@@ -85,8 +86,9 @@ class MessageBatchSelectionActionsTest {
         assertFalse(multi.canInfo)
     }
 
+    /** Retained history allows batch Forward while only an active chat can receive Reply. */
     @Test
-    fun replyDisabledUnlessComposerGateIsComposer() {
+    fun batchReplyAndForwardFollowTheSourceChatGate() {
         val items = listOf(item("m1"))
         assertTrue(batchSelectionActionAvailability(items, composerGate = ComposerGate.COMPOSER).canReply)
 
@@ -96,6 +98,11 @@ class MessageBatchSelectionActionsTest {
                 val availability = batchSelectionActionAvailability(items, composerGate = gate)
                 assertFalse("reply must be disabled for $gate", availability.canReply)
                 assertTrue(availability.canInfo)
+                assertEquals(
+                    "forward availability for $gate",
+                    gate != ComposerGate.BLOCKED && gate != ComposerGate.INVITE,
+                    availability.canForward,
+                )
             }
     }
 
@@ -134,6 +141,16 @@ class MessageBatchSelectionActionsTest {
         assertTrue(rows[0].includesDelete)
     }
 
+    /** A frozen blocked conversation must not forward a selection captured before it changed. */
+    @Test
+    fun frozenBlockedSourceCannotForwardRetainedSelection() {
+        val items = listOf(item("m1"))
+        assertTrue(batchSelectionActionAvailability(items, ComposerGate.FROZEN).canForward)
+        val blocked = batchSelectionActionAvailability(items, ComposerGate.FROZEN, restrictLocalActions = true)
+        assertFalse(blocked.canForward)
+    }
+
+    /** Supplies a forwardable committed text message unless the case asks for less. */
     private fun item(
         id: String,
         copyable: String? = id,
@@ -146,6 +163,7 @@ class MessageBatchSelectionActionsTest {
             senderDisplayName = "Alice",
             copyableText = copyable,
             forwardableText = forwardable,
+            forwardPayload = forwardable?.let { ForwardMessagePayload.Text("source-group", id, it) },
             canDeleteForEveryone = false,
             hasSaveableMedia = saveable,
         )

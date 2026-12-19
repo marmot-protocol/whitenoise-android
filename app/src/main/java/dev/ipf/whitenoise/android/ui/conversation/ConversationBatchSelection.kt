@@ -39,33 +39,48 @@ internal fun rememberConversationBatchSelectionUiState(
     activeAccountRef: String?,
     runtimeGeneration: Int,
     composerGate: ComposerGate,
+    restrictLocalActions: Boolean,
     appState: WhiteNoiseAppState,
 ): State<ConversationBatchSelectionUiState> {
     val orderedSelections =
         remember(chatId, activeAccountRef, runtimeGeneration, selectedMessages) {
             derivedStateOf(structuralEqualityPolicy()) { orderedBatchSelections(selectedMessages.values) }
         }
-    return remember(orderedSelections, appState, appState.profileRevisionForCompose, composerGate) {
+    return remember(
+        orderedSelections,
+        appState,
+        appState.profileRevisionForCompose,
+        composerGate,
+        restrictLocalActions,
+    ) {
         derivedStateOf(structuralEqualityPolicy()) {
-            val selections = orderedSelections.value
+            val selections =
+                if (composerGate == ComposerGate.COMPOSER) {
+                    orderedSelections.value
+                } else {
+                    orderedSelections.value.map { selection ->
+                        selection.copy(action = selection.action.copy(canDeleteForEveryone = false))
+                    }
+                }
             val actionItems =
                 selections.map { selection ->
                     selection.action.copy(senderDisplayName = appState.displayName(selection.action.senderId))
                 }
-            val forwardPayloads = batchForwardPayloads(actionItems)
+            val forwardPayloads =
+                if (restrictLocalActions) emptyList() else batchForwardPayloads(actionItems)
             ConversationBatchSelectionUiState(
                 selections = selections,
                 actionItems = actionItems,
                 copyText = batchCopyText(actionItems),
                 forwardPayloads = forwardPayloads,
                 forwardBlockedReason =
-                    if (forwardPayloads.isEmpty()) {
+                    if (!restrictLocalActions && forwardPayloads.isEmpty()) {
                         actionItems.firstNotNullOfOrNull(BatchMessageActionItem::forwardBlockedReason)
                     } else {
                         null
                     },
                 deleteBreakdown = batchDeleteBreakdown(actionItems),
-                actionAvailability = batchSelectionActionAvailability(actionItems, composerGate),
+                actionAvailability = batchSelectionActionAvailability(actionItems, composerGate, restrictLocalActions),
             )
         }
     }

@@ -219,6 +219,7 @@ internal fun MessageBubble(
     showSenderAvatar: Boolean = false,
     collapseLongMessages: Boolean = true,
     readOnly: Boolean = false,
+    restrictLocalActions: Boolean = readOnly,
     ttsHighlightPassage: TtsPassage? = null,
     ttsReadAloudProgress: TtsReadAloudProgress? = null,
     ttsFollowTarget: ConversationTtsFollowTarget? = null,
@@ -235,8 +236,10 @@ internal fun MessageBubble(
         remember(controller, record.messageIdHex) {
             PollMessageActionOwner(controller.boundAccountRef, controller.group.groupIdHex, record.messageIdHex)
         }
-    val actionsReadOnly =
-        readOnly || item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+    val actionTargetUnavailable =
+        item.isInitialSeed || (isPollRecord && currentPollActionTarget(controller, pollOwner) == null)
+    val actionsReadOnly = readOnly || actionTargetUnavailable
+    val localActionsRestricted = restrictLocalActions || actionTargetUnavailable
     val protocolAttachments = rememberMessageAttachments(item)
     // NIP-30 artwork renders inline in the text, so it is not listed as a shared file.
     val receivedEmoji = LocalReceivedEmoji.current
@@ -261,7 +264,8 @@ internal fun MessageBubble(
         item.projected?.deleted == true || MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds)
     // The same capability model the controller re-validates on the mutation
     // path; the UI only decides what to OFFER from it, never what to permit.
-    val deleteCapability = messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly)
+    val deleteCapability =
+        messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly, restrictLocalActions)
     val tombstoneCleanupUnavailable = deleted && !deleteCapability.canDeleteForMe
     // Convergence reasons and local publish failures keep their content and
     // add a warning; only unknown reasons still take the error-styled
@@ -445,9 +449,9 @@ internal fun MessageBubble(
                 },
             account = controller.boundAccountRef,
             group = controller.group.groupIdHex,
-            automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, readOnly),
+            automaticEligible = messageBubbleAutomaticTranslationEligible(item, mine, restrictLocalActions),
             selectedTarget = translationTarget,
-            incomingRecordedAt = record.recordedAt.takeUnless { mine || readOnly },
+            incomingRecordedAt = record.recordedAt.takeUnless { mine || restrictLocalActions },
             sourceRevision = translationSourceRevision(record, editState),
         )
     val translationSession = dev.ipf.whitenoise.android.translation.LocalConversationTranslation.current
@@ -570,7 +574,9 @@ internal fun MessageBubble(
     val forwardPayload = (forwardEligibility as? ForwardEligibility.Eligible)?.payload
     // Text is self-contained; a media snapshot still needs its live source.
     val openForwardPayload =
-        surfaces.forwardSnapshot?.takeIf { it is ForwardMessagePayload.Text || forwardPayload != null }
+        surfaces.forwardSnapshot?.takeIf { payload ->
+            !localActionsRestricted && (payload is ForwardMessagePayload.Text || forwardPayload != null)
+        }
     val forwardPickerVisible = surfaces.forwardSheetOpen && !deleted && openForwardPayload != null
     if (surfaces.forwardSheetOpen && openForwardPayload == null) {
         LaunchedEffect(Unit) {
@@ -625,6 +631,7 @@ internal fun MessageBubble(
             isPollRecord = isPollRecord,
             deleted = deleted,
             actionsReadOnly = actionsReadOnly,
+            localActionsRestricted = localActionsRestricted,
             deleteCapability = deleteCapability,
             resolveForwardPayload = forward.resolvePayload,
             visibleTranslation = visibleTranslation,
@@ -809,10 +816,13 @@ internal fun MessageBubble(
         val selectionGutterWidth = if (selectionMode) messageBubbleSelectionGutterWidth else 0.dp
         val senderAvatarSlotWidth = if (reserveSenderAvatarSlot) MessageBubbleSenderAvatarSlotWidth else 0.dp
         val longPressBlockedBySelection = selectionMode && !rangeDragActive
-        val replySwipeUnavailable = deleted || actionsReadOnly || textSelectionMode || selectionMode
+        val swipeUnavailable = deleted || textSelectionMode || selectionMode
 
         /** An unavailable menu command must not claim a swipe or show a misleading cue. */
-        fun availableSwipe(action: SwipeAction): SwipeAction = if (replySwipeUnavailable) SwipeAction.Off else action
+        fun availableSwipe(action: SwipeAction): SwipeAction {
+            val restricted = if (action == SwipeAction.Forward) localActionsRestricted else actionsReadOnly
+            return if (swipeUnavailable || restricted) SwipeAction.Off else action
+        }
         val leftSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageLeft, swipeRtl))
         val rightSwipe = availableSwipe(swipeSettings.resolved(SwipeBinding.MessageRight, swipeRtl))
         val swipeAction = if (swipeDirection < 0) leftSwipe else rightSwipe
@@ -832,7 +842,7 @@ internal fun MessageBubble(
                     !MessageProjector.isDeleted(record.messageIdHex, controller.deletedMessageIds) &&
                     current.record == record
             if (!gestureCurrent || !ownerCurrent) return
-            if (!targetCurrent || replySwipeUnavailable) return
+            if (!targetCurrent || swipeUnavailable) return
             when (if (direction < 0) leftSwipe else rightSwipe) {
                 SwipeAction.Reply -> messageActions.beginReply()
                 SwipeAction.Forward -> messageActions.beginForward()
@@ -845,7 +855,7 @@ internal fun MessageBubble(
         }
 
         // The cue describes the chosen action; reaction chrome translates with the same bubble container.
-        if (!replySwipeUnavailable) {
+        if (leftSwipe != SwipeAction.Off || rightSwipe != SwipeAction.Off) {
             MessageReplySwipeGlyph(
                 state = replySwipe,
                 messageIdHex = record.messageIdHex,
@@ -910,7 +920,7 @@ internal fun MessageBubble(
                 ),
                 MessageRowAction(
                     stringResource(R.string.forward),
-                    { !deleted && !actionsReadOnly && forward.eligibility.value is ForwardEligibility.Eligible },
+                    { !deleted && !localActionsRestricted && forward.eligibility.value is ForwardEligibility.Eligible },
                     messageActions::beginForward,
                 ),
                 MessageRowAction(
