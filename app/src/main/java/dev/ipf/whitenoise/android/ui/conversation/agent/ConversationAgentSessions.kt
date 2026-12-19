@@ -225,7 +225,7 @@ private suspend fun ConversationController.readAgentSelectorSession(
             AgentSelectorRead(
                 session = session?.let(agentTimeline::itemFor),
                 settlementRow = session?.takeIf { !it.agentItem?.settles.isNullOrEmpty() },
-                turn = turn?.let(agentTimeline::itemFor),
+                turn = turn?.let(agentTimeline::latestTurnItemFor),
                 activity = maxOf(session?.timelineAt ?: 0u, turn?.timelineAt ?: 0u),
             )
         }

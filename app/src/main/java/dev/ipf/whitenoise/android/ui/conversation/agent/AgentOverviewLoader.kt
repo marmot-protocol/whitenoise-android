@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
@@ -18,6 +19,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 /**
@@ -43,14 +45,11 @@ internal fun rememberAgentOverviews(
     LaunchedEffect(history) {
         history.collect { open(account) }
     }
-    val inputs = history.overviewInputs
-    val deleted = controller.deletedMessageIds
-    val items by produceState<List<AgentItem>?>(null, history, inputs, deleted) {
-        inputs?.let {
-            value =
-                withContext(Dispatchers.Default) {
-                    agentOverviewItems(it, deleted, readItem = controller.agentTimeline::itemFor)
-                }
+    val items by produceState<List<AgentItem>?>(null, history, controller) {
+        val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
+        snapshotFlow { history.overviewInputs to controller.deletedMessageIds }.collectLatest { (inputs, deleted) ->
+            val replacement = withContext(Dispatchers.Default) { pageItems.items(inputs.orEmpty(), deleted) }
+            if (inputs != null) value = replacement
         }
     }
     val allowedItems = items?.filterNot { blocks.isBlockedOrUnresolved(account, it.agentPubkeyHex) }
@@ -112,3 +111,26 @@ internal fun agentOverviewItems(
     inputs.mapNotNull { input ->
         if (input.rowId in deletedMessageIds) null else readItem(input)
     }
+
+/** Retains decodes only for usable inputs on the overview's most recent Activity page. */
+internal class AgentOverviewPageItems(
+    private val readItem: (AgentItemReader.Input) -> AgentItem?,
+) {
+    private var previous = emptyMap<AgentItemReader.Input, AgentItem?>()
+
+    /** Reuses an exact match and forgets entries removed from the page or hidden by local deletion. */
+    fun items(
+        inputs: List<AgentItemReader.Input>,
+        deletedMessageIds: Set<String>,
+    ): List<AgentItem> {
+        val current = mutableMapOf<AgentItemReader.Input, AgentItem?>()
+        val items =
+            agentOverviewItems(inputs, deletedMessageIds) { input ->
+                val item = if (input in previous) previous[input] else readItem(input)
+                current[input] = item
+                item
+            }
+        previous = current
+        return items
+    }
+}

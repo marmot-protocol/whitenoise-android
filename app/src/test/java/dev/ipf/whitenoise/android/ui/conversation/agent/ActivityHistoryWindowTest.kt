@@ -129,6 +129,56 @@ class ActivityHistoryWindowTest {
             collect.cancelAndJoin()
         }
 
+    /** While the transcript is scrolled back, only a changed latest-page input needs a new decode. */
+    @Test
+    fun revisedOverviewDecodesOnlyTheChangedOutOfWindowItem() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+            val records = rows.mapNotNull { it.projected }
+            val turn = records.single { it.agentItem?.itemType == "turn" }
+            val running = requireNotNull(turn.agentItem)
+            val done = running.copy(state = AgentItemStateFfi.DONE, version = running.version + 1uL)
+            val revised = turn.copy(agentItem = done)
+            val olderTranscript = AgentTimelinePresentation { rows.filter { it.projected?.agentItem == null } }
+            val reads = mutableListOf<String>()
+            val items =
+                AgentOverviewPageItems { input ->
+                    reads += input.rowId
+                    olderTranscript.itemFor(input)
+                }
+            val history = ActivityHistoryWindow()
+            val subscription = TestActivitySubscription(TimelinePageFfi(records, false, false))
+            val collect = launch { history.collect { subscription } }
+            runCurrent()
+            val first = items.items(requireNotNull(history.overviewInputs), emptySet())
+            assertTrue(first.size > 2)
+
+            reads.clear()
+            val replacement = records.map { if (it == turn) revised else it }
+            subscription.updates.send(subscription.latest.copy(messages = replacement))
+            runCurrent()
+            val updated = items.items(requireNotNull(history.overviewInputs), emptySet())
+            assertEquals(listOf(turn.messageIdHex), reads)
+            assertEquals(AgentItemState.Done, updated.single { it.rowId == turn.messageIdHex }.state)
+            first.filterNot { it.rowId == turn.messageIdHex }.forEach { old ->
+                assertSame(old, updated.single { it.rowId == old.rowId })
+            }
+
+            val (deleted, evicted) = first.filterNot { it.rowId == turn.messageIdHex }.map { it.rowId }
+            val reducedPage = replacement.filterNot { it.messageIdHex == evicted }
+            subscription.updates.send(subscription.latest.copy(messages = reducedPage))
+            runCurrent()
+            reads.clear()
+            val reduced = items.items(requireNotNull(history.overviewInputs), setOf(deleted))
+            assertTrue(reduced.none { it.rowId == deleted || it.rowId == evicted })
+            assertTrue(reads.isEmpty())
+            subscription.updates.send(subscription.latest.copy(messages = replacement))
+            runCurrent()
+            items.items(requireNotNull(history.overviewInputs), emptySet())
+            assertEquals(setOf(deleted, evicted), reads.toSet())
+            collect.cancelAndJoin()
+        }
+
     /** An ordinary update drops a locally expired approval before the runtime removes it from the page. */
     @Test
     fun ordinaryArrivalDropsExpiredOverviewApproval() =

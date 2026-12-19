@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
@@ -24,6 +25,60 @@ class AgentTimelinePresentationTest {
     @After
     fun removeDecodeObserver() {
         AgentItemReader.onDecodeForTest = null
+    }
+
+    /** A point lookup never subscribes its reader to other agent rows, while window observers stay live. */
+    @Test
+    fun itemLookupDoesNotObserveTheTimeline() {
+        val loaded = agentRows.first()
+        val outside = agentRows.last()
+        val window = mutableStateOf(listOf(loaded))
+        val presentation = AgentTimelinePresentation { window.value }
+        val observed = mutableListOf<Any>()
+
+        Snapshot.observe(readObserver = { observed += it }) {
+            assertEquals(loaded.id, presentation.itemFor(loaded)?.rowId)
+            assertEquals(outside.id, presentation.itemFor(outside)?.rowId)
+        }
+        assertTrue(observed.isEmpty())
+        Snapshot.observe(readObserver = { observed += it }) {
+            assertEquals(
+                loaded.id,
+                presentation.rows
+                    .single()
+                    .item
+                    ?.rowId,
+            )
+        }
+        assertTrue(observed.isNotEmpty())
+    }
+
+    /** A matching version with different presentation fields cannot take the pending native turn. */
+    @Test
+    fun nativeTurnHandoffRequiresAnExactInputAndEndsWithTheLoadedRow() {
+        val turn = agentRows.single { it.projected?.agentItem?.itemType == "turn" }
+        val window = mutableStateOf(emptyList<TimelineMessage>())
+        val presentation = AgentTimelinePresentation { window.value }
+        val native = presentation.latestTurnItemFor(requireNotNull(turn.projected))
+        val different = turn.copy(record = turn.record.copy(plaintext = "Different presentation"))
+
+        window.value = listOf(different)
+        assertEquals(
+            "Different presentation",
+            presentation.rows
+                .single()
+                .item
+                ?.text,
+        )
+        assertNotSame(native, presentation.rows.single().item)
+        assertSame(native, presentation.itemFor(turn))
+
+        window.value = listOf(turn)
+        assertSame(native, presentation.rows.single().item)
+        window.value = emptyList()
+        assertTrue(presentation.rows.isEmpty())
+        window.value = listOf(turn)
+        assertNotSame(native, presentation.rows.single().item)
     }
 
     /** Ordinary arrivals decode nothing and only the changed turn is decoded on its next revision. */
