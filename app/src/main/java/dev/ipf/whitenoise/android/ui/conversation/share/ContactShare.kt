@@ -10,6 +10,8 @@ import android.util.Log
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.PendingAttachment
@@ -250,15 +252,19 @@ internal fun ContactShareReadEffect(
     onReadFailed: () -> Unit,
     onContactReady: (SharedContact) -> Unit,
 ) {
+    val currentIsOwnerCurrent by rememberUpdatedState(isOwnerCurrent)
+    val currentOnClearPendingUri by rememberUpdatedState(onClearPendingUri)
+    val currentOnReadFailed by rememberUpdatedState(onReadFailed)
+    val currentOnContactReady by rememberUpdatedState(onContactReady)
     LaunchedEffect(pendingContactUri, origin) {
         val uri = pendingContactUri ?: return@LaunchedEffect
         val contact = withContext(Dispatchers.IO) { readSharedContact(contentResolver, Uri.parse(uri)) }
-        onClearPendingUri()
-        if (!isOwnerCurrent()) return@LaunchedEffect
+        currentOnClearPendingUri()
+        if (!currentIsOwnerCurrent()) return@LaunchedEffect
         if (contact == null || contact.isEmpty) {
-            onReadFailed()
+            currentOnReadFailed()
         } else {
-            onContactReady(contact)
+            currentOnContactReady(contact)
         }
     }
 }

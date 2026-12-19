@@ -1152,7 +1152,7 @@ internal fun ConversationScreen(
             ActivityResultContracts.RequestPermission(),
             attachmentOrigin,
             attachmentOwnerCurrent,
-            onLaunchUnavailable = { appState.present(R.string.camera_unavailable) },
+            onLaunchUnavailable = { appState.present(R.string.camera_unavailable_title) },
         ) { granted ->
             if (granted) launchCameraCapture()
         }

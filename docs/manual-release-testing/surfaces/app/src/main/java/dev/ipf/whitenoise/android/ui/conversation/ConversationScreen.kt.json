@@ -76,7 +76,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "R.string.photo_picker_unavailable",
         "test_ids": [
-          "MED-014"
+          "MED-003"
         ]
       },
       {
@@ -84,15 +84,15 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
         "anchor": "R.string.document_picker_unavailable",
         "test_ids": [
-          "MED-014"
+          "MED-001"
         ]
       },
       {
         "surface": "Missing camera permission handler notice",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
-        "anchor": "R.string.camera_unavailable",
+        "anchor": "R.string.camera_unavailable_title",
         "test_ids": [
-          "MED-014"
+          "MED-004"
         ]
       }
     ],

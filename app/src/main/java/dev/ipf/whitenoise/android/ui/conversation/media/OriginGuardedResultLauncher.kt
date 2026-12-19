@@ -30,7 +30,7 @@ internal fun <I, O> rememberOriginGuardedResultLauncher(
     contract: ActivityResultContract<I, O>,
     origin: String,
     isCurrent: () -> Boolean,
-    onLaunchUnavailable: (() -> Unit)? = null,
+    onLaunchUnavailable: () -> Unit,
     onAccepted: (O) -> Unit,
 ): OriginGuardedResultLauncher<I> {
     var requestOrigin by rememberSaveable { mutableStateOf<String?>(null) }
@@ -47,21 +47,17 @@ internal fun <I, O> rememberOriginGuardedResultLauncher(
         OriginGuardedResultLauncher { input ->
             requestOrigin = currentOrigin
             var launched = false
+            var launchUnavailable = false
             try {
                 launcher.launch(input)
                 launched = true
-            } catch (missing: ActivityNotFoundException) {
-                requestOrigin = null
-                val fallback = currentOnLaunchUnavailable
-                if (fallback != null) {
-                    fallback()
-                } else {
-                    throw missing
-                }
+            } catch (_: ActivityNotFoundException) {
+                launchUnavailable = true
             } finally {
                 // A picker that never started cannot answer, so its origin must not linger.
                 if (!launched) requestOrigin = null
             }
+            if (launchUnavailable) currentOnLaunchUnavailable()
         }
     }
 }

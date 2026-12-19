@@ -47,16 +47,24 @@ class AttachmentPickerAppLockCoverageTest {
             "val locationPermissionLauncher =",
             "val documentPickerLauncher =",
         ).forEach { declaration ->
-            val body = source.substringAfter(declaration).take(GUARDED_DECLARATION_WINDOW)
+            val call = extractOriginGuardedCallArgs(source, declaration)
             assertTrue(
                 "$declaration must keep its origin across lock disposal",
-                "rememberOriginGuardedResultLauncher(" in body,
+                call != null,
             )
             assertTrue(
-                "$declaration must handle ActivityNotFoundException without crashing the chat",
-                "onLaunchUnavailable =" in body,
+                "$declaration must show a non-empty recovery handler on ActivityNotFoundException",
+                call != null && hasNonEmptyLaunchUnavailableHandler(call),
             )
         }
+        assertFalse(
+            "negative fixture: commented-out or empty onLaunchUnavailable must not pass",
+            hasNonEmptyLaunchUnavailableHandler("contract, origin, isCurrent, /* onLaunchUnavailable = {} */"),
+        )
+        assertFalse(
+            "negative fixture: empty onLaunchUnavailable block must not pass",
+            hasNonEmptyLaunchUnavailableHandler("contract, origin, isCurrent, onLaunchUnavailable = { }"),
+        )
         assertTrue("a full shelf must explain a refused capture", "onRejected =" in source)
     }
 
@@ -108,6 +116,7 @@ class AttachmentPickerAppLockCoverageTest {
             ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10),
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
             listOf(Uri.parse("content://fixture/photo/1")),
+            listOf(Uri.parse("content://fixture/photo/2")),
         )
 
     private fun documents() =
@@ -116,6 +125,7 @@ class AttachmentPickerAppLockCoverageTest {
             ActivityResultContracts.OpenMultipleDocuments(),
             arrayOf("*/*"),
             listOf(Uri.parse("content://fixture/document/1")),
+            listOf(Uri.parse("content://fixture/document/2")),
         )
 
     private fun contacts() =
@@ -124,10 +134,47 @@ class AttachmentPickerAppLockCoverageTest {
             PickContactPhoneRow(),
             Unit,
             Uri.parse("content://fixture/contact/1"),
+            Uri.parse("content://fixture/contact/2"),
         )
 }
 
-private const val GUARDED_DECLARATION_WINDOW = 320
+private val NON_EMPTY_UNAVAILABLE_LAMBDA =
+    Regex("""(?<![/\w])onLaunchUnavailable\s*=\s*\{\s*[^}\s]+[^}]*\}""")
+
+private fun extractOriginGuardedCallArgs(
+    source: String,
+    declaration: String,
+): String? {
+    val startIndex = source.indexOf(declaration)
+    val callHeader = "rememberOriginGuardedResultLauncher("
+    val callStart =
+        if (startIndex >= 0) {
+            source.indexOf(callHeader, startIndex).takeIf { it >= 0 && it - startIndex < 80 }
+        } else {
+            null
+        }
+    return callStart?.let { matchedStart ->
+        val argsStart = matchedStart + callHeader.length
+        var depth = 1
+        var i = argsStart
+        while (i < source.length && depth > 0) {
+            when (source[i]) {
+                '(' -> depth += 1
+                ')' -> depth -= 1
+            }
+            i += 1
+        }
+        if (depth == 0) source.substring(argsStart, i - 1) else null
+    }
+}
+
+private fun hasNonEmptyLaunchUnavailableHandler(callArgs: String): Boolean {
+    val withoutComments =
+        callArgs
+            .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+            .replace(Regex("""//[^\n]*"""), "")
+    return NON_EMPTY_UNAVAILABLE_LAMBDA.containsMatchIn(withoutComments)
+}
 
 /** One lock/result ordering for a guarded picker request. */
 internal enum class PickerOrdering {
@@ -144,6 +191,7 @@ private class PickerFixture<I, O>(
     private val contract: ActivityResultContract<I, O>,
     private val input: I,
     private val selection: O,
+    private val retrySelection: O,
 ) {
     private val registry = PickerRegistry()
     private val restoration = StateRestorationTester(composeRule)
@@ -153,29 +201,56 @@ private class PickerFixture<I, O>(
     private var launcher: OriginGuardedResultLauncher<I>? = null
     private var accepted = emptyList<String>()
     private var unavailableCount = 0
+    private var onUnavailableProbe: (() -> Unit)? = null
     private var composed = false
 
     /**
-     * Fails the first launch with [ActivityNotFoundException], verifies the failed origin was cleared
-     * (so a late delivery is dropped) and recovery was notified, then launches again and accepts once.
+     * Proves a failed launch clears its pending origin *before* [onLaunchUnavailable] runs (by forcing
+     * a real ActivityResultRegistry callback delivery inside recovery and right afterward), keeps a
+     * re-entrant/later launch in another chat isolated, and accepts a distinct retry selection once.
      */
     fun exerciseMissingHandlerThenSuccess() {
-        registry.failNextLaunches = 1
         mount()
+        // Seed two unanswered launches so ActivityResultRegistry.launchedKeys retains two entries even
+        // after the failing launch removes its own key, ensuring dispatchResult truly invokes onResult.
+        composeRule.runOnIdle {
+            checkNotNull(launcher).launch(input)
+            checkNotNull(launcher).launch(input)
+        }
+        var dispatchedInsideUnavailable = false
+        onUnavailableProbe = {
+            dispatchedInsideUnavailable = registry.dispatchResult(registry.requestCode, selection)
+        }
+        registry.failNextLaunches = 1
         composeRule.runOnIdle { checkNotNull(launcher).launch(input) }
         composeRule.runOnIdle {
             assertEquals("missing picker must invoke recovery notice once", 1, unavailableCount)
-            assertEquals("failed launch must not deliver anything", emptyList<String>(), accepted)
+            assertTrue("registry must actually invoke onResult inside recovery probe", dispatchedInsideUnavailable)
+            assertEquals(
+                "origin must clear before onLaunchUnavailable so stray results drop",
+                emptyList<String>(),
+                accepted,
+            )
         }
-        // A stray platform delivery for the failed request code must be dropped because its origin cleared.
-        deliver()
-        composeRule.runOnIdle { assertEquals(emptyList<String>(), accepted) }
-        // A subsequent launch succeeds with a fresh origin and delivers its selection once.
+        onUnavailableProbe = null
+        // A second stray platform delivery right after recovery must also invoke onResult and be dropped.
+        var dispatchedAfterRecovery = false
+        composeRule.runOnIdle {
+            dispatchedAfterRecovery = registry.dispatchResult(registry.requestCode, selection)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertTrue("registry must actually invoke onResult after recovery", dispatchedAfterRecovery)
+            assertEquals(emptyList<String>(), accepted)
+        }
+        // Switch chats, recompose, and verify a subsequent launch succeeds with a fresh origin and distinct pick.
+        composeRule.runOnIdle { chat.value = "other-chat" }
+        composeRule.waitForIdle()
         composeRule.runOnIdle { checkNotNull(launcher).launch(input) }
-        deliver()
+        deliver(retrySelection)
         composeRule.runOnIdle {
             assertEquals(1, unavailableCount)
-            assertEquals(listOf(selection.toString()), accepted)
+            assertEquals(listOf(retrySelection.toString()), accepted)
         }
     }
 
@@ -221,7 +296,10 @@ private class PickerFixture<I, O>(
                                 contract,
                                 "4:${account.value}:${chat.value}",
                                 isCurrent = { account.value == "picker-account" },
-                                onLaunchUnavailable = { unavailableCount += 1 },
+                                onLaunchUnavailable = {
+                                    unavailableCount += 1
+                                    onUnavailableProbe?.invoke()
+                                },
                             ) { result -> selections = selections + result.toString() }
                         accepted = selections
                     }
@@ -236,8 +314,8 @@ private class PickerFixture<I, O>(
         composeRule.waitForIdle()
     }
 
-    private fun deliver() {
-        composeRule.runOnIdle { registry.dispatchResult(registry.requestCode, selection) }
+    private fun deliver(value: O = selection) {
+        composeRule.runOnIdle { registry.dispatchResult(registry.requestCode, value) }
         composeRule.waitForIdle()
     }
 }
