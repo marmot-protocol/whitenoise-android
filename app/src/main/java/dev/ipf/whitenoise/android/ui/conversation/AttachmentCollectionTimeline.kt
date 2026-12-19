@@ -94,7 +94,7 @@ internal fun collectionTimeline(
 }
 
 /** The live operations of one conversation for [account], oldest first, without admitting or finished ones. */
-private fun Map<String, AttachmentCollectionOperation>.forConversation(
+internal fun Map<String, AttachmentCollectionOperation>.forConversation(
     account: String?,
     groupIdHex: String,
 ): List<AttachmentCollectionOperation> =
@@ -124,7 +124,7 @@ internal fun ConversationController.liveCollectionTimeline(): AttachmentCollecti
 }
 
 /** The bound account when it is the active one and the group is still usable, else null. */
-private fun ConversationController.collectionAccount(): String? =
+internal fun ConversationController.collectionAccount(): String? =
     boundAccountRef?.takeIf { it == appState.activeAccountRef && !group.isRetired && !group.unrecoverable }
 
 /** Collects the registry and projects this conversation's pending rows against the rendered timeline. */

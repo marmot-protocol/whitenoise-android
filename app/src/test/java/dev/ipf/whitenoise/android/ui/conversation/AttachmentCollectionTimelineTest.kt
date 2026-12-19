@@ -15,11 +15,48 @@ import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.resumedWithout
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.state.withChunkState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AttachmentCollectionTimelineTest {
+    /** Paging reuses pending row counts until an operation, the rendered rows, or the active owner changes. */
+    @Test
+    fun pagingCountsFollowCollectionHandoffsAndOwnerChanges() {
+        val operation = operation()
+        val registered = MutableStateFlow(mapOf(operation.id to operation))
+        val pagingRows = ConversationPagingRows(registered)
+        val initial = CountingPagingTimeline(listOf(message("ordinary", "ordinary", MessageStatus.Sent)))
+        val queued = pagingRows.read(initial, false, operation.accountRef, operation.groupIdHex)
+        assertEquals(2, queued.pendingAttachmentCount)
+        val initialRowReads = initial.rowsRead
+        assertTrue(initialRowReads > 0)
+        repeat(120) {
+            val current = pagingRows.read(initial, false, operation.accountRef, operation.groupIdHex)
+            assertEquals(2, current.pendingAttachmentCount)
+        }
+        assertEquals(initialRowReads, initial.rowsRead)
+
+        val bridgeKey = operation.presentationId(operation.chunks.first())
+        val confirmed = listOf(message("confirmed", bridgeKey, MessageStatus.Sent))
+        val handedOff = pagingRows.read(confirmed, false, operation.accountRef, operation.groupIdHex)
+        assertEquals(1, handedOff.pendingAttachmentCount)
+
+        val finished =
+            operation.chunks.fold(operation) { current, chunk ->
+                current.withChunkState(chunk.id, CollectionChunkState.ACCEPTED, CollectionItemState.PUBLISHED, 1L)
+            }
+        registered.value = mapOf(operation.id to finished)
+        val completed = pagingRows.read(confirmed, false, operation.accountRef, operation.groupIdHex)
+        assertEquals(0, completed.pendingAttachmentCount)
+        registered.value = mapOf(operation.id to operation)
+        val active = pagingRows.read(confirmed, false, operation.accountRef, operation.groupIdHex)
+        assertEquals(1, active.pendingAttachmentCount)
+        assertEquals(0, pagingRows.read(confirmed, false, null, operation.groupIdHex).pendingAttachmentCount)
+    }
+
     /** The whole plan shows at once, with the album grouped. */
     @Test
     fun showsTheEntireOrderedPlanAndGroupsTheAlbumBeforeSeeding() {
