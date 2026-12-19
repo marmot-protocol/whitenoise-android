@@ -8,9 +8,13 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.listSaver
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val TAG = "WNContactShare"
 
@@ -233,3 +237,28 @@ private fun readPrimaryEmail(
             }
         email
     }.getOrNull()
+
+/** Reads a picked phone-row contact off the main thread and delivers it only while [isOwnerCurrent] holds. */
+@Suppress("FunctionNaming", "LongParameterList") // Compose side-effect helper extracted from ConversationScreen.
+@Composable
+internal fun ContactShareReadEffect(
+    pendingContactUri: String?,
+    origin: String,
+    contentResolver: ContentResolver,
+    isOwnerCurrent: () -> Boolean,
+    onClearPendingUri: () -> Unit,
+    onReadFailed: () -> Unit,
+    onContactReady: (SharedContact) -> Unit,
+) {
+    LaunchedEffect(pendingContactUri, origin) {
+        val uri = pendingContactUri ?: return@LaunchedEffect
+        val contact = withContext(Dispatchers.IO) { readSharedContact(contentResolver, Uri.parse(uri)) }
+        onClearPendingUri()
+        if (!isOwnerCurrent()) return@LaunchedEffect
+        if (contact == null || contact.isEmpty) {
+            onReadFailed()
+        } else {
+            onContactReady(contact)
+        }
+    }
+}

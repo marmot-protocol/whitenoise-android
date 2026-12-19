@@ -62,6 +62,38 @@
         "test_ids": [
           "CON-001"
         ]
+      },
+      {
+        "surface": "Missing contact picker recoverable notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "R.string.contact_picker_unavailable",
+        "test_ids": [
+          "MED-014"
+        ]
+      },
+      {
+        "surface": "Missing photo picker recoverable notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "R.string.photo_picker_unavailable",
+        "test_ids": [
+          "MED-014"
+        ]
+      },
+      {
+        "surface": "Missing document picker recoverable notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "R.string.document_picker_unavailable",
+        "test_ids": [
+          "MED-014"
+        ]
+      },
+      {
+        "surface": "Missing camera permission handler notice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt",
+        "anchor": "R.string.camera_unavailable",
+        "test_ids": [
+          "MED-014"
+        ]
       }
     ],
     "source_coverage": [

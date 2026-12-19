@@ -1211,6 +1211,9 @@
     <string name="contact_field_phone">Telefon</string>
     <string name="contact_field_email">E-posta</string>
     <string name="contact_read_failed">Kişi okunamadı</string>
+    <string name="contact_picker_unavailable">Kullanılabilir kişiler uygulaması yok</string>
+    <string name="photo_picker_unavailable">Kullanılabilir fotoğraf seçici yok</string>
+    <string name="document_picker_unavailable">Kullanılabilir dosya seçici yok</string>
     <string name="location_permission_denied">Konum izni reddedildi</string>
     <string name="media_no_app_to_open">Bu dosyayı açacak uygulama yok</string>
     <string name="media_couldnt_open">Dosya açılamadı</string>

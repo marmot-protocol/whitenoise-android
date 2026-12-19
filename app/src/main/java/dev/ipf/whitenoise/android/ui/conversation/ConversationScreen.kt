@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -119,13 +118,13 @@ import dev.ipf.whitenoise.android.ui.conversation.messages.rememberKeptMessagesC
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberTtsQuickTransportViewportLock
 import dev.ipf.whitenoise.android.ui.conversation.nostr.rememberConversationEventCardResolver
 import dev.ipf.whitenoise.android.ui.conversation.share.ContactPreviewScreen
+import dev.ipf.whitenoise.android.ui.conversation.share.ContactShareReadEffect
 import dev.ipf.whitenoise.android.ui.conversation.share.LocationPickerScreen
 import dev.ipf.whitenoise.android.ui.conversation.share.PickContactPhoneRow
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.SharedContactSaver
 import dev.ipf.whitenoise.android.ui.conversation.share.formatLocationShareText
 import dev.ipf.whitenoise.android.ui.conversation.share.locationGrantAllowsSharing
-import dev.ipf.whitenoise.android.ui.conversation.share.readSharedContact
 import dev.ipf.whitenoise.android.ui.conversation.share.sendSharedUsers
 import dev.ipf.whitenoise.android.ui.conversation.stickers.StickerSheet
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
@@ -1123,6 +1122,7 @@ internal fun ConversationScreen(
             ActivityResultContracts.PickMultipleVisualMedia(maxItems = remember { photoPickerItemLimit() }),
             attachmentOrigin,
             attachmentOwnerCurrent,
+            onLaunchUnavailable = { appState.present(R.string.photo_picker_unavailable) },
         ) { uris ->
             if (uris.isEmpty()) return@rememberOriginGuardedResultLauncher
             // Append rather than replace so a follow-up "Add more" tile-pick
@@ -1152,6 +1152,7 @@ internal fun ConversationScreen(
             ActivityResultContracts.RequestPermission(),
             attachmentOrigin,
             attachmentOwnerCurrent,
+            onLaunchUnavailable = { appState.present(R.string.camera_unavailable) },
         ) { granted ->
             if (granted) launchCameraCapture()
         }
@@ -1186,27 +1187,22 @@ internal fun ConversationScreen(
             PickContactPhoneRow(),
             attachmentOrigin,
             attachmentOwnerCurrent,
+            onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) },
         ) { contactUri ->
             if (contactUri != null) pendingContactUri = contactUri.toString()
         }
-    LaunchedEffect(pendingContactUri, attachmentOrigin) {
-        val uri = pendingContactUri ?: return@LaunchedEffect
-        val contact =
-            withContext(Dispatchers.IO) {
-                readSharedContact(context.contentResolver, android.net.Uri.parse(uri))
-            }
-        pendingContactUri = null
-        if (appState.activeAccountRef != conversationAccountRef ||
-            appState.runtimeGeneration != attachmentRuntime
-        ) {
-            return@LaunchedEffect
-        }
-        if (contact == null || contact.isEmpty) {
-            appState.present(R.string.contact_read_failed)
-        } else {
-            pendingContactShare = contact
-        }
-    }
+    ContactShareReadEffect(
+        pendingContactUri = pendingContactUri,
+        origin = attachmentOrigin,
+        contentResolver = context.contentResolver,
+        isOwnerCurrent = {
+            appState.activeAccountRef == conversationAccountRef &&
+                appState.runtimeGeneration == attachmentRuntime
+        },
+        onClearPendingUri = { pendingContactUri = null },
+        onReadFailed = { appState.present(R.string.contact_read_failed) },
+        onContactReady = { pendingContactShare = it },
+    )
 
     @Suppress("MaxLineLength")
     fun hasLocationGrant(permission: String): Boolean = ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -1216,6 +1212,7 @@ internal fun ConversationScreen(
             ActivityResultContracts.RequestMultiplePermissions(),
             attachmentOrigin,
             attachmentOwnerCurrent,
+            onLaunchUnavailable = { appState.present(R.string.location_permission_denied) },
         ) { grants ->
             val allowed = locationGrantAllowsSharing(grants)
             if (allowed) locationPickerOpen = true
@@ -1234,6 +1231,7 @@ internal fun ConversationScreen(
             ActivityResultContracts.OpenMultipleDocuments(),
             attachmentOrigin,
             attachmentOwnerCurrent,
+            onLaunchUnavailable = { appState.present(R.string.document_picker_unavailable) },
         ) { uris ->
             if (uris.isEmpty()) return@rememberOriginGuardedResultLauncher
             // Every occurrence counts, a file picked twice included, so nothing leaves the pick unreported.

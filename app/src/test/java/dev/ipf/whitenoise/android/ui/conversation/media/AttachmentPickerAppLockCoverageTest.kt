@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -43,6 +44,7 @@ class AttachmentPickerAppLockCoverageTest {
             "val imagePickerLauncher =",
             "val cameraPermissionLauncher =",
             "val contactPickerLauncher =",
+            "val locationPermissionLauncher =",
             "val documentPickerLauncher =",
         ).forEach { declaration ->
             val body = source.substringAfter(declaration).take(GUARDED_DECLARATION_WINDOW)
@@ -50,9 +52,22 @@ class AttachmentPickerAppLockCoverageTest {
                 "$declaration must keep its origin across lock disposal",
                 "rememberOriginGuardedResultLauncher(" in body,
             )
+            assertTrue(
+                "$declaration must handle ActivityNotFoundException without crashing the chat",
+                "onLaunchUnavailable =" in body,
+            )
         }
         assertTrue("a full shelf must explain a refused capture", "onRejected =" in source)
     }
+
+    /** Missing contact picker notifies recovery, clears the failed origin, and lets a later launch succeed. */
+    @Test fun missingContactPickerRecoversAndAcceptsLaterLaunch() = contacts().exerciseMissingHandlerThenSuccess()
+
+    /** Missing photo picker notifies recovery, clears the failed origin, and lets a later launch succeed. */
+    @Test fun missingPhotoPickerRecoversAndAcceptsLaterLaunch() = photos().exerciseMissingHandlerThenSuccess()
+
+    /** Missing document picker notifies recovery, clears the failed origin, and lets a later launch succeed. */
+    @Test fun missingDocumentPickerRecoversAndAcceptsLaterLaunch() = documents().exerciseMissingHandlerThenSuccess()
 
     /** A photo selection accepted before lock disposal reaches its chat once after unlock. */
     @Test fun photoResultBeforeLockAttachesOnce() = photos().exercise(PickerOrdering.BeforeLock)
@@ -112,7 +127,7 @@ class AttachmentPickerAppLockCoverageTest {
         )
 }
 
-private const val GUARDED_DECLARATION_WINDOW = 160
+private const val GUARDED_DECLARATION_WINDOW = 320
 
 /** One lock/result ordering for a guarded picker request. */
 internal enum class PickerOrdering {
@@ -137,7 +152,32 @@ private class PickerFixture<I, O>(
     private val chat = mutableStateOf("picker-chat")
     private var launcher: OriginGuardedResultLauncher<I>? = null
     private var accepted = emptyList<String>()
+    private var unavailableCount = 0
     private var composed = false
+
+    /**
+     * Fails the first launch with [ActivityNotFoundException], verifies the failed origin was cleared
+     * (so a late delivery is dropped) and recovery was notified, then launches again and accepts once.
+     */
+    fun exerciseMissingHandlerThenSuccess() {
+        registry.failNextLaunches = 1
+        mount()
+        composeRule.runOnIdle { checkNotNull(launcher).launch(input) }
+        composeRule.runOnIdle {
+            assertEquals("missing picker must invoke recovery notice once", 1, unavailableCount)
+            assertEquals("failed launch must not deliver anything", emptyList<String>(), accepted)
+        }
+        // A stray platform delivery for the failed request code must be dropped because its origin cleared.
+        deliver()
+        composeRule.runOnIdle { assertEquals(emptyList<String>(), accepted) }
+        // A subsequent launch succeeds with a fresh origin and delivers its selection once.
+        composeRule.runOnIdle { checkNotNull(launcher).launch(input) }
+        deliver()
+        composeRule.runOnIdle {
+            assertEquals(1, unavailableCount)
+            assertEquals(listOf(selection.toString()), accepted)
+        }
+    }
 
     /** Launches, applies [ordering], unlocks and checks the selection landed only at its origin, once. */
     fun exercise(ordering: PickerOrdering) {
@@ -181,6 +221,7 @@ private class PickerFixture<I, O>(
                                 contract,
                                 "4:${account.value}:${chat.value}",
                                 isCurrent = { account.value == "picker-account" },
+                                onLaunchUnavailable = { unavailableCount += 1 },
                             ) { result -> selections = selections + result.toString() }
                         accepted = selections
                     }
@@ -207,6 +248,7 @@ private class PickerRegistry :
     ActivityResultRegistryOwner {
     override val activityResultRegistry: ActivityResultRegistry get() = this
     var requestCode = 0
+    var failNextLaunches = 0
 
     override fun <I, O> onLaunch(
         requestCode: Int,
@@ -215,5 +257,9 @@ private class PickerRegistry :
         options: ActivityOptionsCompat?,
     ) {
         this.requestCode = requestCode
+        if (failNextLaunches > 0) {
+            failNextLaunches -= 1
+            throw ActivityNotFoundException("No Activity found to handle $contract")
+        }
     }
 }
