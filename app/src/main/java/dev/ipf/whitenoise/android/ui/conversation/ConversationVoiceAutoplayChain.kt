@@ -11,10 +11,12 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Continues playback when the next visible message in this chat contains a voice note. */
@@ -31,6 +33,7 @@ internal fun ConversationVoiceAutoplayChainEffect(
     val context = LocalContext.current
     DisposableEffect(controller, chatId) {
         val ownerKey = controller.group.groupIdHex
+        var pendingAutoplayJob: Job? = null
         val unregister =
             dev.ipf.whitenoise.android.audio.VoicePlaybackController.registerCompletionCallback(
                 ownerKey,
@@ -42,36 +45,43 @@ internal fun ConversationVoiceAutoplayChainEffect(
                     } ?: return@registerCompletionCallback
                 val idx = audioEntry.index
                 val ref = audioEntry.value
-                scope.launch {
-                    val mine = controller.isMessageMine(nextMsg.record)
-                    val file =
-                        runCatching {
-                            materializeVoiceAttachment(
-                                context = context,
-                                controller = controller,
-                                messageIdHex = nextMsg.record.messageIdHex,
-                                attachmentIndex = idx,
-                                reference = ref,
-                                mine = mine,
-                                allowWhileBackgrounded = true,
-                            )
-                        }.getOrNull() ?: return@launch
-                    val source =
-                        controller.voicePlaybackSource(appState, nextMsg.record.messageIdHex, groupTitleCopy)
-                            ?: run {
-                                EphemeralPlaybackStore.retireIfTracked(file)
-                                return@launch
-                            }
+                val expectedGeneration =
                     dev.ipf.whitenoise.android.audio.VoicePlaybackController
-                        .play(
-                            voicePlaybackKey(nextMsg.record.messageIdHex, idx, ref.sourceEpoch),
-                            file,
-                            ownerKey = ownerKey,
-                            source = source,
-                        )
-                }
+                        .currentPlaybackGeneration()
+                pendingAutoplayJob?.cancel()
+                pendingAutoplayJob =
+                    scope.launch {
+                        val mine = controller.isMessageMine(nextMsg.record)
+                        val file =
+                            runCatchingCancellable {
+                                materializeVoiceAttachment(
+                                    context = context,
+                                    controller = controller,
+                                    messageIdHex = nextMsg.record.messageIdHex,
+                                    attachmentIndex = idx,
+                                    reference = ref,
+                                    mine = mine,
+                                    allowWhileBackgrounded = true,
+                                )
+                            }.getOrNull() ?: return@launch
+                        val source =
+                            controller.voicePlaybackSource(appState, nextMsg.record.messageIdHex, groupTitleCopy)
+                                ?: run {
+                                    EphemeralPlaybackStore.retireIfTracked(file)
+                                    return@launch
+                                }
+                        dev.ipf.whitenoise.android.audio.VoicePlaybackController
+                            .play(
+                                voicePlaybackKey(nextMsg.record.messageIdHex, idx, ref.sourceEpoch),
+                                file,
+                                ownerKey = ownerKey,
+                                source = source,
+                                expectedGeneration = expectedGeneration,
+                            )
+                    }
             }
         onDispose {
+            pendingAutoplayJob?.cancel()
             unregister()
         }
     }
