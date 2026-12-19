@@ -4,6 +4,8 @@ import dev.ipf.whitenoise.android.media.EphemeralPlaybackSlot
 import dev.ipf.whitenoise.android.media.EphemeralPlaybackStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -226,6 +228,64 @@ class VoicePlaybackControllerCancellationTest {
             entry.file.delete()
         }
     }
+
+    /** Manual play queued while autoplay is preparing advances the generation and supersedes autoplay before start. */
+    @Test
+    fun manualPlayQueuedDuringAutoplayPreparationSupersedesAutoplayBeforeStart() =
+        runBlocking {
+            attachWithNoisyRoutes()
+            val autoplayPlayer = PreparedProbePlayer()
+            val manualPlayer = PreparedProbePlayer()
+            val autoplayPreparing = CountDownLatch(1)
+            val releaseAutoplayPrepare = CountDownLatch(1)
+            setControllerField(
+                "playerFactory",
+                VoicePlaybackPlayer.Factory { _, file ->
+                    if (file.name == "autoplay.amr") {
+                        autoplayPreparing.countDown()
+                        releaseAutoplayPrepare.awaitSignal("autoplay prepare was never released")
+                        autoplayPlayer
+                    } else {
+                        manualPlayer
+                    }
+                },
+            )
+
+            val capturedAtCompletion = VoicePlaybackController.currentPlaybackGeneration()
+            val autoplayRequest =
+                async(Dispatchers.Default) {
+                    VoicePlaybackController.play(
+                        key = "autoplay-note",
+                        file = File("autoplay.amr"),
+                        expectedGeneration = capturedAtCompletion,
+                    )
+                }
+            autoplayPreparing.awaitSignal("autoplay never entered preparation")
+            val generationWhileAutoplayPrepares = VoicePlaybackController.currentPlaybackGeneration()
+
+            val manualRequest =
+                async(Dispatchers.Default) {
+                    VoicePlaybackController.play(
+                        key = "manual-note",
+                        file = File("manual.amr"),
+                    )
+                }
+            val deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (VoicePlaybackController.currentPlaybackGeneration() == generationWhileAutoplayPrepares) {
+                assertTrue("manual play never recorded its generation before waiting", System.nanoTime() < deadlineNs)
+                Thread.yield()
+            }
+            releaseAutoplayPrepare.countDown()
+
+            assertEquals(VoicePlaybackController.PlaybackStartResult.Superseded, autoplayRequest.await())
+            assertEquals(0, autoplayPlayer.startCount)
+            assertTrue("superseded autoplay player must be released", autoplayPlayer.released)
+
+            assertEquals(VoicePlaybackController.PlaybackStartResult.Started, manualRequest.await())
+            assertEquals(1, manualPlayer.startCount)
+            assertFalse(manualPlayer.released)
+            assertEquals("manual-note", VoicePlaybackController.state.value.key)
+        }
 }
 
 /** Records release and start calls on a prepared player that never begins playing. */

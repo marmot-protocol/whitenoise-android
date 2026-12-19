@@ -246,16 +246,19 @@ object VoicePlaybackController {
         ownerKey: String? = null,
         source: VoicePlaybackSource? = null,
         expectedGeneration: Long? = null,
-    ): PlaybackStartResult =
-        playSerializer.withSerializedPlayback {
+    ): PlaybackStartResult {
+        val claimedGeneration = if (expectedGeneration == null) nextPlaybackGeneration() else null
+        return playSerializer.withSerializedPlayback {
             ephemeralHold.withPreparedFile(file, { player != null }) {
-                if (expectedGeneration != null && !playbackRequests.isCurrent(expectedGeneration)) {
+                val fence = expectedGeneration ?: claimedGeneration
+                if (fence != null && !playbackRequests.isCurrent(fence)) {
                     PlaybackStartResult.Superseded
                 } else {
-                    playLocked(key, file, ownerKey, source)
+                    playLocked(key, file, ownerKey, source, claimedGeneration)
                 }
             }
         }
+    }
 
     /** Prepares one player and publishes it only while this request remains newest. */
     private suspend fun playLocked(
@@ -263,11 +266,10 @@ object VoicePlaybackController {
         file: File,
         ownerKey: String?,
         source: VoicePlaybackSource?,
+        claimedGeneration: Long?,
     ): PlaybackStartResult {
-        val playGeneration = nextPlaybackGeneration()
-        // A user tap after transient loss must not wait forever for an OEM to
-        // deliver AUDIOFOCUS_GAIN. Drop the retained request so requestFocus()
-        // below performs a fresh arbitration and can still deny us cleanly.
+        val playGeneration = claimedGeneration ?: nextPlaybackGeneration()
+        // Drop any retained transient-loss request so requestFocus() arbitrates fresh.
         if (resumeOnAudioFocusGain) abandonFocus()
         clearAudioFocusInterruption(restoreVolume = true)
         val previousSource = _state.value.source
@@ -279,11 +281,8 @@ object VoicePlaybackController {
                     it.messageIdHex == source.messageIdHex
             } ?: (source == null)
         if (currentKey == key && player != null && sameSource) {
-            // User-paused playback abandons focus, so reacquire it before
-            // resuming. A user retry after transient loss also arrives here
-            // after dropping its retained request above.
+            // Reacquire focus when resuming after user pause or transient loss.
             if (!requestFocus()) {
-                // Focus denied — stay paused rather than playing unfocused.
                 return PlaybackStartResult.FocusDenied
             }
             val activePlayer = player ?: return PlaybackStartResult.StartFailed

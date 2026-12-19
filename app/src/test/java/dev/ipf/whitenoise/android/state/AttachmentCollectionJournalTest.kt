@@ -340,9 +340,10 @@ class AttachmentCollectionJournalTest {
         assertTrue(folder.root.walkTopDown().none { it.isFile })
     }
 
-    /** A transient I/O read failure must preserve both the journal file and its private draft sources. */
+    /** A transient I/O read failure preserves valid sources within TTL and expires them once stale. */
     @Test
     fun transientReadFailurePreservesJournalRecordAndDraftSourcesAcrossReadAndSweep() {
+        now = 2L * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
         val cacheDir = folder.newFolder("cache")
         val sources = CollectionDraftSourceFiles(cacheDir)
         var failReads = false
@@ -359,23 +360,31 @@ class AttachmentCollectionJournalTest {
         val planned = operation(id = "transient-op")
         val written = planned.withChunkToken(planned.chunks[0].id, "tok", now)
         assertTrue(journal.write(written))
+        val journalFile = folder.root.walkTopDown().single { it.isFile && it.extension == "json" }
+        assertTrue(journalFile.setLastModified(now))
         val sharedDir = File(cacheDir, "shared_media").apply { mkdirs() }
+        val recognizedSourceName = "account_${"a".repeat(64)}_collection-${journalHash(written.id)}-0.bin"
         val draftSource =
-            File(sharedDir, "owner-collection-${journalHash(written.id)}-0.bin").apply {
+            File(sharedDir, recognizedSourceName).apply {
                 writeBytes(byteArrayOf(1, 2, 3))
-                setLastModified(0L)
+                assertTrue(setLastModified(now - ATTACHMENT_COLLECTION_JOURNAL_TTL_MS - 1_000L))
             }
 
         failReads = true
         assertTrue(journal.read(written.accountRef, written.groupIdHex).isEmpty())
         journal.sweepExpired()
-        assertTrue("unreadable journal record must not be deleted", folder.root.walkTopDown().any { it.isFile })
-        assertTrue("draft sources for unreadable journal must survive sweep", draftSource.exists())
+        assertTrue("unreadable journal record must not be deleted", journalFile.exists())
+        assertTrue("unexpired unreadable journal must protect orphan-eligible draft source", draftSource.exists())
 
         failReads = false
         val restored = journal.read(written.accountRef, written.groupIdHex).single()
         assertEquals("tok", restored.nextChunk?.clientToken)
         assertTrue(draftSource.exists())
+
+        failReads = true
+        now += ATTACHMENT_COLLECTION_JOURNAL_TTL_MS + 1_000L
+        journal.sweepExpired()
+        assertFalse("persistently unreadable journal past TTL must stop protecting draft source", draftSource.exists())
     }
 
     /** Malformed JSON records are still cleaned up on read and sweep. */

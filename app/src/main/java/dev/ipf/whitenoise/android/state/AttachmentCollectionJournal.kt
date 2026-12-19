@@ -124,9 +124,11 @@ internal class AttachmentCollectionJournal(
         root.walkBottomUp().filter(File::isFile).forEach { file ->
             if (file.extension == "json" && file.nameWithoutExtension in held) return@forEach
             when (readRecoverable(file, now)) {
-                is RecordReadOutcome.Valid,
-                RecordReadOutcome.Unreadable,
-                -> held += file.nameWithoutExtension
+                is RecordReadOutcome.Valid -> held += file.nameWithoutExtension
+                RecordReadOutcome.Unreadable -> {
+                    val lastWrite = file.lastModified()
+                    if (lastWrite > 0L && now - lastWrite <= ttlMs) held += file.nameWithoutExtension
+                }
                 RecordReadOutcome.Removable -> deleteRecord(file)
             }
         }
