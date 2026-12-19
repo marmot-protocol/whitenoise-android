@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -168,6 +169,92 @@ class NativeAttachmentDemandTest {
                 )
             }
             assertEquals(1, feed.closes)
+        }
+
+    /**
+     * Background `Observe` leaves persisted `POLICY_BLOCKED(SIZE_LIMIT)` untouched, both explicit `Join` and `Retry`
+     * clear `size_blocked_max` via `downloadAttachmentAgain`, and `POLICY_BLOCKED(UNTRUSTED_HOST)` promotes explicitly.
+     */
+    @Test
+    fun persistedSizeLimitClearsOnExplicitJoinOrRetryWhileObserveLeavesItBlocked() =
+        runTest {
+            assertEquals(
+                AttachmentTransferStateFfi.POLICY_BLOCKED,
+                requestInteractiveAttachmentDemand(
+                    current = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    demandIntent = AttachmentDemandIntent.Observe,
+                    requestExplicit = { error("Observe must not call requestExplicit on SIZE_LIMIT") },
+                    retryTerminal = { error("Observe must not call downloadAttachmentAgain") },
+                    currentPolicyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                ),
+            )
+            assertEquals(
+                AttachmentTransferStateFfi.QUEUED,
+                requestInteractiveAttachmentDemand(
+                    current = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    demandIntent = AttachmentDemandIntent.Join,
+                    requestExplicit = { error("Join must clear persisted SIZE_LIMIT via downloadAttachmentAgain") },
+                    retryTerminal = { AttachmentTransferStateFfi.QUEUED },
+                    currentPolicyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                ),
+            )
+            assertEquals(
+                AttachmentTransferStateFfi.QUEUED,
+                requestInteractiveAttachmentDemand(
+                    current = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    demandIntent = AttachmentDemandIntent.Retry,
+                    requestExplicit = { error("Retry must clear SIZE_LIMIT through downloadAttachmentAgain") },
+                    retryTerminal = { AttachmentTransferStateFfi.QUEUED },
+                    currentPolicyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                ),
+            )
+            assertEquals(
+                AttachmentTransferStateFfi.QUEUED,
+                requestInteractiveAttachmentDemand(
+                    current = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                    demandIntent = AttachmentDemandIntent.Join,
+                    requestExplicit = { AttachmentTransferStateFfi.QUEUED },
+                    retryTerminal = { error("UNTRUSTED_HOST must use explicit promotion, not retry") },
+                    currentPolicyBlockReason = PolicyBlockReasonFfi.UNTRUSTED_HOST,
+                ),
+            )
+        }
+
+    /** Explicit hard-ceiling refusals must not retry a second time, while automatic policy refusals recover on tap. */
+    @Test
+    fun acquireOrRecoverByTapRecoversAutomaticPolicyBlockButNotExplicitHardCeiling() =
+        runTest {
+            var explicitCalls = 0
+            try {
+                acquireOrRecoverByTap(tapped = { true }) {
+                    explicitCalls += 1
+                    throw NativeAttachmentTerminalException(
+                        state = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                        demandRevision = NativeDemandRevision(appliedRevision = 1L, automaticDemand = false),
+                        policyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                    )
+                }
+                error("Explicit hard-ceiling refusal must rethrow without retrying")
+            } catch (expected: NativeAttachmentTerminalException) {
+                assertEquals(PolicyBlockReasonFfi.SIZE_LIMIT, expected.policyBlockReason)
+            }
+            assertEquals(1, explicitCalls)
+
+            var automaticCalls = 0
+            val recovered =
+                acquireOrRecoverByTap(tapped = { true }) { recovering ->
+                    automaticCalls += 1
+                    if (!recovering) {
+                        throw NativeAttachmentTerminalException(
+                            state = AttachmentTransferStateFfi.POLICY_BLOCKED,
+                            demandRevision = NativeDemandRevision(appliedRevision = 1L, automaticDemand = true),
+                            policyBlockReason = PolicyBlockReasonFfi.SIZE_LIMIT,
+                        )
+                    }
+                    "recovered"
+                }
+            assertEquals("recovered", recovered)
+            assertEquals(2, automaticCalls)
         }
 
     /** Extra reads fail so tests detect waits after a ready admission or completed transfer. */

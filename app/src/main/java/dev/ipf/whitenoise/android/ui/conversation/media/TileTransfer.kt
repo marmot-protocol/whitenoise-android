@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -40,17 +39,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCancellationState
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.NativeAttachmentProgress
+import dev.ipf.whitenoise.android.state.NativeTransferOutcome
 import dev.ipf.whitenoise.android.state.attachmentCancellationState
 import dev.ipf.whitenoise.android.state.attachmentFilePresentationState
+import dev.ipf.whitenoise.android.state.attachmentNativeOutcome
 import dev.ipf.whitenoise.android.state.attachmentNativeProgress
-import dev.ipf.whitenoise.android.state.attachmentNativeState
+import dev.ipf.whitenoise.android.state.attachmentRetryPending
 import dev.ipf.whitenoise.android.state.cancelAttachmentTransfer
-import dev.ipf.whitenoise.android.state.hasCachedAttachmentInMemory
 import dev.ipf.whitenoise.android.state.isSenderUntrustedForAutoDownload
 import dev.ipf.whitenoise.android.state.timelineMessageSender
 import dev.ipf.whitenoise.android.ui.icons.Icons
@@ -90,6 +91,7 @@ internal class TileTransfer(
     val storageBlockedLocally: Boolean = false,
     val untrustedSenderBlocked: Boolean = false,
     val idleRemoteReady: Boolean = false,
+    val localPolicyBlockReason: PolicyBlockReasonFfi? = null,
     val onCancel: () -> Unit,
 ) {
     /** The reader's Cancel was sent and the engine has not yet acknowledged it. */
@@ -129,28 +131,41 @@ internal class TileTransfer(
     val removed: Boolean get() = unobstructed && !failed && progress?.phase in LOCALLY_REMOVED_PHASES
 
     /**
-     * Automatic download is blocked because the sender is not in this account's trusted list; the tile offers an
-     * explicit one-off download action without trusting the sender once local availability probes settle.
+     * Actionable automatic policy block holding this remote attachment once local availability probes settle without
+     * local bytes: untrusted sender, external server, or automatic size limit.
      */
-    val untrustedSender: Boolean
+    val policyBlock: PolicyBlockReasonFfi?
         get() {
             val remoteOrSettledIdle =
                 state == AttachmentTransferState.Remote ||
                     (state == AttachmentTransferState.Resolving && idleRemoteReady)
-            return unobstructed &&
-                remoteOrSettledIdle &&
-                !failed &&
-                !active &&
-                !cancelled &&
-                !removed &&
-                (untrustedSenderBlocked || progress.isUntrustedSenderBlocked())
+            val eligible =
+                unobstructed && remoteOrSettledIdle && !suppressed && !failed && !active && !cancelled && !removed
+            if (!eligible) return null
+            progress.actionablePolicyBlockReason()?.let { return it }
+            if (progress.isNonActionablePolicyHold()) return null
+            return PolicyBlockReasonFfi.UNTRUSTED_SENDER.takeIf { untrustedSenderBlocked }
+                ?: localPolicyBlockReason.takeIf { it.isActionablePolicyBlock() }
         }
 
-    /** Only a deliberate retry recovers the body: it failed, the reader cancelled it, or this device removed it. */
-    val needsDeliberateRetry: Boolean get() = failed || cancelled || removed
+    /** True when an actionable automatic policy block requires an explicit one-tap download. */
+    val policyBlocked: Boolean get() = policyBlock != null
+
+    /**
+     * Automatic download is blocked because the sender is not in this account's trusted list; the tile offers an
+     * explicit one-off download action without trusting the sender once local availability probes settle.
+     */
+    val untrustedSender: Boolean get() = policyBlock == PolicyBlockReasonFfi.UNTRUSTED_SENDER
+
+    /**
+     * Only a deliberate recovery (`downloadAttachmentAgain`) unblocks this body: it failed, the reader cancelled it,
+     * this device removed it, or MDK persisted an automatic size block (`size_blocked_max`).
+     */
+    val needsDeliberateRetry: Boolean
+        get() = failed || cancelled || removed || policyBlock == PolicyBlockReasonFfi.SIZE_LIMIT
 
     /** The tile replaces its spinner or Download action with the transfer control. */
-    val visible: Boolean get() = cancelling || active || cancelled || failed || removed || untrustedSender
+    val visible: Boolean get() = cancelling || active || cancelled || failed || removed || policyBlocked
 
     /** Determinate only while the engine reports a trustworthy total for the body being received. */
     val fraction: Float? get() = progress?.fraction?.takeIf { unobstructed }
@@ -179,31 +194,30 @@ internal fun rememberTileTransfer(
     failedLocally: Boolean = false,
     storageBlockedLocally: Boolean = false,
     idleRemoteReady: Boolean = false,
+    policyBlockReason: PolicyBlockReasonFfi? = null,
+    interactiveActive: Boolean = false,
 ): TileTransfer {
     val key = "$messageIdHex#$attachmentIndex"
-    val initiallyAvailable =
-        remember(controller, key) { controller.hasCachedAttachmentInMemory(messageIdHex, attachmentIndex) }
-    val hostFlow =
-        remember(controller, key, initiallyAvailable) {
-            controller.attachmentTransferState(messageIdHex, attachmentIndex, initiallyAvailable)
-        }
-    DisposableEffect(controller, key, initiallyAvailable) {
-        onDispose { controller.releaseAttachmentTransferState(messageIdHex, attachmentIndex) }
-    }
-    val host by hostFlow.collectAsStateWithLifecycle()
+    val host = rememberTileHostTransferState(controller, messageIdHex, attachmentIndex)
     val cancellation by remember(controller, key) {
         controller.attachmentCancellationState(messageIdHex, attachmentIndex)
     }.collectAsStateWithLifecycle()
-    val observing = tileObservesNative(observeNative, mine, host)
+    val retryPending by remember(controller, key) {
+        controller.attachmentRetryPending(messageIdHex, attachmentIndex)
+    }.collectAsStateWithLifecycle(initialValue = false)
+    val activeObserve = observeNative || retryPending
+    val observing = tileObservesNative(activeObserve, mine, host)
     val observed by remember(controller, key, reference.ciphertextSha256, reference.sourceEpoch, observing) {
         if (observing) controller.attachmentNativeProgress(messageIdHex, attachmentIndex) else emptyFlow()
     }.collectAsStateWithLifecycle(initialValue = null)
-    val probing = tileProbesNative(observing, mine, host)
+    val probing = tileProbesNative(observing, mine, host, idleRemoteReady)
     val probed = rememberTileProbedPhase(controller, messageIdHex, attachmentIndex, reference, probing)
-    val native = if (observing) observed else locallyRemovedProgress(probed)
-    val state =
-        attachmentFilePresentationState(tileHostState(host, native, observeNative && !mine), native, cancellation)
+    val effectiveObserved = observed.suppressStalePolicyBlock(interactiveActive || retryPending, activeObserve)
+    val native = if (observing) effectiveObserved else probedTileProgress(probed)
+    val effectiveHost = tileHostState(host, native, activeObserve && !mine, retryPending && !mine)
+    val state = attachmentFilePresentationState(effectiveHost, native, cancellation)
     val untrusted = !mine && controller.isSenderUntrustedForAutoDownload(controller.timelineMessageSender(messageIdHex))
+    val sanitizedLocalReason = policyBlockReason.takeUnless { mine && it == PolicyBlockReasonFfi.UNTRUSTED_SENDER }
     val cancel =
         remember(controller, messageIdHex, attachmentIndex) {
             { controller.cancelAttachmentTransfer(messageIdHex, attachmentIndex) }
@@ -217,6 +231,7 @@ internal fun rememberTileTransfer(
         storageBlockedLocally,
         untrusted,
         idleRemoteReady,
+        sanitizedLocalReason,
         cancel,
     ) {
         TileTransfer(
@@ -228,12 +243,13 @@ internal fun rememberTileTransfer(
             storageBlockedLocally,
             untrusted,
             idleRemoteReady,
+            sanitizedLocalReason,
             cancel,
         )
     }
 }
 
-/** Reads an idle tile's native phase once per media cache change so locally removed bodies offer Download again. */
+/** Reads an idle tile's native outcome once per media cache change to recover removed, cancelled, or policy states. */
 @Composable
 private fun rememberTileProbedPhase(
     controller: ConversationController,
@@ -241,9 +257,12 @@ private fun rememberTileProbedPhase(
     attachmentIndex: Int,
     reference: MediaAttachmentReferenceFfi,
     probing: Boolean,
-): AttachmentTransferStateFfi? {
-    val revision by controller.appState.mediaCacheRevision.collectAsStateWithLifecycle()
-    val probed by produceState<AttachmentTransferStateFfi?>(
+): NativeTransferOutcome? {
+    val cacheRevision by controller.appState.mediaCacheRevision.collectAsStateWithLifecycle()
+    val outcomeRevision by controller.attachmentTransfers.outcomeReadRevision.collectAsStateWithLifecycle()
+    val revision = cacheRevision to outcomeRevision
+    val referenceKey = "${reference.sourceEpoch}:${reference.ciphertextSha256}"
+    val probed by produceState<NativeTransferOutcome?>(
         null,
         controller,
         messageIdHex,
@@ -252,7 +271,7 @@ private fun rememberTileProbedPhase(
         reference.sourceEpoch,
         probing,
         revision,
-    ) { value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null }
+    ) { value = if (probing) controller.attachmentNativeOutcome(messageIdHex, attachmentIndex, referenceKey) else null }
     return probed.takeIf { probing }
 }
 
@@ -293,13 +312,17 @@ internal fun locallyRemovedProgress(phase: AttachmentTransferStateFfi?): NativeA
 
 /**
  * Whether an idle tile reads its native phase once: received media the cache cannot fill and that no feed already
- * watches, so a body this device removed is told apart from one never downloaded.
+ * watches, so locally removed, cancelled, or persisted policy-blocked bodies stay distinct from never-downloaded ones.
  */
 internal fun tileProbesNative(
     observing: Boolean,
     mine: Boolean,
     host: AttachmentTransferState,
-): Boolean = !observing && !mine && host == AttachmentTransferState.Remote
+    idleRemoteReady: Boolean = false,
+): Boolean =
+    !observing &&
+        !mine &&
+        (host == AttachmentTransferState.Remote || (host == AttachmentTransferState.Resolving && idleRemoteReady))
 
 /**
  * A tile restarts its download without the coordinator that publishes Downloading for a file card, so a Cancelled left
@@ -311,31 +334,33 @@ internal fun tileHostState(
     host: AttachmentTransferState,
     native: NativeAttachmentProgress?,
     materializing: Boolean,
+    retryPending: Boolean = false,
 ): AttachmentTransferState =
-    if (host == AttachmentTransferState.Cancelled &&
-        materializing &&
-        native?.phase != AttachmentTransferStateFfi.CANCELLED
-    ) {
-        AttachmentTransferState.Remote
-    } else {
-        host
+    when {
+        retryPending -> AttachmentTransferState.Downloading
+        host == AttachmentTransferState.Cancelled &&
+            materializing &&
+            native?.phase != AttachmentTransferStateFfi.CANCELLED -> AttachmentTransferState.Remote
+        else -> host
     }
 
 /** The spoken and visible name of the tile's current transfer step, never presenting ciphertext completion as ready. */
 @Composable
-internal fun tileTransferDescription(transfer: TileTransfer): String =
-    when {
+internal fun tileTransferDescription(transfer: TileTransfer): String {
+    val policyBlock = transfer.policyBlock
+    return when {
         transfer.cancelling -> stringResource(R.string.media_cancelling_download)
         transfer.cancellation == AttachmentCancellationState.Unconfirmed ->
             stringResource(R.string.media_cancel_unconfirmed)
         transfer.cancelled -> stringResource(R.string.media_download_cancelled)
         transfer.storageBlocked -> stringResource(R.string.media_storage_blocked)
         transfer.failed -> stringResource(R.string.media_tap_to_retry)
-        transfer.untrustedSender -> stringResource(R.string.media_download_untrusted_sender)
+        policyBlock != null -> policyBlockDescription(policyBlock)
         else ->
             nativeProgressDescription(transfer.progress, transfer.state)
                 ?: stringResource(R.string.media_downloading)
     }
+}
 
 /**
  * The tile's single transfer control in a fixed 52 dp slot: a progress ring with a Cancel glyph while a transfer is
@@ -360,7 +385,8 @@ internal fun TileTransferControl(
         when {
             transfer.cancelling -> null
             transfer.active -> transfer.onCancel
-            transfer.untrustedSender -> onDownloadOnce ?: onRetry
+            transfer.needsDeliberateRetry -> onRetry
+            transfer.policyBlocked -> onDownloadOnce ?: onRetry
             else -> onRetry
         }
     val clickLabel = if (transfer.active) cancelLabel else retryLabel
@@ -439,7 +465,7 @@ internal fun TileTransferGlyph(
     val icon =
         when {
             transfer.active || transfer.cancelling -> Icons.Default.Close
-            transfer.cancelled || transfer.removed || transfer.untrustedSender -> Icons.Default.ArrowDownward
+            transfer.cancelled || transfer.removed || transfer.policyBlocked -> Icons.Default.ArrowDownward
             else -> Icons.Default.Refresh
         }
     Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(glyphSize))

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AttachmentCancellationState
 import dev.ipf.whitenoise.android.state.AttachmentTransferState
@@ -84,6 +85,7 @@ internal fun MediaFileBubbleContent(
     nativeProgress: NativeAttachmentProgress? = null,
     cancellationState: AttachmentCancellationState = AttachmentCancellationState.None,
     untrustedSenderBlocked: Boolean = false,
+    policyBlockReason: PolicyBlockReasonFfi? = null,
 ) {
     val progressDescription =
         transferState?.let {
@@ -95,7 +97,13 @@ internal fun MediaFileBubbleContent(
                         openPending && transferState == AttachmentTransferState.Available ->
                             stringResource(R.string.media_preparing_attachment)
                         transferState == AttachmentTransferState.StorageBlocked -> null
-                        else -> nativeProgressDescription(nativeProgress, transferState, untrustedSenderBlocked)
+                        else ->
+                            nativeProgressDescription(
+                                nativeProgress,
+                                transferState,
+                                untrustedSenderBlocked,
+                                policyBlockReason,
+                            )
                     }
             }
         }
@@ -111,6 +119,7 @@ internal fun MediaFileBubbleContent(
                 openPending = openPending,
                 fallbackTypeLabel = typeLabel,
                 untrustedSenderBlocked = untrustedSenderBlocked,
+                policyBlockReason = policyBlockReason,
             )
         }
     FileBubbleContent(

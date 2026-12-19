@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AttachmentTransferSnapshotFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AttachmentTransferStatusFfi
 import dev.ipf.marmotkit.AttachmentTransferSubscription
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformanceLayer
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
@@ -17,6 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 
 internal val NATIVE_TRANSFER_TERMINAL_FAILURES =
     setOf(
@@ -131,16 +133,12 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
         marmotIo {
             attachmentTransferSnapshot(request.accountRef, request.groupIdHex, listOf(ffiTarget))
         }
-    initial.items
-        .singleOrNull()
-        ?.also { diagnostics?.transferUpdate(it.state) }
-        ?.takeIf {
-            it.state == AttachmentTransferStateFfi.READY
-        }?.let {
-            if (hasNativeAttachment(resolved)) return resolved
-        }
+    val initialItem = initial.items.singleOrNull()
+    initialItem?.let { diagnostics?.transferUpdate(it.state) }
+    if (initialItem?.state == AttachmentTransferStateFfi.READY && hasNativeAttachment(resolved)) return resolved
 
     var demandRevision: NativeDemandRevision? = null
+    var demandPolicyBlockReason: PolicyBlockReasonFfi? = null
     awaitNativeAttachment(
         open = {
             MarmotNativeTransferFeed(
@@ -160,15 +158,19 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
         pausedGraceMillis = automaticPauseGrace(priority, demandIntent),
         escalated = escalated,
         demandRevision = { demandRevision },
+        demandPolicyBlockReason = { demandPolicyBlockReason },
     ) {
         // Admission runs in the attachment's Cancel/Retry lane, so a Cancel waits for a request already reaching MDK.
         attachmentUserActions.admit(request.cacheKey(), ticket, currentCoroutineContext().job) {
             // A tap made while this owner queued for a slot escalates it: it asks MDK explicitly, as a tap would.
             val automatic = priority == AttachmentDownloadPriority.Automatic
+            val askedAutomatic = automatic && !escalated()
             val intent = if (automatic) AttachmentDemandIntent.Join else demandIntent
-            demandRevision =
-                NativeDemandRevision(attachmentPermissionRefresh.permissions.appliedRevision(request.accountRef))
-            marmotIo { requestNativeDemand(request, ffiTarget, automatic && !escalated(), intent) }
+            val rev = attachmentPermissionRefresh.permissions.appliedRevision(request.accountRef)
+            demandRevision = NativeDemandRevision(rev, askedAutomatic)
+            marmotIo { requestNativeDemand(request, ffiTarget, askedAutomatic, intent) }
+                ?.also { demandPolicyBlockReason = it.policyBlockReason }
+                ?.state
         }
     }
     return resolved
@@ -196,13 +198,15 @@ internal suspend fun awaitNativeAttachment(
     pausedGraceMillis: Long? = null,
     escalated: () -> Boolean = { false },
     demandRevision: () -> NativeDemandRevision? = { null },
+    demandPolicyBlockReason: () -> PolicyBlockReasonFfi? = { null },
     demand: suspend () -> AttachmentTransferStateFfi?,
 ) {
     var owned: NativeTransferFeed? = null
     try {
         withContext(NonCancellable) { owned = open() }
         val pauseGrace = pausedGraceMillis?.let { PauseGrace(it, escalated) }
-        val observer = NativeTransferObserver(onDemand, onState, pauseGrace, demandRevision)
+        val observer =
+            NativeTransferObserver(onDemand, onState, pauseGrace, demandRevision, demandPolicyBlockReason)
         observeNativeAttachment(checkNotNull(owned), observer, demand)
     } finally {
         withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
@@ -216,7 +220,14 @@ internal suspend fun awaitNativeAttachment(
     onState: (AttachmentTransferStateFfi) -> Unit = {},
     demand: suspend () -> AttachmentTransferStateFfi?,
 ) {
-    val observer = NativeTransferObserver(onDemand, onState, pauseGrace = null, demandRevision = { null })
+    val observer =
+        NativeTransferObserver(
+            onDemand,
+            onState,
+            pauseGrace = null,
+            demandRevision = { null },
+            demandPolicyBlockReason = { null },
+        )
     feed.use { observeNativeAttachment(it, observer, demand) }
 }
 
@@ -226,12 +237,13 @@ private class PauseGrace(
     val escalated: () -> Boolean,
 )
 
-/** Per-observation hooks and shared demand revision passed to [observeNativeAttachment]. */
+/** Per-observation hooks and shared demand metadata passed to [observeNativeAttachment]. */
 private class NativeTransferObserver(
     val onDemand: () -> Unit,
     val onState: (AttachmentTransferStateFfi) -> Unit,
     val pauseGrace: PauseGrace?,
     val demandRevision: () -> NativeDemandRevision?,
+    val demandPolicyBlockReason: () -> PolicyBlockReasonFfi?,
 )
 
 /** Waits for one demanded acquisition after ownership has already been made cancellation-safe. */
@@ -242,29 +254,35 @@ private suspend fun observeNativeAttachment(
 ) {
     // The subscription starts with a pre-demand snapshot; it must not be
     // mistaken for the terminal outcome of the acquisition we are starting.
-    updates.nextState().also(observer.onState)
+    updates.nextOutcome().state.also(observer.onState)
     observer.onDemand()
     // MDK delivers a state change, READY included, as soon as it happens; only byte progress is spaced 250 ms apart.
-    var state = demand()?.also(observer.onState)
+    var outcome = demand()?.let { state -> NativeTransferOutcome(state, observer.demandPolicyBlockReason()) }
+    outcome?.state?.also(observer.onState)
     // A demand MDK left unrequested was never admitted, so no update would ever follow it.
-    if (state == AttachmentTransferStateFfi.NOT_REQUESTED) {
+    if (outcome?.state == AttachmentTransferStateFfi.NOT_REQUESTED) {
         throw NativeAttachmentNotAdmittedException(observer.demandRevision())
     }
-    while (state != AttachmentTransferStateFfi.READY) {
+    while (outcome?.state != AttachmentTransferStateFfi.READY) {
+        val state = outcome?.state
         if (state in NATIVE_TRANSFER_TERMINAL_FAILURES) {
-            throw NativeAttachmentTerminalException(requireNotNull(state), observer.demandRevision())
+            throw NativeAttachmentTerminalException(
+                requireNotNull(state),
+                observer.demandRevision(),
+                outcome.policyBlockReason,
+            )
         }
-        state =
+        outcome =
             if (state in NATIVE_TRANSFER_IDLE_STATES) {
                 // A paused transfer, or one waiting out its retry backoff, does no network work, so its download slot
                 // serves others until it moves on. It queues for one again only if the transfer still has work to do.
-                val idle = requireNotNull(state)
-                withDownloadSlotReleased(requeueAfter = ::stillTransferring) {
-                    val grace = observer.pauseGrace.takeIf { idle == AttachmentTransferStateFfi.PAUSED }
+                val idle = requireNotNull(outcome)
+                withDownloadSlotReleased(requeueAfter = { stillTransferring(it.state) }) {
+                    val grace = observer.pauseGrace.takeIf { idle.state == AttachmentTransferStateFfi.PAUSED }
                     updates.awaitIdleEnd(idle, observer.onState, grace)
                 }
             } else {
-                updates.nextState().also(observer.onState)
+                updates.nextOutcome().also { observer.onState(it.state) }
             }
     }
 }
@@ -278,19 +296,21 @@ private fun stillTransferring(state: AttachmentTransferStateFfi): Boolean =
     state != AttachmentTransferStateFfi.READY && state !in NATIVE_TRANSFER_TERMINAL_FAILURES
 
 /**
- * Returns the first state after [idle]. With a [grace], observation of a pause ends once it has lasted that long,
+ * Returns the first outcome after [idle]. With a [grace], observation of a pause ends once it has lasted that long,
  * unless the download was escalated meanwhile; without one, as for a visible bubble or a retry backoff, it waits for
  * as long as MDK keeps the transfer idle.
  */
 private suspend fun NativeTransferFeed.awaitIdleEnd(
-    idle: AttachmentTransferStateFfi,
+    idle: NativeTransferOutcome,
     onState: (AttachmentTransferStateFfi) -> Unit,
     grace: PauseGrace?,
-): AttachmentTransferStateFfi {
-    val idleEnd: suspend () -> AttachmentTransferStateFfi = {
-        var next = idle
-        while (next == idle) next = nextState().also(onState)
-        next
+): NativeTransferOutcome {
+    val latest = AtomicReference(idle)
+    val idleEnd: suspend () -> NativeTransferOutcome = {
+        while (latest.get().state == idle.state) {
+            latest.set(nextOutcome().also { onState(it.state) })
+        }
+        latest.get()
     }
     if (grace == null || grace.escalated()) return idleEnd()
     // The read keeps running past the grace, so a state it is receiving is never lost to a cancelled read.
@@ -301,21 +321,29 @@ private suspend fun NativeTransferFeed.awaitIdleEnd(
                 end.await()
             } else {
                 end.cancel()
-                throw NativeAttachmentPausedException()
+                throw NativeAttachmentPausedException(latest.get().policyBlockReason)
             }
     }
 }
 
-/** A complete one-target replacement is required before interpreting native progress. */
-internal suspend fun NativeTransferFeed.nextState(): AttachmentTransferStateFfi =
+/** Reads one complete one-target snapshot preserving both state and any typed policy-block reason. */
+internal suspend fun NativeTransferFeed.nextOutcome(): NativeTransferOutcome =
     // UniFFI wakes under a scheduler lock; dispatch before a resumed read polls it again.
     withContext(Dispatchers.IO) {
-        next()?.items?.singleOrNull()?.state ?: throw IOException("native attachment transfer closed")
+        next()?.items?.singleOrNull()?.let { NativeTransferOutcome(it.state, it.policyBlockReason) }
+            ?: throw IOException("native attachment transfer closed")
     }
 
-/** The host permission revision applied when a shared native acquisition issued its demand. */
+/** Native transfer state paired with any typed policy-block reason reported by MDK for that step. */
+internal data class NativeTransferOutcome(
+    val state: AttachmentTransferStateFfi,
+    val policyBlockReason: PolicyBlockReasonFfi? = null,
+)
+
+/** The host permission revision and demand mode applied when a shared native acquisition issued its demand. */
 internal data class NativeDemandRevision(
     val appliedRevision: Long?,
+    val automaticDemand: Boolean = true,
 )
 
 /** A native demand MDK left not requested: nothing was admitted and no update will follow. */
@@ -327,10 +355,13 @@ internal class NativeAttachmentNotAdmittedException(
  * Durable automatic work MDK kept paused past [NATIVE_AUTOMATIC_PAUSE_GRACE_MILLIS]. Ending observation frees the
  * download slot it held; the worker then re-checks the live policy before asking again.
  */
-internal class NativeAttachmentPausedException : IOException("native attachment transfer stayed paused")
+internal class NativeAttachmentPausedException(
+    val policyBlockReason: PolicyBlockReasonFfi? = null,
+) : IOException("native attachment transfer stayed paused")
 
 /** A terminal native acquisition must not be turned into a host transport retry. */
 internal class NativeAttachmentTerminalException(
     val state: AttachmentTransferStateFfi,
     val demandRevision: NativeDemandRevision? = null,
+    val policyBlockReason: PolicyBlockReasonFfi? = null,
 ) : IllegalStateException("native attachment transfer ended as $state")

@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -47,6 +48,7 @@ internal fun ConversationController.retryAttachmentTransfer(
     val token = appState.attachmentOpens.beginUserAction()
     // A Retry changes the native phase, so the card reads it again; replaced rather than removed, see the read.
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
+    attachmentTransfers.supersedeNativeOutcomeRead("$messageIdHex#$attachmentIndex")
     forgiveRetriedAttachment(messageIdHex, attachmentIndex)
     return appState.retryAttachmentDownload(
         request,
@@ -149,14 +151,22 @@ internal suspend fun ConversationController.readerDownloadParkedForStorage(
  * An actual Retry/Download again gesture may recover terminal work; ordinary Open/Save only joins. A reference the
  * engine has not projected yet re-runs [onAccepted], the caller's own download, rather than reporting a failure.
  */
+@Suppress("LongParameterList") // Carries message identity, presentation state, policy-block reason, and callbacks.
 internal fun ConversationController.performAttachmentUserAction(
     messageIdHex: String,
     attachmentIndex: Int,
     state: AttachmentTransferState,
     onAccepted: () -> Unit,
     onFailure: () -> Unit,
+    policyBlockReason: PolicyBlockReasonFfi? = null,
 ) {
-    if (attachmentActionNeedsRetry(state, automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex))) {
+    if (
+        attachmentActionNeedsRetry(
+            state,
+            automaticAttachmentDownloadSuppressed(messageIdHex, attachmentIndex),
+            policyBlockReason,
+        )
+    ) {
         retryAttachmentTransfer(
             messageIdHex,
             attachmentIndex,
@@ -165,17 +175,30 @@ internal fun ConversationController.performAttachmentUserAction(
                 onAccepted()
                 true
             },
-        ) { onFailure() }
+        ) { failure ->
+            attachmentTransfers.recordExplicitRetryFailure(
+                attachmentTransferKey(messageIdHex, attachmentIndex),
+                failure.failedTransferState(automatic = false),
+            )
+            onFailure()
+        }
     } else {
         onAccepted()
     }
 }
 
-/** Cancellation suppression blocks automatic restart without turning a verified local Open into Retry. */
+/** Cancellation suppression and automatic size blocks require deliberate recovery, never on verified local files. */
 internal fun attachmentActionNeedsRetry(
     state: AttachmentTransferState,
     automaticSuppressed: Boolean,
-): Boolean = state != AttachmentTransferState.Available && (state in DELIBERATE_RECOVERY_STATES || automaticSuppressed)
+    policyBlockReason: PolicyBlockReasonFfi? = null,
+): Boolean =
+    state != AttachmentTransferState.Available &&
+        (
+            state in DELIBERATE_RECOVERY_STATES ||
+                automaticSuppressed ||
+                policyBlockReason == PolicyBlockReasonFfi.SIZE_LIMIT
+        )
 
 /** Exposes acknowledgement separately from host detachment so a spinner cannot falsely imply a stopped socket. */
 internal fun ConversationController.attachmentCancellationState(
@@ -207,11 +230,16 @@ internal fun attachmentFilePresentationState(
                     native.retryAt,
                 ).toPresentationState()
                 .let { projected ->
-                    if (host == AttachmentTransferState.NotRetained && projected == AttachmentTransferState.Remote) {
-                        host
-                    } else {
-                        projected
-                    }
+                    val preserveNotRetained =
+                        host == AttachmentTransferState.NotRetained && projected == AttachmentTransferState.Remote
+                    val preserveExplicitFailure =
+                        host == AttachmentTransferState.Failed &&
+                            projected == AttachmentTransferState.Remote &&
+                            (
+                                native.phase == dev.ipf.marmotkit.AttachmentTransferStateFfi.POLICY_BLOCKED ||
+                                    native.phase == dev.ipf.marmotkit.AttachmentTransferStateFfi.NOT_REQUESTED
+                            )
+                    if (preserveNotRetained || preserveExplicitFailure) host else projected
                 }
     }
 

@@ -336,7 +336,8 @@ internal fun MediaVoiceBubble(
         )
     val materializationIntentState =
         rememberAttachmentMaterializationIntent(
-            identity = "$messageIdHex#$attachmentIndex",
+            identity =
+                attachmentIntentIdentity(controller, appState.runtimeGeneration, pillKey, reference.ciphertextSha256),
             policyAllowsMaterialization = policyAllowsMaterialization,
         )
     var materializationIntent by materializationIntentState
@@ -350,22 +351,32 @@ internal fun MediaVoiceBubble(
     ) {
         materializationIntent = materializationIntent.afterParkedDownloadFound()
     }
-    val hasLocal = localFile != null || cachedPlaintextOnEntry || retainedPlaintextOnEntry
-    val probesReady = cachedVoice.resolved.value && retained.resolved.value
-    val idleRemote = isIdleRemoteAttachment(startDownload, probesReady, hasLocal)
-    val transfer =
-        rememberVoiceTileTransfer(
-            controller,
-            messageIdHex,
-            attachmentIndex,
-            reference,
-            mine,
-            cancelledByReader,
-            startDownload,
-            idleRemote,
+    val materializationRequest =
+        VoiceAttachmentMaterializationRequest(
+            context = context,
+            controller = controller,
+            presentationOwner = presentationOwner,
+            messageIdHex = messageIdHex,
+            attachmentIndex = attachmentIndex,
+            reference = reference,
+            mine = mine,
+            priority = AttachmentDownloadPriority.Interactive,
         )
     var reloadToken by remember(pillKey, epoch) { mutableIntStateOf(0) }
+    val hasLocal = localFile != null || cachedPlaintextOnEntry || retainedPlaintextOnEntry
+    val probesReady = cachedVoice.resolved.value && retained.resolved.value
+    val voiceTransfer =
+        rememberVoiceTileTransferState(
+            materializationRequest,
+            cancelledByReader,
+            materializationIntentState,
+            policyAllowsMaterialization,
+            failed,
+            probesReady,
+            hasLocal,
+        ) { reloadToken++ }
     storageReadmissionEffect(controller, messageIdHex, attachmentIndex, parked = failed && storageFailed) {
+        voiceTransfer.clearPolicyBlock()
         failed = false
         storageFailed = false
         reloadToken++
@@ -407,18 +418,6 @@ internal fun MediaVoiceBubble(
                 ),
             )
     }
-
-    val materializationRequest =
-        VoiceAttachmentMaterializationRequest(
-            context = context,
-            controller = controller,
-            presentationOwner = presentationOwner,
-            messageIdHex = messageIdHex,
-            attachmentIndex = attachmentIndex,
-            reference = reference,
-            mine = mine,
-            priority = AttachmentDownloadPriority.Interactive,
-        )
 
     /** Plays a materialized voice file after validating it, re-materializing retained local clips when retired. */
     suspend fun playReadyVoice(file: java.io.File) {
@@ -463,11 +462,15 @@ internal fun MediaVoiceBubble(
         request = materializationRequest,
         retainedPlaintextOnEntry = retainedPlaintextOnEntry,
         onLoadingChanged = { loading = it },
-        onSucceeded = { failed = false },
+        onSucceeded = {
+            voiceTransfer.clearPolicyBlock()
+            failed = false
+        },
         onFailed = { cause ->
             Log.w("MediaVoiceBubble", "voice_auto_materialize_failed")
             markFailed(cause)
         },
+        onPolicyBlocked = voiceTransfer.recordPolicyBlock,
     )
 
     // A tapped download completes in place and never starts playback; the play button plays it afterwards.
@@ -479,6 +482,7 @@ internal fun MediaVoiceBubble(
         appState = appState,
         isReady = { localFile != null },
         ensureMaterialization = {
+            voiceTransfer.promoteInteractiveDownload()
             if (failed) {
                 failed = false
                 reloadToken++
@@ -487,15 +491,8 @@ internal fun MediaVoiceBubble(
         },
     )
 
-    // Surface a cached duration as soon as the file is materialized so the
-    // bubble shows "0:12" instead of "0:00" before the user taps Play.
-    LaunchedEffect(pillKey, epoch, localFile, presentationRuntime) {
-        val file = localFile ?: return@LaunchedEffect
-        if (totalDurationMs == 0) {
-            val probed = presentationRuntime.durationMs(file)
-            if (probed > 0) totalDurationMs = probed
-        }
-    }
+    // Surface a cached duration as soon as the file is materialized so the bubble shows "0:12" before tapping Play.
+    probeVoiceDurationEffect(pillKey, epoch, localFile, presentationRuntime, totalDurationMs) { totalDurationMs = it }
 
     Column {
         VoiceAttachmentContent(
@@ -522,7 +519,7 @@ internal fun MediaVoiceBubble(
                 },
             onCycleSpeed = presentationRuntime::cycleSpeed,
             onLongPress = onLongPress,
-            transfer = transfer.takeUnless { localFile != null },
+            transfer = voiceTransfer.transfer.takeUnless { localFile != null },
             sending = sending,
             onRetryTransfer = {
                 controller.retryAttachmentTransfer(

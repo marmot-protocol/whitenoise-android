@@ -23,6 +23,8 @@ import dev.ipf.whitenoise.android.media.isEphemeralPlaybackFileName
 import dev.ipf.whitenoise.android.media.scheduleDeleteCacheFileNowOrOnRelease
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
+import dev.ipf.whitenoise.android.state.attachmentTransferSlotKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -104,8 +106,11 @@ internal fun videoMaterializationEffect(
     val backgroundRetry = rememberBackgroundFenceRetry(binding.pillKey, binding.epoch)
     val materializationIntent = intentState.value
     LaunchedEffect(
+        binding.controller,
+        binding.appState.runtimeGeneration,
         binding.pillKey,
         binding.epoch,
+        binding.reference.ciphertextSha256,
         materializationIntent,
         cachedPlaintextOnEntry,
         state.reloadToken,
@@ -121,6 +126,52 @@ internal fun videoMaterializationEffect(
     }
 }
 
+/** Reconciles video policy blocks with local availability/cancel and re-admits once per newer allowing revision. */
+@Suppress("LongParameterList")
+@Composable
+internal fun videoPermissionRecoveryEffect(
+    binding: VideoTileBinding,
+    state: VideoTileState,
+    intentState: MutableState<AttachmentMaterializationIntent>,
+    policyAllowsMaterialization: Boolean,
+    hasLocal: Boolean,
+    cancelledByReader: Boolean,
+) {
+    val accountRef = binding.controller.boundAccountRef ?: binding.appState.activeAccountRef
+    val allowingRevision = rememberAppliedAllowingRevision(binding.appState, accountRef, MediaAutoDownloadType.Video)
+    val intent = intentState.value
+    val wasLocal = remember(state) { mutableStateOf(hasLocal) }
+    LaunchedEffect(state, hasLocal, cancelledByReader, intent, state.failed) {
+        val becameLocal = hasLocal && !wasLocal.value
+        wasLocal.value = hasLocal
+        if (hasLocal || cancelledByReader) state.clearPolicyBlock()
+        if (becameLocal && intent == AttachmentMaterializationIntent.Idle && !state.failed) {
+            intentState.value = intent.withPolicyAllowed(true)
+            state.reloadToken++
+        }
+    }
+    LaunchedEffect(
+        binding.controller,
+        binding.pillKey,
+        intent,
+        allowingRevision,
+        policyAllowsMaterialization,
+        state.failed,
+        state.lastPolicyRefusal,
+    ) {
+        if (intent == AttachmentMaterializationIntent.Interactive || state.failed) {
+            state.clearPolicyBlock()
+        }
+        val shouldReAdmit =
+            state.lastPolicyRefusal?.shouldReAdmit(intent, policyAllowsMaterialization, state.failed, allowingRevision)
+        if (shouldReAdmit == true) {
+            state.clearPolicyBlock()
+            intentState.value = intent.withPolicyAllowed(true)
+            state.reloadToken++
+        }
+    }
+}
+
 /** Runs serialized tile video materialization and maps cancellation, background fences, and errors. */
 @Suppress("LongParameterList", "SuspendFunSwallowedCancellation") // Rethrows real cancellation.
 private suspend fun runVideoTileMaterialization(
@@ -132,6 +183,9 @@ private suspend fun runVideoTileMaterialization(
     backgroundRetry: BackgroundFenceRetry,
 ) {
     val run = ++state.loadingRun
+    val accountRef = binding.controller.boundAccountRef ?: binding.appState.activeAccountRef
+    val permissions = binding.appState.attachmentPermissionRefresh.permissions
+    val startRevision = accountRef?.let(permissions::appliedRevision)
     state.loading = true
     try {
         val f =
@@ -152,6 +206,7 @@ private suspend fun runVideoTileMaterialization(
         }
         backgroundRetry.onSucceeded()
         binding.cacheAvailability.file.value = f
+        state.clearPolicyBlock()
         state.failed = false
     } catch (cancelled: CancellationException) {
         intentState.value = intentState.value.afterProducerCancellation(cancelled)
@@ -162,7 +217,16 @@ private suspend fun runVideoTileMaterialization(
     ) {
         currentCoroutineContext().ensureActive()
         intentState.value =
-            intentState.value.afterMaterializationFailure(error) { cause ->
+            materializationIntent.afterMaterializationFailure(
+                cause = error,
+                onPolicyBlocked = { reason ->
+                    val slotKey = attachmentTransferSlotKey(binding.messageIdHex, binding.attachmentIndex)
+                    binding.controller.attachmentTransfers.supersedeNativeOutcomeRead(slotKey)
+                    state.recordPolicyBlock(reason)
+                    state.lastPolicyRefusal = error.automaticRefusalMarker(startRevision)
+                },
+                currentIntent = intentState.value,
+            ) { cause ->
                 val tag = if (binding.gridTile) "MediaVideoGridTile" else "MediaVideoBubble"
                 val message =
                     if (binding.gridTile) "video_tile_auto_materialize_failed" else "video_auto_materialize_failed"

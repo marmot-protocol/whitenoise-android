@@ -11,11 +11,11 @@ import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
-import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.AttachmentPermissionPendingException
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ForegroundAutomaticAdmissionGuards
@@ -85,13 +85,7 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
             )
         fixture.enforceNativePermission = true
         controller = fixture.groupController()
-        fixture.state.attachmentOpens.setDestination(
-            AttachmentOpenDestination(
-                accountRef = ACCOUNT,
-                groupIdHex = GROUP,
-                navigationGeneration = 1L,
-            ),
-        )
+        fixture.markConversationVisible()
     }
 
     /** Stops mirrors and releases fixture coroutines and temporary caches. */
@@ -484,6 +478,64 @@ class ForegroundImageAutomaticAdmissionCoverageTest {
         awaitLoaded()
         assertEquals(2, fixture.automaticDemands.get())
     }
+
+    /** Single image blocked with `UNTRUSTED_HOST` shows "External server" caption and downloads on one tap. */
+    @Test
+    fun singleImageUntrustedHostPolicyBlockSurfacesCaptionAndDownloadsOnOneTap() =
+        verifyActionablePolicyBlockAndExplicitTap(
+            grid = false,
+            reason = PolicyBlockReasonFfi.UNTRUSTED_HOST,
+            captionRes = R.string.media_download_external_server,
+            descriptionRes = R.string.media_download_untrusted_host,
+        )
+
+    /** Album tile blocked with `UNTRUSTED_HOST` stays compact without caption while keeping accessible tap. */
+    @Test
+    fun albumTileUntrustedHostPolicyBlockKeepsCompactTileAndDownloadsOnOneTap() =
+        verifyActionablePolicyBlockAndExplicitTap(
+            grid = true,
+            reason = PolicyBlockReasonFfi.UNTRUSTED_HOST,
+            captionRes = R.string.media_download_external_server,
+            descriptionRes = R.string.media_download_untrusted_host,
+        )
+
+    /** Single image blocked with `SIZE_LIMIT` shows "Large file" caption and downloads on one tap. */
+    @Test
+    fun singleImageSizeLimitPolicyBlockSurfacesCaptionAndDownloadsOnOneTap() =
+        verifyActionablePolicyBlockAndExplicitTap(
+            grid = false,
+            reason = PolicyBlockReasonFfi.SIZE_LIMIT,
+            captionRes = R.string.media_download_large_file,
+            descriptionRes = R.string.media_download_size_limit,
+        )
+
+    /** Album tile blocked with `SIZE_LIMIT` stays compact without caption while keeping accessible tap. */
+    @Test
+    fun albumTileSizeLimitPolicyBlockKeepsCompactTileAndDownloadsOnOneTap() =
+        verifyActionablePolicyBlockAndExplicitTap(
+            grid = true,
+            reason = PolicyBlockReasonFfi.SIZE_LIMIT,
+            captionRes = R.string.media_download_large_file,
+            descriptionRes = R.string.media_download_size_limit,
+        )
+
+    /** Demand-only `UNTRUSTED_SENDER` refusal surfaces "Download once" and downloads on one tap. */
+    @Test
+    fun demandOnlyUntrustedSenderPolicyBlockSurfacesDownloadOnceAndDownloadsOnOneTap() =
+        verifyActionablePolicyBlockAndExplicitTap(
+            grid = false,
+            reason = PolicyBlockReasonFfi.UNTRUSTED_SENDER,
+            captionRes = R.string.media_download_once,
+            descriptionRes = R.string.media_download_untrusted_sender,
+        )
+
+    /** A newer allowing permission revision clears a retained `UNTRUSTED_HOST` block and resumes automatically. */
+    @Test
+    fun newerPermissionRevisionClearsRetainedPolicyBlockAndResumes() = verifyPermissionRevisionClearsPolicyBlock()
+
+    /** Recycling a Compose slot to another message never leaks the previous slot's retained policy-block reason. */
+    @Test
+    fun recycledImageSlotClearsPreviousRetainedPolicyBlock() = verifyRecycledImageSlotClearsPolicyBlock()
 
     /**
      * An uncached tile starting under newly applied approval R2 can join a background download still unwinding a
