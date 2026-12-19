@@ -82,6 +82,7 @@ dev.ipf.whitenoise.android.ui.common.ScrollEdgeFadeImeAndroidTest#sheetFormUsesI
 
 # A warning leaves the recipient selectable and clears when the row shows a trusted account (#5117).
 dev.ipf.whitenoise.android.ui.common.LookalikeRecipientDeviceTest#tappingLookalikeSelectsTheCandidateAndReusingTheRowClearsTheWarning
+dev.ipf.whitenoise.android.ui.common.LookalikeRecipientDeviceTest#warnsForACachedPublicPictureAndUpdatesWhenItChanges
 
 # Shared popups must paint real items and dispatch actions after opening on a native device.
 dev.ipf.whitenoise.android.ui.common.DropdownMenuAndroidTest#fittingAppMenuShowsItsItemsAndDismissesAfterSelection
