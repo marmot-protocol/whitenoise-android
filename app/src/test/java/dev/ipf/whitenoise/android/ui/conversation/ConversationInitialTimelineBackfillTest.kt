@@ -1,5 +1,9 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.state.addsAgentStartupContextTo
+import dev.ipf.whitenoise.android.state.agentStartupRows
+import dev.ipf.whitenoise.android.state.agentStartupWindow
+import dev.ipf.whitenoise.android.state.needsAgentStartupContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
@@ -37,6 +41,24 @@ class ConversationInitialTimelineBackfillTest {
             assertEquals(ConversationInitialTimelineBackfillResult.Renderable, result)
             assertEquals(listOf("agent-5", "agent-3", "agent-1"), anchors)
         }
+
+    /** Enough raw rows alone cannot fill the transcript, and exhaustion prevents another expansion. */
+    @Test
+    fun agentStartupTargetsVisibleContextAndRespectsExhaustion() {
+        val history = agentStartupRows(220)
+        val dense = agentStartupWindow(history.takeLast(50))
+        val belowTarget = agentStartupWindow(history.takeLast(154))
+        val atTarget = agentStartupWindow(history.takeLast(165))
+        val exhausted = agentStartupWindow(belowTarget.page.messages, hasMoreBefore = false)
+        val hiddenOnlyGrowth = agentStartupWindow(history.takeLast(50).let { page -> history.take(10) + page })
+
+        assertTrue(dense.needsAgentStartupContext())
+        assertTrue(belowTarget.needsAgentStartupContext())
+        assertFalse(atTarget.needsAgentStartupContext())
+        assertFalse(exhausted.needsAgentStartupContext())
+        assertTrue(exhausted.addsAgentStartupContextTo(dense))
+        assertFalse(hiddenOnlyGrowth.addsAgentStartupContextTo(dense))
+    }
 
     @Test
     fun editOnlyHistoryExhaustionTerminatesAsFilteredEmpty() =

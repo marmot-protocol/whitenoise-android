@@ -20,6 +20,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 
+private const val AGENT_STARTUP_CONTEXT_BUDGET_MILLIS = 1_000L
+
+/** An opening snapshot and the handle whose native revision owns it. */
+internal data class InitialTimelineSnapshot(
+    val handle: ConversationTimelineSubscriptionHandle,
+    val page: TimelinePageFfi?,
+)
+
 /**
  * One controller's timeline lifetime, independent of mutation and attachment presentation.
  *
@@ -236,6 +244,79 @@ internal class ConversationTimelineSession(
         initialSnapshotRead.await(
             read = { stream.snapshot() },
         )
+
+    /** Tries one wider snapshot while the original window still owns startup. */
+    suspend fun widenInitialTimeline(
+        original: InitialTimelineSnapshot,
+        openWider: suspend () -> ConversationTimelineSubscriptionHandle,
+    ): InitialTimelineSnapshot {
+        val openingWindow = original.handle.latestInstalledWindow()
+        if (openingWindow == null ||
+            openingWindow.page !== original.page ||
+            !openingWindow.needsAgentStartupContext()
+        ) {
+            return original
+        }
+        val candidate =
+            runCatchingException {
+                messageSearchGate.tryRead {
+                    awaitBoundedInitialResourceRead(
+                        budgetMillis = AGENT_STARTUP_CONTEXT_BUDGET_MILLIS,
+                        read = { readWiderInitialTimeline(openingWindow, openWider) },
+                        closeLate = { opening ->
+                            if (opening != null) withContext(Dispatchers.IO) { runCatching { opening.handle.close() } }
+                        },
+                        onTimeout = { throw ConversationInitialLoadTimeoutException() },
+                    )
+                }
+            }.getOrElse { failure ->
+                if (failure.isUseAfterEviction()) throw failure
+                null
+            }
+        return if (candidate == null) original else adoptWiderInitialTimeline(original, candidate)
+    }
+
+    /** Keeps unclaimed native handles on the worker, including when a snapshot throws. */
+    private suspend fun readWiderInitialTimeline(
+        original: InstalledConversationWindow,
+        openWider: suspend () -> ConversationTimelineSubscriptionHandle,
+    ): InitialTimelineSnapshot? {
+        val handle = openWider()
+        var retain = false
+        try {
+            val page = handle.snapshot() ?: return null
+            val window = handle.latestInstalledWindow()
+            retain = window != null && window.page === page && window.addsAgentStartupContextTo(original)
+            return if (retain) InitialTimelineSnapshot(handle, page) else null
+        } finally {
+            if (!retain) runCatching { handle.close() }
+        }
+    }
+
+    /** Transfers ownership once and closes whichever window no longer belongs to startup. */
+    private suspend fun adoptWiderInitialTimeline(
+        original: InitialTimelineSnapshot,
+        candidate: InitialTimelineSnapshot,
+    ): InitialTimelineSnapshot =
+        withContext(NonCancellable) {
+            activeCallMutex.withLock {
+                val admitted =
+                    synchronized(lock) {
+                        val ownsOriginal = timelineSubscription === original.handle
+                        val originalStillCurrent = original.handle.latestInstalledPage === original.page
+                        val retired = accountTeardownRequested || cleared
+                        if (retired || !ownsOriginal || !originalStillCurrent) {
+                            false
+                        } else {
+                            timelineSubscription = candidate.handle
+                            true
+                        }
+                    }
+                val discarded = if (admitted) original.handle else candidate.handle
+                withContext(Dispatchers.IO) { runCatching { discarded.close() } }
+                if (admitted) candidate else original
+            }
+        }
 
     /** Stops future opens after a native-open timeout without cancelling accepted mutations. */
     fun cancelInitialOpen() = initialSubscriptionRead.cancel()

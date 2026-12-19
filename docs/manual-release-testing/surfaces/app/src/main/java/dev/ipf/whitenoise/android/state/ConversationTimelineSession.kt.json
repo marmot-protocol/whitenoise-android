@@ -27,6 +27,14 @@
         "test_ids": [
           "FIND-023"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationTimelineSession.kt",
+        "surface": "Adopts a wider first agent page once and safely retires the unused native window",
+        "anchor": "suspend fun widenInitialTimeline(",
+        "test_ids": [
+          "CON-080"
+        ]
       }
     ]
   },

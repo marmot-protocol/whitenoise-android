@@ -21,6 +21,16 @@ internal class MessageSearchNativeGate {
     private val mutex = Mutex()
 
     suspend fun <T> read(block: suspend () -> T): T = mutex.withLock { block() }
+
+    /** Lets optional startup reads fall back immediately if a search owns the database connection. */
+    suspend fun <T> tryRead(block: suspend () -> T): T? {
+        if (!mutex.tryLock()) return null
+        return try {
+            block()
+        } finally {
+            mutex.unlock()
+        }
+    }
 }
 
 /** The process-wide gate: every account's searches and opens share the single native runtime. */
