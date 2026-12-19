@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
+import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
 data class OnboardingSavedAccountUi(
@@ -214,7 +215,7 @@ internal fun SavedAccountConsentDialog(
         onDismissRequest = onDismiss,
         ownerKey = ownerKey,
         title = { Text(stringResource(title)) },
-        text = { Text(stringResource(detail)) },
+        text = { Text(stringResource(detail), Modifier.fadingVerticalScroll()) },
         confirmButton = {
             TextButton(onClick = { close(onConfirm) }) { Text(stringResource(confirm)) }
         },

@@ -35,17 +35,19 @@ internal suspend fun WhiteNoiseAppState.routePendingAccountSetup(
 /** Recovers the acknowledged checkpoint, then refreshes and reports against the same profile selection. */
 internal suspend fun WhiteNoiseAppState.recoverSavedProfileSetup(
     accountRef: String,
+    selectionEpoch: Long,
     mayRecover: () -> Boolean = { true },
 ) {
+    val stillCurrent = { accountSwitchHandoff.isCurrent(selectionEpoch) && mayRecover() }
     val recovered =
         runCatchingCancellable {
-            if (!mayRecover() || !accountSetup.recover(accountRef, mayRecover)) return@runCatchingCancellable false
+            if (!stillCurrent() || !accountSetup.recover(accountRef, stillCurrent)) return@runCatchingCancellable false
             refreshAccounts()
             true
         }.onFailure { failure ->
             appStateDebug(failure) { "onboarding checkpoint recovery failed" }
         }.getOrDefault(false)
-    if (mayRecover()) {
+    if (stillCurrent()) {
         presentTransient(
             if (recovered) R.string.onboarding_recover_setup_success else R.string.onboarding_recover_setup_failed,
             kind = if (recovered) TransientNoticeKind.Confirmation else TransientNoticeKind.Information,

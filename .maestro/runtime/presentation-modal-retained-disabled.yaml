@@ -3,7 +3,7 @@ name: presentation-modal-retained-disabled
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertNotVisible:
-    text: Recover sign-in setup\?
+    text: Can’t open this profile
 - assertVisible:
     id: onboarding-saved-account
     enabled: false

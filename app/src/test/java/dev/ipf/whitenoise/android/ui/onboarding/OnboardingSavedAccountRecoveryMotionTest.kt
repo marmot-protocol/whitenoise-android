@@ -47,11 +47,11 @@ class OnboardingSavedAccountRecoveryMotionTest {
     }
 
     private fun open() {
-        rule.onNodeWithText("Recover sign-in setup for Marmot User").performClick()
+        rule.onNodeWithText("Reset setup for Marmot User").performClick()
         rule.mainClock.advanceTimeBy(400)
     }
 
-    private fun confirm() = rule.onNodeWithText("Recover setup").performClick()
+    private fun confirm() = rule.onNodeWithText("Reset setup").performClick()
 
     @Test fun recoveryWaitsForExitAndUsesCurrentCallbackExactlyOnce() {
         show()
@@ -98,7 +98,7 @@ class OnboardingSavedAccountRecoveryMotionTest {
     @Test fun captureNativeRecoveryForwardAndConfirmedReverse() {
         org.junit.Assume.assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         show()
-        capture("forward") { rule.onNodeWithText("Recover sign-in setup for Marmot User").performClick() }
+        capture("forward") { rule.onNodeWithText("Reset setup for Marmot User").performClick() }
         capture("reverse") { confirm() }
         rule.runOnIdle { assertEquals(listOf("account"), recovered) }
     }

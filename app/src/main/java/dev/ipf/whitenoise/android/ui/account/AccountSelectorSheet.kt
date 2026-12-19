@@ -173,8 +173,7 @@ internal fun AccountSelectorSheet(
                         UnlinkedProfileRemoval.ask(label)
                     }
                 } else if (appState.onboardingRecoveryRequired(label)) {
-                    selection.cancelPending()
-                    recovery = ProfileSetupRecovery(label, appState.accountSession.copyLifetimes.capture(label))
+                    captureProfileSetupRecovery(appState, selection, sourceAccount, label)?.let { recovery = it }
                 } else {
                     selection.select(appState, label) {
                         close()
@@ -241,7 +240,20 @@ private fun rememberAccountSelectorState(
 private data class ProfileSetupRecovery(
     val label: String,
     val copy: Long,
+    val selectionEpoch: Long,
 )
+
+/** Captures the profile copy and selection after confirming the sheet still owns the active account. */
+private fun captureProfileSetupRecovery(
+    appState: WhiteNoiseAppState,
+    selection: ProfileSwitcherSelection,
+    sourceAccount: String?,
+    label: String,
+): ProfileSetupRecovery? {
+    val selectionEpoch = sourceAccount?.let(appState.accountSwitchHandoff::captureForAccount) ?: return null
+    selection.cancelPending()
+    return ProfileSetupRecovery(label, appState.accountSession.copyLifetimes.capture(label), selectionEpoch)
+}
 
 /** Keeps the recovery confirmation tied to the profile copy selected in this switcher. */
 @Composable
@@ -257,6 +269,7 @@ private fun ProfileSetupRecoveryConsent(
     fun isCurrent(): Boolean =
         appState.runtimeGeneration == runtime &&
             appState.activeAccountRef == sourceAccount &&
+            appState.accountSwitchHandoff.isCurrent(request.selectionEpoch) &&
             appState.accountSession.copyLifetimes.isCurrent(request.label, request.copy) &&
             !appState.profileSwitcherBlocked() &&
             appState.accountSetup.controller == null &&
@@ -269,7 +282,9 @@ private fun ProfileSetupRecoveryConsent(
             onDismiss = onDismiss,
             onConfirm = {
                 onDismiss()
-                appState.launchMutation { appState.recoverSavedProfileSetup(request.label, ::isCurrent) }
+                appState.launchMutation {
+                    appState.recoverSavedProfileSetup(request.label, request.selectionEpoch, ::isCurrent)
+                }
             },
         )
     }

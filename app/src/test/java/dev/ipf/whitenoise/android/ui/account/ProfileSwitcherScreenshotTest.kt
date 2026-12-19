@@ -72,9 +72,9 @@ class ProfileSwitcherScreenshotTest : ShotsComposeV2Test() {
                 }
             }
             composeRule.onNodeWithTag("profile_switcher.profile.blocked").performClick()
-            composeRule.onNodeWithText("Recover sign-in setup?").assertExists()
+            composeRule.onNodeWithText("Reset setup").assertExists()
             assertEquals(healthy.label, fixture.appState.activeAccountRef)
-            val dialogRoot = composeRule.onNode(isRoot() and hasAnyDescendant(hasText("Recover sign-in setup?")))
+            val dialogRoot = composeRule.onNode(isRoot() and hasAnyDescendant(hasText("Can’t open this profile")))
             dialogRoot.captureRoboImage("src/test/snapshots/profile_switcher_recovery_confirmation_light.png")
         }
     }

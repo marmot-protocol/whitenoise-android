@@ -3,7 +3,7 @@ name: presentation-modal-retained-busy
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertNotVisible:
-    text: Recover sign-in setup\?
+    text: Can’t open this profile
 - tapOn:
     text: Finish retained check
 - assertVisible:

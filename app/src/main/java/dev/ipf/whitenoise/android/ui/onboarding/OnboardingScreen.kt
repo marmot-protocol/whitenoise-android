@@ -245,6 +245,7 @@ internal fun OnboardingScreen(
         onContinueWithSavedAccount = appState::reactivateRetainedAccount,
         onRecoverSavedAccount = { accountRef ->
             if (inFlightAction == OnboardingAction.Idle) {
+                val selectionEpoch = appState.accountSwitchHandoff.capture()
                 inFlightAction = OnboardingAction.Importing
                 appState.launchMutation {
                     try {
@@ -253,7 +254,7 @@ internal fun OnboardingScreen(
                             val removed = appState.removeUnlinkedAccount(accountRef)
                             if (!removed) appState.present(R.string.unlinked_account_remove_failed)
                         } else {
-                            appState.recoverSavedProfileSetup(accountRef)
+                            appState.recoverSavedProfileSetup(accountRef, selectionEpoch)
                         }
                     } finally {
                         inFlightAction = OnboardingAction.Idle
