@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.biometric.BiometricManager
 import androidx.compose.runtime.getValue
@@ -42,6 +43,17 @@ enum class AppLockMethod(
             }
     }
 }
+
+/**
+ * Legacy device-lock writes update only the Boolean and may finish after a switch to passcode.
+ * Only an explicit switch back to device credentials may clear the passcode requirement.
+ */
+internal fun SharedPreferences.appLockRequired(): Boolean =
+    runCatching {
+        getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false) ||
+            AppLockMethod.fromPreference(getString(AppLockPasscodeController.APP_LOCK_METHOD_KEY, null), required = true) !=
+            AppLockMethod.DeviceCredential
+    }.getOrDefault(true)
 
 /** Reports whether the device currently has strong biometrics enrolled for the optional passcode shortcut. */
 internal fun isStrongBiometricAvailable(context: Context): Boolean {

@@ -281,7 +281,8 @@ internal class AppLockPasscodeController(
         if (method != AppLockMethod.Passcode || !biometricEnabled) return
         biometricEnabled = false
         biometricInvalidated = true
-        val generation = credentialGeneration.incrementAndGet()
+        // The typed passcode still belongs to the active challenge. Only the shortcut is revoked.
+        val generation = credentialGeneration.get()
         onError(AppText.Resource(R.string.app_lock_biometric_invalidated))
         scope.launch {
             mutatePolicy {

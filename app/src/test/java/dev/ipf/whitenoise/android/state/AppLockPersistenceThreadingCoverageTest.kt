@@ -49,7 +49,7 @@ class AppLockPersistenceThreadingCoverageTest {
         }
         assertTrue(
             "maybeShowForForeground must defer when credentials are unavailable or probe is pending",
-            "if (required && needsDeferredForegroundEvaluation)" in controller.functionBody("maybeShowForForeground"),
+            "if (required && (needsDeferredForegroundEvaluation || usesPasscodeCover))" in controller.functionBody("maybeShowForForeground"),
         )
         val deferredPredicate =
             controller

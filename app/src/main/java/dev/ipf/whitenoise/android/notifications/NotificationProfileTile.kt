@@ -8,8 +8,8 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
-import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.appLockRequired
 import java.time.ZoneId
 
 /** What the Quick Settings tile shows. */
@@ -73,7 +73,7 @@ internal fun notificationProfileTileSignedIn(context: Context): Boolean {
 internal fun notificationProfileTileAppLockRequired(context: Context): Boolean {
     val running = (context.applicationContext as? WhiteNoiseApplication)?.initializedAppState()
     if (running != null) return running.appLock.required
-    return appPreferences(context).getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false)
+    return appPreferences(context).appLockRequired()
 }
 
 /** The app's main settings file, as WhiteNoiseAppState opens it. */

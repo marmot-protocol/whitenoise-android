@@ -3,6 +3,9 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.PasscodeChallengeHostState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -105,6 +108,110 @@ class AppLockPasscodeOwnerTest {
             assertEquals(PasscodeVerifyOutcome.Verified, subject.verifyAttempt("615029"))
         }
 
+    @Test
+    fun decomposedPassphraseUsesTheSameLengthRuleAtSetupAndUnlock() =
+        runBlocking {
+            val subject = owner()
+            val decomposed = "\u1100\u1161\u11a8".repeat(90)
+            assertTrue(subject.saveNewPasscode(decomposed, AppLockPasscodeKind.Passphrase))
+            assertEquals(PasscodeVerifyOutcome.Verified, subject.verifyAttempt(decomposed))
+            assertEquals(PasscodeVerifyOutcome.Verified, subject.verifyAttempt("각".repeat(90)))
+        }
+
+    @Test
+    fun legacyOffWriteCannotDisableAConfiguredPasscodeOnRestart() =
+        runBlocking {
+            val prefs = context.getSharedPreferences("legacy-write", Context.MODE_PRIVATE)
+            assertFalse(prefs.appLockRequired())
+            assertTrue(controller(prefs).enablePasscodeLock("615029", AppLockPasscodeKind.Pin))
+            assertTrue(prefs.edit().putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false).commit())
+            assertTrue(prefs.appLockRequired())
+            val restarted = controller(prefs)
+            assertTrue(restarted.usesPasscodeCover)
+            restarted.prewarmBaselineIfUnset(AppLockBaseline.Expired)
+            restarted.onAppForegrounded(now)
+            assertTrue(restarted.screenVisible)
+            assertFalse(restarted.notificationActionsAllowed)
+        }
+
+    @Test
+    fun recoveringStorageDuringGraceStillRequiresFreshAuthentication() =
+        runBlocking {
+            val writes = mutableListOf<AppLockBaseline>()
+            val lock = controller(passcodePreferences()) { writes.add(it) }
+            lock.prewarmBaselineIfUnset(AppLockBaseline(now, now))
+            hmac.available = false
+            lock.onAppForegrounded(now)
+            assertTrue(lock.screenVisible)
+            assertEquals(AppLockBaseline.Expired, writes.last())
+            hmac.available = true
+            now++
+            lock.onAppForegrounded(now)
+            assertFalse(lock.passcode.storageUnavailable)
+            assertTrue(lock.screenVisible)
+            assertFalse(lock.notificationActionsAllowed)
+            assertEquals(PasscodeVerifyOutcome.Verified, lock.submitPasscodeUnlock("615029"))
+            assertTrue(lock.foregroundWorkAllowed)
+        }
+
+    @Test
+    fun invalidatedBiometricAllowsTypedPasscodeForTheSameActionOnce() =
+        runBlocking {
+            val lock = controller(passcodePreferences())
+            lock.prewarmBaselineIfUnset(AppLockBaseline(now, now))
+            lock.onAppForegrounded(now)
+            assertTrue(lock.foregroundWorkAllowed)
+            val host = PasscodeChallengeHostState(lock)
+            var completions = 0
+            host.request(R.string.app_lock_passcode_auth_title, allowBiometricShortcut = true) { completions++ }
+            val request = checkNotNull(host.active)
+            assertTrue(lock.passcode.biometricEnabled)
+            lock.passcode.handleBiometricInvalidated {}
+            assertFalse(lock.passcode.permitsBiometricSuccess(request.generation))
+            assertEquals(PasscodeVerifyOutcome.Verified, lock.passcode.verifyPasscode("615029"))
+            host.complete(request)
+            host.complete(request)
+            assertEquals(1, completions)
+        }
+
+    private suspend fun passcodePreferences(): SharedPreferences {
+        assertTrue(owner().saveNewPasscode("615029", AppLockPasscodeKind.Pin))
+        val prefs = context.getSharedPreferences("passcode-foreground", Context.MODE_PRIVATE)
+        assertTrue(
+            prefs
+                .edit()
+                .putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, true)
+                .putString(AppLockPasscodeController.APP_LOCK_METHOD_KEY, AppLockMethod.Passcode.preferenceValue)
+                .putBoolean(AppLockPasscodeController.APP_LOCK_PASSCODE_BIOMETRIC_KEY, true)
+                .putString(AppLockController.APP_LOCK_DELAY_KEY, AppLockDelay.FiveMinutes.preferenceValue)
+                .commit(),
+        )
+        return prefs
+    }
+
+    private fun controller(
+        prefs: SharedPreferences,
+        timestampWrite: (AppLockBaseline) -> Unit = {},
+    ) = AppLockController(
+        context = context,
+        preferences = prefs,
+        scope = CoroutineScope(Dispatchers.Unconfined),
+        persistSetting = {},
+        timestampWrite = timestampWrite,
+        persistenceDispatcher = Dispatchers.Unconfined,
+        appInForeground = { true },
+        stopSpeaking = {},
+        presentNotice = {},
+        resumeForegroundWork = {},
+        resumeDeferredWork = {},
+        onUnlockSucceeded = {},
+        onScreenShown = {},
+        elapsedRealtime = { now },
+        currentTimeMillis = { now },
+        probeCredentialAvailability = { AppLockCredentialAvailability.ConfirmedUnavailable },
+        passcodeOwner = owner(),
+    )
+
     private fun store() =
         KeystoreSecureStore(
             context = context,
@@ -122,6 +229,7 @@ class AppLockPasscodeOwnerTest {
             hmacProvider = hmac,
             crypto = AppLockPasscodeCrypto(hmac, iterations = AppLockPasscodeCrypto.MIN_ITERATIONS),
             elapsedRealtime = { now },
+            ioDispatcher = Dispatchers.Unconfined,
             bootCount = { boot },
         )
 

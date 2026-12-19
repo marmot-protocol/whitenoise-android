@@ -6,6 +6,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -54,7 +57,7 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithTag("app_lock.method.device").assertIsNotEnabled()
         composeRule.onNodeWithText("Set a device screen lock first.").assertExists()
         composeRule.onNodeWithText("Open Android security settings").assertExists()
-        composeRule.onNodeWithText("Auto-lock").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_lock.auto_lock").assertDoesNotExist()
         composeRule.onNodeWithTag("app_lock.method.passcode").assertIsEnabled().performClick()
         composeRule.onNodeWithText("Set White Noise passcode").assertExists()
     }
@@ -80,7 +83,7 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithText("Immediately").assertExists()
 
         // Extending Auto-Lock or disabling App Lock fails closed when the challenge is cancelled/rejected.
-        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithTag("app_lock.auto_lock").performClick()
         composeRule.onNodeWithText("After 5 minutes").performClick()
         composeRule.runOnIdle {
             assertEquals(1, challengeRequests)
@@ -94,7 +97,7 @@ class PrivacySecurityScreenBehaviorTest {
 
         // Accepting the challenge allows extending Auto-Lock; tightening needs no extra challenge.
         allowChallenge = true
-        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithTag("app_lock.auto_lock").performClick()
         composeRule.onNodeWithText("After 5 minutes").performClick()
         composeRule.runOnIdle {
             assertEquals(3, challengeRequests)
@@ -103,7 +106,7 @@ class PrivacySecurityScreenBehaviorTest {
         composeRule.onNodeWithText("After 15 minutes").assertDoesNotExist()
         composeRule.onNodeWithText("After 5 minutes").assertExists()
 
-        composeRule.onNodeWithText("Auto-lock").performClick()
+        composeRule.onNodeWithTag("app_lock.auto_lock").performClick()
         composeRule.onNodeWithText("After 1 minute").performClick()
         composeRule.runOnIdle {
             assertEquals(3, challengeRequests)
@@ -133,7 +136,7 @@ class PrivacySecurityScreenBehaviorTest {
     @Test fun declinedReceiptSummarisesAsOff() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-declined")
         show(state, secure = false)
-        composeRule.onNodeWithText("Off").assertExists()
+        composeRule.onNode(hasText("Off") and hasAnyAncestor(hasTestTag("privacy.diagnostics.group"))).assertExists()
     }
 
     /** The account default starts Off and applies the chosen duration on tap. */

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.state.AppLockPasscodeKind
@@ -72,7 +73,7 @@ class AppLockPasscodeScreenshotTest : ShotsComposeV2Test() {
     @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h780dp-mdpi")
     fun passphraseWaitAtTwoTimesFontScaleRtl() {
         composeRule.setContent {
-            ShotsScaledTheme(darkTheme = true, amoled = true, fontScale = 2f, rtl = true) {
+            ShotsScaledTheme(darkTheme = true, amoled = true, fontScale = 2f, layoutDirection = LayoutDirection.Rtl) {
                 AppLockPasscodeCover(
                     state =
                         AppLockPasscodeCoverState(

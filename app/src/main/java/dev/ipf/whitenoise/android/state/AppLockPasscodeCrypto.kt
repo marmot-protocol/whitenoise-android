@@ -165,7 +165,7 @@ internal fun validatePasscodeInput(
     }
 
 /**
- * Derives and verifies hardware-bound White Noise passcode verifiers.
+ * Derives and verifies device-bound White Noise passcode verifiers.
  *
  * Format v1:
  * 1. NFC-normalize input and encode to UTF-8 (note: JVM String normalization is immutable, so zeroization is
@@ -216,7 +216,7 @@ internal class AppLockPasscodeCrypto(
         candidate: String,
         record: AppLockPasscodeVerifierRecord,
     ): Boolean {
-        if (candidate.length > MAX_PASSPHRASE_CODE_POINTS * 2) return false
+        if (validatePasscodeInput(candidate, record.kind) != null) return false
         if (record.version != VERIFIER_VERSION || record.iterations !in MIN_ITERATIONS..MAX_ITERATIONS) return false
         val salt = decodeFixedLength(record.saltBase64, SALT_BYTES) ?: return false
         val expectedMac = decodeFixedLength(record.macBase64, MAC_BYTES) ?: return false

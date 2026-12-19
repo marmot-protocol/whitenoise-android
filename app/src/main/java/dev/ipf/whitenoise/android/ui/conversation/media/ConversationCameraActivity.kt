@@ -44,8 +44,8 @@ import dev.ipf.whitenoise.android.RuntimePolicyHooks
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.applyRecentsScreenshotPolicy
 import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
-import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.ChatScreenshotPreferences
+import dev.ipf.whitenoise.android.state.appLockRequired
 import dev.ipf.whitenoise.android.ui.common.releaseSecureFlag
 import dev.ipf.whitenoise.android.ui.common.retainSecureFlag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -181,7 +181,7 @@ class ConversationCameraActivity : ComponentActivity() {
         val appState = (application as? WhiteNoiseApplication)?.initializedAppState()
         return appState?.appLock?.required ?: RuntimePolicyHooks.allowThreadDiskReads {
             getSharedPreferences("whitenoise", MODE_PRIVATE)
-                .getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false)
+                .appLockRequired()
         }
     }
 
@@ -216,7 +216,7 @@ class ConversationCameraActivity : ComponentActivity() {
             else ->
                 RuntimePolicyHooks.allowThreadDiskReads {
                     getSharedPreferences("whitenoise", MODE_PRIVATE)
-                        .getBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, false)
+                        .appLockRequired()
                 }
         }
     }

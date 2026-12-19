@@ -51,9 +51,7 @@ internal class AppLockController(
     },
     passcodeOwner: AppLockPasscodeOwner = AppLockPasscodeOwner.create(context, persistenceDispatcher),
 ) {
-    var required by mutableStateOf(
-        runCatching { preferences.getBoolean(REQUIRE_APP_UNLOCK_KEY, false) }.getOrDefault(true),
-    )
+    var required by mutableStateOf(preferences.appLockRequired())
         private set
     internal val passcode =
         AppLockPasscodeController(
@@ -299,7 +297,7 @@ internal class AppLockController(
         val promptActive = sessions.activeSessionId != null
         if (promptActive) showScreen()
         if (usesPasscodeCover && passcode.storageUnavailable) {
-            beginUnlockWithKnownCredential()
+            coverUnavailablePasscode()
             return
         }
         if (!promptActive && !sessions.consumeForegroundReturn(nowElapsedRealtime)) {
@@ -444,11 +442,14 @@ internal class AppLockController(
             expireBaselineForMissingCredential()
             return
         }
+        if (usesPasscodeCover && passcode.storageUnavailable) {
+            coverUnavailablePasscode()
+            return
+        }
         val lastUnlock = verifiedBackground ?: lastUnlockBaseline ?: loaded ?: AppLockBaseline.Expired
         lastUnlockBaseline = lastUnlock
         val nowElapsedRealtime = elapsedRealtime()
-        if ((usesPasscodeCover && passcode.storageUnavailable) ||
-            shouldShowAt(lastUnlock, nowMillis, nowElapsedRealtime) ||
+        if (shouldShowAt(lastUnlock, nowMillis, nowElapsedRealtime) ||
             shouldShowAt(lastUnlock, currentTimeMillis(), nowElapsedRealtime)
         ) {
             beginUnlockWithKnownCredential()
@@ -494,7 +495,9 @@ internal class AppLockController(
     private fun applyRecoveredCredentialAvailability() {
         val recovered = !credentialAvailable
         credentialAvailable = true
-        if (required && appInForeground() && (recovered || (usesPasscodeCover && passcode.storageUnavailable))) {
+        if (usesPasscodeCover && passcode.storageUnavailable) {
+            coverUnavailablePasscode()
+        } else if (required && appInForeground() && recovered) {
             evaluateForegroundWithKnownCredential(currentTimeMillis(), elapsedRealtime())
         }
     }
@@ -563,6 +566,7 @@ internal class AppLockController(
     /** Revokes existing grace and locks private surfaces after a passcode storage error. */
     private fun coverUnavailablePasscode() {
         if (!usesPasscodeCover) return
+        cancelActiveProbe()
         lastUnlockBaseline = AppLockBaseline.Expired
         persistTimestamp(AppLockBaseline.Expired)
         commitPasscodePolicyState(newRequired = true, recordFreshBaseline = false, clearCover = false)
