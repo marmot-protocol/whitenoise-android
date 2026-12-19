@@ -1,0 +1,21 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+---
+- runFlow: open-settings.yaml
+- scrollUntilVisible:
+    element:
+      text: Privacy & security
+    direction: DOWN
+- tapOn: Privacy & security
+- assertVisible:
+    id: privacy.device_protection.group
+- scrollUntilVisible:
+    element:
+      id: privacy.device_authentication
+    direction: DOWN
+- assertVisible:
+    id: privacy.device_authentication
+    enabled: true
+- tapOn:
+    id: privacy.device_authentication
+- assertVisible:
+    id: app_lock.method.group

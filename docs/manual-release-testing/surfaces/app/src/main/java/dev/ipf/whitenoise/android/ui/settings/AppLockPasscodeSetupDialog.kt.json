@@ -1,0 +1,187 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AppLockPasscodeSetupBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "fun AppLockPasscodeSetupBody(",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "AppLockPasscodeSetupDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "fun AppLockPasscodeSetupDialog(",
+        "test_ids": [
+          "SEC-029"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:app_lock_change_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_change_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_confirm_passphrase_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_confirm_passphrase_label",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_confirm_pin_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_confirm_pin_label",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_kind_passphrase",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_kind_passphrase",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_kind_pin",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_kind_pin",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_new_passphrase_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_new_passphrase_label",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_new_pin_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_new_pin_label",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_passcode_checking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_passcode_checking",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_error_mismatch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_error_mismatch",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_error_passphrase_blank",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_error_passphrase_blank",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_error_passphrase_long",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_error_passphrase_long",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_error_passphrase_short",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_error_passphrase_short",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_error_pin_digits",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_error_pin_digits",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_error_pin_long",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_error_pin_long",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_error_pin_short",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_error_pin_short",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_save",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_save_failed",
+        "test_ids": [
+          "SEC-030"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_title",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_setup_warning",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.app_lock_setup_warning",
+        "test_ids": [
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AppLockPasscodeSetupDialog.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SEC-029"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,0 +1,139 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "PasscodeChallengeDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "fun PasscodeChallengeDialog(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "PasscodeChallengeDialogBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "fun PasscodeChallengeDialogBody(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "string:app_lock_auth_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_auth_unavailable",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_biometric_invalidated",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_biometric_invalidated",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "string:app_lock_biometric_prompt_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_biometric_prompt_subtitle",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_challenge_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_passcode_challenge_subtitle",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_checking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_passcode_checking",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_continue",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_passcode_continue",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_incorrect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_passcode_incorrect",
+        "test_ids": [
+          "SEC-030"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_lockout_wait",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_passcode_lockout_wait",
+        "test_ids": [
+          "SEC-030"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passcode_storage_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_passcode_storage_unavailable",
+        "test_ids": [
+          "SEC-030"
+        ]
+      },
+      {
+        "surface": "string:app_lock_passphrase_field_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_passphrase_field_label",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_pin_field_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_pin_field_label",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:app_lock_use_biometrics",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_use_biometrics",
+        "test_ids": [
+          "SEC-032"
+        ]
+      },
+      {
+        "surface": "string:app_lock_use_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.app_lock_use_passcode",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PasscodeChallengeDialog.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

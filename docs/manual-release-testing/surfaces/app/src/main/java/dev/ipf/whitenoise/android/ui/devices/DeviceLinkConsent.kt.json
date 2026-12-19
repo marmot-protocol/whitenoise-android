@@ -115,6 +115,16 @@
           "SET-079"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "string:app_lock_passcode_auth_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt",
+        "anchor": "R.string.app_lock_passcode_auth_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

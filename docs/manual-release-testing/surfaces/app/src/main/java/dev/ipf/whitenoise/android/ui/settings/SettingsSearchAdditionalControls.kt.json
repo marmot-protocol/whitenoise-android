@@ -867,6 +867,51 @@
         "test_ids": [
           "SET-042"
         ]
+      },
+      {
+        "surface": "setting:app_lock_biometric_shortcut",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.app_lock_biometric_shortcut",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_biometric_shortcut_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.app_lock_biometric_shortcut_detail",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_change_passcode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.app_lock_change_passcode",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:app_lock_change_passcode_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.app_lock_change_passcode_detail",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:require_app_unlock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchAdditionalControls.kt",
+        "anchor": "R.string.require_app_unlock",
+        "test_ids": [
+          "SET-042",
+          "SEC-029"
+        ]
       }
     ],
     "composable_surfaces": [

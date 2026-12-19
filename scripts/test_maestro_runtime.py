@@ -861,7 +861,8 @@ class RuntimeEvidenceTest(unittest.TestCase):
         self.assertEqual(commands[external + 1], {
             'assertVisible': {'id': '^com.android.(settings|permissioncontroller):id/.*'}})
         self.assertEqual(commands[external + 2], {
-            'assertNotVisible': {'id': 'privacy.device_protection.group'}})
+            'assertNotVisible': {'id': 'app_lock.method.group'}})
+        self.assertEqual(commands[external + 3:external + 5], ['back', {'assertVisible': {'id': 'app_lock.method.group'}}])
         self.assertEqual(runtime.CASES[path.stem]['postcondition'], 'app-lock-unavailable')
 
     def test_scanner_popup_uses_exported_recovery_controls_and_native_permission_proof(self):
@@ -1893,26 +1894,25 @@ class RuntimeEvidenceTest(unittest.TestCase):
 
     def test_switch_assertions_use_checked_accessibility_state(self):
         """Regression: selected is not Android switch state and can prevent actual teardown."""
-        paths = [('.maestro/fixtures/assert-no-credential-privacy.yaml', [False]),
-                 ('.maestro/runtime/accounts-signout-keep-invitations.yaml', [True, False]),
+        paths = [('.maestro/runtime/accounts-signout-keep-invitations.yaml', [True, False]),
                  ('.maestro/runtime/accounts-signout-warm-resume.yaml', [True, False])]
         for path, expected in paths:
             _, commands = list(yaml.safe_load_all((runtime.ROOT / path).read_text()))
             states = []
             for command in commands:
                 node = command.get('assertVisible') if isinstance(command, dict) else None
-                if isinstance(node, dict) and (node.get('id') == 'profile_keys.signout_invitation_keys'
-                                              or node.get('containsChild', {}).get('text') == '^Require device authentication$'):
+                if isinstance(node, dict) and node.get('id') == 'profile_keys.signout_invitation_keys':
                     self.assertNotIn('selected', node)
                     self.assertIs(type(node.get('checked')), bool)
                     states.append(node['checked'])
             self.assertEqual(states, expected)
 
-    def test_credential_helpers_check_the_actual_switch_and_radio_parent(self):
+    def test_credential_helpers_check_selected_methods_and_checked_delay_radios(self):
         """Shared retry/reopen helpers must not reintroduce state checks on plain text labels."""
         root = runtime.ROOT / '.maestro'
         paths = list((root / 'fixtures').glob('*.yaml')) + list((root / 'runtime').glob('app-lock-*.yaml'))
         checked = 0
+        selections = set()
         for path in paths:
             documents = list(yaml.safe_load_all(path.read_text()))
             for command in documents[1]:
@@ -1920,12 +1920,20 @@ class RuntimeEvidenceTest(unittest.TestCase):
                     continue
                 for key in ('assertVisible', 'tapOn'):
                     node = command.get(key)
-                    if isinstance(node, dict) and 'checked' in node:
+                    if not isinstance(node, dict):
+                        continue
+                    control = node.get('id', '')
+                    if control == 'privacy.device_authentication':
+                        self.assertNotIn('checked', node)
+                        self.assertNotIn('selected', node)
+                    if control in ('app_lock.method.off', 'app_lock.method.device', 'app_lock.method.passcode'):
+                        self.assertNotIn('checked', node)
+                        if key == 'assertVisible':
+                            self.assertIs(type(node.get('selected')), bool)
+                            selections.add((control, node['selected']))
+                    if 'checked' in node:
                         self.assertNotIn('text', node, path.name)
-                        label = node.get('containsChild', {}).get('text', '')
-                        if 'Require device authentication' in label:
-                            self.assertEqual(node.get('id'), 'privacy.device_authentication', path.name)
-                        elif 'id' in node:
+                        if 'id' in node:
                             self.assertIn((path.name, node['id']), {
                                 ('select-library-mode.yaml', 'global.library.mode.${LIBRARY_KIND}'),
                                 ('select-library-messages.yaml', 'global.library.mode.Messages'),
@@ -1934,7 +1942,9 @@ class RuntimeEvidenceTest(unittest.TestCase):
                         else:
                             self.assertTrue(node.get('containsChild', {}).get('text'), path.name)
                         checked += 1
-        self.assertGreaterEqual(checked, 10)
+        self.assertGreaterEqual(checked, 8)
+        self.assertEqual(selections, {(f'app_lock.method.{method}', selected)
+                                     for method in ('off', 'device', 'passcode') for selected in (True, False)})
         source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt').read_text()
         self.assertIn('modifier = Modifier.testTag("privacy.device_authentication"),', source)
         folder_source = (runtime.ROOT / 'app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderEditContent.kt').read_text()
@@ -2737,16 +2747,22 @@ class CredentialControlTest(unittest.TestCase):
         root = runtime.ROOT / '.maestro'
         warm = (root / 'runtime/app-lock-credential-warm-resume-disable.yaml').read_text()
         self.assertEqual(warm.count('runFlow: ../fixtures/runtime-warm-resume.yaml'), 2)
-        self.assertIn('runFlow: ../fixtures/enter-device-pin.yaml', warm)
+        pin_prompt = {'runFlow': '../fixtures/enter-device-pin.yaml'}
+        steps = list(yaml.safe_load_all(warm))[1]
+        disable = steps.index({'tapOn': {'id': 'app_lock.method.off', 'enabled': True, 'selected': False}})
+        self.assertEqual(steps[disable + 1], pin_prompt)
+        self.assertEqual(steps.count(pin_prompt), 2)
         self.assertEqual(runtime.CASES['app-lock-credential-warm-resume-disable']['manual_ids'],
                          ['SEC-002', 'SEC-004', 'NAV-010'])
         delay = (root / 'runtime/app-lock-credential-delay-picker-return.yaml').read_text()
-        for label in ('Immediately', 'After 1 minute', 'After 5 minutes', 'After 15 minutes'):
-            self.assertIn(label, delay)
+        commands = list(yaml.safe_load_all(delay))[1]
+        self.assertIn({'tapOn': '^Immediately$'}, commands)
+        for label in ('After 1 minute', 'After 5 minutes', 'After 15 minutes'):
+            choice = commands.index({'tapOn': f'^{label}$'})
+            self.assertEqual(commands[choice + 1], pin_prompt)
         self.assertIn('LANDSCAPE_LEFT', delay)
         self.assertIn('PORTRAIT', delay)
         self.assertEqual(delay.count('- tapOn: Cancel'), 2)
-        commands = list(yaml.safe_load_all(delay))[1]
         self.assertTrue(any('assertNotVisible' in command and command['assertNotVisible'] == 'Cancel'
                             for command in commands if isinstance(command, dict)))
         for text in (warm, delay):
@@ -2756,6 +2772,19 @@ class CredentialControlTest(unittest.TestCase):
                     self.assertNotIn('stopApp: true', text)
                 else:
                     self.assertNotIn(forbidden, text)
+
+    def test_no_device_credential_pin_flow_cancels_recovery_and_requires_a_fresh_pin_to_disable(self):
+        path = runtime.ROOT / '.maestro/runtime/app-lock-no-credential-warm-resume.yaml'
+        commands = expanded_flow_commands(path)
+        taps = [step['tapOn'] for step in commands if isinstance(step, dict) and 'tapOn' in step]
+        controls = [tap.get('id') if isinstance(tap, dict) else tap for tap in taps]
+        forgot = controls.index('app.lock.forgot')
+        self.assertEqual(controls[forgot:], [
+            'app.lock.forgot', 'Cancel', 'app.lock.passcode.input', 'app.unlock',
+            'app_lock.method.off', 'passcode.challenge.input', 'passcode.challenge.confirm',
+        ])
+        self.assertIn({'assertVisible': {'id': 'app_lock.method.off', 'enabled': True, 'selected': True}},
+                      commands[commands.index({'tapOn': {'id': 'passcode.challenge.confirm', 'enabled': True}}) + 1:])
 
     def test_restoration_commands_share_a_bounded_deadline(self):
         from scripts import maestro_credential as credential

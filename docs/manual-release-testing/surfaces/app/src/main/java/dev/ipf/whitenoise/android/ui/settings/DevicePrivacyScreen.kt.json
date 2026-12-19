@@ -35,6 +35,16 @@
         "test_ids": [
           "SEC-014"
         ]
+      },
+      {
+        "surface": "DevicePrivacyRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "fun DevicePrivacyRoute(",
+        "test_ids": [
+          "SEC-001",
+          "SEC-002",
+          "SEC-029"
+        ]
       }
     ],
     "settings_controls": [
@@ -72,48 +82,6 @@
           "SEC-009",
           "SEC-010",
           "SET-001"
-        ]
-      },
-      {
-        "surface": "string:app_lock_enabled_detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.app_lock_enabled_detail",
-        "test_ids": [
-          "SEC-001",
-          "SEC-002",
-          "SEC-003",
-          "SEC-004",
-          "SEC-005",
-          "SEC-006",
-          "SEC-007"
-        ]
-      },
-      {
-        "surface": "string:app_lock_setup_detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.app_lock_setup_detail",
-        "test_ids": [
-          "SEC-001",
-          "SEC-002",
-          "SEC-003",
-          "SEC-004",
-          "SEC-005",
-          "SEC-006",
-          "SEC-007"
-        ]
-      },
-      {
-        "surface": "string:auto_lock",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.auto_lock",
-        "test_ids": [
-          "SEC-001",
-          "SEC-002",
-          "SEC-003",
-          "SEC-004",
-          "SEC-005",
-          "SEC-006",
-          "SEC-007"
         ]
       },
       {
@@ -265,34 +233,6 @@
         ]
       },
       {
-        "surface": "string:open_android_security_settings",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.open_android_security_settings",
-        "test_ids": [
-          "SEC-001",
-          "SEC-002",
-          "SEC-003",
-          "SEC-004",
-          "SEC-005",
-          "SEC-006",
-          "SEC-007"
-        ]
-      },
-      {
-        "surface": "string:require_device_authentication",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.require_device_authentication",
-        "test_ids": [
-          "SEC-001",
-          "SEC-002",
-          "SEC-003",
-          "SEC-004",
-          "SEC-005",
-          "SEC-006",
-          "SEC-007"
-        ]
-      },
-      {
         "surface": "string:settings_privacy_security",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
         "anchor": "R.string.settings_privacy_security",
@@ -343,11 +283,29 @@
         "test_ids": [
           "SEC-027"
         ]
+      },
+      {
+        "surface": "setting:explanation_privacy_app_lock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.explanation_privacy_app_lock",
+        "test_ids": [
+          "SEC-001",
+          "SEC-029"
+        ]
+      },
+      {
+        "surface": "setting:require_app_unlock",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.require_app_unlock",
+        "test_ids": [
+          "SEC-001",
+          "SEC-029"
+        ]
       }
     ],
     "source_coverage": [
       {
-        "surface": "Actual device authentication switch accessibility state",
+        "surface": "App lock navigation and selected method summary",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
         "anchor": ".testTag(\"privacy.device_authentication\")",
         "test_ids": [
@@ -355,14 +313,6 @@
           "SEC-002",
           "SEC-003",
           "SEC-004"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_privacy_auto_lock",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.explanation_privacy_auto_lock",
-        "test_ids": [
-          "SET-055"
         ]
       },
       {
@@ -377,14 +327,6 @@
         "surface": "R.string.explanation_privacy_default_disappearing",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
         "anchor": "R.string.explanation_privacy_default_disappearing",
-        "test_ids": [
-          "SET-055"
-        ]
-      },
-      {
-        "surface": "R.string.explanation_privacy_device_auth",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.explanation_privacy_device_auth",
         "test_ids": [
           "SET-055"
         ]
@@ -414,27 +356,11 @@
         ]
       },
       {
-        "surface": "R.string.explanation_privacy_security_settings",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.explanation_privacy_security_settings",
-        "test_ids": [
-          "SET-055"
-        ]
-      },
-      {
         "surface": "R.string.explanation_privacy_wipe_when_unlinked",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
         "anchor": "R.string.explanation_privacy_wipe_when_unlinked",
         "test_ids": [
           "SET-090"
-        ]
-      },
-      {
-        "surface": "R.string.toast_app_lock_screen_lock_required",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.toast_app_lock_screen_lock_required",
-        "test_ids": [
-          "SEC-002"
         ]
       },
       {
