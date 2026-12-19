@@ -1,0 +1,33 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/AccountSelectorSheet.kt",
+  "legacy_sha256": "20c81911f5a9fe2b32ed865f580d4e573f93e2aa7f6c259ce7daefe3313071d3",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AccountSelectorContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/AccountSelectorSheet.kt",
+        "anchor": "fun AccountSelectorContent(",
+        "test_ids": [
+          "ACC-001"
+        ]
+      },
+      {
+        "surface": "AccountSelectorSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/AccountSelectorSheet.kt",
+        "anchor": "fun AccountSelectorSheet(",
+        "test_ids": [
+          "ACC-001"
+        ]
+      },
+      {
+        "surface": "ProfileSetupRecoveryConsent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/account/AccountSelectorSheet.kt",
+        "anchor": "fun ProfileSetupRecoveryConsent(",
+        "test_ids": [
+          "ONB-024"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

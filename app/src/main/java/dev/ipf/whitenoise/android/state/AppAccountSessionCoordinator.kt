@@ -16,6 +16,8 @@ internal data class AccountSessionActivationRequest(
     val shouldActivate: () -> Boolean = { true },
     val preloadPolicy: AccountSwitchPreloadPolicy = AccountSwitchPreloadPolicy.FULL_LOCAL_SNAPSHOT,
     val onWipeCleanupBlocked: ((Long) -> Unit)? = null,
+    val onSetupUnavailable: ((Long) -> Unit)? = null,
+    val openPendingSetup: Boolean = true,
 )
 
 /** Receipt of the exact selection that reached local-ready, retained across any later enrichment waits. */
