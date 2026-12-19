@@ -2933,6 +2933,7 @@
     <string name="remote_signer_status_unreachable">La aplicación de firma está sin conexión. Puedes leer los mensajes. El envío se reanudará cuando vuelva a estar en línea.</string>
     <string name="remote_signer_status_declined">Su aplicación de firma rechazó la última solicitud.</string>
     <string name="remote_signer_status_disconnected">La aplicación de firma se ha desconectado. Puedes leer los mensajes. El envío se reanudará cuando se vuelva a conectar.</string>
+    <string name="remote_signer_status_disconnect_incomplete">No se pudo desconectar la aplicación de firma. Vuelve a intentarlo.</string>
     <string name="remote_signer_status_ended">Vinculación finalizada. Vuelve a vincular la aplicación de firma para seguir firmando.</string>
     <string name="remote_signer_action_retry">Prueba de nuevo</string>
     <string name="remote_signer_action_review">Permisos de revisión</string>
