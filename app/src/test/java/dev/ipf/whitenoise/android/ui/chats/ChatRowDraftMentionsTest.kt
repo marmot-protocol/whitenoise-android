@@ -9,8 +9,11 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NostrEntityAccountIdCache
+import dev.ipf.whitenoise.android.state.NostrEntityAccountIdLookup
 import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.warmDraftMentionDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.warmNostrEntityAccountIdsBlocking
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -52,7 +55,22 @@ class ChatRowDraftMentionsTest {
         assertEquals("Hey @Alice and @\u2026, ready?", partial)
 
         val badNames =
-            listOf(null, "", "   ", "@", " @@ ", ALICE_NPUB, "@$ALICE_NPUB", "npub1short", "nprofile1abc")
+            listOf(
+                null,
+                "",
+                "   ",
+                "@",
+                " @@ ",
+                ALICE_NPUB,
+                "@$ALICE_NPUB",
+                "@ @$ALICE_NPUB",
+                "Alice @$ALICE_NPUB",
+                "Bob nprofile1abc",
+                ALICE_HEX,
+                ALICE_HEX.uppercase(),
+                "npub1short",
+                "nprofile1abc",
+            )
         for (badName in badNames) {
             assertEquals("@\u2026", chatDraftMentionLabel(ALICE_NPUB, badName))
         }
@@ -70,8 +88,9 @@ class ChatRowDraftMentionsTest {
         val decodeStarted = CountDownLatch(1)
         val releaseDecode = CountDownLatch(1)
         val decodeFinished = CountDownLatch(1)
+        val profileRequested = CountDownLatch(1)
         val decodeCalls = AtomicInteger(0)
-        val appState = createAppState(releaseDecode, decodeStarted, decodeFinished, decodeCalls)
+        val appState = createAppState(releaseDecode, decodeStarted, decodeFinished, profileRequested, decodeCalls)
         val observed = mutableListOf<String?>()
         val draftText = "Hey @$ALICE_NPUB lunch?"
 
@@ -87,9 +106,12 @@ class ChatRowDraftMentionsTest {
             )
         }
 
-        // Release npub decoding BEFORE profile presentation exists -> intermediate frame must stay `@…`.
+        // Release npub decoding BEFORE profile presentation exists; wait until parsed mentions trigger
+        // `requestProfiles` so we assert the true post-decode / pre-hydration frame stays `@…`.
         releaseDecode.countDown()
-        composeRule.waitUntil(timeoutMillis = 5_000) { decodeFinished.count == 0L }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            decodeFinished.count == 0L && profileRequested.count == 0L
+        }
         composeRule.waitForIdle()
         assertEquals("Hey @\u2026 lunch?", observed.last())
         assertTrue(
@@ -171,11 +193,52 @@ class ChatRowDraftMentionsTest {
         )
     }
 
+    /** Pending warm reads do not mutate LRU order or schedule decodes, and invalid nicknames fall back safely. */
+    @Test
+    fun pendingWarmReadsAreNonMutatingAndIdentityNicknamesFallBackToPublicProfile() {
+        val cache = NostrEntityAccountIdCache(maxEntries = 2)
+        cache.put("a", "1", rememberMisses = false)
+        cache.put("b", "2", rememberMisses = false)
+        assertEquals("1", cache.peekNonNull("a"))
+        cache.put("c", "3", rememberMisses = false)
+        assertEquals("peekNonNull must not promote LRU order", NostrEntityAccountIdLookup.Miss, cache.lookup("a"))
+        assertEquals(null, cache.peekNonNull("a"))
+        assertEquals("2", cache.peekNonNull("b"))
+        assertEquals("3", cache.peekNonNull("c"))
+
+        val coldDecodeCalls = AtomicInteger(0)
+        val coldAppState = createAppState(releaseDecode = null, decodeCalls = coldDecodeCalls)
+        assertEquals(null, coldAppState.warmDraftMentionDisplayNameOrNull(ACCOUNT_A, ALICE_NPUB))
+        assertEquals("warm pending read must never schedule or run decodes", 0, coldDecodeCalls.get())
+
+        val appState = createAppState(releaseDecode = null)
+        runBlocking { appState.warmNostrEntityAccountIdsBlocking(listOf(ALICE_NPUB)) }
+        appState.setContactNickname(ALICE_HEX, "Alice @$ALICE_NPUB")
+        appState.profiles.seedPresentationForTest(ALICE_HEX, ProfilePresentation("Alice", null))
+        val observed = mutableListOf<String?>()
+        composeRule.setContent {
+            observed += rememberChatDraftMentionText("Hi @$ALICE_NPUB!", appState, ACCOUNT_A)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { observed.lastOrNull() == "Hi @Alice!" }
+        assertEquals("Hi @Alice!", observed.first())
+        assertTrue(observed.none { it?.contains(PICKER_MENTION_PREFIX) == true })
+
+        // When both nickname and public profile are identity-shaped, preview stays `@…`.
+        composeRule.runOnIdle {
+            appState.profiles.seedPresentationForTest(ALICE_HEX, ProfilePresentation(ALICE_HEX, null))
+            appState.profiles.revisions.bump(ALICE_HEX)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { observed.lastOrNull() == "Hi @\u2026!" }
+        assertTrue(observed.none { it?.contains(ALICE_HEX, ignoreCase = true) == true })
+    }
+
     /** Builds a minimal [WhiteNoiseAppState] backed by a controllable `accountIdHex` runtime stub. */
     private fun createAppState(
         releaseDecode: CountDownLatch?,
         decodeStarted: CountDownLatch? = null,
         decodeFinished: CountDownLatch? = null,
+        profileRequested: CountDownLatch? = null,
         decodeCalls: AtomicInteger = AtomicInteger(0),
     ): WhiteNoiseAppState {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -205,6 +268,10 @@ class ChatRowDraftMentionsTest {
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
+            profileReader = { id ->
+                if (id == ALICE_HEX) profileRequested?.countDown()
+                null
+            },
             accounts = listOf(accountSummary(ACCOUNT_A, "a".repeat(64)), accountSummary(ACCOUNT_B, "b".repeat(64))),
             activeAccountRef = ACCOUNT_A,
             initialMarmotRuntime = AppMarmotRuntime("draft-mentions-test", runtime),

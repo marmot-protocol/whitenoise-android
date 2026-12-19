@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.MentionComposer
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.draftMentionDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.warmDraftMentionDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.warmNostrEntityAccountIdsBlocking
 import kotlinx.coroutines.Dispatchers
@@ -58,22 +59,37 @@ internal fun chatDraftMentions(
     }
 
 /**
+ * Returns a clean, non-identity display name for a draft mention chip, or null when [displayName] is
+ * blank, `@`-only, a 64-character hex pubkey, or contains any `npub1` / `nprofile1` token (#5662).
+ */
+internal fun sanitizeDraftMentionDisplayName(
+    npub: String,
+    displayName: String?,
+): String? {
+    val cleaned = displayName?.trim { it.isWhitespace() || it == '@' } ?: return null
+    val isHexPubkey64 =
+        cleaned.length == HEX_PUBKEY_LENGTH &&
+            cleaned.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    val isIdentityShaped =
+        cleaned.isEmpty() ||
+            cleaned.equals(npub, ignoreCase = true) ||
+            cleaned.contains("npub1", ignoreCase = true) ||
+            cleaned.contains("nprofile1", ignoreCase = true) ||
+            isHexPubkey64
+    return cleaned.takeUnless { isIdentityShaped }
+}
+
+private const val HEX_PUBKEY_LENGTH = 64
+
+/**
  * Formats one chat-list draft mention label using a valid non-key display name or `@…` so no draft
  * preview frame (pending, decoded before hydration, permanent miss, cut mention, or identity-shaped
- * nickname) exposes a raw `@npub1` prefix (#5662).
+ * nickname) exposes a raw `@npub1` or hex key (#5662).
  */
 internal fun chatDraftMentionLabel(
     npub: String,
     displayName: String?,
-): String {
-    val cleaned = displayName?.trim()?.trimStart('@')?.trim()
-    val isKeyShaped =
-        cleaned.isNullOrBlank() ||
-            cleaned.equals(npub, ignoreCase = true) ||
-            cleaned.startsWith("npub1", ignoreCase = true) ||
-            cleaned.startsWith("nprofile1", ignoreCase = true)
-    return if (isKeyShaped) PENDING_DRAFT_MENTION_PLACEHOLDER else "@$cleaned"
-}
+): String = sanitizeDraftMentionDisplayName(npub, displayName)?.let { "@$it" } ?: PENDING_DRAFT_MENTION_PLACEHOLDER
 
 /** Replaces a bare word-boundary trailing `@npub1` left when MDK truncates a long draft preview (#5662). */
 internal fun sanitizeTruncatedDraftMentionText(
@@ -91,13 +107,20 @@ internal fun chatDraftMentionText(
     text: String,
     mentions: List<ChatDraftMention>,
     displayName: (String) -> String?,
+): String = chatDraftMentionTextForMentions(text, mentions) { mention -> mention.accountIdHex?.let(displayName) }
+
+/** Changes preview labels using both mention npub and hex id so invalid nicknames fall back to public names. */
+internal fun chatDraftMentionTextForMentions(
+    text: String,
+    mentions: List<ChatDraftMention>,
+    resolveDisplayName: (ChatDraftMention) -> String?,
 ): String {
     if (mentions.isEmpty()) return text
     return buildString {
         var offset = 0
         for (mention in mentions) {
             append(text, offset, mention.range.first)
-            append(chatDraftMentionLabel(mention.npub, mention.accountIdHex?.let(displayName)))
+            append(chatDraftMentionLabel(mention.npub, resolveDisplayName(mention)))
             offset = mention.range.last + 1
         }
         append(text, offset, text.length)
@@ -137,9 +160,13 @@ internal fun rememberDecodedPreviewMentions(
         if (parsed != null && canHydrate && accountRef == appState.activeAccountRef) {
             val unresolved =
                 parsed
-                    .mapNotNull { it.accountIdHex }
+                    .filter { mention ->
+                        val hex = mention.accountIdHex ?: return@filter false
+                        appState.draftMentionDisplayNameOrNull(accountRef, hex) { candidate ->
+                            sanitizeDraftMentionDisplayName(mention.npub, candidate) != null
+                        } == null
+                    }.mapNotNull { it.accountIdHex }
                     .distinct()
-                    .filter { appState.contactDisplayNameCachedOrNull(accountRef, it) == null }
             if (unresolved.isNotEmpty()) appState.requestProfiles(unresolved)
         }
     }
@@ -187,9 +214,17 @@ internal fun rememberChatDraftMentionText(
     return remember(appState, accountRef, sanitized, parsed) {
         derivedStateOf {
             parsed?.let { mentions ->
-                chatDraftMentionText(sanitized, mentions) { appState.contactDisplayNameCachedOrNull(accountRef, it) }
+                chatDraftMentionTextForMentions(sanitized, mentions) { mention ->
+                    mention.accountIdHex?.let { hex ->
+                        appState.draftMentionDisplayNameOrNull(accountRef, hex) { candidate ->
+                            sanitizeDraftMentionDisplayName(mention.npub, candidate) != null
+                        }
+                    }
+                }
             } ?: pendingChatDraftMentionText(sanitized, firstMention) { npub ->
-                appState.warmDraftMentionDisplayNameOrNull(accountRef, npub)
+                appState.warmDraftMentionDisplayNameOrNull(accountRef, npub) { candidate ->
+                    sanitizeDraftMentionDisplayName(npub, candidate) != null
+                }
             }
         }
     }.value

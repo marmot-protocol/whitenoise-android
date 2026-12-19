@@ -199,21 +199,28 @@ internal fun AppProfilePresentations.nostrEntityAccountIdHex(bech32: String): St
  */
 internal fun AppProfilePresentations.accountIdHexForMention(bech32: String): String? = nostrEntityAccountIdHex(bech32)
 
-/** Pure cache-only bech32 → hex lookup without scheduling background warms or entity subscriptions (#5662). */
-internal fun AppProfilePresentations.cachedNostrEntityAccountIdHexOrNull(bech32: String): String? =
-    (nostrEntityAccountIds.lookup(bech32) as? NostrEntityAccountIdLookup.Hit)?.accountIdHex
-
 /**
- * Resolves a mention npub's display name strictly from warm in-memory caches without scheduling warms
- * or opening the encrypted nickname store on the UI thread (#5662).
+ * Resolves a mention npub's display name strictly from lock-free warm in-memory snapshots without
+ * scheduling warms, acquiring locks, mutating cache order, or opening encrypted storage (#5662).
  */
 internal fun WhiteNoiseAppState.warmDraftMentionDisplayNameOrNull(
     accountRef: String?,
     npub: String,
+    isValidCandidate: (String) -> Boolean = { true },
 ): String? {
-    val hex = profiles.cachedNostrEntityAccountIdHexOrNull(npub) ?: return null
-    return contactDetails.contactDisplayNameIfWarmOrNull(accountRef, hex)
+    val hex = profiles.nostrEntityAccountIds.peekNonNull(npub) ?: return null
+    return contactDetails.contactDisplayNameIfWarmOrNull(accountRef, hex, isValidCandidate)
 }
+
+/**
+ * Resolves a decoded draft mention's display name for [accountRef], validating the private nickname
+ * with [isValidCandidate] before falling back to the hydrated public profile name (#5662).
+ */
+internal fun WhiteNoiseAppState.draftMentionDisplayNameOrNull(
+    accountRef: String?,
+    accountIdHex: String,
+    isValidCandidate: (String) -> Boolean,
+): String? = contactDetails.contactDisplayNameCachedOrNull(accountRef, accountIdHex, isValidCandidate)
 
 /**
  * Cache-only bech32 (npub/nprofile) → hex pubkey reader for profile surfaces (#1432).

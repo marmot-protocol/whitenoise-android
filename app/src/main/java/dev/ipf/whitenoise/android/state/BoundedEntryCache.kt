@@ -8,6 +8,7 @@ package dev.ipf.whitenoise.android.state
  */
 internal class BoundedEntryCache<K : Any, V : Any>(
     private val maxEntries: Int,
+    private val onEvict: ((K) -> Unit)? = null,
 ) {
     init {
         require(maxEntries > 0) { "maxEntries must be positive, was $maxEntries" }
@@ -15,7 +16,11 @@ internal class BoundedEntryCache<K : Any, V : Any>(
 
     private val entries =
         object : LinkedHashMap<K, V>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxEntries
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean {
+                val evict = size > maxEntries
+                if (evict && eldest != null) onEvict?.invoke(eldest.key)
+                return evict
+            }
         }
 
     operator fun get(key: K): V? = entries[key]
