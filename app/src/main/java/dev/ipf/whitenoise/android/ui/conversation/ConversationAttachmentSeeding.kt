@@ -145,7 +145,7 @@ private suspend fun ConversationMediaSender.rollbackPreAcceptanceReplies(
         if (canRollback) {
             controller.rollbackTransformedReplyDraft(queued.account, retained)
         } else {
-            retained.clearTransformedReplyRollback()
+            retained.clearStagedReplyDraft()
         }
     }
 }

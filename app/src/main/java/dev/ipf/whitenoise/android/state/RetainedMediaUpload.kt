@@ -35,7 +35,7 @@ internal class RetainedMediaUpload(
     val replyTarget: String? = null,
     val replyRevision: MessageDraftRevisionFfi? = null,
     val replyVersion: Long = 0L,
-    private var stagedReplyRollback: MediaReplyDraft? = null,
+    private var stagedReplyDraft: MediaReplyDraft? = null,
 ) {
     /**
      * The send's items; in-memory ones move to private staged files when the retained-upload budget spills them.
@@ -162,7 +162,7 @@ internal class RetainedMediaUpload(
     /** MDK admitted this send, so its message owns the uploaded references' staging from now on. */
     fun markUploadAdmitted() {
         uploadedReferenceRelease = null
-        stagedReplyRollback = null
+        stagedReplyDraft = null
     }
 
     /**
@@ -258,13 +258,13 @@ internal class RetainedMediaUpload(
         return available
     }
 
-    /** Releases any pre-acceptance transformed-reply rollback metadata once the send settles. */
-    fun clearTransformedReplyRollback() {
-        stagedReplyRollback = null
+    /** Releases any staged reply draft identity once the initial attempt settles. */
+    fun clearStagedReplyDraft() {
+        stagedReplyDraft = null
     }
 
-    /** Takes the transformed-reply rollback state once so pre-acceptance failure restores the original draft once. */
-    fun takeTransformedReplyRollback(): MediaReplyDraft? = stagedReplyRollback.also { stagedReplyRollback = null }
+    /** Takes the staged reply draft identity once for either pre-acceptance rollback or post-acceptance cleanup. */
+    fun takeStagedReplyDraft(): MediaReplyDraft? = stagedReplyDraft.also { stagedReplyDraft = null }
 
     /** Clears ownership before invoking cleanup, making removal and delayed acceptance releases idempotent.
      * Private staged files of file-backed attachments end here too, through [closeStaged] so callers on

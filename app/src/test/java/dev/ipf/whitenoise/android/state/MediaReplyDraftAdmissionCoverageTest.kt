@@ -221,15 +221,28 @@ class MediaReplyDraftAdmissionCoverageTest {
             "publishQueuedMedia must mark admissionDispatched",
             "retained.admissionDispatched = true" in publishBody,
         )
+        assertTrue(
+            "publishQueuedMedia must clean up still-matching staged reply rows after acceptance",
+            "consumeAcceptedReplyDraft(" in publishBody,
+        )
         val replyDraft = appModuleSource("$STATE/MediaReplyDraft.kt")
         val replyMatching = appModuleSource("$STATE/MediaReplyDraftMatching.kt")
+        val replyReconciliation = appModuleSource("$STATE/MediaReplyDraftReconciliation.kt")
         assertTrue(
-            "rollback must notify reopened composers of restored draft bytes",
+            "rollback and acceptance cleanup must notify reopened composers",
             "recordNativeComposerCleanup(" in replyDraft,
         )
         assertTrue(
             "rollback must restore rewritten bytes inline",
             "MessageDraftAttachmentInputFfi::Inline" in replyDraft,
+        )
+        assertTrue(
+            "reconciliation must restore carried-over reply target under CAS",
+            "restoredReplyTarget(" in replyReconciliation,
+        )
+        assertTrue(
+            "reconciliation must remove still-matching sent rows after acceptance",
+            "consumeAcceptedReplyDraftAttachments(" in replyReconciliation,
         )
         assertTrue(
             "MediaReplyDraftMatching must match remembered pre-scrub bytes",

@@ -1,17 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotInterface
-import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
-import dev.ipf.marmotkit.MessageDraftAttachmentInputFfi
-import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
-import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.whitenoise.android.core.nostr.sha256
 import dev.ipf.whitenoise.android.core.nostr.toHex
-
-private const val MAX_ROLLBACK_RECONCILE_ATTEMPTS = 3
 
 /**
  * Maps each outgoing pick to a distinct native attachment using revision-bound bytes and metadata.
@@ -48,83 +42,6 @@ internal fun MarmotInterface.matchReplyDraftAttachments(
     return MatchedReplyDraftAttachments(matches.filterNotNull(), rewrittenOriginals)
 }
 
-/** Records SHA-256 fingerprints for rewritten and synthetic rows so rollback can reconcile after a text edit. */
-internal fun stagedTransformFingerprints(
-    previous: SelectedMessageDraftContentFfi?,
-    staged: List<MessageDraftAttachmentFfi>,
-    rewrittenOriginals: Map<String, MessageDraftAttachmentFfi>,
-): Map<String, StagedAttachmentFingerprint> {
-    if (previous == null) return emptyMap()
-    val previousIds = previous.mediaAttachments.mapTo(HashSet()) { it.id }
-    val tracked = staged.filter { it.id in rewrittenOriginals || it.id !in previousIds }
-    return tracked.associate { item ->
-        item.id to
-            StagedAttachmentFingerprint(
-                fileName = item.fileName,
-                mediaType = item.mediaType,
-                byteCount = item.plaintext.size.toLong(),
-                sha256 = sha256(item.plaintext).toHex(),
-            )
-    }
-}
-
-/**
- * Reconciles rewritten and synthetic staged attachment rows after a concurrent draft text edit moved the revision.
- * Preserves the newer text, reply target, and any independently changed attachments under a fresh CAS.
- */
-@Suppress("ReturnCount") // Bounded CAS loop returns immediately once reconciled or nothing matches.
-internal fun MarmotInterface.reconcileTransformedReplyAttachments(
-    account: String,
-    staged: MediaReplyDraft,
-): Boolean {
-    if (staged.stagedAttachmentFingerprints.isEmpty() || staged.groupIdHex.isEmpty()) return false
-    repeat(MAX_ROLLBACK_RECONCILE_ATTEMPTS) {
-        val current = selectedMessageDraft(account, staged.groupIdHex)
-        val draft = current.draft ?: return true
-        val reconciled = buildReconciledRollbackInputs(account, current.revision, draft, staged) ?: return true
-        try {
-            saveMessageDraftInputsIfRevision(
-                account,
-                current.revision,
-                draft.content,
-                draft.replyToMessageIdHex,
-                reconciled,
-            )
-            return true
-        } catch (_: MarmotKitException.MessageDraftRevisionConflict) {
-            // Another edit won the CAS race; reread and reverify our staged rows.
-        }
-    }
-    return false
-}
-
-/** Builds inputs restoring only rows that still match [staged]'s exact fingerprints, or null when none remain. */
-private fun MarmotInterface.buildReconciledRollbackInputs(
-    account: String,
-    revision: MessageDraftRevisionFfi,
-    draft: SelectedMessageDraftContentFfi,
-    staged: MediaReplyDraft,
-): List<MessageDraftAttachmentInputFfi>? {
-    var changed = false
-    val inputs =
-        draft.mediaAttachments.map { descriptor ->
-            val expected = staged.stagedAttachmentFingerprints[descriptor.id]
-            val matchesStaged =
-                expected != null &&
-                    !descriptor.fileBacked &&
-                    matchesFingerprint(account, revision, descriptor, expected)
-            if (!matchesStaged) {
-                MessageDraftAttachmentInputFfi.Retained(descriptor.id)
-            } else {
-                changed = true
-                staged.rewrittenOriginals[descriptor.id]
-                    ?.let(MessageDraftAttachmentInputFfi::Inline)
-                    ?: MessageDraftAttachmentInputFfi.Removed(descriptor.id)
-            }
-        }
-    return inputs.takeIf { changed }
-}
-
 /** Records the original native row when staging rewrote bytes or normalized a legacy filename. */
 private fun recordRewrittenOriginal(
     descriptor: SelectedMessageDraftAttachmentFfi,
@@ -137,23 +54,6 @@ private fun recordRewrittenOriginal(
         val restoreBytes = if (bytesChanged) nativeBytes else outgoing.plaintextBytes
         rewrittenOriginals[descriptor.id] = descriptor.toOriginalAttachment(restoreBytes)
     }
-}
-
-/** Verifies [descriptor] still carries [expected]'s exact filename, MIME type, byte length, and SHA-256. */
-private fun MarmotInterface.matchesFingerprint(
-    account: String,
-    revision: MessageDraftRevisionFfi,
-    descriptor: SelectedMessageDraftAttachmentFfi,
-    expected: StagedAttachmentFingerprint,
-): Boolean {
-    val sameDescriptor =
-        descriptor.fileName == expected.fileName &&
-            descriptor.mediaType == expected.mediaType &&
-            descriptor.plaintextSize.toLong() == expected.byteCount
-    return sameDescriptor &&
-        messageDraftAttachmentIfRevision(account, revision, descriptor.id)?.let { body ->
-            body.size.toLong() == expected.byteCount && sha256(body).toHex() == expected.sha256
-        } == true
 }
 
 /** Validates and assigns fresh `document-*` IDs to extra composer occurrences sharing [descriptor]'s native ID. */

@@ -213,6 +213,7 @@ internal class ReplyDraftAdmissionBoundary(
     var failNextUploads: Int = 0,
     var onSelectedDraftRead: (() -> Unit)? = null,
     var onAdmitReply: (() -> Unit)? = null,
+    var onUploadStarted: (() -> Unit)? = null,
 ) {
     var currentRevision: MessageDraftRevisionFfi = mediaReplyRevisionStub()
         private set
@@ -344,9 +345,53 @@ internal class ReplyDraftAdmissionBoundary(
         return SelectedMessageDraftFfi(currentRevision, currentDraft)
     }
 
+    /** Simulates a concurrent draft text (and optional reply/attachment) save advancing [currentRevision]. */
+    fun saveConcurrentEdit(
+        content: String,
+        replyTo: String? = currentDraft?.replyToMessageIdHex,
+        replaceBodies: Map<String, ByteArray> = emptyMap(),
+        appendAttachments: List<MessageDraftAttachmentFfi> = emptyList(),
+    ) {
+        val current = currentDraft
+        val updatedDescriptors =
+            current?.mediaAttachments.orEmpty().map { desc ->
+                val replacement = replaceBodies[desc.id]
+                if (replacement != null) {
+                    draftBodies[desc.id] = replacement.copyOf()
+                    desc.copy(plaintextSize = replacement.size.toULong())
+                } else {
+                    desc
+                }
+            } +
+                appendAttachments.map { item ->
+                    draftBodies[item.id] = item.plaintext.copyOf()
+                    SelectedMessageDraftAttachmentFfi(
+                        item.id,
+                        item.fileName,
+                        item.mediaType,
+                        item.plaintext.size.toULong(),
+                        item.dim,
+                        item.thumbhash,
+                        item.durationSeconds,
+                        item.waveformSamples,
+                    )
+                }
+        currentRevision = mediaReplyRevisionStub()
+        currentDraft =
+            SelectedMessageDraftContentFfi(
+                MediaReplyDraftAdmissionFixture.GROUP_ID,
+                content,
+                replyTo,
+                updatedDescriptors,
+                1L,
+                (current?.updatedAtMs ?: 1L) + 1L,
+            )
+    }
+
     /** Handles media uploads with optional controlled failures and MDK's 255 UTF-8 byte filename validation. */
     private fun handleUpload(request: MediaUploadRequestFfi): MediaUploadSubmissionFfi {
         uploadAttempts++
+        onUploadStarted?.invoke()
         request.attachments.forEach { item ->
             val utf8 = item.fileName.encodeToByteArray(throwOnInvalidSequence = true)
             require(utf8.isNotEmpty() && utf8.size <= 255 && '\u0000' !in item.fileName) {
@@ -400,7 +445,11 @@ internal class ReplyDraftAdmissionBoundary(
                     onAdmitReply?.invoke()
                     admittedReplyTarget = args!![2] as String
                     admittedCaption = args[4] as String?
-                    require(admittedReplyTarget == expectedTarget) { "Unexpected reply target $admittedReplyTarget" }
+                    if (expectedTarget.isNotEmpty()) {
+                        require(admittedReplyTarget == expectedTarget) {
+                            "Unexpected reply target $admittedReplyTarget"
+                        }
+                    }
                     if (args[6] === currentRevision) {
                         currentRevision = mediaReplyRevisionStub()
                         currentDraft = null

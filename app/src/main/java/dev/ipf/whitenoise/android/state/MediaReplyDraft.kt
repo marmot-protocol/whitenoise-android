@@ -19,7 +19,7 @@ internal data class MatchedReplyDraftAttachments(
     val rewrittenOriginals: Map<String, MessageDraftAttachmentFfi>,
 )
 
-/** Revision-bound fingerprint of a staged attachment row used to reconcile rollback after a concurrent text edit. */
+/** Revision-bound fingerprint of a staged attachment row for rollback reconciliation and post-acceptance cleanup. */
 internal data class StagedAttachmentFingerprint(
     val fileName: String,
     val mediaType: String,
@@ -27,7 +27,7 @@ internal data class StagedAttachmentFingerprint(
     val sha256: String,
 )
 
-/** The exact inserted revision, staged IDs, replaced composer state, and rollback fingerprints for transformed rows. */
+/** The exact inserted revision, staged IDs, replaced composer state, and fingerprints of staged attachment rows. */
 internal data class MediaReplyDraft(
     val revision: MessageDraftRevisionFfi,
     val previous: SelectedMessageDraftContentFfi?,
@@ -96,7 +96,7 @@ internal fun MarmotInterface.stageMediaReply(
         }
     val revision = saveMessageDraftIfRevision(account, selected.revision, outgoingCaption, target, staged).revision
     val rewritten = matched?.rewrittenOriginals.orEmpty()
-    val fingerprints = stagedTransformFingerprints(draft, staged, rewritten)
+    val fingerprints = stagedReplyFingerprints(staged)
     return MediaReplyDraft(
         revision = revision,
         previous = draft,
@@ -156,11 +156,30 @@ internal suspend fun ConversationController.rollbackTransformedReplyDraft(
     account: String,
     retained: RetainedMediaUpload,
 ) {
-    val staged = retained.takeTransformedReplyRollback() ?: return
+    val staged = retained.takeStagedReplyDraft() ?: return
+    if (!staged.transformedPreviousDraft) return
     withContext(NonCancellable) {
         runCatchingCancellable { appState.marmotIo { rollbackStagedMediaReply(account, staged) } }
             .onSuccess { appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex) }
             .onFailure { appStateDebug(it) { "reply draft pre-acceptance rollback failed" } }
+    }
+}
+
+/**
+ * Removes still-matching sent rows (and any carried-over temporary reply target) after MDK accepts the reply when
+ * a concurrent draft edit prevented MDK from consuming the staged revision directly.
+ */
+internal suspend fun ConversationController.consumeAcceptedReplyDraft(
+    account: String,
+    staged: MediaReplyDraft,
+) {
+    withContext(NonCancellable) {
+        runCatchingCancellable { appState.marmotIo { consumeAcceptedReplyDraftAttachments(account, staged) } }
+            .onSuccess { cleaned ->
+                if (cleaned) {
+                    appState.retainedConversationStates.recordNativeComposerCleanup(account, group.groupIdHex)
+                }
+            }.onFailure { appStateDebug(it) { "reply draft post-acceptance cleanup failed" } }
     }
 }
 
@@ -185,7 +204,7 @@ internal class QueuedMediaSource(
     val reply: MediaReplyDraft?,
 )
 
-/** Builds the retained upload for this admitted source, keeping rollback metadata only if staging altered the draft. */
+/** Builds the retained upload for this admitted source, keeping staging metadata through acceptance or rollback. */
 internal fun QueuedMediaSource.retainedUpload(
     attachments: List<PendingAttachment>,
     caption: String?,
@@ -198,7 +217,7 @@ internal fun QueuedMediaSource.retainedUpload(
         replyTarget = replyTarget,
         replyRevision = reply?.revision,
         replyVersion = replyVersion,
-        stagedReplyRollback = reply?.takeIf { it.transformedPreviousDraft },
+        stagedReplyDraft = reply,
     )
 
 /**
