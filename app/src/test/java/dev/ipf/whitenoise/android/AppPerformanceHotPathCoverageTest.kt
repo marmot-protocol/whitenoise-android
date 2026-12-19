@@ -470,7 +470,7 @@ class AppPerformanceHotPathCoverageTest {
             ).functionBody("MessageBubbleActionMenuHost")
         assertTrue(
             "MessageBubbleActionMenuHost must stay dormant until a row opens its menu",
-            actionMenu.indexOf("if (!menuHostMounted) return") in 0 until actionMenu.indexOf("MessageActionMenu("),
+            actionMenu.indexOf("if (!mounted[0]) return") in 0 until actionMenu.indexOf("MessageActionMenu("),
         )
 
         val receivedEmoji =

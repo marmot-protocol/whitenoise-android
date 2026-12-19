@@ -251,6 +251,7 @@ private fun rememberTileProbedPhase(
         attachmentIndex,
         reference.ciphertextSha256,
         reference.sourceEpoch,
+        probing,
         revision,
     ) { value = controller.attachmentNativeState(messageIdHex, attachmentIndex) }
     return probed

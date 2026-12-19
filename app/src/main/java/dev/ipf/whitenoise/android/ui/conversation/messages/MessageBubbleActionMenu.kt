@@ -50,10 +50,13 @@ internal fun MessageBubbleActionMenuHost(
     focused: MessageBubbleFocusedContent,
     reportAudience: ReportAudience?,
 ) {
-    val menuExpanded = inputs.menuOpen && !inputs.selectionMode && !inputs.textSelectionMode
+    val isActionMenuOpen = inputs.menuOpen
+    val selectionMode = inputs.selectionMode
+    val textSelectionMode = inputs.textSelectionMode
+    val menuExpanded = isActionMenuOpen && !selectionMode && !textSelectionMode
     val mounted = remember(actionInputs.item.presentationId) { booleanArrayOf(menuExpanded) }
-    val menuHostMounted = if (menuExpanded) true.also { mounted[0] = true } else mounted[0]
-    if (!menuHostMounted) return
+    if (menuExpanded) mounted[0] = true
+    if (!mounted[0]) return
     val item = actionInputs.item
     val record = item.record
     val isPollRecord = actionInputs.isPollRecord
@@ -84,9 +87,6 @@ internal fun MessageBubbleActionMenuHost(
     val keptMessages = inputs.keptMessages
     val keptMessageKey = inputs.keptMessageKey
     val mediaReferences = inputs.mediaReferences
-    val quickReactionEmojis = inputs.quickReactionEmojis
-    val onEmojiUsed = inputs.onEmojiUsed
-    val onToggleSelection = inputs.onToggleSelection
     val bodyTextToRender = focused.bodyTextToRender
     val displayedMarkdownDocument = focused.displayedMarkdownDocument
     val showOutgoingStatus = focused.showOutgoingStatus
@@ -95,7 +95,7 @@ internal fun MessageBubbleActionMenuHost(
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
         // text selection still owns the row interaction completely.
-        expanded = menuExpanded,
+        expanded = isActionMenuOpen && !selectionMode && !textSelectionMode,
         initiatingHoldActive = pressState.initiatingMenuHoldActive,
         anchorBoundsInWindow = pressState.actionMenuAnchorBounds,
         anchorWindowYPx = pressState.longPressWindowPosition?.y,
@@ -163,12 +163,12 @@ internal fun MessageBubbleActionMenuHost(
         canSave = !deleted && !item.isInitialSeed && mediaReferences.isNotEmpty() && !surfaces.attachmentSaveInFlight,
         canInfo = !deleted,
         canReport = reportAudience != null,
-        quickReactionEmojis = quickReactionEmojis,
+        quickReactionEmojis = inputs.quickReactionEmojis,
         onDismissRequest = { if (!forwardPickerVisible) onActionMenuOpenChange(false) },
         onReactionOrigin = localReactionMotion::choose,
         onReact = { emoji ->
             if (!deleted && !actionsReadOnly) {
-                onEmojiUsed(emoji)
+                inputs.onEmojiUsed(emoji)
                 messageActions.reactWithEmoji(emoji)
             }
         },
@@ -202,7 +202,7 @@ internal fun MessageBubbleActionMenuHost(
         onSelect = {
             if (batchSelectable && !localActionsRestricted) {
                 onActionMenuOpenChange(false)
-                onToggleSelection()
+                inputs.onToggleSelection()
             }
         },
         onInfo = messageActions::openInfoSheet,
@@ -222,7 +222,7 @@ internal fun MessageBubbleActionMenuHost(
         mine = mine,
         selectedReactionEmojis = inputs.reactionTallies.filter { it.mine }.mapTo(mutableSetOf()) { it.emoji },
         previewDescription =
-            if (inputs.menuOpen) {
+            if (isActionMenuOpen) {
                 focusedMessagePreviewDescription(
                     author = appState.displayName(record.sender),
                     body =
