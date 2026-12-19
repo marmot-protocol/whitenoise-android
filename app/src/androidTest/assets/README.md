@@ -34,7 +34,7 @@ clip 180x320 edge-portrait-180x320.mp4
 clip 320x180 edge-landscape-320x180.mp4
 ffmpeg -display_rotation:v:0 -90 -i edge-landscape-320x180.mp4 -c copy -movflags +faststart \
   edge-rotated-320x180-r90.mp4
-for clip in edge-*.mp4; do base64 -i "$clip" -o "$clip.b64"; done
+for clip in edge-*.mp4; do base64 < "$clip" > "$clip.b64"; done
 ```
 
 ## Tagged video metadata clips
