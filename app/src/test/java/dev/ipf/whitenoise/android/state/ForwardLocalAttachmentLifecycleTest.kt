@@ -67,7 +67,10 @@ class ForwardLocalAttachmentLifecycleTest {
     /** Releases any started controller subscriptions and background jobs after each test. */
     @After
     fun tearDown() {
-        controllers.forEach(ConversationController::onCleared)
+        controllers.forEach { controller ->
+            controller.onCleared()
+            cleanupForwardProbeTempDir(controller)
+        }
         controllers.clear()
     }
 

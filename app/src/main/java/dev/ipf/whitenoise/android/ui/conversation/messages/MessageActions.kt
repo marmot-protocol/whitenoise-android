@@ -494,16 +494,14 @@ internal fun ForwardMessageSheet(
         enabled = confirmEnabled && !submitCoordinator.verifying,
         deferConfirmDismiss = verifySubmit != null,
         onDismissStart = submitCoordinator::onDismissStart,
+        onSelectionMutated = submitCoordinator::onSelectionMutated,
         asyncStartFailed = submitCoordinator.startFailed,
     ) {
         ForwardMessagePickerFullScreen(
             origin = origin,
             appState = appState,
             messageCount = payloads.size,
-            attachmentCount =
-                payloads.sumOf { payload ->
-                    (payload as? ForwardMessagePayload.Media)?.attachments?.size ?: 0
-                },
+            attachmentCount = payloads.sumOf { (it as? ForwardMessagePayload.Media)?.attachments?.size ?: 0 },
             originGroupIdHex = originGroupIdHex,
             sourceAccountRef = sourceAccountRef,
             onDismiss = submitCoordinator::onPickerDismiss,

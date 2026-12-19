@@ -126,6 +126,18 @@ internal class ForwardSheetSubmitCoordinator(
         cancel()
     }
 
+    /** Synchronously cancels in-flight verification the instant recipient or account selection is mutated. */
+    fun onSelectionMutated() {
+        if (verifying) {
+            submissionToken += 1L
+            cancel()
+        }
+        if (startFailed) {
+            startFailed = false
+            failedSelection = null
+        }
+    }
+
     /** Cancels in-flight verification if destination account or recipients change before submission completes. */
     fun onPickerSelectionChanged(
         destinationAccountRef: String?,
@@ -211,4 +223,13 @@ internal fun rememberForwardSheetSubmitCoordinator(
         onDispose { coordinator.cancel() }
     }
     return coordinator
+}
+
+/** Synchronously cancels in-flight verification before opening the destination-account selector sheet. */
+internal fun openForwardAccountSheet(
+    onSelectionMutated: () -> Unit,
+    open: () -> Unit,
+) {
+    onSelectionMutated()
+    open()
 }

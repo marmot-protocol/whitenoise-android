@@ -149,11 +149,7 @@ internal fun ForwardMessagePickerFullScreen(
             keyboardController?.hide()
         },
         onDismissRequest = dismissPicker,
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         ForwardMessagePickerContent(
             appState = appState,
@@ -356,6 +352,7 @@ internal fun ForwardMessagePickerContent(
     val needsReview = selectedDestinationsHidden(selected, visibleIds)
     val listState = key(destination.selectedAccountRef) { rememberLazyListState() }
     val sendingAccount = destination.accounts.firstOrNull { it.label == destination.selectedAccountRef }
+    val onSelectionMutated = LocalForwardOnSelectionMutated.current
     val forwardTitle = stringResource(R.string.forward)
 
     WhiteNoiseScaffold(
@@ -448,7 +445,9 @@ internal fun ForwardMessagePickerContent(
                                     .semantics { contentDescription = description }
                             if (destination.accounts.size > 1) {
                                 IconButton(
-                                    onClick = { accountSelectorOpen = true },
+                                    onClick = {
+                                        openForwardAccountSheet(onSelectionMutated) { accountSelectorOpen = true }
+                                    },
                                     modifier = avatarModifier,
                                 ) {
                                     Avatar(
@@ -519,7 +518,7 @@ internal fun ForwardMessagePickerContent(
                         selected = selected,
                         visibleIds = visibleIds,
                         complete = folderComplete && dataSource.targetsComplete,
-                        onSelectionChange = { selected = ArrayList(it) },
+                        onSelectionChange = { applyForwardSelection(onSelectionMutated, selectedState, it) },
                     )
                 }
             }
@@ -548,7 +547,7 @@ internal fun ForwardMessagePickerContent(
                 ownerAccountRef = destination.selectedAccountRef,
                 ownerAccountIdHex = destination.selectedAccountIdHex,
                 selected = selected,
-                onSelectionChange = { selected = ArrayList(it) },
+                onSelectionChange = { applyForwardSelection(onSelectionMutated, selectedState, it) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -562,8 +561,8 @@ internal fun ForwardMessagePickerContent(
                 if (accountRef != destination.selectedAccountRef &&
                     destination.accounts.any { it.label == accountRef }
                 ) {
+                    applyForwardSelection(onSelectionMutated, selectedState, emptyList())
                     selectedAccountRefState.value = accountRef
-                    selected = arrayListOf()
                 }
                 accountSelectorOpen = false
             },

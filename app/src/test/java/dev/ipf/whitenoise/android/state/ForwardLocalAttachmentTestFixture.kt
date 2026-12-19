@@ -60,6 +60,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.lang.reflect.Proxy
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
@@ -305,12 +306,16 @@ internal fun ComposeContentTestRule.mountForwardFixture(conversation: Conversati
     return mounted
 }
 
-private val trackedForwardTestTempDirs = CopyOnWriteArrayList<File>()
+private val trackedForwardTestTempDirs = ConcurrentHashMap<ConversationController, File>()
 
-/** Deletes temporary disk-cache directories allocated by [createForwardLocalProbeController]. */
+/** Deletes the temporary disk-cache directory allocated for [controller]. */
+internal fun cleanupForwardProbeTempDir(controller: ConversationController) {
+    trackedForwardTestTempDirs.remove(controller)?.let { dir -> runCatching { dir.deleteRecursively() } }
+}
+
+/** Deletes all remaining temporary disk-cache directories allocated by [createForwardLocalProbeController]. */
 internal fun cleanupForwardProbeTempDirs() {
-    trackedForwardTestTempDirs.forEach { dir -> runCatching { dir.deleteRecursively() } }
-    trackedForwardTestTempDirs.clear()
+    trackedForwardTestTempDirs.keys.toList().forEach(::cleanupForwardProbeTempDir)
 }
 
 /** Creates a conversation controller backed by a clean disk cache and a proxy MarmotInterface. */
@@ -339,7 +344,6 @@ internal fun createForwardLocalProbeController(
     val appState = conversationTimelineTestAppState(scripted.subscriptions)
     val tempDir = Files.createTempDirectory("forward-local-probe").toFile()
     tempDir.deleteOnExit()
-    trackedForwardTestTempDirs += tempDir
     val disk =
         DiskByteCache(
             tempDir,
@@ -370,6 +374,7 @@ internal fun createForwardLocalProbeController(
             groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
             startOnConstruction = true,
         )
+    trackedForwardTestTempDirs[created] = tempDir
     controllers += created
     awaitConversationCondition { created.timeline.size == allRecords.size }
     return created

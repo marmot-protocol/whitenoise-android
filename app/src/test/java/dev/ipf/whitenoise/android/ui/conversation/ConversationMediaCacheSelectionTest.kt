@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
 import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
@@ -60,6 +61,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.FullScreenMediaViewer
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberMediaViewerForwardActions
 import dev.ipf.whitenoise.android.ui.conversation.messages.KEPT_MESSAGE_CARD_TAG
+import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageAction
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.medialibrary.buildVisibleSharedMediaTiles
@@ -82,6 +84,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Media cache changes refresh selections, cards and viewer actions without invalidating the root. */
@@ -264,15 +267,18 @@ class ConversationMediaCacheSelectionTest {
 
     /**
      * A transient native probe failure after cache eviction transitions an enabled viewer forward
-     * confirm button to disabled while keeping the open picker mounted.
+     * confirm button to disabled while keeping the open picker mounted, then recovers automatically
+     * once native availability succeeds again without any cache revision bump.
      */
     @Test
     fun transientNativeProbeErrorKeepsViewerForwardPickerMounted() {
         val probeAttempts = AtomicInteger(0)
+        val shouldFail = AtomicBoolean(true)
         val conversation =
-            mountAlbumViewer(library = false) {
+            mountAlbumViewer(library = false, freshnessIntervalMs = 50L) { targets ->
                 probeAttempts.incrementAndGet()
-                throw IOException("transient storage busy")
+                if (shouldFail.get()) throw IOException("transient storage busy")
+                targets.map { localAssetFixture("recovered-${it.attachmentIndex}", 256uL) }
             }
         val accountRef = requireNotNull(conversation.boundAccountRef)
         conversation.appState.liveSubscriptionOverrides.chatList = completeRetainedChatList()
@@ -301,6 +307,16 @@ class ConversationMediaCacheSelectionTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
             composeRule.onNodeWithTag("forward.confirm").assertIsNotEnabled()
+
+            val revisionBeforeRecovery = conversation.appState.mediaCacheRevision.value
+            shouldFail.set(false)
+            composeRule.waitUntil(5_000) {
+                runCatching {
+                    composeRule.onNodeWithTag("forward.confirm").assertIsEnabled()
+                    true
+                }.getOrDefault(false)
+            }
+            assertEquals(revisionBeforeRecovery, conversation.appState.mediaCacheRevision.value)
         } finally {
             conversation.appState.attachChatsController(null)
             chats.onCleared()
@@ -318,6 +334,7 @@ class ConversationMediaCacheSelectionTest {
     /** Hold image decoding apart from cache admission so only explicit downloads change eligibility. */
     private fun mountAlbumViewer(
         library: Boolean,
+        freshnessIntervalMs: Long = 60_000L,
         nativeLocalAssets: (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi> = { targets ->
             targets.map { localAssetFixture(null, 0uL) }
         },
@@ -335,33 +352,35 @@ class ConversationMediaCacheSelectionTest {
         val pages = if (library) tiles.toGalleryViewerPages() else tiles.toConversationViewerPages()
         var open by mutableStateOf(true)
         composeRule.setContent {
-            WhiteNoiseTheme {
-                val actions = rememberMediaViewerForwardActions(conversation, conversation.appState)
-                if (open && library) {
-                    FullScreenMediaViewer(
-                        controller = conversation,
-                        appState = conversation.appState,
-                        pages = pages,
-                        startIndex = 0,
-                        onDismiss = { open = false },
-                        forwardActions = actions,
-                        imageBytes = { kotlinx.coroutines.awaitCancellation() },
-                    )
-                } else if (open) {
-                    ConversationMediaViewer(
-                        controller = conversation,
-                        appState = conversation.appState,
-                        conversationVisualPages = pages,
-                        messageIdHex = MEDIA_ID,
-                        attachments = ALBUM.withIndex().toList(),
-                        tappedAttachmentIndex = 0,
-                        sender = pages.first().sender,
-                        recordedAt = pages.first().recordedAt,
-                        mine = false,
-                        onDismiss = { open = false },
-                        forwardActions = actions,
-                        imageBytes = { kotlinx.coroutines.awaitCancellation() },
-                    )
+            CompositionLocalProvider(LocalForwardNativeFreshnessIntervalMs provides freshnessIntervalMs) {
+                WhiteNoiseTheme {
+                    val actions = rememberMediaViewerForwardActions(conversation, conversation.appState)
+                    if (open && library) {
+                        FullScreenMediaViewer(
+                            controller = conversation,
+                            appState = conversation.appState,
+                            pages = pages,
+                            startIndex = 0,
+                            onDismiss = { open = false },
+                            forwardActions = actions,
+                            imageBytes = { kotlinx.coroutines.awaitCancellation() },
+                        )
+                    } else if (open) {
+                        ConversationMediaViewer(
+                            controller = conversation,
+                            appState = conversation.appState,
+                            conversationVisualPages = pages,
+                            messageIdHex = MEDIA_ID,
+                            attachments = ALBUM.withIndex().toList(),
+                            tappedAttachmentIndex = 0,
+                            sender = pages.first().sender,
+                            recordedAt = pages.first().recordedAt,
+                            mine = false,
+                            onDismiss = { open = false },
+                            forwardActions = actions,
+                            imageBytes = { kotlinx.coroutines.awaitCancellation() },
+                        )
+                    }
                 }
             }
         }

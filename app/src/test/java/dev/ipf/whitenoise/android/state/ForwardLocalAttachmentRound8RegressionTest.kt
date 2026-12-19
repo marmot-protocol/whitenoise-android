@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.ui.conversation.BatchMessageSelection
 import dev.ipf.whitenoise.android.ui.conversation.ConversationBatchActionStates
 import dev.ipf.whitenoise.android.ui.conversation.ConversationTimelineSelectionIndex
 import dev.ipf.whitenoise.android.ui.conversation.canSubmitBatchForward
+import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
@@ -39,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.conversation.observeBatchSelectionCache
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.share.applyLocalDirectChat
 import dev.ipf.whitenoise.android.ui.share.completeRetainedChatList
+import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
@@ -54,6 +56,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -79,14 +83,14 @@ class ForwardLocalAttachmentRound8RegressionTest {
         controllers.forEach { controller ->
             controller.appState.attachChatsController(null)
             controller.onCleared()
+            cleanupForwardProbeTempDir(controller)
         }
         controllers.clear()
         chatsControllers.forEach(ChatsController::onCleared)
         chatsControllers.clear()
-        cleanupForwardProbeTempDirs()
     }
 
-    /** Pressing Close while async verification is suspended cancels it immediately so forward never starts. */
+    /** Pressing Close while async verification is suspended cancels it synchronously before exit finishes. */
     @Test
     fun pressingCloseDuringSuspendedVerificationCancelsBeforeStartForward() {
         val conversation = createForwardLocalProbeController(controllers) { emptyList() }
@@ -94,6 +98,7 @@ class ForwardLocalAttachmentRound8RegressionTest {
         conversation.appState.accountListLoaded = true
         val payload = ForwardMessagePayload.Text(conversation.group.groupIdHex, "a1".repeat(32), "hello")
         val verifyStarted = AtomicBoolean(false)
+        val verifyCancelled = AtomicBoolean(false)
         val releaseVerify = CompletableDeferred<Boolean>()
         val sheetOpen = mutableStateOf(true)
         composeRule.setContent {
@@ -107,7 +112,11 @@ class ForwardLocalAttachmentRound8RegressionTest {
                     restoredRequest = pendingRequest("close-during-verify", conversation, listOf(payload), "dest-a"),
                     verifySubmit = {
                         verifyStarted.set(true)
-                        releaseVerify.await()
+                        try {
+                            releaseVerify.await()
+                        } finally {
+                            if (!releaseVerify.isCompleted) verifyCancelled.set(true)
+                        }
                     },
                 )
             }
@@ -116,35 +125,41 @@ class ForwardLocalAttachmentRound8RegressionTest {
         composeRule.onNodeWithTag("forward.confirm").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { verifyStarted.get() }
         composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { verifyCancelled.get() }
         releaseVerify.complete(true)
         composeRule.waitUntil(timeoutMillis = 5_000) { !sheetOpen.value }
         assertNull("forward must not start after user pressed Close", conversation.appState.forwarding.state.value)
     }
 
-    /** Changing recipients while verification is suspended cancels stale targets and sends only to the new one. */
+    /** Deselecting a recipient or opening the account switcher cancels suspended verification synchronously. */
     @Test
     fun changingRecipientDuringSuspendedVerificationCancelsStaleSubmission() {
         val conversation = createForwardLocalProbeController(controllers) { emptyList() }
         attachDestinationChats(conversation, listOf("dest-a", "dest-b"))
+        addSecondaryAccount(conversation)
         conversation.appState.accountListLoaded = true
         val payload = ForwardMessagePayload.Text(conversation.group.groupIdHex, "a1".repeat(32), "hello")
         val attempts = AtomicInteger(0)
+        val firstCancelled = AtomicBoolean(false)
+        val secondCancelled = AtomicBoolean(false)
         val firstGate = CompletableDeferred<Boolean>()
-        val sheetOpen = mutableStateOf(true)
+        val secondGate = CompletableDeferred<Boolean>()
         composeRule.setContent {
-            if (sheetOpen.value) {
-                ForwardMessageSheet(
-                    appState = conversation.appState,
-                    payloads = listOf(payload),
-                    sourceAccountRef = conversation.boundAccountRef,
-                    originGroupIdHex = conversation.group.groupIdHex,
-                    onDismiss = { sheetOpen.value = false },
-                    restoredRequest = pendingRequest("change-dest-verify", conversation, listOf(payload), "dest-a"),
-                    verifySubmit = {
-                        if (attempts.incrementAndGet() == 1) firstGate.await() else true
-                    },
-                )
-            }
+            ForwardMessageSheet(
+                appState = conversation.appState,
+                payloads = listOf(payload),
+                sourceAccountRef = conversation.boundAccountRef,
+                originGroupIdHex = conversation.group.groupIdHex,
+                onDismiss = {},
+                restoredRequest = pendingRequest("change-dest-verify", conversation, listOf(payload), "dest-a"),
+                verifySubmit = {
+                    when (attempts.incrementAndGet()) {
+                        1 -> awaitCancelledGate(firstGate, firstCancelled)
+                        2 -> awaitCancelledGate(secondGate, secondCancelled)
+                        else -> true
+                    }
+                },
+            )
         }
         awaitConfirmEnabled()
         composeRule.onNodeWithTag("forward.confirm").performClick()
@@ -153,32 +168,50 @@ class ForwardLocalAttachmentRound8RegressionTest {
             composeRule.onAllNodesWithTag("chat.row.dest-b").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("chat.row.dest-a").performClick()
-        composeRule.onNodeWithTag("chat.row.dest-b").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { firstCancelled.get() }
         firstGate.complete(true)
-        awaitConfirmEnabled()
-        assertNull(
-            "stale dest-a submission must not start after selection changed",
-            conversation.appState.forwarding.state.value,
-        )
+        assertNull(conversation.appState.forwarding.state.value)
 
+        composeRule.onNodeWithTag("chat.row.dest-b").performClick()
+        awaitConfirmEnabled()
         composeRule.onNodeWithTag("forward.confirm").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { conversation.appState.forwarding.state.value != null }
-        val started = requireNotNull(conversation.appState.forwarding.state.value)
-        assertEquals(listOf("dest-b"), started.targets.map { it.groupIdHex })
+        composeRule.waitUntil(timeoutMillis = 5_000) { attempts.get() == 2 }
+        composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_ACCOUNT_ROW_TEST_TAG).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { secondCancelled.get() }
+        secondGate.complete(true)
+        assertNull(conversation.appState.forwarding.state.value)
     }
 
-    /** Live batch forwarding rejects an off-window caption edit on confirm and disposes all native handles once. */
+    /**
+     * Live batch forwarding revalidates rows evicted before OR during suspended verification, clears rejected
+     * selections so the batch cannot reopen, and disposes every native handle exactly once.
+     */
     @Test
     fun liveBatchOffWindowCaptionEditIsRejectedOnConfirmWithNativeCleanup() {
-        val targetId = "b8".repeat(32)
-        val locatorRef = locatorBackedPhoto("https://blossom.example/b8")
-        val recordRef = AtomicReference(recordWithMedia(targetId, 2uL, locatorRef, plaintext = "before"))
+        val offWindowId = "b8".repeat(32)
+        val newlyEvictedId = "b9".repeat(32)
+        val refA = locatorBackedPhoto("https://blossom.example/b8")
+        val refB = locatorBackedPhoto("https://blossom.example/b9")
+        val recordA = recordWithMedia(offWindowId, 2uL, refA, plaintext = "unchanged")
+        val recordB = AtomicReference(recordWithMedia(newlyEvictedId, 3uL, refB, plaintext = "before"))
+        val aLookupStarted = AtomicBoolean(false)
+        val releaseALookup = CountDownLatch(1)
         val allocatedWindows = CopyOnWriteArrayList<ForwardTestMessageWindow>()
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
-                extraRecords = listOf(recordRef.get()),
-                onOpenMessageWindow = { id -> recordRef.get().takeIf { it.messageIdHex == id } },
+                extraRecords = listOf(recordA, recordB.get()),
+                onOpenMessageWindow = { id ->
+                    when (id) {
+                        offWindowId -> {
+                            aLookupStarted.set(true)
+                            releaseALookup.await(5, TimeUnit.SECONDS)
+                            recordA
+                        }
+                        newlyEvictedId -> recordB.get()
+                        else -> null
+                    }
+                },
                 onWindowAllocated = { allocatedWindows += it },
             ) { targets -> targets.map { localAssetFixture("retained", 128uL) } }
         val store = installStore(conversation)
@@ -188,47 +221,26 @@ class ForwardLocalAttachmentRound8RegressionTest {
         val actionStates = ConversationBatchActionStates()
         val timelineState = mutableStateOf(conversation.timeline)
         mountBatchObserverAndHost(conversation, selected, actionStates, timelineState)
+        val payloads = selectBatchMediaRows(conversation, selected, actionStates, listOf(offWindowId, newlyEvictedId))
 
-        val initialSelection = projectSelectableMessages(conversation.timeline, conversation, 10uL).getValue(targetId)
-        val mediaPayload = requireNotNull(initialSelection.action.forwardPayload as? ForwardMessagePayload.Media)
-        composeRule.runOnIdle {
-            selected[targetId] = initialSelection
-            Snapshot.sendApplyNotifications()
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            actionStates.retainedOffWindowMediaByMessage.containsKey(targetId)
-        }
-
-        // Evict the selected row from the controller's bounded window and edit its caption in MDK.
-        evictFromControllerTimeline(conversation, timelineState, targetId)
-        recordRef.set(
-            recordWithMedia(targetId, 2uL, locatorRef, plaintext = "edited off-window").copy(
-                edit = TimelineEditSummaryFfi(1uL, "edit-b8", 30uL),
-            ),
-        )
-        composeRule.runOnIdle {
-            actionStates.forwardSnapshot.value = listOf(mediaPayload)
-            Snapshot.sendApplyNotifications()
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("chat.row.dest-a").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag("chat.row.dest-a").performClick()
-        awaitConfirmEnabled()
-        composeRule.onNodeWithTag("forward.confirm").performClick()
+        evictFromControllerTimeline(conversation, timelineState, offWindowId)
+        openAndConfirmBatchSnapshot(actionStates, payloads, "dest-a")
+        composeRule.waitUntil(timeoutMillis = 5_000) { aLookupStarted.get() }
+        evictFromControllerTimeline(conversation, timelineState, newlyEvictedId)
+        recordB.set(editedRecord(newlyEvictedId, 3uL, refB, "edited mid-verify"))
+        releaseALookup.countDown()
 
         composeRule.waitUntil(timeoutMillis = 5_000) { actionStates.forwardSnapshot.value == null }
-        assertNull(
-            "edited off-window batch photo must never start forwarding",
-            conversation.appState.forwarding.state.value,
-        )
-        assertFalse(actionStates.retainedOffWindowMediaByMessage.containsKey(targetId))
+        assertNull(conversation.appState.forwarding.state.value)
+        assertFalse(actionStates.retainedOffWindowMediaByMessage.containsKey(newlyEvictedId))
+        assertNull(selected[newlyEvictedId]?.action?.forwardPayload)
         assertNull(store.current)
-        assertEquals(1, allocatedWindows.size)
-        val window = allocatedWindows.single()
-        assertEquals(1, window.cancelCount.get())
-        assertEquals(1, window.closeCount.get())
-        assertEquals(1, window.draftRevision.destroyCount.get())
+        assertEquals(2, allocatedWindows.size)
+        allocatedWindows.forEach { window ->
+            assertEquals(1, window.cancelCount.get())
+            assertEquals(1, window.closeCount.get())
+            assertEquals(1, window.draftRevision.destroyCount.get())
+        }
     }
 
     /** Exhausted transient off-window lookup failures recover automatically while mounted without any cache bump. */
@@ -326,6 +338,7 @@ class ForwardLocalAttachmentRound8RegressionTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.waitUntil(timeoutMillis = 5_000) { selected[albumId]?.action?.forwardPayload != null }
+        val albumPayload = requireNotNull(selected[albumId]?.action?.forwardPayload as? ForwardMessagePayload.Media)
 
         mode.set(1)
         composeRule.waitUntil(timeoutMillis = 5_000) { selected[albumId]?.action?.forwardPayload == null }
@@ -337,7 +350,7 @@ class ForwardLocalAttachmentRound8RegressionTest {
             "transient refresh error must never resurrect evicted album slot 1",
             selected[albumId]?.action?.forwardPayload,
         )
-        assertFalse(canSubmitBatchForward(emptyList(), conversation, actionStates))
+        assertFalse(canSubmitBatchForward(listOf(albumPayload), conversation, actionStates))
     }
 
     /** When async verification passes but `startForward` rejects, the picker shows the failure message. */
@@ -382,6 +395,73 @@ class ForwardLocalAttachmentRound8RegressionTest {
         }
         composeRule.onNodeWithTag("forward.title").assertIsDisplayed()
     }
+
+    /** Adds a second signed-in signing account so the forward picker enables its multi-account switcher button. */
+    private fun addSecondaryAccount(conversation: ConversationController) {
+        val field = WhiteNoiseAppState::class.java.getDeclaredField("accountInventory")
+        field.isAccessible = true
+        val inventory = field.get(conversation.appState) as AccountInventory
+        inventory.accounts = inventory.accounts + testAccount("acct-secondary", "bb".repeat(32))
+    }
+
+    /** Builds an edited timeline media record with updated [plaintext]. */
+    private fun editedRecord(
+        id: String,
+        timestamp: ULong,
+        reference: MediaAttachmentReferenceFfi,
+        plaintext: String,
+    ): TimelineMessageRecordFfi =
+        recordWithMedia(id, timestamp, reference, plaintext = plaintext).copy(
+            edit = TimelineEditSummaryFfi(1uL, "edit-$id", 30uL),
+        )
+
+    /** Selects [messageIds] in [selected] and waits for the observer to retain every media payload off-window. */
+    private fun selectBatchMediaRows(
+        conversation: ConversationController,
+        selected: SnapshotStateMap<String, BatchMessageSelection>,
+        actionStates: ConversationBatchActionStates,
+        messageIds: List<String>,
+    ): List<ForwardMessagePayload.Media> {
+        val projected = projectSelectableMessages(conversation.timeline, conversation, 10uL)
+        val entries = messageIds.map { id -> id to projected.getValue(id) }
+        composeRule.runOnIdle {
+            entries.forEach { (id, sel) -> selected[id] = sel }
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            messageIds.all(actionStates.retainedOffWindowMediaByMessage::containsKey)
+        }
+        return entries.map { (_, sel) -> requireNotNull(sel.action.forwardPayload as? ForwardMessagePayload.Media) }
+    }
+
+    /** Opens the batch forward picker for [payloads], selects [destGroupId], and taps Confirm. */
+    private fun openAndConfirmBatchSnapshot(
+        actionStates: ConversationBatchActionStates,
+        payloads: List<ForwardMessagePayload>,
+        destGroupId: String,
+    ) {
+        composeRule.runOnIdle {
+            actionStates.forwardSnapshot.value = payloads
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("chat.row.$destGroupId").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("chat.row.$destGroupId").performClick()
+        awaitConfirmEnabled()
+        composeRule.onNodeWithTag("forward.confirm").performClick()
+    }
+
+    /** Suspends on [gate] and records cancellation if the coroutine cancels before [gate] completes. */
+    private suspend fun awaitCancelledGate(
+        gate: CompletableDeferred<Boolean>,
+        cancelled: AtomicBoolean,
+    ): Boolean =
+        try {
+            gate.await()
+        } finally {
+            if (!gate.isCompleted) cancelled.set(true)
+        }
 
     /** Mounts the real batch selection observer and [BatchForwardSheetHost] with reactive timeline state. */
     private fun mountBatchObserverAndHost(

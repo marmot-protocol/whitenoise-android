@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,16 +31,20 @@ internal val LocalForwardDeferConfirmDismiss = compositionLocalOf { false }
 /** Synchronously notified when the picker dialog begins dismissing so async verification cancels immediately. */
 internal val LocalForwardOnDismissStart = compositionLocalOf<() -> Unit> { {} }
 
+/** Synchronously notified when recipient selection or destination account changes during verification. */
+internal val LocalForwardOnSelectionMutated = compositionLocalOf<() -> Unit> { {} }
+
 /** Whether an async pre-submit verification passed but starting the forwarding session failed. */
 internal val LocalForwardAsyncStartFailed = compositionLocalOf { false }
 
 /** Supplies confirmation, dismissal-start and async-failure signals to the forward picker without widening its API. */
 @Composable
-@Suppress("FunctionNaming")
+@Suppress("FunctionNaming", "LongParameterList")
 internal fun ForwardConfirmGate(
     enabled: Boolean,
     deferConfirmDismiss: Boolean = false,
     onDismissStart: () -> Unit = {},
+    onSelectionMutated: () -> Unit = {},
     asyncStartFailed: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -47,9 +52,20 @@ internal fun ForwardConfirmGate(
         LocalForwardConfirmEnabled provides enabled,
         LocalForwardDeferConfirmDismiss provides deferConfirmDismiss,
         LocalForwardOnDismissStart provides onDismissStart,
+        LocalForwardOnSelectionMutated provides onSelectionMutated,
         LocalForwardAsyncStartFailed provides asyncStartFailed,
         content = content,
     )
+}
+
+/** Synchronously invalidates in-flight verification and replaces [selectedGroups] with [next]. */
+internal fun applyForwardSelection(
+    onSelectionMutated: () -> Unit,
+    selectedGroups: MutableState<ArrayList<String>>,
+    next: List<String>,
+) {
+    onSelectionMutated()
+    selectedGroups.value = ArrayList(next)
 }
 
 /** Renders the forward picker's sticky confirm bar, deferring dialog dismissal when async verification owns it. */

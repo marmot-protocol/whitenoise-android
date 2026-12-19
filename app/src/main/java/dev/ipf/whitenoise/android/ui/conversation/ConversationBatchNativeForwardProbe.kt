@@ -96,9 +96,9 @@ private suspend fun refreshMountedBatchNativeSlots(
     sameContext: () -> Boolean,
 ) {
     var outcome = initialOutcome
-    var confirmedByMessage =
+    var fallbackProvisional =
         if (outcome.authoritative) {
-            batchIndicesByMessage(outcome.available)
+            emptyMap()
         } else {
             mergeBatchNativeIndices(provisionalNative, batchIndicesByMessage(outcome.available))
         }
@@ -119,6 +119,9 @@ private suspend fun refreshMountedBatchNativeSlots(
         } else {
             outcome = probeBatchSlotsWithRetry(controller, currentMissing, sameContext)
             if (sameContext()) {
+                val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
+                val liveConfirmed =
+                    confirmedBatchNativeIndices(probeState, owner, settledRevision, fallbackProvisional)
                 applyBatchProbeOutcome(
                     controller,
                     selectedMessages,
@@ -128,19 +131,56 @@ private suspend fun refreshMountedBatchNativeSlots(
                     currentMissing,
                     observedRevision,
                     owner,
-                    confirmedByMessage,
+                    liveConfirmed,
                     outcome,
                     probeState,
                 )
                 if (outcome.authoritative) {
-                    confirmedByMessage = batchIndicesByMessage(outcome.available)
+                    fallbackProvisional = emptyMap()
                 }
-                keepRefreshing = (outcome.available.isNotEmpty() || !outcome.authoritative) && freshnessIntervalMs > 0L
+                keepRefreshing = outcome.available.isNotEmpty() || !outcome.authoritative
             } else {
                 keepRefreshing = false
             }
         }
     }
+}
+
+/** True when [this] settled authoritatively for the active [owner] and cache [revision]. */
+private fun ForwardNativeSlotVerdict.isAuthoritativeFor(
+    owner: Pair<String?, Int>,
+    revision: Long,
+): Boolean {
+    val sameOwner = accountRef == owner.first && runtimeGeneration == owner.second
+    return sameOwner && this.revision == revision && authoritative
+}
+
+/**
+ * Derives currently confirmed native indices from [probeState]'s authoritative verdicts (including confirm-time
+ * updates), falling back to [fallbackProvisional] only for messages with no authoritative verdict yet.
+ */
+private fun confirmedBatchNativeIndices(
+    probeState: ConversationBatchActionStates,
+    owner: Pair<String?, Int>,
+    revision: Long,
+    fallbackProvisional: Map<String, Set<Int>>,
+): Map<String, Set<Int>> {
+    val authoritativeMessages = mutableSetOf<String>()
+    val confirmed = linkedMapOf<String, MutableSet<Int>>()
+    probeState.settledNativeSlots.forEach { (slot, verdict) ->
+        if (verdict.isAuthoritativeFor(owner, revision)) {
+            authoritativeMessages += slot.messageIdHex
+            if (verdict.available) {
+                confirmed.getOrPut(slot.messageIdHex) { mutableSetOf() } += slot.attachmentIndex
+            }
+        }
+    }
+    fallbackProvisional.forEach { (messageId, indices) ->
+        if (messageId !in authoritativeMessages) {
+            confirmed.getOrPut(messageId) { mutableSetOf() } += indices
+        }
+    }
+    return confirmed
 }
 
 /** Retries an indeterminate batch native probe with bounded backoff while owner and cache revision hold. */
@@ -196,14 +236,19 @@ private fun applyBatchProbeOutcome(
 ) {
     val settledRevision = observedRevision ?: controller.appState.mediaCacheRevision.value
     queriedSlots.forEach { slot ->
-        probeState.settledNativeSlots[slot] =
-            ForwardNativeSlotVerdict(
-                accountRef = owner.first,
-                runtimeGeneration = owner.second,
-                revision = settledRevision,
-                available = slot in outcome.available,
-                authoritative = outcome.authoritative,
-            )
+        val existing = probeState.settledNativeSlots[slot]
+        val existingAuthoritativeMiss =
+            existing?.isAuthoritativeFor(owner, settledRevision) == true && !existing.available
+        if (outcome.authoritative || !existingAuthoritativeMiss) {
+            probeState.settledNativeSlots[slot] =
+                ForwardNativeSlotVerdict(
+                    accountRef = owner.first,
+                    runtimeGeneration = owner.second,
+                    revision = settledRevision,
+                    available = slot in outcome.available,
+                    authoritative = outcome.authoritative,
+                )
+        }
     }
     val resolvedByMessage = batchIndicesByMessage(outcome.available)
     val nativeByMessage =

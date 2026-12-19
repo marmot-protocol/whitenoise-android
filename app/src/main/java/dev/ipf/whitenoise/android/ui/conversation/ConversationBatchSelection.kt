@@ -295,14 +295,10 @@ internal fun BatchForwardSheetHost(
             runtimeGeneration = appState.runtimeGeneration,
             revision = mediaCacheRevision,
         )
-    val hasOffWindowMedia =
-        payloads.any { payload ->
-            payload is ForwardMessagePayload.Media &&
-                controller.timeline.none { it.record.messageIdHex == payload.sourceMessageIdHex }
-        }
+    val hasMedia = payloads.any { it is ForwardMessagePayload.Media }
     val verifySubmit: (suspend () -> Boolean)? =
-        if (hasOffWindowMedia || payloadsNeedNativeSubmitVerification(payloads, controller)) {
-            { verifyBatchForwardForSubmit(payloads, controller, appState, actionStates) }
+        if (hasMedia || payloadsNeedNativeSubmitVerification(payloads, controller)) {
+            { verifyBatchForwardForSubmit(payloads, controller, appState, selectedMessages, actionStates) }
         } else {
             null
         }
@@ -325,19 +321,32 @@ internal fun BatchForwardSheetHost(
 
 /**
  * Re-verifies off-window batch media sources against MDK and re-checks native-only slots off-main right before
- * forward submission, retiring the picker and pruning retained state on authoritative edits, deletions or eviction.
+ * forward submission, looping until every currently off-window row is verified and reconciling [selectedMessages]
+ * on authoritative edits, deletions or eviction so rejected batches cannot be reopened.
  */
 @Suppress("ReturnCount")
 private suspend fun verifyBatchForwardForSubmit(
     payloads: List<ForwardMessagePayload>,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
     actionStates: ConversationBatchActionStates,
 ): Boolean {
     val account = controller.boundAccountRef ?: return false
     val generation = appState.runtimeGeneration
     val mediaPayloads = payloads.filterIsInstance<ForwardMessagePayload.Media>()
-    if (!verifyOffWindowBatchSources(mediaPayloads, controller, appState, account, generation, actionStates)) {
+    val verifiedOffWindow = mutableSetOf<String>()
+    if (!verifyAllOffWindowBatchSources(
+            mediaPayloads,
+            verifiedOffWindow,
+            controller,
+            appState,
+            account,
+            generation,
+            selectedMessages,
+            actionStates,
+        )
+    ) {
         return false
     }
     val revision = appState.mediaCacheRevision.value
@@ -353,69 +362,144 @@ private suspend fun verifyBatchForwardForSubmit(
     }
     val outcome =
         if (missing.isEmpty()) null else probeBatchSlotsWithRetry(controller, missing, sameContext)
-    return when {
-        missing.isEmpty() -> sameContext()
-        !sameContext() || outcome == null -> false
-        else -> {
-            missing.forEach { slot ->
-                actionStates.settledNativeSlots[slot] =
-                    ForwardNativeSlotVerdict(
-                        account,
-                        generation,
-                        revision,
-                        slot in outcome.available,
-                        outcome.authoritative,
-                    )
-            }
-            val allAvailable = outcome.authoritative && outcome.available.containsAll(missing)
-            if (!allAvailable && outcome.authoritative) {
-                retireBatchForwardSnapshot(appState, actionStates)
-            }
-            allAvailable
-        }
+    if (missing.isNotEmpty() && (!sameContext() || outcome == null)) return false
+    if (outcome != null) {
+        val slotsOk =
+            applyBatchSubmitNativeOutcome(
+                missing,
+                outcome,
+                account,
+                generation,
+                revision,
+                appState,
+                selectedMessages,
+                actionStates,
+            )
+        if (!slotsOk) return false
     }
+    return sameContext() &&
+        verifyAllOffWindowBatchSources(
+            mediaPayloads,
+            verifiedOffWindow,
+            controller,
+            appState,
+            account,
+            generation,
+            selectedMessages,
+            actionStates,
+        )
 }
 
-/** Authoritatively validates any off-window selected media payloads via MDK, retiring the batch if any is invalid. */
+/** Records confirm-time native slot outcomes and blocks/retires affected batch selections on authoritative misses. */
+@Suppress("LongParameterList")
+private fun applyBatchSubmitNativeOutcome(
+    missing: List<ForwardLocalAttachmentSlot>,
+    outcome: dev.ipf.whitenoise.android.state.ForwardLocalSlotProbeOutcome,
+    account: String,
+    generation: Int,
+    revision: Long,
+    appState: WhiteNoiseAppState,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
+    actionStates: ConversationBatchActionStates,
+): Boolean {
+    missing.forEach { slot ->
+        actionStates.settledNativeSlots[slot] =
+            ForwardNativeSlotVerdict(
+                account,
+                generation,
+                revision,
+                slot in outcome.available,
+                outcome.authoritative,
+            )
+    }
+    val allAvailable = outcome.authoritative && outcome.available.containsAll(missing)
+    if (!allAvailable && outcome.authoritative) {
+        val evictedIds = missing.filterNot { it in outcome.available }.map { it.messageIdHex }.distinct()
+        retireRejectedBatchMessages(evictedIds, appState, selectedMessages, actionStates, pruneRetained = false)
+    }
+    return allAvailable
+}
+
+/**
+ * Authoritatively validates every currently off-window media payload not yet verified in [verifiedOffWindow],
+ * repeating if another selected row is evicted from the timeline window while an earlier MDK lookup runs.
+ */
 @Suppress("LongParameterList", "ReturnCount")
-private suspend fun verifyOffWindowBatchSources(
+private suspend fun verifyAllOffWindowBatchSources(
     mediaPayloads: List<ForwardMessagePayload.Media>,
+    verifiedOffWindow: MutableSet<String>,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     account: String,
     generation: Int,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
     actionStates: ConversationBatchActionStates,
 ): Boolean {
-    val offWindowMedia =
-        mediaPayloads.filter { media ->
-            controller.validateLiveMediaForwardPayload(media, allowOffWindowRetained = false) ==
-                ForwardMediaSourceState.Pending
+    while (true) {
+        val invalidLiveIds =
+            mediaPayloads
+                .filter { media ->
+                    controller.validateLiveMediaForwardPayload(media, allowOffWindowRetained = false) ==
+                        ForwardMediaSourceState.Invalid
+                }.map { it.sourceMessageIdHex }
+        if (invalidLiveIds.isNotEmpty()) {
+            retireRejectedBatchMessages(invalidLiveIds, appState, selectedMessages, actionStates, pruneRetained = true)
+            return false
         }
-    if (offWindowMedia.isEmpty()) return true
-    val verdict =
-        validatePendingRestoredSources(appState, controller, account, generation, offWindowMedia) ?: return false
-    val invalidIds =
-        offWindowMedia
-            .map { it.sourceMessageIdHex }
-            .filter { verdict.outcomesByMessageId[it] == ForwardOffWindowSourceOutcome.Invalid }
-    if (invalidIds.isNotEmpty()) {
-        invalidIds.forEach { id ->
-            actionStates.retainedOffWindowMediaByMessage.remove(id)
-            actionStates.settledNativeSlots.keys.removeAll { it.messageIdHex == id }
+        val offWindowMedia =
+            mediaPayloads.filter { media ->
+                media.sourceMessageIdHex !in verifiedOffWindow &&
+                    controller.validateLiveMediaForwardPayload(media, allowOffWindowRetained = false) ==
+                    ForwardMediaSourceState.Pending
+            }
+        if (offWindowMedia.isEmpty()) return true
+        val verdict =
+            validatePendingRestoredSources(appState, controller, account, generation, offWindowMedia) ?: return false
+        val invalidIds =
+            offWindowMedia
+                .map { it.sourceMessageIdHex }
+                .filter { verdict.outcomesByMessageId[it] == ForwardOffWindowSourceOutcome.Invalid }
+        if (invalidIds.isNotEmpty()) {
+            retireRejectedBatchMessages(invalidIds, appState, selectedMessages, actionStates, pruneRetained = true)
+            return false
         }
-        retireBatchForwardSnapshot(appState, actionStates)
-        return false
-    }
-    return offWindowMedia.all {
-        verdict.outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid
+        val allValid =
+            offWindowMedia.all {
+                verdict.outcomesByMessageId[it.sourceMessageIdHex] == ForwardOffWindowSourceOutcome.Valid
+            }
+        if (!allValid) return false
+        verifiedOffWindow += offWindowMedia.map { it.sourceMessageIdHex }
     }
 }
 
-/** Discards the persisted request and clears the mounted batch forward snapshot after authoritative invalidation. */
-private fun retireBatchForwardSnapshot(
+/**
+ * Clears cached forward payloads on rejected [messageIds] in [selectedMessages], optionally prunes retained off-window
+ * metadata, discards the persisted request, and retires the open batch forward picker.
+ */
+private fun retireRejectedBatchMessages(
+    messageIds: List<String>,
     appState: WhiteNoiseAppState,
+    selectedMessages: SnapshotStateMap<String, BatchMessageSelection>,
     actionStates: ConversationBatchActionStates,
+    pruneRetained: Boolean,
 ) {
+    messageIds.forEach { id ->
+        if (pruneRetained) {
+            actionStates.retainedOffWindowMediaByMessage.remove(id)
+            actionStates.settledNativeSlots.keys.removeAll { it.messageIdHex == id }
+        }
+        val current = selectedMessages[id]
+        if (current != null && current.action.forwardPayload != null) {
+            selectedMessages[id] =
+                current.copy(
+                    action =
+                        current.action.copy(
+                            forwardPayload = null,
+                            forwardBlockedReason = ForwardBlockedReason.UnavailableAttachment,
+                        ),
+                )
+        }
+    }
     actionStates.forwardRequestId.value?.let(appState.forwardRequestPersistence::discard)
     actionStates.forwardRequestId.value = null
     actionStates.forwardSnapshot.value = null

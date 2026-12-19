@@ -89,11 +89,11 @@ class ForwardLocalAttachmentRound6RegressionTest {
         controllers.forEach { controller ->
             controller.appState.attachChatsController(null)
             controller.onCleared()
+            cleanupForwardProbeTempDir(controller)
         }
         controllers.clear()
         chatsControllers.forEach(ChatsController::onCleared)
         chatsControllers.clear()
-        cleanupForwardProbeTempDirs()
     }
 
     /** Restoring two locator-backed media messages absent from the loaded timeline validates both via MDK lookup. */
