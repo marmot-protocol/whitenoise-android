@@ -65,7 +65,11 @@ internal class InFlightMediaUploads {
     fun cancelWhere(ends: (conversationKey: String) -> Boolean): Int {
         val ended =
             synchronized(lock) {
-                val ended = jobs.values.filter { ends(it.conversationKey) }.map { it.job }.toSet()
+                val ended =
+                    jobs.values
+                        .filter { ends(it.conversationKey) }
+                        .map { it.job }
+                        .toSet()
                 jobs.values.removeAll { it.job in ended }
                 ended
             }

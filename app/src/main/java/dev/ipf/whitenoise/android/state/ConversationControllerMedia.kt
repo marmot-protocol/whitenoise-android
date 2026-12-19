@@ -18,6 +18,8 @@ import dev.ipf.whitenoise.android.state.ConversationController.Companion.albumEx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -75,17 +77,8 @@ internal suspend fun ConversationController.performMediaUpload(
     val uploadJob = appState.trackInFlightMediaUpload(conversationAccountRef, group.groupIdHex, key)
     val diagnostics = appState.pendingSendDiagnostics
     try {
-        if (
-            !shouldAcceptMediaUploadForAccount(
-                account,
-                mediaUploadSessionEpoch,
-                appState.activeAccountRef,
-                appState.mediaUploadSessionEpoch(),
-            )
-        ) {
-            discardOptimisticSend(key, tempId, OptimisticSendDiscard.ABANDONED)
-            return
-        }
+        // An account switch lets the send finish for [account] (#5666); sign-out and wipe cancel it.
+        currentCoroutineContext().ensureActive()
         // queueAttachments and uploadQueued are intentionally separate so
         // a user can cancel the seeded bubble before this continuation is
         // scheduled. Honour that tombstone before consulting retained

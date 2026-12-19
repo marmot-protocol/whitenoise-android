@@ -17,16 +17,22 @@ class MediaSessionSendsTest {
     private val appState = mediaSendReconciliationAppState()
 
     @Test
-    fun aSwitchKeepsComposerSendsAndEndsCollectionChunksAndIdleConversations() {
+    fun aSwitchCancelsNoSendAndEndsOnlyIdleConversations() {
         val composer = send("composer", RetainedDraftHandling.COMPOSER_SELECTION)
         val chunk = send("collection", RetainedDraftHandling.COLLECTION_CHUNK)
+        val uploading =
+            Job().also {
+                appState.inFlightMediaUploads.track(conversation("uploading"), "upload", it)
+            }
+        appState.retainedConversationStates.optimisticMessages(ACCOUNT_REF, "uploading")
         appState.retainedConversationStates.optimisticMessages(ACCOUNT_REF, "idle")
 
         appState.endMediaSessionSends(endedAccount = null)
 
         assertFalse(composer.isCancelled)
-        assertTrue(chunk.isCancelled)
-        assertEquals(setOf(conversation("composer")), retained())
+        assertFalse(chunk.isCancelled)
+        assertFalse(uploading.isCancelled)
+        assertEquals(setOf(conversation("composer"), conversation("collection"), conversation("uploading")), retained())
     }
 
     @Test

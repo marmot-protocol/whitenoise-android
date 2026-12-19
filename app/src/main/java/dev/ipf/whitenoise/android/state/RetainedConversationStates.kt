@@ -177,7 +177,12 @@ internal class RetainedConversationStates(
         synchronized(lock) {
             states
                 .filter { (key, state) ->
-                    keep(key, state.retainedMediaUploads.existing?.entriesSnapshot()?.map { it.second }.orEmpty())
+                    val mediaSends =
+                        state.retainedMediaUploads.existing
+                            ?.entriesSnapshot()
+                            ?.map { it.second }
+                            .orEmpty()
+                    keep(key, mediaSends)
                 }.keys
                 .toSet()
         }

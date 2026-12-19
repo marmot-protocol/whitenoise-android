@@ -221,7 +221,7 @@ internal class AttachmentCollectionSender(
             val adopted = adoptedStagedSources(current.controller, listOfNotNull(seeded))
             releaseUnadoptedStagedSources(prepared.staged, adopted)
         }
-        // A send seeded just as the session ended still goes to uploadQueued, whose own guard withdraws it.
+        // A send seeded just as the session ended still uploads for its account; step pauses before the next chunk.
         val queued = seeded
         if (queued == null) {
             persist(run) { op, now ->

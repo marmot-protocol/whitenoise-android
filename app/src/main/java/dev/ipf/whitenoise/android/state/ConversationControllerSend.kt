@@ -287,10 +287,8 @@ internal suspend fun ConversationController.publishComposerTextOnce(
     val ensureCurrent: suspend () -> Unit = {
         withContext(controllerContext) {
             requireOptimisticSendNotCancelled(optimisticKey)
-            if (appState.activeAccountRef != account ||
-                appState.runtimeGeneration != conversationRuntimeGeneration ||
-                appState.mediaUploadSessionEpoch() != mediaUploadSessionEpoch
-            ) {
+            // An account switch lets the send finish (#5666); sign-out and wipe cancel it.
+            if (appState.runtimeGeneration != conversationRuntimeGeneration) {
                 throw CancellationException("composer artwork owner changed")
             }
         }
