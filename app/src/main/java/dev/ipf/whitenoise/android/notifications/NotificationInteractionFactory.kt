@@ -238,9 +238,15 @@ internal class NotificationInteractionFactory(
     fun conversationPendingIntent(
         update: NotificationUpdateFfi,
         tag: String,
+        tapMessageIdOverride: String? = null,
     ): PendingIntent {
         val acceptsDraft = update.trigger == NotificationTriggerFfi.NEW_MESSAGE && update.reactionEmoji.isNullOrBlank()
-        val target = NotificationNavigation.fromUpdate(update)
+        val target =
+            NotificationNavigation.fromUpdate(update)?.let { base ->
+                val overrideId =
+                    tapMessageIdOverride?.takeIf { it.isNotBlank() && base.kind == NotificationTargetKind.MESSAGE }
+                if (overrideId != null) base.copy(messageIdHex = overrideId) else base
+            }
         return conversationPendingIntentForTarget(target, tag, acceptsDraft)
     }
 

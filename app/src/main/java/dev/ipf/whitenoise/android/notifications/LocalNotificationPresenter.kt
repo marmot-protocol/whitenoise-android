@@ -298,6 +298,7 @@ class LocalNotificationPresenter(
         senderNameOverride: String? = null,
         previewTextOverride: String? = null,
         reactedToPreviewOverride: String? = null,
+        tapMessageIdOverride: String? = null,
         mediaKind: ReplyMediaKind = ReplyMediaKind.None,
         recipientAccountSubtext: String? = null,
         redactContent: Boolean = false,
@@ -690,7 +691,9 @@ class LocalNotificationPresenter(
                             },
                             messaging = messagingPost,
                             attachContentIntent = {
-                                builder.setContentIntent(interactions.conversationPendingIntent(update, tag))
+                                builder.setContentIntent(
+                                    interactions.conversationPendingIntent(update, tag, tapMessageIdOverride),
+                                )
                             },
                             messageActions = messageActions,
                             shortcutReactorIdentity = reactorIdentity?.takeIf { heldShortcutId != null },

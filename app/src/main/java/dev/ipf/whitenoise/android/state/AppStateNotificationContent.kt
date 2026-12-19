@@ -389,6 +389,7 @@ private suspend fun WhiteNoiseAppState.postNotificationLateCorrection(
                     senderNameOverride = content.senderName,
                     previewTextOverride = content.previewText,
                     reactedToPreviewOverride = verifiedReactionPreview(candidate, content.reactedToPreview),
+                    tapMessageIdOverride = content.tapMessageIdHex,
                     mediaKind = content.mediaKind,
                     recipientAccountSubtext = content.recipientAccountSubtext,
                     directShareEligible = candidate.accountRef == activeAccountRef,
@@ -732,6 +733,7 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
             senderNameOverride = firstPost.content?.senderName,
             previewTextOverride = firstPost.content?.previewText,
             reactedToPreviewOverride = verifiedReactionPreview(candidate, firstPost.content?.reactedToPreview),
+            tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
             mediaKind = firstPost.content?.mediaKind ?: ReplyMediaKind.None,
             recipientAccountSubtext = firstPost.content?.recipientAccountSubtext,
             conversationAvatarBitmap = firstPost.avatars.conversationBitmap(useDirectLayout),
@@ -767,6 +769,7 @@ private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
 ): Boolean =
     localNotificationPresenter.show(
         update = update.copy(reactedToPreview = null),
+        tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
         redactContent = true,
         shortNpub = ::cachedShortNpubOrUnknown,
         onNotificationWritten = onNotificationWritten,

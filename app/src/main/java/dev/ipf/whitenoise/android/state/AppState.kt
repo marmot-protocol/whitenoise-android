@@ -1575,6 +1575,9 @@ class WhiteNoiseAppState private constructor(
                 ::notificationMessageRecord,
             )
 
+        override suspend fun reactionTargetMessageId(update: NotificationUpdateFfi): String? =
+            notificationMessageRecord(update)?.let(MessageProjector::reactedToMessageId)
+
         /** Projects only identities that can currently sign notification actions. */
         override fun signedInAccountIds(): Set<String> = accounts.signedInSigningAccountIds()
     }

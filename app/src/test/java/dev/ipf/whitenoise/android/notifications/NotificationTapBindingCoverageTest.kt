@@ -408,6 +408,43 @@ class NotificationTapBindingCoverageTest {
         assertNotEquals("renewing the token must change the shortcut snapshot digest", beforeDigest, afterDigest)
     }
 
+    /** A reaction card tap targets the verified reacted-to original message id instead of the kind-7 reaction id. */
+    @Test
+    fun reactionNotificationTapTargetsOriginalReactedMessageIdWhenResolved() {
+        val tokens = NotificationTapTokens.create(context)
+        val factory = NotificationInteractionFactory(context, tokens)
+        val reactionUpdate =
+            dev.ipf.marmotkit.NotificationUpdateFfi(
+                accountRef = "account-a",
+                groupIdHex = "group-a",
+                messageIdHex = "reaction-event-id",
+                notificationKey = "reaction|account-a|group-a",
+                trigger = dev.ipf.marmotkit.NotificationTriggerFfi.NEW_MESSAGE,
+                isDm = true,
+                groupName = null,
+                sender = dev.ipf.marmotkit.NotificationUserFfi("aa".repeat(32), "Alice", null),
+                previewText = null,
+                reactionEmoji = "👍",
+                reactedToPreview = "Original message",
+                isMention = false,
+                trafficClass = dev.ipf.marmotkit.NotificationTrafficClassFfi.USER_CONTENT,
+                isAgentGroup = false,
+                targetMember = null,
+            )
+
+        val pendingIntent =
+            factory.conversationPendingIntent(
+                update = reactionUpdate,
+                tag = "reaction|account-a|group-a",
+                tapMessageIdOverride = "original-message-id",
+            )
+        val parsed = parse(shadowOf(pendingIntent).savedIntent, tokens)
+        assertEquals(
+            NotificationTarget("account-a", "group-a", "original-message-id", NotificationTargetKind.MESSAGE),
+            parsed,
+        )
+    }
+
     private fun isolatedNoBackupContext(dir: File): Context =
         object : ContextWrapper(context) {
             override fun getNoBackupFilesDir(): File = dir

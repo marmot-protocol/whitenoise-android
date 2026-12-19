@@ -249,6 +249,12 @@ internal suspend fun NotificationFirstPostResolver.resolveNotificationFirstPostC
             } else {
                 null
             }
+        val reactionTargetAsync =
+            if (LocalNotificationFormatter.isReaction(update)) {
+                async(start = CoroutineStart.UNDISPATCHED) { source.reactionTargetMessageId(update) }
+            } else {
+                null
+            }
         val recipientAsync = async(start = CoroutineStart.UNDISPATCHED) { recipientAccountSubtext(update, localOnly) }
         val isDirect = direct.await()
         val titleAsync =
@@ -278,5 +284,6 @@ internal suspend fun NotificationFirstPostResolver.resolveNotificationFirstPostC
             mediaKind = mediaKind,
             recipientAccountSubtext = recipient,
             isDirectConversation = isDirect,
+            tapMessageIdHex = reactionTargetAsync?.await(),
         )
     }
