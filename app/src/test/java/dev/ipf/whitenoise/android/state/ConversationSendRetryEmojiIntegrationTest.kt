@@ -29,9 +29,9 @@ import java.net.UnknownHostException
 @Config(sdk = [36], qualifiers = "en")
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetryIntegrationFixture() {
-    /** A queued artwork send cannot adopt a later session after switching away and back. */
+    /** A queued artwork send still publishes once for its account after switching away and back (#5666). */
     @Test
-    fun queuedEmojiSendStaysBoundToItsOriginalAccountSession() =
+    fun queuedEmojiSendFinishesForItsAccountAcrossAnAccountSwitch() =
         runMainFixtureTest { fixture ->
             val state = appState(additionalAccounts = listOf(SendScenarioFixtures.secondAccountSummary()))
             var published = 0
@@ -59,9 +59,8 @@ internal class ConversationSendRetryEmojiIntegrationTest : ConversationSendRetry
             assertTrue(state.setActiveAccount(ACCOUNT_REF, preloadPolicy = preload))
             orderGate.open()
             holder.await()
-            val failure = runCatching { send.await() }.exceptionOrNull()
-            assertTrue(failure is java.util.concurrent.CancellationException)
-            assertEquals(0, published)
+            send.await()
+            assertEquals(1, published)
         }
 
     /**

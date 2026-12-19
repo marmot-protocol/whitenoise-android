@@ -172,15 +172,32 @@ internal class RetainedConversationStates(
         uploadBudget.enforce()
     }
 
-    /**
-     * Account switch and sign-out: empty every retained collection, including the ones controllers
-     * still hold, then drop all records. Retention order and the cleanup sequence are kept.
-     */
-    fun clearAll() {
+    /** The retained conversations [keep] selects by key and by the media sends each still holds. */
+    fun conversationsWhere(keep: (conversationKey: String, mediaSends: List<RetainedMediaUpload>) -> Boolean) =
         synchronized(lock) {
-            states.values.forEach { it.wipe() }
-            states.clear()
-            nativeComposerCleanupRevisions.clear()
+            (states.keys + nativeComposerCleanupRevisions.keys).filterTo(mutableSetOf()) { key ->
+                val mediaSends =
+                    states[key]
+                        ?.retainedMediaUploads
+                        ?.existing
+                        ?.entriesSnapshot()
+                        ?.map { it.second }
+                        .orEmpty()
+                keep(key, mediaSends)
+            }
+        }
+
+    /**
+     * A media session reset: empty every retained collection outside [kept], including the ones controllers still
+     * hold, then drop those records. Retention order and the cleanup sequence are kept.
+     */
+    fun clearAllExcept(kept: Set<String>) {
+        synchronized(lock) {
+            states.filterKeys { it !in kept }.forEach { (key, state) ->
+                state.wipe()
+                states.remove(key)
+            }
+            nativeComposerCleanupRevisions.keys.retainAll(kept)
         }
     }
 
@@ -307,6 +324,12 @@ internal class RetainedConversationStates(
             accountRef: String?,
             groupIdHex: String,
         ): String = "${accountRef.orEmpty()}\u0000$groupIdHex"
+
+        /** Whether [conversationKey] names one of [accountRef]'s conversations. */
+        fun isForAccount(
+            conversationKey: String,
+            accountRef: String,
+        ): Boolean = conversationKey.startsWith("$accountRef\u0000")
 
         /** Records are only touched under [lock], so their lazy collections need no lock of their own. */
         private fun <T> unguarded(create: () -> T): Lazy<T> = lazy(LazyThreadSafetyMode.NONE, create)

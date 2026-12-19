@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.core.nostr.sha256
 import dev.ipf.whitenoise.android.core.nostr.toHex
 import dev.ipf.whitenoise.android.ui.conversation.finishCollectionDraftCleanup
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -116,7 +117,6 @@ private suspend fun WhiteNoiseAppState.recordTaggedDraftSave(
     val registry = attachmentCollections
     val token = caption.clientToken
     val admission = registry.admissions.begin(account, group)
-    val epoch = mediaUploadSessionEpoch()
     val now = registry.now()
     val chunk = CollectionChunk(token, 0, emptyList(), false, token, CollectionChunkState.UPLOADING)
     val record =
@@ -134,8 +134,9 @@ private suspend fun WhiteNoiseAppState.recordTaggedDraftSave(
     try {
         val recorded =
             withContext(Dispatchers.IO) {
+                // An account switch lets the send finish (#5666); sign-out and wipe end it.
                 registry.start(record, admission) {
-                    shouldAcceptMediaUploadForAccount(account, epoch, activeAccountRef, mediaUploadSessionEpoch())
+                    isActive && accounts.any { it.label == account && !it.signedOut }
                 }
             }
         check(recorded) { "Could not record the tagged draft before admission" }

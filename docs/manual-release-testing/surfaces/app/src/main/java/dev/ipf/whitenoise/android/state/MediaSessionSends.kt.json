@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MediaSessionSends.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Account switch keeps a running or failed media send for the account that started it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MediaSessionSends.kt",
+        "anchor": "fun WhiteNoiseAppState.endMediaSessionSends(",
+        "test_ids": [
+          "MED-095"
+        ]
+      },
+      {
+        "surface": "Wiping a background account ends only its media sends",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/MediaSessionSends.kt",
+        "anchor": "fun WhiteNoiseAppState.endAccountMediaSends(",
+        "test_ids": [
+          "MED-095"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

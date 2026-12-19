@@ -3,10 +3,15 @@ package dev.ipf.whitenoise.android.state
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 
-/** Tracks process-local media upload jobs until they complete or the active account changes. */
+/** Tracks process-local media upload jobs until they complete or a media session reset ends their conversation. */
 internal class InFlightMediaUploads {
     private val lock = Any()
-    private val jobs = mutableMapOf<String, Job>()
+    private val jobs = mutableMapOf<String, Tracked>()
+
+    private class Tracked(
+        val conversationKey: String,
+        val job: Job,
+    )
 
     /** Queued batch slots count as live ownership until their upload or owning job settles. */
     fun hasUploads(conversationKey: String): Boolean {
@@ -28,11 +33,11 @@ internal class InFlightMediaUploads {
     ) {
         val key = registryKey(conversationKey, uploadKey)
         synchronized(lock) {
-            jobs[key] = job
+            jobs[key] = Tracked(conversationKey, job)
         }
         job.invokeOnCompletion {
             synchronized(lock) {
-                if (jobs[key] === job) {
+                if (jobs[key]?.job === job) {
                     jobs.remove(key)
                 }
             }
@@ -47,23 +52,29 @@ internal class InFlightMediaUploads {
     ) {
         val key = registryKey(conversationKey, uploadKey)
         synchronized(lock) {
-            if (jobs[key] === job) {
+            if (jobs[key]?.job === job) {
                 jobs.remove(key)
             }
         }
     }
 
-    /** Cancels every distinct tracked job and returns the number of jobs cancelled. */
-    fun cancelAll(): Int {
-        val active =
+    /**
+     * Cancels each distinct job tracked for a conversation [ends] selects and returns the number cancelled. A job
+     * that several slots share is cancelled once, and its slots in kept conversations stop being tracked with it.
+     */
+    fun cancelWhere(ends: (conversationKey: String) -> Boolean): Int {
+        val ended =
             synchronized(lock) {
-                jobs
-                    .values
-                    .toSet()
-                    .also { jobs.clear() }
+                val ended =
+                    jobs.values
+                        .filter { ends(it.conversationKey) }
+                        .map { it.job }
+                        .toSet()
+                jobs.values.removeAll { it.job in ended }
+                ended
             }
-        active.forEach { it.cancel(CancellationException("media upload cancelled by account switch")) }
-        return active.size
+        ended.forEach { it.cancel(CancellationException("media upload ended with its media session")) }
+        return ended.size
     }
 
     /** Namespaces upload identifiers by conversation without ambiguous concatenation. */

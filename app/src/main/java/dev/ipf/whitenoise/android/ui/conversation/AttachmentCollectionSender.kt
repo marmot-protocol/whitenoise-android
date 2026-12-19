@@ -148,7 +148,10 @@ internal class AttachmentCollectionSender(
         val operation = registry.operations.value[run.operationId]?.takeUnless { it.paused }
         val chunk = operation?.nextChunk
         if (operation == null || chunk == null) return false
-        val holds = sessionHolds(run)
+        val key = chunk.clientToken?.let(::collectionChunkKey)
+        val queued = key != null && appState.optimisticMessages(run.accountRef, run.groupIdHex)[key] != null
+        // A queued chunk settles for its own account even after a switch, as sent or as a Failed Retry (#5666).
+        val holds = queued || sessionHolds(run)
         if (!holds) {
             // Another account or session now owns the app. Once MDK holds the caption chunk the record
             // stays for a later Resume, before that the composer's native draft still owns everything.
@@ -158,8 +161,6 @@ internal class AttachmentCollectionSender(
                 registry.update(run.operationId) { it.copy(paused = true, updatedAtMs = registry.now()) }
             }
         }
-        val key = chunk.clientToken?.let(::collectionChunkKey)
-        val queued = key != null && appState.optimisticMessages(run.accountRef, run.groupIdHex)[key] != null
         when {
             !holds -> Unit
             queued -> awaitQueuedOutcome(run, chunk.id, requireNotNull(key))
@@ -221,7 +222,7 @@ internal class AttachmentCollectionSender(
             val adopted = adoptedStagedSources(current.controller, listOfNotNull(seeded))
             releaseUnadoptedStagedSources(prepared.staged, adopted)
         }
-        // A send seeded just as the session ended still goes to uploadQueued, whose own guard withdraws it.
+        // A send seeded just as the session ended still uploads for its account; step pauses after it settles.
         val queued = seeded
         if (queued == null) {
             persist(run) { op, now ->
