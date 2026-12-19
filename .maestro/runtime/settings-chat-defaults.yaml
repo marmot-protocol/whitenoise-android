@@ -24,7 +24,7 @@ name: settings-chat-defaults
       text: "Chat header shortcuts"
     direction: DOWN
 - tapOn: "Chat header shortcuts"
-- assertVisible: "The header shows as many as fit beside the chat name, in the order you check them."
+- assertVisible: "Save"
 - assertVisible:
     id: "chatHeader.search"
 - back

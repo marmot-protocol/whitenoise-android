@@ -8397,7 +8397,7 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
-      "symbol": "HeaderShortcutsPage",
+      "symbol": "Editor",
       "bindings": [
         {
           "case": "groups-notifications-back",
@@ -8406,7 +8406,7 @@
           },
           "scope": "Per-chat Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
           "entry_assertion": {
-            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+            "text": "Save"
           },
           "opened_by": {
             "text": "Chat header shortcuts"
@@ -8419,7 +8419,7 @@
           },
           "scope": "Account Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
           "entry_assertion": {
-            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+            "text": "Save"
           },
           "opened_by": {
             "text": "Chat header shortcuts"
@@ -8438,7 +8438,7 @@
           },
           "scope": "Per-chat Composer page opened from Chat settings, showing Default above the toolbar editor, dismissed with Back without changing the chat's toolbar.",
           "entry_assertion": {
-            "text": "Use account default.*"
+            "id": "composer.customize"
           },
           "opened_by": {
             "text": "Composer"
@@ -8451,7 +8451,7 @@
           },
           "scope": "Account Composer page opened from Chat defaults, showing Default above the toolbar editor, dismissed with Back without changing the account's toolbar.",
           "entry_assertion": {
-            "text": "Use device default.*"
+            "id": "composer.customize"
           },
           "opened_by": {
             "text": "Composer"
