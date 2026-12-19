@@ -5,7 +5,6 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.BuildConfig
@@ -24,7 +22,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.COMPOSER_TOOLBAR
 import dev.ipf.whitenoise.android.state.ComposerToolbarSettings
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ResolvedSetting
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingEditor
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -100,7 +97,7 @@ internal fun ComposerToolbarLevelPage(
         modifier = Modifier.exposePerformanceTestTags().testTag("scoped_setting.${COMPOSER_TOOLBAR.key.id}"),
     ) {
         Column(Modifier.fillMaxSize()) {
-            ComposerToolbarDefaultRow(parent, selected = inherits) {
+            ComposerToolbarDefaultRow(request, selected = inherits) {
                 if (!inherits) {
                     chosen = true
                     chosenDefault = true
@@ -126,23 +123,19 @@ internal fun ComposerToolbarLevelPage(
     }
 }
 
-/** Draws the inherited toolbar choice and announces its source. */
+/** Shows what following the parent would put in the toolbar. */
 @Composable
 private fun ComposerToolbarDefaultRow(
-    parent: ResolvedSetting<ComposerToolbarSettings>,
+    request: ScopedSettingEditRequest<ComposerToolbarSettings>,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val label = stringResource(R.string.setting_default_value, COMPOSER_TOOLBAR.valueLabel(parent.value))
-    val spoken = label + ", " + stringResource(settingSourceDescription(parent.source))
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     WhiteNoiseChoiceRow(
-        title = label,
+        title = scopedDefaultTitle(request.level),
+        subtitle = scopedDefaultSubtitle(request, COMPOSER_TOOLBAR.valueLabel(request.parent.value)),
         selected = selected,
         onClick = onClick,
         modifier = Modifier.padding(horizontal = DefaultRowInset).testTag("scoped_setting.default"),
-        accessibilityLabel = spoken,
-        trailing = { ScopedSourceIcon(parent.source, muted, Modifier.clearAndSetSemantics {}) },
     )
 }
 

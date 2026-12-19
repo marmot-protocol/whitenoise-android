@@ -7,10 +7,14 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.SCOPED_SETTINGS
 import dev.ipf.whitenoise.android.state.ScopedSettingEditRequest
 import dev.ipf.whitenoise.android.state.ScopedSettingSpec
+import dev.ipf.whitenoise.android.state.SettingLevel
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.settingChatParent
 import dev.ipf.whitenoise.android.state.settingForChat
 import dev.ipf.whitenoise.android.state.updateSettingInChat
+import dev.ipf.whitenoise.android.translation.ScopedTranslationSettingsPage
+import dev.ipf.whitenoise.android.translation.TRANSLATION_ENABLED
+import dev.ipf.whitenoise.android.translation.TRANSLATION_TARGET
 import dev.ipf.whitenoise.android.ui.settings.ScopedSettingPicker
 import dev.ipf.whitenoise.android.ui.settings.ScopedSettingRowState
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupScope
@@ -20,8 +24,8 @@ import dev.ipf.whitenoise.android.ui.settings.scopedSettingRow
 /** The test tag of [spec]'s row in a chat's Chat settings. */
 internal fun chatSettingRowTag(spec: ScopedSettingSpec<*>): String = "chat_info.${spec.key.id}"
 
-/** The scoped settings this chat shows; settings for groups only stay out of direct messages. */
-internal fun chatScopedSettings(isDm: Boolean) = SCOPED_SETTINGS.filterNot { isDm && it.groupsOnly }
+/** The chat's overview collects both translation settings in one destination and hides group-only controls from DMs. */
+internal fun chatScopedSettings(isDm: Boolean): List<ScopedSettingSpec<*>> = SCOPED_SETTINGS.filterNot { it == TRANSLATION_TARGET || (isDm && it.groupsOnly) }
 
 /** Each scoped setting's row state in this chat. */
 @Composable
@@ -39,7 +43,7 @@ private fun <T : Any> chatRowState(
     spec: ScopedSettingSpec<T>,
 ): ScopedSettingRowState {
     val resolved = appState.settingForChat(spec.key, controller.group.groupIdHex, controller.boundAccountRef)
-    return spec.rowState(resolved)
+    return spec.rowState(resolved, SettingLevel.Chat)
 }
 
 /** Adds a row per scoped setting in [rows]; tapping one passes its setting id to [onOpen]. */
@@ -62,7 +66,16 @@ internal fun ChatScopedSettingPicker(
     onDismiss: () -> Unit,
 ) {
     val spec = chatScopedSettings(isDm).firstOrNull { it.key.id == settingId } ?: return
-    ChatSettingPicker(appState, controller, spec, onDismiss)
+    if (spec == TRANSLATION_ENABLED) {
+        ScopedTranslationSettingsPage(
+            appState.chatSettingEditRequest(controller, TRANSLATION_ENABLED, onDismiss),
+            appState.chatSettingEditRequest(controller, TRANSLATION_TARGET, onDismiss),
+            chatSettingRowTag(TRANSLATION_TARGET),
+            onDismiss,
+        )
+    } else {
+        ChatSettingPicker(appState, controller, spec, onDismiss)
+    }
 }
 
 /** The picker of [spec] in this chat; it saves to the chat's own account. */
@@ -89,6 +102,7 @@ internal fun <T : Any> WhiteNoiseAppState.chatSettingEditRequest(
         parent = settingChatParent(spec.key, accountRef),
         onDismiss = onDismiss,
         onSelect = { updateSettingInChat(spec.key, groupIdHex, it, accountRef) },
+        level = SettingLevel.Chat,
         appState = this,
     )
 }

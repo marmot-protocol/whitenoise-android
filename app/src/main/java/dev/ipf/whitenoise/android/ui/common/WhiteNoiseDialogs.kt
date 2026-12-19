@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.whitenoise.android.R
@@ -51,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.design.PopupSurfaceMotion
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -173,6 +175,7 @@ internal fun WhiteNoiseDialogChoiceRow(
             enabled = enabled,
             accessibilityLabel = accessibilityLabel,
             highlightSelected = highlightSelected,
+            horizontalContentPadding = ChoiceDialogDefaults.RowOverhang,
             trailing = trailing,
         )
     }
@@ -182,6 +185,7 @@ internal fun WhiteNoiseDialogChoiceRow(
  * A rounded choice with wrapping text and one radio accessibility target across the whole row. [leading] is an
  * optional decorative cue drawn between the radio and the text, such as a language flag; it stays out of semantics.
  * [trailing] is an optional separate action after the text, such as a preview button, with its own target and label.
+ * [horizontalContentPadding] is inside the selection shape. The parent owns any gutter outside the row.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -195,6 +199,7 @@ internal fun WhiteNoiseChoiceRow(
     enabled: Boolean = true,
     accessibilityLabel: String? = null,
     highlightSelected: Boolean = true,
+    horizontalContentPadding: Dp = Dimens.spaceLg,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -211,7 +216,7 @@ internal fun WhiteNoiseChoiceRow(
                     } else {
                         Modifier.semantics(mergeDescendants = true) { contentDescription = accessibilityLabel }
                     },
-                ).padding(horizontal = ChoiceDialogDefaults.RowOverhang),
+                ).padding(horizontal = horizontalContentPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
@@ -221,12 +226,12 @@ internal fun WhiteNoiseChoiceRow(
             modifier = Modifier.clearAndSetSemantics {},
         )
         if (leading != null) {
-            Box(Modifier.padding(start = ChoiceDialogDefaults.RowOverhang).clearAndSetSemantics {}) { leading() }
+            Box(Modifier.padding(start = Dimens.spaceLg).clearAndSetSemantics {}) { leading() }
         }
         Column(
             Modifier
                 .weight(1f)
-                .padding(start = ChoiceDialogDefaults.RowOverhang)
+                .padding(start = Dimens.spaceLg)
                 .padding(vertical = ChoiceDialogDefaults.RowTextPadding),
         ) {
             EmojiLabel(
