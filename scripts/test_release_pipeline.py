@@ -34,6 +34,8 @@ bundle = load('release_bundle', 'scripts/release_bundle.py')
 metadata = load('release_metadata', 'scripts/check-release-metadata.py')
 apk_signature = load('apk_signature', 'scripts/verify_apk_signature.py')
 publisher = load('zapstore_publish', 'scripts/zapstore_publish.py')
+with patch.dict(sys.modules, {"verify_apk_signature": apk_signature}):
+    comparison = load("compare_signed_apk", "scripts/compare_signed_apk.py")
 VERSION = '2026.9.9'
 SOURCE = 'a' * 40
 RUN_ID = '12345'
@@ -74,6 +76,50 @@ class BundleTests(unittest.TestCase):
 
     def test_complete_candidate_is_accepted(self):
         self.assertEqual(self.verify()['versionCode'], 13)
+
+    def direct_apk(self, tag, source=SOURCE, digest=None):
+        """Provide a local tag and no access to GitHub or signing material."""
+        body = f"Manifest SHA-256: {digest or self.digest}\n"
+        with patch.object(bundle, "command", side_effect=[source.encode(), body.encode()]):
+            return comparison.release_apk(tag, self.path, self.policy)
+
+    def test_direct_apk_is_bound_to_release_tag_and_exact_payload(self):
+        """Both generations of release tags must pin one manifest and one APK."""
+        for tag in (f"v{VERSION}", f"android-v{VERSION}"):
+            apk, metadata = self.direct_apk(tag)
+            self.assertEqual(metadata, self.manifest)
+            self.assertEqual(apk.name, f"whitenoise-android-{VERSION}-arm64-v8a.apk")
+        for tag, source, digest in ((f"rc/{VERSION}", SOURCE, None), ("v2026.9.8", SOURCE, None),
+                                    (f"v{VERSION}", "b" * 40, None), (f"v{VERSION}", SOURCE, "f" * 64)):
+            with self.assertRaises(ValueError):
+                self.direct_apk(tag, source, digest)
+        apk.write_bytes(b"altered")
+        with self.assertRaisesRegex(ValueError, "digest/size"):
+            self.direct_apk(f"v{VERSION}")
+
+    def test_direct_apk_rejects_incomplete_production_or_wrong_identity(self):
+        """Even a matching tag digest cannot override production policy."""
+        for field, value in (("productionRuntimeConfigurationComplete", False),
+                             ("missingProductionRuntimeConfiguration", ["push"]),
+                             ("worktreeDirty", True), ("applicationId", "staging"),
+                             ("appSigningCertificateSha256", "a" * 64)):
+            with self.subTest(field=field), patch.dict(self.manifest, {field: value}):
+                self.write_manifest()
+                with self.assertRaises(ValueError):
+                    self.direct_apk(f"v{VERSION}")
+
+    def test_direct_apk_checks_package_version_and_abi_inside_artifact(self):
+        """A renamed Play split, other ABI or staging APK cannot qualify."""
+        identity = self.policy["APPLICATION_ID"]
+        valid = (f"package: name='{identity}' versionCode='13' versionName='{VERSION}'\n"
+                 "native-code: 'arm64-v8a'\n")
+        with patch.object(subprocess, "check_output", return_value=valid) as badging:
+            comparison.check_variant("aapt2", "app.apk", self.manifest)
+            for change in (valid.replace(identity, identity + ".staging"), valid.replace("13", "14"),
+                           valid.replace("arm64-v8a", "x86"), valid.replace("arm64-v8a", "arm64-v8a' 'x86")):
+                badging.return_value = change
+                with self.assertRaises(ValueError):
+                    comparison.check_variant("aapt2", "app.apk", self.manifest)
 
     def test_reviewed_manifest_digest_is_required(self):
         (self.path / 'release-manifest.json').write_text('{}')

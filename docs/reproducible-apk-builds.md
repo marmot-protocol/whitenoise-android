@@ -89,20 +89,55 @@ before including any values. Keep private credentials out of the app and
 manifest. Never export the whole Firebase file, signing material, service
 account JSON or CI credentials.
 
-A future comparison must preserve all DEX, resources, native libraries and
-ZIP layout, verify the published APK against the expected app certificate
-and account for signing separately. The current check performs no such
-comparison. Play splits and other ABIs need separate evidence.
+## Compare a direct signed APK with an unsigned rebuild
+
+Use a trusted checkout of the verifier and a reviewed, locally fetched release
+tag. Put the public `release-manifest.json` and the original
+`whitenoise-android-<version>-arm64-v8a.apk` together in `$RELEASE_DIR`.
+Use the unsigned output of the two isolated builds for `$UNSIGNED`.
+For the 2026.11.17 release the sanitized builds are expected to **fail**
+this comparison because the production client inputs are unavailable.
+
+```sh
+venv="$(mktemp -d)"
+python3 -m venv "$venv"
+. "$venv/bin/activate"
+python3 -m pip install --only-binary=:all: --require-hashes -r scripts/repro-apk-requirements.txt
+python3 scripts/compare_signed_apk.py android-v2026.11.17 "$RELEASE_DIR" "$UNSIGNED" \
+  --build-tools "$ANDROID_HOME/build-tools/36.0.0"
+```
+
+The verifier accepts annotated `vYYYY.M.D` and legacy `android-vYYYY.M.D`
+tags with a manifest digest. Establish trust in that tag separately. It
+checks the commit, version, package, ABI, artifact digest and signing
+certificate using the direct APK pin in
+[release policy](../config/android-release.properties). It copies the
+verified v2/v3 signing block onto a temporary copy of the rebuild with
+hash-pinned `apksigcopier`, allowing only the signer's zero padding to a
+4 KiB boundary and corresponding central directory offset update. It compares
+every byte with the distribution APK and verifies the resulting signature
+again. It never recompresses entries or removes resources. A match establishes
+file equality after signing. Build provenance still requires the independent
+source and toolchain records above.
+
+The reproduction workflow exercises this path with a disposable test key
+after comparing both unsigned outputs. To repeat locally on Linux, activate
+the environment above and run
+`scripts/test-repro-verify.sh --signed "$FIRST_UNSIGNED" "$SECOND_UNSIGNED"`.
+The test signs the first APK, compares the second, and rejects an incorrect
+certificate, signed input, ZIP comment and changes to the binary manifest,
+DEX, resources and native code. The test key and signed output stay in a
+temporary directory.
 
 ## What is not verified
 
-- **Signed APKs** — signing keys and v2/v3 signature blocks are not stable
-  byte-for-byte targets. Distribution builds should be validated with certificate
-  / signature checks, not `cmp` against CI bytes.
+- **Public rebuild of the shipped APK** — the test key exercises the
+  comparison. An approved, versioned public input manifest and a matching
+  production rebuild remain open in [#2915](https://github.com/marmot-protocol/whitenoise-android/issues/2915).
 - **Rebuilding MarmotKit from Rust source** — this verifier consumes the
   immutable release archive and verifies its MDK source identity and checksum;
   reproducing the archive from its Rust/NDK toolchain remains an upstream MDK
-  concern.
+  concern ([MDK #814](https://github.com/marmot-protocol/mdk/issues/814)).
 - **Staging / dev flavors**, other ABIs, Play distribution, or PR preview APKs.
 - **Hermetic cross-toolchain reproducibility.** The workflow pins Ubuntu 24.04 and
   exact Temurin **21.0.7+6.0.LTS** as `JAVA_HOME`. The verifier runs Gradle with
