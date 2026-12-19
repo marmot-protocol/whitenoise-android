@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
+import dev.ipf.whitenoise.android.ui.common.rememberSelectedFilterState
 import dev.ipf.whitenoise.android.ui.qr.QrScanOutcome
 import dev.ipf.whitenoise.android.ui.qr.QrScanResult
 import dev.ipf.whitenoise.android.ui.qr.QrScanUseCase
@@ -73,6 +74,7 @@ private fun NewGroupRecipientAccountScreen(
     val listState = rememberLazyListState()
     val queryState = rememberTextFieldState()
     val query = queryState.text.toString()
+    val selectedFilter = rememberSelectedFilterState(selectedCount = selected.size, query = query)
     var retry by remember { mutableIntStateOf(0) }
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var nextScannerSession by remember { mutableLongStateOf(0L) }
@@ -112,14 +114,11 @@ private fun NewGroupRecipientAccountScreen(
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
         if (!owner.isCurrent() || candidate.accountIdHex.equals(activeHex, true)) return
-        if (selected.any { it.accountIdHex.equals(candidate.accountIdHex, true) }) {
-            selected.removeAll { it.accountIdHex.equals(candidate.accountIdHex, true) }
-            if (query.isBlank()) listState.requestScrollToItem(0)
-        } else {
+        if (!selected.removeAll { it.accountIdHex.equals(candidate.accountIdHex, true) }) {
             selected.add(candidate)
-            listState.requestScrollToItem(0)
             queryState.replaceRecipientText("")
         }
+        if (!selectedFilter.value && queryState.text.isBlank()) listState.requestScrollToItem(0)
     }
 
     /** Leaves the picker through [callback] after disposing the owner and the scanner. */
@@ -150,6 +149,7 @@ private fun NewGroupRecipientAccountScreen(
             },
         selected = selected.asReversed().map { groupPickerPerson(appState, it) },
         listState = listState,
+        selectedFilter = selectedFilter,
         startingAs = startingAccount(appState, account, runtime),
         searching = resolution.state == RecipientPreviewState.Resolving || search.isSearching,
         failed = search.failed,

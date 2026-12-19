@@ -8,6 +8,8 @@ import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.openAccountProfileWith
+import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
 
 /** The picker supplies its actions and status. Only the recipient's account identifies an official profile. */
@@ -34,6 +36,10 @@ internal fun RecipientPersonRow(
 ) {
     val candidate = person.candidate
     val key = personKeyPlacement(candidate.displayName, person.subtitle, candidate.npub)
+    // Search can know about a follow before the first account snapshot. Keep that hint display-only:
+    // it must neither hide a lookalike warning nor override a loaded list after an unfollow.
+    val pendingFollow =
+        candidate.isFollowing && followedAccount != null && LocalFollowedPeople.current === FollowedPeople.None
     PersonRow(
         title = candidate.displayName,
         subtitle = key.subtitle,
@@ -46,7 +52,7 @@ internal fun RecipientPersonRow(
         modifier = modifier,
         index = index,
         count = count,
-        isFollowed = isFollowed,
+        isFollowed = isFollowed || pendingFollow,
         followedAccount = followedAccount,
         readyAccount = readyAccount,
         selectionState = selectionState,
