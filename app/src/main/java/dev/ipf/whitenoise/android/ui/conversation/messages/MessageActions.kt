@@ -584,13 +584,6 @@ internal fun RestoredForwardRequestHost(
         }) { appState.presentTransient(R.string.forward_restore_discarded) }
     }
     restoration.visible?.let { request ->
-        ForwardMessageSheet(
-            appState = appState,
-            payloads = request.payloads,
-            sourceAccountRef = request.sourceAccountRef,
-            originGroupIdHex = request.originGroupIdHex,
-            onDismiss = restoration::dismiss,
-            restoredRequest = request,
-        )
+        RestoredForwardMediaSheetHost(appState, controller, request, restoration)
     }
 }

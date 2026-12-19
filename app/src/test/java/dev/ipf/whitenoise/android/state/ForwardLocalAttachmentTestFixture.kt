@@ -124,6 +124,7 @@ internal fun createForwardLocalProbeController(
     controllers: MutableList<ConversationController>,
     allMethods: CopyOnWriteArrayList<String> = CopyOnWriteArrayList(),
     sourceMessageIdHex: String? = null,
+    extraRecords: List<dev.ipf.marmotkit.TimelineMessageRecordFfi> = emptyList(),
     onLocalAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
 ): ConversationController {
     val group = conversationTimelineTestGroup()
@@ -134,7 +135,8 @@ internal fun createForwardLocalProbeController(
             sourceEpoch = FORWARD_TEST_LOCATORLESS_PHOTO.sourceEpoch,
             sourceMessageIdHex = sourceMessageIdHex ?: base.sourceMessageIdHex,
         )
-    val subscription = ScriptedConversationTimelineSubscription(timelinePage(mediaRecord))
+    val allRecords = listOf(mediaRecord) + extraRecords
+    val subscription = ScriptedConversationTimelineSubscription(timelinePage(*allRecords.toTypedArray()))
     val scripted = ScriptedConversationLiveSubscriptions(listOf(subscription), group)
     val appState = conversationTimelineTestAppState(scripted.subscriptions)
     val disk =
@@ -178,7 +180,7 @@ internal fun createForwardLocalProbeController(
             startOnConstruction = true,
         )
     controllers += created
-    awaitConversationCondition { created.timeline.size == 1 }
+    awaitConversationCondition { created.timeline.size == allRecords.size }
     return created
 }
 

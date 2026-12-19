@@ -320,6 +320,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
                     acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
                         downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
                     }
+                    bumpMediaCacheRevision()
                 }
                 AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
             }

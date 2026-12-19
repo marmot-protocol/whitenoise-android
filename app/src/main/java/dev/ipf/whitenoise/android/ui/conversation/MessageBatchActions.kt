@@ -186,13 +186,25 @@ internal fun batchForwardSheetOpenForBodies(
 ): Boolean = currentlyOpen && forwardBodies.isNotEmpty()
 
 /**
- * The payloads an open batch picker keeps forwarding. The picker holds the list captured when it opened, so a pending
- * send that fails mid-pick doesn't silently drop out of a mixed batch, and it closes once nothing forwardable is left.
+ * The payloads an open batch picker keeps forwarding. Text entries hold the snapshot captured when the picker opened,
+ * so a pending send that fails mid-pick doesn't silently drop out of a mixed batch; media entries require an exact
+ * match in [forwardPayloads], and the picker closes once nothing forwardable is left or any media entry changed.
  */
 internal fun batchForwardSnapshotFor(
     snapshot: List<ForwardMessagePayload>?,
     forwardPayloads: List<ForwardMessagePayload>,
-): List<ForwardMessagePayload>? = snapshot?.takeIf { forwardPayloads.isNotEmpty() }
+): List<ForwardMessagePayload>? {
+    if (snapshot == null || forwardPayloads.isEmpty()) return null
+    val liveMediaById =
+        forwardPayloads
+            .filterIsInstance<ForwardMessagePayload.Media>()
+            .associateBy(ForwardMessagePayload::sourceMessageIdHex)
+    val mediaValid =
+        snapshot.filterIsInstance<ForwardMessagePayload.Media>().all { media ->
+            liveMediaById[media.sourceMessageIdHex] == media
+        }
+    return snapshot.takeIf { mediaValid }
+}
 
 internal fun reconcileBatchSelections(
     selected: Map<String, BatchMessageSelection>,

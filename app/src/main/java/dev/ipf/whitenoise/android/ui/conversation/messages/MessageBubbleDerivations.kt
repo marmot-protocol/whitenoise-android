@@ -196,7 +196,8 @@ private suspend fun probeBubbleLocalForwardRevision(
     }
     val previous = probedNative.value
     val sameOwnerAsPrevious =
-        previous != null && previous.accountRef == account && previous.runtimeGeneration == generation
+        (previous != null && previous.accountRef == account && previous.runtimeGeneration == generation) ||
+            (previous == null && cachedSources.value.isNotEmpty() && controller.boundAccountRef == account)
     if (!sameOwnerAsPrevious) {
         cachedSources.value = hostCached
     } else if (hostCached.isNotEmpty()) {

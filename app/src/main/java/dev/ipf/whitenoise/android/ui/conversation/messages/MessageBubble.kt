@@ -566,11 +566,9 @@ internal fun MessageBubble(
             appState,
         )
     val forwardOverlay = forward.overlayState(isActionMenuOpen, surfaces, deleted)
-    if (surfaces.forwardSheetOpen && forwardOverlay.openPayload == null) {
+    if (surfaces.forwardSheetOpen && !forwardOverlay.pickerVisible) {
         LaunchedEffect(Unit) {
-            surfaces.forwardSheetOpen = false
-            surfaces.forwardSnapshot = null
-            onActionMenuOpenChange(false)
+            retireInvalidBubbleForward(appState, surfaces, onActionMenuOpenChange)
         }
     }
     val reserveSenderAvatarSlot = controller.reservesTranscriptSenderAvatarSlot(appState, mine)

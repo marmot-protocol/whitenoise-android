@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -14,14 +15,18 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
-import dev.ipf.whitenoise.android.core.forwardMediaNeedsLocalBytes
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ForwardLocalAttachmentSlot
+import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.isLiveMediaForwardPayloadUnchanged
+import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
+import java.util.UUID
 
 internal data class ConversationBatchSelectionUiState(
     val selections: List<BatchMessageSelection>,
@@ -84,12 +89,12 @@ internal fun rememberBatchMessageSelected(
         derivedStateOf(structuralEqualityPolicy()) { messageId in selectedMessages }
     }.value
 
-/** Dismisses an open picker if nothing remains forwardable, keeping its original payloads otherwise. */
+/** Dismisses an open picker if nothing remains forwardable or a media entry changed, keeping text snapshots intact. */
 @Composable
 @Suppress("FunctionNaming")
 internal fun BatchForwardSnapshotEffect(batch: ConversationBatchSelection) {
     val payloads = batch.ui.forwardPayloads
-    LaunchedEffect(payloads.isEmpty()) {
+    LaunchedEffect(payloads) {
         batch.forwardSnapshot = batchForwardSnapshotFor(batch.forwardSnapshot, payloads)
     }
 }
@@ -145,14 +150,59 @@ internal data class ConversationBatchSelection(
 internal class ConversationBatchActionStates {
     // Non-null while the batch picker is open: the payloads captured when it opened.
     val forwardSnapshot = mutableStateOf<List<ForwardMessagePayload>?>(null)
+    val forwardRequestId = mutableStateOf<String?>(null)
     val forwardOrigin = mutableStateOf<Rect?>(null)
     val forwardProbeInFlight = mutableStateOf(false)
-    val lastForwardProbeRevision = mutableStateOf<Long?>(null)
+    val settledNativeSlots = mutableStateMapOf<ForwardLocalAttachmentSlot, ForwardNativeSlotVerdict>()
     var lastForwardProbeOwner: Pair<String?, Int>? = null
-    val lastForwardNativeByMessage = mutableMapOf<String, Set<Int>>()
     val infoOrigin = mutableStateOf<Rect?>(null)
     val attachmentSaveInFlight = mutableStateOf(false)
     val infoSelection = mutableStateOf<BatchMessageSelection?>(null)
+
+    /** True when [slot] has an authoritative native hit under the exact active owner and cache revision. */
+    fun hasSettledNativeSlot(
+        slot: ForwardLocalAttachmentSlot,
+        accountRef: String?,
+        runtimeGeneration: Int,
+        revision: Long,
+    ): Boolean {
+        val verdict = settledNativeSlots[slot] ?: return false
+        return verdict.accountRef == accountRef &&
+            verdict.runtimeGeneration == runtimeGeneration &&
+            verdict.revision == revision &&
+            verdict.available &&
+            verdict.authoritative
+    }
+
+    /**
+     * Carries forward previously confirmed local-bytes slots (from host cache before a trim or prior settled native
+     * hits) only while a replacement probe is in flight for the same owner.
+     */
+    fun provisionalNativeIndices(
+        selectedIds: Set<String>,
+        selectedMessages: Map<String, BatchMessageSelection>,
+        owner: Pair<String?, Int>,
+        missingSlots: List<ForwardLocalAttachmentSlot>,
+    ): Map<String, Set<Int>> {
+        val result = mutableMapOf<String, MutableSet<Int>>()
+        settledNativeSlots.forEach { (slot, verdict) ->
+            val ownedHit =
+                verdict.accountRef == owner.first &&
+                    verdict.runtimeGeneration == owner.second &&
+                    verdict.available &&
+                    verdict.authoritative
+            if (slot.messageIdHex in selectedIds && ownedHit) {
+                result.getOrPut(slot.messageIdHex) { mutableSetOf() }.add(slot.attachmentIndex)
+            }
+        }
+        missingSlots.forEach { slot ->
+            val priorMedia = selectedMessages[slot.messageIdHex]?.action?.forwardPayload as? ForwardMessagePayload.Media
+            if (priorMedia?.attachments?.any { it.attachmentIndex == slot.attachmentIndex } == true) {
+                result.getOrPut(slot.messageIdHex) { mutableSetOf() }.add(slot.attachmentIndex)
+            }
+        }
+        return result
+    }
 }
 
 /** Hosts the batch forward picker while gating confirmation on live probe settlement and payload validity. */
@@ -165,24 +215,42 @@ internal fun BatchForwardSheetHost(
     actionStates: ConversationBatchActionStates,
     onDismiss: () -> Unit,
 ) {
-    val payloads = actionStates.forwardSnapshot.value ?: return
+    val payloads = actionStates.forwardSnapshot.value
+    val liveValid =
+        payloads != null &&
+            payloads.filterIsInstance<ForwardMessagePayload.Media>().all {
+                controller.isLiveMediaForwardPayloadUnchanged(it)
+            }
+    LaunchedEffect(payloads, liveValid) {
+        if (payloads == null || !liveValid) {
+            actionStates.forwardRequestId.value?.let(appState.forwardRequestPersistence::discard)
+            actionStates.forwardRequestId.value = null
+            if (payloads != null) actionStates.forwardSnapshot.value = null
+        }
+    }
+    if (payloads == null || !liveValid) return
+    val requestId = remember(payloads) { UUID.randomUUID().toString() }
+    LaunchedEffect(requestId) { actionStates.forwardRequestId.value = requestId }
     ForwardMessageSheet(
         origin = actionStates.forwardOrigin.value,
         appState = appState,
         payloads = payloads,
         sourceAccountRef = controller.boundAccountRef,
         originGroupIdHex = controller.group.groupIdHex,
+        newRequestId = requestId,
         confirmEnabled = !actionStates.forwardProbeInFlight.value,
-        canSubmit = { canSubmitBatchForward(payloads, controller, selectedMessages, actionStates) },
-        onDismiss = onDismiss,
+        canSubmit = { canSubmitBatchForward(payloads, controller, actionStates) },
+        onDismiss = {
+            actionStates.forwardRequestId.value = null
+            onDismiss()
+        },
     )
 }
 
-/** Revalidates live owner, probe settlement and payload availability when confirming a batch forward. */
+/** Revalidates live owner, per-slot probe settlement and non-cache media state when confirming a batch forward. */
 internal fun canSubmitBatchForward(
     payloads: List<ForwardMessagePayload>,
     controller: ConversationController,
-    selectedMessages: Map<String, BatchMessageSelection>,
     actionStates: ConversationBatchActionStates,
 ): Boolean {
     val account = controller.boundAccountRef
@@ -192,18 +260,17 @@ internal fun canSubmitBatchForward(
             account != null &&
             controller.appState.activeAccountRef == account
     if (!ownerReady) return false
+    val generation = controller.appState.runtimeGeneration
     val liveRevision = controller.appState.mediaCacheRevision.value
-    val liveById = selectedMessages.mapValues { it.value.action.forwardPayload }
     return payloads.all { payload ->
-        val matchesLive = liveById[payload.sourceMessageIdHex] == payload
-        if (!matchesLive) {
-            false
-        } else if (payload !is ForwardMessagePayload.Media) {
+        if (payload !is ForwardMessagePayload.Media) {
             true
         } else {
-            val needsLocal = payload.attachments.filter { forwardMediaNeedsLocalBytes(it.reference) }
-            needsLocal.all { controller.hasCachedAttachment(payload.sourceMessageIdHex, it.attachmentIndex) } ||
-                actionStates.lastForwardProbeRevision.value == liveRevision
+            controller.isLiveMediaForwardPayloadUnchanged(payload) &&
+                payload.localForwardSlots().all { slot ->
+                    controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) ||
+                        actionStates.hasSettledNativeSlot(slot, account, generation, liveRevision)
+                }
         }
     }
 }

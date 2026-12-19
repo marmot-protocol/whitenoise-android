@@ -140,18 +140,29 @@ class MessageMultiSelectCoverageTest {
 
     @Test
     fun forwardingClearsSelectionThroughThePickerDismissalBoundary() {
-        val source = source("ConversationScreen.kt").replace(Regex("\\s+"), " ")
-        val forwardSheet = source.substringAfter("batchForwardSnapshot?.let").substringBefore("batchInfoSelection?.let")
+        val screenSource = source("ConversationScreen.kt").replace(Regex("\\s+"), " ")
+        val batchSource = source("ConversationBatchSelection.kt").replace(Regex("\\s+"), " ")
+        val hostCall =
+            screenSource
+                .substringAfter("BatchForwardSheetHost(")
+                .substringBefore("batchInfoSelection?.let")
+        val hostBody =
+            batchSource
+                .substringAfter("internal fun BatchForwardSheetHost(")
+                .substringBefore("internal fun canSubmitBatchForward(")
 
-        assertTrue("onDismiss = { batchForwardSnapshot = null selectedMessages.clear() }" in forwardSheet)
+        assertTrue("onDismiss = { batchForwardSnapshot = null selectedMessages.clear() }" in hostCall)
         // The picker forwards the payloads captured when it opened, not the live selection.
-        assertTrue("payloads = payloads" in forwardSheet)
-        assertTrue("actionStates = batchActionStates" in source)
-        assertTrue("var forwardSnapshot by actionStates.forwardSnapshot" in source)
-        assertTrue("batch.forwardSnapshot = batch.ui.forwardPayloads" in source)
-        assertTrue("sourceAccountRef = controller.boundAccountRef" in forwardSheet)
+        assertTrue("payloads = payloads" in hostBody)
+        assertTrue("actionStates = batchActionStates" in screenSource)
+        assertTrue("var forwardSnapshot by actionStates.forwardSnapshot" in screenSource)
+        assertTrue("batch.forwardSnapshot = batch.ui.forwardPayloads" in screenSource)
+        assertTrue("sourceAccountRef = controller.boundAccountRef" in hostBody)
         assertFalse(
-            Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(forwardSheet),
+            Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(hostCall),
+        )
+        assertFalse(
+            Regex("onForward.*selectedMessages\\.clear\\(\\)").containsMatchIn(hostBody),
         )
     }
 

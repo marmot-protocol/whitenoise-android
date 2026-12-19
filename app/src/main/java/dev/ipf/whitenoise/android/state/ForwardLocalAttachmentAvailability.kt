@@ -2,12 +2,25 @@
 
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.core.ForwardEligibility
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.forwardMediaNeedsLocalBytes
+import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 
 /** Identifies one attachment slot on a conversation message for batched local-availability probing. */
 internal data class ForwardLocalAttachmentSlot(
     val messageIdHex: String,
     val attachmentIndex: Int,
+)
+
+/** Per-slot settled native-probe verdict bound to one account, runtime generation and cache revision. */
+internal data class ForwardNativeSlotVerdict(
+    val accountRef: String?,
+    val runtimeGeneration: Int,
+    val revision: Long,
+    val available: Boolean,
+    val authoritative: Boolean,
 )
 
 /** Availability indices paired with whether every native query completed without error or owner change. */
@@ -27,6 +40,53 @@ private data class ResolvedForwardNativeSlot(
     val slot: ForwardLocalAttachmentSlot,
     val target: NativeAttachmentTarget,
 )
+
+/** Local-bytes attachment slots on a media forward payload whose availability must be confirmed locally. */
+internal fun ForwardMessagePayload.Media.localForwardSlots(): List<ForwardLocalAttachmentSlot> =
+    attachments.mapNotNull { attachment ->
+        ForwardLocalAttachmentSlot(sourceMessageIdHex, attachment.attachmentIndex)
+            .takeIf { forwardMediaNeedsLocalBytes(attachment.reference) }
+    }
+
+/**
+ * Revalidates non-cache media state directly against [ConversationController] so a caption edit, deletion,
+ * expiry or invalidation cannot slip past an open or restored forward picker before UI reconciliation catches up.
+ */
+@Suppress("ReturnCount") // Early exits fail closed on deletion, expiry or mismatched projection.
+internal fun ConversationController.isLiveMediaForwardPayloadUnchanged(
+    payload: ForwardMessagePayload.Media,
+    nowSeconds: ULong = (System.currentTimeMillis() / FORWARD_MILLIS_PER_SECOND).toULong(),
+): Boolean {
+    val id = payload.sourceMessageIdHex
+    if (id in deletedMessageIds || id in pendingTimelineRemovedMessageIds) return false
+    if (payload.expiresAtSeconds?.let { it > 0uL && nowSeconds >= it } == true) return false
+    val liveItem = timeline.firstOrNull { it.record.messageIdHex == id }
+    if (liveItem == null) {
+        val liveEdit = editsByTarget[id]
+        return liveEdit == null || liveEdit.latestText.takeIf { it.isNotBlank() } == payload.caption
+    }
+    val invalid =
+        liveItem.projected?.deleted == true ||
+            liveItem.projected?.invalidationStatus != null ||
+            liveItem.projected?.let(::usesPersistedFailurePresentation) == true
+    val committed = liveItem.status == MessageStatus.Received || liveItem.status == MessageStatus.Sent
+    if (invalid || !committed) return false
+    val record = liveItem.record
+    val references = mediaReferencesFor(liveItem)
+    val editState = editsByTarget[id]
+    val eligibility =
+        MessageProjector.forwardEligibility(
+            message = record,
+            mediaReferences = references,
+            editedText = editState?.latestText?.takeIf { record.kind == FORWARD_CHAT_MESSAGE_KIND },
+            cachedAttachmentIndices = references.indices.toSet(),
+            nowSeconds = nowSeconds,
+        )
+    return (eligibility as? ForwardEligibility.Eligible)?.payload == payload
+}
+
+private const val FORWARD_MILLIS_PER_SECOND = 1000L
+private const val FORWARD_CHAT_MESSAGE_KIND = 9uL
 
 /** Indices on [item] whose forward eligibility depends on local bytes rather than remote locators. */
 internal fun ConversationController.forwardLocalCandidateIndices(item: TimelineMessage): List<Int> =

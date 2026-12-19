@@ -6,15 +6,19 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ForwardLocalAttachmentSlot
+import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
+import dev.ipf.whitenoise.android.state.isLiveMediaForwardPayloadUnchanged
 import dev.ipf.whitenoise.android.state.isOptimisticMessageId
+import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.state.resolveLocalForwardAttachmentSlotsWithStatus
 import kotlinx.coroutines.flow.collectLatest
@@ -71,11 +75,10 @@ private fun TimelineMessage.reusesSelectionProjection(selection: BatchMessageSel
         !isOptimisticMessageId(record.messageIdHex)
 
 /**
- * Reconciles only the selected snapshots when the cache or selection changes. Reading the revision inside
- * [snapshotFlow] leaves composition alone. Rows outside the loaded window retain their last known snapshot.
- * An empty selection has nothing to reconcile, so it reads none of [timeline]'s whole-timeline lookups.
- * Visible rows reproject synchronously (capturing edits, expiries, deletions and invalidations immediately),
- * preserving only prior same-owner native byte verdicts while a replacement probe is in flight.
+ * Reconciles only the selected snapshots when the cache or selection changes, including retained off-window media
+ * selections. Reading the revision inside [snapshotFlow] leaves composition alone. Visible rows reproject
+ * synchronously (capturing edits, expiries, deletions and invalidations immediately), preserving only same-owner
+ * prior slot availability while an off-main replacement probe is in flight.
  */
 @Suppress("LongParameterList")
 internal suspend fun observeBatchSelectionCache(
@@ -91,7 +94,10 @@ internal suspend fun observeBatchSelectionCache(
     snapshotFlow {
         val selectedIds = selectedMessages.keys.toSet()
         val tracksCache =
-            selectedIds.any { id -> timeline.selectableMessages[id]?.action?.forwardingUsesMediaCache == true }
+            selectedIds.any { id ->
+                timeline.selectableMessages[id]?.action?.forwardingUsesMediaCache == true ||
+                    selectedMessages[id]?.action?.forwardingUsesMediaCache == true
+            }
         selectedIds to if (tracksCache) mediaCacheRevisionState.value else null
     }.collectLatest { (selectedIds, observedRevision) ->
         if (selectedIds.isEmpty()) {
@@ -99,23 +105,32 @@ internal suspend fun observeBatchSelectionCache(
             return@collectLatest
         }
         val currentOwner = controller.appState.activeAccountRef to controller.appState.runtimeGeneration
+        val sameOwner =
+            probeState.lastForwardProbeOwner == currentOwner ||
+                (probeState.lastForwardProbeOwner == null && controller.boundAccountRef == currentOwner.first)
         if (probeState.lastForwardProbeOwner != currentOwner) {
-            probeState.lastForwardNativeByMessage.clear()
+            if (!sameOwner) probeState.settledNativeSlots.clear()
             probeState.lastForwardProbeOwner = currentOwner
         }
-        val missingSlots = collectMissingBatchNativeForwardSlots(selectedIds, timeline, controller)
+        val missingSlots = collectMissingBatchNativeForwardSlots(selectedIds, selectedMessages, timeline, controller)
+        val provisionalNative =
+            if (sameOwner) {
+                probeState.provisionalNativeIndices(selectedIds, selectedMessages, currentOwner, missingSlots)
+            } else {
+                emptyMap()
+            }
+        if (missingSlots.isNotEmpty()) probeState.forwardProbeInFlight.value = true
         applyBatchSelectionReconciliation(
             controller,
             selectedMessages,
             timeline,
             pendingTimelineRemovedMessageIds,
             eligibilityNowSeconds,
-            probeState.lastForwardNativeByMessage,
+            provisionalNative,
         )
         val liveMissingSlots = missingSlots.filter { it.messageIdHex in selectedMessages }
         if (liveMissingSlots.isEmpty()) {
             probeState.forwardProbeInFlight.value = false
-            if (missingSlots.isEmpty()) probeState.lastForwardProbeRevision.value = observedRevision
             return@collectLatest
         }
         reconcileBatchNativeSlotsOffMain(
@@ -126,12 +141,13 @@ internal suspend fun observeBatchSelectionCache(
             eligibilityNowSeconds,
             liveMissingSlots,
             observedRevision,
+            currentOwner,
             probeState,
         )
     }
 }
 
-/** Runs one off-main batch native probe and applies its settled verdict without overwriting newer revisions. */
+/** Runs one off-main batch native probe and records per-slot settled verdicts without overwriting newer revisions. */
 @Suppress("LongParameterList")
 private suspend fun reconcileBatchNativeSlotsOffMain(
     controller: ConversationController,
@@ -141,6 +157,7 @@ private suspend fun reconcileBatchNativeSlotsOffMain(
     eligibilityNowSeconds: ULong,
     liveMissingSlots: List<ForwardLocalAttachmentSlot>,
     observedRevision: Long?,
+    owner: Pair<String?, Int>,
     probeState: ConversationBatchActionStates,
 ) {
     probeState.forwardProbeInFlight.value = true
@@ -150,20 +167,26 @@ private suspend fun reconcileBatchNativeSlotsOffMain(
         } finally {
             probeState.forwardProbeInFlight.value = false
         }
-    if (observedRevision != null && controller.appState.mediaCacheRevision.value != observedRevision) return
+    val liveRevision = controller.appState.mediaCacheRevision.value
+    val sameOwner =
+        controller.appState.activeAccountRef == owner.first &&
+            controller.appState.runtimeGeneration == owner.second
+    if (!sameOwner || (observedRevision != null && liveRevision != observedRevision)) return
+    val settledRevision = observedRevision ?: liveRevision
+    liveMissingSlots.forEach { slot ->
+        probeState.settledNativeSlots[slot] =
+            ForwardNativeSlotVerdict(
+                accountRef = owner.first,
+                runtimeGeneration = owner.second,
+                revision = settledRevision,
+                available = slot in outcome.available,
+                authoritative = outcome.authoritative,
+            )
+    }
     val nativeByMessage =
         outcome.available
             .groupBy({ it.messageIdHex }, { it.attachmentIndex })
             .mapValues { (_, indices) -> indices.toSet() }
-    liveMissingSlots.mapTo(mutableSetOf()) { it.messageIdHex }.forEach { id ->
-        val available = nativeByMessage[id]
-        if (outcome.authoritative && !available.isNullOrEmpty()) {
-            probeState.lastForwardNativeByMessage[id] = available
-        } else {
-            probeState.lastForwardNativeByMessage.remove(id)
-        }
-    }
-    if (outcome.authoritative) probeState.lastForwardProbeRevision.value = observedRevision
     applyBatchSelectionReconciliation(
         controller,
         selectedMessages,
@@ -174,27 +197,41 @@ private suspend fun reconcileBatchNativeSlotsOffMain(
     )
 }
 
-/** Collects selected locator-less media slots that are currently missing from Android's host caches. */
+/** Collects locator-less media slots missing from host caches across both visible and off-window selected rows. */
 private fun collectMissingBatchNativeForwardSlots(
     selectedIds: Set<String>,
+    selectedMessages: Map<String, BatchMessageSelection>,
     timeline: ConversationTimelineSelectionIndex,
     controller: ConversationController,
 ): List<ForwardLocalAttachmentSlot> =
     buildList {
         selectedIds.forEach { id ->
             if (id in controller.deletedMessageIds) return@forEach
-            val visible = timeline.selectableMessages[id] ?: return@forEach
-            if (!visible.action.forwardingUsesMediaCache) return@forEach
-            val row = timeline.visibleRowsByMessageId[id] ?: return@forEach
-            controller.forwardLocalCandidateIndices(row).forEach { index ->
-                if (!controller.hasCachedAttachment(id, index)) {
-                    add(ForwardLocalAttachmentSlot(id, index))
+            val row = timeline.visibleRowsByMessageId[id]
+            val visible = timeline.selectableMessages[id]
+            if (row != null && visible != null) {
+                if (!visible.action.forwardingUsesMediaCache) return@forEach
+                controller.forwardLocalCandidateIndices(row).forEach { index ->
+                    if (!controller.hasCachedAttachment(id, index)) {
+                        add(ForwardLocalAttachmentSlot(id, index))
+                    }
+                }
+            } else {
+                val retainedMedia =
+                    selectedMessages[id]
+                        ?.takeIf { it.action.forwardingUsesMediaCache }
+                        ?.action
+                        ?.forwardPayload as? ForwardMessagePayload.Media
+                retainedMedia?.localForwardSlots()?.forEach { slot ->
+                    if (!controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex)) {
+                        add(slot)
+                    }
                 }
             }
         }
     }
 
-/** Reconciles currently selected entries against live visible rows without resurrecting deselected ids. */
+/** Reconciles selected entries against live visible rows and off-window media availability without resurrecting ids. */
 @Suppress("LongParameterList")
 private fun applyBatchSelectionReconciliation(
     controller: ConversationController,
@@ -208,20 +245,29 @@ private fun applyBatchSelectionReconciliation(
     if (currentSelection.isEmpty()) return
     val refreshedVisible =
         buildMap {
-            currentSelection.keys.forEach { id ->
-                val visible = timeline.selectableMessages[id] ?: return@forEach
+            currentSelection.forEach { (id, snapshot) ->
+                val visible = timeline.selectableMessages[id]
                 val refreshed =
-                    if (visible.action.forwardingUsesMediaCache) {
-                        timeline.visibleRowsByMessageId[id]?.let {
-                            selectableMessageProjection(
-                                it,
-                                controller,
-                                eligibilityNowSeconds,
-                                nativeByMessage[id].orEmpty(),
-                            )
+                    if (visible != null) {
+                        if (visible.action.forwardingUsesMediaCache) {
+                            timeline.visibleRowsByMessageId[id]?.let {
+                                selectableMessageProjection(
+                                    it,
+                                    controller,
+                                    eligibilityNowSeconds,
+                                    nativeByMessage[id].orEmpty(),
+                                )
+                            }
+                        } else {
+                            visible
                         }
                     } else {
-                        visible
+                        reconcileOffWindowSelection(
+                            snapshot,
+                            controller,
+                            eligibilityNowSeconds,
+                            nativeByMessage[id].orEmpty(),
+                        )
                     }
                 if (refreshed != null) put(id, refreshed)
             }
@@ -240,6 +286,31 @@ private fun applyBatchSelectionReconciliation(
             selectedMessages[messageId] = updated
         }
     }
+}
+
+/** Revalidates a retained off-window media selection against live edits, expiry and local attachment bytes. */
+private fun reconcileOffWindowSelection(
+    snapshot: BatchMessageSelection,
+    controller: ConversationController,
+    eligibilityNowSeconds: ULong,
+    nativeIndices: Set<Int>,
+): BatchMessageSelection? {
+    val media = snapshot.action.forwardPayload as? ForwardMessagePayload.Media ?: return null
+    val unchanged = controller.isLiveMediaForwardPayloadUnchanged(media, eligibilityNowSeconds)
+    val bytesReady =
+        media.localForwardSlots().all { slot ->
+            controller.hasCachedAttachment(slot.messageIdHex, slot.attachmentIndex) ||
+                slot.attachmentIndex in nativeIndices
+        }
+    return snapshot
+        .takeUnless { unchanged && bytesReady }
+        ?.copy(
+            action =
+                snapshot.action.copy(
+                    forwardPayload = null,
+                    forwardBlockedReason = ForwardBlockedReason.UnavailableAttachment,
+                ),
+        )
 }
 
 /** Only delivered messages with accepted media can gain or lose Forward as cached bytes change. */

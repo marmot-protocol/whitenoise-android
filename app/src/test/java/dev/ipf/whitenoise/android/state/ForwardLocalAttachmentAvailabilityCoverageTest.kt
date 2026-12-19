@@ -369,9 +369,7 @@ class ForwardLocalAttachmentAvailabilityCoverageTest {
         }
         composeRule.waitUntil(5_000) { mounted.selectedMessages[MEDIA_ID]?.action?.forwardPayload != null }
         val payload = requireNotNull(mounted.selectedMessages[MEDIA_ID]?.action?.forwardPayload)
-        assertTrue(
-            canSubmitBatchForward(listOf(payload), conversation, mounted.selectedMessages, mounted.batchActionStates),
-        )
+        assertTrue(canSubmitBatchForward(listOf(payload), conversation, mounted.batchActionStates))
 
         val pause = CompletableDeferred<Unit>()
         val probeStarted = CompletableDeferred<Unit>()
@@ -383,24 +381,17 @@ class ForwardLocalAttachmentAvailabilityCoverageTest {
         }
         assertFalse(
             "batch submission must fail while replacement probe is unresolved",
-            canSubmitBatchForward(listOf(payload), conversation, mounted.selectedMessages, mounted.batchActionStates),
+            canSubmitBatchForward(listOf(payload), conversation, mounted.batchActionStates),
         )
         val staleCaption = (payload as ForwardMessagePayload.Media).copy(caption = "stale")
         gate.set(null)
         started.set(null)
         pause.complete(Unit)
         composeRule.waitUntil(5_000) { !mounted.batchActionStates.forwardProbeInFlight.value }
-        assertTrue(
-            canSubmitBatchForward(listOf(payload), conversation, mounted.selectedMessages, mounted.batchActionStates),
-        )
+        assertTrue(canSubmitBatchForward(listOf(payload), conversation, mounted.batchActionStates))
         assertFalse(
             "batch submission must reject a snapshot whose caption no longer matches live selection",
-            canSubmitBatchForward(
-                listOf(staleCaption),
-                conversation,
-                mounted.selectedMessages,
-                mounted.batchActionStates,
-            ),
+            canSubmitBatchForward(listOf(staleCaption), conversation, mounted.batchActionStates),
         )
     }
 

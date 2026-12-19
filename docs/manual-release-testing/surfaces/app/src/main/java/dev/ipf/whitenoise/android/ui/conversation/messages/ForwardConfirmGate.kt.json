@@ -10,6 +10,15 @@
         "test_ids": [
           "MED-015"
         ]
+      },
+      {
+        "surface": "RestoredForwardMediaSheetHost",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+        "anchor": "internal fun RestoredForwardMediaSheetHost(",
+        "test_ids": [
+          "MED-015",
+          "MSG-010"
+        ]
       }
     ],
     "source_coverage": [
@@ -18,6 +27,15 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
         "anchor": "internal fun forwardConfirmEnabled(",
         "test_ids": [
+          "MED-015"
+        ]
+      },
+      {
+        "surface": "R.string.forward_restore_discarded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardConfirmGate.kt",
+        "anchor": "R.string.forward_restore_discarded",
+        "test_ids": [
+          "MSG-010",
           "MED-015"
         ]
       }

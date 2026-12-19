@@ -97,8 +97,9 @@ internal class MediaViewerForwardNativeCache(
     }
 
     /**
-     * Runs one lifecycle-bound off-main native probe for [item] whenever no authoritative verdict exists for the
-     * key. Transient errors settle for the open surface (failing closed) without blocking a retry on viewer reopen.
+     * Runs one lifecycle-bound off-main native probe for [item] whenever no complete authoritative hit exists for the
+     * key. Misses and transient errors settle for the open surface (failing closed) without blocking a fresh probe on
+     * viewer reopen or after a native availability change.
      */
     @Composable
     @Suppress("FunctionNaming")
@@ -115,7 +116,12 @@ internal class MediaViewerForwardNativeCache(
         val key = NativeProbeKey(accountRef, runtimeGeneration, revision, missing)
         LaunchedEffect(messageIdHex, key) {
             val existing = resolvedByMessage[messageIdHex]
-            if (existing != null && existing.key == key && existing.authoritative) return@LaunchedEffect
+            val completeHit =
+                existing != null &&
+                    existing.key == key &&
+                    existing.authoritative &&
+                    existing.available.containsAll(key.missing)
+            if (completeHit) return@LaunchedEffect
             val outcome = controller.resolveLocalForwardAttachmentIndicesWithStatus(messageIdHex, key.missing)
             val sameOwner =
                 controller.appState.activeAccountRef == accountRef &&

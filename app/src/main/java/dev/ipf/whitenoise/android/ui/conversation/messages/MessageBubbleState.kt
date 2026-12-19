@@ -169,6 +169,7 @@ internal class MessageBubbleSurfaceState(
 
     /** The payload captured when the forward sheet opened, so a pending source changing state cannot rewrite it. */
     var forwardSnapshot by mutableStateOf<ForwardMessagePayload?>(null)
+    var forwardRequestId by mutableStateOf<String?>(null)
     var editHistoryOpen by mutableStateOf(false)
     var editHistoryOrigin by mutableStateOf<Rect?>(null)
     var reactionSheetOpen by mutableStateOf(false)

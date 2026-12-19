@@ -149,20 +149,13 @@ private fun MessageBubbleSheets(
         MessageBubbleInfoHost(controller, appState, surfaces, actionInputs, inputs)
     }
     if (inputs.forwardPickerVisible && openForwardPayload != null) {
-        val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
-        ForwardMessageSheet(
-            origin = surfaces.forwardOrigin,
+        MessageBubbleForwardSheetHost(
+            controller = controller,
             appState = appState,
-            payloads = listOf(openForwardPayload),
-            sourceAccountRef = controller.boundAccountRef,
-            originGroupIdHex = record.groupIdHex,
-            confirmEnabled = inputs.forwardConfirmEnabled,
-            canSubmit = inputs.canConfirmForward,
-            onDismiss = {
-                surfaces.forwardSheetOpen = false
-                surfaces.forwardSnapshot = null
-                onActionMenuOpenChange(false)
-            },
+            surfaces = surfaces,
+            actionInputs = actionInputs,
+            inputs = inputs,
+            openForwardPayload = openForwardPayload,
         )
     }
     if (surfaces.deleteDialogOpen) {
@@ -174,6 +167,36 @@ private fun MessageBubbleSheets(
             actions = messageActions,
         )
     }
+}
+
+/** Forward sheet host for one bubble, preserving request persistence and confirmation gating. */
+@Composable
+@Suppress("FunctionNaming", "LongParameterList")
+private fun MessageBubbleForwardSheetHost(
+    controller: ConversationController,
+    appState: WhiteNoiseAppState,
+    surfaces: MessageBubbleSurfaceState,
+    actionInputs: MessageBubbleActions.Inputs,
+    inputs: MessageBubbleOverlayInputs,
+    openForwardPayload: dev.ipf.whitenoise.android.core.ForwardMessagePayload,
+) {
+    val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
+    ForwardMessageSheet(
+        origin = surfaces.forwardOrigin,
+        appState = appState,
+        payloads = listOf(openForwardPayload),
+        sourceAccountRef = controller.boundAccountRef,
+        originGroupIdHex = actionInputs.item.record.groupIdHex,
+        newRequestId = surfaces.forwardRequestId,
+        confirmEnabled = inputs.forwardConfirmEnabled,
+        canSubmit = inputs.canConfirmForward,
+        onDismiss = {
+            surfaces.forwardRequestId = null
+            surfaces.forwardSheetOpen = false
+            surfaces.forwardSnapshot = null
+            onActionMenuOpenChange(false)
+        },
+    )
 }
 
 /** Message details sheet for a bubble, loading reports and enforcing live sender avatar eligibility. */
