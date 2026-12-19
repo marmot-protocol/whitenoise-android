@@ -180,15 +180,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "Query edits reset results; detail return retains viewport",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
-        "anchor": "searchResultList.requestScrollToItem(0)",
-        "test_ids": [
-          "SET-042",
-          "SET-044"
-        ]
-      },
-      {
         "surface": "R.string.explanation_settings_profile_picture",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsScreen.kt",
         "anchor": "R.string.explanation_settings_profile_picture",
