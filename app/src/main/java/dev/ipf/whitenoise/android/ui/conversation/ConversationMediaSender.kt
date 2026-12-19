@@ -193,6 +193,7 @@ internal class ConversationMediaSender(
         onAfterSend: () -> Unit = {},
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
         releasedModelChoices: AgentModelPromptChoices? = null,
+        draftCaption: String? = null,
     ) {
         val completion = StagedMediaSendCompletion(onAccepted, onRejected, onSettled)
         val replyTarget = controller.replyingTo?.messageIdHex
@@ -204,8 +205,7 @@ internal class ConversationMediaSender(
             completion.reject()
             return
         }
-        val pendingDraftClear =
-            appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
+        val pendingDraftClear = appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
         val trimmedCaption = caption.trim().takeIf { it.isNotBlank() }
         val sendDrafts = controller.beginOutgoingSend(imageSlots.map { it.id } + documentUris.map { it.toString() })
         if (replyTarget == null && imageSlots.size + documentUris.size > 1) {
@@ -255,6 +255,7 @@ internal class ConversationMediaSender(
                         replyTarget,
                         replyVersion,
                         releasedModelChoices = releasedModelChoices,
+                        draftCaption = draftCaption ?: caption,
                     )
                 adoptedSources = adoptedStagedSources(controller, seeded)
                 if (seeded.isEmpty()) return@launchMutation

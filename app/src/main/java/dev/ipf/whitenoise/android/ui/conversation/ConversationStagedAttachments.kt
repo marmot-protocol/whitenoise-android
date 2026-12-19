@@ -148,12 +148,14 @@ internal class ConversationStagedAttachments(
      * earlier send's claim alone. [onCaptionSettled] retains independent caption ownership when a
      * rejected attempt is later accepted through its failed bubble's Retry action.
      */
+    @Suppress("LongParameterList") // Captions, callbacks, PDF consent, and model choices share one send claim.
     fun sendWithCaption(
         caption: String,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
         keepPdfMetadata: Set<Uri>,
         releasedModelChoices: AgentModelPromptChoices? = null,
+        draftCaption: String? = caption,
     ) {
         states.sendClaim.send(
             onResult = onResult,
@@ -173,6 +175,7 @@ internal class ConversationStagedAttachments(
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
                 releasedModelChoices = releasedModelChoices,
+                draftCaption = draftCaption,
                 onSettled = { lateSettlement ->
                     val sameShelf =
                         pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
@@ -255,7 +258,9 @@ internal class ConversationStagedAttachments(
                 if (!sameRoute() || !sameShelf() || !stillApproved) {
                     onResult(false)
                 } else {
-                    sendWithCaption(addressed, onResult, onCaptionSettled, consent, caption.released?.choices)
+                    val models = caption.released?.choices
+                    val rawCaption = caption.text
+                    sendWithCaption(addressed, onResult, onCaptionSettled, consent, models, rawCaption)
                 }
             }
         }

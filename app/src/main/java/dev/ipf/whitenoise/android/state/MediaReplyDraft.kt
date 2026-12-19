@@ -8,6 +8,8 @@ import dev.ipf.marmotkit.SelectedMessageDraftAttachmentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.nostr.sha256
+import dev.ipf.whitenoise.android.core.nostr.toHex
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,22 +25,31 @@ internal data class MediaReplyDraft(
 
 /**
  * Stages a reply only into an empty slot or the exact media already selected by this composer.
+ * [draftCaption] carries the pre-address composer text before agent auto-addressing so a transformed outgoing
+ * [caption] still matches the saved draft without weakening genuine draft-conflict protection.
  * The opaque revision is retained by the send: upload completion must never select a newer draft.
  * A conflicting draft is left intact so the caller can keep the recording and reply choice.
  */
+@Suppress("LongParameterList") // Account, group, target, outgoing caption, picks, and pre-address draft text.
 internal fun MarmotInterface.stageMediaReply(
     account: String,
     group: String,
     target: String,
     caption: String?,
     attachments: List<PendingAttachment>,
+    draftCaption: String? = caption,
 ): MediaReplyDraft? {
     val selected = selectedMessageDraft(account, group)
     val draft = selected.draft
     val matchedAttachmentIds = matchingReplyDraftAttachmentIds(account, selected, attachments)
     val emptySlot = draft == null || (draft.content.isBlank() && draft.mediaAttachments.isEmpty())
-    // Sending trims the caption; whitespace retained by the composer does not represent a newer message.
-    val conflictingContent = !emptySlot && (matchedAttachmentIds == null || draft.content.trim() != caption.orEmpty())
+    // Sending trims the caption and may prepend the chat's chosen agent mention; match the pre-address composer text
+    // (or the already-staged outgoing text after a failed attempt) while still rejecting genuine concurrent edits.
+    val savedContent = draft?.content?.trim().orEmpty()
+    val expectedDraftCaption = draftCaption.orEmpty().trim()
+    val outgoingCaption = caption.orEmpty().trim()
+    val matchingCaption = savedContent == expectedDraftCaption || savedContent == outgoingCaption
+    val conflictingContent = !emptySlot && (matchedAttachmentIds == null || !matchingCaption)
     val conflictingReply = draft?.replyToMessageIdHex != null && draft.replyToMessageIdHex != target
     if (conflictingContent || conflictingReply) return null
     val staged =
@@ -57,7 +68,7 @@ internal fun MarmotInterface.stageMediaReply(
                 waveformSamples = emptyList(),
             )
         }
-    val revision = saveMessageDraftIfRevision(account, selected.revision, caption.orEmpty(), target, staged).revision
+    val revision = saveMessageDraftIfRevision(account, selected.revision, outgoingCaption, target, staged).revision
     return MediaReplyDraft(revision, draft, staged.map { it.id })
 }
 
@@ -93,11 +104,12 @@ internal suspend fun ConversationController.prepareQueuedMediaReply(
     target: String,
     caption: String?,
     attachments: List<PendingAttachment>,
+    draftCaption: String? = caption,
 ): MediaReplyDraft? {
     currentCoroutineContext().ensureActive()
     return withContext(NonCancellable) {
         runCatchingCancellable {
-            appState.marmotIo { stageMediaReply(account, group.groupIdHex, target, caption, attachments) }
+            appState.marmotIo { stageMediaReply(account, group.groupIdHex, target, caption, attachments, draftCaption) }
         }.getOrNull()
     }
 }
@@ -113,7 +125,7 @@ internal class QueuedMediaSource(
  * the composer draft (#4902). Returns null when the send may not be queued, having told the user when the draft held
  * something else.
  */
-@Suppress("LongParameterList") // The reply's target, caption, picks, draft mode, and the caller's two owner checks.
+@Suppress("LongParameterList") // The reply's target, captions, picks, draft mode, and the caller's two owner checks.
 internal suspend fun ConversationController.admitMediaSource(
     account: String,
     target: String?,
@@ -122,10 +134,11 @@ internal suspend fun ConversationController.admitMediaSource(
     canQueue: () -> Boolean,
     beforeQueue: () -> Boolean,
     stageReplyInDraft: Boolean,
+    draftCaption: String? = caption,
 ): QueuedMediaSource? {
     val reply =
         if (stageReplyInDraft) {
-            target?.let { prepareQueuedMediaReply(account, it, caption, attachments) }
+            target?.let { prepareQueuedMediaReply(account, it, caption, attachments, draftCaption) }
         } else {
             null
         }
@@ -154,8 +167,11 @@ internal suspend fun ConversationController.commitQueuedMediaSource(
 
 /**
  * Maps each outgoing pick to a distinct native attachment using revision-bound bytes and metadata.
- * Picker staging order can differ from send order; consuming matches preserves duplicate occurrences.
+ * Picker staging order can differ from send order; consuming matches preserves distinct occurrences.
+ * Repeated picks of the same composer document share one native `document-*` draft attachment, so
+ * extra occurrences backed by that already-matched document receive fresh `document-*` IDs for staging.
  */
+@Suppress("ReturnCount") // Distinct fail-closed gates keep unreadable, file-backed, or conflicting drafts intact.
 private fun MarmotInterface.matchingReplyDraftAttachmentIds(
     account: String,
     selected: SelectedMessageDraftFfi,
@@ -164,22 +180,40 @@ private fun MarmotInterface.matchingReplyDraftAttachmentIds(
     val descriptors = selected.draft?.mediaAttachments ?: return null
     // A reply holds its picks in memory, so a file-backed draft attachment is never one of them; MDK also
     // refuses to read one whole.
-    val comparable = descriptors.none { it.fileBacked } && descriptors.size == attachments.size
-    return if (comparable && descriptors.map { it.id }.distinct().size == descriptors.size) {
-        val remaining = attachments.withIndex().toMutableList()
-        val matches = arrayOfNulls<String>(attachments.size)
-        descriptors.forEach { descriptor ->
-            val bytes = messageDraftAttachmentIfRevision(account, selected.revision, descriptor.id)
-            val index = remaining.indexOfFirst { descriptor.matches(it.value, bytes) }
-            if (index >= 0) {
-                val matched = remaining.removeAt(index)
-                matches[matched.index] = descriptor.id
-            }
-        }
-        matches.takeIf { it.all { id -> id != null } }?.filterNotNull()
-    } else {
-        null
+    val distinctIds = descriptors.map { it.id }.distinct().size == descriptors.size
+    if (descriptors.any { it.fileBacked } || !distinctIds || descriptors.size > attachments.size) return null
+    val remaining = attachments.withIndex().toMutableList()
+    val matches = arrayOfNulls<String>(attachments.size)
+    val matchedById = HashMap<String, Pair<SelectedMessageDraftAttachmentFfi, ByteArray?>>(descriptors.size)
+    for (descriptor in descriptors) {
+        val bytes = messageDraftAttachmentIfRevision(account, selected.revision, descriptor.id)
+        val index = nextMatchingIndex(descriptor, remaining, bytes)
+        if (index < 0) return null
+        val matched = remaining.removeAt(index)
+        matches[matched.index] = descriptor.id
+        matchedById[descriptor.id] = descriptor to bytes
     }
+    for (duplicate in remaining) {
+        val sharedId = duplicate.value.nativeDraftAttachmentId ?: return null
+        if (!sharedId.isComposerDocumentAttachmentId()) return null
+        val (descriptor, bytes) = matchedById[sharedId] ?: return null
+        if (!descriptor.matches(duplicate.value, bytes)) return null
+        matches[duplicate.index] = DOCUMENT_ATTACHMENT_ID_PREFIX + java.util.UUID.randomUUID()
+    }
+    return matches.takeIf { it.all { id -> id != null } }?.filterNotNull()
+}
+
+/** Prefers an outgoing pick explicitly bound to [descriptor]'s native ID before falling back to content match. */
+private fun nextMatchingIndex(
+    descriptor: SelectedMessageDraftAttachmentFfi,
+    remaining: List<IndexedValue<PendingAttachment>>,
+    bytes: ByteArray?,
+): Int {
+    val exactId =
+        remaining.indexOfFirst {
+            it.value.nativeDraftAttachmentId == descriptor.id && descriptor.matches(it.value, bytes)
+        }
+    return if (exactId >= 0) exactId else remaining.indexOfFirst { descriptor.matches(it.value, bytes) }
 }
 
 /** A same-name replacement or a metadata edit cannot be mistaken for a reordered original pick. */
@@ -189,5 +223,17 @@ private fun SelectedMessageDraftAttachmentFfi.matches(
 ): Boolean {
     val sameMetadata =
         fileName == attachment.fileName && mediaType == attachment.mediaType && dim == attachment.dim
-    return sameMetadata && thumbhash == attachment.thumbhash && bytes?.contentEquals(attachment.plaintextBytes) == true
+    return sameMetadata && thumbhash == attachment.thumbhash && bytes != null && matchesBody(attachment, bytes)
 }
+
+/** Matches exact bytes, or the pre-scrub native draft body remembered when send preparation cleaned a copy. */
+private fun SelectedMessageDraftAttachmentFfi.matchesBody(
+    attachment: PendingAttachment,
+    bytes: ByteArray,
+): Boolean =
+    bytes.contentEquals(attachment.plaintextBytes) ||
+        attachment.nativeDraftBody?.let { remembered ->
+            id == attachment.nativeDraftAttachmentId &&
+                bytes.size.toLong() == remembered.byteCount &&
+                sha256(bytes).toHex() == remembered.sha256
+        } == true

@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** One reply owns one native draft/album; ordinary sends retain the existing document grouping. */
+@Suppress("LongParameterList") // Prepared media, outgoing/draft captions, reply target, timing, and model choices.
 internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     prepared: ConversationMediaSender.PreparedStagedAttachments,
     caption: String?,
@@ -21,6 +22,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     replyVersion: Long,
     presentationId: String? = null,
     releasedModelChoices: AgentModelPromptChoices? = null,
+    draftCaption: String? = caption,
 ): List<ConversationController.QueuedAttachmentSend> {
     if (replyTarget != null) {
         return listOfNotNull(
@@ -32,6 +34,7 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
+                    draftCaption = draftCaption,
                 )?.trackComposerAttachmentPrompt(controller, releasedModelChoices = releasedModelChoices),
         )
     }

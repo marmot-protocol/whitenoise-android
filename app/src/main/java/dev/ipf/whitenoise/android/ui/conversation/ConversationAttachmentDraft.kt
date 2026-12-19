@@ -4,11 +4,11 @@ import android.net.Uri
 import androidx.compose.runtime.saveable.mapSaver
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
+import dev.ipf.whitenoise.android.state.DOCUMENT_ATTACHMENT_ID_PREFIX
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.isComposerDocumentAttachmentId
 import java.nio.charset.StandardCharsets
 import java.util.UUID
-
-private const val DOCUMENT_ATTACHMENT_ID_PREFIX = "document-"
 
 /** Converts send-ready bytes into the native draft representation that owns unsent attachment data. */
 internal fun PendingAttachment.toMessageDraftAttachment(id: String): MessageDraftAttachmentFfi =
@@ -31,6 +31,7 @@ internal fun MessageDraftAttachmentFfi.toPendingAttachment(): PendingAttachment 
         fileName = fileName,
         dim = dim,
         thumbhash = thumbhash,
+        nativeDraftAttachmentId = id,
     )
 
 /** Images and videos use the visual shelf; every other MIME remains a document. */
@@ -40,9 +41,6 @@ internal fun MessageDraftAttachmentFfi.isComposerVisual(): Boolean =
 
 /** Stable document identity wins over MIME so document-picker images stay documents. */
 internal fun MessageDraftAttachmentFfi.isComposerDocument(): Boolean = id.isComposerDocumentAttachmentId()
-
-/** Identifies attachments whose draft send goes through the document preparation path. */
-internal fun String.isComposerDocumentAttachmentId(): Boolean = startsWith(DOCUMENT_ATTACHMENT_ID_PREFIX)
 
 /** Restores identities for selections made before the picker assigned each new shelf lifetime an id. */
 internal fun stagedDocumentAttachmentId(

@@ -109,3 +109,9 @@ data class DraftStoredFile(
     val attachmentId: String,
     val byteCount: Long,
 )
+
+/** Prefix assigned to native draft attachments staged from the composer document shelf. */
+internal const val DOCUMENT_ATTACHMENT_ID_PREFIX = "document-"
+
+/** Whether this native draft attachment ID belongs to a composer-staged document. */
+internal fun String.isComposerDocumentAttachmentId(): Boolean = startsWith(DOCUMENT_ATTACHMENT_ID_PREFIX)
