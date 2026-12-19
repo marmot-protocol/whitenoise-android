@@ -284,7 +284,8 @@ internal fun rememberChatFolderTransitionState(
     val folderKey = chatFolderTransitionKey(chips, folderId)
     val folderIndex = chatFolderSelectedIndex(chips, folderId)
     val state = remember(owner) { ChatFolderTransitionState(folderKey, folderIndex) }
-    state.drawEnabled = animationsEnabled && allowed
+    val canSwitchFolders = chips.size > 1 || state.switching
+    state.drawEnabled = animationsEnabled && allowed && canSwitchFolders
     state.syncFolder(folderKey, folderIndex, animationsEnabled, allowed)
 
     val generation = state.transitionGeneration

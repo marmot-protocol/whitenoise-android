@@ -276,6 +276,7 @@ open class WhiteNoiseApplication :
         // onCreate on API 32 and lower so it can wrap the Activity context.
         applyApplicationLanguageTag(persistedApplicationLanguageTag(this))
         DateTimeFormatState.refreshSystem(this)
+        DateTimeFormatState.observeWallClock(this)
         VoicePlaybackController.attach(this)
         AttachmentTransfers.install(this)
         ConversationShortcutKey.attach(this)
@@ -331,6 +332,12 @@ open class WhiteNoiseApplication :
         dev.ipf.whitenoise.android.ui.conversation.media
             .trimRemoteGiphyMemory(trim)
         dev.ipf.whitenoise.android.media.Thumbhash
+            .trimMemory(trim)
+        dev.ipf.whitenoise.android.audio.AudioWaveformExtractor
+            .trimMemory(trim)
+        dev.ipf.whitenoise.android.media.MediaInventory
+            .trimMemory(trim)
+        dev.ipf.whitenoise.android.ui.EmojiData
             .trimMemory(trim)
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
             .trimMemory(uiHidden = uiHidden)

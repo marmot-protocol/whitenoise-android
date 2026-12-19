@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.durableAvatar
 import dev.ipf.whitenoise.android.state.isRenderable
 import kotlinx.coroutines.withTimeoutOrNull
+import java.lang.ref.WeakReference
 
 internal val LocalPreparedGroupAvatarPixels = compositionLocalOf<PreparedGroupAvatarPixels?> { null }
 
@@ -120,7 +121,9 @@ internal class RetainedGroupAvatarPreparation(
     private val runtimeGeneration: Int,
     private val lifetime: Long,
 ) {
-    private var retained by mutableStateOf<Map<Pair<String, String?>, MutableState<PreparedAvatarImage?>>>(emptyMap())
+    private val retained = HashMap<Pair<String, String?>, MutableState<PreparedAvatarImage?>>()
+    private val evictedSlots = HashMap<Pair<String, String?>, WeakReference<MutableState<PreparedAvatarImage?>>>()
+    private var allowedKeys: Set<Pair<String, String?>> = emptySet()
     private var recentRows = emptyList<String>()
     private var allowedAssets = emptyList<AvatarAssetFfi>()
     private val compatibility = RetainedGroupCompatibilityPixels()
@@ -134,7 +137,7 @@ internal class RetainedGroupAvatarPreparation(
             images = emptyMap(),
             recordLoaded = ::recordLoaded,
             compatibility = compatibility,
-            lookup = { retained[it.selectionKey()]?.value },
+            lookup = { slotFor(it.selectionKey()).value },
         )
 
     /** Retains available pixels for the current window and recently visible rows without starting a decode. */
@@ -152,21 +155,42 @@ internal class RetainedGroupAvatarPreparation(
         val nearby = viewport.nearby
         val allowedRows = (nearby + recentRows.mapNotNull(indexFor)).distinct()
         allowedAssets = allowedRows.mapNotNull(assetAt).filter { it.isRenderable() }
-        retained =
-            allowedAssets.associate { asset ->
-                val key = asset.selectionKey()
-                key to (retained[key] ?: mutableStateOf(null))
+        val nextAllowedKeys = allowedAssets.mapTo(HashSet(allowedAssets.size)) { it.selectionKey() }
+        // Only mutate individual slots leaving the window; never replace an observed outer map on scroll.
+        for (evictedKey in allowedKeys) {
+            if (evictedKey !in nextAllowedKeys) {
+                retained[evictedKey]?.let { slot -> if (slot.value != null) slot.value = null }
             }
+        }
+        allowedKeys = nextAllowedKeys
+        if (retained.size > MAX_RETAINED_AVATAR_SLOTS) {
+            val iter = retained.entries.iterator()
+            while (iter.hasNext() && retained.size > MAX_RETAINED_AVATAR_SLOTS) {
+                val entry = iter.next()
+                if (entry.key !in nextAllowedKeys) {
+                    if (entry.value.value != null) entry.value.value = null
+                    evictedSlots[entry.key] = WeakReference(entry.value)
+                    iter.remove()
+                }
+            }
+            evictedSlots.values.removeAll { it.get() == null }
+        }
         compatibility.select(allowedRows.filter { assetAt(it) == null }.mapNotNull(compatibilityAt))
         // The residency worker owns speculative reads. Keep full pixels that are already available
         // for returning routes, without placing another cold decode on the shared queue.
         nearby.mapNotNull(assetAt).forEach(::retainCached)
     }
 
+    /** Returns the per-key state slot, reviving any still-observed evicted slot to preserve observer identity. */
+    private fun slotFor(selectionKey: Pair<String, String?>): MutableState<PreparedAvatarImage?> =
+        retained.getOrPut(selectionKey) { evictedSlots.remove(selectionKey)?.get() ?: mutableStateOf(null) }
+
     /** Copies the exact cached revision into its retained slot while the row still belongs to the viewport. */
     private fun retainCached(asset: AvatarAssetFfi) {
         val key = accountRef?.let(asset::cacheKey) ?: return
-        val slot = retained[asset.selectionKey()] ?: return
+        val selectionKey = asset.selectionKey()
+        if (selectionKey !in allowedKeys) return
+        val slot = slotFor(selectionKey)
         if (slot.value?.asset?.contentRevision != asset.contentRevision) {
             AvatarImageLoader.cachedImage(key)?.let { recordLoaded(asset, it) }
         }
@@ -183,7 +207,9 @@ internal class RetainedGroupAvatarPreparation(
                     allowedAssets.any { sameSelection(it, asset) && it.cacheKey(account) == candidate }
                 }
             } ?: return
-        val slot = retained[asset.selectionKey()] ?: return
+        val selectionKey = asset.selectionKey()
+        if (selectionKey !in allowedKeys) return
+        val slot = slotFor(selectionKey)
         val previous = slot.value
         if (previous?.asset != asset || previous.image !== image) {
             val classification =
@@ -196,11 +222,14 @@ internal class RetainedGroupAvatarPreparation(
     /** Target and reference identify a drawable picture independently of a content refresh. */
     private fun AvatarAssetFfi.selectionKey(): Pair<String, String?> = target to reference
 
+    /** Returns whether [first] and [second] select the same drawable picture. */
     private fun sameSelection(
         first: AvatarAssetFfi,
         second: AvatarAssetFfi,
     ): Boolean = first.selectionKey() == second.selectionKey()
 }
+
+private const val MAX_RETAINED_AVATAR_SLOTS = 128
 
 /** Keep only presentation pixels for this account, runtime and cache lifetime, including during navigation. */
 @Composable

@@ -8,6 +8,9 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /**
  * Identifies one rendered derivative of the current account and selected source. [stillOnly] marks a person's
@@ -61,7 +64,7 @@ internal class PersistentDisplayAvatars(
     private val root: File,
     private val keyProvider: EnvelopeCacheKeyProvider,
 ) {
-    private val lock = Any()
+    private val rwLock = ReentrantReadWriteLock()
     private val generations = GenerationTokenTracker<String>()
     private val budget = DirectoryLruBudgetPruner(root, MAX_BYTES)
     private val retiredSelections = mutableMapOf<String, MutableSet<DisplayAvatarKey>>()
@@ -99,11 +102,17 @@ internal class PersistentDisplayAvatars(
     }
 
     /** Off-main presence hint for writeback. Rendering always requires an authenticated read. */
-    fun hasEntry(key: DisplayAvatarKey): Boolean =
-        synchronized(lock) {
+    fun hasEntry(key: DisplayAvatarKey): Boolean {
+        if (hasPendingRetirement(key.accountRef)) {
             evictRetiredSelections(key.accountRef)
+        }
+        return rwLock.read {
             entry(key, key.canonical()).baseFile.isFile
         }
+    }
+
+    /** Returns whether [account] still has retired selections awaiting on-disk eviction. */
+    private fun hasPendingRetirement(account: String): Boolean = generations.withLock { account in retiredSelections }
 
     /** Reads and decodes one entry, returning null on a miss, a disallowed key, or a retired [generation]. */
     fun read(
@@ -112,8 +121,8 @@ internal class PersistentDisplayAvatars(
     ): DisplayAvatarPixels? {
         val canonical = key.canonical()
         val encoded =
-            synchronized(lock) {
-                if (!isCurrent(key.accountRef, generation)) return@synchronized null
+            rwLock.read {
+                if (!isCurrent(key.accountRef, generation)) return@read null
                 open(entry(key, canonical), ENTRY_MAGIC, canonical, DisplayAvatarCodec.MAX_ENCODED_BYTES)
             } ?: return null
         val pixels = DisplayAvatarCodec.decode(encoded)?.let(key::admit)
@@ -134,8 +143,8 @@ internal class PersistentDisplayAvatars(
         if (!key.admits(pixels)) return
         val encoded = DisplayAvatarCodec.encode(pixels) ?: return
         val canonical = key.canonical()
-        synchronized(lock) {
-            evictRetiredSelections(key.accountRef)
+        rwLock.write {
+            evictRetiredSelectionsLocked(key.accountRef)
             if (isCurrent(key.accountRef, generation)) {
                 seal(entry(key, canonical), ENTRY_MAGIC, canonical, encoded)
             }
@@ -149,8 +158,8 @@ internal class PersistentDisplayAvatars(
         generation: DisplayAvatarGeneration,
     ): Map<DisplayAvatarKey, DisplayAvatarPixels> {
         val encoded =
-            synchronized(lock) {
-                if (!isCurrent(accountRef, generation) || keys.isEmpty()) return@synchronized null
+            rwLock.read {
+                if (!isCurrent(accountRef, generation) || keys.isEmpty()) return@read null
                 open(pack(accountRef), PACK_MAGIC, packAssociatedData(accountRef), MAX_PACK_BYTES)
             } ?: return emptyMap()
         val selected = keys.filter { it.accountRef == accountRef }.associateBy { sha256(it.canonical()).toHex() }
@@ -169,10 +178,13 @@ internal class PersistentDisplayAvatars(
         keys: List<DisplayAvatarKey>,
         generation: DisplayAvatarGeneration,
     ) {
-        synchronized(lock) {
+        if (hasPendingRetirement(accountRef)) {
             evictRetiredSelections(accountRef)
-            if (!isCurrent(accountRef, generation)) return
-            val entries =
+        }
+        // Read & decrypt entries under the shared read lock so foreground reads do not block behind pack rebuilds.
+        val entries =
+            rwLock.read {
+                if (!isCurrent(accountRef, generation)) return
                 keys
                     .asSequence()
                     .filter { it.accountRef == accountRef }
@@ -183,17 +195,22 @@ internal class PersistentDisplayAvatars(
                         open(entry(key, canonical), ENTRY_MAGIC, canonical, DisplayAvatarCodec.MAX_ENCODED_BYTES)
                             ?.let { canonical to it }
                     }.toList()
-            val payload =
-                encodeFields {
-                    writeShort(entries.size)
-                    entries.forEach { (canonical, pixels) ->
-                        writeShort(canonical.size)
-                        write(canonical)
-                        writeInt(pixels.size)
-                        write(pixels)
-                    }
+            }
+        val payload =
+            encodeFields {
+                writeShort(entries.size)
+                entries.forEach { (canonical, pixels) ->
+                    writeShort(canonical.size)
+                    write(canonical)
+                    writeInt(pixels.size)
+                    write(pixels)
                 }
-            seal(pack(accountRef), PACK_MAGIC, packAssociatedData(accountRef), payload)
+            }
+        rwLock.write {
+            evictRetiredSelectionsLocked(accountRef)
+            if (isCurrent(accountRef, generation)) {
+                seal(pack(accountRef), PACK_MAGIC, packAssociatedData(accountRef), payload)
+            }
         }
     }
 
@@ -229,19 +246,24 @@ internal class PersistentDisplayAvatars(
 
     /** Retires pending work and deletes every entry of [accountRef]; returns whether deletion succeeded. */
     fun clearAccount(accountRef: String): Boolean =
-        synchronized(lock) {
+        rwLock.write {
             retirePending(accountRef)
             budget.deleteDirectory(accountDir(accountRef))
         }
 
     /** Removes obsolete files before a newer producer can replace them. */
     fun evictRetiredSelections(accountRef: String) {
-        synchronized(lock) {
-            val keys = generations.withLock { retiredSelections.remove(accountRef) } ?: return
-            pack(accountRef).delete()
-            keys.forEach { entry(it, it.canonical()).delete() }
-            budget.invalidateEstimate()
+        rwLock.write {
+            evictRetiredSelectionsLocked(accountRef)
         }
+    }
+
+    /** Deletes retired per-selection files and startup pack for [accountRef] under [accountLock]. */
+    private fun evictRetiredSelectionsLocked(accountRef: String) {
+        val keys = generations.withLock { retiredSelections.remove(accountRef) } ?: return
+        pack(accountRef).delete()
+        keys.forEach { entry(it, it.canonical()).delete() }
+        budget.invalidateEstimate()
     }
 
     /** Retires pending work and deletes one group's entries plus the account pack; returns whether both are gone. */
@@ -249,7 +271,7 @@ internal class PersistentDisplayAvatars(
         accountRef: String,
         groupIdHex: String,
     ): Boolean =
-        synchronized(lock) {
+        rwLock.write {
             retirePending(accountRef)
             val startupPack = pack(accountRef)
             startupPack.delete()
@@ -258,7 +280,7 @@ internal class PersistentDisplayAvatars(
 
     /** Retires all pending work and resets the encryption key so every stored entry becomes unreadable. */
     fun clearAll() {
-        synchronized(lock) {
+        rwLock.write {
             generations.retireAll()
             keyProvider.clear()
             budget.invalidateEstimate()
@@ -271,7 +293,7 @@ internal class PersistentDisplayAvatars(
         runIfCurrent: (() -> Unit) -> Boolean,
     ) {
         val kept = accountRefs.mapTo(mutableSetOf()) { accountDir(it).name }
-        synchronized(lock) {
+        rwLock.write {
             if (kept.isEmpty()) {
                 if (runIfCurrent(generations::retireAll)) keyProvider.clear()
                 return
@@ -287,14 +309,14 @@ internal class PersistentDisplayAvatars(
     }
 
     /** Exact on-disk size of the cache; recomputes the tracked estimate. */
-    fun residentBytes(): Long = synchronized(lock) { budget.residentBytes() }
+    fun residentBytes(): Long = rwLock.read { budget.residentBytes() }
 
     /** Fast-path write-side pruning: skips recursive filesystem walks while tracked bytes stay within budget. */
-    fun pruneIfOverBudget() = synchronized(lock) { budget.pruneIfOverBudget() }
+    fun pruneIfOverBudget() = rwLock.write { budget.pruneIfOverBudget() }
 
     /** Authoritative budget sweep. Point reads never scan the cache directory. */
     fun prune() {
-        synchronized(lock) { budget.prune() }
+        rwLock.write { budget.prune() }
     }
 
     /** Per-account directory named by a hash of [accountRef]. */

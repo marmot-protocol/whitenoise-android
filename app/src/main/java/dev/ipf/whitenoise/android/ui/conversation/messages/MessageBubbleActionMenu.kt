@@ -7,6 +7,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,10 @@ internal fun MessageBubbleActionMenuHost(
     focused: MessageBubbleFocusedContent,
     reportAudience: ReportAudience?,
 ) {
+    val menuExpanded = inputs.menuOpen && !inputs.selectionMode && !inputs.textSelectionMode
+    var menuHostMounted by remember(actionInputs.item.presentationId) { mutableStateOf(menuExpanded) }
+    if (menuExpanded && !menuHostMounted) menuHostMounted = true
+    if (!menuHostMounted) return
     val item = actionInputs.item
     val record = item.record
     val isPollRecord = actionInputs.isPollRecord
@@ -59,9 +65,6 @@ internal fun MessageBubbleActionMenuHost(
     val messageTextCopy = actionInputs.messageTextCopy
     val localReactionMotion = actionInputs.localReactionMotion
     val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
-    val isActionMenuOpen = inputs.menuOpen
-    val selectionMode = inputs.selectionMode
-    val textSelectionMode = inputs.textSelectionMode
     val batchSelectable = inputs.batchSelectable
     val mine = inputs.mine
     val persistedFailure = inputs.persistedFailure
@@ -90,11 +93,10 @@ internal fun MessageBubbleActionMenuHost(
     val showOutgoingStatus = focused.showOutgoingStatus
     val editPreviewCapture = rememberComposerEditPreviewCapture()
     val editHandoff = rememberMessageEditHandoff(editPreviewCapture, record.messageIdHex, displayedBody, messageActions)
-    val menuExpanded = isActionMenuOpen && !selectionMode && !textSelectionMode
     MessageActionMenu(
         // A placeholder offers local removal and selection. Batch or partial
         // text selection still owns the row interaction completely.
-        expanded = isActionMenuOpen && !selectionMode && !textSelectionMode,
+        expanded = menuExpanded,
         initiatingHoldActive = pressState.initiatingMenuHoldActive,
         anchorBoundsInWindow = pressState.actionMenuAnchorBounds,
         anchorWindowYPx = pressState.longPressWindowPosition?.y,
@@ -221,7 +223,7 @@ internal fun MessageBubbleActionMenuHost(
         mine = mine,
         selectedReactionEmojis = inputs.reactionTallies.filter { it.mine }.mapTo(mutableSetOf()) { it.emoji },
         previewDescription =
-            if (isActionMenuOpen) {
+            if (inputs.menuOpen) {
                 focusedMessagePreviewDescription(
                     author = appState.displayName(record.sender),
                     body =

@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,8 +90,12 @@ internal class SharedRelativeTimeClock(
     }
 
     private fun refresh(force: Boolean) {
+        val previous = time.value
         val current = nowSource()
-        if (force || !sameMinute(current, time.value)) {
+        if (current.isBefore(previous)) {
+            DateTimeFormatState.notifyWallClockJump()
+        }
+        if (force || !sameMinute(current, previous)) {
             time.value = current
         }
     }
@@ -105,7 +110,14 @@ internal class SharedRelativeTimeClock(
                 scope.launch {
                     while (true) {
                         delay(relativeTimeRefreshDelayMillis(nowSource()))
-                        time.value = nowSource()
+                        val previous = time.value
+                        val current = nowSource()
+                        if (current.isBefore(previous) ||
+                            current.toEpochMilli() - previous.toEpochMilli() >= WALL_CLOCK_JUMP_MILLIS
+                        ) {
+                            DateTimeFormatState.notifyWallClockJump()
+                        }
+                        time.value = current
                     }
                 }
         }
@@ -118,6 +130,7 @@ internal class SharedRelativeTimeClock(
 
     private companion object {
         const val MINUTE_MILLIS = 60_000L
+        const val WALL_CLOCK_JUMP_MILLIS = 120_000L
     }
 }
 
