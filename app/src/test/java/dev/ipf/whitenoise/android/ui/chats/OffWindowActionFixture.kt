@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.chats
 import android.content.Context
 import androidx.compose.runtime.MutableIntState
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountAttachmentCursor
+import dev.ipf.marmotkit.AccountAttachmentPageReadFfi
 import dev.ipf.marmotkit.AccountAttachmentQueryFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -21,14 +23,20 @@ import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.emptyGroupRecord
 import dev.ipf.whitenoise.android.state.noChatRowActions
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.medialibrary.AccountAttachmentReader
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.startCoroutine
 
 internal const val ACTION_ACCOUNT = "unread-actions-account"
 internal val ACTION_ACCOUNT_ID = "a7".repeat(32)
@@ -62,16 +70,18 @@ internal class OffWindowActionFixture(
     var targetMuteEligible = true
 
     /**
-     * Native folder query reader when [nativeFolderReads]; may throw `ChatPresentationNotReady`. The same flag answers
-     * message-search pages with an empty page; otherwise a message search fails as an unexpected native call.
+     * Native folder query reader when [nativeFolderReads]; may throw `ChatPresentationNotReady`.
+     * The same flag enables message-search pages, which return [timelineResults] or an empty page.
      */
     var chatListQueryIds: (suspend (String, ChatListViewQueryFfi) -> List<String>)? = null
 
     /** Every native message-search page query, with the account it was issued for. */
     val timelineQueries = ConcurrentLinkedQueue<Pair<String, TimelineMessageQueryFfi>>()
+    var timelineResults = TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
 
-    /** Every native attachment-library page query; the page itself always fails, so only the query is observed. */
+    /** Every native attachment-library query; an absent fixture makes the page fail. */
     val attachmentQueries = ConcurrentLinkedQueue<AccountAttachmentQueryFfi>()
+    var attachmentReader: AccountAttachmentReader? = null
     val state: WhiteNoiseAppState
     val controller: ChatsController
 
@@ -213,6 +223,14 @@ internal class OffWindowActionFixture(
         duringNative?.invoke()
     }
 
+    /** Records a native search and returns its fixture page. */
+    private fun timelineSearch(args: Array<out Any?>?): TimelinePageFfi {
+        check(nativeFolderReads) { "Unexpected unread action native call" }
+        val query = args!![1] as TimelineMessageQueryFfi
+        timelineQueries += (args[0] as String) to query
+        return if (query.search == null) timelinePage() else timelineResults
+    }
+
     private fun native(): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -224,15 +242,19 @@ internal class OffWindowActionFixture(
                 "setChatMuted", "clearChatMuted", "chatNotificationSettings" -> muteCommand(name, args)
                 "chatListRow" -> row.get()
                 "listMedia" -> emptyList<Any>()
-                "timelineMessages" -> {
-                    check(nativeFolderReads) { "Unexpected unread action native call" }
-                    timelineQueries += (args!![0] as String) to (args[1] as TimelineMessageQueryFfi)
-                    TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
-                }
+                "timelineMessages" -> timelineSearch(args)
                 "accountAttachmentHistoryPage" -> {
                     attachmentQueries += args!![1] as AccountAttachmentQueryFfi
-                    error("attachment page unavailable")
+                    val reader = checkNotNull(attachmentReader) { "attachment page unavailable" }
+                    val cursor = args[3] as AccountAttachmentCursor?
+                    val page: suspend () -> AccountAttachmentPageReadFfi = { reader.page(cursor) }
+
+                    @Suppress("UNCHECKED_CAST")
+                    val continuation = args.last() as Continuation<AccountAttachmentPageReadFfi>
+                    page.startCoroutine(continuation)
+                    COROUTINE_SUSPENDED
                 }
+                "accountAttachmentHistoryVersion" -> runBlocking { checkNotNull(attachmentReader).version() }
                 "catchUpAccounts" -> Unit
                 "toString" -> "OffWindowActionNative"
                 "hashCode" -> System.identityHashCode(proxy)

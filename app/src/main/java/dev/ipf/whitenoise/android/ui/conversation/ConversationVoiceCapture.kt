@@ -1,22 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.audio.VoiceNoteSessionOwner
@@ -103,7 +95,7 @@ internal fun rememberConversationVoiceCapture(
     DisposableEffect(voiceReview) {
         onDispose { voiceReview.detach() }
     }
-    val requestPermission = rememberVoicePermissionRequest(appState, LocalContext.current)
+    val requestPermission = rememberVoicePermissionRequest(appState, LocalContext.current, ownerIsCurrent)
     val voiceRecordingController =
         rememberVoiceRecorderBinding(owner, key) {
             ownerIsCurrent() && controller.canSendMessages && requestPermission()
@@ -187,29 +179,13 @@ internal fun VoiceLostTakeEffect(
     }
 }
 
-/** Asks for the microphone once per screen and reports a denial; returns whether recording may start now. */
+/** Shared microphone permission gate that recovers cleanly after denial or launch failure. */
 @Composable
-private fun rememberVoicePermissionRequest(
+internal fun rememberVoicePermissionRequest(
     appState: WhiteNoiseAppState,
     context: Context,
-): () -> Boolean {
-    val micPermissionDeniedMsg = stringResource(R.string.voice_message_permission_denied)
-    var voiceMicPermissionRequested by remember { mutableStateOf(false) }
-    val voiceMicPermissionLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission(),
-        ) { granted -> if (!granted) appState.present(micPermissionDeniedMsg) }
-    return {
-        val granted =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-        if (!granted && !voiceMicPermissionRequested) {
-            voiceMicPermissionRequested = true
-            voiceMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-        granted
-    }
-}
+    isCurrent: () -> Boolean,
+): () -> Boolean = rememberVoiceMicPermissionGate(appState, context, isCurrent)
 
 /** Shows the voice-review recovery notice when Activity recreation lost an unsent take. */
 @Composable
