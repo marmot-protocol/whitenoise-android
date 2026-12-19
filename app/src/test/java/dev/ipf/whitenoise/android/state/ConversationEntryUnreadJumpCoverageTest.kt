@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import android.os.Looper
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.ui.conversation.ConversationEntryUnreadSnapshot
+import dev.ipf.whitenoise.android.ui.conversation.resolveConversationEntryUnreadMessageId
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,13 +15,12 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Opening a chat whose first unread message is far back reaches it with one exact window jump instead of paging
- * older 50 rows at a time while the transcript stays hidden, and keeps the read-anchor check that moves a stale
- * boundary (#3942).
+ * Invariant gate: unread entry installs a first unread message missing from the opening window with one exact window
+ * jump, but never jumps away from a loaded read anchor, because that anchor is what moves a stale boundary (#3942).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
-class ConversationEntryUnreadJumpTest {
+class ConversationEntryUnreadJumpCoverageTest {
     /** A first unread message off the opening window is installed by one jump and no history pages. */
     @Test
     fun farFirstUnreadLoadsWithOneJumpAndNoPages() =
@@ -41,25 +42,37 @@ class ConversationEntryUnreadJumpTest {
             }
         }
 
-    /** A read anchor newer than the jumped window is paged in, so the resolver can still see the id is stale. */
+    /** A stale first unread older than the loaded read anchor still resolves to the message after the anchor. */
     @Test
-    fun readAnchorNewerThanTheJumpedWindowIsPagedIn() =
+    fun staleFirstUnreadBehindLoadedReadAnchorResolvesAfterTheAnchor() =
         runBlocking {
-            val jumped = page(listOf(record(TARGET_ID, 50uL)), hasMoreAfter = true)
-            val newer =
-                page(listOf(record(TARGET_ID, 50uL), record(ANCHOR_ID, 60uL), record(SEED_ID, 200uL)))
+            val opening = page(listOf(record(ANCHOR_ID, 100uL), record(NEXT_ID, 101uL)))
+            val older =
+                page(listOf(record(TARGET_ID, 10uL), record(ANCHOR_ID, 100uL), record(NEXT_ID, 101uL)))
+            val staleJump = page(listOf(record(TARGET_ID, 10uL)), hasMoreAfter = true)
             val subscription =
                 subscription(
-                    jumpOutcomes = mutableListOf(jumpWindow(jumped)),
-                    forwardsOutcomes = mutableListOf(TimelinePageOutcome.Advanced(newer)),
+                    snapshotPage = opening,
+                    jumpOutcomes = mutableListOf(jumpWindow(staleJump)),
+                    backwardsOutcomes = mutableListOf(TimelinePageOutcome.Advanced(older)),
                 )
             withController(subscription) { controller ->
-                val loaded = controller.loadConversationEntryUnreadMessageAvailable(TARGET_ID, ANCHOR_ID)
+                val resolved =
+                    resolveConversationEntryUnreadMessageId(
+                        snapshot =
+                            ConversationEntryUnreadSnapshot(
+                                count = 1,
+                                firstUnreadMessageId = TARGET_ID,
+                                readAnchorMessageId = ANCHOR_ID,
+                            ),
+                        timeline = { controller.timeline },
+                        loadUntilMessageAvailable = { id ->
+                            controller.loadConversationEntryUnreadMessageAvailable(id, ANCHOR_ID)
+                        },
+                    )
 
-                assertTrue(loaded)
-                assertEquals(1, subscription.forwardsCallCount)
-                assertEquals(0, subscription.backwardsCallCount)
-                assertTrue(controller.timelineRecords.containsKey(ANCHOR_ID))
+                assertEquals(NEXT_ID, resolved)
+                assertEquals(0, subscription.jumpCallCount)
             }
         }
 
@@ -79,15 +92,14 @@ class ConversationEntryUnreadJumpTest {
             }
         }
 
-    /** A subscription opened at one newest row with older history behind it, scripted for jumps and pages. */
+    /** A subscription opened at [snapshotPage] with older history behind it, scripted for jumps and pages. */
     private fun subscription(
+        snapshotPage: TimelinePageFfi = page(listOf(record(SEED_ID, 200uL))),
         jumpOutcomes: MutableList<ConversationJumpOutcome> = mutableListOf(),
         backwardsOutcomes: MutableList<TimelinePageOutcome> = mutableListOf(),
-        forwardsOutcomes: MutableList<TimelinePageOutcome> = mutableListOf(),
     ) = ScriptedConversationTimelineSubscription(
-        snapshotPage = page(listOf(record(SEED_ID, 200uL)), hasMoreBefore = true),
+        snapshotPage = snapshotPage,
         backwardsOutcomes = backwardsOutcomes,
-        forwardsOutcomes = forwardsOutcomes,
         jumpOutcomes = jumpOutcomes,
     )
 

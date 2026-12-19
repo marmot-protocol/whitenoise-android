@@ -86,26 +86,21 @@ suspend fun ConversationController.loadUntilMessageAvailable(
 
 /**
  * Brings the exact chat-list first-unread boundary into the entry window. Unlike interactive reply navigation, entry
- * positioning must not substitute a newer row after an arbitrary page cap (#2575). One exact window jump installs the
- * row, instead of paging older 50 rows at a time while the transcript stays hidden. Older pages remain the fallback
- * when the jump does not install it; their no-progress and exhaustion guards bound that traversal.
+ * positioning must not substitute a newer row after an arbitrary page cap (#2575). The opening window usually holds
+ * the row already. When it does not, for example a window opened at the newest row, one exact window jump installs
+ * the row; older pages remain the fallback, and their no-progress and exhaustion guards bound that traversal.
  *
- * The jumped window is centered on the row. A [readAnchorMessageId] newer than that window can still prove the id
- * stale (#3942), so newer pages load until the anchor or the newest row is in, as the tail-first pages did.
+ * A loaded [readAnchorMessageId] without the row proves the row stale (#3942). Older pages then keep the anchor and
+ * the fresh first unread in the window, so the resolver can move the line past them, which a jump would not.
+ * Limit: a stale row whose anchor is not in the opening window either is jumped to, and its line moves only once
+ * newer pages load the anchor.
  */
 internal suspend fun ConversationController.loadConversationEntryUnreadMessageAvailable(
     messageIdHex: String,
     readAnchorMessageId: String? = null,
 ): Boolean {
-    if (
-        !timelineRecords.containsKey(messageIdHex) &&
-        jumpWindowToMessage(messageIdHex) { true } == ConversationWindowJumpResult.AVAILABLE &&
-        readAnchorMessageId != null
-    ) {
-        while (!timelineRecords.containsKey(readAnchorMessageId) && hasMoreAfter) {
-            if (!loadNewerPage()) break
-        }
-    }
+    val anchorLoaded = readAnchorMessageId != null && timelineRecords.containsKey(readAnchorMessageId)
+    if (!anchorLoaded && !timelineRecords.containsKey(messageIdHex)) jumpWindowToMessage(messageIdHex) { true }
     while (!timelineRecords.containsKey(messageIdHex) && hasMoreBefore) {
         if (!loadOlderPage()) break
     }

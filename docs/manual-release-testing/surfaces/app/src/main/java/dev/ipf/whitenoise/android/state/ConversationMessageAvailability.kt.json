@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Unread entry reaches a first unread message beyond the first page with one window jump, then pages newer to the read anchor",
+        "surface": "Unread entry reaches a first unread message missing from the opening window with one window jump unless the read anchor is loaded",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationMessageAvailability.kt",
         "anchor": "internal suspend fun ConversationController.loadConversationEntryUnreadMessageAvailable(",
         "test_ids": [
