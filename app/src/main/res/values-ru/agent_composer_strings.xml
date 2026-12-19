@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s. Также работает: %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s ждёт вас</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s ждёт ответа</string>
-    <string name="composer_agent_recipients">Кому — %1$s</string>
-    <string name="composer_agent_split_caption">Если вложения отправляются несколькими сообщениями, эта подпись будет только в первом сообщении.</string>
-    <string name="composer_agent_recipients_checking">Проверяем, каким агентам адресовано сообщение…</string>
 </resources>

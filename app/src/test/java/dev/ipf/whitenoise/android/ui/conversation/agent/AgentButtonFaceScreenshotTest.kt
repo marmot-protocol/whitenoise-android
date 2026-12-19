@@ -76,12 +76,12 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
         val target = codex.copy(targeted = true)
         Snapshot.withMutableSnapshot { entries = listOf(target, claudeWorking) }
         composeRule.mainClock.advanceTimeByFrame()
-        assertButton("Codex, ready. Agent options. Also working: Claude Code. Your messages mention Codex")
+        assertButton("Codex, ready. Agent options. Also working: Claude Code. Addressed to Codex")
         assertRearMark(shown = true)
 
         Snapshot.withMutableSnapshot { entries = listOf(target, claude) }
         composeRule.mainClock.advanceTimeByFrame()
-        assertButton("Codex, ready. Agent options. Your messages mention Codex")
+        assertButton("Codex, ready. Agent options. Addressed to Codex")
         assertRearMark(shown = false)
     }
 
@@ -102,7 +102,7 @@ class AgentButtonFaceScreenshotTest : ShotsComposeV2Test() {
         assertButton("Codex, working. Agent options. Also working: Claude Code")
         badge.assertDoesNotExist()
         composeRule.runOnIdle { targeted = true }
-        assertButton("Claude Code, working. Agent options. Also working: Codex. Your messages mention Claude Code")
+        assertButton("Claude Code, working. Agent options. Also working: Codex. Addressed to Claude Code")
         badge.assertExists()
     }
 

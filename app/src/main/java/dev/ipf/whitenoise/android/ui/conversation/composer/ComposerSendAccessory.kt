@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.translation.ComposerTranslationPreview
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
-import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientLabel
 import dev.ipf.whitenoise.android.ui.conversation.agent.ComposerAgentRecipientPreview
 import dev.ipf.whitenoise.android.ui.conversation.agent.LocalComposerAgentMention
 
@@ -27,7 +26,7 @@ internal fun composerRecipientPreview(
     return if (outgoing != null) {
         preview(outgoing)
     } else {
-        ComposerAgentRecipientPreview(null, emptyList(), false) { false }
+        ComposerAgentRecipientPreview(null, null) { false }
     }
 }
 
@@ -38,38 +37,28 @@ internal fun ComposerAgentRecipientPreview?.allowsSubmission(outgoing: String): 
     return false
 }
 
-/** Lays out the translation and addressed recipients below the reply or attachment preview. */
+/** Lays out the translation below the reply or attachment preview. */
 internal fun sendAccessoryContent(
     leading: (@Composable () -> Unit)?,
     translation: ComposerTranslationState?,
     textState: ComposerTextState,
-    sendCheck: ComposerModelSendHolder,
     dictating: Boolean,
 ): (@Composable () -> Unit)? {
-    if (translation == null && (dictating || !sendCheck.hasRecipientPreview)) return leading
+    if (translation == null) return leading
     return {
         Column {
             leading?.invoke()
-            if (translation != null) {
-                ComposerTranslationPreview(
-                    translation,
-                    textState.valueState.value.text,
-                    Modifier.padding(start = 12.dp, end = 8.dp, bottom = 4.dp),
-                    dictating = dictating,
-                )
-            }
-            if (!dictating) ComposerRecipientAccessory(sendCheck)
+            ComposerTranslationPreview(
+                translation,
+                textState.valueState.value.text,
+                Modifier.padding(start = 12.dp, end = 8.dp, bottom = 4.dp),
+                dictating = dictating,
+            )
         }
     }
 }
 
-/** Only the recipient label reads each preview, leaving the leading accessory independent of typing. */
-@Composable
-private fun ComposerRecipientAccessory(sendCheck: ComposerModelSendHolder) {
-    sendCheck.recipientPreview?.let { ComposerAgentRecipientLabel(it) }
-}
-
-/** Updates the badge inside its toolbar slot only when the effective mention changes. */
+/** Updates the badge inside its toolbar slot only when the addressed agents change. */
 @Composable
 internal fun rememberComposerAgentMentionSlot(
     slot: ComposerAgentSlot?,

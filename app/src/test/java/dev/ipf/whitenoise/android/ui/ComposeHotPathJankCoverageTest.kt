@@ -118,7 +118,7 @@ class ComposeHotPathJankCoverageTest {
     private val app: Application
         get() = ApplicationProvider.getApplicationContext()
 
-    /** Typing updates the recipient label and Send without recomposing the attachment accessory. */
+    /** Typing updates the recipient check and Send without recomposing the attachment accessory. */
     @Test
     fun composerBarKeystrokesKeepOuterChromeFlatWhileUpdatingSend() {
         var outerAccessoryCompositions = 0
@@ -141,7 +141,7 @@ class ComposeHotPathJankCoverageTest {
                     textState = textState,
                     attachmentContent = attachmentSlot,
                     agentRecipientPreview = { draft ->
-                        ComposerAgentRecipientPreview(draft, listOf(draft), hasCaptionedCollection = false) { true }
+                        ComposerAgentRecipientPreview(draft, listOf(draft)) { true }
                     },
                 )
             }
@@ -166,7 +166,6 @@ class ComposeHotPathJankCoverageTest {
             afterFirstChar,
             outerAccessoryCompositions,
         )
-        composeRule.onNodeWithText(app.getString(R.string.composer_agent_recipients, "hello")).assertExists()
         composeRule.onNodeWithContentDescription(app.getString(R.string.send)).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("hello"), sent)

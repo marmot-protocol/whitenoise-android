@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="agent_selector_target">Mentionner dans mes messages</string>
-    <string name="agent_selector_description_with_target">%1$s. Vos messages mentionnent %2$s</string>
+    <string name="agent_selector_description_with_target">%1$s. À l’attention de %2$s</string>
     <string name="agent_selector_mention_agent">Mentionner %1$s dans mes messages</string>
 </resources>

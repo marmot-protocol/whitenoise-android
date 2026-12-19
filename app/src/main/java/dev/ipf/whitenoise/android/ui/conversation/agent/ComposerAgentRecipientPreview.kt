@@ -1,65 +1,45 @@
-@file:Suppress("FunctionNaming") // Composable names follow the framework convention.
-
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextDirection
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.currentControllerTargetHex
-import dev.ipf.whitenoise.android.state.mayMentionAgent
-import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/** An absent override lets the toolbar show the saved default. A null key suppresses the single-agent badge. */
+/** The agents the next message addresses. An absent override lets the toolbar show the saved default. */
 internal data class ComposerAgentMention(
-    val pubkeyHex: String?,
+    val pubkeyHexes: List<String>,
 )
 
 internal val LocalComposerAgentMention = staticCompositionLocalOf<ComposerAgentMention?> { null }
 
+/** [addressed] is null until the outgoing draft's recipients resolve. */
 internal data class ComposerAgentRecipientPreview(
     val outgoing: String?,
-    val names: List<String>?,
-    val hasCaptionedCollection: Boolean,
+    val addressed: List<String>?,
     val refresh: () -> Unit = {},
-    val mention: ComposerAgentMention = ComposerAgentMention(null),
     val isCurrent: () -> Boolean,
 ) {
     /** Checks the submitted text and recipient eligibility against this preview. */
-    fun canSend(text: String): Boolean = text == outgoing && names != null && isCurrent()
+    fun canSend(text: String): Boolean = text == outgoing && addressed != null && isCurrent()
 }
 
-/** Reads the outgoing draft only in the composer slot and includes caption splitting for attachment collections. */
+/** Reads the outgoing draft only in the composer slot. */
 @Composable
 internal fun rememberComposerAgentRecipientPreviewSlot(
     controller: ConversationController,
     target: String?,
-    hasAttachmentCollection: Boolean,
 ): @Composable (String) -> ComposerAgentRecipientPreview? =
-    remember(controller, target, hasAttachmentCollection) {
-        { outgoing ->
-            val splitCaption = outgoing.isNotBlank() && controller.replyingTo == null && hasAttachmentCollection
-            rememberComposerAgentRecipientPreview(controller, target, outgoing, splitCaption)
-        }
-    }
+    remember(controller, target) { { outgoing -> rememberComposerAgentRecipientPreview(controller, target, outgoing) } }
 
-/** Shows the addressed group agents for the outbound draft and pins that route through Send. */
+/** Resolves the group agents the outbound draft addresses and pins that route through Send. */
 @Composable
 @Suppress("ReturnCount") // Direct chats, edits and groups with no eligible agent have no preview.
 internal fun rememberComposerAgentRecipientPreview(
     controller: ConversationController,
     target: String?,
     outgoing: String,
-    hasCaptionedCollection: Boolean,
 ): ComposerAgentRecipientPreview? {
     if (controller.isDirectConversation || controller.editingMessageId != null) return null
     val appState = controller.appState
@@ -69,52 +49,17 @@ internal fun rememberComposerAgentRecipientPreview(
     val attempt = remember(outgoing) { mutableIntStateOf(0) }
     val resolved = rememberComposerAgentMentions(controller, target, outgoing, attempt.intValue)
     val replyAuthor = controller.replyingTo?.sender?.lowercase()
-    val account = controller.conversationAccountRef
-    val mentions = resolved.mentions
-    val names =
-        mentions?.let { addressed ->
-            eligible.filter { it == replyAuthor || it in addressed }.map { appState.displayNameForAccount(account, it) }
-        }
-    val mention =
-        when {
-            mentions?.isNotEmpty() == true -> eligible.singleOrNull { it in mentions }
-            replyAuthor in eligible -> null
-            !outgoing.mayMentionAgent() -> savedTarget
-            else -> null
+    val addressed =
+        resolved.mentions?.let { mentions ->
+            // An empty draft is not parsed; the saved default gets the next message unless a reply names an agent.
+            eligible
+                .filter { it == replyAuthor || it in mentions }
+                .ifEmpty { listOfNotNull(savedTarget.takeIf { outgoing.isBlank() }) }
         }
     return ComposerAgentRecipientPreview(
         outgoing,
-        names,
-        hasCaptionedCollection,
+        addressed,
         refresh = { attempt.intValue += 1 },
-        mention = ComposerAgentMention(mention),
         isCurrent = resolved.isCurrent,
     )
-}
-
-/** Shows named recipients and whether Send will put the caption in a separate message. */
-@Composable
-internal fun ComposerAgentRecipientLabel(preview: ComposerAgentRecipientPreview) {
-    val names = preview.names
-    if (names?.isEmpty() == true) return
-    Column(Modifier.padding(horizontal = WhiteNoiseSpacing.FormField, vertical = WhiteNoiseSpacing.Related)) {
-        Text(
-            text =
-                if (names == null) {
-                    stringResource(R.string.composer_agent_recipients_checking)
-                } else {
-                    stringResource(R.string.composer_agent_recipients, listNames(names))
-                },
-            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (names != null && preview.hasCaptionedCollection) {
-            Text(
-                text = stringResource(R.string.composer_agent_split_caption),
-                modifier = Modifier.padding(top = WhiteNoiseSpacing.Related),
-                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 }

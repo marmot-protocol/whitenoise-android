@@ -5,7 +5,4 @@
     <string name="agent_selector_description_also_working">%1$s. Ebenfalls aktiv: %2$s</string>
     <string name="agent_selector_description_other_waiting_for_you">%1$s. %2$s wartet auf dich</string>
     <string name="agent_selector_description_other_waiting">%1$s. %2$s wartet auf eine Antwort</string>
-    <string name="composer_agent_recipients">Gerichtet an %1$s</string>
-    <string name="composer_agent_split_caption">Wenn die Anhänge auf mehrere Nachrichten verteilt werden, enthält nur die erste Nachricht diese Bildunterschrift.</string>
-    <string name="composer_agent_recipients_checking">Agenten als Empfänger werden geprüft…</string>
 </resources>
