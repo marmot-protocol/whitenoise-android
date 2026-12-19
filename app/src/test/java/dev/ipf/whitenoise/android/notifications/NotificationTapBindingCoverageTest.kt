@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.Manifest
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,14 +11,19 @@ import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.appModuleSource
+import dev.ipf.whitenoise.android.core.ReplyMediaKind
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.inboundProfileDataString
 import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.share.resolveShareDirectGroupId
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
+import dev.ipf.whitenoise.android.state.NotificationFirstPostContent
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
+import dev.ipf.whitenoise.android.state.mergeFirstPostNotificationContent
+import dev.ipf.whitenoise.android.updates.AppUpdateInfo
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import dev.ipf.whitenoise.android.updates.AppUpdateNotifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -428,6 +434,76 @@ class NotificationTapBindingCoverageTest {
         assertEquals(
             NotificationTarget("account-a", "group-a", "original-message-id", NotificationTargetKind.MESSAGE),
             parsed,
+        )
+
+        val firstPost =
+            NotificationFirstPostContent(
+                conversationTitle = null,
+                senderName = "Alice",
+                previewText = null,
+                reactedToPreview = "Original message",
+                mediaKind = ReplyMediaKind.None,
+                recipientAccountSubtext = null,
+                isDirectConversation = true,
+                tapMessageIdHex = "original-message-id",
+            )
+        val lateResolvedWithoutTapId =
+            NotificationFirstPostContent(
+                conversationTitle = "Alice",
+                senderName = "Alice (hydrated)",
+                previewText = null,
+                reactedToPreview = "Original message",
+                mediaKind = ReplyMediaKind.None,
+                recipientAccountSubtext = null,
+                isDirectConversation = false,
+                tapMessageIdHex = null,
+            )
+        val merged = mergeFirstPostNotificationContent(firstPost, lateResolvedWithoutTapId)
+        assertEquals("original-message-id", merged.tapMessageIdHex)
+        assertTrue(merged.isDirectConversation)
+        assertNull(merged.conversationTitle)
+    }
+
+    /** Platform key discovery fails closed when NotificationManager is null and protects update cards and shortcuts. */
+    @Test
+    fun activeProtectedNotificationKeysFailsClosedOnNullManagerAndProtectsUpdateCardsAndShortcuts() {
+        val nullManagerContext =
+            object : ContextWrapper(context) {
+                override fun getSystemService(name: String): Any? {
+                    if (name == Context.NOTIFICATION_SERVICE) return null
+                    return super.getSystemService(name)
+                }
+            }
+        assertNull(
+            "missing NotificationManager must return null so pruning skips",
+            NotificationTapTokens.activeProtectedNotificationKeys(nullManagerContext),
+        )
+
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val updateNotifier = AppUpdateNotifier(context)
+        assertTrue(
+            updateNotifier.show(
+                AppUpdateInfo(
+                    installedVersion = "2026.1.0",
+                    latestVersion = "2026.2.0",
+                    checkedAtMillis = 1L,
+                    dismissedVersion = null,
+                    releasesBehind = 1,
+                ),
+            ),
+        )
+        val protectedKeys = requireNotNull(NotificationTapTokens.activeProtectedNotificationKeys(context))
+        assertTrue(
+            "active app-update notification must protect its versioned tap key",
+            AppUpdateNavigation.tapKey("2026.2.0") in protectedKeys,
+        )
+
+        val tokensSource = source("notifications/NotificationTapTokens.kt")
+        assertTrue(
+            "shortcut discovery must protect dynamic, cached, and pinned shortcuts",
+            "FLAG_MATCH_DYNAMIC" in tokensSource &&
+                "FLAG_MATCH_CACHED" in tokensSource &&
+                "FLAG_MATCH_PINNED" in tokensSource,
         )
     }
 

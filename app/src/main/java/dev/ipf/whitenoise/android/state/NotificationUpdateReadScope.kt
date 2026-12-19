@@ -201,11 +201,27 @@ internal suspend fun WhiteNoiseAppState.notificationMessageRecord(update: Notifi
 internal suspend fun WhiteNoiseAppState.notificationMediaKind(update: NotificationUpdateFfi): ReplyMediaKind =
     resolveNotificationMediaKind(update, ::notificationMessageRecord)
 
-/** Resolves the reacted-to target message id from the stored reaction record. */
+/** Resolves the reacted-to target message id from the stored reaction record, with a kind-7 fallback. */
 internal suspend fun WhiteNoiseAppState.reactionTargetId(update: NotificationUpdateFfi): String? =
     notificationMessageRecord(update)?.let(MessageProjector::reactedToMessageId)
+        ?: update.messageIdHex?.takeIf(String::isNotBlank)?.let { messageId ->
+            runCatchingCancellable {
+                marmotIo {
+                    messages(
+                        update.accountRef,
+                        update.groupIdHex,
+                        REACTION_TARGET_FALLBACK_LIMIT,
+                        listOf(REACTION_EVENT_KIND),
+                    )
+                }
+            }.getOrNull()
+                ?.validRawMessage(messageId)
+                ?.let(MessageProjector::reactedToMessageId)
+        }
 
 private const val RECENT_MESSAGE_TAIL_LIMIT = 30u
+private const val REACTION_TARGET_FALLBACK_LIMIT = 120u
+private const val REACTION_EVENT_KIND = 7uL
 
 /** Reads the exact receiver-owned presentation without waiting for a chat list to bind. */
 internal suspend fun WhiteNoiseAppState.presentedNotificationChatRow(update: NotificationUpdateFfi) =

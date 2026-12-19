@@ -38,6 +38,7 @@ class AppUpdateNotifier(
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setSilent(true)
+                .addExtras(android.os.Bundle().apply { putString(EXTRA_TAP_KEY, AppUpdateNavigation.tapKey(latest)) })
                 .build()
         NotificationManagerCompat.from(context).notify(NOTIFICATION_TAG, NOTIFICATION_ID, notification)
         return true
@@ -62,7 +63,8 @@ class AppUpdateNotifier(
         private const val NOTIFICATION_TAG = "app_update"
 
         // Stable id for the single app-update notification; not tied to release versions.
-        private const val NOTIFICATION_ID = 410
+        internal const val NOTIFICATION_ID = 410
+        internal const val EXTRA_TAP_KEY = "dev.ipf.whitenoise.android.extra.APP_UPDATE_TAP_KEY"
     }
 }
 

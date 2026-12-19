@@ -448,13 +448,7 @@ private suspend fun WhiteNoiseAppState.enrichResolvedNotificationUpdate(
     resolvedContent: NotificationFirstPostContent,
     deferPicture: (LateNotificationIdentity) -> Unit,
 ): NotificationLateCorrectionOutcome {
-    val content =
-        if (firstPost.content?.isDirectConversation == true && !resolvedContent.isDirectConversation) {
-            // A late local read can fail. Keep the direct layout already established for this post.
-            resolvedContent.copy(conversationTitle = null, isDirectConversation = true)
-        } else {
-            resolvedContent
-        }
+    val content = mergeFirstPostNotificationContent(firstPost.content, resolvedContent)
     val resolvedPresentation =
         notificationContentPresentation(
             context = appContext,

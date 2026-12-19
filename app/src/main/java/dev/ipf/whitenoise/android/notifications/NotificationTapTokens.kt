@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
+import dev.ipf.whitenoise.android.updates.AppUpdateNotifier
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -170,14 +171,15 @@ class NotificationTapTokens internal constructor(
          * Collects notification keys backing active status-bar cards, live shortcuts, and singleton routes.
          * Returns null when either platform query fails so pruning skips instead of evicting live credentials.
          */
-        private fun activeProtectedNotificationKeys(context: Context): Set<String>? =
+        internal fun activeProtectedNotificationKeys(context: Context): Set<String>? =
             runCatching {
-                val activeNotifications =
-                    context
-                        .getSystemService(NotificationManager::class.java)
-                        ?.activeNotifications
-                        .orEmpty()
-                val dynamicShortcuts = ShortcutManagerCompat.getDynamicShortcuts(context)
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return null
+                val activeNotifications = manager.activeNotifications.orEmpty()
+                val shortcutFlags =
+                    ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or
+                        ShortcutManagerCompat.FLAG_MATCH_CACHED or
+                        ShortcutManagerCompat.FLAG_MATCH_PINNED
+                val shortcuts = ShortcutManagerCompat.getShortcuts(context, shortcutFlags)
                 buildSet {
                     add(NotificationProfileTileRoute.TAP_KEY)
                     add("user-event-group-summary")
@@ -189,8 +191,15 @@ class NotificationTapTokens internal constructor(
                         if (isSignInAlert && tag.contains('|')) {
                             add(SignInAlertNavigation.tapKey(tag.substringAfter('|'), sbn.id))
                         }
+                        if (sbn.id == AppUpdateNotifier.NOTIFICATION_ID) {
+                            sbn.notification
+                                ?.extras
+                                ?.getString(AppUpdateNotifier.EXTRA_TAP_KEY)
+                                ?.takeIf(String::isNotBlank)
+                                ?.let(::add)
+                        }
                     }
-                    dynamicShortcuts.forEach { shortcut ->
+                    shortcuts.forEach { shortcut ->
                         NotificationNavigation.notificationKeyFrom(shortcut.intent)?.let(::add)
                     }
                 }

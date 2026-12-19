@@ -28,6 +28,28 @@ internal data class NotificationFirstPostContent(
     val tapMessageIdHex: String? = null,
 )
 
+/**
+ * Merges a late enrichment [resolvedContent] with the established [firstPostContent], preserving
+ * direct-conversation layout and resolved reaction [tapMessageIdHex] when a later local read misses.
+ */
+internal fun mergeFirstPostNotificationContent(
+    firstPostContent: NotificationFirstPostContent?,
+    resolvedContent: NotificationFirstPostContent,
+): NotificationFirstPostContent {
+    val directContent =
+        if (firstPostContent?.isDirectConversation == true && !resolvedContent.isDirectConversation) {
+            resolvedContent.copy(conversationTitle = null, isDirectConversation = true)
+        } else {
+            resolvedContent
+        }
+    val preservedTapId = directContent.tapMessageIdHex ?: firstPostContent?.tapMessageIdHex
+    return if (preservedTapId != directContent.tapMessageIdHex) {
+        directContent.copy(tapMessageIdHex = preservedTapId)
+    } else {
+        directContent
+    }
+}
+
 /** Exact user-visible text/subtext produced for one notification write. */
 internal data class NotificationContentPresentation(
     val content: LocalNotificationContent?,
