@@ -7,7 +7,6 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,9 +25,6 @@ import dev.ipf.whitenoise.android.ui.common.rememberSystemAnimationsEnabled
 private const val POPUP_INITIAL_SCALE = 0.88f
 private const val POPUP_SCALE_GROWTH = 0.12f
 private const val POPUP_PIVOT_CENTER = 0.5f
-
-/** Half grown (about 55 ms into the open curve) the surface is under the finger, so its controls take taps. */
-private const val POPUP_INPUT_PRESENCE = 0.5f
 
 /** A consumed request stays closed even if its callback leaves the owner mounted. */
 private class PopupCloseRequest(
@@ -117,7 +113,7 @@ internal fun rememberPopupSurfaceMotion(
     dismissEnabled: () -> Boolean = { true },
     onDismissStart: () -> Unit = {},
     presentationReady: Boolean = true,
-    inputDuringEntry: Boolean = false,
+    inputDuringEntry: Boolean = true,
     closeKey: Any? = Unit,
     onCloseStart: (Float) -> Unit = {},
     awaitExitFrame: (suspend () -> Unit)? = null,
@@ -141,14 +137,13 @@ internal fun rememberPopupSurfaceMotion(
             label = "popup presence",
         ) { if (it) 1f else 0f }
     val ready = rememberUpdatedState(presentationReady)
-    // A surface that opts in grows in place and hit-tests through its scale, so taps reach the control drawn under
-    // the finger once it is half grown. Other surfaces, such as a measured morph, wait for settlement.
+    // Entering surfaces accept taps immediately once presentation is ready; exiting surfaces stay inert so
+    // double-taps on a closing popup, sheet, or dialog are ignored. Callers can still opt out via inputDuringEntry.
     val entryInput = rememberUpdatedState(inputDuringEntry)
-    val grown = remember(presence) { derivedStateOf { presence.value >= POPUP_INPUT_PRESENCE } }
     val inputAllowed =
         remember(ownerKey, expanded, motion, closeKey) {
             {
-                val presented = if (entryInput.value) grown.value else visibility.isIdle && visibility.currentState
+                val presented = entryInput.value || (visibility.isIdle && visibility.currentState)
                 expanded && completion == null && (!motion || (ready.value && visibility.targetState && presented))
             }
         }

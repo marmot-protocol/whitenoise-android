@@ -35,26 +35,72 @@ import org.robolectric.annotation.GraphicsMode
 class SheetTerminalMotionTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun firstTerminalActionWaitsForHiddenAndRunsOnlyOnce() {
+    /** Terminal close dispatches immediately on tap once while still hiding the sheet to Hidden. */
+    @Test fun firstTerminalActionRunsImmediatelyOnTapAndOnlyOnce() {
         var completions = 0
+        lateinit var sheetRef: androidx.compose.material3.SheetState
         render {
             val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            sheetRef = sheet
             val terminal = rememberSheetTerminalMotion(sheet)
             WhiteNoiseModalBottomSheet(onDismissRequest = { terminal.close { completions++ } }, sheetState = sheet) {
                 TextButton(onClick = {
-                    terminal.close {
-                        assertEquals(SheetValue.Hidden, sheet.currentValue)
-                        completions++
-                    }
+                    terminal.close { completions++ }
                     terminal.close { completions += 100 }
                 }) { Text("Close sheet") }
             }
         }
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("Close sheet").performClick()
-        rule.runOnIdle { assertEquals(0, completions) }
+        rule.runOnIdle { assertEquals(1, completions) }
+        rule.mainClock.advanceTimeBy(800)
+        rule.runOnIdle {
+            assertEquals(1, completions)
+            assertEquals(SheetValue.Hidden, sheetRef.currentValue)
+        }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, completions) }
+    }
+
+    /** A veto during entry (`Hidden -> Expanded`) rejects close without dispatching and stays retryable. */
+    @Test fun vetoDuringSheetEntryDoesNotDispatchAndAllowsRetry() {
+        val allowHide = mutableStateOf(false)
+        var completions = 0
+        lateinit var sheetRef: androidx.compose.material3.SheetState
+        lateinit var terminalRef: SheetTerminalMotion
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            WhiteNoiseTheme(darkTheme = true, amoled = true) {
+                Box(Modifier.fillMaxSize()) {
+                    val confirm = remember { { value: SheetValue -> value != SheetValue.Hidden || allowHide.value } }
+                    val sheet =
+                        rememberModalBottomSheetState(
+                            skipPartiallyExpanded = true,
+                            confirmValueChange = confirm,
+                        )
+                    sheetRef = sheet
+                    val terminal = rememberSheetTerminalMotion(sheet)
+                    terminalRef = terminal
+                    WhiteNoiseModalBottomSheet(onDismissRequest = {}, sheetState = sheet) {
+                        TextButton(onClick = { terminal.close { completions++ } }) { Text("Close sheet") }
+                    }
+                }
+            }
+        }
+        // Advance just enough for entry to start while currentValue is still Hidden and targetValue is Expanded.
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertEquals(SheetValue.Hidden, sheetRef.currentValue)
+            assertEquals(SheetValue.Expanded, sheetRef.targetValue)
+            terminalRef.close { completions++ }
+            assertEquals("Vetoed close during entry must not dispatch", 0, completions)
+            assertEquals("Vetoed close must leave terminal retryable", true, terminalRef.acceptsInput)
+            allowHide.value = true
+        }
+        rule.runOnIdle {
+            terminalRef.close { completions++ }
+            assertEquals("Retry after lifting entry veto must dispatch immediately once", 1, completions)
+        }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, completions) }
     }
@@ -142,21 +188,28 @@ class SheetTerminalMotionTest {
         rule.runOnIdle { assertEquals(1, completions) }
     }
 
-    @Test fun sourceReplacementCancelsTheAcceptedResult() {
+    /** Replacing the sheet owner cancels a pending busy-gated closeWhenReady action. */
+    @Test fun sourceReplacementCancelsPendingCloseWhenReadyResult() {
         val owner = mutableStateOf(0)
+        val busy = mutableStateOf(true)
         var completions = 0
         render {
             key(owner.value) {
                 val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                 val terminal = rememberSheetTerminalMotion(sheet)
                 WhiteNoiseModalBottomSheet(onDismissRequest = {}, sheetState = sheet) {
-                    TextButton(onClick = { terminal.close { completions++ } }) { Text("Close sheet") }
+                    TextButton(onClick = {
+                        terminal.closeWhenReady({ !busy.value }) { completions++ }
+                    }) { Text("Close sheet") }
                 }
             }
         }
         rule.mainClock.autoAdvance = false
         rule.onNodeWithText("Close sheet").performClick()
-        rule.runOnIdle { owner.value++ }
+        rule.runOnIdle {
+            owner.value++
+            busy.value = false
+        }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(0, completions) }
     }

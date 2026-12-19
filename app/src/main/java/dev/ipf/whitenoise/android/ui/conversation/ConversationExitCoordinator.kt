@@ -1,13 +1,8 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -21,53 +16,16 @@ import dev.ipf.whitenoise.android.ui.common.activity
 /**
  * Serializes the transition from a mounted conversation to the chat list.
  *
- * When the IME still owns an inset, navigation waits for the zero-inset edge.
- * This preserves the final inset dispatch before focus is detached and prevents
- * the chat list from inheriting the conversation's keyboard-sized viewport.
- * Repeated requests retry dismissal but remain coalesced until the inset closes.
+ * Clears composer focus, requests IME dismissal, and invokes navigation immediately so pressing Back
+ * with the keyboard open never stalls waiting for an IME inset callback.
  */
 internal class ConversationExitCoordinator {
-    var awaitingImeDismiss by mutableStateOf(false)
-        private set
-
     private var completing = false
 
+    /** Dismisses the IME concurrently with immediate focus clearing and navigation back to the chat list. */
     fun requestExit(
-        imeIsOpen: Boolean,
+        @Suppress("UNUSED_PARAMETER") imeIsOpen: Boolean,
         hideIme: () -> Unit,
-        clearComposerFocus: () -> Unit,
-        navigate: () -> Unit,
-    ) {
-        if (completing) return
-
-        if (awaitingImeDismiss) {
-            hideIme()
-            if (!imeIsOpen) {
-                awaitingImeDismiss = false
-                complete(clearComposerFocus, navigate)
-            }
-            return
-        }
-
-        hideIme()
-        if (imeIsOpen) {
-            awaitingImeDismiss = true
-        } else {
-            complete(clearComposerFocus, navigate)
-        }
-    }
-
-    fun onImeVisibilityChanged(
-        imeIsOpen: Boolean,
-        clearComposerFocus: () -> Unit,
-        navigate: () -> Unit,
-    ) {
-        if (!awaitingImeDismiss || imeIsOpen) return
-        awaitingImeDismiss = false
-        complete(clearComposerFocus, navigate)
-    }
-
-    private fun complete(
         clearComposerFocus: () -> Unit,
         navigate: () -> Unit,
     ) {
@@ -75,6 +33,7 @@ internal class ConversationExitCoordinator {
         completing = true
         try {
             clearComposerFocus()
+            hideIme()
             navigate()
         } finally {
             completing = false
@@ -82,6 +41,7 @@ internal class ConversationExitCoordinator {
     }
 }
 
+/** Remembers a Back exit that clears focus, hides the IME concurrently, and routes to Chats immediately. */
 @Composable
 internal fun rememberConversationExitHandler(
     identity: Any? = Unit,
@@ -98,18 +58,6 @@ internal fun rememberConversationExitHandler(
     val currentImeIsOpen = rememberUpdatedState(imeIsOpen)
     val currentRouteToChatList = rememberUpdatedState(routeToChatList)
     val coordinator = remember(identity) { ConversationExitCoordinator() }
-
-    LaunchedEffect(coordinator, focusManager) {
-        snapshotFlow { coordinator.awaitingImeDismiss && !currentImeIsOpen.value() }.collect { ready ->
-            if (ready) {
-                coordinator.onImeVisibilityChanged(
-                    imeIsOpen = false,
-                    clearComposerFocus = { focusManager.clearFocus(force = true) },
-                    navigate = { currentRouteToChatList.value() },
-                )
-            }
-        }
-    }
 
     return remember(coordinator, focusManager) {
         {

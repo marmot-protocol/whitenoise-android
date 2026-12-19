@@ -72,11 +72,14 @@ private class RetainedConversationRoute<T>(
     }
     override val isRunning get() = running
 
+    /** Replaces matching retained payloads only when the payload actually changed. */
     fun retainLatestPayload() {
         val latest = targetState
         val latestKey = contentKey(latest)
-        retainedStates = retainedStates.map { if (contentKey(it) == latestKey) latest else it }
-        if (contentKey(settledState) == latestKey) settledState = latest
+        if (retainedStates.any { contentKey(it) == latestKey && it != latest }) {
+            retainedStates = retainedStates.map { if (contentKey(it) == latestKey) latest else it }
+        }
+        if (contentKey(settledState) == latestKey && settledState != latest) settledState = latest
     }
 
     suspend fun moveTo(
@@ -163,7 +166,14 @@ internal fun <T> ConversationRouteAnimatedContent(
         }
     }
     val containerMorph =
-        ConversationRouteMotionHelpers.canMorph(transition, suppressMotion, replacingConversation, source, hostBounds)
+        ConversationRouteMotionHelpers.canMorph(
+            transition,
+            suppressMotion,
+            replacingConversation,
+            source,
+            hostBounds,
+            contentKey,
+        )
     val nativeBodies = remember(transition) { androidx.compose.runtime.mutableStateMapOf<Any?, NativePageBody>() }
     val separatedChrome = LocalComposerFabHandoff.current?.morphSurface == true
     val nativePresentation = separatedChrome || containerMorph
@@ -188,15 +198,6 @@ internal fun <T> ConversationRouteAnimatedContent(
                         )
                     }
                     drawContent()
-                }.pointerInput(transition, containerMorph) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (containerMorph && ConversationRouteMotionHelpers.isUnsettled(transition, contentKey)) {
-                                event.changes.forEach { it.consume() }
-                            }
-                        }
-                    }
                 },
         contentAlignment = Alignment.TopStart,
     ) {
@@ -216,9 +217,15 @@ internal fun <T> ConversationRouteAnimatedContent(
             }
         routes.forEach { retained ->
             val route = if (contentKey(retained) == targetKey) transition.targetState else retained
+            val isTarget = contentKey(route) == targetKey
             val isOwner = route == null || contentKey(route) == headerOwnerKey
             key(transition, contentKey(route)) {
                 val nativeBody = remember { NativePageBody() }
+                val bodyMotion =
+                    remember(nativeBody, suppressMotion) {
+                        if (suppressMotion) null else ConversationBodyMotion(nativeBody)
+                    }
+                val isDeparting = rememberUpdatedState(!isTarget)
                 SideEffect { nativeBodies[contentKey(route)] = nativeBody }
                 androidx.compose.runtime.DisposableEffect(nativeBody) {
                     onDispose { nativeBodies.remove(contentKey(route)) }
@@ -226,7 +233,8 @@ internal fun <T> ConversationRouteAnimatedContent(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .zIndex(if (contentKey(route) == targetKey) 2f else 1f)
+                        .zIndex(if (isTarget) 2f else 1f)
+                        .departingRouteInputGuard(isDeparting)
                         .drawWithContent {
                             if (!nativePresentation) {
                                 drawContent()
@@ -238,7 +246,7 @@ internal fun <T> ConversationRouteAnimatedContent(
                                     if (isOwner) nativePageBodyPresence(visibility, route != null) else 0f
                                 drawNativePage(
                                     body = body,
-                                    chrome = contentKey(route) == targetKey,
+                                    chrome = isTarget,
                                     bodyPresence = bodyPresence,
                                     bodyLimit = targetBody,
                                     header =
@@ -247,7 +255,7 @@ internal fun <T> ConversationRouteAnimatedContent(
                                             body = body,
                                             visibility = visibility,
                                             conversationRoute = route != null,
-                                            current = contentKey(route) == targetKey,
+                                            current = isTarget,
                                             owner = isOwner,
                                             direct = suppressMotion,
                                             travelPx = headerTravelPx,
@@ -273,14 +281,8 @@ internal fun <T> ConversationRouteAnimatedContent(
                 ) {
                     CompositionLocalProvider(
                         LocalConversationRouteOrigin provides originOwner,
-                        LocalControlHandoffEndpointCurrent provides
-                            (contentKey(route) == contentKey(transition.targetState)),
-                        LocalConversationBodyMotion provides
-                            if (nativePresentation) {
-                                ConversationBodyMotion(nativeBody)
-                            } else {
-                                null
-                            },
+                        LocalControlHandoffEndpointCurrent provides isTarget,
+                        LocalConversationBodyMotion provides bodyMotion,
                     ) {
                         content(route)
                     }
@@ -290,22 +292,39 @@ internal fun <T> ConversationRouteAnimatedContent(
     }
 }
 
+/** Consumes pointer events only on a departing route slot so entering screens accept taps immediately. */
+private fun Modifier.departingRouteInputGuard(isDeparting: State<Boolean>): Modifier =
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (isDeparting.value) event.changes.forEach { it.consume() }
+            }
+        }
+    }
+
 /**
  * Routes arrive on the shared opening curve. The visibility owner applies the shared closing
  * curve on Back; both directions continue from the exact rendered value when interrupted.
  */
 internal val ConversationRouteEasing = AppMotionOpenEasing
 
-private object ConversationRouteMotionHelpers {
+internal object ConversationRouteMotionHelpers {
+    /**
+     * Returns whether the measured route container morph should draw for the current transition.
+     * Settled routes return false so open conversations incur zero full-screen clip or background overdraw.
+     */
     fun <T> canMorph(
         transition: ConversationRouteTransition<T>,
         suppressMotion: Boolean,
         replacingConversation: Boolean,
         source: Rect?,
         hostBounds: Rect,
+        contentKey: (T) -> Any? = { it },
     ): Boolean {
-        val activeRoute = transition.targetState != null || transition.currentState != null || transition.isRunning
-        return activeRoute &&
+        val activeTransition =
+            transition.isRunning || contentKey(transition.currentState) != contentKey(transition.targetState)
+        return activeTransition &&
             !suppressMotion &&
             !replacingConversation &&
             source != null &&
@@ -314,6 +333,7 @@ private object ConversationRouteMotionHelpers {
             source.overlaps(hostBounds)
     }
 
+    /** Returns whether [transition] has not yet settled on its target route and visibility. */
     fun <T> isUnsettled(
         transition: ConversationRouteTransition<T>,
         contentKey: (T) -> Any?,
@@ -324,6 +344,7 @@ private object ConversationRouteMotionHelpers {
             transition.visibility.value != expectedVisibility
     }
 
+    /** Resolves one route slot's alpha, delegating to native presentation when active. */
     fun ownerAlpha(
         progress: Float,
         conversationRoute: Boolean,

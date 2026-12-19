@@ -156,21 +156,13 @@ class EntityPickerSheetTerminalTest {
                         .hasContentDescription("Close"),
                 ).performClick()
         }
-        rule.mainClock.advanceTimeBy(80)
-        // The actual Material window remains present while its accepted hide is in flight.
-        rule.onNodeWithTag("sheet.surface").assertExists()
-        rule.onNode(hasText("Sample person") and hasClickAction()).assertDoesNotExist()
-        rule.runOnIdle {
-            assertEquals(0, done)
-            assertEquals(0, dismissed)
-            assertTrue(retainedRowAction())
-            assertEquals(emptySet<String>(), selected.value)
-        }
-        rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle {
             assertEquals(if (action == "Done") 1 else 0, done)
             assertEquals(if (action == "Close") 1 else 0, dismissed)
+            assertTrue(retainedRowAction())
+            assertEquals(emptySet<String>(), selected.value)
         }
+        rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithTag("sheet.surface").assertDoesNotExist()
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle { assertEquals(1, done + dismissed) }

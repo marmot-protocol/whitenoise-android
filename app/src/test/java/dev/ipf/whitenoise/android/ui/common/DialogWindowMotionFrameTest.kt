@@ -102,7 +102,8 @@ class DialogWindowMotionFrameTest {
         }
     }
 
-    @Test fun dimmedDialogStillDimsOnTheSurfaceClock() {
+    /** Dialog dim is applied once on attach with zero per-frame WindowManager relayouts while opening. */
+    @Test fun dimmedDialogSetsDimOnceWithoutPerFrameWindowWrites() {
         render {
             AnimatedAlertDialog(
                 onDismissRequest = {},
@@ -112,11 +113,16 @@ class DialogWindowMotionFrameTest {
         }
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
-        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        val initialDim = rule.runOnIdle { checkNotNull(window).attributes.dimAmount }
+        countAttributeWrites()
+        repeat(8) { rule.mainClock.advanceTimeByFrame() }
         val midOpen = rule.runOnIdle { checkNotNull(window).attributes.dimAmount }
+        val midOpenWrites = attributeWrites
         rule.mainClock.advanceTimeBy(400)
         val settled = rule.runOnIdle { checkNotNull(window).attributes.dimAmount }
         assertTrue("settled dim $settled", settled > 0f)
-        assertTrue("mid-open dim $midOpen of $settled", midOpen > 0f && midOpen < settled)
+        assertEquals("dim must stay constant from attach without per-frame IPCs", initialDim, midOpen, 0.0001f)
+        assertEquals("settled dim must match attach dim", initialDim, settled, 0.0001f)
+        assertEquals("DialogWindowMotion must not relayout the window per animation frame", 0, midOpenWrites)
     }
 }

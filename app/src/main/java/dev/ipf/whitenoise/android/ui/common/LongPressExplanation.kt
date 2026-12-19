@@ -152,8 +152,10 @@ private fun ColumnScope.ExplanationContent(
         modifier =
             Modifier
                 .weight(1f, fill = false)
-                .fadingVerticalScroll(rememberScrollState())
-                .padding(horizontal = WhiteNoiseSpacing.Section)
+                .fadingVerticalScroll(
+                    rememberScrollState(),
+                    backdrop = rememberSurfaceContainerLowBackdrop(),
+                ).padding(horizontal = WhiteNoiseSpacing.Section)
                 .padding(bottom = WhiteNoiseSpacing.Section)
                 .testTag("explanation.body"),
         style = MaterialTheme.typography.bodyLarge,

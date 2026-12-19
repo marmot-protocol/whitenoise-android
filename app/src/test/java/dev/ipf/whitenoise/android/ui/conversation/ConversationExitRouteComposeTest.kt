@@ -47,8 +47,9 @@ class ConversationExitRouteComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    /** A retained conversation exits immediately with an open IME and can exit again after re-entry. */
     @Test
-    fun retainedRouteWaitsForImeAndCanExitAgainAfterRapidReentry() {
+    fun retainedRouteExitsImmediatelyWithOpenImeAndCanExitAgainAfterRapidReentry() {
         var conversationOpen by mutableStateOf(true)
         var imeIsOpen by mutableStateOf(true)
         var draft by mutableStateOf(TextFieldValue(""))
@@ -71,15 +72,8 @@ class ConversationExitRouteComposeTest {
         editor.assertIsFocused()
         composeRule.mainClock.autoAdvance = false
 
+        // Back navigates immediately without waiting for imeIsOpen to flip to false.
         composeRule.onNodeWithContentDescription(BACK).performClick()
-        composeRule.mainClock.advanceTimeByFrame()
-        editor.assertIsFocused()
-        composeRule.runOnIdle { assertEquals(0, routeCount.get()) }
-
-        composeRule.runOnIdle { imeIsOpen = false }
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitUntil(timeoutMillis = 5_000) { routeCount.get() == 1 }
-        composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onNodeWithText(CHATS).assertExists()
         editor.assertExists().assertIsNotFocused()
@@ -89,7 +83,7 @@ class ConversationExitRouteComposeTest {
         }
 
         // Re-enter before the one-second outgoing transition can dispose the
-        // remembered conversation slot, then prove that it owns a fresh exit.
+        // remembered conversation slot, then prove that it owns a fresh immediate exit.
         composeRule.onNodeWithText(CHATS).performClick()
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.runOnIdle { imeIsOpen = true }
@@ -97,10 +91,6 @@ class ConversationExitRouteComposeTest {
         composeRule.onNodeWithText(DRAFT).assertIsFocused()
 
         composeRule.onNodeWithContentDescription(BACK).performClick()
-        composeRule.runOnIdle { imeIsOpen = false }
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitUntil(timeoutMillis = 5_000) { routeCount.get() == 2 }
-        composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithText(CHATS).assertExists()
@@ -110,9 +100,9 @@ class ConversationExitRouteComposeTest {
         }
     }
 
-    /** A show and hide between snapshot reads must still complete an exit requested while the IME was open. */
+    /** Back exits synchronously even while IME state reports open inside the same snapshot. */
     @Test
-    fun exitCompletesWhenTheImeClosesBeforeTheObserverSeesItOpen() {
+    fun exitCompletesImmediatelyWhenImeReportsOpen() {
         var imeIsOpen by mutableStateOf(false)
         val routeCount = AtomicInteger()
         lateinit var exit: () -> Unit
@@ -128,11 +118,9 @@ class ConversationExitRouteComposeTest {
             Snapshot.withMutableSnapshot {
                 imeIsOpen = true
                 exit()
-                assertEquals(0, routeCount.get())
-                imeIsOpen = false
+                assertEquals(1, routeCount.get())
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { routeCount.get() == 1 }
     }
 
     private fun setConversationRouteContent(

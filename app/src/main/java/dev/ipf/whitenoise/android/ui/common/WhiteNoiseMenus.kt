@@ -67,20 +67,29 @@ fun WhiteNoiseDropdownMenu(
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 }
-            val (originModifier, activate) =
-                rememberMeasuredControlClick { origin ->
-                    if (surface.acceptsInput) {
-                        item.onOrigin?.invoke(origin)
-                        if (item.closesMenu) {
-                            // The menu stays composed through its exit, so the action starts on the tap.
-                            surface.closeNow {
-                                onDismissRequest()
-                                item.onClick()
-                            }
-                        } else {
+            val runAction: () -> Unit = {
+                if (surface.acceptsInput) {
+                    if (item.closesMenu) {
+                        // The menu stays composed through its exit, so the action starts on the tap.
+                        surface.closeNow {
+                            onDismissRequest()
                             item.onClick()
                         }
+                    } else {
+                        item.onClick()
                     }
+                }
+            }
+            val (originModifier, activate) =
+                if (item.onOrigin != null) {
+                    rememberMeasuredControlClick { origin ->
+                        if (surface.acceptsInput) {
+                            item.onOrigin.invoke(origin)
+                            runAction()
+                        }
+                    }
+                } else {
+                    Modifier to runAction
                 }
             WhiteNoiseDropdownMenuRow(item, contentColor, activate, originModifier)
         }

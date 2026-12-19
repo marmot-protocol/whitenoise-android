@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -100,7 +99,6 @@ internal fun AnimatedAlertDialog(
             dismissEnabled = dismissEnabled,
             onDismissStart = onDismissStart,
             presentationReady = ready,
-            inputDuringEntry = !measured,
             closeKey = closeKey,
         )
     if (!surface.visible) return
@@ -117,16 +115,6 @@ internal fun AnimatedAlertDialog(
         }
         onDispose { source?.contourOwnership = null }
     }
-    LaunchedEffect(source, surface.presence) {
-        if (source != null) {
-            snapshotFlow { surface.presence.value }.collect {
-                if (sourceCurrent && !source.isCurrent()) {
-                    sourceCurrent = false
-                    surface.invalidateSource()
-                }
-            }
-        }
-    }
     AlertDialog(
         onDismissRequest = { surface.dismissOrReturn(onDismissStep) },
         confirmButton = {
@@ -135,11 +123,13 @@ internal fun AnimatedAlertDialog(
             DialogWindowMotion(surface.presence)
             val window = (view.parent as? DialogWindowProvider)?.window
             val nativeWindowSize = remember(window) { window?.attributes?.let { it.width to it.height } }
+            var windowExpanded by remember(window) { mutableStateOf(false) }
             LaunchedEffect(window, nativeWidth, measured, sourceCurrent) {
                 if (sourceEligible && window != null && nativeWidth != null) {
                     // Retain Material's ordinary measured width; only its native drawing window expands.
                     destination = Rect.Zero
                     window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    windowExpanded = true
                     withFrameNanos { }
                     withFrameNanos { }
                     windowReady = !destination.isEmpty
@@ -148,7 +138,8 @@ internal fun AnimatedAlertDialog(
                         sourceCurrent = false
                         surface.invalidateSource()
                     }
-                } else if (!sourceEligible && nativeWindowSize != null) {
+                } else if (!sourceEligible && windowExpanded && nativeWindowSize != null) {
+                    windowExpanded = false
                     window?.setLayout(nativeWindowSize.first, nativeWindowSize.second)
                 }
             }
@@ -206,13 +197,13 @@ private fun PopupSurfaceMotion.dismissOrReturn(onDismissStep: (() -> Unit)?) {
 }
 
 /**
- * Native window fading/dimming must follow the same clock as its surface, including the last frame. Every dim write
- * relayouts the dialog window, so a window without dim is configured once and only a real dim follows the frames.
+ * Configures the dialog window once on attach: disables platform window animations and applies [dimAmount] (or the
+ * window's existing dim) without per-frame `WindowManager.relayoutWindow` IPCs.
  */
 @Composable
 @Suppress("FunctionNaming")
 internal fun DialogWindowMotion(
-    presence: State<Float>,
+    @Suppress("UNUSED_PARAMETER") presence: State<Float>,
     dimAmount: Float? = null,
 ) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
@@ -221,13 +212,8 @@ internal fun DialogWindowMotion(
     // animation or dim on disposal would flash after our final transparent frame.
     DisposableEffect(window, dim) {
         window.setWindowAnimations(0)
-        window.setDimAmount(dim * presence.value)
+        if (window.attributes.dimAmount != dim) window.setDimAmount(dim)
         onDispose {}
-    }
-    if (dim > 0f) {
-        LaunchedEffect(window, presence, dim) {
-            snapshotFlow { presence.value }.collect { window.setDimAmount(dim * it) }
-        }
     }
 }
 

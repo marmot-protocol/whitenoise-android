@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ internal fun WhiteNoiseSelectionCheckbox(
     val ringColor = if (enabled) scheme.outline else disabledColor
     val fillColor = if (enabled) scheme.primary else disabledColor
     val glyphColor = if (enabled) scheme.onPrimary else scheme.surface
+    val checkPath = remember { Path() }
     Canvas(
         modifier = modifier.size(SelectionCheckboxSize).clearAndSetSemantics { tag?.let { testTag = it } },
     ) {
@@ -76,14 +78,12 @@ internal fun WhiteNoiseSelectionCheckbox(
                 val box = SelectionCheckboxSize.toPx()
                 val originX = center.x - box / 2f
                 val originY = center.y - box / 2f
-                val check =
-                    Path().apply {
-                        moveTo(originX + box * 0.29f, originY + box * 0.52f)
-                        lineTo(originX + box * 0.44f, originY + box * 0.67f)
-                        lineTo(originX + box * 0.72f, originY + box * 0.36f)
-                    }
+                checkPath.rewind()
+                checkPath.moveTo(originX + box * CHECK_START_X, originY + box * CHECK_START_Y)
+                checkPath.lineTo(originX + box * CHECK_MID_X, originY + box * CHECK_MID_Y)
+                checkPath.lineTo(originX + box * CHECK_END_X, originY + box * CHECK_END_Y)
                 drawPath(
-                    path = check,
+                    path = checkPath,
                     color = glyphColor,
                     style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
@@ -222,6 +222,12 @@ private val SelectionCircleDiameter = 20.dp
 private val SelectionStrokeWidth = 2.dp
 private val SelectionIndeterminateDashWidth = 10.dp
 private const val SELECTION_DISABLED_ALPHA = 0.38f
+private const val CHECK_START_X = 0.29f
+private const val CHECK_START_Y = 0.52f
+private const val CHECK_MID_X = 0.44f
+private const val CHECK_MID_Y = 0.67f
+private const val CHECK_END_X = 0.72f
+private const val CHECK_END_Y = 0.36f
 
 /**
  * Keeps a standalone primary action above the keyboard and navigation bar.

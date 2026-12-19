@@ -12,11 +12,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Completes an accepted result after Material hides its existing sheet; it owns no animation clock. */
+/**
+ * Coordinates terminal actions on a Material modal bottom sheet without double-invocation.
+ * User taps through [close] dispatch immediately while [SheetState.hide] runs concurrently,
+ * whereas [closeWhenReady] waits for an active busy veto before hiding and committing.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 internal class SheetTerminalMotion(
     private val sheet: SheetState,
@@ -32,7 +37,43 @@ internal class SheetTerminalMotion(
 
     private var job: Job? = null
 
-    fun close(action: () -> Unit) = closeWhenReady({ true }, action)
+    /**
+     * Dispatches [action] immediately on tap (at most once) while starting Material's hide transition
+     * concurrently, unless the sheet vetoes hiding via its confirmation callback.
+     */
+    fun close(action: () -> Unit) {
+        if (!active || accepted) return
+        accepted = true
+        var dispatched = false
+        var rejected = false
+        val hideJob =
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    if (needsHide()) sheet.hide()
+                } finally {
+                    if (!dispatched && active && isSettledHidden()) {
+                        dispatched = true
+                        action()
+                    } else if (!dispatched) {
+                        // A veto or cancelled hide before dispatch leaves the current owner retryable.
+                        rejected = true
+                        accepted = false
+                    }
+                }
+            }
+        job = hideJob
+        val shouldDispatch = !dispatched && !rejected && active
+        if (shouldDispatch && hideJob.isActive) {
+            dispatched = true
+            action()
+        }
+    }
+
+    /** Returns whether the sheet still needs Material's [SheetState.hide] call to reach Hidden. */
+    private fun needsHide(): Boolean = sheet.currentValue != SheetValue.Hidden || sheet.targetValue != SheetValue.Hidden
+
+    /** Returns whether the sheet has settled cleanly into [SheetValue.Hidden]. */
+    private fun isSettledHidden(): Boolean = !sheet.isVisible && sheet.targetValue == SheetValue.Hidden
 
     /** Waits for the caller's composed busy veto to clear before Material hide. */
     fun closeWhenReady(
@@ -58,11 +99,13 @@ internal class SheetTerminalMotion(
             }
     }
 
+    /** Dispatches [action] with [value] immediately on tap while hiding the sheet concurrently. */
     fun <T> close(
         value: T,
         action: (T) -> Unit,
     ) = close { action(value) }
 
+    /** Cancels any in-flight hide coroutine when the owning sheet leaves composition. */
     fun dispose() {
         active = false
         job?.cancel()

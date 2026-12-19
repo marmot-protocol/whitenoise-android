@@ -149,7 +149,7 @@ internal fun WhiteNoiseEntityPickerSheet(
     }
 }
 
-/** The scrolling rows of the sheet; a single choice closes the sheet before it reports the chosen id. */
+/** The scrolling rows of the sheet; a single choice reports the chosen id immediately while closing the sheet. */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 private fun ColumnScope.WhiteNoiseEntityPickerList(
@@ -169,6 +169,7 @@ private fun ColumnScope.WhiteNoiseEntityPickerList(
                 .testTag("entity.list")
                 .semantics { collectionInfo = CollectionInfo(visible.size, 1) },
         contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Related),
+        backdrop = rememberSurfaceContainerLowBackdrop(),
     ) {
         if (visible.isEmpty()) item { WhiteNoiseEmptyState(stringResource(R.string.no_matches)) }
         itemsIndexed(visible, key = { _, item -> item.id }) { index, item ->

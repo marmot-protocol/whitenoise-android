@@ -152,8 +152,10 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = listHeight)
-                        .fadingVerticalScroll(choicesScroll)
-                        .selectableGroup()
+                        .fadingVerticalScroll(
+                            choicesScroll,
+                            backdrop = rememberSurfaceContainerLowBackdrop(),
+                        ).selectableGroup()
                         .testTag("speech.choice.list"),
                 ) {
                     choices.forEachIndexed { index, choice ->
@@ -163,7 +165,11 @@ internal fun PopupSurfaceMotion.SpeechChoiceDialogBody(
                                 selected = choice.selected,
                                 onClick = {
                                     if (active && currentPopup.acceptsInput && !currentShowingEditor) {
-                                        if (choice.keepOpen) choice.onClick() else currentPopup.close(choice.onClick)
+                                        if (choice.keepOpen) {
+                                            choice.onClick()
+                                        } else {
+                                            currentPopup.closeNow(choice.onClick)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.testTag("speech.choice.$index"),

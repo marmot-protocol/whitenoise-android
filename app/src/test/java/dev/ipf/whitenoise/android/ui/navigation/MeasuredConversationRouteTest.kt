@@ -36,12 +36,13 @@ import org.robolectric.annotation.GraphicsMode
 class MeasuredConversationRouteTest {
     @get:Rule val rule = createComposeRule()
 
+    /** Interrupted conversation entry accepts taps on the entering route and reverses cleanly on Back. */
+    @Test
     // Keep the interrupted transition and its input/visual assertions in one chronological fixture.
     @Suppress("LongMethod")
-    @Test
-    fun interruptedEntranceRetainsItsVisibleContainerAndBlocksMisplacedTouches() {
+    fun interruptedEntranceRetainsItsVisibleContainerAndAcceptsEnteringTaps() {
         val route = mutableStateOf<String?>(null)
-        var clicks = 0
+        val clickedDestinations = mutableListOf<String?>()
         var committedRoute: String? = "not committed"
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -57,7 +58,7 @@ class MeasuredConversationRouteTest {
                     Modifier
                         .fillMaxSize()
                         .background(if (destination == null) Color.Red else Color.Blue)
-                        .clickable { clicks++ },
+                        .clickable { clickedDestinations += destination },
                 ) {
                     Box(
                         Modifier
@@ -80,8 +81,9 @@ class MeasuredConversationRouteTest {
             "Incoming conversation must grow above the live list (blue pixels=$before)",
             before in 1 until 360 * 780,
         )
+        // Entering destination accepts taps immediately; the departing list never receives them.
         rule.onRoot().performTouchInput { click(Offset(2f, 2f)) }
-        rule.runOnIdle { assertEquals(0, clicks) }
+        rule.runOnIdle { assertEquals(listOf("chat"), clickedDestinations) }
         // Input injection advances the main clock for its event timestamps, even when
         // autoAdvance is false. Reverse from the actually rendered pre-Back area.
         val immediatelyBeforeBack = bluePixels()
