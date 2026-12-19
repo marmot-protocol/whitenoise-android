@@ -166,6 +166,14 @@
         ]
       },
       {
+        "surface": "string:app_lock_passcode_restart_required",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
+        "anchor": "R.string.app_lock_passcode_restart_required",
+        "test_ids": [
+          "SEC-030"
+        ]
+      },
+      {
         "surface": "string:app_lock_passcode_storage_unavailable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/AppLockPasscodeCover.kt",
         "anchor": "R.string.app_lock_passcode_storage_unavailable",
