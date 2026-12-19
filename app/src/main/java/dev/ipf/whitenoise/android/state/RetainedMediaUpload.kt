@@ -286,13 +286,13 @@ internal class RetainedMediaUpload(
      * Private staged files of file-backed attachments end here too, through [closeStaged] so callers on
      * the main thread can delete them elsewhere; a native snapshot still reading one keeps it until its
      * own lease closes. An upload no message admitted gives back its MDK staging.
+     * Staged reply draft identity stays intact until rollback or acceptance consumes it (Cancel during
+     * upload removes this upload before rollback runs).
      */
     fun releaseSource(closeStaged: (StagedUploadSource) -> Unit = StagedUploadSource::closeQuietly) {
         val release = sourceRelease
         sourceRelease = null
         ended = true
-        stagedReplyDraft = null
-        stagedReplyCanRollback = false
         try {
             release?.invoke()
         } finally {

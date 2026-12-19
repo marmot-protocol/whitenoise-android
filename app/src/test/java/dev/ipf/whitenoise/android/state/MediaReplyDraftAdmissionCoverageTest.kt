@@ -39,6 +39,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Invariant gate for #5640: staged attachment replies match their authoritative composer draft when send preparation
@@ -165,6 +167,77 @@ class MediaReplyDraftAdmissionCoverageTest {
                 Dispatchers.resetMain()
             }
         }
+
+    /**
+     * Cancelling a pending scrubbed PDF reply during upload removes the pending upload before MDK admission, yet
+     * retains the staging record long enough for rollback to restore the original PDF and prior reply target so
+     * selecting a different message and sending succeeds without hitting a draft conflict.
+     */
+    @Test
+    fun cancellingPendingScrubbedPdfReplyDuringUploadRestoresDraftAndAllowsNewTargetSend() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            val rawPdf = pdfFixture("ghostscript")
+            val pdfFile = File.createTempFile("reply-cancel-upload", ".pdf").apply { writeBytes(rawPdf) }
+            val pdfUri = Uri.fromFile(pdfFile)
+            val targetA = "e6".repeat(32)
+            val targetB = "e7".repeat(32)
+            val uploadStarted = CountDownLatch(1)
+            val releaseUpload = CountDownLatch(1)
+            val boundary = ReplyDraftAdmissionBoundary(expectedTarget = "")
+            val state = replyAppState(context, dispatcher, boundary)
+            val controller = replyController(state)
+            try {
+                controller.retryMembers()
+                controller.replyingTo = replyRecord(targetA)
+                val docIds = mapOf(pdfUri.toString() to SHARED_DOC_ID)
+                val staged = stagedComposer(context, state, controller, backgroundScope, listOf(pdfUri), docIds)
+                val prepared = checkNotNull(staged.mediaDraftState.preparedDocumentAttachments()[pdfUri])
+                boundary.installDraft("initial", listOf(SHARED_DOC_ID to prepared), replyTo = null)
+                boundary.onUploadStarted = {
+                    boundary.onUploadStarted = null
+                    uploadStarted.countDown()
+                    check(releaseUpload.await(5, TimeUnit.SECONDS))
+                }
+
+                val firstAttempt = CompletableDeferred<Boolean>()
+                staged.confirmAndSend(ComposerAgentPrompt("initial"), firstAttempt::complete)
+                awaitLatchWithScheduler(uploadStarted, testScheduler)
+                assertTrue(controller.deleteMessage(controller.timeline.single().record))
+                releaseUpload.countDown()
+                joinMutations(state)
+
+                assertFalse("cancelled upload must release composer claim", firstAttempt.await())
+                assertNull("cancel must restore prior null reply target", boundary.currentDraft?.replyToMessageIdHex)
+                assertEquals("initial", boundary.currentDraft?.content)
+                assertTrue("cancel must restore raw PDF", rawPdf.contentEquals(boundary.draftBodies[SHARED_DOC_ID]))
+
+                controller.replyingTo = replyRecord(targetB)
+                val secondAttempt = CompletableDeferred<Boolean>()
+                staged.confirmAndSend(ComposerAgentPrompt("initial"), secondAttempt::complete)
+                joinMutations(state)
+                assertTrue("sending to targetB after cancel must succeed", secondAttempt.await())
+                assertEquals(targetB, boundary.admittedReplyTarget)
+            } finally {
+                releaseUpload.countDown()
+                pdfFile.delete()
+                finishMediaFixture(controller, state)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Pumps [scheduler] until [latch] opens so an IO-dispatched upload reaches its in-flight hook. */
+    private fun awaitLatchWithScheduler(
+        latch: CountDownLatch,
+        scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
+    ) {
+        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!latch.await(10, TimeUnit.MILLISECONDS) && System.nanoTime() < deadlineNanos) {
+            scheduler.runCurrent()
+        }
+        assertEquals("upload must start before cancel", 0L, latch.count)
+    }
 
     /** Pins raw-caption and captured route-guard threading across the composer, sender, and collection paths. */
     @Test
