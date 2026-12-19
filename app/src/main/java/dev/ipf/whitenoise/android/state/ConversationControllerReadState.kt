@@ -186,7 +186,11 @@ private fun ConversationController.settleVisibleReadCommit(
         return false
     }
     if (!runtimeCurrent) return false
-    val admitted = markReadResult.getOrNull() ?: return false
+    val admitted = markReadResult.getOrNull()
+    if (admitted == null) {
+        restoreFailedReadRequest(requestId)
+        return false
+    }
     appState.retentionWakes.invalidate()
     admitted.value?.let { row -> foldVisibleReadRow(account, row) }
     if (controllerCleared) return true

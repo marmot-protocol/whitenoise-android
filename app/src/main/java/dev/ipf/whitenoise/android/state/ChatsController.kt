@@ -1086,17 +1086,7 @@ class ChatsController private constructor(
      * applying it here keeps badges and reopen dividers current even when no
      * OS notification was posted (issue #1251).
      */
-    fun applyChatListRow(row: ChatListRowFfi) {
-        if (accountRef == null) return
-        val key = chatRowKey(row.groupIdHex)
-        val current = optimisticChatListPreviewByGroup[key]?.baselineRow ?: chatRowsByGroup[key]
-        if (current == null) {
-            foldChatRow(row)
-            return
-        }
-        val merged = mergeMarkReadChatListRow(current, row) ?: return
-        foldChatRow(merged)
-    }
+    fun applyChatListRow(row: ChatListRowFfi) = applyMarkReadChatListRow(row)
 
     /**
      * Flip the archived flag on `groupIdHex` from the chat-list surface

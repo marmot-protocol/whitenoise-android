@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -115,6 +116,55 @@ internal fun ChatsController.reconcileCachedReadRowActions(
         }
     if (updated != null && updated !== currentActions) {
         selectedActionsByGroup = selectedActionsByGroup + (key to updated)
+    }
+}
+
+/**
+ * Applies a synchronous mark-read row into [ChatsController], refreshing via MarmotKit's keyed
+ * lookup when cross-epoch row ordering against the live window is ambiguous (#5602).
+ */
+internal fun ChatsController.applyMarkReadChatListRow(row: ChatListRowFfi) {
+    if (accountRef == null) return
+    val key = chatRowKey(row.groupIdHex)
+    val current = optimisticChatListPreviewByGroup[key]?.baselineRow ?: chatRowsByGroup[key]
+    if (current == null) {
+        foldChatRow(row)
+        return
+    }
+    when (val merge = reconcileMarkReadChatListRow(current, row)) {
+        MarkReadChatListRowMerge.Rejected -> Unit
+        is MarkReadChatListRowMerge.Resolved -> foldChatRow(merge.row)
+        is MarkReadChatListRowMerge.RefreshRequired ->
+            refreshAmbiguousMarkReadRow(key, current, row.groupIdHex, merge.fallback)
+    }
+}
+
+/** Resolves an ambiguous mark-read fold through the existing keyed MarmotKit row lookup. */
+private fun ChatsController.refreshAmbiguousMarkReadRow(
+    key: String,
+    observed: ChatListRowFfi,
+    groupIdHex: String,
+    fallback: ChatListRowFfi,
+) {
+    val owner = captureChatListActionOwner()
+    if (owner == null || liveSubscriptions.presentedRowByGroup == null) {
+        foldChatRow(fallback)
+        return
+    }
+    recomputeScope.launch {
+        val authoritative = resolveChatListActionRow(groupIdHex, owner)
+        if (!chatListActionIsCurrent(owner) || !containsGroup(groupIdHex)) return@launch
+        if (authoritative != null) {
+            selectedPresentationsByGroup =
+                selectedPresentationsByGroup +
+                (key to localGroupNames.reconciledPresentation(authoritative.row, authoritative.presentation))
+            selectedPreviewsByGroup = selectedPreviewsByGroup + (key to authoritative.preview)
+            selectedActionsByGroup = selectedActionsByGroup + (key to authoritative.actions)
+            foldChatRow(authoritative.row)
+            return@launch
+        }
+        val latest = optimisticChatListPreviewByGroup[key]?.baselineRow ?: chatRowsByGroup[key]
+        if (latest === observed) foldChatRow(fallback)
     }
 }
 

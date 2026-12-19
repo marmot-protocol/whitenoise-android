@@ -42,6 +42,25 @@ private fun mergeMarkReadReadWatermark(
     return incomingAt to incomingId
 }
 
+/** Outcome of reconciling a synchronous mark-read return row against the in-memory chat-list row. */
+internal sealed interface MarkReadChatListRowMerge {
+    /** The mark-read cursor was superseded by a newer in-memory read cursor. */
+    data object Rejected : MarkReadChatListRowMerge
+
+    /** Deterministically resolved row to fold into the chat list. */
+    data class Resolved(
+        val row: ChatListRowFfi,
+    ) : MarkReadChatListRowMerge
+
+    /**
+     * Ordering between the live row and a cross-epoch unread mark-read row is ambiguous from
+     * timestamps alone; refresh via MarmotKit's keyed lookup before replacing [fallback].
+     */
+    data class RefreshRequired(
+        val fallback: ChatListRowFfi,
+    ) : MarkReadChatListRowMerge
+}
+
 /**
  * Reconciles a mark-read return row with the in-memory row, rejecting a
  * projection whose read cursor is strictly older than the current cursor.
@@ -49,7 +68,22 @@ private fun mergeMarkReadReadWatermark(
 internal fun mergeMarkReadChatListRow(
     current: ChatListRowFfi,
     incoming: ChatListRowFfi,
-): ChatListRowFfi? {
+): ChatListRowFfi? =
+    when (val merge = reconcileMarkReadChatListRow(current, incoming)) {
+        MarkReadChatListRowMerge.Rejected -> null
+        is MarkReadChatListRowMerge.Resolved -> merge.row
+        is MarkReadChatListRowMerge.RefreshRequired -> merge.fallback
+    }
+
+/**
+ * Classifies how [incoming] (from `markTimelineMessageRead`) reconciles with [current], keeping a
+ * newer live-window row that already reflects the committed cursor and flagging ambiguous
+ * cross-epoch orderings for a keyed MarmotKit refresh.
+ */
+internal fun reconcileMarkReadChatListRow(
+    current: ChatListRowFfi,
+    incoming: ChatListRowFfi,
+): MarkReadChatListRowMerge {
     val readCompare =
         compareOptionalTimelineAtMessageIdHex(
             incoming.lastReadTimelineAt,
@@ -57,41 +91,20 @@ internal fun mergeMarkReadChatListRow(
             current.lastReadTimelineAt,
             current.lastReadMessageIdHex,
         )
-    if (readCompare != null && readCompare < 0) return null
-
-    return mergeMarkReadWithAcceptedCursor(current, incoming)
+    if (readCompare != null && readCompare < 0) return MarkReadChatListRowMerge.Rejected
+    return mergeMarkReadWithAcceptedCursor(current, incoming, readCompare)
 }
 
-/**
- * Whether [incoming] carries MarmotKit unread state for a message from a later MLS epoch whose
- * wall-clock timestamp sorts earlier than [currentLast].
- */
-private fun incomingReportsCrossEpochUnread(
-    current: ChatListRowFfi,
-    currentLast: ChatListMessagePreviewFfi,
-    incoming: ChatListRowFfi,
-    incomingLast: ChatListMessagePreviewFfi,
-): Boolean =
-    when {
-        !hasReadDerivedUnread(incoming) -> false
-        incoming.lastReadMessageIdHex?.equals(currentLast.messageIdHex, ignoreCase = true) == true -> true
-        compareOptionalTimelineAtMessageIdHex(
-            incoming.lastReadTimelineAt,
-            incoming.lastReadMessageIdHex,
-            incomingLast.timelineAt,
-            incomingLast.messageIdHex,
-        )?.let { it > 0 } == true -> true
-        incoming.unreadCount > current.unreadCount -> true
-        else -> incoming.unreadMentionCount > current.unreadMentionCount
-    }
-
-/** Merges an accepted read cursor without allowing an older preview to replace a newer one. */
+/** Merges an accepted read cursor without letting a delayed result overwrite a newer window row. */
+@Suppress("ReturnCount")
 private fun mergeMarkReadWithAcceptedCursor(
     current: ChatListRowFfi,
     incoming: ChatListRowFfi,
-): ChatListRowFfi {
+    readCompare: Int?,
+): MarkReadChatListRowMerge {
     val incomingLast = incoming.lastMessage
     val currentLast = current.lastMessage
+    val (readTimelineAt, readMessageIdHex) = mergeMarkReadReadWatermark(current, incoming)
     if (currentLast != null && incomingLast != null) {
         val lastCompare =
             compareTimelineAtMessageIdHex(
@@ -100,22 +113,61 @@ private fun mergeMarkReadWithAcceptedCursor(
                 currentLast.timelineAt,
                 currentLast.messageIdHex,
             )
-        if (lastCompare < 0 && !incomingReportsCrossEpochUnread(current, currentLast, incoming, incomingLast)) {
-            val (readTimelineAt, readMessageIdHex) = mergeMarkReadReadWatermark(current, incoming)
-            return reconcileReadDerivedUnread(
-                current.copy(
+        if (lastCompare < 0) {
+            return reconcileOlderTimestampIncoming(
+                current = current,
+                currentLast = currentLast,
+                incoming = incoming,
+                readCompare = readCompare,
+                readTimelineAt = readTimelineAt,
+                readMessageIdHex = readMessageIdHex,
+            )
+        }
+    }
+    return MarkReadChatListRowMerge.Resolved(
+        incoming.copy(
+            lastMessage = incoming.lastMessage ?: current.lastMessage,
+            lastReadMessageIdHex = readMessageIdHex,
+            lastReadTimelineAt = readTimelineAt,
+        ),
+    )
+}
+
+/** Resolves the `incomingLast < currentLast` branch without overwriting newer live-window rows. */
+@Suppress("LongParameterList")
+private fun reconcileOlderTimestampIncoming(
+    current: ChatListRowFfi,
+    currentLast: ChatListMessagePreviewFfi,
+    incoming: ChatListRowFfi,
+    readCompare: Int?,
+    readTimelineAt: ULong?,
+    readMessageIdHex: String?,
+): MarkReadChatListRowMerge {
+    val currentWithWatermark =
+        reconcileReadDerivedUnread(
+            current.copy(
+                lastReadMessageIdHex = readMessageIdHex,
+                lastReadTimelineAt = readTimelineAt,
+            ),
+        )
+    val incomingCoversCurrentLast =
+        incoming.lastReadMessageIdHex?.equals(currentLast.messageIdHex, ignoreCase = true) == true
+    val windowMatchesCommittedCursor = readCompare == 0 && !incomingCoversCurrentLast
+    val windowKeepsAllUnread =
+        current.unreadCount >= incoming.unreadCount &&
+            current.unreadMentionCount >= incoming.unreadMentionCount
+    return when {
+        !hasReadDerivedUnread(incoming) -> MarkReadChatListRowMerge.Resolved(currentWithWatermark)
+        windowMatchesCommittedCursor && windowKeepsAllUnread -> MarkReadChatListRowMerge.Resolved(current)
+        incomingCoversCurrentLast ->
+            MarkReadChatListRowMerge.Resolved(
+                incoming.copy(
                     lastReadMessageIdHex = readMessageIdHex,
                     lastReadTimelineAt = readTimelineAt,
                 ),
             )
-        }
+        else -> MarkReadChatListRowMerge.RefreshRequired(currentWithWatermark)
     }
-    val (readTimelineAt, readMessageIdHex) = mergeMarkReadReadWatermark(current, incoming)
-    return incoming.copy(
-        lastMessage = incoming.lastMessage ?: current.lastMessage,
-        lastReadMessageIdHex = readMessageIdHex,
-        lastReadTimelineAt = readTimelineAt,
-    )
 }
 
 /**
