@@ -63,6 +63,40 @@ internal data class EmojiSection(
 )
 
 /**
+ * Groups bundled Unicode emoji into their eight static browse categories once per loaded entry list
+ * so updating recents or sets does not re-partition ~1,800 entries on Main.
+ */
+internal fun emojiUnicodeSections(entries: List<EmojiEntry>): List<EmojiSection> {
+    val byCategory =
+        entries
+            .filterNot { it.emoji.startsWith(':') && EmojiShortcodes.isShortcode(it.emoji) }
+            .groupBy { EmojiCategory.forDatasetGroup(it.group) }
+    return buildList {
+        for (category in EmojiCategory.entries) {
+            val emoji = byCategory[category].orEmpty()
+            if (emoji.isNotEmpty()) add(EmojiSection(category, emoji.map { it.emoji }))
+        }
+    }
+}
+
+/**
+ * Browse layout combining pre-grouped [unicodeSections] with dynamic [custom], [recents], and
+ * installed [sets] without re-grouping the Unicode dataset.
+ */
+internal fun emojiBrowseSectionsFromUnicode(
+    unicodeSections: List<EmojiSection>,
+    recents: List<String>,
+    custom: List<String>,
+    sets: List<EmojiSection> = emptyList(),
+): List<EmojiSection> =
+    buildList(unicodeSections.size + sets.size + 2) {
+        if (custom.isNotEmpty()) add(EmojiSection(EmojiCategory.Custom, custom))
+        if (recents.isNotEmpty()) add(EmojiSection(EmojiCategory.Recent, recents))
+        addAll(sets.filter { it.emoji.isNotEmpty() })
+        addAll(unicodeSections)
+    }
+
+/**
  * Browse layout: the user's emoji and recents first when there are any, then one section per emoji set,
  * then every populated Unicode category. Set emoji appear only in their set's section.
  */
@@ -71,21 +105,7 @@ internal fun emojiBrowseSections(
     recents: List<String>,
     custom: List<String>,
     sets: List<EmojiSection> = emptyList(),
-): List<EmojiSection> {
-    val byCategory =
-        entries
-            .filterNot { it.emoji.startsWith(':') && EmojiShortcodes.isShortcode(it.emoji) }
-            .groupBy { EmojiCategory.forDatasetGroup(it.group) }
-    return buildList {
-        if (custom.isNotEmpty()) add(EmojiSection(EmojiCategory.Custom, custom))
-        if (recents.isNotEmpty()) add(EmojiSection(EmojiCategory.Recent, recents))
-        addAll(sets.filter { it.emoji.isNotEmpty() })
-        for (category in EmojiCategory.entries) {
-            val emoji = byCategory[category].orEmpty()
-            if (emoji.isNotEmpty()) add(EmojiSection(category, emoji.map { it.emoji }))
-        }
-    }
-}
+): List<EmojiSection> = emojiBrowseSectionsFromUnicode(emojiUnicodeSections(entries), recents, custom, sets)
 
 /** Search results keep their rank order inside each section: pre-installed sets first, then categories. */
 internal fun emojiSearchSections(results: List<EmojiEntry>): List<EmojiSection> {

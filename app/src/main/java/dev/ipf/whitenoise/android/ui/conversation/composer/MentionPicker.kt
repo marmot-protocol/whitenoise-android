@@ -10,7 +10,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,10 @@ internal fun MentionPicker(
     modifier: Modifier = Modifier,
 ) {
     val motionEnabled = rememberSystemAnimationsEnabled()
+    val listState = rememberLazyListState()
+    val resultIds = remember(candidates) { candidates.map { it.accountIdHex } }
+    // A changed result set starts at the first match while keeping list state intact across keystrokes.
+    LaunchedEffect(resultIds) { listState.scrollToItem(0) }
     Surface(
         modifier =
             modifier
@@ -53,19 +58,16 @@ internal fun MentionPicker(
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = amoledOutlineBorder(),
     ) {
-        // A changed result set starts at the first match; profile artwork updates retain reading position.
-        key(candidates.map { it.accountIdHex }) {
-            WhiteNoiseLazyColumn(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = MentionPickerMaxHeight)
-                        .testTag(MENTION_PICKER_LIST_TAG),
-                state = rememberLazyListState(),
-            ) {
-                items(candidates, key = { it.accountIdHex }) { candidate ->
-                    MentionPickerRow(candidate, onPick)
-                }
+        WhiteNoiseLazyColumn(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = MentionPickerMaxHeight)
+                    .testTag(MENTION_PICKER_LIST_TAG),
+            state = listState,
+        ) {
+            items(candidates, key = { it.accountIdHex }, contentType = { "mention" }) { candidate ->
+                MentionPickerRow(candidate, onPick)
             }
         }
     }

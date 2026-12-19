@@ -120,6 +120,15 @@ internal interface ConversationDictationPlatform {
     /** Resolves and pins a new gesture; false asks for a provider before microphone access. */
     fun prepareProviderSelection(): Boolean = true
 
+    /**
+     * Resolves and pins a new gesture, calling [onPrepared] on Main with whether a provider was
+     * resolved. Synchronous test platforms inherit this default; Android offloads discovery off Main.
+     */
+    fun prepareProviderSelectionAsync(onPrepared: (Boolean) -> Unit): ConversationDictationTimeoutHandle {
+        onPrepared(runCatching(::prepareProviderSelection).getOrDefault(false))
+        return ConversationDictationTimeoutHandle {}
+    }
+
     /** Checks the already pinned identity without resolving preferences again. */
     fun pinnedRecognitionConfigured(): Boolean = recognitionConfigured()
 

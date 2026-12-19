@@ -1,4 +1,4 @@
-@file:Suppress("FunctionNaming", "MatchingDeclarationName")
+@file:Suppress("FunctionNaming", "MatchingDeclarationName", "TooManyFunctions")
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -164,36 +165,13 @@ internal fun ComposerAttachmentMenu(
     onRouteOrigin: (ComposerShortcut, Rect?) -> Unit = { _, _ -> },
     overlayBackRegistrar: ComposerOverlayBackRegistrar? = null,
 ) {
-    val items =
-        composerAttachmentMenuItems(
-            anchorBounds = anchorBounds,
-            onDismiss = onDismiss,
-            onCamera = onCamera,
-            onGallery = onGallery,
-            onFiles = onFiles,
-            onLocation = onLocation,
-            onUser = onUser,
-            onContact = onContact,
-            onPoll = onPoll,
-            onSticker = onSticker,
-            onVoiceNote = onVoiceNote,
-            onSearchGifs = onSearchGifs,
-            onInsertDateTime = onInsertDateTime,
-            textShortcuts = textShortcuts,
-            onCustomize = onCustomize,
-            onRouteOrigin = onRouteOrigin,
-        )
+    val hostView = LocalView.current
+    val textToolbar = LocalTextToolbar.current
     val density = LocalDensity.current
-    val position =
-        remember(anchorBounds, density) {
-            ComposerAttachmentMenuPositionProvider(
-                currentSourceBounds = anchorBounds,
-                gapPx = with(density) { 10.dp.roundToPx() },
-                edgePx = with(density) { 8.dp.roundToPx() },
-            )
-        }
+    val position = rememberAttachmentMenuPosition(anchorBounds, density)
     val queuedAction = remember(expanded) { QueuedComposerMenuAction() }
     val backRegistration = remember(overlayBackRegistrar) { overlayBackRegistrar?.let { it::register } }
+    prewarmEmojiDataEffect()
     KeyboardSafePopup(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -201,6 +179,27 @@ internal fun ComposerAttachmentMenu(
         backRegistration = backRegistration,
         consumeBack = queuedAction::cancel,
     ) {
+        val items =
+            composerAttachmentMenuItems(
+                hostView = hostView,
+                textToolbar = textToolbar,
+                anchorBounds = anchorBounds,
+                onDismiss = onDismiss,
+                onCamera = onCamera,
+                onGallery = onGallery,
+                onFiles = onFiles,
+                onLocation = onLocation,
+                onUser = onUser,
+                onContact = onContact,
+                onPoll = onPoll,
+                onSticker = onSticker,
+                onVoiceNote = onVoiceNote,
+                onSearchGifs = onSearchGifs,
+                onInsertDateTime = onInsertDateTime,
+                textShortcuts = textShortcuts,
+                onCustomize = onCustomize,
+                onRouteOrigin = onRouteOrigin,
+            )
         val popupMotion = this
         BoxWithConstraints {
             val menuMaxHeight =
@@ -230,14 +229,30 @@ internal fun ComposerAttachmentMenu(
     }
 }
 
+/** Remembers the menu position provider anchored to [anchorBounds] at [density]. */
+@Composable
+private fun rememberAttachmentMenuPosition(
+    anchorBounds: () -> IntRect,
+    density: androidx.compose.ui.unit.Density,
+): ComposerAttachmentMenuPositionProvider =
+    remember(anchorBounds, density) {
+        ComposerAttachmentMenuPositionProvider(
+            currentSourceBounds = anchorBounds,
+            gapPx = with(density) { 10.dp.roundToPx() },
+            edgePx = with(density) { 8.dp.roundToPx() },
+        )
+    }
+
+/** Builds the text-shortcut items shown inside the composer attachment popup. */
 @Composable
 private fun composerMenuTextItems(
+    hostView: View,
+    textToolbar: TextToolbar,
     textShortcuts: ComposerMenuTextShortcuts,
     anchorBounds: () -> IntRect,
     explain: @Composable (ComposerShortcut) -> Modifier,
 ): List<WhiteNoiseMenuItem> {
-    val textToolbar = LocalTextToolbar.current
-    val dictationOrigin = rememberMenuDictationOrigin()
+    val dictationOrigin = rememberMenuDictationOrigin(hostView)
     return listOfNotNull(
         textShortcuts.onCommands?.let {
             composerMenuShortcutItem(ComposerShortcut.Commands, explain(ComposerShortcut.Commands), onClick = it)
@@ -300,9 +315,9 @@ private class MenuDictationOrigin(
     }
 }
 
+/** Remembers dictation handoff origin anchored against the composer's [hostView]. */
 @Composable
-private fun rememberMenuDictationOrigin(): MenuDictationOrigin {
-    val hostView = LocalView.current
+private fun rememberMenuDictationOrigin(hostView: View): MenuDictationOrigin {
     val origin = LocalDictationLauncherOrigin.current
     val enabled = LocalControlHandoffEndpointCurrent.current
     return remember(hostView, origin, enabled) { MenuDictationOrigin(hostView, origin, enabled) }
@@ -367,9 +382,12 @@ private fun composerGiphyItem(
     )
 }
 
+/** Builds the full ordered list of items rendered inside [ComposerAttachmentMenu]. */
 @Composable
 @Suppress("LongParameterList")
 private fun composerAttachmentMenuItems(
+    hostView: View,
+    textToolbar: TextToolbar,
     anchorBounds: () -> IntRect,
     onDismiss: () -> Unit,
     onCamera: (() -> Unit)?,
@@ -408,7 +426,7 @@ private fun composerAttachmentMenuItems(
             }
         },
     ) + composerExtraItems(onPoll, onSticker, onVoiceNote, explain) +
-        composerMenuTextItems(textShortcuts, anchorBounds, explain) +
+        composerMenuTextItems(hostView, textToolbar, textShortcuts, anchorBounds, explain) +
         listOfNotNull(
             composerDateTimeItem(onInsertDateTime, onDismiss),
             onCustomize?.let { composerCustomizeItem(it, onDismiss) },

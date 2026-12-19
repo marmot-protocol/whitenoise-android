@@ -22,6 +22,26 @@ import dev.ipf.whitenoise.android.media.editor.PhotoStrokeMode
 import kotlin.math.hypot
 import kotlin.math.min
 
+/** Thread-confined reusable drawing scratch objects to avoid per-frame allocations during gestures. */
+private class PhotoEditorDrawScratch {
+    val matrix = Matrix()
+    val matrixValues = FloatArray(9)
+    val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val strokePaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+    val clearXfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+}
+
+private val editorDrawScratch = ThreadLocal.withInitial(::PhotoEditorDrawScratch)
+
+/**
+ * Draws the oriented preview bitmap, optional stroke overlay layer (skipped when no strokes exist
+ * to avoid an offscreen `saveLayer` allocation), and crop chrome.
+ */
 @Suppress("LongMethod") // Drawing all editor layers in one DrawScope prevents transform drift.
 internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEditorPreview(
     previewBitmap: Bitmap,
@@ -35,23 +55,8 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEditorPreview(
     transientWidth: Float,
     cropMode: Boolean,
 ) {
-    val affine = geometry.orientedBitmapToOutputAffine(previewBitmap.width, previewBitmap.height)
-    val matrix =
-        Matrix().apply {
-            setValues(
-                floatArrayOf(
-                    affine.scaleX * viewTransform.scale,
-                    affine.skewX * viewTransform.scale,
-                    viewTransform.offsetX + affine.translateX * viewTransform.scale,
-                    affine.skewY * viewTransform.scale,
-                    affine.scaleY * viewTransform.scale,
-                    viewTransform.offsetY + affine.translateY * viewTransform.scale,
-                    0f,
-                    0f,
-                    1f,
-                ),
-            )
-        }
+    val scratch = requireNotNull(editorDrawScratch.get())
+    val matrix = populatePreviewMatrix(scratch, geometry, previewBitmap, viewTransform)
     val outputLeft = viewTransform.offsetX
     val outputTop = viewTransform.offsetY
     val outputRight = outputLeft + geometry.outputSize.width * viewTransform.scale
@@ -60,24 +65,24 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEditorPreview(
         val native = canvas.nativeCanvas
         val checkpoint = native.save()
         native.clipRect(outputLeft, outputTop, outputRight, outputBottom)
-        native.drawBitmap(
-            previewBitmap,
-            matrix,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
-        )
+        native.drawBitmap(previewBitmap, matrix, scratch.bitmapPaint)
         native.restoreToCount(checkpoint)
     }
-    drawIntoCanvas { canvas ->
-        val native = canvas.nativeCanvas
-        val checkpoint = native.saveLayer(outputLeft, outputTop, outputRight, outputBottom, null)
-        native.clipRect(outputLeft, outputTop, outputRight, outputBottom)
-        committedRecipe.strokes.forEach { stroke ->
-            drawPreviewStroke(native, stroke.points, stroke.mode, stroke.colorArgb, stroke.widthFraction, geometry, viewTransform)
-        }
-        if (transientStroke.isNotEmpty()) {
-            drawPreviewStroke(native, transientStroke, transientMode, transientColor, transientWidth, geometry, viewTransform)
-        }
-        native.restoreToCount(checkpoint)
+    if (committedRecipe.strokes.isNotEmpty() || transientStroke.isNotEmpty()) {
+        drawEditorStrokesLayer(
+            outputLeft,
+            outputTop,
+            outputRight,
+            outputBottom,
+            committedRecipe,
+            transientStroke,
+            transientMode,
+            transientColor,
+            transientWidth,
+            geometry,
+            viewTransform,
+            scratch,
+        )
     }
     if (cropMode) {
         val crop = transientCrop ?: committedRecipe.crop
@@ -156,6 +161,77 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEditorPreview(
     }
 }
 
+/** Populates [scratch]'s reusable [Matrix] for the current oriented preview-to-view affine transform. */
+private fun populatePreviewMatrix(
+    scratch: PhotoEditorDrawScratch,
+    geometry: PhotoEditGeometry,
+    previewBitmap: Bitmap,
+    viewTransform: EditorViewTransform,
+): Matrix {
+    val affine = geometry.orientedBitmapToOutputAffine(previewBitmap.width, previewBitmap.height)
+    val values = scratch.matrixValues
+    values[0] = affine.scaleX * viewTransform.scale
+    values[1] = affine.skewX * viewTransform.scale
+    values[2] = viewTransform.offsetX + affine.translateX * viewTransform.scale
+    values[3] = affine.skewY * viewTransform.scale
+    values[4] = affine.scaleY * viewTransform.scale
+    values[5] = viewTransform.offsetY + affine.translateY * viewTransform.scale
+    values[6] = 0f
+    values[7] = 0f
+    values[8] = 1f
+    return scratch.matrix.apply { setValues(values) }
+}
+
+/** Draws committed and transient draw/erase strokes into an isolated layer so erasers clear strokes only. */
+@Suppress("LongParameterList")
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawEditorStrokesLayer(
+    outputLeft: Float,
+    outputTop: Float,
+    outputRight: Float,
+    outputBottom: Float,
+    committedRecipe: PhotoEditRecipe,
+    transientStroke: List<NormalizedPoint>,
+    transientMode: PhotoStrokeMode,
+    transientColor: Int,
+    transientWidth: Float,
+    geometry: PhotoEditGeometry,
+    viewTransform: EditorViewTransform,
+    scratch: PhotoEditorDrawScratch,
+) {
+    drawIntoCanvas { canvas ->
+        val native = canvas.nativeCanvas
+        val checkpoint = native.saveLayer(outputLeft, outputTop, outputRight, outputBottom, null)
+        native.clipRect(outputLeft, outputTop, outputRight, outputBottom)
+        committedRecipe.strokes.forEach { stroke ->
+            drawPreviewStroke(
+                native,
+                stroke.points,
+                stroke.mode,
+                stroke.colorArgb,
+                stroke.widthFraction,
+                geometry,
+                viewTransform,
+                scratch,
+            )
+        }
+        if (transientStroke.isNotEmpty()) {
+            drawPreviewStroke(
+                native,
+                transientStroke,
+                transientMode,
+                transientColor,
+                transientWidth,
+                geometry,
+                viewTransform,
+                scratch,
+            )
+        }
+        native.restoreToCount(checkpoint)
+    }
+}
+
+/** Draws one committed or in-progress preview stroke using reusable [scratch] paint state. */
+@Suppress("LongParameterList")
 private fun drawPreviewStroke(
     canvas: android.graphics.Canvas,
     points: List<NormalizedPoint>,
@@ -164,6 +240,7 @@ private fun drawPreviewStroke(
     widthFraction: Float,
     geometry: PhotoEditGeometry,
     viewTransform: EditorViewTransform,
+    scratch: PhotoEditorDrawScratch,
 ) {
     if (points.isEmpty()) return
     val mapped = points.map { geometry.orientedToOutput(it).let(viewTransform::outputToView) }
@@ -177,13 +254,10 @@ private fun drawPreviewStroke(
     val outputScale = geometry.outputSize.width / naturalWidth.coerceAtLeast(1f)
     val width = widthFraction * min(geometry.orientedSize.width, geometry.orientedSize.height) * outputScale * viewTransform.scale
     val paint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
+        scratch.strokePaint.apply {
             strokeWidth = width.coerceAtLeast(1f)
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
             this.color = color
-            if (mode == PhotoStrokeMode.Erase) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+            xfermode = if (mode == PhotoStrokeMode.Erase) scratch.clearXfermode else null
         }
     if (mapped.size == 1) {
         canvas.drawCircle(mapped[0].x, mapped[0].y, paint.strokeWidth / 2f, paint)

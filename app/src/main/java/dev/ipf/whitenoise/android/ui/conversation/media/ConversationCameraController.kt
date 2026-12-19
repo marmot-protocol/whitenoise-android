@@ -19,7 +19,10 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import dev.ipf.whitenoise.android.state.MediaQuality
 import java.io.OutputStream
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** The in-app camera's capture modes: a still photo, or a video recorded until it is stopped. */
@@ -36,6 +39,7 @@ internal enum class CameraMode {
 internal class ConversationCameraController(
     private val context: Context,
     private val outputs: CameraOutputs,
+    private val ioExecutor: Executor = defaultCameraIoExecutor,
 ) {
     private val mainExecutor = ContextCompat.getMainExecutor(context)
     private var provider: ProcessCameraProvider? = null
@@ -44,7 +48,9 @@ internal class ConversationCameraController(
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var recordingOutput: ParcelFileDescriptor? = null
+    private var startingRecording = false
     private var discardRecording = false
+    private var bindGeneration = 0L
     private var released = false
 
     /**
@@ -58,14 +64,33 @@ internal class ConversationCameraController(
         front: Boolean,
         onUnavailable: () -> Unit,
     ) {
+        val generation = ++bindGeneration
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener(
             {
                 val cameraProvider = runCatching { future.get() }.getOrNull()
                 when {
-                    released -> Unit
+                    released || bindGeneration != generation -> Unit
                     cameraProvider == null -> onUnavailable()
-                    else -> bindUseCases(cameraProvider, owner, previewView, mode, front, onUnavailable)
+                    mode == CameraMode.Photo ->
+                        bindUseCases(cameraProvider, owner, previewView, mode, front, null, onUnavailable)
+                    else ->
+                        ioExecutor.execute {
+                            val quality = resolveCameraMediaQuality(context)
+                            mainExecutor.execute {
+                                if (!released && bindGeneration == generation) {
+                                    bindUseCases(
+                                        cameraProvider,
+                                        owner,
+                                        previewView,
+                                        mode,
+                                        front,
+                                        quality,
+                                        onUnavailable,
+                                    )
+                                }
+                            }
+                        }
                 }
             },
             mainExecutor,
@@ -73,12 +98,14 @@ internal class ConversationCameraController(
     }
 
     /** Unbinds this screen's earlier use cases, then binds the preview with the one capture use case [mode] needs. */
+    @Suppress("LongParameterList")
     private fun bindUseCases(
         cameraProvider: ProcessCameraProvider,
         owner: LifecycleOwner,
         previewView: PreviewView,
         mode: CameraMode,
         front: Boolean,
+        videoQuality: MediaQuality?,
         onUnavailable: () -> Unit,
     ) {
         provider = cameraProvider
@@ -93,7 +120,7 @@ internal class ConversationCameraController(
                         .also { imageCapture = it }
                 CameraMode.Video ->
                     VideoCapture
-                        .withOutput(buildCameraVideoRecorder(resolveCameraMediaQuality(context)))
+                        .withOutput(buildCameraVideoRecorder(videoQuality ?: MediaQuality.DEFAULT))
                         .also { videoCapture = it }
             }
         val selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
@@ -109,56 +136,86 @@ internal class ConversationCameraController(
         }
     }
 
-    /** Writes one photo into the photo output, turned to [rotation], then runs [onSaved] or [onError]. */
+    /** Writes one photo into the photo output, opening and closing the output stream off Main. */
     fun takePhoto(
         rotation: Int,
         onSaved: () -> Unit,
         onError: () -> Unit,
     ) {
         val capture = imageCapture
-        val stream = runCatching { context.contentResolver.openOutputStream(outputs.photo, "wt") }.getOrNull()
-        if (capture == null || stream == null) {
-            stream?.closeQuietly()
+        if (capture == null || released) {
             onError()
             return
         }
-        capture.targetRotation = rotation
-        capture.takePicture(
-            ImageCapture.OutputFileOptions.Builder(stream).build(),
-            mainExecutor,
-            object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    stream.closeQuietly()
-                    if (!released) onSaved()
-                }
-
-                override fun onError(exception: ImageCaptureException) {
-                    stream.closeQuietly()
+        ioExecutor.execute {
+            val stream = runCatching { context.contentResolver.openOutputStream(outputs.photo, "wt") }.getOrNull()
+            mainExecutor.execute {
+                if (released || imageCapture !== capture || stream == null) {
+                    stream?.let { closeStreamOffMain(it) }
                     if (!released) onError()
+                    return@execute
                 }
-            },
-        )
+                capture.targetRotation = rotation
+                capture.takePicture(
+                    ImageCapture.OutputFileOptions.Builder(stream).build(),
+                    mainExecutor,
+                    object : ImageCapture.OnImageSavedCallback {
+                        /** Closes the photo output stream off Main before signaling capture success. */
+                        override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                            closeStreamOffMain(stream) { if (!released) onSaved() }
+                        }
+
+                        /** Closes the photo output stream off Main before signaling capture failure. */
+                        override fun onError(exception: ImageCaptureException) {
+                            closeStreamOffMain(stream) { if (!released) onError() }
+                        }
+                    },
+                )
+            }
+        }
     }
 
     /**
-     * Records into the video output, turned to [rotation] and with sound only when microphone access is granted.
-     * [onSeconds] reports the recorded length; [onFinished] reports whether a usable video was written, once the
-     * recording stops. Returns false when recording could not start.
+     * Records into the video output, opening and closing its descriptor off Main and capturing sound
+     * only when microphone access is granted. Returns false when recording cannot start.
      */
-    @SuppressLint("MissingPermission") // Sound is enabled only after the RECORD_AUDIO check below.
     fun startRecording(
         rotation: Int,
         onSeconds: (Long) -> Unit,
         onFinished: (Boolean) -> Unit,
     ): Boolean {
-        val capture = videoCapture
-        val output = runCatching { context.contentResolver.openFileDescriptor(outputs.video, "rwt") }.getOrNull()
-        if (capture == null || output == null || recording != null) {
-            output?.closeQuietly()
-            return false
+        val capture = videoCapture?.takeIf { canStartRecording() } ?: return false
+        startingRecording = true
+        discardRecording = false
+        ioExecutor.execute {
+            val output = runCatching { context.contentResolver.openFileDescriptor(outputs.video, "rwt") }.getOrNull()
+            mainExecutor.execute {
+                startingRecording = false
+                beginPreparedRecording(capture, output, rotation, onSeconds, onFinished)
+            }
+        }
+        return true
+    }
+
+    /** True when no recording is active or starting and the controller has not been released. */
+    private fun canStartRecording(): Boolean = recording == null && !startingRecording && !released
+
+    /** Starts CameraX recording for [output] if still current, else closes [output] off Main. */
+    @SuppressLint("MissingPermission") // Sound is enabled only after the RECORD_AUDIO check below.
+    private fun beginPreparedRecording(
+        capture: VideoCapture<Recorder>,
+        output: ParcelFileDescriptor?,
+        rotation: Int,
+        onSeconds: (Long) -> Unit,
+        onFinished: (Boolean) -> Unit,
+    ) {
+        val aborted = released || discardRecording || videoCapture !== capture
+        if (aborted || output == null) {
+            output?.let { closeDescriptorOffMain(it) }
+            if (!released && !discardRecording) onFinished(false)
+            return
         }
         capture.targetRotation = rotation
-        discardRecording = false
         recordingOutput = output
         val options = FileDescriptorOutputOptions.Builder(output).setFileSizeLimit(MAX_RECORDING_BYTES).build()
         val pending = capture.output.prepareRecording(context, options)
@@ -172,28 +229,35 @@ internal class ConversationCameraController(
                     else -> Unit
                 }
             }
-        return true
     }
 
-    /** Closes the finished recording's output and reports it, unless it was discarded. */
+    /** Closes the finished recording's output off Main and reports usability once the FD closes. */
     private fun finishRecording(
         event: VideoRecordEvent.Finalize,
         onFinished: (Boolean) -> Unit,
     ) {
         recording = null
-        recordingOutput?.closeQuietly()
+        val output = recordingOutput
         recordingOutput = null
-        if (!discardRecording && !released) onFinished(finalizedRecordingIsUsable(event.error))
+        val shouldNotify = !discardRecording && !released
+        val usable = finalizedRecordingIsUsable(event.error)
+        if (output != null) {
+            closeDescriptorOffMain(output) { if (shouldNotify && !released) onFinished(usable) }
+        } else if (shouldNotify) {
+            onFinished(usable)
+        }
     }
 
     /** Stops the recording in progress; its result arrives through [startRecording]'s `onFinished`. */
     fun stopRecording() {
+        if (startingRecording) discardRecording = true
         recording?.stop()
     }
 
     /** Unbinds the camera and discards any recording in progress. Later callbacks are ignored. */
     fun release() {
         released = true
+        bindGeneration++
         discardRecording = true
         recording?.stop()
         runCatching { provider?.unbind(*bound) }
@@ -201,6 +265,35 @@ internal class ConversationCameraController(
         provider = null
         imageCapture = null
         videoCapture = null
+    }
+
+    /** Closes [stream] on [ioExecutor] and optionally posts [onClosed] back to Main. */
+    private fun closeStreamOffMain(
+        stream: OutputStream,
+        onClosed: (() -> Unit)? = null,
+    ) {
+        ioExecutor.execute {
+            stream.closeQuietly()
+            onClosed?.let { callback -> mainExecutor.execute { callback() } }
+        }
+    }
+
+    /** Closes [descriptor] on [ioExecutor] and optionally posts [onClosed] back to Main. */
+    private fun closeDescriptorOffMain(
+        descriptor: ParcelFileDescriptor,
+        onClosed: (() -> Unit)? = null,
+    ) {
+        ioExecutor.execute {
+            descriptor.closeQuietly()
+            onClosed?.let { callback -> mainExecutor.execute { callback() } }
+        }
+    }
+
+    private companion object {
+        val defaultCameraIoExecutor: Executor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "camera-io").apply { isDaemon = true }
+            }
     }
 }
 

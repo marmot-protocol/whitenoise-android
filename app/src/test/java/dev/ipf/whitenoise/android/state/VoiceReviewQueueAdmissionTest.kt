@@ -69,6 +69,7 @@ class VoiceReviewQueueAdmissionTest {
                                 onQueued(queued != null)
                             }
                     },
+                    deleteDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 ).also { reviews += it }
             try {
                 controller.retryMembers()

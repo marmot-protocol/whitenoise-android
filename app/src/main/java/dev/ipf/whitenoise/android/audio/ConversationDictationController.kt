@@ -654,15 +654,7 @@ internal class ConversationDictationController internal constructor(
         }
         DictationDiagnostics.activeSession = sessionId
         DictationDiagnostics.record("event=session_started session=$sessionId mode=${mode.name}")
-        if (!runCatching(platform::prepareProviderSelection).getOrDefault(false)) {
-            state = ConversationDictationState.ProviderSelectionRequired(sessionId, target)
-            return true
-        }
-        pendingDisclosureForCurrentProvider(sessionId, target, providerDisclosureAccepted)?.let { pending ->
-            state = pending
-            return true
-        }
-        startTarget(sessionId, target)
+        prepareAndStartTarget(sessionId, target, providerDisclosureAccepted)
         return true
     }
 

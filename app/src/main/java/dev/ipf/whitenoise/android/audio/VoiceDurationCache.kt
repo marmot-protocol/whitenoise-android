@@ -26,6 +26,19 @@ internal class VoiceDurationCache {
         if (durationMs > 0 && generation.get() == capturedGeneration) entries.put(path, durationMs)
     }
 
+    /** Returns [reported] (recording it when positive) or falls back to the cached clip duration. */
+    fun resolveInitialDuration(
+        path: String,
+        reported: Int,
+        capturedGeneration: Long,
+    ): Int {
+        if (reported > 0) {
+            putIfCurrent(path, reported, capturedGeneration)
+            return reported
+        }
+        return get(path) ?: 0
+    }
+
     /** Advances the generation counter and evicts all cached clip durations. */
     fun clear() {
         generation.incrementAndGet()

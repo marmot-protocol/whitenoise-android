@@ -196,25 +196,27 @@ internal class VoiceNoteSessionOwner(
         return current == file || (recovering && file == null && current == restoredFiles[key])
     }
 
-    /** Commits Discard for exactly the published draft [file] before clearing its presentation. */
+    /** Commits Discard for exactly the published draft [file] and unlinks its files on [io]. */
     fun consume(
         key: VoiceNoteKey,
         file: File,
     ): Boolean {
-        if (drafts[key]?.file != file || !store.delete(key, file)) return false
+        if (drafts[key]?.file != file || !store.markDeleted(key, file)) return false
         drafts.remove(key)
         restoredFiles.remove(key)
+        scope.launch(io) { store.finishConsumption(key) }
         return true
     }
 
-    /** The queue can take ownership only after the exact draft can no longer be recovered as unsent. */
+    /** Commits queue retirement for [file] and unlinks its files on [io]. */
     fun consumeForQueue(
         key: VoiceNoteKey,
         file: File,
     ): Boolean {
-        if (drafts[key]?.file != file || !store.consumeAccepted(key, file)) return false
+        if (drafts[key]?.file != file || !store.markAccepted(key, file)) return false
         drafts.remove(key)
         restoredFiles.remove(key)
+        scope.launch(io) { store.finishConsumption(key) }
         return true
     }
 

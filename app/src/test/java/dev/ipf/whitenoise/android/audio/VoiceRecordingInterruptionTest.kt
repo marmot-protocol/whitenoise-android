@@ -234,6 +234,7 @@ class VoiceRecordingInterruptionTest {
                 assertTrue(completed.isEmpty())
 
                 assertTrue(controller.resume())
+                runCurrent()
                 assertEquals(1, ttsSurrenders)
                 assertFalse(controller.isPaused)
                 assertEquals(1, session.resumes)
@@ -247,6 +248,37 @@ class VoiceRecordingInterruptionTest {
                 assertEquals(1, session.stops)
                 assertEquals(1, completed.size)
                 assertFalse(controller.isPaused)
+            }
+        }
+
+    /** Rapid pause-resume-pause before the recorder thread drains applies only net state transitions. */
+    @Test
+    fun rapidPauseResumePauseSkipsRedundantNativeTransitions() =
+        runTest {
+            val recorderThread = HeldDispatcher()
+            withRecording(recorderDispatcher = recorderThread) {
+                controller.start()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                val session = sessions.single()
+
+                controller.pauseCapture()
+                assertTrue(controller.resume())
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                assertEquals("cancelled pause before dispatch must not pause natively", 0, session.pauses)
+                assertEquals("redundant resume must not call native resume", 0, session.resumes)
+
+                controller.pauseCapture()
+                assertTrue(controller.resume())
+                controller.pauseCapture()
+                runCurrent()
+                recorderThread.runQueued()
+                runCurrent()
+                assertEquals("pause-resume-pause must call native pause once", 1, session.pauses)
+                assertEquals("pause-resume-pause must not call native resume", 0, session.resumes)
             }
         }
 

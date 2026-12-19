@@ -98,6 +98,7 @@ internal sealed interface ViewerPageLoadOutcome {
     data class ReuseOriginal(
         val inspection: ImageInspection?,
         val original: ViewerOriginalImage?,
+        val deferredRasterSource: ViewerDeferredRasterSource? = null,
     ) : ViewerPageLoadOutcome
 
     data class Ready(
@@ -105,6 +106,7 @@ internal sealed interface ViewerPageLoadOutcome {
         val inspection: ImageInspection?,
         val original: ViewerOriginalImage?,
         val singlePassGif: Boolean = false,
+        val deferredRasterSource: ViewerDeferredRasterSource? = null,
     ) : ViewerPageLoadOutcome
 
     data class TooLarge(
@@ -189,6 +191,10 @@ private suspend fun decodeExplicitViewerGif(
     }
 }
 
+/**
+ * Loads a standard fullscreen viewer page. Non-SVG raster images skip eager [inspectViewerSource]
+ * and run a single isolated decode IPC, deferring source inspection until the user zooms past 1x.
+ */
 @Suppress("LongParameterList", "ReturnCount")
 private suspend fun loadStandardViewerPageOutcome(
     data: ByteArray,
@@ -200,13 +206,25 @@ private suspend fun loadStandardViewerPageOutcome(
     animateCurrent: Boolean,
     precomputedAdmission: AnimationSourceAdmission,
 ): ViewerPageLoadOutcome {
-    val inspectedSource = inspectViewerSource(data, precomputedAdmission = precomputedAdmission)
+    val needsEagerInspect = !isVerifiedRasterMagicBytes(data)
+    val inspectedSource =
+        if (needsEagerInspect) {
+            inspectViewerSource(data, precomputedAdmission = precomputedAdmission)
+        } else {
+            null
+        }
     val inspected = inspectedSource?.image
     val isVector = inspected?.mime == "image/svg+xml"
-    val staticSource = inspectedSource?.staticSource == true
+    val staticSource =
+        if (needsEagerInspect) {
+            inspectedSource?.staticSource == true
+        } else {
+            precomputedAdmission is AnimationSourceAdmission.NotAnimation
+        }
     val source = inspected?.takeIf { staticSource }?.let { ViewerOriginalImage(data, it, domain) }
+    val deferredRaster = if (!needsEagerInspect && staticSource) ViewerDeferredRasterSource(data, domain) else null
     if (hasExistingPresentation && !promoteAnimation && !replaceTerminatedAnimation) {
-        return ViewerPageLoadOutcome.ReuseOriginal(inspected, source)
+        return ViewerPageLoadOutcome.ReuseOriginal(inspected, source, deferredRaster)
     }
     val decoded =
         if (isVector && source != null) {
@@ -227,7 +245,7 @@ private suspend fun loadStandardViewerPageOutcome(
             // Queue the asynchronous texture upload before the next draw needs these pixels.
             decoded.bitmap.prepareToDraw()
         }
-        ViewerPageLoadOutcome.Ready(decoded, inspected, source)
+        ViewerPageLoadOutcome.Ready(decoded, inspected, source, deferredRasterSource = deferredRaster)
     } else {
         ViewerPageLoadOutcome.Failed
     }

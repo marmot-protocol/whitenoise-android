@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -257,18 +259,23 @@ internal fun rememberReactionDetailsMeasuredContentWidth(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val peak = remember { PeakWidthHolder() }
-    val resolvedNames =
-        participants
-            .asSequence()
-            .filter { viewerAccountId?.equals(it.sender, ignoreCase = true) != true }
-            .mapNotNull { participant ->
-                val displayName = appState.displayNameForAccount(viewerAccountRef, participant.sender)
-                val npub = if (displayName.isNotBlank()) appState.npubForDisplay(participant.sender) else ""
-                displayName.takeIf { it.isNotBlank() && !abbreviatesPublicKey(it, npub) }
-            }.distinct()
-            .toList()
+    val resolvedNames by remember(participants, viewerAccountId, viewerAccountRef, appState) {
+        derivedStateOf {
+            participants
+                .asSequence()
+                .filter { viewerAccountId?.equals(it.sender, ignoreCase = true) != true }
+                .mapNotNull { participant ->
+                    val displayName = appState.displayNameForAccount(viewerAccountRef, participant.sender)
+                    val npub = if (displayName.isNotBlank()) appState.npubForDisplay(participant.sender) else ""
+                    displayName.takeIf { it.isNotBlank() && !abbreviatesPublicKey(it, npub) }
+                }.distinct()
+                .take(MAX_MEASURED_REACTOR_NAMES)
+                .toList()
+        }
+    }
     val currentWidth =
         remember(resolvedNames, bodyStyle, density, textMeasurer) {
+            if (peak.width >= ReactionDetailsExpandedMaxWidth) return@remember peak.width
             val maxUsefulPx =
                 with(density) { (ReactionDetailsExpandedMaxWidth - ReactionDetailsRowChromeWidth).roundToPx() }
                     .coerceAtLeast(0)
@@ -309,3 +316,6 @@ internal val ReactionDetailsExpandedMaxWidth = 360.dp
 
 /** Horizontal chrome inside a participant row (outer padding, row padding, 40 dp avatar, gaps, trailing emoji). */
 private val ReactionDetailsRowChromeWidth = 128.dp
+
+/** Bounds text measurement on large group reactions while still covering any visible initial viewport. */
+private const val MAX_MEASURED_REACTOR_NAMES = 40

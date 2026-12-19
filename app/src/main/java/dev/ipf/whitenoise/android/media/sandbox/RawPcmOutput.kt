@@ -18,6 +18,8 @@ internal class RawPcmOutput(
         AndroidRawPcmDevice(rate, channels, attributes),
     )
 
+    override val offMainTeardown: Boolean get() = device.offMainTeardown
+
     private val frameBytes = channels * Short.SIZE_BYTES
     private val queue: RawPcmDeviceQueue
     private lateinit var segment: RawSonicSegment

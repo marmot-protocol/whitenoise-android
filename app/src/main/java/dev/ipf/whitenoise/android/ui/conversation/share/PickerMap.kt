@@ -3,18 +3,22 @@ package dev.ipf.whitenoise.android.ui.conversation.share
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -147,7 +151,7 @@ internal fun PickerMap(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val palette = pickerMapPalette()
-    val mapView = remember { createPickerMapView(context) }
+    val mapViewState = rememberDeferredPickerMapView(context)
     val tileCacheDisabled by pickerMapTileCacheDisabled.collectAsState()
     val loadsMapData = online && tileCacheDisabled
     val styleJson = remember(palette, loadsMapData) { pickerMapStyleJson(palette, loadsMapData) }
@@ -155,10 +159,16 @@ internal fun PickerMap(
     val currentOnUserPan by rememberUpdatedState(onUserPan)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
 
-    DisposableEffect(mapView, lifecycleOwner) {
+    val mounted = mapViewState.value
+    if (mounted == null) {
+        Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerLow))
+        return
+    }
+
+    DisposableEffect(mounted, lifecycleOwner) {
         var disposed = false
         var userGesture = false
-        mapView.getMapAsync { ready ->
+        mounted.getMapAsync { ready ->
             if (disposed) return@getMapAsync
             ready.addOnCameraMoveStartedListener { reason ->
                 userGesture = reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
@@ -169,15 +179,16 @@ internal fun PickerMap(
             controller.attach(ready)
             map = ready
         }
-        val lifecycle = PickerMapLifecycle(mapView.lifecycleTarget())
+        val lifecycle = PickerMapLifecycle(mounted.lifecycleTarget())
         lifecycleOwner.lifecycle.addObserver(lifecycle)
         lifecycle.moveTo(lifecycleOwner.lifecycle.currentState)
         val memory =
             object : ComponentCallbacks2 {
                 override fun onConfigurationChanged(newConfig: Configuration) = Unit
 
+                /** Forwards system low-memory pressure to the mounted MapLibre view. */
                 @Deprecated("Deprecated in Java")
-                override fun onLowMemory() = mapView.onLowMemory()
+                override fun onLowMemory() = mounted.onLowMemory()
 
                 override fun onTrimMemory(level: Int) = Unit
             }
@@ -188,11 +199,34 @@ internal fun PickerMap(
             lifecycleOwner.lifecycle.removeObserver(lifecycle)
             controller.detach()
             map = null
+            if (mapViewState.value === mounted) mapViewState.value = null
             lifecycle.moveTo(Lifecycle.State.CREATED)
-            mapView.onDestroy()
+            mounted.onDestroy()
         }
     }
     LaunchedEffect(map, styleJson) { map?.setStyle(Style.Builder().fromJson(styleJson)) }
 
-    AndroidView(factory = { mapView }, modifier = modifier.onTouchStart { currentOnGestureStart() })
+    AndroidView(factory = { mounted }, modifier = modifier.onTouchStart { currentOnGestureStart() })
+}
+
+/**
+ * Defers native [MapView] creation until after the dialog's first frame and destroys the created
+ * instance if composition leaves before the mount [DisposableEffect] takes ownership.
+ */
+@Composable
+private fun rememberDeferredPickerMapView(context: Context): MutableState<MapView?> {
+    val mapView = remember(context) { mutableStateOf<MapView?>(null) }
+    LaunchedEffect(context) {
+        withFrameNanos { }
+        mapView.value = createPickerMapView(context)
+    }
+    DisposableEffect(context) {
+        onDispose {
+            mapView.value?.let { unmounted ->
+                mapView.value = null
+                unmounted.onDestroy()
+            }
+        }
+    }
+    return mapView
 }

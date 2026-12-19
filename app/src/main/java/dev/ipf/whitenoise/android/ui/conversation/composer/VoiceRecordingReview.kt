@@ -7,8 +7,11 @@ import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
@@ -109,11 +112,19 @@ internal class VoiceRecordingReview(
     private val onReviewPresenceChanged: (Boolean) -> Unit = {},
     private val onSendInterrupted: () -> Unit = {},
     private val onDiscardFailure: () -> Unit = {},
-    private val onAcceptedFile: (File) -> Unit = { deleteFile(it) },
+    private val onAcceptedFile: ((File) -> Unit)? = null,
     val waveformDomain: dev.ipf.whitenoise.android.media.sandbox.AutomaticAvDomain? = null,
     private val accountRef: String? = null,
     private val groupIdHex: String? = null,
+    private val deleteDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    private val deleteScope = CoroutineScope(SupervisorJob() + deleteDispatcher)
+
+    /** Deletes [file] off Main via [deleteDispatcher] so review disposal/rejections never block UI. */
+    private fun deleteFileAsync(file: File) {
+        deleteScope.launch { runCatching { deleteFile(file) } }
+    }
+
     var clip: VoiceReviewClip? by mutableStateOf(null)
         private set
     var isSending: Boolean by mutableStateOf(false)
@@ -128,7 +139,7 @@ internal class VoiceRecordingReview(
         durationMs: Long,
     ): Boolean {
         if (!isCurrent() || durationMs <= 0L) {
-            deleteFile(file)
+            deleteFileAsync(file)
             return false
         }
         clip?.let { discard(it) }
@@ -187,7 +198,7 @@ internal class VoiceRecordingReview(
     fun discard(expected: VoiceReviewClip): Boolean {
         if (clip !== expected) return false
         clearClip(expected)
-        deleteFile(expected.file)
+        deleteFileAsync(expected.file)
         return true
     }
 
@@ -262,7 +273,7 @@ internal class VoiceRecordingReview(
         if (accepted) {
             clip = null
             onReviewPresenceChanged(false)
-            onAcceptedFile(expected.file)
+            onAcceptedFile?.invoke(expected.file) ?: deleteFileAsync(expected.file)
         } else if (isCurrent()) {
             onSendFailure()
         }

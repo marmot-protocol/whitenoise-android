@@ -7,6 +7,9 @@ internal interface RawPcmSink : AutoCloseable {
     val sampleRate: Int
     val channels: Int
 
+    /** Whether hardware teardown (`pause` and `close`) must dispatch off Main to avoid AudioFlinger stalls. */
+    val offMainTeardown: Boolean get() = false
+
     /**
      * Returns the number of selected PCM bytes consumed; callers retain any unconsumed suffix for the next
      * attempt.

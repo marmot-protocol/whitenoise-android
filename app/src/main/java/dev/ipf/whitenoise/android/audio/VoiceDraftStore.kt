@@ -264,13 +264,31 @@ internal class VoiceDraftStore(
     fun delete(
         key: VoiceNoteKey,
         file: File,
-    ): Boolean = consume(key, file, accepted = false)
+    ): Boolean = consume(key, file, accepted = false, finishNow = true)
 
     /** Commits retirement for queue admission, using the take as a marker if the ordinary marker cannot be written. */
     fun consumeAccepted(
         key: VoiceNoteKey,
         file: File,
-    ): Boolean = consume(key, file, accepted = true)
+    ): Boolean = consume(key, file, accepted = true, finishNow = true)
+
+    /** Durably marks [file] discarded so file unlinking can finish off Main via [finishConsumption]. */
+    fun markDeleted(
+        key: VoiceNoteKey,
+        file: File,
+    ): Boolean = consume(key, file, accepted = false, finishNow = false)
+
+    /** Durably marks [file] queue-accepted so file unlinking can finish off Main via [finishConsumption]. */
+    fun markAccepted(
+        key: VoiceNoteKey,
+        file: File,
+    ): Boolean = consume(key, file, accepted = true, finishNow = false)
+
+    /** Finishes deleting audio, index, and marker files for a chat already marked consumed; call off Main. */
+    fun finishConsumption(key: VoiceNoteKey): Boolean {
+        val dir = directory(key)
+        return synchronized(chatLockFor(dir)) { finishConsumption(dir) }
+    }
 
     /** Commits consumption of the selected take before letting cleanup touch either draft index. */
     @Suppress("ReturnCount") // Reject stale drafts and failed consumption before cleanup.
@@ -278,6 +296,7 @@ internal class VoiceDraftStore(
         key: VoiceNoteKey,
         file: File,
         accepted: Boolean,
+        finishNow: Boolean,
     ): Boolean {
         val dir = directory(key)
         return synchronized(chatLockFor(dir)) {
@@ -289,7 +308,7 @@ internal class VoiceDraftStore(
             if (!marked && !(accepted && runCatching { file.renameTo(File(dir, ACCEPTED)) }.getOrDefault(false))) {
                 return@synchronized false
             }
-            finishConsumption(dir)
+            if (finishNow) finishConsumption(dir)
             true
         }
     }

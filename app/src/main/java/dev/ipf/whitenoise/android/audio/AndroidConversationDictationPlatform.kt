@@ -21,6 +21,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import dev.ipf.whitenoise.android.state.ConversationDictationPreferences
 import dev.ipf.whitenoise.android.state.reconcileSavedDictationProvider
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -172,14 +174,22 @@ internal class AndroidConversationDictationPlatform(
         return access
     }
 
-    override fun prepareProviderSelection(): Boolean {
+    /** Immutable snapshot of a resolved provider selection computed off Main or synchronously. */
+    private data class PreparedDictationProvider(
+        val provider: ConversationDictationProviderChoice?,
+        val canRecord: Boolean,
+        val supportsContinuous: Boolean,
+    )
+
+    /** Resolves installed speech providers and computes the selected provider snapshot. */
+    private fun computePreparedProvider(): PreparedDictationProvider {
         val choices = discoverConversationDictationProviders(context).flatMap { it.choices }
         val storedSelection = dictationPreferences.current().providerSelection
         // An update changes only the version, so the same component keeps the person's choice.
         val saved = reconcileSavedDictationProvider(dictationPreferences, choices)
         val stale = storedSelection != null && saved == null
         val androidSelected = selectedRecognitionService()
-        sessionProvider =
+        val resolved =
             if (stale) {
                 // A removed explicit choice never falls back to an arbitrary provider; only the default
                 // offline engine or Android's own selection can replace it.
@@ -191,13 +201,45 @@ internal class AndroidConversationDictationPlatform(
             } else {
                 resolveConversationDictationProvider(androidSelected, saved, choices)
             }
-        sessionRecognitionService = sessionProvider?.service
-        sessionProviderCanRecord = providerCanRecord(sessionRecognitionService)
-        sessionProviderSupportsContinuous =
-            sessionProvider?.verifiedOffline == true &&
-            sessionRecognitionService?.let(context.packageManager::supportsContinuousCallerAudio) == true
+        val service = resolved?.service
+        val canRecord = providerCanRecord(service)
+        val supportsContinuous =
+            resolved?.verifiedOffline == true &&
+                service?.let(context.packageManager::supportsContinuousCallerAudio) == true
+        return PreparedDictationProvider(resolved, canRecord, supportsContinuous)
+    }
+
+    /** Commits a resolved provider snapshot into this platform's pinned session fields. */
+    private fun applyPreparedProvider(prepared: PreparedDictationProvider): Boolean {
+        sessionProvider = prepared.provider
+        sessionRecognitionService = prepared.provider?.service
+        sessionProviderCanRecord = prepared.canRecord
+        sessionProviderSupportsContinuous = prepared.supportsContinuous
         providerPrepared = true
         return sessionProvider != null
+    }
+
+    /** Resolves installed dictation providers synchronously and pins the selected provider for this session. */
+    override fun prepareProviderSelection(): Boolean = applyPreparedProvider(computePreparedProvider())
+
+    /**
+     * Runs PackageManager provider discovery off Main on a dedicated single-thread executor and
+     * applies the pinned result back on the main thread unless the returned handle was cancelled.
+     */
+    override fun prepareProviderSelectionAsync(onPrepared: (Boolean) -> Unit): ConversationDictationTimeoutHandle {
+        val handler = Handler(Looper.getMainLooper())
+        val cancelled = AtomicBoolean(false)
+        discoveryExecutor.execute {
+            if (cancelled.get()) return@execute
+            val prepared = runCatching(::computePreparedProvider).getOrNull()
+            handler.post {
+                if (!cancelled.get()) {
+                    val ready = prepared?.let(::applyPreparedProvider) ?: false
+                    onPrepared(ready)
+                }
+            }
+        }
+        return ConversationDictationTimeoutHandle { cancelled.set(true) }
     }
 
     /** Legacy preflight callers also explicitly begin a fresh provider resolution. */
@@ -215,12 +257,12 @@ internal class AndroidConversationDictationPlatform(
 
     override fun pinnedProviderStillAvailable(): Boolean = pinnedProviderAvailable()
 
-    private fun pinnedProviderAvailable(): Boolean =
-        sessionProvider?.let { pinned ->
-            discoverConversationDictationProviders(context).flatMap { it.choices }.any { current ->
-                pinned.sameInstallation(current) && current.offlineInstallation == pinned.offlineInstallation
-            }
-        } ?: false
+    /** Verifies only [sessionProvider]'s installation, signer, and component state without rescanning all packages. */
+    private fun pinnedProviderAvailable(): Boolean {
+        val pinned = sessionProvider ?: return false
+        return providerInstallationIsCurrent(pinned) &&
+            context.packageManager.isPinnedDictationChoiceRunnable(context, pinned)
+    }
 
     /** Resolves the speech provider once per session and returns it, or null when none is usable. */
     private fun preparedProvider(): ConversationDictationProviderChoice? {
@@ -474,5 +516,12 @@ internal class AndroidConversationDictationPlatform(
         if (this == null) return "component=none"
         val versionCode = providerVersionCode(packageName)
         return "component=${flattenToShortString()} version_code=${versionCode ?: "unknown"}"
+    }
+
+    private companion object {
+        val discoveryExecutor: Executor =
+            Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "dictation-discovery").apply { isDaemon = true }
+            }
     }
 }

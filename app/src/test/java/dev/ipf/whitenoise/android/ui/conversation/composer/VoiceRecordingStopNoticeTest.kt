@@ -186,6 +186,7 @@ class VoiceRecordingStopNoticeTest {
             { true },
             { _, _, _, _ -> error("automatic interruption must not send") },
             playback = NoPlayback,
+            deleteDispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
         )
 
     /** This test never asks the native player to acquire audio focus. */

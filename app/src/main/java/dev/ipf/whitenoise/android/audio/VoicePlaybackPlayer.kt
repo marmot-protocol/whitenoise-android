@@ -65,6 +65,11 @@ internal interface VoicePlaybackPlayer {
      */
     fun setOnErrorListener(listener: (VoicePlaybackPlayer, Int, Int) -> Boolean)
 
+    /**
+     * Installs an optional listener invoked when the live stream reports a positive duration in milliseconds.
+     */
+    fun setOnDurationChangedListener(listener: (VoicePlaybackPlayer, Int) -> Unit) = Unit
+
     /** Preparation runs off Main and returns one owned player or throws without retaining it. */
     fun interface Factory {
         /**

@@ -51,10 +51,7 @@ internal fun ViewerPage(
     // its first decrypt at epoch 0 (typed reference not yet loaded) re-keys
     // and retries when the real reference arrives.
     val pageKey = listOf(controller, messageIdHex, attachmentIndex, reference.sourceEpoch, runtimeGeneration)
-    var original by remember(pageKey) { mutableStateOf<ViewerOriginalImage?>(null) }
-    var originalInspection by remember(pageKey) {
-        mutableStateOf<dev.ipf.whitenoise.android.media.sandbox.ImageInspection?>(null)
-    }
+    val originalState = remember(pageKey) { ViewerOriginalSourceState() }
     var sourcePrepared by remember(pageKey) { mutableStateOf(false) }
     val animationsEnabled =
         dev.ipf.whitenoise.android.ui.common
@@ -120,12 +117,12 @@ internal fun ViewerPage(
             }
         }
     }
-    val (imageWidth, imageHeight) = viewerImageDimensions(originalInspection, presentation)
+    val (imageWidth, imageHeight) = viewerImageDimensions(originalState.inspection, presentation)
     LaunchedEffect(pageKey, viewerReloadToken, detailCurrent, animateCurrent, gifPlayback.playAttempt) {
         val promoteAnimation =
             animateCurrent && (presentation as? DecodedAttachmentPresentation.Static)?.animationDeferred == true
         if (!detailCurrent || (!animateCurrent && gifPlayback.isActiveOrPending())) {
-            original = null
+            originalState.clearSource()
             sourcePrepared = false
             if (gifPlayback.clearOnLeaveOrComplete()) {
                 presentation = null
@@ -165,14 +162,12 @@ internal fun ViewerPage(
             if (replaceTerminatedAnimation) animationRestartRequested = false
             when (outcome) {
                 is ViewerPageLoadOutcome.ReuseOriginal -> {
-                    originalInspection = outcome.inspection
-                    original = outcome.original
+                    originalState.apply(outcome.inspection, outcome.original, outcome.deferredRasterSource)
                     sourcePrepared = true
                 }
                 is ViewerPageLoadOutcome.Ready -> {
                     animationFailure = null
-                    originalInspection = outcome.inspection
-                    original = outcome.original
+                    originalState.apply(outcome.inspection, outcome.original, outcome.deferredRasterSource)
                     sourcePrepared = true
                     gifPlayback.playFailed = false
                     gifPlayback.activeSinglePass = outcome.singlePassGif
@@ -202,6 +197,7 @@ internal fun ViewerPage(
             gifPlayback.consumePlayAttempt()
         }
     }
+    deferredRasterInspectionEffect(pageKey, detailCurrent && scale > 1f, originalState, controller.mediaTrustDomain)
     DisposableEffect(pageKey, presentation) {
         val owned = presentation
         onDispose {
@@ -219,7 +215,7 @@ internal fun ViewerPage(
         onOffsetChange = onOffsetChange,
         onChromeToggle = onChromeToggle,
         imageLayer = { geometry, preview ->
-            ViewerImageDetailLayer(original, geometry, detailCurrent, preview = preview)
+            ViewerImageDetailLayer(originalState.original, geometry, detailCurrent, preview = preview)
         },
     ) { imageModifier ->
         ViewerPagePresentationContent(
@@ -310,6 +306,58 @@ private fun androidx.compose.foundation.layout.BoxScope.ViewerPagePresentationCo
                 transfer = transfer,
                 onRetry = onRetryTransfer,
             )
+    }
+}
+
+/** Holds inspected and deferred-inspection source state for one visible viewer page. */
+private class ViewerOriginalSourceState {
+    var original by mutableStateOf<ViewerOriginalImage?>(null)
+    var deferredRaster by mutableStateOf<ViewerDeferredRasterSource?>(null)
+    var inspection by mutableStateOf<dev.ipf.whitenoise.android.media.sandbox.ImageInspection?>(null)
+
+    /** Releases retained original/deferred byte references when the page leaves the active viewport. */
+    fun clearSource() {
+        original = null
+        deferredRaster = null
+    }
+
+    /** Adopts the inspection and original/deferred raster handles returned by [loadViewerPageOutcome]. */
+    fun apply(
+        inspected: dev.ipf.whitenoise.android.media.sandbox.ImageInspection?,
+        resolvedOriginal: ViewerOriginalImage?,
+        deferred: ViewerDeferredRasterSource?,
+    ) {
+        inspection = inspected
+        original = resolvedOriginal
+        deferredRaster = deferred
+    }
+}
+
+/** Runs deferred raster [inspectViewerSource] only after the user zooms past 1x so photo open stays 1 IPC. */
+@Composable
+private fun deferredRasterInspectionEffect(
+    pageKey: Any,
+    zoomedAndCurrent: Boolean,
+    state: ViewerOriginalSourceState,
+    domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+) {
+    val deferred = state.deferredRaster
+    val shouldInspect = zoomedAndCurrent && state.original == null && deferred != null
+    LaunchedEffect(pageKey, shouldInspect, deferred) {
+        if (!shouldInspect || deferred == null) return@LaunchedEffect
+        val inspected =
+            withContext(
+                dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
+                    .element(domain),
+            ) {
+                withViewerImageWork {
+                    inspectViewerSource(
+                        deferred.bytes,
+                        precomputedAdmission = dev.ipf.whitenoise.android.media.AnimationSourceAdmission.NotAnimation,
+                    )?.image
+                }
+            }
+        state.apply(inspected, inspected?.let { ViewerOriginalImage(deferred.bytes, it, deferred.domain) }, null)
     }
 }
 
