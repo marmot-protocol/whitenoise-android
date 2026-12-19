@@ -4,7 +4,6 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -75,6 +74,7 @@ class ConversationMentionJumpReturnCoverageTest {
             assertTrue("nothing scrolls over the newer jump", jump.writer.writes.isEmpty())
         }
 
+    /** A reader drag preempts the return before it can replace the visible window. */
     @Test
     fun aDragDuringTheReturnStopsItsReloadBeforeItReplacesTheWindow() =
         runTest {
@@ -90,12 +90,12 @@ class ConversationMentionJumpReturnCoverageTest {
                     },
                 )
             val state = jump.navigationState
-            state.transcriptNavigationJob = launch { jump.lookUp() }
+            val job = state.launchTranscriptNavigation(this) { jump.lookUp() }
 
             reloading.await()
             state.cancelForReaderScroll()
             release.complete(Unit)
-            state.transcriptNavigationJob?.join()
+            job.join()
 
             assertEquals(1, jump.unavailableNotices)
             assertEquals("the reload stops before it replaces the dragged window", 25, jump.transcript.start)
@@ -286,6 +286,7 @@ class ConversationMentionJumpReturnCoverageTest {
         )
     }
 
+    /** A repeated jump inherits the bookmark before claiming ownership from the cancelled jump. */
     @Test
     fun eachJumpOwnsItsLookupAndReturnsThroughTheSharedRestore() {
         val jump =
@@ -305,10 +306,20 @@ class ConversationMentionJumpReturnCoverageTest {
             "the position is the coordinator's bookmark of the current anchor",
             "bookmark = { scrollCoordinator.bookmark(currentScrollAnchor()) }" in lookup,
         )
-        val unreturned = visit.indexOf("val unreturned = activeLookup?.unreturnedBookmark()")
+        val state =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNavigationState.kt")
+        val beginTarget = state.functionBody("beginTranscriptTarget")
+        val capture = visit.substringAfter("navigationState.beginTranscriptTarget {").substringBefore('}')
         assertTrue(
-            "a repeat tap takes over the previous jump's position before superseding it",
-            unreturned >= 0 && unreturned < visit.indexOf("navigationState.targetNavigation.begin()"),
+            "a repeat tap reads the previous jump's position in the handoff",
+            "navigationState.beginTranscriptTarget {" in visit &&
+                "unreturned = activeLookup?.unreturnedBookmark()" in capture,
+        )
+        val handoff = beginTarget.indexOf("beforeClaim()")
+        assertTrue(
+            "the handoff runs after the cancellation and before the previous request is superseded",
+            beginTarget.indexOf("transcriptNavigationJob?.cancel()") in 0 until handoff &&
+                handoff < beginTarget.indexOf("return targetNavigation.begin()"),
         )
         assertTrue(
             "the new jump starts from it and becomes the one a later tap reads",
@@ -317,7 +328,7 @@ class ConversationMentionJumpReturnCoverageTest {
         val landed = visit.indexOf("lookup.landed()")
         assertTrue(
             "only a jump that reached its mention hands nothing on",
-            landed > visit.indexOf("if (!reached || !navigationRequest.isCurrent()) return@launch"),
+            landed > visit.indexOf("if (!reached || !navigationRequest.isCurrent()) return@launchTranscriptNavigation"),
         )
 
         val navigator =
@@ -331,20 +342,33 @@ class ConversationMentionJumpReturnCoverageTest {
         )
     }
 
+    /** A reader gesture and a kept-message action can both retire an unfinished mention jump. */
     @Test
     fun aDragStopsTheJobAndAKeptMessageJumpSupersedesAnUnfinishedMentionJump() {
         val dir = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
         val started = appModuleSource("$dir/ConversationScreen.kt").functionBody("onReaderScrollStarted")
         assertTrue("a reader scroll stops the navigation job", "navigationState.cancelForReaderScroll()" in started)
         val visit = appModuleSource("$dir/ConversationUnreadMentionJump.kt").functionBody("jumpToNextUnreadMention")
-        assertTrue("the mention jump runs as that job", "navigationState.transcriptNavigationJob =" in visit)
+        val navigation = appModuleSource("$dir/ConversationNavigationState.kt")
+        val beginTarget = navigation.functionBody("beginTranscriptTarget")
+        assertTrue(
+            "the mention jump runs as the job cancelled by a reader scroll",
+            "navigationState.launchTranscriptNavigation(scope)" in visit &&
+                "transcriptNavigationJob = it" in navigation &&
+                "transcriptNavigationJob?.cancel()" in navigation.functionBody("cancelForReaderScroll"),
+        )
         val kept = appModuleSource("$dir/ConversationMessageNavigator.kt").functionBody("jumpToKeptMessage")
-        val claim = kept.indexOf("navigationState.targetNavigation.begin()")
+        val claim = kept.indexOf("navigationState.beginTranscriptTarget()")
+        val cancel = beginTarget.indexOf("transcriptNavigationJob?.cancel()")
+        val handoff = beginTarget.indexOf("return targetNavigation.begin()")
         assertTrue(
             "a kept-message jump cancels the earlier job and claims navigation first",
-            kept.indexOf("navigationState.transcriptNavigationJob?.cancel()") in 0 until claim,
+            claim >= 0 && cancel in 0 until handoff,
         )
-        assertTrue("it runs as the navigation job", kept.indexOf("navigationState.transcriptNavigationJob =") > claim)
+        assertTrue(
+            "it runs as the navigation job",
+            kept.indexOf("navigationState.launchTranscriptNavigation(scope)") > claim,
+        )
         assertTrue(
             "it centers and highlights only while it still owns navigation",
             "if (centered && navigationRequest.isCurrent()) showTransientMessageHighlight(messageIdHex)" in kept,

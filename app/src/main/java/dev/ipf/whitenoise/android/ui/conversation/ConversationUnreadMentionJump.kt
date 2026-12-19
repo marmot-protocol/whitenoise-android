@@ -30,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.MentionDetectionCache
 import dev.ipf.whitenoise.android.ui.documentMentionsAccount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /**
  * Visits the oldest unread mention from the jump chip: finds it (searching past the loaded window when the entry
@@ -173,43 +172,43 @@ internal class ConversationUnreadMentionJump(
         val inputs = latest.value
         var readAnchorMessageId by inputs.readAnchor
         if (inputs.unreadMentionMessageIds().isEmpty() && !mentionSeed.active) return
-        navigationState.searchJob?.cancel()
-        navigationState.targetHighlight.clear()
-        navigationState.transcriptNavigationJob?.cancel()
-        // Read before begin() supersedes it: a repeat tap still returns the reader to where the first tap found them.
-        val unreturned = activeLookup?.unreturnedBookmark()
-        val navigationRequest = navigationState.targetNavigation.begin()
+        var unreturned: ConversationScrollBookmark? = null
+        val navigationRequest =
+            navigationState.beginTranscriptTarget {
+                // A repeat tap inherits the reading position before superseding the previous request.
+                unreturned = activeLookup?.unreturnedBookmark()
+            }
         val lookup = mentionLookup(inputs, navigationRequest, unreturned).also { activeLookup = it }
-        navigationState.transcriptNavigationJob =
-            scope.launch {
-                tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
-                    val targetMessageId =
-                        nextUnreadMentionTarget(inputs, lookup) { navigationRequest.isCurrent() } ?: return@launch
-                    val available =
-                        tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
-                            prepareMention(targetMessageId, lookup)
-                        }
-                    if (!navigationRequest.isCurrent()) return@launch
-                    if (!available) {
-                        lookup.failed()
-                        return@launch
+        navigationState.launchTranscriptNavigation(scope) {
+            tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
+                val targetMessageId =
+                    nextUnreadMentionTarget(inputs, lookup) { navigationRequest.isCurrent() }
+                        ?: return@launchTranscriptNavigation
+                val available =
+                    tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
+                        prepareMention(targetMessageId, lookup)
                     }
-                    val reached = approachMention(targetMessageId, navigationRequest)
-                    if (!reached || !navigationRequest.isCurrent()) return@launch
-                    lookup.landed()
-                    // Keep the landing point on the same process-track family as the async approach.
-                    tracedPagingSection(ConversationMentionJumpTrace.LANDED) { Unit }
-                    // Mark read up to the visited mention so the count — and the
-                    // chat-list @-badge — decrement in step; advance the local read
-                    // anchor so the chip's derived count updates immediately.
-                    readAnchorMessageId = targetMessageId
-                    mentionSeed.visited(targetMessageId)
-                    controller.markReadUpTo(targetMessageId)
-                    tracedPagingSection(ConversationMentionJumpTrace.HIGHLIGHT) {
-                        inputs.messageNavigator.showTransientMessageHighlight(targetMessageId)
-                    }
+                if (!navigationRequest.isCurrent()) return@launchTranscriptNavigation
+                if (!available) {
+                    lookup.failed()
+                    return@launchTranscriptNavigation
+                }
+                val reached = approachMention(targetMessageId, navigationRequest)
+                if (!reached || !navigationRequest.isCurrent()) return@launchTranscriptNavigation
+                lookup.landed()
+                // Keep the landing point on the same process-track family as the async approach.
+                tracedPagingSection(ConversationMentionJumpTrace.LANDED) { Unit }
+                // Mark read up to the visited mention so the count — and the
+                // chat-list @-badge — decrement in step; advance the local read
+                // anchor so the chip's derived count updates immediately.
+                readAnchorMessageId = targetMessageId
+                mentionSeed.visited(targetMessageId)
+                controller.markReadUpTo(targetMessageId)
+                tracedPagingSection(ConversationMentionJumpTrace.HIGHLIGHT) {
+                    inputs.messageNavigator.showTransientMessageHighlight(targetMessageId)
                 }
             }
+        }
     }
 }
 
