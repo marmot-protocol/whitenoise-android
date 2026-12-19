@@ -182,6 +182,7 @@ internal fun ChatsScreen(
     onSavePrivateKey: (() -> Unit)? = null,
     chatsActive: () -> Boolean = { true },
     searchNavigationOwner: () -> SearchNavigationOwner? = { SearchNavigationOwner(0L, 0, 0L) },
+    dismissBlockingDialogsSignal: Long = 0L,
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
@@ -204,6 +205,7 @@ internal fun ChatsScreen(
     val folderRouteAccount = appState.activeAccountRef
     val folderManagerRuntime = appState.runtimeGeneration
     var folderManagerOpen by remember(folderRouteAccount, folderManagerRuntime) { mutableStateOf(false) }
+    var lastDismissBlockingDialogsSignal by remember { mutableLongStateOf(dismissBlockingDialogsSignal) }
     LaunchedEffect(appState.signOutInProgress, appState.wipeInProgress) {
         if (appState.signOutInProgress || appState.wipeInProgress) folderManagerOpen = false
     }
@@ -792,6 +794,13 @@ internal fun ChatsScreen(
     // Capture the visible list before the new chat appears (#3529).
     var newChatFlowLaunch by remember(appState.activeAccountRef, appState.runtimeGeneration) {
         mutableStateOf<NewMessageFlowLaunch?>(null)
+    }
+    if (dismissBlockingDialogsSignal != lastDismissBlockingDialogsSignal) {
+        lastDismissBlockingDialogsSignal = dismissBlockingDialogsSignal
+        showNewChatFlow = false
+        newChatFlowLaunch = null
+        folderManagerOpen = false
+        actionSheetChatId = null
     }
     val openNewMessageFlow = {
         newChatFlowHead.captureNewChatFlowOriginHead()

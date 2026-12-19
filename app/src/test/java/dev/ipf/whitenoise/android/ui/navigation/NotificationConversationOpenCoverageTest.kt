@@ -417,6 +417,25 @@ class NotificationConversationOpenCoverageTest {
         )
     }
 
+    /** Arming a notification clears competing profile, share and list dialogs, and landing reveals the transcript. */
+    @Test fun notificationArmAndCommitRevealTheTranscriptAboveObstructingOverlays() {
+        val shell = mainShellSource()
+        val arm = shell.between("override fun armRequest()", "override fun closeConversationForAccountSwitch()")
+        assertTrue("armRequest must dismiss any presented profile sheet", "appState.clearPresentedProfile()" in arm)
+        assertTrue("armRequest must dismiss any promoted share picker", "clearSharePickerRequest()" in arm)
+        assertTrue("armRequest must retire any staged share chat open", "pendingStagedShareOpen = null" in arm)
+        assertTrue("armRequest must dismiss any open search filter sheet", "dismissFilterSheet(" in arm)
+        assertTrue("armRequest must signal list dialogs to dismiss", "notificationArmRevision += 1L" in arm)
+        assertTrue(
+            "notification open must clear same-chat details visibility",
+            "selectedConversationSurfaceState.showDetails.value = false" in shell,
+        )
+        assertTrue(
+            "notification open must clear same-chat composer settings visibility",
+            "selectedConversationSurfaceState.showComposerSettings.value = false" in shell,
+        )
+    }
+
     private fun mainActivitySource(): String =
         listOf(
             File("src/main/java/dev/ipf/whitenoise/android/MainActivity.kt"),

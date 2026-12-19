@@ -67,6 +67,7 @@ import dev.ipf.whitenoise.android.state.transcriptPresentationNeedsRetry
 import dev.ipf.whitenoise.android.ui.account.rememberRetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.ChatListReturnHead
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
+import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTransitions
 import dev.ipf.whitenoise.android.ui.common.LocalRetainedGroupAvatarPixels
 import dev.ipf.whitenoise.android.ui.common.LocalWindowFolds
 import dev.ipf.whitenoise.android.ui.common.LocalWindowLayout
@@ -364,6 +365,7 @@ internal fun MainShell(
     val releaseNotificationFirstFrameGate = shellStateHolder.notificationFirstFrame::markFirstFrameCommitted
 
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
+    var notificationArmRevision by remember { mutableLongStateOf(0L) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
         shellNavState =
             reduceShellNavigation(shellNavState, ShellNavigationEvent.CreateFlowSuperseded).state
@@ -630,8 +632,15 @@ internal fun MainShell(
                         override val selectedOpenContext: ConversationOpenContext
                             get() = selectedChatOpenContext
 
-                        /** Revokes playback-return, create and profile routes that a new tap supersedes. */
+                        /** Revokes playback-return, create, profile, share and list-dialog routes superseded by a tap. */
                         override fun armRequest() {
+                            appState.clearPresentedProfile()
+                            clearSharePickerRequest()
+                            shellStateHolder.pendingStagedShareOpen = null
+                            if (globalSearch.scopedState.filterSheetOpen) {
+                                globalSearch.update(GlobalSearchTransitions.dismissFilterSheet(globalSearch.scopedState))
+                            }
+                            notificationArmRevision += 1L
                             supersedePendingTtsDestinationNavigation()
                             shellNavState = armShellNotificationRequest(shellNavState, profileGroupForegroundState)
                         }
@@ -658,7 +667,7 @@ internal fun MainShell(
                             selectedChatJustCreated = false
                             selectedChatOpenedAsDmHint = false
                             chatListReturnHeadSnap = resetChatListReturnHeadSnap()
-                            // A re-land in the open chat keeps its screens: the reducer treats the same chat as one.
+                            // Notification routes reveal the transcript directly, dropping any chat-details screens above it.
                             shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))
                         }
 
@@ -1194,6 +1203,17 @@ internal fun MainShell(
             ::commitExplicitConversationOpen,
             appState::clearPresentedProfile,
         )
+    val dismissedSurfaceNotificationRequestId =
+        remember(selectedConversationSurfaceState) { mutableLongStateOf(0L) }
+    val currentNotificationOpenRequestId = selectedChatOpenContext.notificationOpenRequestId
+    if (
+        currentNotificationOpenRequestId != 0L &&
+        dismissedSurfaceNotificationRequestId.longValue != currentNotificationOpenRequestId
+    ) {
+        dismissedSurfaceNotificationRequestId.longValue = currentNotificationOpenRequestId
+        selectedConversationSurfaceState.showDetails.value = false
+        selectedConversationSurfaceState.showComposerSettings.value = false
+    }
     val searchNavigationOwner = {
         shellStateHolder.shellNavigator.searchOwner(chatListOwner(), globalSearch, selectedConversationSurfaceState)
     }
@@ -1633,6 +1653,7 @@ internal fun MainShell(
                                     },
                                     chatsActive = chatsActive,
                                     searchNavigationOwner = searchNavigationOwner,
+                                    dismissBlockingDialogsSignal = notificationArmRevision,
                                     onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
                                     onOpenSettings = {
