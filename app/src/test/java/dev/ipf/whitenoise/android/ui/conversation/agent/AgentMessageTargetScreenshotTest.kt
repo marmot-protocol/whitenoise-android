@@ -3,15 +3,19 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -22,6 +26,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.setFeatureShotSurface
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -34,6 +39,29 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
 
     /** The same menu in the AMOLED theme. */
     @Test fun menuDark() = recordMenu(dark = true, LayoutDirection.Ltr, fontScale = 1f, "dark")
+
+    /** Dark theme uses its own neutral colors. */
+    @Test fun menuOrdinaryDark() {
+        composeRule.setFeatureShotSurface(darkTheme = true) { TargetMenuExample() }
+        captureMenu("ordinary_dark")
+    }
+
+    /** The selected ring uses the account accent on a light surface. */
+    @Test fun menuAccent() = recordAccent(dark = false, "accent")
+
+    /** A dark surface uses the readable variant of the same account accent. */
+    @Test fun menuDarkAccent() = recordAccent(dark = true, "accent_dark")
+
+    /** Renders the selected ring using the theme's resolved account accent. */
+    private fun recordAccent(
+        dark: Boolean,
+        suffix: String,
+    ) {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = dark, accentColorArgb = 0xFF1D4ED8L) { Surface { TargetMenuExample() } }
+        }
+        captureMenu(suffix)
+    }
 
     /** The row mirrors in right-to-left and keeps its label on one line in a large font. */
     @Test fun menuRtlLarge() = recordMenu(dark = false, LayoutDirection.Rtl, fontScale = 1.3f, "rtl_large")
@@ -66,7 +94,12 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag(AGENT_SELECTOR_BUTTON_TAG).performClick()
         composeRule.onNodeWithTag(AGENT_SELECTOR_TARGET_ROW_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(agentMention(gemini)).assertIsOn()
-        composeRule.onNodeWithTag(agentMention(claude)).assertIsOff().performTouchInput { click() }
+        composeRule
+            .onNodeWithTag(agentMention(claude))
+            .assertIsOff()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performTouchInput { click(Offset(2f, centerY)) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(AGENT_SELECTOR_MENU_TAG).assertExists()
         assertEquals(listOf("Claude Code"), chosen)
@@ -138,17 +171,26 @@ class AgentMessageTargetScreenshotTest : ShotsComposeV2Test() {
         fontScale: Float,
         suffix: String,
     ) {
-        setThemed(dark, direction, fontScale) {
-            Box(Modifier.padding(16.dp).testTag(TAG)) {
-                AgentSelectorMenuContent(
-                    listOf(claude.copy(targeted = true), gemini),
-                    onSetting = { _, _ -> },
-                    onDetails = {},
-                    onTarget = {},
-                    onPickTarget = {},
-                )
-            }
+        setThemed(dark, direction, fontScale) { TargetMenuExample() }
+        captureMenu(suffix)
+    }
+
+    /** Renders the production menu with one selected agent and one unselected agent. */
+    @Composable
+    private fun TargetMenuExample() {
+        Box(Modifier.padding(16.dp).testTag(TAG)) {
+            AgentSelectorMenuContent(
+                listOf(claude.copy(targeted = true), gemini),
+                onSetting = { _, _ -> },
+                onDetails = {},
+                onTarget = {},
+                onPickTarget = {},
+            )
         }
+    }
+
+    /** Records the menu inside its themed surface. */
+    private fun captureMenu(suffix: String) {
         composeRule.onNodeWithTag(TAG).captureRoboImage("src/test/snapshots/agent_target_menu_$suffix.png")
     }
 

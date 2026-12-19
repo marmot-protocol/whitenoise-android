@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.SurfaceMotion
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
@@ -545,7 +546,7 @@ private fun DisappearingCustomPage(
             DisappearingOfflineNotice()
             DisappearingCustomControls(state)
             Spacer(Modifier.size(WhiteNoiseSpacing.Related))
-            Button(
+            WhiteNoiseCompactButton(
                 onClick = { onSet(state.secs) },
                 shape = MaterialTheme.shapes.medium,
                 modifier =
