@@ -349,10 +349,12 @@ internal class LibraryViewerContent(
     val pager: AccountAttachmentPager? = null,
     val loadMore: () -> Unit = {},
 ) {
-    /** Stop when the newest-first listing has passed the source's timestamp or cannot read another page. */
+    /** Reads within the browser's sparse-page limit until the newest-first listing passes the source time. */
     fun canReadSource(recordedAt: ULong): Boolean {
         val state = pager?.state ?: return false
-        return state.hasMore && state.failure == null && items.lastOrNull()?.let { it.timelineAt >= recordedAt } != false
+        val oldestTime = items.lastOrNull()?.timelineAt ?: ULong.MAX_VALUE
+        val canPage = state.hasMore && state.failure == null && state.emptyBatches < LIBRARY_AUTO_EMPTY_BATCHES
+        return canPage && oldestTime >= recordedAt
     }
 }
 
@@ -369,12 +371,13 @@ internal fun GlobalAttachmentViewerHost(
 ) {
     val request = opener.viewer ?: return
     val sourceTap = remember(request) { mutableStateOf<LibraryViewerSourceTap?>(null) }
+    var dismissing by remember(request) { mutableStateOf(false) }
     val sourceAction =
         navigation?.let { opener.rememberLibraryViewerSourceAction(request, appState, content, sourceTap, it) }
     // A plain holder, since revalidating the pages never has to schedule another composition.
     val retained = remember(request) { arrayOf(request.pages) }
     val pages =
-        if (content.loading || sourceTap.value != null) {
+        if (content.loading || sourceTap.value != null || dismissing) {
             retained[0]
         } else {
             libraryViewerLivePages(request.pages, content.items).also { retained[0] = it }
@@ -394,7 +397,10 @@ internal fun GlobalAttachmentViewerHost(
         pages = pages,
         startIndex = request.startIndex.coerceAtMost(pages.lastIndex),
         onDismiss = opener::dismissViewer,
-        onDismissStarted = { sourceTap.value = null },
+        onDismissStarted = {
+            dismissing = true
+            sourceTap.value = null
+        },
         onGoToMessage = sourceAction,
         pageController = { page -> opener.pageController(page, request.controller) },
     )

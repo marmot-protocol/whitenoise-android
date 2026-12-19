@@ -85,11 +85,12 @@ class GlobalSearchViewerNavigationTest {
         assertTrue(sourceOpens.isEmpty())
     }
 
-    /** Exercises Go to message while new group media pushes the original slot onto the second native page. */
+    /** Exercises Go to message while new group media pushes the original slot past the first native page. */
     private fun checkGroupedLibrarySourceTap(dismissViewer: Boolean) {
         val model = prepared()
         val entry = accountEntry(1, group = ACTION_SURVIVOR, index = 3u)
         val newEntries = List(30) { accountEntry(it + 2, group = NEW_GROUP) }
+        val extraEntries = if (dismissViewer) List(30) { accountEntry(it + 32, group = NEW_GROUP) } else emptyList()
         val reader = AccountAttachmentFixture(listOf(entry), size = newEntries.size)
         val refresh = CompletableDeferred<Unit>()
         val entered = CompletableDeferred<Unit>()
@@ -102,7 +103,7 @@ class GlobalSearchViewerNavigationTest {
                         if (cursor == null) {
                             entered.complete(Unit)
                             refresh.await()
-                            reader.rows = newEntries + entry
+                            reader.rows = newEntries + extraEntries + entry
                         } else {
                             laterPage.complete(Unit)
                             releaseLater.await()
