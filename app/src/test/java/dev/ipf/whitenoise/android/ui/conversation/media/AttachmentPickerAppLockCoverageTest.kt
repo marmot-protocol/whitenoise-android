@@ -56,6 +56,21 @@ class AttachmentPickerAppLockCoverageTest {
             "ConversationScreen must bind exactly ${launchers.size} guarded launchers with direct recovery notices",
             allGuardedLaunchersHaveRecovery(source, launchers),
         )
+        val blankedScreen = blankCommentsAndStrings(source)
+        val expectedRouteBindings =
+            listOf(
+                "imagePicker" to "imagePickerLauncher",
+                "cameraPermission" to "cameraPermissionLauncher",
+                "documentPicker" to "documentPickerLauncher",
+                "contactPicker" to "contactPickerLauncher",
+                "locationPermission" to "locationPermissionLauncher",
+            )
+        expectedRouteBindings.forEach { (field, launcherName) ->
+            assertTrue(
+                "ConversationComposerRoutes must wire $field directly to $launcherName",
+                Regex("""(?m)^\s*$field\s*=\s*$launcherName\s*,?\s*$""").containsMatchIn(blankedScreen),
+            )
+        }
         SILENT_HANDLER_FIXTURES.forEach { badSource ->
             assertFalse(
                 "negative fixture must reject silent, duplicate, or fallback handler: $badSource",
@@ -141,7 +156,9 @@ class AttachmentPickerAppLockCoverageTest {
 private val GUARDED_LAUNCHER_TOKEN = Regex("""(?<!@)rememberOriginGuardedResultLauncher""")
 private val RAW_LAUNCHER_TOKEN = Regex("""\bOriginGuardedResultLauncher\b""")
 private val ALIASED_LAUNCHER_IMPORT =
-    Regex("""(?m)^\s*import\s+\S*(?:OriginGuardedResultLauncher|rememberOriginGuardedResultLauncher)\s+as\b""")
+    Regex("""(?m)^\s*import\b[^\n]*(?:OriginGuardedResultLauncher|rememberOriginGuardedResultLauncher)[^\n]*\bas\b""")
+private val LAUNCHER_PROPERTY_DECL_LINE =
+    Regex("""^\s*val\s+[A-Za-z_]\w*\s*:\s*OriginGuardedResultLauncher<[^={}]*>,?\s*$""")
 private val VAL_OR_VAR_TOKEN = Regex("""\b(?:val|var)\b""")
 private val CHAIN_AFTER_LAUNCHER = Regex("""^(?:\.|\?\.|\?:|!!|\bas\b)""")
 
@@ -151,8 +168,8 @@ private fun allGuardedLaunchersHaveRecovery(
     expectedProperties: List<String>,
 ): Boolean {
     val blanked = blankCommentsAndStrings(source)
+    val hasBacktick = '`' in blanked
     val bodyWithoutImports = blanked.lines().filterNot { it.trimStart().startsWith("import ") }.joinToString("\n")
-    val hasBacktick = '`' in bodyWithoutImports
     val totalTokens = GUARDED_LAUNCHER_TOKEN.findAll(bodyWithoutImports).count()
     return !hasBacktick &&
         !ALIASED_LAUNCHER_IMPORT.containsMatchIn(blanked) &&
@@ -161,12 +178,10 @@ private fun allGuardedLaunchersHaveRecovery(
         expectedProperties.all { property -> hasUniqueGuardedLauncherWithRecovery(bodyWithoutImports, property) }
 }
 
-/** Ensures [OriginGuardedResultLauncher] only appears as a `: OriginGuardedResultLauncher` type annotation. */
+/** Ensures [OriginGuardedResultLauncher] only appears on plain `val name: OriginGuardedResultLauncher<...>` lines. */
 private fun allRawLauncherReferencesAreTypeAnnotations(body: String): Boolean =
-    RAW_LAUNCHER_TOKEN.findAll(body).all { match ->
-        var cursor = match.range.first - 1
-        while (cursor >= 0 && body[cursor].isWhitespace()) cursor -= 1
-        cursor >= 0 && body[cursor] == ':'
+    body.lines().all { line ->
+        !RAW_LAUNCHER_TOKEN.containsMatchIn(line) || LAUNCHER_PROPERTY_DECL_LINE.matches(line)
     }
 
 /** Counts `val`/`var` declarations binding [propertyName], including balanced destructuring lists. */
@@ -353,6 +368,20 @@ private val SILENT_HANDLER_FIXTURES =
         "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
             "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) " +
             "@Suppress(\"DEPRECATION\") picked@{ }.takeIf { false } ?: otherLauncher",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val routed = contactPickerLauncher.takeIf { false } ?: OriginGuardedResultLauncher<Unit> { }",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val routed = object : OriginGuardedResultLauncher<Unit> { override fun launch(input: Unit) = Unit }",
+        "import dev.ipf.whitenoise.android.ui.conversation.media.`OriginGuardedResultLauncher` as Raw\n" +
+            "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val routed = Raw<Unit> { }",
+        "import dev.ipf.whitenoise.android.ui.conversation.media./*picker*/OriginGuardedResultLauncher as Raw\n" +
+            "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val routed = Raw<Unit> { }",
     )
 
 private val DIRECT_PRESENT_LAMBDA =
