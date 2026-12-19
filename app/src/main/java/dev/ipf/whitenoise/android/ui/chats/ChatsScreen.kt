@@ -569,10 +569,11 @@ internal fun ChatsScreen(
                 messageResultsState?.results.orEmpty().mapTo(HashSet()) { it.groupIdHex }
             },
         )
+    val libraryAccount = controller.boundAccountRef
     val libraryPager =
         rememberGlobalAttachmentPager(
             appState,
-            controller.boundAccountRef,
+            libraryAccount,
             libraryQuery,
             browsingAttachments && !scopeUnresolved,
             searchViewport?.libraryExtent,
