@@ -1188,6 +1188,9 @@
     <string name="contact_field_phone">電話</string>
     <string name="contact_field_email">電子郵件</string>
     <string name="contact_read_failed">無法讀取聯絡人</string>
+    <string name="contact_picker_unavailable">沒有可用的聯絡人應用程式</string>
+    <string name="photo_picker_unavailable">沒有可用的相片選擇器</string>
+    <string name="document_picker_unavailable">沒有可用的檔案選擇器</string>
     <string name="location_permission_denied">位置權限遭拒</string>
     <string name="media_no_app_to_open">未安裝可開啟此檔案的應用程式</string>
     <string name="media_couldnt_open">無法開啟檔案</string>
