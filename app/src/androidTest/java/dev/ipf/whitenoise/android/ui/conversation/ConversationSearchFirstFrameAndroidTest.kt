@@ -13,7 +13,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -48,6 +47,7 @@ import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.state.saveSetting
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +90,7 @@ class ConversationSearchFirstFrameAndroidTest {
             runBlocking { withContext(Dispatchers.Main.immediate) { fixture.prepareSearchReturn(releasePage) } }
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.latestWindowReady }
             composeRule.setContent { fixture.RenderConversation(0.dp, routeInMotion = false, focusFromSearch = false) }
-            val transcript = composeRule.onNode(hasScrollToIndexAction())
+            val transcript = composeRule.onNodeWithTag(PerformanceTestTags.CONVERSATION_TRANSCRIPT_VISIBLE)
             transcript.performTouchInput {
                 swipeDown(startY = top + height * 0.2f, endY = bottom - height * 0.1f, durationMillis = 450L)
             }
