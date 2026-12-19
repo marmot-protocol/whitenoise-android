@@ -15,7 +15,6 @@ import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.core.MessageDebugClassifier
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.TimelineRowKind
-import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationLoadFailureEdge
@@ -206,7 +205,7 @@ internal fun TimelineRow(
                 }
                 TimelineRowKind.AgentItem -> {
                     val agentItem =
-                        remember(item.record, item.projected) { AgentItemReader.read(item.record, item.projected) }
+                        remember(controller, item.record, item.projected) { controller.agentTimeline.itemFor(item) }
                     if (agentItem != null) {
                         AgentItemTimelineRow(
                             agentItem = agentItem,

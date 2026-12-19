@@ -120,6 +120,47 @@ class ConversationAgentSessionsTest {
         assertTrue(checkNotNull(sessions.read(AGENT_ID)).serial > good.serial)
     }
 
+    /** Native reads share identical items and can still supply a newer turn than the loaded window. */
+    @Test
+    fun nativeReadReusesOnlyMatchingLoadedItems() {
+        val native = FakeAgentTimeline(rows)
+        val state = harness.appState("Claude", native.marmot())
+        val controller = harness.controller(state, group = true).also { tracked += it }
+        controller.timeline = rows
+        val turn =
+            checkNotNull(
+                controller.agentTimeline.rows
+                    .single { it.source.item.itemType == "turn" }
+                    .item,
+            )
+        val session =
+            checkNotNull(
+                controller.agentTimeline.rows
+                    .single { it.source.item.itemType == "session" }
+                    .item,
+            )
+        lateinit var sessions: ConversationAgentSessions
+        composeRule.setContent { sessions = rememberAgentSessionsOwner(controller) { listOf(AGENT_ID) } }
+        awaitReads { sessions.read(AGENT_ID) != null }
+        assertSame(turn, sessions.read(AGENT_ID)?.turn)
+        assertSame(session, sessions.read(AGENT_ID)?.session)
+
+        val revision = turn.version + 1
+        val projectedVersion = revision.toULong()
+        native.records =
+            native.records.map { row ->
+                if (row.messageIdHex == turn.rowId) {
+                    row.copy(agentItem = row.agentItem?.copy(version = projectedVersion))
+                } else {
+                    row
+                }
+            }
+        composeRule.runOnIdle { sessions.refresh() }
+        awaitReads { sessions.read(AGENT_ID)?.turn?.version == revision }
+        assertNotSame(turn, sessions.read(AGENT_ID)?.turn)
+        assertSame(session, sessions.read(AGENT_ID)?.session)
+    }
+
     /** A screen that stops and starts again keeps the agent's last session and turn while the first reads fail. */
     @Test
     fun restartKeepsTheLastGoodReadWhileReadsFail() {
@@ -210,7 +251,7 @@ class ConversationAgentSessionsTest {
         }
         awaitReads { overviews?.singleOrNull()?.agentPubkeyHex == AGENT_ID }
         assertTrue(controller.membersVerified)
-        assertTrue(agentPageItems(page, emptySet()).any { it.agentPubkeyHex == AGENT_ID })
+        assertTrue(agentOverviewInputs(page.messages, System.currentTimeMillis()).any { it.sender == AGENT_ID })
         assertNotNull(sessions.read(AGENT_ID))
 
         composeRule.runOnIdle {

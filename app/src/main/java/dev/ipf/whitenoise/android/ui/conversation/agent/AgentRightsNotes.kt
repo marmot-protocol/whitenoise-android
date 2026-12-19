@@ -7,12 +7,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
+import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.TimelineMessage
 
 /**
  * Display only: the keys of the members a right is limited to, when the agent lists members and the viewer is not one
@@ -41,10 +40,10 @@ internal fun AgentSessionRights?.promptHolderNames(
 ): List<String>? = this?.prompt.limitedExcluding(viewerPubkeyHex)?.map(nameOf)
 
 /** The newest loaded session row of [agent] and its version, which change when the agent restates its rights. */
-internal fun List<TimelineMessage>.latestSessionVersion(agent: String): Pair<String, Long>? =
+private fun List<AgentTimelineRow>.latestSessionVersion(agent: String): Pair<String, Long>? =
     lastOrNull { row ->
-        row.projected?.agentItem?.itemType == "session" && row.record.sender.equals(agent, ignoreCase = true)
-    }?.let { row -> AgentItemReader.read(row.record, row.projected)?.let { row.id to it.version } }
+        row.source.item.itemType == "session" && row.source.sender.equals(agent, ignoreCase = true)
+    }?.let { row -> row.item?.let { row.source.id to it.version } }
 
 /**
  * The keys a waiting [item] approval waits for, from the agent's latest session in the chat's agent reads; null for any
@@ -63,7 +62,7 @@ internal fun rememberApprovalHolderKeys(
     val group = controller.group.groupIdHex
     val viewer = controller.conversationAccountIdHex
     val agent = item.agentPubkeyHex
-    val session = controller.timeline.latestSessionVersion(agent)
+    val session = controller.agentTimeline.rows.latestSessionVersion(agent)
     val requestKey = listOf(account, group, agent, viewer, item.rowId, item.version, session)
     val sessions = rememberConversationAgentSessions(controller)
     sessions.See(listOf(agent))

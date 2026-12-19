@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.core.agent.AgentItemState
+import dev.ipf.whitenoise.android.state.AgentTimelinePresentation
 import dev.ipf.whitenoise.android.state.ConversationTimelineSubscriptionHandle
 import dev.ipf.whitenoise.android.state.TimelinePageOutcome
 import kotlinx.coroutines.CompletableDeferred
@@ -14,7 +15,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,6 +91,67 @@ class ActivityHistoryWindowTest {
             val replacement = history.onlyItem()
             assertEquals(turn.messageIdHex, replacement.rowId)
             assertEquals(AgentItemState.Cancelled, replacement.state)
+            collect.cancelAndJoin()
+        }
+
+    /** Ordinary replacements keep the overview inputs stable, including items outside the chat window. */
+    @Test
+    fun ordinaryArrivalRetainsActivityOverviewInputs() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+            val records = rows.mapNotNull { it.projected }
+            val ordinary = records.first { it.agentItem == null }
+            val arrival = ordinary.copy(messageIdHex = "ordinary-replacement", tags = emptyList())
+            val loaded = rows.first { it.projected?.agentItem != null }
+            val presentation = AgentTimelinePresentation { listOf(loaded) }
+            val history = ActivityHistoryWindow()
+            val subscription = TestActivitySubscription(TimelinePageFfi(records, false, false))
+            val collect = launch { history.collect { subscription } }
+            runCurrent()
+            val before = requireNotNull(history.overviewInputs)
+            val items = agentOverviewItems(before, emptySet(), readItem = presentation::itemFor)
+            val loadedId = loaded.record.messageIdHex
+            assertSame(presentation.rows.single().item, items.single { it.rowId == loadedId })
+            assertTrue(items.any { it.rowId != loadedId })
+
+            val replacement =
+                records.map { row ->
+                    val tokens = requireNotNull(row.contentTokens)
+                    row.copy(contentTokens = tokens.copy(blankLinesBefore = tokens.blankLinesBefore.copyOf()))
+                }
+            val originalTokens = records.first().contentTokens?.blankLinesBefore
+            val replacementTokens = replacement.first().contentTokens?.blankLinesBefore
+            assertNotSame(originalTokens, replacementTokens)
+            subscription.updates.send(subscription.latest.copy(messages = replacement + arrival))
+            runCurrent()
+            assertEquals(arrival, history.page?.messages?.last())
+            assertSame(before, history.overviewInputs)
+            collect.cancelAndJoin()
+        }
+
+    /** An ordinary update drops a locally expired approval before the runtime removes it from the page. */
+    @Test
+    fun ordinaryArrivalDropsExpiredOverviewApproval() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+            val records = rows.mapNotNull { it.projected }
+            val approval = records.single { it.agentItem?.itemType == "approval" }
+            val expiry = approval.timelineAt + 1uL
+            val expiring = approval.copy(retentionExpiresAt = expiry)
+            val arrival = records.first { it.agentItem == null }
+            var now = expiry.toLong() * 1_000L - 1L
+            val history = ActivityHistoryWindow { now }
+            val subscription = TestActivitySubscription(TimelinePageFfi(listOf(expiring), false, false))
+            val collect = launch { history.collect { subscription } }
+            runCurrent()
+            assertEquals(listOf(expiring.messageIdHex), history.overviewInputs?.map { it.rowId })
+
+            now++
+            subscription.updates.send(subscription.latest.copy(messages = listOf(expiring, arrival)))
+            runCurrent()
+            assertEquals(listOf(expiring, arrival), history.page?.messages)
+            assertTrue(history.overviewInputs?.isEmpty() == true)
+            assertTrue(expiring in history.settlementRows)
             collect.cancelAndJoin()
         }
 

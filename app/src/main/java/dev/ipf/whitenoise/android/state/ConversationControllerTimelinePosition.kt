@@ -82,3 +82,14 @@ internal fun conversationSearchPageDirection(
 // long-open, busy conversation while leaving ample scroll headroom before
 // loadOlder() must re-fetch.
 internal const val LIVE_TIMELINE_WINDOW_CAP = 200
+
+// Cap on how many subscription windows one coalesced batch can absorb. A
+// runaway producer shouldn't be able to wedge the UI behind an unbounded
+// drain loop; this keeps latency-to-first-paint bounded.
+internal const val TIMELINE_BATCH_CAP = 32
+
+// Window to wait for additional subscription windows to coalesce into the
+// current batch. 6ms is roughly the slack on a 120Hz frame budget (8.33ms)
+// minus the apply+publish work, so we soak up updates that arrive within
+// one frame without delaying the next paint.
+internal const val TIMELINE_BATCH_DRAIN_MS = 6L

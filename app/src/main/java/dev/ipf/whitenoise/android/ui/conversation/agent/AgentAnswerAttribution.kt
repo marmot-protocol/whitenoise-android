@@ -22,7 +22,18 @@ internal fun rememberAgentAnswerAttribution(
     controller: ConversationController,
     rows: List<TimelineMessage>,
 ): Map<String, String> {
-    val replies = remember(rows) { rows.mapNotNull(::settledAnswer) }
+    val inputs =
+        remember(rows) {
+            rows.mapNotNull { row ->
+                val item = row.projected?.agentItem ?: return@mapNotNull null
+                if (item.alerts || item.settles.isEmpty()) return@mapNotNull null
+                AgentItemReader.input(row.record, row.projected)?.let { row.id to it }
+            }
+        }
+    val replies =
+        remember(controller, inputs) {
+            inputs.mapNotNull { (id, input) -> settledAnswer(controller, id, input) }
+        }
     val account = controller.conversationAccountRef
     val group = controller.group.groupIdHex
     return produceState(emptyMap<String, String>(), controller, account, group, replies) {
@@ -81,19 +92,18 @@ private fun AppMessageRecordFfi.answerIn(requestedIds: Set<String>): AnswerEvent
  * Describes an answered approval or question that settles at least one request, or null for other rows, deleted rows
  * and alerts.
  */
-private fun settledAnswer(row: TimelineMessage): SettledAnswer? {
-    val item =
-        row.projected
-            ?.takeUnless { it.deleted }
-            ?.agentItem
-            ?.takeUnless { it.alerts || it.settles.isEmpty() } ?: return null
+private fun settledAnswer(
+    controller: ConversationController,
+    rowId: String,
+    input: AgentItemReader.Input,
+): SettledAnswer? {
     val action =
-        when (val body = AgentItemReader.read(row.record, row.projected)?.body) {
+        when (val body = controller.agentTimeline.itemFor(input)?.body) {
             is AgentItemBody.Approval -> "choice".takeIf { body.answeredChoiceId != null }
             is AgentItemBody.Question -> "questions".takeIf { body.answers != null }
             else -> null
         }
-    return action?.let { SettledAnswer(row.id, row.record.sender, item.settles, it) }
+    return action?.let { SettledAnswer(rowId, input.sender, input.item.settles, it) }
 }
 
 /**

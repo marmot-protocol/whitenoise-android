@@ -6,9 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.core.agent.AgentItemReader
+import dev.ipf.whitenoise.android.state.AgentTimelineRow
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.rememberKnownAgents
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +44,7 @@ internal fun rememberAgentSelectorAgents(
 
     val allowedKnown = knownAgents.filter(::allowed)
     val viewer = controller.conversationAccountIdHex
-    val timeline = controller.timeline
+    val timeline = controller.agentTimeline.rows
     val deleted = controller.deletedMessageIds
     val items by produceState<List<AgentItem>?>(null, timeline, deleted) {
         value = withContext(Dispatchers.Default) { windowAgentItems(timeline, deleted) }
@@ -123,17 +122,13 @@ internal suspend fun <T : Any> agentSelectorReadLoop(
 
 /** The loaded timeline's agent items in timeline order, without deleted or invalidated rows. */
 internal fun windowAgentItems(
-    timeline: List<TimelineMessage>,
+    timeline: List<AgentTimelineRow>,
     deletedMessageIds: Set<String>,
 ): List<AgentItem> =
     timeline.mapNotNull { row ->
-        val record = row.projected ?: return@mapNotNull null
-        val usable =
-            record.agentItem != null &&
-                !record.deleted &&
-                record.invalidationStatus == null &&
-                record.messageIdHex !in deletedMessageIds
-        if (usable) AgentItemReader.read(row.record, record) else null
+        val source = row.source
+        val usable = source.usable && source.messageId !in deletedMessageIds
+        if (usable) row.item else null
     }
 
 internal const val AGENT_SELECTOR_READ_THROTTLE_MS = 300L

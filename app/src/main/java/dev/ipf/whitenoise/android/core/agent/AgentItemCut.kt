@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.core.agent
 
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.MessageTagFfi
 
 /**
  * One `cut` or `left_out` mark: the agent shortened [field] of the item to fit the 64 KB limit.
@@ -27,9 +28,11 @@ private const val CUT_VALUE_COUNT = 3
 private const val CUT_AMOUNT_INDEX = 2
 
 /** Every `cut` and `left_out` mark on this record except `output` and `diffs`, sanitized and bounded in tag order. */
-internal fun AppMessageRecordFfi.otherCuts(): List<AgentItemCut> =
-    tags
-        .asSequence()
+internal fun AppMessageRecordFfi.otherCuts(): List<AgentItemCut> = tags.otherCuts()
+
+/** Sanitizes cut tags for agent fields whose rows do not provide their own wording. */
+internal fun List<MessageTagFfi>.otherCuts(): List<AgentItemCut> =
+    asSequence()
         .mapNotNull { tag ->
             val values = tag.values
             val field =

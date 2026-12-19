@@ -10,7 +10,6 @@ import dev.ipf.whitenoise.android.core.agent.AgentCommandSet
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.common.rememberEqualInstance
-import dev.ipf.whitenoise.android.ui.conversation.rememberTimelineDerived
 
 /**
  * The slash commands of each agent that has worked in this chat, read from the agent's latest session item. Agents
@@ -21,12 +20,8 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberTimelineDerived
  */
 @Composable
 internal fun rememberAgentCommandSets(controller: ConversationController): List<AgentCommandSet> {
-    val windowAgents =
-        rememberTimelineDerived(controller) { timeline ->
-            timeline.mapNotNullTo(LinkedHashSet()) { row ->
-                row.record.sender.takeIf { row.projected?.agentItem != null }
-            }
-        }
+    val timeline = controller.agentTimeline.rows
+    val windowAgents = remember(timeline) { timeline.mapTo(LinkedHashSet()) { it.source.sender } }
     // Scrolling away from the agent's rows keeps its commands for this chat.
     var agents by remember(controller) { mutableStateOf(emptySet<String>()) }
     if (!agents.containsAll(windowAgents)) SideEffect { agents = agents + windowAgents }

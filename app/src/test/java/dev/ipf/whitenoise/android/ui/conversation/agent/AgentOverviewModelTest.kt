@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
-import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.core.agent.AgentItemBodyParser
@@ -173,7 +172,8 @@ class AgentOverviewModelTest {
 
     private fun pageItems(events: Int): List<AgentItem> {
         val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = events, prompt = "Run greet.py")
-        return agentPageItems(TimelinePageFfi(rows.mapNotNull { it.projected }, false, false), emptySet(), NOW)
+        val inputs = agentOverviewInputs(rows.mapNotNull { it.projected }, NOW)
+        return agentOverviewItems(inputs, emptySet())
     }
 
     private fun sessionItem(events: Int): AgentItem = pageItems(events).last { it.body is AgentItemBody.Session }
