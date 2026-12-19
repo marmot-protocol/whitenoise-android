@@ -124,7 +124,11 @@ internal class ChatListWindowSet private constructor(
     val currentRevision: Long get() = synchronized(frameLock) { revision }
 
     /** Cursor and revision of [view]'s latest replacement, independent of updates to other views. */
-    fun position(view: ChatListViewFfi): ChatListWindowPosition? = synchronized(frameLock) { positions[ChatListWindowKey(view)]?.takeUnless { closed } }
+    fun position(view: ChatListViewFfi): ChatListWindowPosition? =
+        synchronized(frameLock) {
+            val key = ChatListWindowKey(view)
+            positions[key]?.takeUnless { closed }
+        }
 
     /** Every installed window's rows in view order, the plain views' or, for a folder set, the folder's. */
     fun frame(): ChatListFrame =
@@ -525,51 +529,6 @@ suspend fun ChatsController.reportVisibleChat(
 /** Returns the active list to its top after a scroll-to-top gesture. */
 suspend fun ChatsController.returnChatListToTop(view: ChatListViewFfi = ChatListViewFfi.CHATS) {
     returnChatListToTopFrame(view)
-}
-
-/** Returns the installed head frame or the current live frame if the native command lost a race. */
-internal suspend fun ChatsController.returnChatListToTopFrame(view: ChatListViewFfi): ChatListFrameMark? {
-    val windows = chatListWindows
-    val account = accountRef
-    if (windows == null || account == null) return null
-    var observedSequence: ULong? = null
-    val returned = windows.returnToTop(view) { sequence -> observedSequence = sequence }
-    val mark = ChatListFrameMark(windows, windows.currentRevision, observedSequence)
-    return if (returned == null) {
-        mark.takeIf { !windows.closed && chatListWindows === windows }
-    } else {
-        mark.takeIf { applyChatListWindowRows(account, windows) }
-    }
-}
-
-/** A shifted or not-yet-presented head must reach the list before a jump can land on it. */
-@Suppress("ReturnCount")
-internal fun ChatsController.chatListHeadTarget(view: ChatListViewFfi): ChatListHeadTarget? {
-    val windows = chatListWindows ?: return null
-    val position = windows.position(view) ?: return null
-    val presentedRevision = presentedChatListFrame?.takeIf { it.windows === windows }?.revision
-    val headSince = position.headSinceRevision
-    if (headSince != null && presentedRevision != null && presentedRevision >= headSince) return null
-    val mark = ChatListFrameMark(windows, position.revision, position.sequence)
-    return ChatListHeadTarget(mark, needsReturn = headSince == null)
-}
-
-internal fun ChatsController.chatListHeadReadiness(
-    view: ChatListViewFfi,
-    mark: ChatListFrameMark,
-): ChatListHeadReadiness? {
-    val presented = presentedChatListFrame
-    val position = mark.windows.position(view)
-    val observedSequence = mark.observedSequence
-    return when {
-        chatListWindows !== mark.windows || position == null -> ChatListHeadReadiness.Retired
-        position.headSinceRevision != null ->
-            ChatListHeadReadiness.Presented.takeIf {
-                presented?.windows === mark.windows && presented.revision >= position.revision
-            }
-        observedSequence != null && position.sequence > observedSequence -> ChatListHeadReadiness.Retry
-        else -> null
-    }
 }
 
 /** Whether MDK retains active chats before the front of the currently rendered window. */

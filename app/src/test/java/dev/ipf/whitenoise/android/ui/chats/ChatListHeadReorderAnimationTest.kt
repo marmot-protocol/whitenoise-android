@@ -536,12 +536,15 @@ class ChatListHeadReorderAnimationTest {
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
+    /** A swap below the viewport leaves visible rows responsive. */
     @Test fun offscreenReorderKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() =
         assertOffscreenReorderKeepsRowsInteractive(visibleIndex = 0, changedSlots = 12..15)
 
+    /** The unchanged suffix also stays responsive when a swap is above it. */
     @Test fun reorderAboveViewportKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() =
         assertOffscreenReorderKeepsRowsInteractive(visibleIndex = 12, changedSlots = 3..6)
 
+    /** Taps a stationary row, then moves the viewport into the still-pending placement. */
     private fun assertOffscreenReorderKeepsRowsInteractive(
         visibleIndex: Int,
         changedSlots: IntRange,
@@ -663,6 +666,7 @@ private fun headDemotionTargetIndex(
             )
         }
 
+/** Uses the production correction, placement and pointer owners around keyed test rows. */
 @Composable
 @Suppress("LongMethod") // Production-equivalent motion, gate, boundary, and click wiring belong in one harness.
 internal fun ChatListHeadReorderMotionHarness(
@@ -740,7 +744,10 @@ internal fun ChatListHeadReorderMotionHarness(
     val interactionsEnabled = !headReorderInProgress && !rowPlacement.inProgress
     SideEffect { onRowsComposed(itemIds, interactionsEnabled) }
     LazyColumn(
-        modifier = Modifier.testTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).cancelPointersAcrossChatListMotion(interactionsEnabled),
+        modifier =
+            Modifier
+                .testTag(CHAT_LIST_HEAD_REORDER_LIST_TAG)
+                .cancelPointersAcrossChatListMotion(interactionsEnabled),
         state = listState,
     ) {
         repeat(leadingItemCount) { leadingIndex ->

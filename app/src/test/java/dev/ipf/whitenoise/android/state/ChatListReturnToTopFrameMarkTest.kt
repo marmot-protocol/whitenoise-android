@@ -119,6 +119,7 @@ class ChatListReturnToTopFrameMarkTest {
         }
     }
 
+    /** A head remains ready when a replacement outside the selected view has yet to publish. */
     @Test
     fun installedHeadWaitsForItsOwnProjectionAndIgnoresUnrelatedViewReplacements() {
         val chats = ChatListViewFfi.CHATS
@@ -146,7 +147,9 @@ class ChatListReturnToTopFrameMarkTest {
             val pending = checkNotNull(controller.chatListHeadTarget(chats))
             assertFalse(pending.needsReturn)
             assertNull(controller.chatListHeadReadiness(chats, pending.mark))
-            awaitChatListCondition { controller.chatListHeadReadiness(chats, pending.mark) == ChatListHeadReadiness.Presented }
+            awaitChatListCondition {
+                controller.chatListHeadReadiness(chats, pending.mark) == ChatListHeadReadiness.Presented
+            }
             assertNull(controller.chatListHeadTarget(chats))
 
             subscriptions.archived.emitRows(emptyList())

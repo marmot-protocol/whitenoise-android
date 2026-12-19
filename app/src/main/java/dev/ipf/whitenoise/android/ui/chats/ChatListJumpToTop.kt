@@ -39,7 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal data class ChatListJumpToTopState(
+internal class ChatListJumpToTop(
     val visible: State<Boolean>,
     val onClick: () -> Unit,
 )
@@ -57,7 +57,7 @@ internal fun rememberChatListJumpToTop(
     targetsPlainWindow: Boolean,
     hasEarlierChats: Boolean,
     onScrollStarted: () -> Unit,
-): ChatListJumpToTopState {
+): ChatListJumpToTop {
     val visible = rememberChatListJumpToTopVisible(listState, controller, viewportOwner, view, hasEarlierChats)
     val scope = key(listState, controller, view, datasetKey, targetsPlainWindow) { rememberCoroutineScope() }
     val action = remember(scope) { ChatListJumpToTopAction() }
@@ -68,6 +68,7 @@ internal fun rememberChatListJumpToTop(
         action.running =
             scope.launch {
                 coroutineScope {
+                    /** A drag starts a new viewport owner, even if it ends before the window reply. */
                     fun ownsGesture() = gestureGeneration.longValue == gestureAtTap
 
                     val jump =
@@ -97,7 +98,7 @@ internal fun rememberChatListJumpToTop(
                 }
             }
     }
-    return ChatListJumpToTopState(visible, onClick)
+    return ChatListJumpToTop(visible, onClick)
 }
 
 private class ChatListJumpToTopAction {

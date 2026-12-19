@@ -12,6 +12,7 @@ class ChatListResumeInputCoverageTest {
     private val chatsDir = "src/main/java/dev/ipf/whitenoise/android/ui/chats"
     private val screen = appModuleSource("$chatsDir/ChatsScreen.kt").functionBody("ChatsScreen")
 
+    /** The head and row guards all receive the same resume baseline or its epoch. */
     @Test fun chatsScreenFeedsTheResumeBaselineToEveryMotionGate() {
         assertTrue(
             "ChatsScreen must derive one resume baseline per composition",

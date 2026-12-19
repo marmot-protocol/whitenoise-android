@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
@@ -145,6 +147,39 @@ class ChatListContinuityAndroidTest {
         assertEquals(1, opens)
     }
 
+    /** The actual jump button keeps the retained viewport until the true head is presented. */
+    @Test
+    fun jumpToTopKeepsTheViewportWhileTheTrueHeadIsPending() {
+        val rows =
+            List(25) { index ->
+                val id = (index + 3).toString(16).padStart(64, '0')
+                chatRow(id, "Local group ${index + 3}", 100uL - index.toULong())
+            }
+        val fixture = ChatListHeldHeadDeviceFixture(rows)
+        rule.runOnUiThread {
+            controller.onCleared()
+            state.liveSubscriptionOverrides.chatList = fixture.subscriptions
+            controller = ChatsController(state, account) { _, _ -> emptyList() }
+        }
+        render(bindAccount = true)
+        rule.waitUntil(5_000) { !controller.isLoading && controller.items.size == rows.size - 1 }
+        val list = rule.onNodeWithTag("chats.list")
+        list.performScrollToIndex(10)
+        val scroll = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        val retainedPosition = scroll.value()
+        assertTrue(retainedPosition > 0f)
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.scroll_to_top)).performTouchInput {
+            down(center)
+            up()
+        }
+        rule.waitUntil(5_000) { fixture.requested.isCompleted }
+        assertEquals(retainedPosition, scroll.value())
+        fixture.release.complete(Unit)
+        rule.waitUntil(5_000) { controller.items.size == rows.size && scroll.value() == 0f }
+        rule.onNodeWithTag("chat.row.${rows.first().groupIdHex}").assertExists()
+    }
+
+    /** A pointer can open a stationary deep row until a promotion crosses its viewport. */
     @Test
     fun deepViewportKeepsPointerInputDuringOffscreenHeadPromotion() {
         val rows = List(32) { (it + 3).toString(16).padStart(64, '0') }
@@ -163,6 +198,7 @@ class ChatListContinuityAndroidTest {
         rule.onNodeWithTag("chat.row.${rows[2]}").assertDoesNotExist()
         rule.mainClock.autoAdvance = false
 
+        /** Publishes and measures the new order without letting placement settle. */
         fun promote(
             id: String,
             activity: ULong,
@@ -471,7 +507,10 @@ class ChatListContinuityAndroidTest {
 
     /** Composes the same screen and state callbacks used by MainShell, without creating a native account. */
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun render(fadeProbe: Boolean = false) {
+    private fun render(
+        fadeProbe: Boolean = false,
+        bindAccount: Boolean = false,
+    ) {
         val screen: @Composable () -> Unit = {
             WhiteNoiseTheme {
                 val scheme = MaterialTheme.colorScheme
@@ -479,6 +518,7 @@ class ChatListContinuityAndroidTest {
                 MaterialTheme(colorScheme = colors) {
                     Surface {
                         if (mounted) {
+                            if (bindAccount) LaunchedEffect(controller, account) { controller.bind(account) }
                             ChatsScreen(
                                 appState = state,
                                 controller = controller,

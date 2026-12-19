@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
@@ -54,6 +55,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
@@ -220,19 +222,32 @@ class ChatPinFollowToTopCoverageTest {
         }
     }
 
-    @Test fun jumpToTopWaitsAtTheCurrentPositionForTheTrueChatsHead() = assertJumpToTopWaitsForHead(ChatListViewFfi.CHATS)
+    /** Keeps the same rows visible while Jump to top requests the head of Chats. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun jumpToTopWaitsAtTheCurrentPositionForTheTrueChatsHead() =
+        assertJumpToTopWaitsForHead(ChatListViewFfi.CHATS) {
+            rule.onNodeWithTag("chats.list").captureRoboImage("src/test/snapshots/chats_waiting_for_true_head.png")
+        }
 
-    @Test fun jumpToTopWaitsAtTheCurrentPositionForTheTrueArchivedHead() = assertJumpToTopWaitsForHead(ChatListViewFfi.ARCHIVED)
+    /** The same loading behavior applies to Archived. */
+    @Test
+    fun jumpToTopWaitsAtTheCurrentPositionForTheTrueArchivedHead() {
+        assertJumpToTopWaitsForHead(ChatListViewFfi.ARCHIVED)
+    }
 
+    /** A winning shifted replacement supplies the cursor for the same tap's retry. */
     @Test fun jumpToTopRetriesOnShiftedReplacementAlreadyInstalledBeforeStaleReply() =
         assertJumpToTopWaitsForHead(
             ChatListViewFfi.CHATS,
             staleFirstReturn = true,
         )
 
+    /** Holds the native return while the real route keeps displaying the reader's viewport. */
     private fun assertJumpToTopWaitsForHead(
         view: ChatListViewFfi,
         staleFirstReturn: Boolean = false,
+        capturePending: () -> Unit = {},
     ) {
         val shifted = ChatPinFollowShiftedWindowFixture(view, staleFirstReturn)
         val mounted = mutableStateOf(true)
@@ -241,6 +256,7 @@ class ChatPinFollowToTopCoverageTest {
             holder.chatsController(ConversationTimelineTestIds.ACCOUNT_REF, shifted.appState.runtimeGeneration)
         val archived = view == ChatListViewFfi.ARCHIVED
 
+        /** Samples the current projection every time while the controller replaces its rows. */
         fun rows() = if (archived) controller.archivedItems else controller.items
         shifted.appState.setAppInForeground(true)
         rule.setContent {
@@ -265,6 +281,7 @@ class ChatPinFollowToTopCoverageTest {
             settle()
             assertEquals("the retained window must stay at the reader's position", deep, scrollPosition())
             assertEquals(retained, rows().size)
+            capturePending()
 
             if (staleFirstReturn) {
                 shifted.window.republishShifted()

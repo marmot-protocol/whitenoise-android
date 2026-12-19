@@ -945,6 +945,7 @@ internal fun ChatsScreen(
         if (advancedFolder) controller.returnSmartFolderWindowsToTop()
     }
     val hasEarlierChats = !unreadOnly && !advancedFolder && controller.hasEarlierChats(chatListWindowView)
+    val wholeView = selectedFolderId == null || selectedFolderQuery?.wholeView == true
     val jumpToTop =
         rememberChatListJumpToTop(
             listState = chatListState,
@@ -953,7 +954,7 @@ internal fun ChatsScreen(
             datasetKey = chatListDatasetKey,
             viewportOwner = viewportOwner,
             gestureGeneration = gestureGeneration,
-            targetsPlainWindow = !unreadOnly && !advancedFolder && !searchActive && (selectedFolderId == null || selectedFolderQuery?.wholeView == true),
+            targetsPlainWindow = wholeView && !unreadOnly && !advancedFolder && !searchActive,
             hasEarlierChats = hasEarlierChats,
             onScrollStarted = { programmaticViewportGeneration += 1L },
         )

@@ -137,29 +137,33 @@ private data class ChatListPlacementRows(
         val lastChangedRow = ids.indices.last { ids[it] != previous.ids[it] }
         val boundary = pinnedBoundaryIndex?.takeIf { it in ids.indices }
 
+        /** Translate data-row indices past the pinned section separator. */
         fun slot(row: Int) = row + if (boundary != null && row >= boundary) 1 else 0
         val changedSlots = slot(firstChangedRow)..slot(lastChangedRow)
         val layout = listState.layoutInfo
         val expectedItems = ids.size + if (boundary == null) 0 else 1
         if (layout.totalItemsCount != expectedItems || layout.overlapsPlacement(changedSlots)) return null
-        val layoutMatches =
-            layout.visibleItemsInfo.all { item ->
-                val oldKey: Any? =
-                    when {
-                        item.index == boundary -> CHAT_LIST_PINNED_BOUNDARY_KEY
-                        boundary != null && item.index > boundary -> previous.ids.getOrNull(item.index - 1)
-                        else -> previous.ids.getOrNull(item.index)
-                    }
-                item.key == oldKey
-            }
-        return changedSlots.takeIf { layoutMatches }
+        return changedSlots.takeIf {
+            layout.visibleItemsInfo.all { item -> item.key == previous.keyAtSlot(item.index, boundary) }
+        }
     }
+
+    /** The key a measured slot must still have in the previously published order. */
+    private fun keyAtSlot(
+        slot: Int,
+        boundary: Int?,
+    ): Any? =
+        when {
+            slot == boundary -> CHAT_LIST_PINNED_BOUNDARY_KEY
+            boundary != null && slot > boundary -> ids.getOrNull(slot - 1)
+            else -> ids.getOrNull(slot)
+        }
 }
 
+/** Keeps one adjacent slot guarded as the viewport approaches moving rows. */
 private fun LazyListLayoutInfo.overlapsPlacement(changedSlots: IntRange): Boolean {
     val first = visibleItemsInfo.firstOrNull()?.index ?: return true
     val last = visibleItemsInfo.last().index
-    // Keep an extra slot guarded as the viewport moves towards a transition.
     return last + 1 >= changedSlots.first && first - 1 <= changedSlots.last
 }
 
