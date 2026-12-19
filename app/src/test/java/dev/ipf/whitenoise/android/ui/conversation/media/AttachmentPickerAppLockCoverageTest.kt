@@ -68,14 +68,25 @@ class AttachmentPickerAppLockCoverageTest {
                     "a, b, c, onLaunchUnavailable = { -> }) {}",
                 "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
                     "a, b, c, onLaunchUnavailable = { /* outer /* inner */ */ }) {}",
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = ({ })) {}",
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = ({ -> })) {}",
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = ({ /* outer /* inner */ */ })) {}",
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = silent@{ }) {}",
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = { Unit }) {}",
                 "// val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
-                    "a, b, c, onLaunchUnavailable = { notify() }) {}\n" +
+                    "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
                     "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
                     "a, b, c, onLaunchUnavailable = {}) {}",
                 "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
                     "a, b, c, onLaunchUnavailable = { /* ( */ }) {}\n" +
                     "val locationPermissionLauncher = rememberOriginGuardedResultLauncher(" +
-                    "a, b, c, onLaunchUnavailable = { /* ) */ notify() }) {}",
+                    "a, b, c, onLaunchUnavailable = { /* ) */ " +
+                    "appState.present(R.string.location_permission_denied) }) {}",
             )
         silentHandlers.forEach { badSource ->
             assertFalse(
@@ -167,19 +178,26 @@ private fun hasGuardedLauncherWithRecovery(
         runCatching { blanked.substring(match.range.first).propertyInitializerCall(propertyName) }.getOrNull()
     val innerArgs = callArgs?.takeIf { it.startsWith("(") && it.endsWith(")") }?.drop(1)?.dropLast(1)
     val handler = innerArgs?.let(::topLevelNamedArguments)?.get("onLaunchUnavailable")?.trim()
-    return handler != null && isExecutableHandlerExpression(handler)
+    return handler != null && presentsRecoveryNotice(handler)
 }
 
-private fun isExecutableHandlerExpression(expression: String): Boolean {
+private val LABEL_PREFIX = Regex("""^[A-Za-z_]\w*@\s*""")
+
+private fun presentsRecoveryNotice(expression: String): Boolean {
+    var unwrapped = expression.trim()
+    while (unwrapped.startsWith("(") && unwrapped.endsWith(")")) {
+        unwrapped = unwrapped.drop(1).dropLast(1).trim()
+    }
+    unwrapped = unwrapped.replaceFirst(LABEL_PREFIX, "").trim()
     val body =
-        if (expression.startsWith("{") && expression.endsWith("}")) {
-            val inside = expression.drop(1).dropLast(1).trim()
+        if (unwrapped.startsWith("{") && unwrapped.endsWith("}")) {
+            val inside = unwrapped.drop(1).dropLast(1).trim()
             val arrow = inside.indexOf("->")
             if (arrow >= 0) inside.substring(arrow + 2).trim() else inside
         } else {
-            expression
+            unwrapped
         }
-    return body.any { !it.isWhitespace() }
+    return Regex("""\bappState\s*\.\s*present\s*\(""").containsMatchIn(body)
 }
 
 /** One lock/result ordering for a guarded picker request. */
