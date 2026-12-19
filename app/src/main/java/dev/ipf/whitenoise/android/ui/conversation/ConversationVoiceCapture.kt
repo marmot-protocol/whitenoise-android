@@ -95,7 +95,7 @@ internal fun rememberConversationVoiceCapture(
     DisposableEffect(voiceReview) {
         onDispose { voiceReview.detach() }
     }
-    val requestPermission = rememberVoicePermissionRequest(appState, LocalContext.current)
+    val requestPermission = rememberVoicePermissionRequest(appState, LocalContext.current, ownerIsCurrent)
     val voiceRecordingController =
         rememberVoiceRecorderBinding(owner, key) {
             ownerIsCurrent() && controller.canSendMessages && requestPermission()
@@ -181,10 +181,11 @@ internal fun VoiceLostTakeEffect(
 
 /** Shared microphone permission gate that recovers cleanly after denial or launch failure. */
 @Composable
-private fun rememberVoicePermissionRequest(
+internal fun rememberVoicePermissionRequest(
     appState: WhiteNoiseAppState,
     context: Context,
-): () -> Boolean = rememberVoiceMicPermissionGate(appState, context)
+    isCurrent: () -> Boolean,
+): () -> Boolean = rememberVoiceMicPermissionGate(appState, context, isCurrent)
 
 /** Shows the voice-review recovery notice when Activity recreation lost an unsent take. */
 @Composable
