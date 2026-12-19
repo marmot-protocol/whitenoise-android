@@ -47,6 +47,7 @@ internal fun DevicePrivacyScreen(
     onOpenBlockedUsers: () -> Unit = {},
     credentialAvailableOverride: Boolean? = null,
     appLockChallenge: RawKeyExportAuthentication? = null,
+    quantumSafeReady: Boolean = rememberQuantumSafeReady(appState, appState.activeAccountRef),
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { appState.recordProductObservation(ProductObservation.PRIVACY) }
@@ -68,11 +69,6 @@ internal fun DevicePrivacyScreen(
         if (!authenticationEnabled) autoLockPicker = false
     }
     val delayLabels = AppLockDelay.entries.associateWith { stringResource(it.labelRes) }
-    val summary =
-        diagnosticsSummaryRes(
-            usageGranted = appState.diagnostics.granted,
-            auditLogsEnabled = appState.auditLogSettings?.enabled == true,
-        )
     SettingsScaffold(title = stringResource(R.string.settings_privacy_security), onBack = onBack) {
         SettingsList {
             item(key = "search.DevicePrivacy.1") { SettingsSection(stringResource(R.string.device_protection)) }
@@ -142,12 +138,15 @@ internal fun DevicePrivacyScreen(
             }
             devicePrivacyBlockedUsersSection(appState, onOpenBlockedUsers)
             devicePrivacyMessageAndDiagnosticsSections(
+                appState = appState,
                 activeAccountRef = activeAccountRef,
                 defaultDisappearingSeconds = defaultDisappearingSeconds,
-                summary = summary,
                 onOpenDefaultDisappearing = { defaultDisappearingPicker = true },
                 onOpenDiagnostics = onOpenDiagnostics,
             )
+            if (quantumSafeReady) {
+                item(key = "privacy.quantum_safe_ready") { QuantumSafeReadyFooter(quantumSafeReady) }
+            }
         }
     }
     if (autoLockPicker) {
@@ -271,12 +270,17 @@ private fun LazyListScope.devicePrivacyBlockedUsersSection(
 
 /** Default disappearing timer and diagnostics sections of [DevicePrivacyScreen]. */
 private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
+    appState: WhiteNoiseAppState,
     activeAccountRef: String?,
     defaultDisappearingSeconds: Long,
-    summary: Int,
     onOpenDefaultDisappearing: () -> Unit,
     onOpenDiagnostics: () -> Unit,
 ) {
+    val summary =
+        diagnosticsSummaryRes(
+            usageGranted = appState.diagnostics.granted,
+            auditLogsEnabled = appState.auditLogSettings?.enabled == true,
+        )
     item(key = "search.DevicePrivacy.5") { SettingsSection(stringResource(R.string.message_privacy)) }
     item(key = "search.DevicePrivacy.6") {
         SettingsGroup(modifier = Modifier.testTag("privacy.default_disappearing.group")) {

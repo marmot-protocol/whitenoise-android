@@ -74,6 +74,7 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
         captureChatEncryption("quantum_safe_chat_encryption_status_dark_rtl_large", ShotsLook.DarkLargeRtl)
     }
 
+    /** Captures the Settings profile header and its share controls. */
     private fun captureSettings(
         name: String,
         look: ShotsLook,
@@ -93,7 +94,6 @@ class QuantumSafeUiScreenshotTest : ShotsComposeTest() {
                         seed = "aa".repeat(32),
                         pictureUrl = null,
                         npub = "npub1" + "q".repeat(58),
-                        quantumSafeReady = true,
                     ),
                 profileCount = 1,
                 appUpdateInfo = AppUpdateInfo("2026.12.15", null, null, null, null),
