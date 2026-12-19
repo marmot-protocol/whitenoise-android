@@ -73,11 +73,14 @@ internal fun WhiteNoiseSelectionCheckbox(
             }
             ToggleableState.On -> {
                 drawCircle(color = fillColor, radius = outerRadius)
+                val box = SelectionCheckboxSize.toPx()
+                val originX = center.x - box / 2f
+                val originY = center.y - box / 2f
                 val check =
                     Path().apply {
-                        moveTo(size.width * 0.29f, size.height * 0.52f)
-                        lineTo(size.width * 0.44f, size.height * 0.67f)
-                        lineTo(size.width * 0.72f, size.height * 0.36f)
+                        moveTo(originX + box * 0.29f, originY + box * 0.52f)
+                        lineTo(originX + box * 0.44f, originY + box * 0.67f)
+                        lineTo(originX + box * 0.72f, originY + box * 0.36f)
                     }
                 drawPath(
                     path = check,
