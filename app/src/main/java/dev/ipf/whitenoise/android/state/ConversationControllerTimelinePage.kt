@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppMessageRecordFfi
@@ -10,7 +9,6 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
-import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MdkReferenceDecoder
 import dev.ipf.whitenoise.android.core.nostrEventReferenceTokens
@@ -31,19 +29,8 @@ import kotlinx.coroutines.withContext
 internal suspend fun ConversationController.lookupMessageRecord(messageIdHex: String): AppMessageRecordFfi? {
     messageById[messageIdHex]?.let { return it.takeUnless(AppMessageRecordFfi::invalidated) }
     val account = conversationAccountRef ?: return null
-    return runCatchingCancellable {
-        withContext(Dispatchers.IO) {
-            appState.marmotIo { messages(account, group.groupIdHex, 120u, null) }.validRawMessage(messageIdHex)
-                ?: appState
-                    .marmotIo { messages(account, group.groupIdHex, 120u, listOf(REACTION_EVENT_KIND)) }
-                    .validRawMessage(messageIdHex)
-        }
-    }.onFailure {
-        if (BuildConfig.DEBUG) Log.w("DMConversation", "lookup message failed", it)
-    }.getOrNull()
+    return withContext(Dispatchers.IO) { lookupMessageRecordFromStore(account, messageIdHex) }
 }
-
-private const val REACTION_EVENT_KIND = 7uL
 
 /**
  * Pages the window older, keeping the reader's oldest visible row as the window anchor.
