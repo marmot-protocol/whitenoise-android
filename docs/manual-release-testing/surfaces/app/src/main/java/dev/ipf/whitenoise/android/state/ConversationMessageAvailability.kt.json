@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationMessageAvailability.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Unread entry reaches a first unread message missing from the opening window with one window jump unless the read anchor is loaded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationMessageAvailability.kt",
+        "anchor": "internal suspend fun ConversationController.loadConversationEntryUnreadMessageAvailable(",
+        "test_ids": [
+          "CON-002"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
