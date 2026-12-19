@@ -22,11 +22,11 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val DIAGNOSTIC_BARRIER_TIMEOUT_SECONDS = 5L
 private const val DICTATION_DIAGNOSTICS_DIRECTORY = "dictation-diagnostics"
 
-/** Unwraps any Activity or Service (including ContextWrappers around them) while preserving test wrappers. */
+/** Unwraps Activity or Service contexts (including self-returning wrappers) while keeping test wrappers. */
 internal fun nonLeakingStorageContext(context: Context): Context {
     var current: Context? = context
     while (current != null) {
-        if (current is Activity || current is Service) return context.applicationContext ?: context
+        if (current is Activity || current is Service) return current.applicationContext ?: current
         current = (current as? ContextWrapper)?.baseContext
     }
     return context

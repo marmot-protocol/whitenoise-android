@@ -25,21 +25,30 @@ internal data class PendingLocalGroupDeleteCleanup(
 internal class LocalGroupDeleteCleanupJournal(
     private val directory: File,
 ) {
+    private val pendingLock = Any()
+
     @Volatile private var pendingKnown: Boolean? = null
 
-    fun hasPending(): Boolean =
-        pendingKnown
-            ?: (directory.listFiles()?.isNotEmpty() == true).also { pendingKnown = it }
+    /** Reports whether pending cleanup entries exist, serializing initial discovery with journal mutations. */
+    fun hasPending(): Boolean {
+        pendingKnown?.let { return it }
+        return synchronized(pendingLock) {
+            pendingKnown ?: (directory.listFiles()?.isNotEmpty() == true).also { pendingKnown = it }
+        }
+    }
 
+    /** Atomically writes and verifies a pending local-delete cleanup intent under [pendingLock]. */
     fun stage(pending: PendingLocalGroupDeleteCleanup) {
         require(pending.account.isNotBlank() && pending.groupIdHex.isNotBlank())
-        check(directory.isDirectory || directory.mkdirs()) { "local delete journal directory unavailable" }
-        val file = atomicFile(pending.account, pending.groupIdHex)
-        // AtomicFile logs sync/rename errors instead of throwing; do not admit a delete on that basis.
-        file.writeAtomically(encode(pending).toByteArray(Charsets.UTF_8), sync = true) {
-            pendingKnown = true
-            check(decode(String(file.readFully(), Charsets.UTF_8)) == pending) {
-                "local delete journal commit could not be verified"
+        synchronized(pendingLock) {
+            check(directory.isDirectory || directory.mkdirs()) { "local delete journal directory unavailable" }
+            val file = atomicFile(pending.account, pending.groupIdHex)
+            // AtomicFile logs sync/rename errors instead of throwing; do not admit a delete on that basis.
+            file.writeAtomically(encode(pending).toByteArray(Charsets.UTF_8), sync = true) {
+                pendingKnown = true
+                check(decode(String(file.readFully(), Charsets.UTF_8)) == pending) {
+                    "local delete journal commit could not be verified"
+                }
             }
         }
     }
@@ -105,9 +114,12 @@ internal class LocalGroupDeleteCleanupJournal(
         return pending
     }
 
+    /** Deletes a completed cleanup entry and refreshes the cached pending flag under [pendingLock]. */
     fun finish(pending: PendingLocalGroupDeleteCleanup) {
-        atomicFile(pending.account, pending.groupIdHex).delete()
-        pendingKnown = directory.listFiles()?.isNotEmpty() == true
+        synchronized(pendingLock) {
+            atomicFile(pending.account, pending.groupIdHex).delete()
+            pendingKnown = directory.listFiles()?.isNotEmpty() == true
+        }
     }
 
     private fun atomicFile(
