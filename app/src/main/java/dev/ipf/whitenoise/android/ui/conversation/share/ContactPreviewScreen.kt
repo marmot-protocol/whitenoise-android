@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +52,9 @@ import dev.ipf.whitenoise.android.ui.icons.filled.Email
 import dev.ipf.whitenoise.android.ui.icons.filled.Phone
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.floatingControlFabElevation
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 private val ContactRowInset = WhiteNoiseSpacing.CompactScreenMargin + Dimens.spaceXs
 
@@ -140,9 +144,11 @@ internal fun ContactPreviewScreen(
                         )
                     }
                 }
-                FloatingActionButton(
+                ContactPreviewSendButton(
+                    canSend = canSend,
+                    sending = sending,
                     onClick = {
-                        if (sending || !canSend) return@FloatingActionButton
+                        if (sending || !canSend) return@ContactPreviewSendButton
                         sending = true
                         val selected =
                             contact.copy(
@@ -156,31 +162,50 @@ internal fun ContactPreviewScreen(
                             .align(Alignment.BottomEnd)
                             .nativePageFooter()
                             .navigationBarsPadding()
-                            .padding(Dimens.spaceXl)
-                            .semantics {
-                                if (sending || !canSend) disabled()
-                            },
-                    containerColor =
-                        if (canSend) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                    contentColor =
-                        if (canSend) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    elevation = floatingControlFabElevation(),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_upward),
-                        contentDescription = stringResource(R.string.send),
-                    )
-                }
+                            .padding(Dimens.spaceXl),
+                )
             }
         }
+    }
+}
+
+/** Keeps the existing contact Send placement and marks unavailable sends while the dialog closes. */
+@Suppress("FunctionNaming")
+@Composable
+private fun ContactPreviewSendButton(
+    canSend: Boolean,
+    sending: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val amoled = isAmoledSurfaceTheme()
+    val allowed = canSend && !sending
+    val outline = amoledOutlineBorder(enabled = allowed)
+    FloatingActionButton(
+        onClick = onClick,
+        modifier =
+            modifier
+                .then(if (outline != null) Modifier.border(outline, FloatingActionButtonDefaults.shape) else Modifier)
+                .semantics { if (!allowed) disabled() },
+        containerColor =
+            when {
+                amoled -> scheme.surface
+                canSend -> scheme.primary
+                else -> scheme.surfaceVariant
+            },
+        contentColor =
+            when {
+                amoled && canSend -> scheme.onSurface
+                canSend -> scheme.onPrimary
+                else -> scheme.onSurfaceVariant
+            },
+        elevation = floatingControlFabElevation(),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_arrow_upward),
+            contentDescription = stringResource(R.string.send),
+        )
     }
 }
 

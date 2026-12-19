@@ -7,15 +7,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
+
+private const val DISABLED_CONTENT_ALPHA = 0.38f
 
 /**
  * Primary task button: 56 dp tall, 24/8 dp padding, optional in-progress state that keeps the filled look and
@@ -79,7 +87,6 @@ object WhiteNoiseButtonDefaults {
     val TaskContentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
     val LoadingIndicatorSize = 20.dp
     val LoadingContentSpacing = 8.dp
-    private const val DISABLED_CONTENT_ALPHA = 0.38f
 
     /** Filled button colours: AMOLED keeps the surface with an outline, loading keeps the filled look. */
     @Composable
@@ -137,4 +144,66 @@ fun WhiteNoiseFilledTonalButton(
         contentPadding = WhiteNoiseButtonDefaults.TaskContentPadding,
         content = content,
     )
+}
+
+/** A primary action with Material's compact metrics and the shared AMOLED outline. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun WhiteNoiseCompactButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = ButtonDefaults.shape,
+    colors: ButtonColors = WhiteNoiseButtonDefaults.colors(loading = false),
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        border = amoledOutlineBorder(enabled),
+        content = content,
+    )
+}
+
+/** A primary icon action that uses an outline and opaque surface on AMOLED. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun WhiteNoiseFilledIconButton(
+    onClick: () -> Unit,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: IconButtonColors = IconButtonDefaults.filledIconButtonColors(),
+    content: @Composable () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    if (isAmoledSurfaceTheme()) {
+        OutlinedIconButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            colors =
+                IconButtonDefaults.outlinedIconButtonColors(
+                    containerColor = scheme.surface,
+                    contentColor = scheme.onSurface,
+                    disabledContainerColor = scheme.surface,
+                    disabledContentColor = scheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA),
+                ),
+            border = amoledOutlineBorder(enabled),
+            content = content,
+        )
+    } else {
+        FilledIconButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            colors = colors,
+            content = content,
+        )
+    }
 }

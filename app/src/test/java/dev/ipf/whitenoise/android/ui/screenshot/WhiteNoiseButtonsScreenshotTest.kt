@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -58,6 +59,8 @@ class WhiteNoiseButtonsScreenshotTest : ShotsComposeTest() {
                 loading = true,
                 loadingLabel = "Signing in",
             ) { Text("Continue") }
+            WhiteNoiseCompactButton(onClick = {}) { Text("Forward") }
+            WhiteNoiseCompactButton(onClick = {}, enabled = false) { Text("Forward") }
             WhiteNoiseOutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("Scan another") }
             WhiteNoiseFilledTonalButton(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("Restore defaults") }
         }

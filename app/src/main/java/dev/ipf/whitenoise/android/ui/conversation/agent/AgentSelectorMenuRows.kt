@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -183,20 +186,25 @@ private fun AgentSummaryMentionButton(
         checked = entry.targeted,
         onCheckedChange = { onTarget() },
         modifier =
-            Modifier.testTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.${entry.pubkeyHex}").semantics {
-                contentDescription = label
-            },
+            Modifier
+                .size(48.dp)
+                .testTag("$AGENT_SELECTOR_AGENT_MENTION_TAG_PREFIX.${entry.pubkeyHex}")
+                .semantics { contentDescription = label },
         colors =
             IconButtonDefaults.iconToggleButtonColors(
-                checkedContainerColor = colors.primary,
-                checkedContentColor = colors.onPrimary,
+                contentColor = colors.onSurfaceVariant,
+                checkedContainerColor = Color.Transparent,
+                checkedContentColor = colors.primary,
             ),
     ) {
-        Icon(
-            painterResource(R.drawable.ic_alternate_email),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
+        val ring = if (entry.targeted) Modifier.border(1.dp, colors.primary, CircleShape) else Modifier
+        Box(Modifier.size(32.dp).then(ring), contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(R.drawable.ic_alternate_email),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

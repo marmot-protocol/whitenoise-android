@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,9 +56,11 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DateTimeDisplay
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.code
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.whiteNoiseDatePickerColors
 import dev.ipf.whitenoise.android.ui.markdownTimestampToken
 import dev.ipf.whitenoise.android.ui.theme.Radii
 import java.time.Instant
@@ -102,6 +103,7 @@ internal fun ComposerTimestampPickerSheet(
     }
 }
 
+/** Resolves the selected local date and time to the Markdown token shown in the preview. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("LongParameterList")
@@ -149,7 +151,15 @@ internal fun ComposerTimestampPickerContent(
         },
         onSelectOffset = { preferredOffset = it },
         onSelectStyle = { selectedStyle = it },
-        datePicker = { DatePicker(state = datePickerState, title = null, headline = null, showModeToggle = false) },
+        datePicker = {
+            DatePicker(
+                state = datePickerState,
+                title = null,
+                headline = null,
+                showModeToggle = false,
+                colors = whiteNoiseDatePickerColors(),
+            )
+        },
         timePicker = { ComposerTimeInputSection(timeInput = timeInput, locale = locale) },
         onCancel = onDismiss,
         onInsert = { if (token != null) onInsert(token) },
@@ -491,6 +501,7 @@ private fun TimestampStyleRow(
     }
 }
 
+/** Keeps Insert disabled until the selected date and time can produce a timestamp. */
 @Composable
 private fun TimestampPickerActionRow(
     insertEnabled: Boolean,
@@ -508,7 +519,7 @@ private fun TimestampPickerActionRow(
         ) {
             Text(stringResource(R.string.cancel))
         }
-        Button(
+        WhiteNoiseCompactButton(
             onClick = onInsert,
             enabled = insertEnabled,
             modifier = Modifier.heightIn(min = 48.dp).testTag(COMPOSER_TIMESTAMP_INSERT_TAG),
