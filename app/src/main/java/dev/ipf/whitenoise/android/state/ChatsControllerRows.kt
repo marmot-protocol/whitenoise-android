@@ -179,8 +179,8 @@ internal fun ChatsController.foldChatRow(
     val folded =
         when {
             current == null -> row
-            trigger != null -> reduceSubscriptionChatListRow(current, row, trigger)
-            else -> row
+            trigger != null -> reduceSubscriptionChatListRow(current, row.reusingMarkdownOf(current), trigger)
+            else -> row.reusingMarkdownOf(current)
         }
     val observesNewActivity = observesSubscriptionActivity(current, folded, trigger)
     if (current != null && row.unreadCount > folded.unreadCount) {
@@ -274,7 +274,7 @@ internal fun ChatsController.replaceChatRows(
         val effectivePublicationRow =
             replaceChatRow(
                 key = key,
-                row = row,
+                row = row.reusingMarkdownOf(previous),
                 previous = previous,
                 previousSequence = previousSequences[key],
                 wasMaterialized = wasMaterialized,
