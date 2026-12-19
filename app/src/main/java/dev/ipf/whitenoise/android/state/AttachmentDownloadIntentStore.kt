@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.SharedPreferences
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 
 internal enum class AttachmentOpenIntentClaim {
     Fresh,
@@ -256,13 +257,15 @@ internal class AttachmentDownloadIntentStore(
      * The in-process owner suppresses sibling Compose effects; after process
      * recreation that volatile owner is gone and the persisted recovery becomes
      * dispatchable again.
+     *
+     * Composition calls this on Main, so it reads without [LOCK]: writers hold that lock across synchronous disk
+     * commits. A stale answer is safe because [claimOpenIntent] stays the locked, exactly-once authority.
      */
-    fun hasDispatchableOpenIntent(request: AttachmentOpenRequest): Boolean =
-        synchronized(LOCK) {
-            val token = openRequestToken(request)
-            token in readSet(OPEN_IDENTITIES) ||
-                (token in readSet(INSTALL_PERMISSION_IDENTITIES) && token !in ACTIVE_INSTALL_PERMISSION_IDENTITIES)
-        }
+    fun hasDispatchableOpenIntent(request: AttachmentOpenRequest): Boolean {
+        val token = openRequestToken(request)
+        return token in readSet(OPEN_IDENTITIES) ||
+            (token in readSet(INSTALL_PERMISSION_IDENTITIES) && token !in ACTIVE_INSTALL_PERMISSION_IDENTITIES)
+    }
 
     /** Atomically claims either a fresh tap or a permission-screen recovery. */
     fun claimOpenIntent(request: AttachmentOpenRequest): AttachmentOpenIntentClaim? =
@@ -294,15 +297,16 @@ internal class AttachmentDownloadIntentStore(
         synchronized(LOCK) {
             val token = openRequestToken(request)
             val current = readSet(INSTALL_PERMISSION_IDENTITIES)
+            // Own the marker before commit publishes it, so a lock-free sibling check never sees it as recoverable.
+            val owned = ACTIVE_INSTALL_PERMISSION_IDENTITIES.add(token)
             val committed =
                 preferences
                     .edit()
                     .putStringSet(INSTALL_PERMISSION_IDENTITIES, current + token)
                     .commit()
-            if (committed) {
-                ACTIVE_INSTALL_PERMISSION_IDENTITIES += token
-            } else {
+            if (!committed) {
                 preferences.edit().putStringSet(INSTALL_PERMISSION_IDENTITIES, current).apply()
+                if (owned) ACTIVE_INSTALL_PERMISSION_IDENTITIES -= token
                 Log.w(TAG, "Install-permission recovery commit failed; attachment open was not handed off")
             }
             committed
@@ -530,7 +534,7 @@ internal class AttachmentDownloadIntentStore(
         const val OPEN_IDENTITIES = "attachment_download_open_identities"
         const val DOWNLOAD_IDENTITIES = "attachment_download_in_place_identities"
         const val INSTALL_PERMISSION_IDENTITIES = "attachment_install_permission_identities"
-        val ACTIVE_INSTALL_PERMISSION_IDENTITIES = mutableSetOf<String>()
+        val ACTIVE_INSTALL_PERMISSION_IDENTITIES: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val ACTIVE_INSTALLER_PERMISSION_HANDOFFS = mutableSetOf<String>()
     }
 }
