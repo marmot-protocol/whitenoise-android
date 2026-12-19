@@ -17,6 +17,8 @@ private val CHAIN_AFTER_LAUNCHER = Regex("""^(?:\.|\?\.|\?:|!!|\bas\b)""")
 private val DIRECT_ROUTES_INIT = Regex("""\bval\s+routes\s*=\s*ConversationComposerRoutes\s*\(""")
 private val BOTTOM_BAR_SLOT_CALL = Regex("""\bConversationBottomBarSlot\s*\(""")
 private val BOTTOM_BAR_SLOT_DECL = Regex("""\bfun\s+ConversationBottomBarSlot\s*\(""")
+private val BOTTOM_BAR_SLOT_REF = Regex("""(?:::|\.)\s*ConversationBottomBarSlot\b""")
+private val ROUTES_EXTENSION_FUN = Regex("""\bfun\s+ConversationComposerRoutes\s*\.""")
 private val NAMED_DIRECT_ROUTES_ARG = Regex("""^routes\s*=\s*routes$""")
 private val BARE_ROUTES_TOKEN = Regex("""\broutes\b(?!\s*[.:])""")
 private val TYPED_ROUTES_PARAM = Regex("""\broutes\s*:""")
@@ -105,16 +107,19 @@ private fun bottomBarRoutesHandoff(blanked: String): RoutesHandoffKind? {
     }
 }
 
-/** Ensures `routes: ...` parameter declarations appear only on `fun ConversationBottomBarSlot(...)`. */
+/** Ensures `routes: ...` parameter declarations appear only on the single `fun ConversationBottomBarSlot(...)`. */
 private fun typedRoutesParamsOnlyOnBottomBarSlot(blanked: String): Boolean {
+    val decls = BOTTOM_BAR_SLOT_DECL.findAll(blanked).toList()
     val allowedRanges =
-        BOTTOM_BAR_SLOT_DECL
-            .findAll(blanked)
-            .map { match -> match.range.last until skipBalancedParens(blanked, match.range.last) }
-            .toList()
-    return TYPED_ROUTES_PARAM.findAll(blanked).all { param ->
-        allowedRanges.any { range -> param.range.first in range }
-    }
+        decls.map { match -> match.range.last until skipBalancedParens(blanked, match.range.last) }
+    val hasForbiddenAlias =
+        BOTTOM_BAR_SLOT_REF.containsMatchIn(blanked) ||
+            ROUTES_EXTENSION_FUN.containsMatchIn(blanked) ||
+            decls.size > 1
+    return !hasForbiddenAlias &&
+        TYPED_ROUTES_PARAM.findAll(blanked).all { param ->
+            allowedRanges.any { range -> param.range.first in range }
+        }
 }
 
 /** Splits [arguments] on top-level commas while respecting nested parentheses, braces, and brackets. */
@@ -305,6 +310,13 @@ internal val ROUTE_BYPASS_FIXTURES =
             "    documentPicker = documentPickerLauncher,\n" +
             ")\nfun shadow(routes: ConversationComposerRoutes) { ConversationBottomBarSlot(routes) }\n" +
             "shadow(routes.copy(documentPicker = locationPermissionLauncher))",
+        "internal fun ConversationBottomBarSlot(routes: ConversationComposerRoutes) {}\n" +
+            "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ")\nfun ConversationComposerRoutes.swapped() = copy(documentPicker = locationPermission)\n" +
+            "fun ConversationBottomBarSlot(routes: ConversationComposerRoutes) = " +
+            "{ ConversationBottomBarSlot(routes) }\n" +
+            "val bar = routes.swapped().let(::ConversationBottomBarSlot)",
     )
 
 internal val DIRECT_ROUTE_POSITIVE_FIXTURES =
