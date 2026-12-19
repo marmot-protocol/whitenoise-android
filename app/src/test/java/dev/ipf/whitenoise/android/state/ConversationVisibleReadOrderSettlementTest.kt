@@ -9,8 +9,10 @@ import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -86,47 +88,108 @@ internal class ConversationVisibleReadOrderSettlementTest : ConversationVisibleR
             val keyedLookups = AtomicInteger()
             val base = unreadRow(messageId = MESSAGE_ID, timelineAt = 200uL, unreadCount = 1uL)
             val delayed = crossEpochRow(base, messageId = EARLIER_ID, timelineAt = 150uL, unread = 1uL, mentions = 0uL)
-            val liveBeforeCursor =
-                base.copy(
-                    lastMessage = base.lastMessage!!.copy(messageIdHex = NEWER_ID, timelineAt = 250uL),
-                    unreadCount = 2uL,
-                    firstUnreadMessageIdHex = EARLIER_ID,
-                    unreadMentionCount = 1uL,
-                    unreadMention = true,
-                    activitySortAt = 250uL,
-                    updatedAt = 250uL,
+            val liveBeforeCursor = liveRowBeforeCursor(base)
+            val authoritative =
+                presentedRow(
+                    liveBeforeCursor.copy(
+                        title = "Authoritative Chat",
+                        unreadCount = 3uL,
+                        lastReadMessageIdHex = MESSAGE_ID,
+                        lastReadTimelineAt = 200uL,
+                    ),
+                    SelectedChatPreviewFfi.Message,
                 )
-            val authoritative = liveBeforeCursor.copy(lastReadMessageIdHex = MESSAGE_ID, lastReadTimelineAt = 200uL)
             val fixture =
-                fixtureWithKeyedLookup(base, authoritative, keyedLookups) {
+                fixtureWithKeyedLookup(base, {
+                    keyedLookups.incrementAndGet()
+                    authoritative
+                }) {
                     started.complete(Unit)
                     check(release.await(15, TimeUnit.SECONDS))
                     delayed
                 }
             try {
                 fixture.bootstrap()
-                val chats = attachChats(fixture.appState, base).also { it.setChatListVisible(false) }
-                backOutDuringInFlightRead(fixture.appState, base, started)
-
-                chats.foldChatRow(liveBeforeCursor, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
-                chats.setChatListVisible(true)
-                chats.recompute()
-
+                val chats = prepareAmbiguousBackOut(fixture.appState, base, liveBeforeCursor, started)
+                val directCallsBefore = fixture.directChatListCalls.get()
+                keyedLookups.set(0)
                 release.countDown()
                 awaitOptimisticReadsSettled(fixture.appState)
                 awaitCommittedReadCursor(chats, MESSAGE_ID)
                 chats.recompute()
 
+                assertEquals(1, keyedLookups.get())
+                assertEquals(directCallsBefore, fixture.directChatListCalls.get())
+                assertPresentedState(chats, authoritative)
                 val settled = chats.items.single().projection!!
-                assertTrue("Expected keyed MarmotKit lookup on ambiguous ordering", keyedLookups.get() >= 1)
-                assertEquals(NEWER_ID, settled.lastMessage?.messageIdHex)
-                assertEquals(2uL, settled.unreadCount)
-                assertEquals(1uL, settled.unreadMentionCount)
-                assertTrue(settled.unreadMention)
                 assertEquals(MESSAGE_ID, settled.lastReadMessageIdHex)
                 assertEquals(200uL, settled.lastReadTimelineAt)
             } finally {
                 release.countDown()
+                closeFixture(fixture)
+            }
+        }
+
+    /** A newer live-window mention landing while a keyed lookup is suspended survives the stale lookup result. */
+    @Test
+    fun liveWindowUpdateDuringSuspendedKeyedLookupSurvivesStaleAuthoritativeRow() =
+        runBlocking {
+            val readStarted = CompletableDeferred<Unit>()
+            val readRelease = CountDownLatch(1)
+            val lookupStarted = CompletableDeferred<Unit>()
+            val lookupRelease = CountDownLatch(1)
+            val keyedLookups = AtomicInteger()
+            var interceptLookup = false
+            val base = unreadRow(messageId = MESSAGE_ID, timelineAt = 200uL, unreadCount = 1uL)
+            val delayed = crossEpochRow(base, messageId = EARLIER_ID, timelineAt = 150uL, unread = 1uL, mentions = 0uL)
+            val liveBeforeCursor = liveRowBeforeCursor(base)
+            val staleAuthoritative =
+                presentedRow(
+                    liveBeforeCursor.copy(
+                        title = "Stale Lookup Chat",
+                        unreadCount = 2uL,
+                        unreadMentionCount = 1uL,
+                        lastReadMessageIdHex = MESSAGE_ID,
+                        lastReadTimelineAt = 200uL,
+                    ),
+                    SelectedChatPreviewFfi.Empty,
+                )
+            val newerMention = liveMentionPresentedRow(base)
+            val fixture =
+                fixtureWithKeyedLookup(base, {
+                    if (interceptLookup) {
+                        keyedLookups.incrementAndGet()
+                        lookupStarted.complete(Unit)
+                        check(lookupRelease.await(15, TimeUnit.SECONDS))
+                    }
+                    staleAuthoritative
+                }) {
+                    readStarted.complete(Unit)
+                    check(readRelease.await(15, TimeUnit.SECONDS))
+                    delayed
+                }
+            try {
+                fixture.bootstrap()
+                val chats = prepareAmbiguousBackOut(fixture.appState, base, liveBeforeCursor, readStarted)
+                val directCallsBefore = fixture.directChatListCalls.get()
+                val scopeJob = chats.recomputeScope.coroutineContext[Job]!!
+                val jobsBefore = scopeJob.children.toSet()
+                interceptLookup = true
+                readRelease.countDown()
+                withTimeout(5_000L) { lookupStarted.await() }
+                val lookupJobs = (scopeJob.children - jobsBefore).toList()
+                assertTrue("Expected in-flight keyed lookup job", lookupJobs.isNotEmpty())
+                chats.replacePresentedChatRows(listOf(newerMention))
+                chats.recompute()
+                lookupRelease.countDown()
+                awaitOptimisticReadsSettled(fixture.appState)
+                awaitJobsSettledOnMain(chats, lookupJobs)
+                assertEquals(1, keyedLookups.get())
+                assertEquals(directCallsBefore, fixture.directChatListCalls.get())
+                assertPresentedState(chats, newerMention)
+            } finally {
+                readRelease.countDown()
+                lookupRelease.countDown()
                 closeFixture(fixture)
             }
         }
@@ -166,11 +229,93 @@ internal class ConversationVisibleReadOrderSettlementTest : ConversationVisibleR
         controller.onCleared()
     }
 
-    /** Builds a fixture that counts keyed `presentedChatListRow` lookups and returns [authoritative]. */
+    /** Attaches [ChatsController], backs out mid-read, and folds [liveBeforeCursor] before releasing MDK. */
+    private suspend fun prepareAmbiguousBackOut(
+        state: WhiteNoiseAppState,
+        base: ChatListRowFfi,
+        liveBeforeCursor: ChatListRowFfi,
+        started: CompletableDeferred<Unit>,
+    ): ChatsController {
+        val chats = attachChats(state, base).also { it.setChatListVisible(false) }
+        backOutDuringInFlightRead(state, base, started)
+        chats.foldChatRow(liveBeforeCursor, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
+        chats.setChatListVisible(true)
+        chats.recompute()
+        return chats
+    }
+
+    /** Asserts that [chats]'s settled row, cached preview, and presentation match [expected]. */
+    private fun assertPresentedState(
+        chats: ChatsController,
+        expected: PresentedChatRowFfi,
+    ) {
+        val key = chats.chatRowKey(expected.row.groupIdHex)
+        val settled = chats.items.single().projection!!
+        assertEquals(expected.row.title, settled.title)
+        assertEquals(expected.row.lastMessage?.messageIdHex, settled.lastMessage?.messageIdHex)
+        assertEquals(expected.row.unreadCount, settled.unreadCount)
+        assertEquals(expected.row.unreadMentionCount, settled.unreadMentionCount)
+        assertEquals(expected.row.unreadMention, settled.unreadMention)
+        assertEquals(expected.preview, chats.selectedPreviewsByGroup[key])
+        assertEquals(expected.presentation.title, chats.selectedPresentationsByGroup[key]?.title)
+    }
+
+    /** Builds a live-window row whose read cursor has not yet advanced to `MESSAGE_ID`. */
+    private fun liveRowBeforeCursor(base: ChatListRowFfi): ChatListRowFfi =
+        base.copy(
+            lastMessage = base.lastMessage!!.copy(messageIdHex = NEWER_ID, timelineAt = 250uL),
+            unreadCount = 2uL,
+            firstUnreadMessageIdHex = EARLIER_ID,
+            unreadMentionCount = 1uL,
+            unreadMention = true,
+            activitySortAt = 250uL,
+            updatedAt = 250uL,
+        )
+
+    /** Builds a newer live-window presented row carrying a fresh unread mention and preview. */
+    private fun liveMentionPresentedRow(base: ChatListRowFfi): PresentedChatRowFfi =
+        presentedRow(
+            row =
+                crossEpochRow(base, messageId = MENTION_ID, timelineAt = 300uL, unread = 3uL, mentions = 2uL)
+                    .copy(
+                        title = "Live Mention Chat",
+                        firstUnreadMessageIdHex = EARLIER_ID,
+                        activitySortAt = 300uL,
+                        updatedAt = 300uL,
+                    ),
+            preview = SelectedChatPreviewFfi.Message,
+        )
+
+    /** Wraps [row] and [preview] into a fallback [PresentedChatRowFfi]. */
+    private fun presentedRow(
+        row: ChatListRowFfi,
+        preview: SelectedChatPreviewFfi = emptyChatRowPreview(),
+    ): PresentedChatRowFfi =
+        PresentedChatRowFfi(
+            draftVersion = null,
+            preview = preview,
+            actions = noChatRowActions(),
+            row = row,
+            avatarAsset = null,
+            presentation =
+                ConversationPresentationFfi(
+                    title = PresentationTextFfi.Literal(row.title.ifBlank { "Chat" }),
+                    avatar =
+                        SelectedAvatarFfi.Placeholder(
+                            row.groupIdHex,
+                            PresentationSourceFfi.GROUP_FALLBACK,
+                        ),
+                    titleSource = PresentationSourceFfi.GROUP_FALLBACK,
+                    avatarSource = PresentationSourceFfi.GROUP_FALLBACK,
+                    peerId = null,
+                    resolution = PresentationResolutionFfi.FALLBACK,
+                ),
+        )
+
+    /** Builds a fixture whose keyed `presentedChatListRow` lookup returns [onPresentedRow]. */
     private fun fixtureWithKeyedLookup(
         initialRow: ChatListRowFfi,
-        authoritative: ChatListRowFfi,
-        keyedLookups: AtomicInteger,
+        onPresentedRow: () -> PresentedChatRowFfi,
         onRead: () -> ChatListRowFfi?,
     ) = NotificationBootstrapTestFixture(
         context = ApplicationProvider.getApplicationContext(),
@@ -184,31 +329,7 @@ internal class ConversationVisibleReadOrderSettlementTest : ConversationVisibleR
         chatListRows = listOf(initialRow),
         chatGroups = listOf(conversationTimelineTestGroup()),
         emitStartupNotification = false,
-        onPresentedRows = {
-            keyedLookups.incrementAndGet()
-            listOf(
-                PresentedChatRowFfi(
-                    draftVersion = null,
-                    preview = emptyChatRowPreview(),
-                    actions = noChatRowActions(),
-                    row = authoritative,
-                    avatarAsset = null,
-                    presentation =
-                        ConversationPresentationFfi(
-                            title = PresentationTextFfi.Literal(authoritative.title.ifBlank { "Chat" }),
-                            avatar =
-                                SelectedAvatarFfi.Placeholder(
-                                    authoritative.groupIdHex,
-                                    PresentationSourceFfi.GROUP_FALLBACK,
-                                ),
-                            titleSource = PresentationSourceFfi.GROUP_FALLBACK,
-                            avatarSource = PresentationSourceFfi.GROUP_FALLBACK,
-                            peerId = null,
-                            resolution = PresentationResolutionFfi.FALLBACK,
-                        ),
-                ),
-            )
-        },
+        onPresentedRows = { listOf(onPresentedRow()) },
         onMarkTimelineMessageRead = onRead,
     )
 
@@ -278,8 +399,24 @@ internal class ConversationVisibleReadOrderSettlementTest : ConversationVisibleR
         }
     }
 
+    /** Pumps the main looper until every keyed lookup job in [jobs] completes and [chats] recomputes. */
+    private suspend fun awaitJobsSettledOnMain(
+        chats: ChatsController,
+        jobs: List<Job>,
+    ) {
+        withTimeout(5_000L) {
+            while (jobs.any(Job::isActive)) {
+                ShadowLooper.idleMainLooper()
+                delay(10L)
+            }
+        }
+        ShadowLooper.idleMainLooper()
+        chats.recompute()
+    }
+
     private companion object {
         val EARLIER_ID = "dd".repeat(32)
         val NEWER_ID = "ee".repeat(32)
+        val MENTION_ID = "ff".repeat(32)
     }
 }

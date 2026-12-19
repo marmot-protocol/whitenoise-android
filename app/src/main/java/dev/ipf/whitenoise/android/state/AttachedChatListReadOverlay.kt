@@ -151,9 +151,19 @@ private fun ChatsController.refreshAmbiguousMarkReadRow(
         foldChatRow(fallback)
         return
     }
+    val observedPresentation = selectedPresentationsByGroup[key]
+    val observedPreview = selectedPreviewsByGroup[key]
+    val observedActions = selectedActionsByGroup[key]
     recomputeScope.launch {
         val authoritative = resolveChatListActionRow(groupIdHex, owner)
         if (!chatListActionIsCurrent(owner) || !containsGroup(groupIdHex)) return@launch
+        val latest = optimisticChatListPreviewByGroup[key]?.baselineRow ?: chatRowsByGroup[key]
+        val rowUnchanged =
+            latest === observed &&
+                selectedPresentationsByGroup[key] === observedPresentation &&
+                selectedPreviewsByGroup[key] === observedPreview &&
+                selectedActionsByGroup[key] === observedActions
+        if (!rowUnchanged) return@launch
         if (authoritative != null) {
             selectedPresentationsByGroup =
                 selectedPresentationsByGroup +
@@ -163,8 +173,7 @@ private fun ChatsController.refreshAmbiguousMarkReadRow(
             foldChatRow(authoritative.row)
             return@launch
         }
-        val latest = optimisticChatListPreviewByGroup[key]?.baselineRow ?: chatRowsByGroup[key]
-        if (latest === observed) foldChatRow(fallback)
+        foldChatRow(fallback)
     }
 }
 
