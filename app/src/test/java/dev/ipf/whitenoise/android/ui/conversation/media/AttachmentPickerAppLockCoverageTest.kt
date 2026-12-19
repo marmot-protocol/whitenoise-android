@@ -65,6 +65,15 @@ class AttachmentPickerAppLockCoverageTest {
             "ConversationComposerRoutes must wire every picker field directly with no copy/chain override",
             composerRoutesWireLaunchersDirectly(source, expectedRouteBindings),
         )
+        DIRECT_ROUTE_POSITIVE_FIXTURES.forEach { validRouteSource ->
+            assertTrue(
+                "positive route fixture must accept direct positional or named handoff: $validRouteSource",
+                composerRoutesWireLaunchersDirectly(
+                    validRouteSource,
+                    mapOf("documentPicker" to "documentPickerLauncher"),
+                ),
+            )
+        }
         ROUTE_BYPASS_FIXTURES.forEach { badRouteSource ->
             assertFalse(
                 "negative route fixture must reject chained or copied route override: $badRouteSource",

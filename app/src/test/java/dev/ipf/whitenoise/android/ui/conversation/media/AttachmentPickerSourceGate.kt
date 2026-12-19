@@ -16,7 +16,10 @@ private val CHAIN_AFTER_LAUNCHER = Regex("""^(?:\.|\?\.|\?:|!!|\bas\b)""")
 
 private val DIRECT_ROUTES_INIT = Regex("""\bval\s+routes\s*=\s*ConversationComposerRoutes\s*\(""")
 private val BOTTOM_BAR_SLOT_CALL = Regex("""\bConversationBottomBarSlot\s*\(""")
+private val BOTTOM_BAR_SLOT_DECL = Regex("""\bfun\s+ConversationBottomBarSlot\s*\(""")
 private val NAMED_DIRECT_ROUTES_ARG = Regex("""^routes\s*=\s*routes$""")
+private val BARE_ROUTES_TOKEN = Regex("""\broutes\b(?!\s*[.:])""")
+private val TYPED_ROUTES_PARAM = Regex("""\broutes\s*:""")
 private val ROUTES_CHAIN =
     Regex("""\broutes\s*(?:\.\s*(?:copy|let|run|also|apply|takeIf|takeUnless)\b|\?\.|\?:|!!|\bas\b)""")
 
@@ -25,7 +28,8 @@ private val DIRECT_PRESENT_LAMBDA =
 
 /**
  * Verifies the single `val routes = ConversationComposerRoutes(...)` declaration wires [expectedBindings]
- * directly and hands bare `routes` to the single [ConversationBottomBarSlot] call with no override or alias.
+ * directly and hands bare `routes` to the single [ConversationBottomBarSlot] call with no override,
+ * alias, or lambda/function parameter shadowing.
  */
 internal fun composerRoutesWireLaunchersDirectly(
     source: String,
@@ -45,10 +49,13 @@ internal fun composerRoutesWireLaunchersDirectly(
     val parsedArgs = topLevelNamedArguments(innerArgs)
     val nextTokenIndex = skipWhitespace(blanked, closeParen)
     val trailing = if (nextTokenIndex < blanked.length) blanked.substring(nextTokenIndex) else ""
+    val handoff = bottomBarRoutesHandoff(blanked)
     val routesUsedDirectly =
-        countPropertyBindings(blanked, "routes") == 1 &&
+        handoff != null &&
+            countPropertyBindings(blanked, "routes") == 1 &&
             !ROUTES_CHAIN.containsMatchIn(blanked) &&
-            bottomBarReceivesDirectRoutes(blanked)
+            BARE_ROUTES_TOKEN.findAll(blanked).count() == handoff.expectedBareCount &&
+            typedRoutesParamsOnlyOnBottomBarSlot(blanked)
     return routesUsedDirectly &&
         !CHAIN_AFTER_LAUNCHER.containsMatchIn(trailing) &&
         expectedBindings.all { (field, launcherName) -> parsedArgs[field]?.trim() == launcherName }
@@ -70,23 +77,43 @@ internal fun allGuardedLaunchersHaveRecovery(
         expectedProperties.all { property -> hasUniqueGuardedLauncherWithRecovery(bodyWithoutImports, property) }
 }
 
+/** Allowed bare `routes` token count for positional (`2`) or named `routes = routes` (`3`) handoff. */
+private enum class RoutesHandoffKind(
+    val expectedBareCount: Int,
+) {
+    POSITIONAL(2),
+    NAMED(3),
+}
+
 /** Verifies the single [ConversationBottomBarSlot] invocation receives bare `routes` directly. */
-private fun bottomBarReceivesDirectRoutes(blanked: String): Boolean {
+private fun bottomBarRoutesHandoff(blanked: String): RoutesHandoffKind? {
     val slotCalls =
         BOTTOM_BAR_SLOT_CALL
             .findAll(blanked)
             .filterNot { match -> blanked.substring(0, match.range.first).trimEnd().endsWith("fun") }
             .toList()
-    if (slotCalls.size != 1) return false
+    if (slotCalls.size != 1) return null
     val openParen = slotCalls.single().range.last
     val closeParen = skipBalancedParens(blanked, openParen)
     val innerArgs = blanked.substring(openParen + 1, (closeParen - 1).coerceAtLeast(openParen + 1))
     val args = splitTopLevelArguments(innerArgs)
     val namedRoutesArg = args.firstOrNull { it.startsWith("routes") && '=' in it }
-    return if (namedRoutesArg != null) {
-        NAMED_DIRECT_ROUTES_ARG.matches(namedRoutesArg)
-    } else {
-        args.any { it == "routes" }
+    return when {
+        namedRoutesArg != null -> RoutesHandoffKind.NAMED.takeIf { NAMED_DIRECT_ROUTES_ARG.matches(namedRoutesArg) }
+        args.any { it == "routes" } -> RoutesHandoffKind.POSITIONAL
+        else -> null
+    }
+}
+
+/** Ensures `routes: ...` parameter declarations appear only on `fun ConversationBottomBarSlot(...)`. */
+private fun typedRoutesParamsOnlyOnBottomBarSlot(blanked: String): Boolean {
+    val allowedRanges =
+        BOTTOM_BAR_SLOT_DECL
+            .findAll(blanked)
+            .map { match -> match.range.last until skipBalancedParens(blanked, match.range.last) }
+            .toList()
+    return TYPED_ROUTES_PARAM.findAll(blanked).all { param ->
+        allowedRanges.any { range -> param.range.first in range }
     }
 }
 
@@ -262,6 +289,32 @@ internal val ROUTE_BYPASS_FIXTURES =
             "    documentPicker = documentPickerLauncher,\n" +
             ")\nval forwarded = routes\n" +
             "ConversationBottomBarSlot(forwarded.copy(documentPicker = locationPermissionLauncher))",
+        "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ")\nval forwarded = routes\n" +
+            "forwarded.copy(documentPicker = locationPermissionLauncher).let { routes ->\n" +
+            "    ConversationBottomBarSlot(routes)\n" +
+            "}",
+        "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ")\nval forwarded = routes\n" +
+            "forwarded.copy(documentPicker = locationPermissionLauncher).let { routes ->\n" +
+            "    ConversationBottomBarSlot(routes = routes)\n" +
+            "}",
+        "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ")\nfun shadow(routes: ConversationComposerRoutes) { ConversationBottomBarSlot(routes) }\n" +
+            "shadow(routes.copy(documentPicker = locationPermissionLauncher))",
+    )
+
+internal val DIRECT_ROUTE_POSITIVE_FIXTURES =
+    listOf(
+        "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ")\nConversationBottomBarSlot(routes)",
+        "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ")\nConversationBottomBarSlot(routes = routes)",
     )
 
 internal val SILENT_HANDLER_FIXTURES =
