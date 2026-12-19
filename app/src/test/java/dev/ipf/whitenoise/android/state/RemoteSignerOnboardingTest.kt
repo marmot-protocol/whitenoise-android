@@ -24,6 +24,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.setup.SetupRequest
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -53,6 +54,7 @@ import kotlin.coroutines.resumeWithException
 
 private const val RECEIVER_TIMEOUT_MS = 100L
 private const val EXISTING_LABEL = "existing"
+private const val REMOTE_LABEL = "remote-signer"
 private val EXISTING_HEX = "aa".repeat(32)
 private val REMOTE_HEX = "cc".repeat(32)
 
@@ -406,7 +408,7 @@ class RemoteSignerOnboardingTest {
     @Test
     fun disconnectRetriesLocalRemovalAfterStorageFailure() =
         runBlocking {
-            val fixture = Fixture(firstRun = false)
+            val fixture = Fixture(firstRun = false, persistedRemoteLabel = REMOTE_LABEL)
             val storage = Nip46ErrorFfi.Storage()
             val session = allocateSession().apply { logoutFailure = storage }
             val other = allocateSession()
@@ -433,7 +435,7 @@ class RemoteSignerOnboardingTest {
 
             fixture.nip46RemoveFailure = null
             runWithMainLooperPumping { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
-            assertEquals(listOf(REMOTE_HEX, REMOTE_HEX), fixture.removalTargets.toList())
+            assertEquals(listOf(REMOTE_LABEL, REMOTE_LABEL), fixture.removalTargets.toList())
             assertEquals(1, session.logoutCalls)
             assertEquals(
                 RemoteSignerHealth.PairingEnded,
@@ -466,16 +468,51 @@ class RemoteSignerOnboardingTest {
             assertTrue(fixture.removalTargets.isEmpty())
         }
 
+    /** A slow remote logout leaves the account lifetime available and its result cannot clear a replacement. */
+    @Test
+    fun disconnectKeepsAccountLifetimeAvailableDuringRemoteLogout() =
+        runBlocking {
+            val fixture = Fixture(firstRun = false)
+            val logoutStarted = CompletableDeferred<Unit>()
+            val finishLogout = CompletableDeferred<Unit>()
+            val session =
+                allocateSession().apply {
+                    beforeLogout = {
+                        logoutStarted.complete(Unit)
+                        finishLogout.await()
+                    }
+                }
+            val replacement = allocateSession()
+            fixture.state.remoteSigners.adopt(fixture.marmot, REMOTE_HEX, session)
+
+            runWithMainLooperPumping {
+                coroutineScope {
+                    val disconnect = async { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
+                    logoutStarted.await()
+                    fixture.state.withAccountLifetime {
+                        assertFalse(disconnect.isCompleted)
+                        fixture.state.remoteSigners.adopt(fixture.marmot, REMOTE_HEX, replacement)
+                    }
+                    finishLogout.complete(Unit)
+                    disconnect.await()
+                }
+            }
+
+            assertSame(replacement, fixture.state.remoteSigners.session(fixture.marmot, REMOTE_HEX))
+            val status = fixture.state.remoteSigners.status(REMOTE_HEX)
+            assertEquals(RemoteSignerHealth.Paired, status?.health)
+        }
+
     /** A failed restore still allows retrying local removal through the account. */
     @Test
     fun disconnectRetriesLocalRemovalWithoutARestoredHandle() =
         runBlocking {
-            val fixture = Fixture(firstRun = false)
+            val fixture = Fixture(firstRun = false, persistedRemoteLabel = REMOTE_LABEL)
             val storageFailure = MarmotKitException.Nip46(Nip46ErrorFfi.Storage())
             fixture.nip46ResumeFailure = storageFailure
             fixture.nip46RemoveFailure = storageFailure
             runWithMainLooperPumping {
-                fixture.state.resumeRemoteSigner(fixture.marmot, REMOTE_HEX, REMOTE_HEX)
+                fixture.state.resumeRemoteSigner(fixture.marmot, REMOTE_LABEL, REMOTE_HEX)
             }
             assertEquals(
                 RemoteSignerHealth.Unreachable,
@@ -495,7 +532,7 @@ class RemoteSignerOnboardingTest {
 
             fixture.nip46RemoveFailure = null
             runWithMainLooperPumping { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
-            assertEquals(listOf(REMOTE_HEX, REMOTE_HEX), fixture.removalTargets.toList())
+            assertEquals(listOf(REMOTE_LABEL, REMOTE_LABEL), fixture.removalTargets.toList())
             assertEquals(
                 RemoteSignerHealth.PairingEnded,
                 fixture.state.remoteSigners
@@ -534,13 +571,14 @@ class RemoteSignerOnboardingTest {
 
     private class Fixture(
         firstRun: Boolean,
+        persistedRemoteLabel: String? = null,
     ) {
         val calls = ConcurrentLinkedQueue<String>()
         val openedSubscriptions = AtomicInteger()
         val closedSubscriptions = AtomicInteger()
         val resumedSession = AtomicReference<ScriptedNip46Session?>(null)
         val existing = AccountSummaryFfi(EXISTING_LABEL, EXISTING_HEX, true, false, false, true, false)
-        val remote = AccountSummaryFfi(REMOTE_HEX, REMOTE_HEX, false, true, false, true, false)
+        val remote = AccountSummaryFfi(persistedRemoteLabel ?: REMOTE_HEX, REMOTE_HEX, false, true, false, true, false)
         var pending = setupSnapshot(actions = emptyList()).copy(accountIdHex = REMOTE_HEX)
         var recoveryRequired = false
         var beginNip46Failure: MarmotKitException? = null
@@ -602,12 +640,14 @@ class RemoteSignerOnboardingTest {
 
         init {
             val context = ApplicationProvider.getApplicationContext<Context>()
+            val accounts =
+                if (firstRun) emptyList() else listOfNotNull(existing, remote.takeIf { persistedRemoteLabel != null })
             state =
                 WhiteNoiseAppState(
                     context = context,
                     draftStore = DraftStore.forContext(context),
                     accountIdHexResolver = { null },
-                    accounts = if (firstRun) emptyList() else listOf(existing),
+                    accounts = accounts,
                     activeAccountRef = if (firstRun) null else existing.label,
                     initialMarmotRuntime = AppMarmotRuntime("test", marmot),
                     profileReader = { null },
@@ -673,6 +713,7 @@ class RemoteSignerOnboardingTest {
         var logoutCalls = 0
         var logoutFailure: Nip46ErrorFfi? = null
         var onConnect: () -> String = { REMOTE_HEX }
+        lateinit var beforeLogout: suspend () -> Unit
 
         /** Returns the scripted local NIP-46 session status. */
         override fun status(): Nip46StatusFfi = statusValue
@@ -683,8 +724,10 @@ class RemoteSignerOnboardingTest {
             return onConnect()
         }
 
+        /** Runs an optional suspension, then records MDK's post-logout local status. */
         override suspend fun logout() {
             logoutCalls += 1
+            beforeLogout()
             val failure = logoutFailure
             // MDK clears the local binding even when the network request fails. It retains only a storage error.
             statusValue = Nip46StatusFfi(Nip46StateFfi.LOGGED_OUT, failure as? Nip46ErrorFfi.Storage, null, null, 2u)
@@ -700,6 +743,7 @@ class RemoteSignerOnboardingTest {
                 connectCalls = 0
                 logoutCalls = 0
                 onConnect = { REMOTE_HEX }
+                beforeLogout = {}
             }
 
         /** Allocates a UniFFI fake subclass via Unsafe so Robolectric skips native cleaner registration. */

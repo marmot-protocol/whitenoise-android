@@ -175,23 +175,21 @@ internal fun WhiteNoiseAppState.completeRemoteSignerApproval(
 internal suspend fun WhiteNoiseAppState.disconnectRemoteSigner(accountIdHex: String) {
     val runtime = marmotOrNull() ?: return
     val session = remoteSigners.session(runtime, accountIdHex)
+    val health = remoteSigners.status(accountIdHex)?.health?.takeIf { it.canDisconnect } ?: return
+
+    fun stillOwnsSession() = marmotOrNull() === runtime && remoteSigners.session(runtime, accountIdHex) === session
+
+    // MDK binds logout to this session. Its network deadline must not hold up other account work.
+    val logout =
+        session?.takeUnless { health == RemoteSignerHealth.DisconnectIncomplete }?.let {
+            runCatchingCancellable { it.logout() }
+        }
     withAccountLifetime {
-        if (marmotOrNull() !== runtime || remoteSigners.session(runtime, accountIdHex) !== session) {
-            return@withAccountLifetime
-        }
-        val health = remoteSigners.status(accountIdHex)?.health ?: return@withAccountLifetime
-        if (!health.canDisconnect) return@withAccountLifetime
-        val result =
-            runCatchingCancellable {
-                if (session == null || health == RemoteSignerHealth.DisconnectIncomplete) {
-                    runtime.nip46Remove(accountIdHex)
-                } else {
-                    session.logout()
-                }
-            }
-        if (marmotOrNull() !== runtime || remoteSigners.session(runtime, accountIdHex) !== session) {
-            return@withAccountLifetime
-        }
+        val canRemoveLocally = remoteSigners.status(accountIdHex)?.health?.canDisconnect == true
+        if (!stillOwnsSession() || (logout == null && !canRemoveLocally)) return@withAccountLifetime
+
+        val result = logout ?: runCatchingCancellable { runtime.nip46Remove(accountRefFor(accountIdHex)) }
+        if (!stillOwnsSession()) return@withAccountLifetime
         if (result.isSuccess || session?.status()?.toAccountStatus()?.health == RemoteSignerHealth.PairingEnded) {
             remoteSigners.markWithoutSession(runtime, accountIdHex, RemoteSignerHealth.PairingEnded)
         } else if (session == null) {
