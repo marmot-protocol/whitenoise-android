@@ -17,7 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Dp
@@ -96,30 +96,20 @@ class ConversationSearchFirstFrameAndroidTest {
             transcript.performTouchInput {
                 swipeDown(startY = top + height * 0.2f, endY = bottom - height * 0.1f, durationMillis = 450L)
             }
-            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
-                fixture.viewport.get()?.mode is ConversationScrollMode.ReadingHistory
-            }
-            composeRule.waitForIdle()
-            val saved = checkNotNull(fixture.viewport.get()).anchor
-            checkNotNull(saved.messageId)
+            val saved = awaitSettledReadingAnchor(fixture)
             composeRule.onNodeWithTag(CONVERSATION_HEADER_SEARCH_TAG).performClick()
-            transcript.performScrollToIndex(25)
-            composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
-                fixture.viewport
-                    .get()
-                    ?.anchor
-                    ?.messageId
-                    ?.let { it != saved.messageId } == true
-            }
+            composeRule.onNodeWithTag("conversation.searchField").performTextInput("Fixture message 20")
+            awaitSettledReadingAnchor(fixture, otherThan = saved.messageId)
             composeRule.runOnUiThread { fixture.loadOlderPage() }
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) { fixture.olderPageBlocked }
+            awaitSettledReadingAnchor(fixture, otherThan = saved.messageId)
 
             val closeDescription = context.getString(R.string.conversation_search_close)
             composeRule.onNodeWithContentDescription(closeDescription).performClick()
             composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
                 fixture.viewport
                     .get()
-                    ?.anchor
+                    ?.settledReadingAnchor()
                     ?.let { it.messageId == saved.messageId && it.pixelOffset == saved.pixelOffset } == true
             }
             assertTrue(fixture.olderPageBlocked)
@@ -129,6 +119,28 @@ class ConversationSearchFirstFrameAndroidTest {
                 releasePage.complete(Unit)
             }
             context.deleteSharedPreferences(store)
+        }
+    }
+
+    /** Requires a durable reading position instead of a list move the coordinator never observed. */
+    private fun awaitSettledReadingAnchor(
+        fixture: OlderSearchHitFixture,
+        otherThan: String? = null,
+    ): ConversationScrollAnchor {
+        var settled: ConversationScrollAnchor? = null
+        composeRule.waitUntil(timeoutMillis = DRAW_TIMEOUT_MS) {
+            val anchor = fixture.viewport.get()?.settledReadingAnchor()
+            settled = anchor?.takeIf { it.messageId != otherThan }
+            settled != null
+        }
+        return checkNotNull(settled)
+    }
+
+    /** Reports an anchor only after the coordinator and measured rows agree about it. */
+    private fun ConversationViewportEvidence.settledReadingAnchor(): ConversationScrollAnchor? {
+        val reading = mode as? ConversationScrollMode.ReadingHistory ?: return null
+        return anchor.takeIf {
+            it.messageId != null && reading.anchorMessageId == it.messageId && reading.pixelOffset == it.pixelOffset
         }
     }
 
