@@ -44,27 +44,29 @@ class ConversationAnchoringSourceCoverageTest {
         )
     }
 
-    /** Unread jump and follow state reset with the controller, and scroll restore uses the reconciled entry unread. */
+    /** Navigation and follow state reset with the controller, and restoration uses the reconciled entry unread. */
     @Test
     fun conversationAnchoringLifecycleFollowsController() {
         val source = conversationScreenSource().motionOwnerSource()
         val navigationState = conversationScreenSource().parentFile.resolve("ConversationNavigationState.kt").readText()
         val entrySnapshotIndex = source.indexOf("val entryUnreadSnapshot =")
         val scrollRestoreIndex = source.indexOf("val scrollRestore =")
-        val unreadJumpOwner =
-            source.substring(source.indexOf("val unreadJump ="), source.indexOf("val scrollCoordinator ="))
+        val navigationOwner = navigationState.functionBody("rememberConversationNavigationState")
         assertTrue(
             "same-group account switches must reset state and cancel old-controller effects",
-            unreadJumpOwner.containsAll(
-                "remember(controller, chat.id, conversationAccountRef, appState.runtimeGeneration)",
-                "mutableStateOf(ConversationUnreadJumpState())",
+            navigationOwner.containsAll(
+                "remember(controller, surfaceState)",
+                "ConversationNavigationState(",
+                "onDispose(state::cancelJobs)",
             ) &&
-                (source + navigationState).containsAll(
-                    "ConversationNavigationState(",
-                    "onDispose(state::cancelJobs)",
-                    "var lastFollowedLatestId: String? = initialFollowedLatestId",
+                source.containsAll(
+                    "rememberConversationNavigationState(",
                     "LaunchedEffect(controller, latestTimelineItemId, initialTimelineAnchored)",
                     "LaunchedEffect(listState, controller)",
+                ) &&
+                navigationState.containsAll(
+                    "var lastFollowedLatestId: String? = initialFollowedLatestId",
+                    "transcriptNavigationJob?.cancel()",
                 ),
         )
         assertTrue(

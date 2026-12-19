@@ -47,8 +47,8 @@ internal fun activeTopFadePx(
 /**
  * Applies the transcript's painted top-fade geometry to [base] for an unread-mention landing.
  *
- * Destination clearance projects whether older history sits above the target so the animated
- * approach and the final measured check agree even when starting from the oldest edge. The
+ * Destination clearance projects whether older history sits above the target so the direct
+ * placement and the final measured check agree even when starting from the oldest edge. The
  * natural-tail check uses the fade currently painted at that boundary. Notification and live-append
  * landings keep [readingStartLayout] directly so their placement policies stay independent.
  */
@@ -90,8 +90,8 @@ internal fun conversationLandingAtNewestEdge(
 ): Boolean = atNaturalTail && !hasMoreAfter
 
 /**
- * Keeps the approach and measured correction in one latest-wins, distance-bounded command. This thin
- * wrapper binds the shared [settleReadingStart] core to the mention reason and its animated approach.
+ * Places the mention and validates its measured reading start in one command, using the older
+ * neighbour when its edge gives a more precise placement than the target height estimate.
  */
 internal suspend fun ConversationScrollCoordinator.jumpToMentionReadingStart(
     targetMessageId: String,
@@ -110,7 +110,7 @@ internal suspend fun ConversationScrollCoordinator.jumpToMentionReadingStart(
                     readLayout,
                     awaitLayout,
                 ),
-            approach = ConversationReadingStartApproach.Animated,
+            approach = ConversationReadingStartApproach.Mention,
         )
     if (result.commandCompleted) onCompleted()
     return result.reached

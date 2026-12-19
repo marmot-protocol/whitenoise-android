@@ -170,9 +170,9 @@ internal class ConversationMessageNavigator(
     fun navigateToReplyTarget(item: TimelineMessage) {
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.navigateReplyJob =
+        navigationState.transcriptNavigationJob =
             scope.launch {
                 if (!navigationRequest.isCurrent()) return@launch
                 val targetMessageId = controller.replyTargetMessageId(item)
@@ -307,10 +307,10 @@ internal class ConversationMessageNavigator(
     fun jumpToKeptMessage(messageIdHex: String) {
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         // A kept-message jump is a newer navigation, so a search return still paging back stops (#4224).
         val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.navigateReplyJob =
+        navigationState.transcriptNavigationJob =
             scope.launch {
                 val visibleRows = controller.timeline.filter(::conversationTimelineRowVisible)
                 val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
@@ -356,7 +356,7 @@ internal class ConversationMessageNavigator(
     fun scrollToSearchMatch(match: ConversationSearchMatch) {
         val previousSearchJob = navigationState.searchJob
         previousSearchJob?.cancel()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         navigationState.targetHighlight.clear()
         val navigationRequest = navigationState.targetNavigation.begin()
         navigationState.searchJob =
@@ -374,7 +374,7 @@ internal class ConversationMessageNavigator(
     fun scrollToSearchMatch(messageIdHex: String) {
         val previousSearchJob = navigationState.searchJob
         previousSearchJob?.cancel()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         navigationState.targetHighlight.clear()
         val navigationRequest = navigationState.targetNavigation.begin()
         navigationState.searchJob =

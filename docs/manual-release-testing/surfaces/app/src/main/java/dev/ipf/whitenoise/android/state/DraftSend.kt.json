@@ -14,10 +14,11 @@
         ]
       },
       {
-        "surface": "A detached completed dictation sends through the process-owned transport order",
+        "surface": "A detached completed dictation keeps its captured agent target through send admission",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DraftSend.kt",
         "anchor": "internal suspend fun WhiteNoiseAppState.sendDetachedDictationText(",
         "test_ids": [
+          "CON-100",
           "DIC-002",
           "DIC-010",
           "DIC-024",

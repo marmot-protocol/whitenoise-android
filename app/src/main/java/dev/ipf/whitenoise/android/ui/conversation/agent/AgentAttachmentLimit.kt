@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.conversation.agent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.SideEffect
 import dev.ipf.whitenoise.android.core.agent.AgentFilesIn
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.agentShortcutPinned
@@ -34,7 +33,6 @@ internal fun ComposerWithAgentFiles(
     val appState = controller.appState
     val pinned = appState.agentShortcutPinned(controller.conversationAccountRef, controller.group.groupIdHex)
     val known = if (pinned || hasPendingAttachments) activity?.knownAgents.orEmpty() else emptyList()
-    if (!pinned && activity?.messageTarget?.agent != null) SideEffect { activity.messageTarget.clear() }
     val agents = rememberAgentSelectorAgents(appState, controller, known)
     val selector = rememberAgentComposerSelector(appState, controller, activity, if (pinned) agents else emptyList())
     val limits = if (hasPendingAttachments) controller.attachmentLimits(agents) else emptyList()

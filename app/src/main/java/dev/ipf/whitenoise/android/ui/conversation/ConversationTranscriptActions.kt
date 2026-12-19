@@ -10,15 +10,6 @@ internal interface ConversationTranscriptActions {
     fun clearSelectedText()
 
     fun saveQuickReactions(choices: List<String>)
-
-    fun timelineListIndex(messageId: String): Int?
-
-    fun rowTopAligned(index: Int): Boolean
-
-    fun mentionLayout(
-        targetMessageId: String,
-        index: Int,
-    ): ConversationMentionJumpLayout
 }
 
 /**
@@ -38,13 +29,4 @@ private class LatestConversationTranscriptActions(
     override fun clearSelectedText() = current.value.clearSelectedText()
 
     override fun saveQuickReactions(choices: List<String>) = current.value.saveQuickReactions(choices)
-
-    override fun timelineListIndex(messageId: String): Int? = current.value.timelineListIndex(messageId)
-
-    override fun rowTopAligned(index: Int): Boolean = current.value.rowTopAligned(index)
-
-    override fun mentionLayout(
-        targetMessageId: String,
-        index: Int,
-    ): ConversationMentionJumpLayout = current.value.mentionLayout(targetMessageId, index)
 }

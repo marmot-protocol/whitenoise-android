@@ -43,8 +43,6 @@ internal enum class ConversationScrollReason {
     FocusMessage,
     MessageExpansion,
     ReadAloudFollow,
-    UnreadStart,
-    UnreadTail,
     JumpToNewest,
     Send,
 }
@@ -60,12 +58,6 @@ internal val ConversationScrollReason.defersDuringForegroundRestore: Boolean
             -> true
             else -> false
         }
-
-internal enum class ConversationJumpToNewestOutcome {
-    UnreadStart,
-    Tail,
-    Cancelled,
-}
 
 /** Stable logical anchor; [listIndex] is only the fallback when the ids are gone. */
 internal data class ConversationScrollAnchor(

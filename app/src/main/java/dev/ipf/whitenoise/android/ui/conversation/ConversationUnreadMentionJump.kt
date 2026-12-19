@@ -81,7 +81,11 @@ internal class ConversationUnreadMentionJump(
         var readAnchorMessageId by inputs.readAnchor
         val search =
             mentionSeed.jumpTarget(
-                awaitAnchored = { snapshotFlow { inputs.initialTimelineAnchored() }.first { it } },
+                awaitAnchored = {
+                    if (!inputs.initialTimelineAnchored()) {
+                        snapshotFlow { inputs.initialTimelineAnchored() }.first { it }
+                    }
+                },
                 loadedTarget = { inputs.unreadMentionMessageIds().firstOrNull() },
             ) {
                 resolveFirstUnreadMention(
@@ -146,6 +150,24 @@ internal class ConversationUnreadMentionJump(
             },
         )
 
+    /** Resolves presence using the same filter as the transcript, without walking its list indices. */
+    private fun hasRenderedMention(messageId: String): Boolean =
+        controller.timeline.any { row ->
+            row.record.messageIdHex == messageId && conversationTimelineRowVisible(row)
+        }
+
+    /** Looks up only an unloaded mention and confirms it still has a rendered row after measurement. */
+    private suspend fun prepareMention(
+        targetMessageId: String,
+        lookup: ConversationMentionLookup,
+    ): Boolean {
+        val loaded = hasRenderedMention(targetMessageId)
+        if (loaded && timelineViewport.hasMeasuredTimeline(controller.timeline)) return true
+        return (loaded || lookup.load { controller.loadUntilMessageAvailable(targetMessageId) }) &&
+            timelineViewport.awaitTimelineLayout { controller.timeline } &&
+            hasRenderedMention(targetMessageId)
+    }
+
     /** Visits the oldest unread mention, marks it read and highlights it; a later navigation supersedes it. */
     fun jumpToNextUnreadMention() {
         val inputs = latest.value
@@ -153,34 +175,25 @@ internal class ConversationUnreadMentionJump(
         if (inputs.unreadMentionMessageIds().isEmpty() && !mentionSeed.active) return
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         // Read before begin() supersedes it: a repeat tap still returns the reader to where the first tap found them.
         val unreturned = activeLookup?.unreturnedBookmark()
         val navigationRequest = navigationState.targetNavigation.begin()
         val lookup = mentionLookup(inputs, navigationRequest, unreturned).also { activeLookup = it }
-        navigationState.navigateReplyJob =
+        navigationState.transcriptNavigationJob =
             scope.launch {
                 tracedPagingSection(ConversationMentionJumpTrace.TOTAL) {
                     val targetMessageId =
                         nextUnreadMentionTarget(inputs, lookup) { navigationRequest.isCurrent() } ?: return@launch
                     val available =
                         tracedPagingSection(ConversationMentionJumpTrace.AVAILABILITY) {
-                            lookup.load { controller.loadUntilMessageAvailable(targetMessageId) }
+                            prepareMention(targetMessageId, lookup)
                         }
                     if (!navigationRequest.isCurrent()) return@launch
                     if (!available) {
                         lookup.failed()
                         return@launch
                     }
-                    val timelineIndex =
-                        controller.timeline
-                            .filter(::conversationTimelineRowVisible)
-                            .indexOfFirst { it.record.messageIdHex == targetMessageId }
-                    if (timelineIndex < 0) {
-                        lookup.failed()
-                        return@launch
-                    }
-                    if (!navigationRequest.isCurrent()) return@launch
                     val reached = approachMention(targetMessageId, navigationRequest)
                     if (!reached || !navigationRequest.isCurrent()) return@launch
                     lookup.landed()

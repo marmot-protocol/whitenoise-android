@@ -522,8 +522,6 @@ internal val ConversationScrollReason.suspendsReadAloudFollow: Boolean
             ConversationScrollReason.Mention,
             ConversationScrollReason.Search,
             ConversationScrollReason.JumpToNewest,
-            ConversationScrollReason.UnreadStart,
-            ConversationScrollReason.UnreadTail,
             -> true
             else -> false
         }
