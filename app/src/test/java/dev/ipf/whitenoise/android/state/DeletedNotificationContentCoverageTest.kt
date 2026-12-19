@@ -65,6 +65,18 @@ class DeletedNotificationContentCoverageTest {
         )
     }
 
+    /** Rewriting a card after dropping its newest message rebuilds its signed contentIntent for newestKeptId. */
+    @Test
+    fun contentReconcilerRebuildsContentIntentWhenNewestKeptMessageChanges() {
+        val reconciler = source("notifications/ConversationNotificationContentReconciler.kt")
+        val rewrite = reconciler.substringAfter("private fun rewriteWithEntries(")
+        assertTrue(
+            "reconciler must rebuild contentIntent when newestKeptId changes",
+            "builder.setContentIntent(" in rewrite &&
+                "interactions.conversationPendingIntentForTarget(" in rewrite,
+        )
+    }
+
     /** The source file under the app's main package. */
     private fun source(relative: String): String =
         listOf("src/main", "app/src/main")

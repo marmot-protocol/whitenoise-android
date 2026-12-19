@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.notifications
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
 import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import java.security.MessageDigest
@@ -13,12 +15,14 @@ class NotificationTapTokens internal constructor(
     openPreferences: () -> SharedPreferences,
     private val randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val protectedKeys: () -> Set<String>? = { emptySet() },
 ) {
     constructor(
         preferences: SharedPreferences,
         randomBytes: (ByteArray) -> Unit = secureRandom::nextBytes,
         nowMillis: () -> Long = System::currentTimeMillis,
-    ) : this({ preferences }, randomBytes, nowMillis)
+        protectedKeys: () -> Set<String>? = { emptySet() },
+    ) : this({ preferences }, randomBytes, nowMillis, protectedKeys)
 
     internal val preferences by lazy(openPreferences)
     internal val boundTap by lazy { NotificationBoundTap(preferences) }
@@ -109,6 +113,7 @@ class NotificationTapTokens internal constructor(
             MessageDigest.isEqual(stored.toByteArray(Charsets.UTF_8), candidate.toByteArray(Charsets.UTF_8))
     }
 
+    /** Prunes oldest unprotected credentials above [MAX_STORED_TOKENS], preserving active card and shortcut keys. */
     private fun pruneIfNeeded() {
         val tokenKeys =
             preferences.all.keys
@@ -117,9 +122,16 @@ class NotificationTapTokens internal constructor(
                 .sortedBy { (_, lastUsed) -> lastUsed }
         val overflow = tokenKeys.size - MAX_STORED_TOKENS
         if (overflow <= 0) return
-        val editor = preferences.edit()
-        tokenKeys.take(overflow).forEach { (key, _) -> editor.removeToken(key) }
-        editor.apply()
+        val activeKeys = runCatching { protectedKeys() }.getOrNull() ?: return
+        val protectedStorageKeys =
+            activeKeys
+                .flatMapTo(mutableSetOf()) { key -> listOf(storageKey(key), storageKey(actionTokenKey(key))) }
+        val evictable = tokenKeys.filterNot { (key, _) -> key in protectedStorageKeys }
+        if (evictable.isNotEmpty()) {
+            val editor = preferences.edit()
+            evictable.take(overflow).forEach { (key, _) -> editor.removeToken(key) }
+            editor.apply()
+        }
     }
 
     internal fun SharedPreferences.Editor.removeToken(key: String) {
@@ -145,10 +157,44 @@ class NotificationTapTokens internal constructor(
         private val secureRandom = SecureRandom()
         internal val tokenMutationLock = Any()
 
+        /** Creates the process tap-token store backed by live notification and shortcut protection. */
         fun create(context: Context): NotificationTapTokens {
             val appContext = context.applicationContext
-            return NotificationTapTokens({ appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) })
+            return NotificationTapTokens(
+                openPreferences = { appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) },
+                protectedKeys = { activeProtectedNotificationKeys(appContext) },
+            )
         }
+
+        /**
+         * Collects notification keys backing active status-bar cards, live shortcuts, and singleton routes.
+         * Returns null when either platform query fails so pruning skips instead of evicting live credentials.
+         */
+        private fun activeProtectedNotificationKeys(context: Context): Set<String>? =
+            runCatching {
+                val activeNotifications =
+                    context
+                        .getSystemService(NotificationManager::class.java)
+                        ?.activeNotifications
+                        .orEmpty()
+                val dynamicShortcuts = ShortcutManagerCompat.getDynamicShortcuts(context)
+                buildSet {
+                    add(NotificationProfileTileRoute.TAP_KEY)
+                    add("user-event-group-summary")
+                    activeNotifications.forEach { sbn ->
+                        val tag = sbn.tag?.takeIf(String::isNotBlank) ?: return@forEach
+                        add(tag)
+                        val isSignInAlert =
+                            sbn.id == SignInAlertNotifier.REVIEW_ID || sbn.id == SignInAlertNotifier.COMPROMISE_ID
+                        if (isSignInAlert && tag.contains('|')) {
+                            add(SignInAlertNavigation.tapKey(tag.substringAfter('|'), sbn.id))
+                        }
+                    }
+                    dynamicShortcuts.forEach { shortcut ->
+                        NotificationNavigation.notificationKeyFrom(shortcut.intent)?.let(::add)
+                    }
+                }
+            }.getOrNull()
 
         internal fun actionTokenKey(notificationTag: String): String = ACTION_TOKEN_KEY_PREFIX + notificationTag
 

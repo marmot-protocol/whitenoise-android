@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 private const val GROUP_ID_LOG_PREFIX_LENGTH = 8
+private const val SHORTCUT_SHORT_LABEL_LIMIT = 24
 
 internal fun preferredConversationShortcutTitle(
     candidate: String,
@@ -192,21 +193,19 @@ internal class NotificationConversationShortcuts(
             val title = preferredConversationShortcutTitle(candidateTitle, existingTitle)
             val accountScope = conversationShortcutAccountScope(update.accountRef) ?: return false
             val snapshot =
-                ConversationShortcutSnapshot(
+                buildConversationShortcutSnapshot(
+                    context = context,
+                    interactions = interactions,
                     shortcutId = shortcutId,
                     accountScope = accountScope,
-                    shortLabel = title.take(24).ifBlank { context.getString(R.string.app_name) },
-                    longLabel = title,
-                    notificationTag = content.notificationTag,
-                    senderName = content.senderName,
-                    senderKey = content.senderKey,
-                    isGroupConversation = content.isGroupConversation,
-                    avatarUrl = conversationAvatarUrl,
-                    avatarGenerationId = ownedConversationAvatar?.generationId,
-                    senderAvatarUrl = senderAvatarUrl.takeIf { update.isDm },
-                    senderAvatarGenerationId = ownedSenderAvatar?.generationId,
+                    title = title,
+                    update = update,
+                    content = content,
+                    ownedConversationAvatar = ownedConversationAvatar,
+                    conversationAvatarUrl = conversationAvatarUrl,
+                    senderAvatarUrl = senderAvatarUrl,
+                    ownedSenderAvatar = ownedSenderAvatar,
                     directShareEligible = directShareEligible,
-                    previewRevision = NotificationPreviewPreferences.capture(context).revision,
                 )
             shortcutLastUsed[shortcutId] = shortcutAccessClock.incrementAndGet()
             if (shortcutSnapshots[shortcutId] == snapshot) {
@@ -437,4 +436,39 @@ private data class ConversationShortcutSnapshot(
     val senderAvatarGenerationId: Int?,
     val directShareEligible: Boolean,
     val previewRevision: Long,
+    val credentialDigest: String,
 )
+
+/** Builds the comparable snapshot governing shortcut reuse and credential renewal. */
+@Suppress("LongParameterList")
+private fun buildConversationShortcutSnapshot(
+    context: Context,
+    interactions: NotificationInteractionFactory,
+    shortcutId: String,
+    accountScope: String,
+    title: String,
+    update: NotificationUpdateFfi,
+    content: LocalNotificationContent,
+    ownedConversationAvatar: Bitmap?,
+    conversationAvatarUrl: String?,
+    senderAvatarUrl: String?,
+    ownedSenderAvatar: Bitmap?,
+    directShareEligible: Boolean,
+): ConversationShortcutSnapshot =
+    ConversationShortcutSnapshot(
+        shortcutId = shortcutId,
+        accountScope = accountScope,
+        shortLabel = title.take(SHORTCUT_SHORT_LABEL_LIMIT).ifBlank { context.getString(R.string.app_name) },
+        longLabel = title,
+        notificationTag = content.notificationTag,
+        senderName = content.senderName,
+        senderKey = content.senderKey,
+        isGroupConversation = content.isGroupConversation,
+        avatarUrl = conversationAvatarUrl,
+        avatarGenerationId = ownedConversationAvatar?.generationId,
+        senderAvatarUrl = senderAvatarUrl.takeIf { update.isDm },
+        senderAvatarGenerationId = ownedSenderAvatar?.generationId,
+        directShareEligible = directShareEligible,
+        previewRevision = NotificationPreviewPreferences.capture(context).revision,
+        credentialDigest = interactions.shortcutCredentialDigest(content.notificationTag, update.accountRef),
+    )

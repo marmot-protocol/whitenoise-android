@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.content.Intent
-import android.net.Uri
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
@@ -464,7 +463,7 @@ object NotificationNavigation {
             kindName = intent.getStringExtra(EXTRA_KIND),
         )
 
-    /** Stamp [target] onto a content [intent] (action + unique data + extras). */
+    /** Stamp [target] onto a content [intent] (action + unique destination data + extras). */
     fun applyToIntent(
         intent: Intent,
         target: NotificationTarget,
@@ -472,7 +471,7 @@ object NotificationNavigation {
         tapToken: String,
     ) {
         intent.action = ACTION_OPEN
-        intent.data = Uri.parse(targetUriString(notificationKey))
+        intent.data = notificationTargetUri(notificationKey, target)
         intent.putExtra(EXTRA_TAP_TOKEN, tapToken)
         applyTargetExtras(intent, target)
     }

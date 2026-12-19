@@ -27,19 +27,23 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-/** Read a raw message record from the in-memory window or recent store tail. */
+/** Read a raw message record from the in-memory window, recent store tail, or kind-7 reaction history. */
 internal suspend fun ConversationController.lookupMessageRecord(messageIdHex: String): AppMessageRecordFfi? {
     messageById[messageIdHex]?.let { return it.takeUnless(AppMessageRecordFfi::invalidated) }
     val account = conversationAccountRef ?: return null
     return runCatchingCancellable {
         withContext(Dispatchers.IO) {
-            appState.marmotIo { messages(account, group.groupIdHex, 120u, null) }
+            appState.marmotIo { messages(account, group.groupIdHex, 120u, null) }.validRawMessage(messageIdHex)
+                ?: appState
+                    .marmotIo { messages(account, group.groupIdHex, 120u, listOf(REACTION_EVENT_KIND)) }
+                    .validRawMessage(messageIdHex)
         }
     }.onFailure {
         if (BuildConfig.DEBUG) Log.w("DMConversation", "lookup message failed", it)
     }.getOrNull()
-        ?.validRawMessage(messageIdHex)
 }
+
+private const val REACTION_EVENT_KIND = 7uL
 
 /**
  * Pages the window older, keeping the reader's oldest visible row as the window anchor.

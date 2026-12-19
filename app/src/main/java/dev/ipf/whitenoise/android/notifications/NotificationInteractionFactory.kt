@@ -11,6 +11,7 @@ import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.attachmentIdentityDigest
 import dev.ipf.whitenoise.android.ui.chats.chatReadIcon
 
 /** Prepared message notification actions that can re-sign inside the card lock or retry without picture chips. */
@@ -25,6 +26,7 @@ internal class NotificationInteractionFactory(
     private val tapTokens: NotificationTapTokens,
     private val emojiArtworkTimeoutMs: Long = NOTIFICATION_EMOJI_PREPARE_TIMEOUT_MS,
 ) {
+    /** Builds the conversation-level shortcut launch intent without freezing an individual message anchor. */
     fun conversationShortcutOpenIntent(
         update: NotificationUpdateFfi,
         content: LocalNotificationContent,
@@ -32,14 +34,22 @@ internal class NotificationInteractionFactory(
         Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             NotificationNavigation.fromUpdate(update)?.let { target ->
+                // Dynamic conversation shortcuts open the conversation itself without freezing an older message anchor.
+                val conversationTarget = target.copy(messageIdHex = null)
                 NotificationNavigation.applyToIntent(
                     this,
-                    target,
+                    conversationTarget,
                     content.notificationTag,
-                    tapTokens.tokenFor(content.notificationTag, target.accountRef),
+                    tapTokens.tokenFor(content.notificationTag, conversationTarget.accountRef),
                 )
             }
         }
+
+    /** Stable digest of the conversation shortcut's current tap token so credential renewal triggers republication. */
+    internal fun shortcutCredentialDigest(
+        notificationTag: String,
+        accountRef: String,
+    ): String = attachmentIdentityDigest(tapTokens.tokenFor(notificationTag, accountRef))
 
     /**
      * Prepares the card's Reply, Mark read, and quick-reaction chip artwork off the card lock on Android's native
@@ -220,25 +230,38 @@ internal class NotificationInteractionFactory(
             }
         return PendingIntent.getBroadcast(
             context,
-            NotificationActions.requestCode(kind, actionTarget.notificationTag),
+            notificationActionRequestCode(kind, actionTarget.notificationTag, actionTarget.target.messageIdHex),
             actionIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
         )
     }
 
+    /** Builds a destination-scoped content PendingIntent for [update], honoring [tapMessageIdOverride]. */
     fun conversationPendingIntent(
         update: NotificationUpdateFfi,
         tag: String,
+        tapMessageIdOverride: String? = null,
     ): PendingIntent {
         val acceptsDraft = update.trigger == NotificationTriggerFfi.NEW_MESSAGE && update.reactionEmoji.isNullOrBlank()
-        val target = NotificationNavigation.fromUpdate(update)
+        val target =
+            NotificationNavigation.fromUpdate(update)?.let { base ->
+                val overrideId =
+                    tapMessageIdOverride?.takeIf { it.isNotBlank() && base.kind == NotificationTargetKind.MESSAGE }
+                if (overrideId != null) base.copy(messageIdHex = overrideId) else base
+            }
+        return conversationPendingIntentForTarget(target, tag, acceptsDraft)
+    }
+
+    /** Builds a destination-scoped content PendingIntent for [target] under card token key [tag]. */
+    internal fun conversationPendingIntentForTarget(
+        target: NotificationTarget?,
+        tag: String,
+        acceptsDraft: Boolean,
+    ): PendingIntent {
         val signature = target?.takeIf { acceptsDraft }?.let { tapTokens.signatureFor(tag, it) }
         val tapIntent =
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                // Key the tap target on the notification tag (per-conversation
-                // for messages) so the accumulating card always reopens the
-                // same conversation. PendingIntents compare by URI, not extras.
                 target?.let { destination ->
                     if (signature != null) {
                         NotificationNavigation.applyBoundToIntent(this, destination, tag, signature)
@@ -248,9 +271,15 @@ internal class NotificationInteractionFactory(
                     }
                 }
             }
+        val code =
+            if (target != null) {
+                notificationTargetRequestCode(tag, target)
+            } else {
+                NotificationNavigation.requestCode(tag)
+            }
         return PendingIntent.getActivity(
             context,
-            NotificationNavigation.requestCode(tag),
+            code,
             tapIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or
                 if (signature != null) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,

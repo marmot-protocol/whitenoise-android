@@ -25,6 +25,7 @@ internal data class NotificationFirstPostContent(
     val mediaKind: ReplyMediaKind,
     val recipientAccountSubtext: String?,
     val isDirectConversation: Boolean = false,
+    val tapMessageIdHex: String? = null,
 )
 
 /** Exact user-visible text/subtext produced for one notification write. */
