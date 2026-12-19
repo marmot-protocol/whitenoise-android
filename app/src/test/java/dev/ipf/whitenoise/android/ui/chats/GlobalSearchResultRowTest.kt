@@ -30,6 +30,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -335,6 +336,29 @@ class GlobalSearchResultRowTest {
         timeLabel = "10:42",
     )
 
+    /** A populated chat list doesn't prepare chat or sender choices until search opens. */
+    @Test fun closedSearchDoesNotReadChatOrSenderChoices() {
+        val reads = AtomicInteger()
+        val row = leftScopeRow("aa")
+        val chats =
+            object : AbstractList<ChatListItem>() {
+                override val size = POPULATED_CHAT_COUNT
+
+                /** Counts every entry read from either filter source. */
+                override fun get(index: Int): ChatListItem {
+                    reads.incrementAndGet()
+                    return row
+                }
+            }
+        val scope = filterScope("personal", chats)
+        composeRule.setContent {
+            rememberProjectedGlobalSearchFilterOptions(scope, profileRevision = null, enabled = false) {
+                error("Closed search must not project filter options")
+            }
+        }
+        composeRule.runOnIdle { assertEquals("Chat and sender list entries read", 0, reads.get()) }
+    }
+
     @Test fun ordinaryRepublishKeepsChoicesAndAccountChangeDropsThemImmediately() {
         val row = leftScopeRow("aa")
         val scope = mutableStateOf(filterScope("personal", listOf(row)))
@@ -407,9 +431,10 @@ class GlobalSearchResultRowTest {
         composeRule.waitUntil(OPTIONS_TIMEOUT_MILLIS) { !visible.loading && visible.senders.isNotEmpty() }
     }
 
+    /** Uses the same account's rows for both chat choices and sender rosters. */
     private fun filterScope(
         account: String,
-        chats: List<dev.ipf.whitenoise.android.state.ChatListItem>,
+        chats: List<ChatListItem>,
     ) = GlobalSearchFilterScope(
         folders = emptyList(),
         chatChoices = chats,
@@ -422,6 +447,7 @@ class GlobalSearchResultRowTest {
     )
 
     private companion object {
+        const val POPULATED_CHAT_COUNT = 250
         const val OPTIONS_TIMEOUT_MILLIS = 5_000L
     }
 }

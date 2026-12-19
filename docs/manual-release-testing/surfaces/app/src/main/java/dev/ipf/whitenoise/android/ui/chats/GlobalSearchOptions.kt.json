@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchOptions.kt",
         "anchor": "fun rememberGlobalSearchFilterOptions(",
         "test_ids": [
-          "FIND-008"
+          "FIND-008",
+          "FIND-016"
         ]
       },
       {
