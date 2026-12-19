@@ -124,7 +124,7 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         assertTrue(!dismissed)
     }
 
-    /** Each direction must hide actions while the other timer page is still visible. */
+    /** Departing timer pages clear semantics and ignore touches at once while the entering page becomes usable. */
     @Test fun customAndPresetActionsStayHiddenUntilTheirPageAppears() {
         var picked: Long? = null
         composeRule.setContent {
@@ -137,16 +137,26 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         try {
-            // Start the transition directly, then send a real touch to the composed but invisible destination.
+            // Start the Presets -> Custom transition: departing presets become inert while Custom becomes usable.
             composeRule
                 .onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG)
                 .performSemanticsAction(SemanticsActions.OnClick)
-            assertTimerPagesInert()
+            advanceTransitionFrames()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG, useUnmergedTree = true).assertExists()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG, useUnmergedTree = true).assertExists()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertDoesNotExist()
+            composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertDoesNotExist()
+            composeRule.onNodeWithTag(disappearingPresetTag(300L), useUnmergedTree = true).performTouchInput { click() }
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertExists()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SLIDER_TAG).assertExists()
             val days = disappearingUnitTag(unitIndex(DAY_SECONDS))
-            composeRule.onNodeWithTag(days, useUnmergedTree = true).performTouchInput { click() }
+            composeRule.onNodeWithTag(days).performTouchInput {
+                down(center)
+                up()
+            }
             composeRule.mainClock.advanceTimeBy(320)
             composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertIsDisplayed()
-            composeRule.onNodeWithTag(disappearingUnitTag(unitIndex(60L))).assertIsSelected()
+            composeRule.onNodeWithTag(days).assertIsSelected()
             assertNull(picked)
 
             // Keep the original hit path across Back. Releasing Set must not commit a stale duration.
@@ -155,9 +165,14 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
             composeRule
                 .onNodeWithContentDescription(context.getString(R.string.back))
                 .performSemanticsAction(SemanticsActions.OnClick)
-            assertTimerPagesInert()
+            advanceTransitionFrames()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG, useUnmergedTree = true).assertExists()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG, useUnmergedTree = true).assertExists()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertDoesNotExist()
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SLIDER_TAG).assertDoesNotExist()
             heldSet.performTouchInput { up() }
-            composeRule.onNodeWithTag(disappearingPresetTag(300L), useUnmergedTree = true).performTouchInput { click() }
+            composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertExists()
+            composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertExists()
             composeRule.mainClock.advanceTimeBy(320)
             composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertIsDisplayed()
             composeRule.onNodeWithTag(disappearingPresetTag(0L)).assertIsSelected()
@@ -167,20 +182,14 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         }
     }
 
-    /** Both pages still draw, but neither may expose a preset, slider or commit action during the fade. */
-    private fun assertTimerPagesInert() {
+    /** Publishes the page change and advances three frames into the active cross-fade. */
+    private fun advanceTransitionFrames() {
         // Publish the page change before advancing the paused clock. The sheet has its own window.
         composeRule.runOnIdle { Snapshot.sendApplyNotifications() }
         repeat(3) {
             composeRule.mainClock.advanceTimeByFrame()
             composeRule.waitForIdle()
         }
-        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG, useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG, useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_ACTION_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(disappearingPresetTag(300L)).assertDoesNotExist()
-        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SET_TAG).assertDoesNotExist()
-        composeRule.onNodeWithTag(DISAPPEARING_CUSTOM_SLIDER_TAG).assertDoesNotExist()
     }
 
     /** Custom opens a second page in the same sheet; unit, stepper and Set produce the exact duration. */

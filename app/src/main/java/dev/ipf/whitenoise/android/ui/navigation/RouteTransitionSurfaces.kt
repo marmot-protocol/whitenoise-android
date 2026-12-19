@@ -20,9 +20,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -225,7 +227,22 @@ internal fun <T> ConversationRouteAnimatedContent(
                     remember(nativeBody, suppressMotion) {
                         if (suppressMotion) null else ConversationBodyMotion(nativeBody)
                     }
+                val slotConfig =
+                    RouteSlotConfig(
+                        nativeBody = nativeBody,
+                        hostBounds = hostBounds,
+                        visibility = conversationVisibility,
+                        conversationRoute = route != null,
+                        isTarget = isTarget,
+                        isOwner = isOwner,
+                        nativePresentation = nativePresentation,
+                        suppressMotion = suppressMotion,
+                        travelPx = travelPx,
+                        headerTravelPx = headerTravelPx,
+                        routeForwardDirection = routeForwardDirection,
+                    )
                 val isDeparting = rememberUpdatedState(!isTarget)
+                val isHiddenAt = rememberUpdatedState<(Offset) -> Boolean> { slotConfig.isHiddenAt(it) }
                 SideEffect { nativeBodies[contentKey(route)] = nativeBody }
                 androidx.compose.runtime.DisposableEffect(nativeBody) {
                     onDispose { nativeBodies.remove(contentKey(route)) }
@@ -234,50 +251,12 @@ internal fun <T> ConversationRouteAnimatedContent(
                     Modifier
                         .fillMaxSize()
                         .zIndex(if (isTarget) 2f else 1f)
-                        .departingRouteInputGuard(isDeparting)
-                        .drawWithContent {
-                            if (!nativePresentation) {
-                                drawContent()
-                            } else {
-                                val body = nativeBody.bounds?.translate(-hostBounds.topLeft)
-                                val targetBody = nativeBodies[targetKey]?.bounds?.translate(-hostBounds.topLeft)
-                                val visibility = conversationVisibility.value
-                                val bodyPresence =
-                                    if (isOwner) nativePageBodyPresence(visibility, route != null) else 0f
-                                drawNativePage(
-                                    body = body,
-                                    chrome = isTarget,
-                                    bodyPresence = bodyPresence,
-                                    bodyLimit = targetBody,
-                                    header =
-                                        conversationRouteHeaderMotion(
-                                            header = nativeBody.header?.translate(-hostBounds.topLeft),
-                                            body = body,
-                                            visibility = visibility,
-                                            conversationRoute = route != null,
-                                            current = isTarget,
-                                            owner = isOwner,
-                                            direct = suppressMotion,
-                                            travelPx = headerTravelPx,
-                                        ),
-                                )
-                            }
-                        }.graphicsLayer {
-                            val progress = conversationVisibility.value
-                            val conversationRoute = route != null
-                            alpha =
-                                ConversationRouteMotionHelpers.ownerAlpha(
-                                    progress,
-                                    conversationRoute,
-                                    nativePresentation,
-                                    isOwner,
-                                    suppressMotion,
-                                )
-                            translationX =
-                                (if (nativePresentation) 0f else travelPx) *
-                                routeForwardDirection *
-                                conversationRouteLayerTranslation(progress, conversationRoute, suppressMotion)
-                        },
+                        .routeSlotPresentation(
+                            isDeparting = isDeparting,
+                            isHiddenAt = isHiddenAt,
+                            config = slotConfig,
+                            targetBody = { nativeBodies[targetKey]?.bounds?.translate(-hostBounds.topLeft) },
+                        ),
                 ) {
                     CompositionLocalProvider(
                         LocalConversationRouteOrigin provides originOwner,
@@ -292,13 +271,135 @@ internal fun <T> ConversationRouteAnimatedContent(
     }
 }
 
-/** Consumes pointer events only on a departing route slot so entering screens accept taps immediately. */
-private fun Modifier.departingRouteInputGuard(isDeparting: State<Boolean>): Modifier =
+/** Shared inputs for one retained route slot's native draw, fallback layer, and hidden-pointer gate. */
+private class RouteSlotConfig(
+    val nativeBody: NativePageBody,
+    val hostBounds: Rect,
+    val visibility: State<Float>,
+    val conversationRoute: Boolean,
+    val isTarget: Boolean,
+    val isOwner: Boolean,
+    val nativePresentation: Boolean,
+    val suppressMotion: Boolean,
+    val travelPx: Float,
+    val headerTravelPx: Float,
+    val routeForwardDirection: Int,
+) {
+    /** Computes the native body and header geometry/visibility shared by drawing and pointer gating. */
+    fun drawFrame(currentVisibility: Float): RouteSlotDrawFrame {
+        val body = nativeBody.bounds?.translate(-hostBounds.topLeft)
+        val bodyPresence = if (isOwner) nativePageBodyPresence(currentVisibility, conversationRoute) else 0f
+        val header =
+            conversationRouteHeaderMotion(
+                header = nativeBody.header?.translate(-hostBounds.topLeft),
+                body = body,
+                visibility = currentVisibility,
+                conversationRoute = conversationRoute,
+                current = isTarget,
+                owner = isOwner,
+                direct = suppressMotion,
+                travelPx = headerTravelPx,
+            )
+        return RouteSlotDrawFrame(body, bodyPresence, header)
+    }
+
+    /** Evaluates whether [position] lands on an undrawn region using the exact draw frame and alpha rules. */
+    fun isHiddenAt(position: Offset): Boolean {
+        val current = visibility.value
+        val frame = drawFrame(current)
+        val alpha =
+            ConversationRouteMotionHelpers.ownerAlpha(
+                current,
+                conversationRoute,
+                nativePresentation,
+                isOwner,
+                suppressMotion,
+            )
+        return ConversationRouteMotionHelpers.routeSlotPointIsHidden(
+            position,
+            nativePresentation,
+            alpha,
+            frame.body,
+            frame.bodyPresence,
+            frame.header?.bounds,
+            frame.header?.presence ?: 1f,
+        )
+    }
+}
+
+/** Snapshot of one native route slot's draw bounds and opacities at a single visibility value. */
+private class RouteSlotDrawFrame(
+    val body: Rect?,
+    val bodyPresence: Float,
+    val header: dev.ipf.whitenoise.android.ui.common.NativePageHeaderMotion?,
+)
+
+/**
+ * Applies input gating, native-page drawing, and fallback layer motion for one route slot so drawing and pointer
+ * visibility always read the exact same bounds and opacities.
+ */
+private fun Modifier.routeSlotPresentation(
+    isDeparting: State<Boolean>,
+    isHiddenAt: State<(Offset) -> Boolean>,
+    config: RouteSlotConfig,
+    targetBody: () -> Rect?,
+): Modifier =
+    routeSlotInputGuard(isDeparting, isHiddenAt)
+        .drawWithContent {
+            if (!config.nativePresentation) {
+                drawContent()
+            } else {
+                val frame = config.drawFrame(config.visibility.value)
+                drawNativePage(frame.body, config.isTarget, frame.bodyPresence, targetBody(), frame.header)
+            }
+        }.graphicsLayer {
+            val progress = config.visibility.value
+            alpha =
+                ConversationRouteMotionHelpers.ownerAlpha(
+                    progress,
+                    config.conversationRoute,
+                    config.nativePresentation,
+                    config.isOwner,
+                    config.suppressMotion,
+                )
+            translationX =
+                (if (config.nativePresentation) 0f else config.travelPx) *
+                config.routeForwardDirection *
+                conversationRouteLayerTranslation(progress, config.conversationRoute, config.suppressMotion)
+        }
+
+/**
+ * Consumes pointer events on departing route slots and on target-route regions that are still transparent
+ * (matching [drawNativePage] / [ConversationRouteMotionHelpers.ownerAlpha]), so visible chrome and rows accept taps
+ * immediately while hidden incoming rows cannot be tapped through a still-visible departing screen.
+ */
+private fun Modifier.routeSlotInputGuard(
+    isDeparting: State<Boolean>,
+    isHiddenAt: State<(Offset) -> Boolean>,
+): Modifier =
     pointerInput(Unit) {
+        val blockedPointers = mutableSetOf<PointerId>()
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (isDeparting.value) event.changes.forEach { it.consume() }
+                val departing = isDeparting.value
+                for (change in event.changes) {
+                    if (departing) {
+                        change.consume()
+                        blockedPointers.remove(change.id)
+                    } else {
+                        val hidden = isHiddenAt.value(change.position)
+                        if (change.pressed && !change.previousPressed && hidden) {
+                            blockedPointers += change.id
+                        }
+                        if (change.id in blockedPointers || hidden) {
+                            change.consume()
+                        }
+                        if (!change.pressed) {
+                            blockedPointers.remove(change.id)
+                        }
+                    }
+                }
             }
         }
     }
@@ -310,6 +411,28 @@ private fun Modifier.departingRouteInputGuard(isDeparting: State<Boolean>): Modi
 internal val ConversationRouteEasing = AppMotionOpenEasing
 
 internal object ConversationRouteMotionHelpers {
+    /**
+     * Returns whether [position] inside a target route slot lands on a region whose drawn opacity is still zero,
+     * gating touches on the exact bounds and visibility used to draw that route.
+     */
+    @Suppress("LongParameterList")
+    fun routeSlotPointIsHidden(
+        position: Offset,
+        nativePresentation: Boolean,
+        ownerAlpha: Float,
+        bodyBounds: Rect?,
+        bodyPresence: Float,
+        headerBounds: Rect?,
+        headerPresence: Float,
+    ): Boolean =
+        when {
+            !nativePresentation -> ownerAlpha <= 0f
+            bodyBounds != null && !bodyBounds.isEmpty && bodyPresence <= 0f && bodyBounds.contains(position) -> true
+            headerBounds != null && !headerBounds.isEmpty && headerPresence <= 0f && headerBounds.contains(position) ->
+                true
+            else -> false
+        }
+
     /**
      * Returns whether the measured route container morph should draw for the current transition.
      * Settled routes return false so open conversations incur zero full-screen clip or background overdraw.

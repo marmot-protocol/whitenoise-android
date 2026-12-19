@@ -169,7 +169,6 @@ private fun ColumnScope.WhiteNoiseEntityPickerList(
                 .testTag("entity.list")
                 .semantics { collectionInfo = CollectionInfo(visible.size, 1) },
         contentPadding = PaddingValues(vertical = WhiteNoiseSpacing.Related),
-        backdrop = rememberSurfaceContainerLowBackdrop(),
     ) {
         if (visible.isEmpty()) item { WhiteNoiseEmptyState(stringResource(R.string.no_matches)) }
         itemsIndexed(visible, key = { _, item -> item.id }) { index, item ->

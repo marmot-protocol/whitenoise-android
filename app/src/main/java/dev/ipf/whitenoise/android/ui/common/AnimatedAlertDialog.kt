@@ -91,7 +91,14 @@ internal fun AnimatedAlertDialog(
     var sourceCurrent by remember(source) { mutableStateOf(true) }
     val sourceEligible = measured && sourceCurrent
     val ready = (!sourceEligible || windowReady) && presentationReady
-    val surface =
+    lateinit var surface: PopupSurfaceMotion
+    val invalidateStaleSource = {
+        if (sourceCurrent && source != null && !source.isCurrent()) {
+            sourceCurrent = false
+            surface.invalidateSource()
+        }
+    }
+    surface =
         rememberPopupSurfaceMotion(
             true,
             onDismissRequest,
@@ -100,12 +107,14 @@ internal fun AnimatedAlertDialog(
             onDismissStart = onDismissStart,
             presentationReady = ready,
             closeKey = closeKey,
+            onCloseStart = { invalidateStaleSource() },
         )
     if (!surface.visible) return
     // Frames read presence in layout and draw; composition only needs the moment the morph ends.
     val morphing by remember(source, measured, surface.presence) {
         derivedStateOf { measured && sourceCurrent && surface.presence.value < 1f }
     }
+    LaunchedEffect(source, morphing) { if (morphing) invalidateStaleSource() }
     DisposableEffect(source, measured, surface.presence) {
         // Read the same readiness and clock as the renderer, including preparation and fallback.
         source?.let { activation ->
@@ -160,10 +169,7 @@ internal fun AnimatedAlertDialog(
                     if (measured) {
                         if (nativeWidth == null) nativeWidth = with(density) { coordinates.size.width.toDp() }
                         dialogView?.let { destination = coordinates.motionBoundsOnScreen(it) }
-                        if (sourceCurrent && source != null && !source.isCurrent()) {
-                            sourceCurrent = false
-                            surface.invalidateSource()
-                        }
+                        invalidateStaleSource()
                     }
                 }.then(
                     if (morphing && source != null) {

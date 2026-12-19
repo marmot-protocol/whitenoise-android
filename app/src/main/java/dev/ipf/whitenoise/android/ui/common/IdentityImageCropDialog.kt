@@ -27,7 +27,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -259,16 +258,18 @@ private fun IdentityImageCropActions(onRotate: () -> Unit) {
     }
 }
 
-/** Fullscreen windows without a valid launch control fade; they never invent a popup-sized origin. */
+/**
+ * Fullscreen windows without a valid launch control fade; they never invent a popup-sized origin.
+ * Touches are accepted as soon as opening rows/controls become visible (`presence > 0`), while the invisible first
+ * frame and closing exits remain guarded.
+ */
 @Composable
 internal fun fullScreenSurfaceMotion(
     surface: PopupSurfaceMotion,
     fade: () -> Boolean = { true },
 ): Modifier {
     DialogWindowMotion(surface.presence, dimAmount = 0f)
-    // Composition changes only when the surface settles, not on every frame of its fade.
-    val settled by remember(surface.presence) { derivedStateOf { surface.presence.value >= 1f } }
-    val acceptsInput = surface.acceptsInput && settled
+    val acceptsInput = surface.acceptsInput
     return Modifier
         .graphicsLayer { alpha = if (fade()) surface.presence.value else 1f }
         .then(if (acceptsInput) Modifier else Modifier.clearAndSetSemantics {})
@@ -277,7 +278,9 @@ internal fun fullScreenSurfaceMotion(
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (!surface.acceptsInput || surface.presence.value < 1f) event.changes.forEach { it.consume() }
+                    if (!surface.acceptsInput || surface.presence.value <= 0f) {
+                        event.changes.forEach { it.consume() }
+                    }
                 }
             }
         }

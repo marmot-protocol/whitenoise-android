@@ -99,12 +99,7 @@ internal fun WhiteNoiseAnchoredMenu(
             modifier = modifier,
             shadowElevation = MenuDefaults.ShadowElevation,
         ) {
-            Column(
-                Modifier.fadingVerticalScroll(
-                    rememberScrollState(),
-                    backdrop = rememberSurfaceContainerLowBackdrop(),
-                ),
-            ) {
+            Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
                 items.forEachIndexed { index, item ->
                     AnchoredMenuItem(item, index, items.size) {
                         val admitted = canRunAction()

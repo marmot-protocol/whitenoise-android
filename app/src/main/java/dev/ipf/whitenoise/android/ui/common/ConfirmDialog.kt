@@ -86,10 +86,7 @@ internal fun ConfirmDialog(
         },
         text = {
             Column(
-                Modifier.fadingVerticalScroll(
-                    rememberScrollState(),
-                    backdrop = rememberSurfaceContainerLowBackdrop(),
-                ),
+                Modifier.fadingVerticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 message?.let { ConfirmText(it, emojiLabels) }

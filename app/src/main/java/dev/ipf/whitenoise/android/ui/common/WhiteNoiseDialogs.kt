@@ -101,14 +101,7 @@ internal fun <T> ChoiceDialog(
         modifier = modifier,
         title = { Text(title) },
         text = {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .fadingVerticalScroll(
-                        rememberScrollState(),
-                        backdrop = rememberSurfaceContainerLowBackdrop(),
-                    ),
-            ) {
+            Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
                 if (introductoryText != null) {
                     Text(
                         text = introductoryText,

@@ -116,7 +116,6 @@ internal fun <T> WhiteNoiseChoicePage(
                     state = listState,
                     modifier = choicePageListModifier(visible.size),
                     contentPadding = ChoicePageListPadding,
-                    backdrop = rememberThemeBackdrop(),
                 ) {
                     if (visible.isEmpty() && emptyText != null) {
                         item(key = "empty") {

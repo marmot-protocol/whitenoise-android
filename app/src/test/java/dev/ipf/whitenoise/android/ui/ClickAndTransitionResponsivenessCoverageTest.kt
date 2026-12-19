@@ -51,7 +51,9 @@ import dev.ipf.whitenoise.android.ui.common.LocalSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.common.PageEntryFade
 import dev.ipf.whitenoise.android.ui.common.SearchCollapse
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseChoicePage
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
+import dev.ipf.whitenoise.android.ui.common.WhiteNoisePageChoice
 import dev.ipf.whitenoise.android.ui.common.rememberSearchCollapse
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.common.searchCollapseHost
@@ -132,6 +134,49 @@ class ClickAndTransitionResponsivenessCoverageTest {
             assertEquals("Entering conversation slot must accept taps immediately", listOf("chat-1"), clickedRoutes)
         }
         assertEquals("PageEntryFade must not add an entry delay", 0, PageEntryFade.delay)
+    }
+
+    /** Visible [WhiteNoiseChoicePage] rows dispatch during the opening fade while closing exits stay inert. */
+    @Test
+    fun choicePageDispatchesVisibleRowDuringOpeningFadeAndBlocksDuringExit() {
+        var selected = "alpha"
+        var dismissals = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                    WhiteNoiseChoicePage(
+                        title = "Voice",
+                        choices =
+                            listOf(
+                                WhiteNoisePageChoice(value = "alpha", title = "Alpha"),
+                                WhiteNoisePageChoice(value = "beta", title = "Beta"),
+                            ),
+                        selected = selected,
+                        onSelect = { selected = it },
+                        onDismiss = { dismissals++ },
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(48)
+        rule.waitForIdle()
+        // Mid-opening fade (48 ms into the 280 ms open): touching a visible choice row must dispatch at once.
+        rule.onNodeWithTag("choice_page.row.1").performTouchInput { click() }
+        rule.runOnIdle {
+            assertEquals("Visible choice row tapped during opening fade must dispatch immediately", "beta", selected)
+            assertEquals("Choice page must dismiss immediately after selecting a row", 1, dismissals)
+        }
+        // Exit guard: once closing recomposes, remaining rows clear semantics and cannot re-select or re-dismiss.
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.onNodeWithTag("choice_page.row.0").assertDoesNotExist()
+        rule.mainClock.advanceTimeBy(400)
+        rule.runOnIdle {
+            assertEquals("Exit must not alter the chosen option", "beta", selected)
+            assertEquals("Exit must not double-dismiss", 1, dismissals)
+        }
     }
 
     /** ConfirmDialog and SheetTerminalMotion dispatch user actions immediately on tap and reject duplicate taps. */
