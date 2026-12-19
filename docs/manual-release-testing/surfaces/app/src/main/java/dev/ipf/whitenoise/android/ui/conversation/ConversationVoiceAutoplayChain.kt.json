@@ -11,6 +11,16 @@
           "MED-008"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Deferred voice autoplay checks playback generation and cancels on dispose",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVoiceAutoplayChain.kt",
+        "anchor": "expectedGeneration = expectedGeneration,",
+        "test_ids": [
+          "MED-008"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

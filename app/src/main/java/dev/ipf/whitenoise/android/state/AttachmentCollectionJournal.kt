@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
@@ -31,6 +32,7 @@ internal class AttachmentCollectionJournal(
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMs: Long = ATTACHMENT_COLLECTION_JOURNAL_TTL_MS,
     private val draftSources: CollectionDraftSourceFiles? = null,
+    private val readFileBytes: (File) -> ByteArray = File::readBytes,
 ) {
     private val root = File(noBackupDirectory, JOURNAL_DIRECTORY)
 
@@ -58,7 +60,7 @@ internal class AttachmentCollectionJournal(
         }.isSuccess
     }
 
-    /** Every live operation recorded for one conversation, oldest first; expired or unreadable records go. */
+    /** Every live operation recorded for one conversation, oldest first; expired or malformed records go. */
     @Synchronized
     fun read(
         accountRef: String,
@@ -73,11 +75,19 @@ internal class AttachmentCollectionJournal(
             .orEmpty()
             .filter { it.name.endsWith(JOURNAL_SUFFIX) && it.nameWithoutExtension !in protectedKeys }
             .mapNotNull { file ->
-                readRecoverable(file, now)?.takeIf { it.accountRef == accountRef && it.groupIdHex == groupIdHex }
-                    ?: run {
+                when (val outcome = readRecoverable(file, now)) {
+                    is RecordReadOutcome.Valid ->
+                        outcome.operation.takeIf { it.accountRef == accountRef && it.groupIdHex == groupIdHex }
+                            ?: run {
+                                deleteRecord(file)
+                                null
+                            }
+                    RecordReadOutcome.Removable -> {
                         deleteRecord(file)
                         null
                     }
+                    RecordReadOutcome.Unreadable -> null
+                }
             }.sortedBy { it.createdAtMs }
     }
 
@@ -106,17 +116,18 @@ internal class AttachmentCollectionJournal(
         deleteRecordsUnder(File(root, journalHash(accountRef)))
     }
 
-    /** Deletes expired or unreadable records across conversations, retaining [protectedIds] and their sources. */
+    /** Deletes expired or malformed records across conversations, retaining [protectedIds] and unreadable files. */
     @Synchronized
     fun sweepExpired(protectedIds: Set<String> = emptySet()) {
         val now = clock()
         val held = protectedIds.mapTo(HashSet(), ::journalHash)
         root.walkBottomUp().filter(File::isFile).forEach { file ->
             if (file.extension == "json" && file.nameWithoutExtension in held) return@forEach
-            if (readRecoverable(file, now) == null) {
-                deleteRecord(file)
-            } else {
-                held += file.nameWithoutExtension
+            when (readRecoverable(file, now)) {
+                is RecordReadOutcome.Valid,
+                RecordReadOutcome.Unreadable,
+                -> held += file.nameWithoutExtension
+                RecordReadOutcome.Removable -> deleteRecord(file)
             }
         }
         draftSources?.sweepOrphans(held, now - ttlMs)
@@ -127,7 +138,7 @@ internal class AttachmentCollectionJournal(
     @Synchronized
     fun contains(operation: AttachmentCollectionOperation): Boolean {
         val file = fileFor(operation.accountRef, operation.groupIdHex, operation.id)
-        val saved = readCollectionRecord(file) ?: return false
+        val saved = (readCollectionRecord(file, readFileBytes) as? RecordReadOutcome.Valid)?.operation ?: return false
         return saved.items.map { it.uri } == operation.items.map { it.uri }
     }
 
@@ -135,19 +146,27 @@ internal class AttachmentCollectionJournal(
     private fun readRecoverable(
         file: File,
         now: Long,
-    ): AttachmentCollectionOperation? {
-        val operation = readCollectionRecord(file) ?: return null
+    ): RecordReadOutcome {
+        val operation =
+            when (val read = readCollectionRecord(file, readFileBytes)) {
+                is RecordReadOutcome.Valid -> read.operation
+                RecordReadOutcome.Removable,
+                RecordReadOutcome.Unreadable,
+                -> return read
+            }
         return when {
-            now - operation.updatedAtMs <= ttlMs -> operation
-            !operation.mayNeedStoredDraftCleanup -> null
+            now - operation.updatedAtMs <= ttlMs -> RecordReadOutcome.Valid(operation)
+            !operation.mayNeedStoredDraftCleanup -> RecordReadOutcome.Removable
             else -> {
                 val metadata = operation.copy(items = operation.items.map { it.copy(uri = "") })
-                if (metadata == operation || write(metadata)) {
-                    draftSources?.deleteKey(file.nameWithoutExtension)
-                    metadata
-                } else {
-                    operation
-                }
+                val retained =
+                    if (metadata == operation || write(metadata)) {
+                        draftSources?.deleteKey(file.nameWithoutExtension)
+                        metadata
+                    } else {
+                        operation
+                    }
+                RecordReadOutcome.Valid(retained)
             }
         }
     }
@@ -178,11 +197,34 @@ internal class AttachmentCollectionJournal(
     ): File = File(conversationDirectory(accountRef, groupIdHex), journalHash(operationId) + JOURNAL_SUFFIX)
 }
 
-/** Reads only complete, valid metadata records. */
-private fun readCollectionRecord(file: File): AttachmentCollectionOperation? {
-    if (file.extension != "json") return null
-    return runCatching { decodeCollectionOperation(file.readBytes()) }.getOrNull()
+private sealed interface RecordReadOutcome {
+    data class Valid(
+        val operation: AttachmentCollectionOperation,
+    ) : RecordReadOutcome
+
+    data object Removable : RecordReadOutcome
+
+    data object Unreadable : RecordReadOutcome
 }
+
+/** Reads complete, valid metadata records while preserving files hit by transient I/O errors. */
+private fun readCollectionRecord(
+    file: File,
+    readFileBytes: (File) -> ByteArray,
+): RecordReadOutcome =
+    if (file.extension != "json") {
+        RecordReadOutcome.Removable
+    } else {
+        try {
+            val bytes = readFileBytes(file)
+            runCatching { decodeCollectionOperation(bytes) }.getOrNull()?.let(RecordReadOutcome::Valid)
+                ?: RecordReadOutcome.Removable
+        } catch (_: IOException) {
+            RecordReadOutcome.Unreadable
+        } catch (_: SecurityException) {
+            RecordReadOutcome.Unreadable
+        }
+    }
 
 /** A short, filesystem-safe name for an identifier. */
 internal fun journalHash(value: String): String =
