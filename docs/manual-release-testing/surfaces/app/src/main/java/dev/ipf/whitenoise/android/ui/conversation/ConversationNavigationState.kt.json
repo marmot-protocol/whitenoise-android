@@ -13,6 +13,16 @@
           "PRO-016"
         ]
       }
+    ],
+    "settings_controls": [
+      {
+        "surface": "In-chat search target supersedes a pending return to the reading position",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationNavigationState.kt",
+        "anchor": "fun launchSearchTarget(",
+        "test_ids": [
+          "FIND-011"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
