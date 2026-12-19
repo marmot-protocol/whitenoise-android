@@ -47,6 +47,7 @@ import java.util.Locale
 internal data class SharedLinkStatus(
     val loading: Boolean,
     val retry: (() -> Unit)?,
+    val onOpen: (() -> Unit)? = null,
 )
 
 internal data class SharedHistoryLink(
@@ -54,7 +55,7 @@ internal data class SharedHistoryLink(
     val expiresAt: ULong?,
 )
 
-/** Probe for Links in Details and read their full history inside Shared. */
+/** Use the presence probe until Links opens, then keep its full history for the rest of that Shared visit. */
 @Composable
 internal fun rememberSharedMediaTiles(
     controller: ConversationController,
@@ -70,7 +71,9 @@ internal fun rememberSharedMediaTiles(
     val group = controller.group.groupIdHex
     val (rows, status) =
         key(controller, account, group, appState.runtimeGeneration) {
-            rememberSharedLinks(controller, appState, account, group, inSharedContent)
+            var openedLinks by remember(inSharedContent) { mutableStateOf(false) }
+            val (links, status) = rememberSharedLinks(controller, appState, account, group, openedLinks)
+            links to status.copy(onOpen = { openedLinks = true })
         }
     return loaded.copy(urls = rows.urls, urlSections = rows.sections, linkStatus = status)
 }
