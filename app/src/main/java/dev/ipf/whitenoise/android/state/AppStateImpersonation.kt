@@ -8,7 +8,10 @@ import dev.ipf.whitenoise.android.core.ImpersonationDetector
 import dev.ipf.whitenoise.android.core.ImpersonationSkeleton
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.OfficialAccounts
+import dev.ipf.whitenoise.android.core.ProfilePictureFingerprint
 import dev.ipf.whitenoise.android.core.TrustedContactReference
+import dev.ipf.whitenoise.android.core.cachedProfilePictureFingerprint
+import dev.ipf.whitenoise.android.core.publicProfilePictureUrl
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.Locale
@@ -33,6 +36,7 @@ internal data class LookalikeMatchRequest(
     val candidateHex: String?,
     val candidateLabels: List<String>,
     val candidateNip05: String? = null,
+    val candidatePictureUrl: String? = null,
 )
 
 /** Local trusted references and canonical trusted account IDs used by [ImpersonationDetector]. */
@@ -47,10 +51,14 @@ internal data class CachedPeerProfile(
     val name: String? = null,
     val cachedTitle: String? = null,
     val nip05: String? = null,
+    val pictureFingerprint: ProfilePictureFingerprint? = null,
 )
 
-/** Include raw cached names alongside transient search metadata. This lookup never requests a profile. */
-internal fun WhiteNoiseAppState.withCachedLabels(candidate: LookalikeCandidate): LookalikeCandidate {
+/** Combines transient discovery metadata with cached profile fields and already-decoded public pixels. */
+internal fun WhiteNoiseAppState.withCachedLookalikeProfile(
+    candidate: LookalikeCandidate,
+    pictureUrl: String?,
+): LookalikeCandidate {
     val profile = profiles.cachedUserProfile(candidate.accountIdHex)
     val rawNames = listOfNotNull(profile?.displayName, profile?.name).filter(String::isNotBlank)
     val labels =
@@ -59,7 +67,11 @@ internal fun WhiteNoiseAppState.withCachedLabels(candidate: LookalikeCandidate):
             addAll(rawNames)
             if (rawNames.isEmpty()) profiles.cachedDisplayName(candidate.accountIdHex)?.let(::add)
         }.map(String::trim).filter(String::isNotEmpty).distinct()
-    return candidate.copy(labels = labels, nip05 = candidate.nip05?.takeIf(String::isNotBlank) ?: profile?.nip05)
+    return candidate.copy(
+        labels = labels,
+        nip05 = candidate.nip05?.takeIf(String::isNotBlank) ?: profile?.nip05,
+        pictureFingerprint = cachedPublishedPicture(candidate.accountIdHex, profile, pictureUrl),
+    )
 }
 
 /** Persists a caution dismissal for `(candidateHex, matchedHex)` under [accountRef]. */
@@ -197,7 +209,8 @@ private fun buildTrustedReference(
             isActiveDm -> ImpersonationDetector.PRIORITY_ACTIVE_DM
             else -> ImpersonationDetector.PRIORITY_FOLLOW
         }
-    return if (labels.isEmpty() && nip05Domain == null) {
+    val picture = profile?.pictureFingerprint
+    return if (labels.isEmpty() && nip05Domain == null && picture == null) {
         null
     } else {
         TrustedContactReference(
@@ -207,6 +220,7 @@ private fun buildTrustedReference(
             priority = priority,
             nip05 = nip05,
             distinctUsername = distinctUsername,
+            pictureFingerprint = picture,
         )
     }
 }
@@ -221,7 +235,21 @@ private fun WhiteNoiseAppState.cachedPeerProfile(
         name = profile?.name,
         cachedTitle = profiles.cachedDisplayName(peerHex),
         nip05 = profile?.nip05,
+        pictureFingerprint = cachedPublishedPicture(peerHex, profile),
     )
+
+/** Reads published profile pictures only. Android-only contact photos never enter this comparison. */
+private fun WhiteNoiseAppState.cachedPublishedPicture(
+    hex: String,
+    profile: UserProfileMetadataFfi?,
+    fallbackPicture: String? = null,
+): ProfilePictureFingerprint? {
+    val url =
+        publicProfilePictureUrl(profiles.cachedAvatarUrl(hex))
+            ?: publicProfilePictureUrl(profile?.picture)
+            ?: publicProfilePictureUrl(fallbackPicture)
+    return cachedProfilePictureFingerprint(url)
+}
 
 private val terminalLifecycleStates =
     setOf(GroupLifecycleStateFfi.DISBANDED, GroupLifecycleStateFfi.REINITIALIZED, GroupLifecycleStateFfi.UNRECOVERABLE)

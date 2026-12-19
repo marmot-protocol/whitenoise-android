@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppBlobEndpointFfi
@@ -296,7 +297,8 @@ internal fun timelineRecord(
  * Builds an isolated live-subscription state with explicit conversation-account ownership. A test that answers native
  * calls passes its [marmotRuntime], and may give them a private [marmotIoDispatcher] so work other tests left blocked
  * on the shared IO pool cannot starve them. Share routing tests without native draft persistence can set
- * [inMemoryShareDrafts] to merge each inbound text into this state’s own draft store.
+ * [inMemoryShareDrafts] to merge each inbound text into this state’s own draft store. Device tests that change
+ * settings can pass [preferences] for a store separate from the installed app's preferences.
  */
 internal fun conversationTimelineTestAppState(
     liveSubscriptions: ConversationLiveSubscriptions,
@@ -306,6 +308,7 @@ internal fun conversationTimelineTestAppState(
     marmotRuntime: AppMarmotRuntime? = null,
     marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     inMemoryShareDrafts: Boolean = false,
+    preferences: SharedPreferences? = null,
 ): WhiteNoiseAppState {
     val drafts = DraftStore(ConversationTimelineTestDraftPersistence())
     return WhiteNoiseAppState(
@@ -328,6 +331,7 @@ internal fun conversationTimelineTestAppState(
                 ),
             ) + additionalAccounts,
         activeAccountRef = accountRef,
+        preferences = preferences,
         initialMarmotRuntime = marmotRuntime,
         marmotIoDispatcher = marmotIoDispatcher,
         notificationNetworkRecoveryDiagnostics = recoveryDiagnostics,

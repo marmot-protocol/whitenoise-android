@@ -36,7 +36,29 @@ import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Horizontal inset for sheet titles and hand-laid sheet content; list rows keep their own padding. */
-val WhiteNoiseSheetInset = WhiteNoiseSpacing.Section
+val WhiteNoiseSheetInset = WhiteNoiseSpacing.SheetContentInset
+
+/** A sheet choice leaves room around its highlight and puts the radio on the sheet content grid. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun WhiteNoiseSheetChoiceRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    accessibilityLabel: String? = null,
+) {
+    WhiteNoiseChoiceRow(
+        title = title,
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = WhiteNoiseSheetInset - WhiteNoiseSpacing.Related).then(modifier),
+        subtitle = subtitle,
+        accessibilityLabel = accessibilityLabel,
+        horizontalContentPadding = WhiteNoiseSpacing.Related,
+    )
+}
 
 /**
  * Ordinary sheets only. Material owns the handle, shape, width, IME, motion and dismissal.

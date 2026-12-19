@@ -151,6 +151,91 @@ class ConversationSearchSessionTest {
             assertEquals(listOf(ScrollWrite(7, 3)), harness.writer.writes)
         }
 
+    /** A loaded bookmark returns immediately, even when the automatic page will later evict it. */
+    @Test
+    fun loadedBookmarkReturnsBeforePrefetchAndRecoversIfItIsEvicted() =
+        runTest {
+            var loading by mutableStateOf(true)
+            var retainedIndex: Int? = 12
+            val writes = mutableListOf<Int>()
+            val result =
+                async {
+                    returnToSearchBookmark(
+                        isAnchorLoaded = { retainedIndex != null },
+                        isLoadingPage = { loading },
+                        stillWanted = { true },
+                        loadMatch = {
+                            assertFalse(loading)
+                            retainedIndex = 51
+                            true
+                        },
+                        restore = { writes.add(checkNotNull(retainedIndex)) },
+                    )
+                }
+            runCurrent()
+
+            assertEquals(listOf(12), writes)
+            assertTrue(loading)
+
+            retainedIndex = null
+            loading = false
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            assertEquals(listOf(12, 51), writes)
+            assertTrue(result.isCompleted)
+        }
+
+    /** A page can evict the row while the first return waits for its list measurement. */
+    @Test
+    fun recoversBookmarkEvictedBeforeTheFirstPlacement() =
+        runTest {
+            var anchorLoaded = true
+            var placements = 0
+            returnToSearchBookmark(
+                isAnchorLoaded = { anchorLoaded },
+                isLoadingPage = { false },
+                stillWanted = { true },
+                loadMatch = { true.also { anchorLoaded = true } },
+                restore = {
+                    placements += 1
+                    (placements > 1).also { anchorLoaded = it }
+                },
+            )
+
+            assertEquals(2, placements)
+            assertTrue(anchorLoaded)
+        }
+
+    /** A prefetch that installs the saved row needs no second request. */
+    @Test
+    fun prefetchCanRestoreTheMissingBookmark() =
+        runTest {
+            var loading by mutableStateOf(true)
+            var anchorLoaded = false
+            var restored = false
+            val result =
+                async {
+                    returnToSearchBookmark(
+                        isAnchorLoaded = { anchorLoaded },
+                        isLoadingPage = { loading },
+                        stillWanted = { true },
+                        loadMatch = { error("The prefetch already brought back the bookmark") },
+                        restore = { true.also { restored = it } },
+                    )
+                }
+            runCurrent()
+            assertFalse(result.isCompleted)
+
+            anchorLoaded = true
+            loading = false
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            assertTrue(result.isCompleted)
+            assertTrue(restored)
+        }
+
     /** A page already in flight at close holds the return, which pages back once that page ends. */
     @Test
     fun returnWaitsForAPageAlreadyInFlight() =

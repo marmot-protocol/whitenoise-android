@@ -32,6 +32,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,23 +78,42 @@ internal fun UrlLibraryTab(
                 appState.presentMediaLaunchFailure(R.string.media_couldnt_open, "MEDIA_LIBRARY_URL_OPEN", error)
             }
         }
-    MonthSectionedColumn(
-        sections = tiles.urlSections,
-        listState = listState,
-        emptyLabel = stringResource(R.string.shared_media_empty_urls),
-        keyOf = { "${it.index}#${it.value.messageIdHex}#${it.value.url}" },
-        messageIdOf = { row -> row.value.messageIdHex.takeIf { row.value.hasTranscriptDestination } },
-        onJumpToMessage = onJumpToMessage,
-    ) { indexed ->
-        val entry = indexed.value
-        UrlLibraryRow(
-            entry = entry,
-            appState = appState,
-            onOpen = { openLink(entry) },
-            onCopy = {
-                clipboard.copy(entry.url)
-            },
-        )
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) {
+            MonthSectionedColumn(
+                sections = tiles.urlSections,
+                listState = listState,
+                emptyLabel = stringResource(R.string.shared_media_empty_urls),
+                keyOf = { "${it.index}#${it.value.messageIdHex}#${it.value.url}" },
+                messageIdOf = { row -> row.value.messageIdHex.takeIf { row.value.hasTranscriptDestination } },
+                onJumpToMessage = onJumpToMessage,
+            ) { indexed ->
+                val entry = indexed.value
+                UrlLibraryRow(
+                    entry = entry,
+                    appState = appState,
+                    onOpen = { openLink(entry) },
+                    onCopy = {
+                        clipboard.copy(entry.url)
+                    },
+                )
+            }
+        }
+        if (tiles.linkStatus?.loading == true) SharedLinksLoadingStatus()
+    }
+}
+
+/** Keeps the loading status visible when links fill the scrolling viewport. */
+@Composable
+private fun SharedLinksLoadingStatus() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(R.string.shared_content_loading))
     }
 }
 

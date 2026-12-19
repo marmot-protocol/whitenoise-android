@@ -582,7 +582,7 @@ internal fun ProfileSheet(
             onBanner = { if (owner.canAct()) fullBannerOpen = true },
             onCopyLightning = { if (owner.canAct()) lightningAddress?.let { clipboard.copy(it) } },
             error = {
-                val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, listOfNotNull(personName), nip05)
+                val target = ProfileSheetLookalikeTarget(hex, targetIsSelf, personName, profile)
                 val errors =
                     ProfileSheetChatErrorActions(
                         startChatError,

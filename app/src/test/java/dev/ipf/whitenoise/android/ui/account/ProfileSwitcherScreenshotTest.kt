@@ -9,19 +9,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.updateQuickAccountSwitching
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.chats.ChatListTopBar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.updateTestInfo
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -43,6 +52,32 @@ class ProfileSwitcherScreenshotTest : ShotsComposeV2Test() {
     @Test fun headerOff() = capture("profile_header_cycle_off", header = true)
 
     @Test fun headerOn() = capture("profile_header_cycle_on", header = true, cycle = true)
+
+    /** Captures the confirmation reached from a blocked profile row while the healthy profile stays active. */
+    @Test
+    fun recoveryConfirmation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val healthy = UiOtherFixtures.account("healthy", "aa".repeat(32))
+        val blocked = UiOtherFixtures.account("blocked", "bb".repeat(32))
+        NotificationBootstrapTestFixture(
+            context,
+            accounts = listOf(healthy, blocked),
+            emitStartupNotification = false,
+            onOnboardingRecoveryRequired = { it == blocked.label },
+        ).use { fixture ->
+            runBlocking { fixture.bootstrap() }
+            composeRule.setContent {
+                ShotsTheme(darkTheme = false) {
+                    AccountSelectorSheet(fixture.appState, onDismiss = {}, onAddAccount = {}, onAccountSwitched = {})
+                }
+            }
+            composeRule.onNodeWithTag("profile_switcher.profile.blocked").performClick()
+            composeRule.onNodeWithText("Reset setup").assertExists()
+            assertEquals(healthy.label, fixture.appState.activeAccountRef)
+            val dialogRoot = composeRule.onNode(isRoot() and hasAnyDescendant(hasText("Can’t open this profile")))
+            dialogRoot.captureRoboImage("src/test/snapshots/profile_switcher_recovery_confirmation_light.png")
+        }
+    }
 
     @Test
     @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-xxhdpi")

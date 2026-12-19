@@ -6453,22 +6453,23 @@
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingSavedAccountUi.kt",
-      "symbol": "OnboardingSavedAccountActions",
+      "symbol": "SavedAccountConsentDialog",
       "bindings": [
         {
           "case": "presentation-modal-retained-recovery",
           "selector": {
-            "text": "Recover sign-in setup\\?"
+            "text": "Can’t open this profile"
           },
           "scope": "Actual retained-account recovery consent, Cancel/Back/reopen and exact retained identity callback; busy and disabled guards separate, no sign-in.",
           "entry_assertion": {
-            "text": "Recover sign-in setup\\?"
+            "text": "Can’t open this profile"
           },
           "opened_by": {
             "id": "onboarding-saved-account"
           }
         }
-      ]
+      ],
+      "remaining": "Open recovery from the profile switcher and change account copies while its consent is pending."
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/SignInScreen.kt",
@@ -8308,17 +8309,6 @@
       "symbol": "ScopedSettingPicker",
       "bindings": [
         {
-          "case": "presentation-modal-translation-chat-on",
-          "selector": {
-            "text": "Default · (On|Off)"
-          },
-          "scope": "Per-chat Automatic translation picker in a controlled presentation, showing the provider warning, Default and its choices; the tapped choice must reach the chat's own setting.",
-          "entry_assertion": {
-            "text": "Offline Translator may write messages and translations to Android system logs."
-          },
-          "visible_on_entry": true
-        },
-        {
           "case": "groups-notifications-back",
           "selector": {
             "text": "On"
@@ -8351,17 +8341,6 @@
       "symbol": "ScopedChoiceDialog",
       "bindings": [
         {
-          "case": "presentation-modal-translation-chat-on",
-          "selector": {
-            "text": "Default · (On|Off)"
-          },
-          "scope": "Per-chat Automatic translation picker in a controlled presentation, showing the provider warning, Default and its choices; the tapped choice must reach the chat's own setting.",
-          "entry_assertion": {
-            "text": "Offline Translator may write messages and translations to Android system logs."
-          },
-          "visible_on_entry": true
-        },
-        {
           "case": "groups-notifications-back",
           "selector": {
             "text": "On"
@@ -8390,7 +8369,7 @@
         {
           "case": "presentation-selection-autoread-on",
           "selector": {
-            "text": "On"
+            "id": "scoped_setting.tts_auto_read.option.true"
           },
           "scope": "Per-chat Read messages aloud picker with Default naming the device's On; choosing On closes the dialog, then stores On for the chat.",
           "entry_assertion": {
@@ -8401,8 +8380,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ScopedTranslationSettingsPage.kt",
+      "symbol": "ScopedTranslationSettingsPage",
+      "bindings": [
+        {
+          "case": "presentation-modal-translation-chat-on",
+          "selector": {
+            "text": "Use account default.*"
+          },
+          "scope": "Per-chat Translation page shows the provider warning and default choice. Selecting On stores a chat override and keeps the page open until Back.",
+          "entry_assertion": {
+            "text": "Offline Translator may write messages and translations to Android system logs."
+          },
+          "visible_on_entry": true
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
-      "symbol": "HeaderShortcutsDialog",
+      "symbol": "Editor",
       "bindings": [
         {
           "case": "groups-notifications-back",
@@ -8411,7 +8407,7 @@
           },
           "scope": "Per-chat Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
           "entry_assertion": {
-            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+            "text": "Save"
           },
           "opened_by": {
             "text": "Chat header shortcuts"
@@ -8424,7 +8420,7 @@
           },
           "scope": "Account Chat header shortcuts editor, showing Default and the shortcut checkboxes, dismissed with Back without changing the choice.",
           "entry_assertion": {
-            "text": "The header shows as many as fit beside the chat name, in the order you check them."
+            "text": "Save"
           },
           "opened_by": {
             "text": "Chat header shortcuts"
@@ -8443,7 +8439,7 @@
           },
           "scope": "Per-chat Composer page opened from Chat settings, showing Default above the toolbar editor, dismissed with Back without changing the chat's toolbar.",
           "entry_assertion": {
-            "text": "Default · .*"
+            "id": "composer.customize"
           },
           "opened_by": {
             "text": "Composer"
@@ -8456,7 +8452,7 @@
           },
           "scope": "Account Composer page opened from Chat defaults, showing Default above the toolbar editor, dismissed with Back without changing the account's toolbar.",
           "entry_assertion": {
-            "text": "Default · .*"
+            "id": "composer.customize"
           },
           "opened_by": {
             "text": "Composer"

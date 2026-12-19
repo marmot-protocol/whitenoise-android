@@ -76,6 +76,7 @@ internal fun rememberSharedMediaTiles(
 }
 
 /** A scan holds only its link rows and derives their month sections off the composition thread. */
+@Suppress("CyclomaticComplexMethod")
 @Composable
 private fun rememberSharedLinks(
     controller: ConversationController,
@@ -92,22 +93,46 @@ private fun rememberSharedLinks(
     val readOwner = remember(owner, fullHistory) { Any() }
     val invalidations = remember(owner) { MutableStateFlow(SharedLinkInvalidation()) }
     val invalidation by invalidations.collectAsState()
-    val wakeups = rememberSharedLinkWakeups(readOwner, appState, account, group, invalidations)
+    // Keep observing across Details and Shared so presenting probe rows does not leave an observation gap.
+    val wakeups = rememberSharedLinkWakeups(owner, appState, account, group, invalidations)
     var history by remember(owner) { mutableStateOf(SharedLinkRows()) }
+    var startedReading by remember(owner) { mutableStateOf(false) }
     var pendingInitialRead by remember(readOwner) { mutableStateOf(true) }
     var failed by remember(readOwner) { mutableStateOf(false) }
+
+    fun stillOwnsRead(): Boolean =
+        appState.runtimeGeneration == generation &&
+            appState.activeAccountRef == account &&
+            controller.acceptsConversationActionOwner(account, group)
     LaunchedEffect(readOwner) {
+        // The observer starts the first read. A mode change requests a new read on the same subscription.
+        if (startedReading) wakeups.trySend(Unit)
         for (ignored in wakeups) {
+            startedReading = true
             if (failed) pendingInitialRead = true
             failed = false
             val before = invalidations.value
-            val read = runCatchingCancellable { readChatLinkHistory(appState, account, group, suppressed, fullHistory) }
-            if (appState.runtimeGeneration != generation ||
-                appState.activeAccountRef != account ||
-                !controller.acceptsConversationActionOwner(account, group)
-            ) {
-                break
-            }
+            val firstRows: ((SharedLinkRows) -> Boolean)? =
+                if (fullHistory && !before.all && !history.hasVisibleLinks(before.ids)) {
+                    { rows ->
+                        when {
+                            invalidations.value != before || !stillOwnsRead() -> true
+                            !rows.hasVisibleLinks(before.ids) -> false
+                            else -> {
+                                pendingInitialRead = true
+                                history = rows
+                                true
+                            }
+                        }
+                    }
+                } else {
+                    null
+                }
+            val read =
+                runCatchingCancellable {
+                    readChatLinkHistory(appState, account, group, suppressed, fullHistory, firstRows)
+                }
+            if (!stillOwnsRead()) break
             if (invalidations.compareAndSet(before, SharedLinkInvalidation())) {
                 history = read.getOrDefault(SharedLinkRows())
                 failed = read.isFailure
@@ -221,7 +246,15 @@ private data class SharedLinkRows(
     val urls: List<MediaInventory.UrlEntry> = emptyList(),
     val sections: List<MediaMonthSection<IndexedValue<MediaInventory.UrlEntry>>> = emptyList(),
     val expiries: Map<String, ULong> = emptyMap(),
-)
+) {
+    /** A removed or expired row cannot hold up an eligible replacement page. */
+    fun hasVisibleLinks(invalidatedIds: Set<String>): Boolean {
+        val now = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong()
+        return urls.any { entry ->
+            entry.messageIdHex !in invalidatedIds && (expiries[entry.messageIdHex]?.let { it > now } != false)
+        }
+    }
+}
 
 /** Withdraw rows by message ID while retaining the other rows in their existing sections. */
 private fun SharedLinkRows.excluding(ids: Set<String>): SharedLinkRows =
@@ -251,12 +284,14 @@ private const val LINK_HISTORY_PAGE_SIZE = 200u
 private const val MILLIS_PER_SECOND = 1_000L
 
 /** Resolve the chat's local hides, then read one bounded native page at a time. */
+@Suppress("LongParameterList")
 private suspend fun readChatLinkHistory(
     appState: WhiteNoiseAppState,
     account: String,
     group: String,
     suppressed: Set<String>,
     fullHistory: Boolean,
+    firstRows: ((SharedLinkRows) -> Boolean)?,
 ): SharedLinkRows =
     withContext(Dispatchers.Default) {
         val hidden = withContext(Dispatchers.IO) { appState.hiddenMessageIdsInGroup(account, group) }
@@ -268,30 +303,50 @@ private suspend fun readChatLinkHistory(
                 readCanonicalHides = { canonical ->
                     withContext(Dispatchers.IO) { appState.hiddenMessageIdsInGroup(account, canonical) }
                 },
+                onFirstLinks =
+                    if (firstRows == null) {
+                        null
+                    } else {
+                        { links ->
+                            val rows = links.toSharedLinkRows()
+                            withContext(Dispatchers.Main.immediate) { firstRows(rows) }
+                        }
+                    },
             ) { query ->
                 appState.marmotIo { messageSearchNativeGate.read { timelineMessages(account, query) } }
             }
-        val urls = links.map(SharedHistoryLink::entry)
-        val expiries =
-            buildMap {
-                for (link in links) link.expiresAt?.let { put(link.entry.messageIdHex, it) }
-            }
-        SharedLinkRows(urls, groupIntoMonthSections(urls.withIndex().toList()) { it.value.recordedAt }, expiries)
+        links.toSharedLinkRows()
     }
 
-/** Walks authoritative local pages in wall-clock order, including rows older than the transcript window. */
+/** Keeps the sections and retention deadlines identical for early rows and the completed read. */
+private fun List<SharedHistoryLink>.toSharedLinkRows(): SharedLinkRows {
+    val urls = map(SharedHistoryLink::entry)
+    val expiries =
+        buildMap {
+            for (link in this@toSharedLinkRows) link.expiresAt?.let { put(link.entry.messageIdHex, it) }
+        }
+    return SharedLinkRows(urls, groupIntoMonthSections(urls.withIndex().toList()) { it.value.recordedAt }, expiries)
+}
+
+/**
+ * Walks authoritative local pages in wall-clock order. A false result from [onFirstLinks] asks for
+ * another offer when a later page adds links.
+ */
+@Suppress("LongParameterList")
 internal suspend fun readSharedLinkHistory(
     group: String,
     hiddenIds: Set<String>,
     nowSeconds: () -> ULong = { (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong() },
     stopAfterFirstMatch: Boolean = false,
     readCanonicalHides: suspend (String) -> Set<String> = { emptySet() },
+    onFirstLinks: (suspend (List<SharedHistoryLink>) -> Boolean)? = null,
     readPage: suspend (TimelineMessageQueryFfi) -> TimelinePageFfi,
 ): List<SharedHistoryLink> {
     val requestedHides = hiddenIds.mapTo(hashSetOf()) { it.lowercase(Locale.ROOT) }
     val hides = mutableMapOf<String, Set<String>>(group to requestedHides)
     val links = mutableListOf<SharedHistoryLink>()
     var cursor: Triple<ULong, String, String>? = null
+    var offerFirstLinks = onFirstLinks != null
     do {
         currentCoroutineContext().ensureActive()
         val query =
@@ -315,6 +370,7 @@ internal suspend fun readSharedLinkHistory(
                 (next.first == cursor.first && next.second < cursor.second),
         ) { "Shared link history cursor did not advance" }
         val now = nowSeconds()
+        val previousLinkCount = links.size
         // MDK may return the same chat under its authenticated successor ID.
         for (record in page.messages.asReversed()) {
             val hidden =
@@ -322,6 +378,9 @@ internal suspend fun readSharedLinkHistory(
                     requestedHides + readCanonicalHides(record.groupIdHex).map { it.lowercase(Locale.ROOT) }
                 }
             links += record.sharedLinks(hidden, now)
+        }
+        if (offerFirstLinks && page.hasMoreBefore && links.size > previousLinkCount) {
+            offerFirstLinks = onFirstLinks?.invoke(links.toList()) == false
         }
         cursor = next
     } while (page.hasMoreBefore && (!stopAfterFirstMatch || links.isEmpty()))

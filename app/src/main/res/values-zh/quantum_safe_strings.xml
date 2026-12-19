@@ -13,7 +13,6 @@
     <string name="key_package_d_tag">d 标签</string>
     <string name="key_package_quantum_safe_key">抗量子安全密钥</string>
     <string name="chat_encryption_quantum_safe_title">抗量子安全加密</string>
-    <string name="chat_encryption_quantum_safe_subtitle">已升级为抗量子安全加密。</string>
     <string name="chat_encryption_upgrading_title">正在升级为抗量子安全…</string>
     <string name="chat_encryption_upgrading_subtitle">正在等待升级后的聊天到达。</string>
     <string name="chat_encryption_unavailable_title">抗量子安全升级不可用</string>
