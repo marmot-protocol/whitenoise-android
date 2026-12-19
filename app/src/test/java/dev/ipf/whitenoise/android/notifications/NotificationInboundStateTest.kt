@@ -1,13 +1,18 @@
 package dev.ipf.whitenoise.android.notifications
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class NotificationInboundStateTest {
     @Test
     fun recreatedActivityOwnerRetainsPendingTextAndRequestIdentityUntilHandled() {
@@ -49,6 +54,26 @@ class NotificationInboundStateTest {
         assertNull(state(secondStore).target)
         firstStore.clear()
         secondStore.clear()
+    }
+
+    @Test
+    fun settleNotificationTapCanRetainSavedBundleUntilTargetAccountActivates() {
+        val savedState = SavedStateHandle()
+        val inbound = NotificationInboundState(savedState)
+        val target = NotificationTarget("account-b", "group-b", "message-b", NotificationTargetKind.MESSAGE)
+        inbound.target = target
+        inbound.requestId = 4L
+        inbound.rememberPendingNotificationTap(target)
+
+        assertTrue(inbound.settleNotificationTap(target, 4L, retainSavedUntilAccountActive = true))
+        assertNull(inbound.target)
+        assertEquals(target, inbound.pendingNotificationTap)
+
+        inbound.clearSavedPendingNotificationTap("account-a")
+        assertEquals(target, inbound.pendingNotificationTap)
+
+        inbound.clearSavedPendingNotificationTap("account-b")
+        assertNull(inbound.pendingNotificationTap)
     }
 
     private fun state(store: ViewModelStore): NotificationInboundState =

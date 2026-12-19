@@ -189,8 +189,12 @@ class MainActivity : AppCompatActivity() {
             retainPendingShareOnRecreation = savedInstanceState != null,
         )
         notificationInboundState.pendingNotificationTap
-            ?.takeIf { launch == null && inboundNotificationTarget == null }
-            ?.let { applyInboundRouting(it, null, null, warmResumeLifecycleClass, rememberPendingTap = true) }
+            ?.takeIf { saved ->
+                val alreadyEarlyOpenedInProcess =
+                    mainShellStateHolder.earlyOpenRequestId(appState.runtimeGeneration) != 0L &&
+                        mainShellStateHolder.selectedChatOpenContext.value.pinnedAccountRef == saved.accountRef
+                launch == null && inboundNotificationTarget == null && !alreadyEarlyOpenedInProcess
+            }?.let { applyInboundRouting(it, null, null, warmResumeLifecycleClass, rememberPendingTap = true) }
         launchReplay.launched(routed = launch != null)
         pinTapGate.replayWhenDecided(lifecycleScope, launchReplay.continuing(::consumeIntent))
         installAppUnlockPrompt()
@@ -257,6 +261,25 @@ class MainActivity : AppCompatActivity() {
             }
             val notificationPending = inboundRouteOwnsForeground()
             SideEffect { syncHostReadiness(notificationPending) }
+            LaunchedEffect(
+                state.activeAccountRef,
+                state.accounts,
+                mainShellStateHolder.selectedChat.value?.id,
+                mainShellStateHolder.selectedChatOpenContext.value.pinnedAccountRef,
+                inboundNotificationTarget,
+            ) {
+                val saved = notificationInboundState.pendingNotificationTap ?: return@LaunchedEffect
+                if (inboundNotificationTarget != null) return@LaunchedEffect
+                val accountSignedOutOrGone =
+                    state.accounts.isNotEmpty() &&
+                        state.accounts.none { it.label == saved.accountRef && !it.signedOut }
+                val pinnedOpenMatches =
+                    mainShellStateHolder.selectedChat.value != null &&
+                        mainShellStateHolder.selectedChatOpenContext.value.pinnedAccountRef == saved.accountRef
+                if (state.activeAccountRef == saved.accountRef || accountSignedOutOrGone || !pinnedOpenMatches) {
+                    notificationInboundState.clearSavedPendingNotificationTap(saved.accountRef)
+                }
+            }
             AppLockRecentsProtection(appLockBackgroundSecureFlag, state.appLock)
             WhiteNoiseTheme(
                 darkTheme = darkTheme,
@@ -297,12 +320,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun firstFrameTheme(): AppThemeMode = RuntimePolicyHooks.allowThreadDiskReads(this::readPersistedThemeMode)
 
-    /** Clears the live and saved target only when the shell acknowledges the current request. */
+    /** Clears the live target and retires its saved recovery bundle once the target account owns the shell. */
     private fun handleNotificationTarget(
         handledTarget: NotificationTarget,
         handledRequestId: Long,
     ) {
-        if (notificationInboundState.settleNotificationTap(handledTarget, handledRequestId)) {
+        val openContext = mainShellStateHolder.selectedChatOpenContext.value
+        val awaitingAccountPublication =
+            handledTarget.accountRef != appState.activeAccountRef &&
+                openContext.pinnedAccountRef == handledTarget.accountRef &&
+                openContext.notificationRouteTraceRequestId == handledRequestId
+        if (
+            notificationInboundState.settleNotificationTap(
+                handledTarget = handledTarget,
+                handledRequestId = handledRequestId,
+                retainSavedUntilAccountActive = awaitingAccountPublication,
+            )
+        ) {
             foregroundConversationDismissal.onNotificationRouteHandled()
         }
     }

@@ -173,6 +173,11 @@ internal fun MainShell(
         return id
     }
 
+    fun retireNotificationSwitchOwnership() {
+        shellStateHolder.setEarlyOpenRequestId(appState.runtimeGeneration, 0L)
+        shellStateHolder.notificationFirstFrame.claimRoute()
+    }
+
     /** Starts a generation-owned home-screen quick switch without delaying account activation. */
     fun requestQuickAccountSwitch(
         targetAccountRef: String,
@@ -188,12 +193,17 @@ internal fun MainShell(
         ) {
             QuickAccountSwitchRequestDisposition.Ignore -> return
             QuickAccountSwitchRequestDisposition.CancelPendingToCurrent -> {
+                retireNotificationSwitchOwnership()
                 cancelPendingQuickAccountSwitchTo(targetAccountRef)
                 return
             }
             QuickAccountSwitchRequestDisposition.Start -> Unit
         }
         if (appState.accounts.none { it.label == targetAccountRef }) return
+        inboundNotificationTarget?.let { pending ->
+            onNotificationTargetHandled(pending, inboundNotificationRequestId)
+        }
+        retireNotificationSwitchOwnership()
         val requestId = beginChatListHandoff(sourceAccountRef, targetAccountRef)
         appState.launchMutation {
             val activated =
@@ -384,6 +394,7 @@ internal fun MainShell(
 
     fun commitExplicitConversationOpen(chatId: String) {
         retirePendingNotificationOnUserNavigation()
+        retireNotificationSwitchOwnership()
         shellStateHolder.pendingStagedShareOpen = null
         supersedePendingTtsDestinationNavigation()
         shellNavState =
@@ -441,6 +452,9 @@ internal fun MainShell(
             shellStateHolder,
             inboundShareRequest,
         )
+    LaunchedEffect(inboundShareRequest?.requestId) {
+        if (inboundShareRequest != null) retireNotificationSwitchOwnership()
+    }
     val pendingShareRequestStore = importState.store
     val preparedShareRequest = inboundShareRequest?.takeIf { it.payload.importReady }
     val shareImportProgress = importState.progress
@@ -634,6 +648,8 @@ internal fun MainShell(
 
                         /** Revokes playback-return, create, profile, share and list-dialog routes superseded by a tap. */
                         override fun armRequest() {
+                            nextQuickAccountSwitchRequestId += 1L
+                            quickAccountSwitchTransition = null
                             appState.clearPresentedProfile()
                             clearSharePickerRequest()
                             shellStateHolder.pendingStagedShareOpen = null
@@ -687,6 +703,7 @@ internal fun MainShell(
     LaunchedEffect(inboundAppUpdateTap, appState.phase) {
         val tap = inboundAppUpdateTap
         if (tap == 0 || appState.phase != AppPhase.Ready) return@LaunchedEffect
+        retireNotificationSwitchOwnership()
         supersedePendingTtsDestinationNavigation()
         closeConversationForNotificationRoute()
         shellNav(ShellNavEvent.ReturnToChats)
@@ -888,6 +905,7 @@ internal fun MainShell(
     }
 
     SignInDevicesRouteEffect(appState, previousActiveAccountRef) {
+        retireNotificationSwitchOwnership()
         supersedePendingTtsDestinationNavigation()
         closeConversationForNotificationRoute()
         appState.clearPresentedProfile()
@@ -1658,6 +1676,7 @@ internal fun MainShell(
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
                                     onOpenSettings = {
                                         retirePendingNotificationOnUserNavigation()
+                                        retireNotificationSwitchOwnership()
                                         firstRunHelpRoot = null
                                         supersedePendingTtsDestinationNavigation()
                                         chatListReturnHeadSnap = resetChatListReturnHeadSnap()

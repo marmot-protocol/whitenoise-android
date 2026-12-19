@@ -126,15 +126,25 @@ class NotificationInboundState(
             }
     }
 
-    /** Retires the live and saved target when the shell acknowledges the current request. */
+    /** Retires the live target; keeps the saved recovery bundle only while an early-open account switch is still landing. */
     internal fun settleNotificationTap(
         handledTarget: NotificationTarget,
         handledRequestId: Long,
+        retainSavedUntilAccountActive: Boolean = false,
     ): Boolean {
         if (!inboundNotificationHandledMatchesCurrent(target, requestId, handledTarget, handledRequestId)) return false
         target = null
-        savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        if (!retainSavedUntilAccountActive) {
+            savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        }
         return true
+    }
+
+    /** Clears a saved pending notification tap once its account activates, signs out, or the route leaves it. */
+    internal fun clearSavedPendingNotificationTap(accountRef: String? = null) {
+        if (accountRef == null || pendingNotificationTap?.accountRef == accountRef) {
+            savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        }
     }
 
     /** Records a newer route that bypasses [route] (a sign-in alert, a profile chooser or an update tap) or a link. */

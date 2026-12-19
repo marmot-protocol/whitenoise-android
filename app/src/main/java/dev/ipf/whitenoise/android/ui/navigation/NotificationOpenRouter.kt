@@ -185,7 +185,7 @@ internal class NotificationOpenRouter(
             knownAccountRefs =
                 appState.accounts
                     .filter(appState.accountSetup::eligible)
-                    .filter { (target.replyDraft == null && target.shortcutCapability == null) || !it.signedOut }
+                    .filter { !it.signedOut }
                     .mapTo(mutableSetOf()) { it.label },
             activeAccountRef = appState.activeAccountRef,
             chatListReady = chatListReady,
@@ -212,9 +212,19 @@ internal class NotificationOpenRouter(
         attempt: NotificationOpenAttempt,
         accountRef: String,
     ) {
+        if (state.runtimeSlots.accountSwitchInFlightRequestId == attempt.requestId) {
+            state.routing = true
+            shell.closeConversationForAccountSwitch()
+            return
+        }
+        if (state.runtimeSlots.accountSwitchRequestId == attempt.requestId) {
+            // The switch for this request already completed earlier and the user has since moved to another account.
+            // Abandon the stale tap instead of switching back or leaving a blank routing surface.
+            completion.abandon(attempt)
+            return
+        }
         state.routing = true
         shell.closeConversationForAccountSwitch()
-        if (state.runtimeSlots.accountSwitchRequestId == attempt.requestId) return
         state.runtimeSlots.accountSwitchRequestId = attempt.requestId
         NotificationAccountSwitchRoute(owners, completion, attempt, accountRef).launch()
     }

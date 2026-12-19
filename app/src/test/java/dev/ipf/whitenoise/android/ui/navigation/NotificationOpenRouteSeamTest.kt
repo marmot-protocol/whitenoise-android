@@ -386,6 +386,64 @@ class NotificationOpenRouteSeamTest {
         }
     }
 
+    /** A signed-out account's pending tap must abandon instead of re-activating or signing the account back in. */
+    @Test fun aPendingNotificationForASignedOutAccountIsAbandonedWithoutActivatingIt() {
+        setAppStateField(
+            "setAccounts",
+            List::class.java,
+            appState.accounts.map { account ->
+                if (account.label == NotificationRouteHarness.TARGET_ACCOUNT) {
+                    account.copy(signedOut = true)
+                } else {
+                    account
+                }
+            },
+        )
+        runBlocking { router.route(target, requestId) }
+
+        assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
+        assertFalse(state.routing)
+        assertEquals(NotificationOpenRequest(null, requestId), request.value)
+        assertEquals(listOf("arm", "fallBack", "handled:$requestId"), shell.calls.toList())
+    }
+
+    /** Returning to another account after a completed notification switch abandons the tap without pinning a blank surface. */
+    @Test fun returningToAnotherAccountAfterACompletedSwitchAbandonsTheStaleTapWithoutBlankSurface() {
+        state.runtimeSlots.accountSwitchRequestId = requestId
+        state.runtimeSlots.accountSwitchInFlightRequestId = null
+        state.routing = false
+
+        runBlocking { router.route(target, requestId) }
+
+        assertEquals(NotificationRouteHarness.SOURCE_ACCOUNT, appState.activeAccountRef)
+        assertFalse(state.routing)
+        assertEquals(NotificationOpenRequest(null, requestId), request.value)
+        assertEquals(listOf("arm", "fallBack", "handled:$requestId"), shell.calls.toList())
+    }
+
+    /** Process-retained early-open ownership survives recreating composition route slots across Activity recreation. */
+    @Test fun processRetainedEarlyOpenRequestIdSurvivesRuntimeSlotRecreation() {
+        val processState = MainShellProcessState(appState)
+        try {
+            val firstSlots =
+                NotificationRuntimeRouteSlots(
+                    readProcessEarlyOpenRequestId = { processState.earlyOpenRequestId(appState.runtimeGeneration) },
+                    writeProcessEarlyOpenRequestId = { processState.setEarlyOpenRequestId(appState.runtimeGeneration, it) },
+                )
+            firstSlots.earlyOpenRequestId = requestId
+
+            val recreatedSlots =
+                NotificationRuntimeRouteSlots(
+                    readProcessEarlyOpenRequestId = { processState.earlyOpenRequestId(appState.runtimeGeneration) },
+                    writeProcessEarlyOpenRequestId = { processState.setEarlyOpenRequestId(appState.runtimeGeneration, it) },
+                )
+            assertEquals(requestId, recreatedSlots.earlyOpenRequestId)
+            assertEquals(0L, processState.earlyOpenRequestId(appState.runtimeGeneration + 1))
+        } finally {
+            processState.release()
+        }
+    }
+
     private fun fakeProjectionMarmot(
         chatListRow: (String, String) -> Any?,
         groupDetails: (String, String) -> Any,
