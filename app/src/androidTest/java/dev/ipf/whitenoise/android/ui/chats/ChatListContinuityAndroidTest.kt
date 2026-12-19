@@ -17,7 +17,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -39,6 +41,10 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -51,6 +57,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftPersistence
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
@@ -163,16 +170,30 @@ class ChatListContinuityAndroidTest {
         }
         render(bindAccount = true)
         rule.waitUntil(5_000) { !controller.isLoading && controller.items.size == rows.size - 1 }
+        assertTrue("the Chats window must start below the true head", rule.runOnIdle { controller.hasEarlierChats() })
         val list = rule.onNodeWithTag("chats.list")
         list.performScrollToIndex(10)
+        rule.waitForIdle()
         val scroll = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         val retainedPosition = scroll.value()
         assertTrue(retainedPosition > 0f)
-        rule.onNodeWithContentDescription(rule.activity.getString(R.string.scroll_to_top)).performTouchInput {
-            down(center)
-            up()
+        val label = rule.activity.getString(R.string.scroll_to_top)
+        rule.onNodeWithContentDescription(label).assertIsDisplayed()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val jump = checkNotNull(device.wait(Until.findObject(By.desc(label).clickable(true)), 5_000))
+        val bounds = jump.visibleBounds
+        assertTrue(
+            "the visible Scroll to top button must accept a device tap",
+            device.click(bounds.centerX(), bounds.centerY()),
+        )
+        try {
+            rule.waitUntil(5_000) { fixture.requested.isCompleted }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError(
+                "No head request for tap at $bounds. Scroll $retainedPosition to ${scroll.value()}.",
+                timeout,
+            )
         }
-        rule.waitUntil(5_000) { fixture.requested.isCompleted }
         assertEquals(retainedPosition, scroll.value())
         fixture.release.complete(Unit)
         rule.waitUntil(5_000) { controller.items.size == rows.size && scroll.value() == 0f }
