@@ -84,6 +84,36 @@ suspend fun ConversationController.loadUntilMessageAvailable(
     maxOlderPages: Int = ReplyNavigation.MaxOlderPages,
 ): Boolean = loadMessageAvailability(messageIdHex, maxOlderPages) == MessageAvailability.AVAILABLE
 
+/**
+ * Brings the exact chat-list first-unread boundary into the entry window. Unlike interactive reply navigation, entry
+ * positioning must not substitute a newer row after an arbitrary page cap (#2575). The opening window usually holds
+ * the row already. When it does not, for example a window opened at the newest row, one exact window jump installs
+ * the row; older pages remain the fallback, and their no-progress and exhaustion guards bound that traversal.
+ *
+ * A loaded [readAnchorMessageId] without the row proves the row stale (#3942). Older pages then keep the anchor and
+ * the fresh first unread in the window, so the resolver can move the line past them, which a jump would not.
+ * Limit: a stale row whose anchor is not in the opening window either is jumped to, and its line moves only once
+ * newer pages load the anchor. A row MDK reports as not retained returns false at once, keeping the opening window
+ * for the resolver's fallback instead of paging to the start of history.
+ */
+internal suspend fun ConversationController.loadConversationEntryUnreadMessageAvailable(
+    messageIdHex: String,
+    readAnchorMessageId: String? = null,
+): Boolean {
+    val anchorLoaded = readAnchorMessageId != null && timelineRecords.containsKey(readAnchorMessageId)
+    if (
+        !anchorLoaded &&
+        !timelineRecords.containsKey(messageIdHex) &&
+        jumpWindowToMessage(messageIdHex) { true } == ConversationWindowJumpResult.MISSING
+    ) {
+        return false
+    }
+    while (!timelineRecords.containsKey(messageIdHex) && hasMoreBefore) {
+        if (!loadOlderPage()) break
+    }
+    return timelineRecords.containsKey(messageIdHex)
+}
+
 /** Recenters the active window while preserving retryable, missing and unsupported outcomes. */
 private suspend fun ConversationController.jumpWindowToMessage(
     messageIdHex: String,

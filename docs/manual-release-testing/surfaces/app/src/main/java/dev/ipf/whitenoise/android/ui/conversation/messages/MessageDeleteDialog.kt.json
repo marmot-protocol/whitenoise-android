@@ -39,7 +39,8 @@
         "anchor": "fun MessageDeleteDialog(",
         "test_ids": [
           "MSG-001",
-          "MSG-008"
+          "MSG-008",
+          "MSG-055"
         ]
       }
     ],

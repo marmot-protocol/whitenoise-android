@@ -15,6 +15,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.ui.LocalReceivedEmoji
+import dev.ipf.whitenoise.android.ui.conversation.composer.MessageActionPolicy
 import dev.ipf.whitenoise.android.ui.conversation.media.ConversationMediaViewerOpenRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalMessageRowTextActions
@@ -103,7 +104,7 @@ internal fun TimelineRowMessageBubble(
     showSenderName: Boolean,
     showSenderAvatar: Boolean,
     collapseLongMessages: Boolean,
-    readOnly: Boolean,
+    actionPolicy: MessageActionPolicy = MessageActionPolicy(),
     ttsQuickTransportViewportLock: TtsQuickTransportViewportLock? = null,
     ttsSentenceLayoutSink: ConversationTtsSentenceLayoutSink? = null,
     onTtsSentenceSeek: (TtsState) -> Unit = {},
@@ -154,7 +155,7 @@ internal fun TimelineRowMessageBubble(
             showSenderName = showSenderName,
             showSenderAvatar = showSenderAvatar,
             collapseLongMessages = collapseLongMessages,
-            readOnly = readOnly,
+            actionPolicy = actionPolicy,
             ttsHighlightPassage = ttsHighlightState.passage,
             ttsReadAloudProgress = ttsHighlightState.progress,
             ttsFollowTarget = ttsHighlightState.followTarget,

@@ -26,10 +26,11 @@ commands up front and report the missing dependency.
 
 ## Local WNPerf device diagnostics
 
-Debug, PR-preview, and staging builds expose a **Performance logs** switch under
-**Settings → Developer → Diagnostics**. It is off by default. Enabling it writes
-only the closed `WNPerf` timing schema to Logcat for up to 30 minutes; disabling
-it stops new events immediately. The session and its process-local counters are
+On a debug, PR-preview, or staging build, open **Settings → Help & support →
+Developer tools** and turn on **Developer mode**. Open **Diagnostics** to find
+**Performance logs**, which is off by default. Enabling it writes only the closed
+`WNPerf` timing schema to Logcat for up to 30 minutes. Disabling it stops new
+events immediately. The session and its process-local counters are
 never persisted, so a process restart also disables ordinary device collection.
 The benchmark-selector build is the one exception: choosing that purpose-built
 local variant is the runner's explicit opt-in before its cold-start measurement.
@@ -52,19 +53,23 @@ through the existing opt-in bounded session. Projection traces are capped at 32.
 ### First-page event cards
 
 `op=chat_open phase=event_card_cache_warm layer=storage` times the cache-only
-read that restores a conversation's previously resolved public event cards
-before its first page is shown (#2238). It is emitted only for a first page
-whose messages name `note`, `nevent` or `naddr` references. `duration_ms` covers
-the wait for that page's Markdown hydration plus the batched MDK cache read, and
-`count` is the number of references read. While it runs, the page stays
-unpublished, so every open path (chat list, notification, share or a restored
-chat) first composes those rows with their cards complete, and a chat-list tap
-waits up to the card budget beyond its usual 300 ms. Pages without card
-references publish at once and keep the 300 ms open bound. `result=dropped`
-means the read did not settle, either because a newer page superseded it or
-because it exceeded the one-second card budget, after which the page published
-and each card resolved itself. A cold-start value near the budget is the
-encrypted-cache open, not the network.
+read that restores a conversation's previously resolved public event cards near
+the initial viewport before its first page is shown (#2238, #5641). It is
+emitted only when the viewport-near rows (up to 16 rows around the opening
+anchor or canonical tail) name `note`, `nevent` or `naddr` references.
+`duration_ms` covers the wait for those viewport-near cards' Markdown hydration
+plus their batched MDK cache read, and `count` is the number of references
+read. While it runs, the page stays unpublished, so every open path (chat list,
+notification, share or a restored chat) first composes those rows with their
+cards complete. Pages whose event-card references are strictly off-screen
+publish at once and warm those off-screen cards asynchronously in the
+background; mixed pages hold only for viewport-near cards and warm remaining
+off-screen cards in the background. `result=dropped` means the read did not
+settle, either because a newer page superseded it or because it exceeded the
+200 ms initial card hold budget, after which the page published and each card
+resolved itself. A cold-start value near the budget is the encrypted-cache
+open, not the network. Later pages keep the existing transcript visible (no
+blank screen) and retain the one-second card warm budget.
 
 Every later page — older or newer history, a jump, a return to the latest
 messages, a visible-row report, a refresh or a live window — reads the cached
@@ -785,7 +790,7 @@ private data backup. Use only an explicitly authorized disposable profile for
 accounts, fixture messages and settings. Never uninstall, clear data, or restore
 an older database. Follow the workspace's device migration recovery runbook.
 
-`scripts/background_fixture_artifacts.py verify <artifact-directory> <source-sha>`
+`python3 scripts/background_fixture_artifacts.py verify <artifact-directory> <source-sha>`
 checks downloaded identity. Its `prepare` command accepts the preserved original
 Dev APK, an **existing** development keystore and SDK `apksigner`. It can change
 signatures only: all compiled ZIP entries must remain identical to hosted bytes.
@@ -852,7 +857,7 @@ the previous export and recording the setup change.
 
 ### Resource campaign acceptance
 
-`scripts/background_delivery_report.py <campaign.json>` validates measured,
+`python3 scripts/background_delivery_report.py <campaign.json>` validates measured,
 anonymous records for all five scenarios. Its field contract is defined by
 `CAMPAIGN_FIELDS`, `RUN_FIELDS` and `RESOURCES` in the script. Supply exact source,
 artifact and MDK provenance, device model/API/build, scenario-specific budgets,
@@ -1018,13 +1023,15 @@ BENCHMARK_CLASS_FILTER="dev.ipf.whitenoise.android.benchmark.GroupFlowsBenchmark
   scripts/run-performance-benchmarks.sh
 ```
 
-Run the two scroll journeys against the same cached fixture. Neither needs a
-group-name argument: the chat-list journey resumes to the list, and the
-conversation journey takes the group it opens from `$GROUP_NAME`.
+Run the two scroll journeys against the same cached fixture. Set `GROUP_NAME` to
+the fixture conversation's exact display name. The chat-list journey runs on
+the list, and the conversation journey opens that group.
 
 ```bash
-BENCHMARK_CLASS_FILTER="dev.ipf.whitenoise.android.benchmark.ChatListScrollBenchmark#chatListScrollBaselineProfile" \
-  scripts/run-performance-benchmarks.sh
+CHAT_LIST="dev.ipf.whitenoise.android.benchmark.ChatListScrollBenchmark#chatListScrollBaselineProfile"
+CONVERSATION="dev.ipf.whitenoise.android.benchmark.ConversationScrollBenchmark#messageListScrollBaselineProfile"
+BENCHMARK_CLASS_FILTER="$CHAT_LIST,$CONVERSATION" \
+  scripts/run-performance-benchmarks.sh "$GROUP_NAME"
 ```
 
 ### Conversation paging journeys
@@ -1032,10 +1039,10 @@ BENCHMARK_CLASS_FILTER="dev.ipf.whitenoise.android.benchmark.ChatListScrollBench
 `ConversationPagingBenchmark` measures history paging the way a reader meets it:
 long flings that cross several 50-row page boundaries and the 200-row window
 cap, in both directions, plus the two moments a bounded window is most visible.
-It needs a fixture conversation holding **at least 300 messages**; a debuggable
-build can prepare one from **Settings → Developer Tools → Seed conversation
-fixture**, which sends numbered synthetic messages into a chat you pick — use a
-private test group, since every member receives them. Record that group's exact
+It needs a fixture conversation holding **at least 300 messages**. On a debuggable
+build, turn on **Developer mode** at **Settings → Help & support → Developer tools**
+and choose **Seed conversation fixture**. Use a private test group because every member
+receives the numbered synthetic messages. Record that group's exact
 display name as `GROUP_NAME`.
 
 ```bash
@@ -1139,17 +1146,19 @@ compare a paging journey against the same fling inside an already-loaded window
 so paging is charged only for what it adds to drawing, and never across devices.
 
 Because that merge rule also hides every iteration a missing label touches, read
-the per-iteration numbers from the traces rather than the JSON:
+the per-iteration numbers from the traces. Set `RUN_DIR` to the benchmark run
+directory printed by the runner under `benchmark/build/outputs/manual/`.
 
 ```bash
 PAGING_REPORT_PYTHON=~/.venvs/perfetto/bin/python \
-  scripts/run-paging-trace-report.sh benchmark/build/outputs/manual/<UTC timestamp>/
+  scripts/run-paging-trace-report.sh "$RUN_DIR"
 ```
 
 `scripts/paging_trace_report.py` (needs the `perfetto` Python package) prints one
 row per iteration — pages crossed, window/prepare/apply sums and maxima, the
 three edge counts, Choreographer frame P50/P90/P99/max and the count over 32 ms,
-main-thread running time — followed by per-journey medians.
+main-thread running time — followed by per-journey medians. The script also
+writes `paging-report.jsonl` in the run directory.
 
 Both scroll benchmarks report frame timing, a `journeyDurationMs` trace section,
 and peak process memory for the measured window: `memoryHeapSizeKb`,
@@ -1437,8 +1446,8 @@ Generate the same optimized staging report that CI uploads:
 
 Outputs land in `app/build/compose-metrics/` and
 `app/build/compose-reports/`. CI publishes them as the
-`compose-compiler-reports` artifact for 14 days. The job runs on `master` pushes,
-nightly and manual dispatch; PRs and merge groups skip it.
+`compose-compiler-reports` artifact for 14 days. The job runs on eligible
+`develop` and `master` pushes, nightly runs, and manual dispatch.
 
 ## DEX method-size budgets
 

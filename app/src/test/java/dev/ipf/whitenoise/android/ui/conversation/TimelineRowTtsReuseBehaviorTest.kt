@@ -147,7 +147,6 @@ class TimelineRowTtsReuseBehaviorTest {
                             showSenderName = false,
                             showSenderAvatar = false,
                             collapseLongMessages = false,
-                            readOnly = false,
                             parseMarkdown = { editedDocument() },
                         )
                     }

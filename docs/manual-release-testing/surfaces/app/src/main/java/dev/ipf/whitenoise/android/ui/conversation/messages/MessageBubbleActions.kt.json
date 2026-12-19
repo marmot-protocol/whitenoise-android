@@ -26,7 +26,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleActions.kt",
         "anchor": "surfaces.forwardSnapshot = forwardPayload",
         "test_ids": [
-          "MSG-010"
+          "MSG-010",
+          "MSG-055"
         ]
       }
     ]

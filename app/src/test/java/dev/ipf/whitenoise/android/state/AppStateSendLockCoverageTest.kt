@@ -93,7 +93,18 @@ class AppStateSendLockCoverageTest {
     @Test
     fun blockedDmAndPendingInviteGateOutboundActionsAndPickers() {
         val timelineRow = appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRow.kt")
-        assertTrue("readOnly = composerGate != ComposerGate.COMPOSER," in timelineRow)
+        val bubbleCall = timelineRow.substringAfter("TimelineRowMessageBubble(")
+        assertTrue("actionPolicy = composerGate.messageActionPolicy(controller)" in bubbleCall)
+        val actionPolicy =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerGate.kt")
+                .substringAfter("fun ComposerGate.messageActionPolicy(")
+                .substringBefore("/**")
+        assertTrue("readOnly = this != ComposerGate.COMPOSER" in actionPolicy)
+        assertTrue("restrictsLocalMessageActions || controller.restrictsLocalMessageActions" in actionPolicy)
+        val ttsWrapper =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/TimelineRowTtsHighlight.kt")
+                .functionBody("TimelineRowMessageBubble")
+        assertTrue("actionPolicy = actionPolicy," in ttsWrapper)
         val reactionMotion = timelineRow.functionBody("rememberTimelineReactionMotion")
         assertTrue("val readOnly = gate != ComposerGate.COMPOSER" in reactionMotion)
 
@@ -119,7 +130,15 @@ class AppStateSendLockCoverageTest {
         assertTrue("rememberDestinationBlockListMirror(" in pickerSource)
         val bubble =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubble.kt")
-        assertTrue("messageBubbleDeleteCapability(" in bubble)
+        val deleteCall =
+            "messageBubbleDeleteCapability(controller, record, deleted, item.id, readOnly, restrictLocalActions)"
+        assertTrue(deleteCall in bubble)
+        val forwardSheet =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageActions.kt")
+        assertTrue("!sourceActionsRestricted()" in forwardSheet.functionBody("ForwardMessageSheet"))
+        val automaticTranslation = "messageBubbleAutomaticTranslationEligible(item, mine, restrictLocalActions)"
+        assertTrue(automaticTranslation in bubble)
+        assertTrue("incomingRecordedAt = record.recordedAt.takeUnless { mine || restrictLocalActions }" in bubble)
         val forwardEligibility =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatListAvatarFetchEligibility.kt")
                 .functionBody("isForwardTargetDmPeerBlocked")

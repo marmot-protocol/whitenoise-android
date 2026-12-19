@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.authoritativeEditHistory
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.dismissReports
 import dev.ipf.whitenoise.android.state.reportsFor
+import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
 import dev.ipf.whitenoise.android.ui.conversation.composer.EmojiPickerPurpose
@@ -149,17 +150,17 @@ private fun MessageBubbleSheets(
         MessageBubbleInfoHost(controller, appState, surfaces, actionInputs, inputs)
     }
     if (inputs.forwardPickerVisible && openForwardPayload != null) {
-        val onActionMenuOpenChange = actionInputs.onActionMenuOpenChange
         ForwardMessageSheet(
             origin = surfaces.forwardOrigin,
             appState = appState,
             payloads = listOf(openForwardPayload),
             sourceAccountRef = controller.boundAccountRef,
             originGroupIdHex = record.groupIdHex,
+            sourceActionsRestricted = { controller.restrictsLocalMessageActions },
             onDismiss = {
                 surfaces.forwardSheetOpen = false
                 surfaces.forwardSnapshot = null
-                onActionMenuOpenChange(false)
+                actionInputs.onActionMenuOpenChange(false)
             },
         )
     }
