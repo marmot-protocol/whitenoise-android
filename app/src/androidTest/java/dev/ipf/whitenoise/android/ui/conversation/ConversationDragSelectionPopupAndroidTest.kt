@@ -19,7 +19,10 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -88,7 +91,7 @@ class ConversationDragSelectionPopupAndroidTest {
         assertHeldSelection(ownRows(hydrated = true), scenario = "hydrated-sent-overflow")
     }
 
-    /** Select from retained history and open the real batch Forward picker. */
+    /** Select from retained history, then open and dismiss the real batch Forward picker. */
     @Test
     fun frozenConversationOpensForwardFromRetainedMessage() {
         val group = conversationTimelineTestGroup().copy(unrecoverable = true)
@@ -138,7 +141,14 @@ class ConversationDragSelectionPopupAndroidTest {
             composeRule
                 .onNodeWithContentDescription(composeRule.activity.getString(R.string.forward))
                 .performClick()
-            composeRule.onNodeWithTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG).assertIsDisplayed()
+            val picker = hasTestTag(FORWARD_CHAT_PICKER_SCREEN_TEST_TAG)
+            composeRule.onNode(picker).assertIsDisplayed()
+            val close = composeRule.activity.getString(R.string.close)
+            composeRule.onNode(hasContentDescription(close) and hasAnyAncestor(picker)).performClick()
+            // Return window focus before retiring the controller and destroying the host Activity.
+            val host = composeRule.activity
+            composeRule.waitUntil(timeoutMillis = 5_000) { composeRule.runOnUiThread { host.hasWindowFocus() } }
+            composeRule.onNode(picker).assertDoesNotExist()
         } finally {
             retireController(controller, originalCallback = null)
         }
