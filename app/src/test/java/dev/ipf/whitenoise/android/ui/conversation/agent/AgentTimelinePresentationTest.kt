@@ -37,13 +37,13 @@ class AgentTimelinePresentationTest {
         val observed = mutableListOf<Any>()
 
         Snapshot.observe(readObserver = { observed += it }) {
-            assertEquals(loaded.id, presentation.itemFor(loaded)?.rowId)
-            assertEquals(outside.id, presentation.itemFor(outside)?.rowId)
+            assertEquals(loaded.record.messageIdHex, presentation.itemFor(loaded)?.rowId)
+            assertEquals(outside.record.messageIdHex, presentation.itemFor(outside)?.rowId)
         }
         assertTrue(observed.isEmpty())
         Snapshot.observe(readObserver = { observed += it }) {
             assertEquals(
-                loaded.id,
+                loaded.record.messageIdHex,
                 presentation.rows
                     .single()
                     .item

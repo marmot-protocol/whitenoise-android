@@ -174,7 +174,8 @@ class ConversationAgentSessionsTest {
 
         val nativeTurn = native.records.single { it.messageIdHex == turn.rowId }
         composeRule.runOnIdle {
-            controller.timeline = rows.map { if (it.id == turn.rowId) it.copy(projected = nativeTurn) else it }
+            controller.timeline =
+                rows.map { if (it.record.messageIdHex == turn.rowId) it.copy(projected = nativeTurn) else it }
         }
         assertSame(
             newer,

@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
@@ -108,11 +110,17 @@ class ActivityHistoryWindowTest {
             val subscription = TestActivitySubscription(TimelinePageFfi(records, false, false))
             val collect = launch { history.collect { subscription } }
             runCurrent()
-            val before = requireNotNull(history.overviewInputs)
+            val before = requireNotNull(history.overviewInputs())
             val items = agentOverviewItems(before, emptySet(), readItem = presentation::itemFor)
             val loadedId = loaded.record.messageIdHex
             assertSame(presentation.rows.single().item, items.single { it.rowId == loadedId })
             assertTrue(items.any { it.rowId != loadedId })
+            val emissions = mutableListOf<List<AgentItemReader.Input>?>()
+            val observe =
+                launch {
+                    history.observeOverviewInputs { emptySet() }.collect { (inputs, _) -> emissions += inputs }
+                }
+            runCurrent()
 
             val replacement =
                 records.map { row ->
@@ -124,8 +132,12 @@ class ActivityHistoryWindowTest {
             assertNotSame(originalTokens, replacementTokens)
             subscription.updates.send(subscription.latest.copy(messages = replacement + arrival))
             runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
             assertEquals(arrival, history.page?.messages?.last())
-            assertSame(before, history.overviewInputs)
+            assertEquals(before, history.overviewInputs())
+            assertEquals(listOf(before), emissions)
+            observe.cancelAndJoin()
             collect.cancelAndJoin()
         }
 
@@ -150,14 +162,14 @@ class ActivityHistoryWindowTest {
             val subscription = TestActivitySubscription(TimelinePageFfi(records, false, false))
             val collect = launch { history.collect { subscription } }
             runCurrent()
-            val first = items.items(requireNotNull(history.overviewInputs), emptySet())
+            val first = items.items(requireNotNull(history.overviewInputs()), emptySet())
             assertTrue(first.size > 2)
 
             reads.clear()
             val replacement = records.map { if (it == turn) revised else it }
             subscription.updates.send(subscription.latest.copy(messages = replacement))
             runCurrent()
-            val updated = items.items(requireNotNull(history.overviewInputs), emptySet())
+            val updated = items.items(requireNotNull(history.overviewInputs()), emptySet())
             assertEquals(listOf(turn.messageIdHex), reads)
             assertEquals(AgentItemState.Done, updated.single { it.rowId == turn.messageIdHex }.state)
             first.filterNot { it.rowId == turn.messageIdHex }.forEach { old ->
@@ -169,12 +181,12 @@ class ActivityHistoryWindowTest {
             subscription.updates.send(subscription.latest.copy(messages = reducedPage))
             runCurrent()
             reads.clear()
-            val reduced = items.items(requireNotNull(history.overviewInputs), setOf(deleted))
+            val reduced = items.items(requireNotNull(history.overviewInputs()), setOf(deleted))
             assertTrue(reduced.none { it.rowId == deleted || it.rowId == evicted })
             assertTrue(reads.isEmpty())
             subscription.updates.send(subscription.latest.copy(messages = replacement))
             runCurrent()
-            items.items(requireNotNull(history.overviewInputs), emptySet())
+            items.items(requireNotNull(history.overviewInputs()), emptySet())
             assertEquals(setOf(deleted, evicted), reads.toSet())
             collect.cancelAndJoin()
         }
@@ -194,14 +206,56 @@ class ActivityHistoryWindowTest {
             val subscription = TestActivitySubscription(TimelinePageFfi(listOf(expiring), false, false))
             val collect = launch { history.collect { subscription } }
             runCurrent()
-            assertEquals(listOf(expiring.messageIdHex), history.overviewInputs?.map { it.rowId })
+            assertEquals(listOf(expiring.messageIdHex), history.overviewInputs()?.map { it.rowId })
 
             now++
             subscription.updates.send(subscription.latest.copy(messages = listOf(expiring, arrival)))
             runCurrent()
             assertEquals(listOf(expiring, arrival), history.page?.messages)
-            assertTrue(history.overviewInputs?.isEmpty() == true)
+            assertTrue(history.overviewInputs()?.isEmpty() == true)
             assertTrue(expiring in history.settlementRows)
+            collect.cancelAndJoin()
+        }
+
+    /** A local deletion refresh excludes approvals that expired while the Activity page stayed unchanged. */
+    @Test
+    fun deletionRefreshDropsExpiredOverviewApproval() =
+        runTest {
+            val rows = AgentRecordingFixtures.load("codex_approval_allowed", events = 6, prompt = "Run greet.py")
+            val records = rows.mapNotNull { it.projected }
+            val approval = records.single { it.agentItem?.itemType == "approval" }
+            val turn = records.single { it.agentItem?.itemType == "turn" }
+            val expiresAt = approval.timelineAt + 1uL
+            val expiring = approval.copy(retentionExpiresAt = expiresAt)
+            var now = expiresAt.toLong() * 1_000L - 1L
+            val history = ActivityHistoryWindow { now }
+            val page = TimelinePageFfi(listOf(turn, expiring), false, false)
+            val collect = launch { history.collect { TestActivitySubscription(page) } }
+            runCurrent()
+
+            val overlay = mutableStateOf(emptySet<String>())
+            val pageItems = AgentOverviewPageItems(AgentItemReader::read)
+            val updates = mutableListOf<List<String>>()
+            val observe =
+                launch {
+                    history.observeOverviewInputs { overlay.value }.collect { (inputs, deleted) ->
+                        updates += pageItems.items(requireNotNull(inputs), deleted).map { it.rowId }
+                    }
+                }
+            runCurrent()
+            val initial = listOf(turn.messageIdHex, approval.messageIdHex)
+            assertEquals(listOf(initial), updates)
+
+            now++
+            runCurrent()
+            assertEquals(listOf(initial), updates)
+            overlay.value = setOf(turn.messageIdHex)
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            assertSame(page, history.page)
+            assertEquals(listOf(initial, emptyList<String>()), updates)
+
+            observe.cancelAndJoin()
             collect.cancelAndJoin()
         }
 

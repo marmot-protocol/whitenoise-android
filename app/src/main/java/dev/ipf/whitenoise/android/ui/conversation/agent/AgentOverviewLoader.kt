@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.core.agent.AgentItemReader
@@ -47,7 +46,7 @@ internal fun rememberAgentOverviews(
     }
     val items by produceState<List<AgentItem>?>(null, history, controller) {
         val pageItems = AgentOverviewPageItems(controller.agentTimeline::itemFor)
-        snapshotFlow { history.overviewInputs to controller.deletedMessageIds }.collectLatest { (inputs, deleted) ->
+        history.observeOverviewInputs { controller.deletedMessageIds }.collectLatest { (inputs, deleted) ->
             val replacement = withContext(Dispatchers.Default) { pageItems.items(inputs.orEmpty(), deleted) }
             if (inputs != null) value = replacement
         }

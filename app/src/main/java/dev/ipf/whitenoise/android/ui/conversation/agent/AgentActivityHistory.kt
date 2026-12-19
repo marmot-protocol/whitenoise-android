@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -284,10 +285,11 @@ internal class ActivityHistoryWindow(
     var page by mutableStateOf<TimelinePageFfi?>(null)
         private set
 
-    /** Keeps ordinary arrivals stable unless they cross an agent row's local retention deadline. */
-    val overviewInputs by derivedStateOf(structuralEqualityPolicy()) {
-        page?.messages?.let { agentOverviewInputs(it, nowMillis()) }
-    }
+    /** Reads the current page with a fresh retention cutoff. */
+    fun overviewInputs(): List<AgentItemReader.Input>? = page?.messages?.let { agentOverviewInputs(it, nowMillis()) }
+
+    /** Rechecks retention on page or deletion changes and emits only when the resulting inputs or overlay change. */
+    fun observeOverviewInputs(deleted: () -> Set<String>) = snapshotFlow { overviewInputs() to deleted() }
 
     /** Request confirmation also needs the ordinary rows that carry settlement tags. */
     val settlementRows by derivedStateOf(structuralEqualityPolicy()) {
