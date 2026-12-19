@@ -125,26 +125,37 @@ private data class ChatListPlacementRows(
     val pinnedBoundaryIndex: Int?,
     val leadingItemCount: Int,
 ) {
-    /** Returns changed slots only when all measured rows are unchanged and outside their range. */
+    /** Returns movement ranges when each is outside the measured viewport and its adjacent slots. */
     @Suppress("ReturnCount") // Independent guards keep uncertain or unmeasured layouts on the full input gate.
     fun changedSlotsOutsideViewport(
         previous: ChatListPlacementRows,
         listState: LazyListState,
-    ): IntRange? {
+    ): List<IntRange>? {
         if (ids.size != previous.ids.size || pinnedBoundaryIndex != previous.pinnedBoundaryIndex) return null
         if (leadingItemCount != 0 || previous.leadingItemCount != 0 || listState.isScrollInProgress) return null
-        val firstChangedRow = ids.indices.firstOrNull { ids[it] != previous.ids[it] } ?: return null
-        val lastChangedRow = ids.indices.last { ids[it] != previous.ids[it] }
         val boundary = pinnedBoundaryIndex?.takeIf { it in ids.indices }
-
-        /** Translate data-row indices past the pinned section separator. */
-        fun slot(row: Int) = row + if (boundary != null && row >= boundary) 1 else 0
-        val changedSlots = slot(firstChangedRow)..slot(lastChangedRow)
         val layout = listState.layoutInfo
         val expectedItems = ids.size + if (boundary == null) 0 else 1
-        if (layout.totalItemsCount != expectedItems || layout.overlapsPlacement(changedSlots)) return null
-        return changedSlots.takeIf {
-            layout.visibleItemsInfo.all { item -> item.key == previous.keyAtSlot(item.index, boundary) }
+        if (layout.totalItemsCount != expectedItems) return null
+        if (layout.visibleItemsInfo.any { item -> item.key != previous.keyAtSlot(item.index, boundary) }) return null
+
+        val moves = rowTravelFrom(previous, boundary) ?: return null
+        if (moves.isEmpty() || moves.any(layout::overlapsPlacement)) return null
+        return moves.mergePlacementRanges()
+    }
+
+    /** Tracks each moved key across its old and new slots when row membership is unchanged. */
+    private fun rowTravelFrom(
+        previous: ChatListPlacementRows,
+        boundary: Int?,
+    ): List<IntRange>? {
+        /** Translate data-row indices past the pinned section separator. */
+        fun slot(row: Int) = row + if (boundary != null && row >= boundary) 1 else 0
+
+        val previousIndices = previous.ids.withIndex().associateTo(mutableMapOf()) { (index, id) -> id to index }
+        return ids.mapIndexedNotNull { index, id ->
+            val oldIndex = previousIndices.remove(id) ?: return null
+            if (oldIndex == index) null else slot(minOf(oldIndex, index))..slot(maxOf(oldIndex, index))
         }
     }
 
@@ -167,6 +178,20 @@ private fun LazyListLayoutInfo.overlapsPlacement(changedSlots: IntRange): Boolea
     return last + 1 >= changedSlots.first && first - 1 <= changedSlots.last
 }
 
+/** Merges overlapping row travel without blocking stationary slots between separate movements. */
+private fun List<IntRange>.mergePlacementRanges(): List<IntRange> {
+    val merged = mutableListOf<IntRange>()
+    for (range in sortedBy(IntRange::first)) {
+        val previous = merged.lastOrNull()
+        if (previous != null && previous.last >= range.first) {
+            merged[merged.lastIndex] = previous.first..maxOf(previous.last, range.last)
+        } else {
+            merged.add(range)
+        }
+    }
+    return merged
+}
+
 private class ChatListPlacementGateHistory {
     var previous: ChatListPlacementGate? = null
 }
@@ -174,7 +199,7 @@ private class ChatListPlacementGateHistory {
 private class ChatListPlacementGate(
     val rows: ChatListPlacementRows,
     val resumeEpoch: Int,
-    val offscreenChange: IntRange?,
+    val offscreenChanges: List<IntRange>?,
     initiallyPending: Boolean,
 ) {
     var pending by mutableStateOf(initiallyPending)
@@ -213,13 +238,13 @@ internal fun rememberChatListRowPlacementGate(
     val gate =
         remember(history, rows, resumeEpoch) {
             val previous = history.previous
-            val offscreenChange =
+            val offscreenChanges =
                 Snapshot.withoutReadObservation {
                     if (previous == null || listState == null) return@withoutReadObservation null
                     val changed =
                         rows.changedSlotsOutsideViewport(previous.rows, listState) ?: return@withoutReadObservation null
                     if (previous.resumeEpoch == resumeEpoch && previous.pending) {
-                        previous.offscreenChange?.let { minOf(it.first, changed.first)..maxOf(it.last, changed.last) }
+                        previous.offscreenChanges?.let { (it + changed).mergePlacementRanges() }
                     } else {
                         changed
                     }
@@ -227,7 +252,7 @@ internal fun rememberChatListRowPlacementGate(
             ChatListPlacementGate(
                 rows,
                 resumeEpoch,
-                offscreenChange,
+                offscreenChanges,
                 initiallyPending = previous != null && rows.ids.isNotEmpty() && placementDurationMillis > 0,
             )
         }
@@ -241,11 +266,12 @@ internal fun rememberChatListRowPlacementGate(
         remember(gate, listState) {
             derivedStateOf(structuralEqualityPolicy()) {
                 if (!gate.pending) return@derivedStateOf false
-                val offscreenChange = gate.offscreenChange ?: return@derivedStateOf true
-                listState?.layoutInfo?.overlapsPlacement(offscreenChange) != false
+                val offscreenChanges = gate.offscreenChanges ?: return@derivedStateOf true
+                val layout = listState?.layoutInfo ?: return@derivedStateOf true
+                offscreenChanges.any(layout::overlapsPlacement)
             }
         }.value
-    return ChatListRowPlacementStatus(inProgress, startedOutsideViewport = gate.offscreenChange != null)
+    return ChatListRowPlacementStatus(inProgress, startedOutsideViewport = gate.offscreenChanges != null)
 }
 
 /**

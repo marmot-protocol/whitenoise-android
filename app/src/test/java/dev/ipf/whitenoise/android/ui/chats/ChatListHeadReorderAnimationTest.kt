@@ -537,19 +537,31 @@ class ChatListHeadReorderAnimationTest {
     }
 
     /** A swap below the viewport leaves visible rows responsive. */
-    @Test fun offscreenReorderKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() =
-        assertOffscreenReorderKeepsRowsInteractive(visibleIndex = 0, changedSlots = 12..15)
+    @Test fun offscreenReorderKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() {
+        assertOffscreenReorderKeepsRowsInteractive(0, listOf(12..15))
+    }
 
     /** The unchanged suffix also stays responsive when a swap is above it. */
-    @Test fun reorderAboveViewportKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() =
-        assertOffscreenReorderKeepsRowsInteractive(visibleIndex = 12, changedSlots = 3..6)
+    @Test fun reorderAboveViewportKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() {
+        assertOffscreenReorderKeepsRowsInteractive(12, listOf(3..6))
+    }
+
+    /** Two separate moves in one projection keep visible rows between them tappable. */
+    @Test fun twoOffscreenReordersInOneProjectionKeepStationaryRowsTappable() {
+        assertOffscreenReorderKeepsRowsInteractive(8, listOf(2..4, 17..19))
+    }
+
+    /** A second projection keeps the stationary gap while the first move is still settling. */
+    @Test fun twoPendingOffscreenReordersAcrossProjectionsKeepStationaryRowsTappable() {
+        assertOffscreenReorderKeepsRowsInteractive(8, listOf(2..4), listOf(17..19))
+    }
 
     /** Taps a stationary row, then moves the viewport into the still-pending placement. */
     private fun assertOffscreenReorderKeepsRowsInteractive(
         visibleIndex: Int,
-        changedSlots: IntRange,
+        vararg projections: List<IntRange>,
     ) {
-        val initial = (0 until 16).map { "chat$it" }
+        val initial = (0 until 24).map { "chat$it" }
         var itemIds by mutableStateOf(initial)
         val openedIds = mutableListOf<String>()
         composeRule.setContent {
@@ -564,12 +576,14 @@ class ChatListHeadReorderAnimationTest {
         }
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread {
-            itemIds =
-                initial.take(changedSlots.first) + initial.slice(changedSlots).reversed() +
-                initial.drop(changedSlots.last + 1)
+        for (changes in projections) {
+            composeRule.runOnUiThread {
+                val next = itemIds.toMutableList()
+                for (range in changes) next.subList(range.first, range.last + 1).reverse()
+                itemIds = next
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
         }
-        composeRule.mainClock.advanceTimeByFrame()
         val stationaryRow = initial[visibleIndex + 1]
         composeRule.onNodeWithTag(chatListHeadReorderRowTag(stationaryRow)).performTouchInput {
             down(center)
@@ -577,9 +591,10 @@ class ChatListHeadReorderAnimationTest {
         }
         composeRule.runOnIdle { assertEquals(listOf(stationaryRow), openedIds) }
 
-        composeRule.onNodeWithTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).performScrollToIndex(changedSlots.first)
+        val finalMove = projections.last().last()
+        composeRule.onNodeWithTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).performScrollToIndex(finalMove.first)
         composeRule.mainClock.advanceTimeBy(32L)
-        composeRule.onNodeWithTag(chatListHeadReorderRowTag(initial[changedSlots.last])).assertIsNotEnabled()
+        composeRule.onNodeWithTag(chatListHeadReorderRowTag(initial[finalMove.last])).assertIsNotEnabled()
     }
 
     @Test fun removedRowExposesNoStaleSemanticsWhileItsOldSlotIsReused() {
