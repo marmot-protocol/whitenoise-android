@@ -1329,10 +1329,13 @@ Device limits found while regenerating (2026-11-01):
   The four journeys miss paths that earlier captures recorded, such as
   backgrounding the app or dictation. Before replacing the committed files, keep
   every old rule that still resolves against the rebuilt `benchmarkRelease` APK
-  (a method rule needs its exact method in the APK's DEX, a class rule its class),
-  pass those rules to the merge with the new dumps, and include the merged Startup
-  Profile in the Baseline Profile merge so it stays a subset. Drop old rules that no
-  longer resolve.
+  (a method rule needs its exact method in the APK's DEX, a class rule its class)
+  and pass those rules to the `baseline-prof.txt` merge with the new dumps,
+  including the merged `startup-prof.txt` so it stays a subset. Keep
+  `startup-prof.txt` to the two fresh startup dumps when carrying older startup
+  rules would spread startup classes across additional DEX files (retained old
+  rules still stay compiled ahead of time in `baseline-prof.txt`). Drop old rules
+  that no longer resolve.
 
 The generated profile is merged into and committed from
 `app/src/main/generated/baselineProfiles/`. It is consumed by every supported
@@ -1389,7 +1392,11 @@ Each regenerated profile commit or PR records its provenance:
   `gradle/libs.versions.toml`, plus the JDK;
 - the exact generation and merge commands, the SHA-256 of each per-journey file,
   and the startup and baseline rule counts that `verify-generated-profiles.sh`
-  prints.
+  prints;
+- matched before/after release-like `StartupBenchmark` and
+  `ConversationScrollBenchmark` results comparing `develop`'s profiles against
+  the regenerated profiles on the same device and source commit, along with the
+  D8 startup DEX layout count (`classes.dex, classes2.dex`, etc.).
 
 Review and regenerate the profiles when a change substantially reworks a covered
 hot path: startup through the chat list, inbound share routing or the recipient

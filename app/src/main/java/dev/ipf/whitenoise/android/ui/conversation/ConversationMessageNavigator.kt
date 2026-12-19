@@ -170,9 +170,9 @@ internal class ConversationMessageNavigator(
     fun navigateToReplyTarget(item: TimelineMessage) {
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.navigateReplyJob =
+        navigationState.transcriptNavigationJob =
             scope.launch {
                 if (!navigationRequest.isCurrent()) return@launch
                 val targetMessageId = controller.replyTargetMessageId(item)
@@ -307,10 +307,10 @@ internal class ConversationMessageNavigator(
     fun jumpToKeptMessage(messageIdHex: String) {
         navigationState.searchJob?.cancel()
         navigationState.targetHighlight.clear()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         // A kept-message jump is a newer navigation, so a search return still paging back stops (#4224).
         val navigationRequest = navigationState.targetNavigation.begin()
-        navigationState.navigateReplyJob =
+        navigationState.transcriptNavigationJob =
             scope.launch {
                 val visibleRows = controller.timeline.filter(::conversationTimelineRowVisible)
                 val timelineIndex = visibleRows.indexOfFirst { it.record.messageIdHex == messageIdHex }
@@ -356,7 +356,7 @@ internal class ConversationMessageNavigator(
     fun scrollToSearchMatch(match: ConversationSearchMatch) {
         val previousSearchJob = navigationState.searchJob
         previousSearchJob?.cancel()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         navigationState.targetHighlight.clear()
         val navigationRequest = navigationState.targetNavigation.begin()
         navigationState.searchJob =
@@ -374,7 +374,7 @@ internal class ConversationMessageNavigator(
     fun scrollToSearchMatch(messageIdHex: String) {
         val previousSearchJob = navigationState.searchJob
         previousSearchJob?.cancel()
-        navigationState.navigateReplyJob?.cancel()
+        navigationState.transcriptNavigationJob?.cancel()
         navigationState.targetHighlight.clear()
         val navigationRequest = navigationState.targetNavigation.begin()
         navigationState.searchJob =
@@ -400,33 +400,46 @@ internal class ConversationMessageNavigator(
                     GlobalSearchTransitions.closeSearch(presentationState.searchState.value)
             },
         ) { anchor, isCurrent ->
-            // A deep search jump can evict the original viewport from the capped
-            // window. Page back to its durable local message before asking the
-            // coordinator to restore the logical anchor and exact offset.
-            val match = anchor.match
-            if (match != null &&
-                pageBackForSearchReturn({ controller.isLoadingPage }, isCurrent) {
-                    controller.loadSearchResultMessageAvailable(match, isCurrent)
-                }
-            ) {
-                withFrameNanos { }
-            }
-            if (!isCurrent()) return@closeSearchSession
-            // A saved message that could not be paged back stays the reader's search position, rather than
-            // landing on whatever row now sits at its old list index.
             val saved = anchor.bookmark.anchor
-            if (saved.messageId != null && resolveScrollAnchorIndex(saved) == null) return@closeSearchSession
-            scrollCoordinator.restoreBookmark(
-                anchor.bookmark,
-                expectedIntent = expectedRestoreIntent,
-                resolveAnchorIndex = { saved ->
-                    resolveScrollAnchorIndex(saved)
-                        ?: saved.listIndex.coerceIn(
-                            0,
-                            (timelineViewport.readingLayoutInfo().totalItemsCount - 1).coerceAtLeast(0),
-                        )
-                },
-            )
+            var restoreIntent = expectedRestoreIntent
+
+            /** A reader gesture or a newer target cancels any remaining bookmark work. */
+            fun stillWanted() = isCurrent() && scrollCoordinator.intentToken.revision == restoreIntent.revision
+
+            /** A logical message must still exist in the measured list before restoring its offset. */
+            suspend fun restore(): Boolean {
+                val layoutReady =
+                    saved.messageId == null ||
+                        timelineViewport.awaitTimelineLayoutWhile({ controller.timeline }) {
+                            stillWanted() && resolveScrollAnchorIndex(saved) != null
+                        }
+                if (!layoutReady || !stillWanted()) return false
+                val restored =
+                    scrollCoordinator.restoreBookmark(
+                        anchor.bookmark,
+                        expectedIntent = restoreIntent,
+                        resolveAnchorIndex = {
+                            val lastIndex = (timelineViewport.readingLayoutInfo().totalItemsCount - 1).coerceAtLeast(0)
+                            resolveScrollAnchorIndex(it)
+                                ?: it.listIndex.coerceIn(0, lastIndex)
+                        },
+                    )
+                if (restored) restoreIntent = scrollCoordinator.intentToken
+                return restored
+            }
+
+            val match = anchor.match
+            if (match == null) {
+                restore()
+            } else {
+                returnToSearchBookmark(
+                    isAnchorLoaded = { resolveScrollAnchorIndex(saved) != null },
+                    isLoadingPage = { controller.isLoadingPage },
+                    stillWanted = ::stillWanted,
+                    loadMatch = { controller.loadSearchResultMessageAvailable(match, ::stillWanted) },
+                    restore = ::restore,
+                )
+            }
         }
     }
 }

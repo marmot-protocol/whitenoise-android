@@ -79,6 +79,8 @@ class AccountWipePrivateCleanupTest {
                 "listAccounts" ->
                     if (wiped) listOf(account(SURVIVING)) else listOf(account(WIPED), account(SURVIVING))
                 "signInAccount" -> Unit
+                "onboardingRecoveryRequired" -> false
+                "onboardingSnapshot" -> null
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()
                 "toString" -> "AccountWipePrivateCleanupMarmotFake"

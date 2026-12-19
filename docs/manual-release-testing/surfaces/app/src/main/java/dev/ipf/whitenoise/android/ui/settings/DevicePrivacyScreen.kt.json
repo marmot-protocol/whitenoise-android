@@ -45,6 +45,14 @@
           "SEC-002",
           "SEC-029"
         ]
+      },
+      {
+        "surface": "Device readiness footer below Privacy & security controls",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "QuantumSafeReadyFooter(quantumSafeReady)",
+        "test_ids": [
+          "SET-102"
+        ]
       }
     ],
     "settings_controls": [

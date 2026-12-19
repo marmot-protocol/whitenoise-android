@@ -251,7 +251,7 @@ class ConversationVisibleReadWindowTest {
             val scope = CoroutineScope(Dispatchers.Default)
             val park = scope.async { controller.parkFollowingWindowAt(MESSAGE_A, opened.frame.revision) { true } }
             awaitCondition { anchorStarted.isCompleted }
-            val prepared = scope.async { controller.followLatestForSend() }
+            val prepared = scope.async { controller.ensureWindowFollowsLatest() }
             repeat(SETTLED_POLLS) { awaitCondition { true } }
             assertFalse("the send must wait for the park in flight", prepared.isCompleted)
             releaseAnchor.complete(Unit)
@@ -265,7 +265,7 @@ class ConversationVisibleReadWindowTest {
     @Test
     fun aSendWhoseReturnFailsIsNotPrepared() =
         withWindow(ConversationAnchorKindFfi.FIRST_UNREAD) { _, controller, subscription ->
-            assertFalse(offMain { controller.followLatestForSend() })
+            assertFalse(offMain { controller.ensureWindowFollowsLatest() })
             assertEquals(1, subscription.returnToLatestCallCount)
             assertFalse(controller.window.followsLatest)
         }

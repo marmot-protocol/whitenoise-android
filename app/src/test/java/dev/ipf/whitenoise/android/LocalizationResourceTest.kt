@@ -263,7 +263,7 @@ class LocalizationResourceTest {
                 userVisibleValues(file)
                     .filter { (key, value) ->
                         forbiddenNipPattern.findAll(value).any { match ->
-                            key !in setOf("nip_05", "profile_readiness_address") || match.value != "NIP-05"
+                            key != "nip_05" || match.value != "NIP-05"
                         }
                     }.map { (key, value) -> "${file.path}: $key=\"$value\"" }
             }

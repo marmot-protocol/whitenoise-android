@@ -7,6 +7,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -22,16 +24,22 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.AppGroupMlsStateFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.AppProtocolProfileFfi
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatNotifyMode
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
@@ -41,6 +49,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.REVIEW_FIRST_MEMBER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.group.CHAT_ENCRYPTION_STATUS_TAG
 import dev.ipf.whitenoise.android.ui.group.ChatInfoQuickActions
 import dev.ipf.whitenoise.android.ui.group.ConversationMuteControl
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
@@ -57,8 +66,10 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture.member
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 /** Full-viewport visual contract for the three details surfaces tracked by #1669. */
 @Config(qualifiers = "w360dp-h780dp-mdpi")
@@ -176,6 +187,86 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
             members = listOf(member(SELF_HEX, local = true), member(PEER_HEX)),
             darkTheme = true,
         )
+
+    /** The encryption status follows group settings and actions. */
+    @Test
+    @Config(qualifiers = "w360dp-h900dp-mdpi")
+    fun groupQuantumSafeFooterAmoled() =
+        captureQuantumSafeFooter(
+            "group_details_quantum_safe_footer_amoled",
+            group(admin = false),
+            groupMembers(),
+        )
+
+    /** Direct chats also put the encryption status below their controls. */
+    @Test
+    @Config(qualifiers = "w360dp-h900dp-mdpi")
+    fun dmQuantumSafeFooterAmoled() =
+        captureQuantumSafeFooter(
+            "dm_details_quantum_safe_footer_amoled",
+            dmGroup(),
+            listOf(member(SELF_HEX, local = true), member(PEER_HEX)),
+        )
+
+    /** Scrolls to the footer and checks that Developer tools precedes it. */
+    private fun captureQuantumSafeFooter(
+        snapshot: String,
+        group: AppGroupRecordFfi,
+        members: List<AppGroupMemberRecordFfi>,
+    ) {
+        val state =
+            ShotsDetailsFixture.appState(
+                app,
+                profileHex = PEER_HEX,
+                profile = wiseBeeProfile(),
+                runtime = upgradedChatRuntime(group.groupIdHex),
+            )
+        renderGroupDetails(group, members, darkTheme = true, amoled = true, state = state)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasTestTag(CHAT_ENCRYPTION_STATUS_TAG)).fetchSemanticsNodes().isNotEmpty()
+        }
+        val list = composeRule.onNodeWithTag("chat_info.list")
+        val scrollRange = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, scrollRange.maxValue()) }
+        val footer = composeRule.onNodeWithTag(CHAT_ENCRYPTION_STATUS_TAG).assertIsDisplayed()
+        val footerTop = footer.fetchSemanticsNode().boundsInRoot.top
+        val developerTools = composeRule.onNodeWithTag("chat_info.developer_tools")
+        assertTrue(developerTools.fetchSemanticsNode().boundsInRoot.bottom <= footerTop)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/$snapshot.png")
+    }
+
+    /** Supplies a deterministic upgraded-chat status to the real overview. */
+    private fun upgradedChatRuntime(groupId: String): AppMarmotRuntime {
+        val mlsState =
+            AppGroupMlsStateFfi(
+                groupIdHex = groupId,
+                protocolProfile = AppProtocolProfileFfi.LEGACY,
+                lifecycleState = GroupLifecycleStateFfi.STABLE,
+                epoch = 1uL,
+                memberCount = 2u,
+                unrecoverable = false,
+                requiredAppComponents = listOf(0x8010u),
+                disbandingEnabled = false,
+                disbanding = false,
+                disbandingBlockers = emptyList(),
+                disbandRequest = null,
+                convergenceParked = false,
+            )
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, args ->
+                when (method.name.substringBefore('-')) {
+                    "groupMlsState" -> mlsState
+                    "toString" -> "Upgraded chat fixture"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.firstOrNull()
+                    else -> throw UnsupportedOperationException(method.name)
+                }
+            } as MarmotInterface
+        return AppMarmotRuntime("upgraded-chat", marmot)
+    }
 
     @Test fun otherProfileLight() =
         captureProfile(

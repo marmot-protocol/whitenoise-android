@@ -64,7 +64,7 @@ internal class ConversationNavigationState(
 
     // Any newer navigation or a reader scroll supersedes a failed search landing, so its Retry leaves with it.
     val targetNavigation = MessageTargetNavigationOwner(onOwnershipChanged = focusTargetRetry::clear)
-    var navigateReplyJob by mutableStateOf<Job?>(null)
+    var transcriptNavigationJob by mutableStateOf<Job?>(null)
     var searchOpen by surfaceState.searchOpen
     val searchState = surfaceState.searchState
     var searchQuery: String
@@ -84,12 +84,18 @@ internal class ConversationNavigationState(
         InteractionPerformance.usefulFrame(PerformanceInteraction.CHAT_OPEN)
     }
 
+    /** A route focus supersedes any transcript jump that is still running. */
+    fun beginRouteFocus(): MessageTargetNavigationOwner.Request {
+        transcriptNavigationJob?.cancel()
+        return targetNavigation.begin()
+    }
+
     /**
      * The reader moved the transcript: ends the current navigation and stops the job running it, so a window load or
      * a failed jump's return still in flight cannot replace the window under the reader.
      */
     fun cancelForReaderScroll() {
-        navigateReplyJob?.cancel()
+        transcriptNavigationJob?.cancel()
         targetNavigation.cancel()
     }
 
@@ -106,7 +112,7 @@ internal class ConversationNavigationState(
     /** Cancels navigation work whose lifetime is owned by this remembered route state. */
     fun cancelJobs() {
         searchJob?.cancel()
-        navigateReplyJob?.cancel()
+        transcriptNavigationJob?.cancel()
         targetNavigation.cancel()
         targetHighlight.clear()
     }

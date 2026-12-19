@@ -19,7 +19,7 @@ internal const val LOOKALIKE_WARNING_BANNER_TAG = "lookalike-warning-banner"
 internal const val LOOKALIKE_WARNING_DISMISS_TAG = "lookalike-warning-dismiss"
 
 /**
- * Monochrome Material 3 callout warning that an unknown sender's name or NIP-05 mimics an existing
+ * Monochrome Material 3 callout warning that an unknown sender's profile resembles an existing
  * trusted contact while using a different public key. Caution-level warnings offer a local Dismiss action.
  */
 @Suppress("FunctionNaming")
@@ -74,6 +74,7 @@ internal fun LookalikeMatch.lookalikeTitle(): Int =
     when {
         severity == LookalikeSeverity.High -> R.string.lookalike_warning_high_title
         reason == LookalikeReason.Nip05DomainLookalike -> R.string.lookalike_warning_address_title
+        reason == LookalikeReason.ProfilePictureLookalike -> R.string.lookalike_warning_picture_title
         else -> R.string.lookalike_warning_caution_title
     }
 
@@ -82,6 +83,7 @@ private fun lookalikeBodyStringRes(reason: LookalikeReason): Int =
     when (reason) {
         LookalikeReason.Homoglyph -> R.string.lookalike_warning_homoglyph_body
         LookalikeReason.Nip05DomainLookalike -> R.string.lookalike_warning_nip05_body
+        LookalikeReason.ProfilePictureLookalike -> R.string.lookalike_warning_picture_body
         LookalikeReason.ExactSkeleton,
         LookalikeReason.NearMatch,
         -> R.string.lookalike_warning_name_body
