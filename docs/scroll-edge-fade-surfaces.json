@@ -1933,7 +1933,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsEditor.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "SettingsList": 1
       },
       "family": "settings",
       "policy": "ordinary",
