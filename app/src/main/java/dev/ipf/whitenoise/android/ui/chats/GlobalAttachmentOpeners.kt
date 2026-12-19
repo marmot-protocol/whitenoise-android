@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentFile
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeVoiceAttachment
 import dev.ipf.whitenoise.android.ui.conversation.media.rememberInstallWarningAttachmentOpener
 import dev.ipf.whitenoise.android.ui.conversation.media.voicePlaybackKey
+import dev.ipf.whitenoise.android.ui.medialibrary.AccountAttachmentPager
 import dev.ipf.whitenoise.android.ui.medialibrary.downloadLibraryFile
 import dev.ipf.whitenoise.android.ui.medialibrary.presentLibraryFileOpenOutcome
 import kotlinx.coroutines.CoroutineScope
@@ -78,7 +80,7 @@ private fun GlobalAttachmentItem.slotKey(): String = "$groupIdHex/$messageIdHex/
  * One open full-screen viewer: every listed photo and video the library can open, across chats, and where
  * to start. [controller] is the tapped item's chat, which owns the viewer's actions.
  */
-internal data class GlobalAttachmentViewerRequest(
+internal class GlobalAttachmentViewerRequest(
     val controller: ConversationController,
     val pages: List<MediaViewerPage>,
     val startIndex: Int,
@@ -123,19 +125,20 @@ internal class GlobalAttachmentOpener(
     /** True while [item] is actively downloading or materializing after a tap. */
     fun isLoading(item: GlobalAttachmentItem): Boolean = globalAttachmentLoadingKey(item) in loadingKeys
 
-    /** Routes one tap by presentation; an item whose chat or reference is gone opens its message instead. */
-    fun open(item: GlobalAttachmentItem) {
+    /** Returns true for a media open and false when the tap is handed to the source message action. */
+    fun open(item: GlobalAttachmentItem): Boolean {
         val reference = item.reference
         val controller = controllerFor(item.groupIdHex)
         if (reference == null || controller == null) {
             onViewInChat(item)
-            return
+            return false
         }
         when (globalAttachmentPresentation(item.mediaType)) {
             GlobalAttachmentPresentation.VISUAL -> showViewer(item, controller)
             GlobalAttachmentPresentation.FILE -> launchItemAction(item) { openDocument(item, controller) }
             GlobalAttachmentPresentation.AUDIO -> launchItemAction(item) { playAudio(item, controller) }
         }
+        return true
     }
 
     private fun launchItemAction(
@@ -339,28 +342,52 @@ internal fun rememberGlobalAttachmentOpener(
     return opener
 }
 
+/** The current viewer listing and the browser's shared pagination action, when it has one. */
+internal class LibraryViewerContent(
+    val items: List<GlobalAttachmentItem>,
+    val loading: Boolean,
+    val pager: AccountAttachmentPager? = null,
+    val loadMore: () -> Unit = {},
+) {
+    /** Reads within the browser's sparse-page limit until the newest-first listing passes the source time. */
+    fun canReadSource(recordedAt: ULong): Boolean {
+        val state = pager?.state ?: return false
+        val oldestTime = items.lastOrNull()?.timelineAt ?: ULong.MAX_VALUE
+        val canPage = state.hasMore && state.failure == null && state.emptyBatches < LIBRARY_AUTO_EMPTY_BATCHES
+        return canPage && oldestTime >= recordedAt
+    }
+}
+
 /**
- * The full-screen viewer for a library tap, with Go to Message, when given, leaving for the shown item's chat. Once the
- * library settles, pages whose item it no longer lists (deleted, expired or hidden since the tap) leave the
- * viewer, and a viewer left with none closes with a notice. While the library rereads, the pages stay as
- * they were, so an unrelated change cannot close it.
+ * Presents the photos and videos still listed by the library. While a reread or a source tap is pending,
+ * keep the last pages so a temporarily incomplete library does not close the viewer.
  */
 @Composable
 internal fun GlobalAttachmentViewerHost(
     opener: GlobalAttachmentOpener,
     appState: WhiteNoiseAppState,
-    items: List<GlobalAttachmentItem>,
-    loading: Boolean,
-    onGoToMessage: ((groupIdHex: String, messageIdHex: String) -> Unit)?,
+    content: LibraryViewerContent,
+    navigation: LibraryViewerNavigation?,
 ) {
     val request = opener.viewer ?: return
-    // The last settled pages, kept while the library rereads; a plain holder, since it never drives recomposition.
+    val sourceTap = remember(request) { mutableStateOf<LibraryViewerSourceTap?>(null) }
+    var dismissing by remember(request) { mutableStateOf(false) }
+    val sourceAction =
+        navigation?.let { opener.rememberLibraryViewerSourceAction(request, appState, content, sourceTap, it) }
+    // A plain holder, since revalidating the pages never has to schedule another composition.
     val retained = remember(request) { arrayOf(request.pages) }
-    val pages = if (loading) retained[0] else libraryViewerLivePages(request.pages, items).also { retained[0] = it }
+    val pages =
+        if (content.loading || sourceTap.value != null || dismissing) {
+            retained[0]
+        } else {
+            libraryViewerLivePages(request.pages, content.items).also { retained[0] = it }
+        }
     if (pages.isEmpty()) {
         LaunchedEffect(request) {
-            appState.present(R.string.toast_original_message_unavailable)
-            opener.dismissViewer()
+            if (opener.viewer === request) {
+                appState.present(R.string.toast_original_message_unavailable)
+                opener.dismissViewer()
+            }
         }
         return
     }
@@ -370,13 +397,83 @@ internal fun GlobalAttachmentViewerHost(
         pages = pages,
         startIndex = request.startIndex.coerceAtMost(pages.lastIndex),
         onDismiss = opener::dismissViewer,
-        onGoToMessage =
-            onGoToMessage?.let { goTo ->
-                { page ->
-                    opener.dismissViewer()
-                    goTo(page.groupIdHex ?: request.controller.group.groupIdHex, page.messageIdHex)
-                }
-            },
+        onDismissStarted = {
+            dismissing = true
+            sourceTap.value = null
+        },
+        onGoToMessage = sourceAction,
         pageController = { page -> opener.pageController(page, request.controller) },
     )
+}
+
+/** Opens a source only while its search presentation owns navigation. */
+internal class LibraryViewerNavigation(
+    val currentOwner: () -> SearchNavigationOwner?,
+    val open: (GlobalSearchSelectedResult) -> Unit,
+)
+
+private data class LibraryViewerSourceTap(
+    val result: GlobalSearchSelectedResult,
+    val owner: SearchNavigationOwner,
+    val recordedAt: ULong,
+)
+
+private fun List<GlobalAttachmentItem>.lists(result: GlobalSearchSelectedResult): Boolean =
+    any { result.matches(it.groupIdHex, it.messageIdHex, it.attachmentIndex) }
+
+private fun GlobalAttachmentOpener.dispatchLibraryViewerSource(
+    request: GlobalAttachmentViewerRequest,
+    appState: WhiteNoiseAppState,
+    tap: LibraryViewerSourceTap,
+    listed: Boolean,
+    navigation: LibraryViewerNavigation,
+) {
+    if (viewer !== request || navigation.currentOwner() != tap.owner) return
+    if (listed) {
+        dismissViewer()
+        navigation.open(tap.result)
+    } else {
+        appState.present(R.string.toast_original_message_unavailable)
+    }
+}
+
+/** Retains a tap against the visible viewer until a refreshing library can verify that exact slot. */
+@Composable
+private fun GlobalAttachmentOpener.rememberLibraryViewerSourceAction(
+    request: GlobalAttachmentViewerRequest,
+    appState: WhiteNoiseAppState,
+    content: LibraryViewerContent,
+    sourceTap: MutableState<LibraryViewerSourceTap?>,
+    navigation: LibraryViewerNavigation,
+): (MediaViewerPage) -> Unit {
+    val pending = sourceTap.value
+    if (pending != null) {
+        val listed = content.items.lists(pending.result)
+        val canReadMore = content.canReadSource(pending.recordedAt)
+        LaunchedEffect(pending, content.loading, listed, content.pager?.state?.batches, canReadMore) {
+            if (sourceTap.value !== pending) return@LaunchedEffect
+            when {
+                viewer !== request || navigation.currentOwner() != pending.owner -> sourceTap.value = null
+                listed || (!content.loading && !canReadMore) -> {
+                    sourceTap.value = null
+                    dispatchLibraryViewerSource(request, appState, pending, listed, navigation)
+                }
+                !content.loading -> content.loadMore()
+            }
+        }
+    }
+    return { page ->
+        navigation.currentOwner()?.let { owner ->
+            val result =
+                GlobalSearchSelectedResult(
+                    page.groupIdHex ?: request.controller.group.groupIdHex,
+                    page.messageIdHex,
+                    page.attachmentIndex,
+                )
+            val tap = LibraryViewerSourceTap(result, owner, page.recordedAt)
+            val listed = content.items.lists(result)
+            sourceTap.value = tap.takeIf { content.loading && !listed }
+            if (sourceTap.value == null) dispatchLibraryViewerSource(request, appState, tap, listed, navigation)
+        }
+    }
 }

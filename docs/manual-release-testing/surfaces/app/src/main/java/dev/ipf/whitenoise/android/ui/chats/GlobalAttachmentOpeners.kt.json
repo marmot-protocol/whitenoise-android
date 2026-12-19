@@ -14,6 +14,14 @@
           "FIND-013",
           "FIND-017"
         ]
+      },
+      {
+        "surface": "GlobalAttachmentOpener.rememberLibraryViewerSourceAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalAttachmentOpeners.kt",
+        "anchor": "fun GlobalAttachmentOpener.rememberLibraryViewerSourceAction(",
+        "test_ids": [
+          "FIND-017"
+        ]
       }
     ],
     "settings_controls": [
