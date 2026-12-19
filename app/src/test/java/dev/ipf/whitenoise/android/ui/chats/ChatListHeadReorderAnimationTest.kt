@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -535,6 +536,49 @@ class ChatListHeadReorderAnimationTest {
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
+    @Test fun offscreenReorderKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() =
+        assertOffscreenReorderKeepsRowsInteractive(visibleIndex = 0, changedSlots = 12..15)
+
+    @Test fun reorderAboveViewportKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() =
+        assertOffscreenReorderKeepsRowsInteractive(visibleIndex = 12, changedSlots = 3..6)
+
+    private fun assertOffscreenReorderKeepsRowsInteractive(
+        visibleIndex: Int,
+        changedSlots: IntRange,
+    ) {
+        val initial = (0 until 16).map { "chat$it" }
+        var itemIds by mutableStateOf(initial)
+        val openedIds = mutableListOf<String>()
+        composeRule.setContent {
+            Box(Modifier.height(rowHeight * 4)) {
+                ChatListHeadReorderMotionHarness(
+                    itemIds = itemIds,
+                    listState = rememberLazyListState(initialFirstVisibleItemIndex = visibleIndex),
+                    rowHeight = rowHeight,
+                    onOpen = openedIds::add,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnUiThread {
+            itemIds =
+                initial.take(changedSlots.first) + initial.slice(changedSlots).reversed() +
+                initial.drop(changedSlots.last + 1)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        val stationaryRow = initial[visibleIndex + 1]
+        composeRule.onNodeWithTag(chatListHeadReorderRowTag(stationaryRow)).performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.runOnIdle { assertEquals(listOf(stationaryRow), openedIds) }
+
+        composeRule.onNodeWithTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).performScrollToIndex(changedSlots.first)
+        composeRule.mainClock.advanceTimeBy(32L)
+        composeRule.onNodeWithTag(chatListHeadReorderRowTag(initial[changedSlots.last])).assertIsNotEnabled()
+    }
+
     @Test fun removedRowExposesNoStaleSemanticsWhileItsOldSlotIsReused() {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
         val openedIds = mutableListOf<String>()
@@ -667,14 +711,6 @@ internal fun ChatListHeadReorderMotionHarness(
         },
         resumeBaseline = resumeBaseline,
     )
-    val headReorderInProgress =
-        rememberChatListHeadReorderGate(
-            activeHeadId = itemIds.firstOrNull(),
-            datasetKey = datasetKey,
-            isActiveList = true,
-            scrollCorrectionInProgress = scrollCorrectionInProgress,
-            resumeBaseline = resumeBaseline,
-        )
     val rowPlacementDurationMillis =
         rememberChatListRowPlacementDurationMillis(
             orderedRowIds = itemIds,
@@ -683,17 +719,30 @@ internal fun ChatListHeadReorderMotionHarness(
             headPromotionEligible = { listState.firstVisibleItemIndex == 0 && !listState.isScrollInProgress },
             resumeBaseline = resumeBaseline,
         )
-    val rowPlacementInProgress =
+    val rowPlacement =
         rememberChatListRowPlacementGate(
             orderedRowIds = itemIds,
             pinnedBoundaryIndex = pinnedCount,
             leadingItemCount = leadingItemCount,
             placementDurationMillis = rowPlacementDurationMillis,
             resumeEpoch = resumeBaseline.epoch,
+            listState = listState,
         )
-    val interactionsEnabled = !headReorderInProgress && !rowPlacementInProgress
+    val headReorderInProgress =
+        rememberChatListHeadReorderGate(
+            activeHeadId = itemIds.firstOrNull(),
+            datasetKey = datasetKey,
+            isActiveList = true,
+            scrollCorrectionInProgress = scrollCorrectionInProgress,
+            placementStartedOutsideViewport = rowPlacement.startedOutsideViewport,
+            resumeBaseline = resumeBaseline,
+        )
+    val interactionsEnabled = !headReorderInProgress && !rowPlacement.inProgress
     SideEffect { onRowsComposed(itemIds, interactionsEnabled) }
-    LazyColumn(modifier = Modifier.testTag(CHAT_LIST_HEAD_REORDER_LIST_TAG), state = listState) {
+    LazyColumn(
+        modifier = Modifier.testTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).cancelPointersAcrossChatListMotion(interactionsEnabled),
+        state = listState,
+    ) {
         repeat(leadingItemCount) { leadingIndex ->
             item(key = "leading-$leadingIndex") { Box(Modifier.fillMaxWidth().height(rowHeight)) }
         }

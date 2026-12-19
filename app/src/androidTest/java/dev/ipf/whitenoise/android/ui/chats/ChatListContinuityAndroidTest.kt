@@ -72,6 +72,7 @@ class ChatListContinuityAndroidTest {
     private var search by mutableStateOf(GlobalSearchState())
     private var mounted by mutableStateOf(true)
     private var opens = 0
+    private var openedRowId: String? = null
     private lateinit var settings: ChatListDeviceSettings
     private val account = "continuity-emulator"
     private val firstRow = "c1".repeat(32)
@@ -142,6 +143,56 @@ class ChatListContinuityAndroidTest {
         rule.mainClock.advanceTimeBy(CHAT_LIST_HEAD_INPUT_GATE_MILLIS + CHAT_LIST_ROW_PLACEMENT_MAX_MILLIS)
         rule.onNodeWithTag("chat.row.$firstRow").performClick()
         assertEquals(1, opens)
+    }
+
+    @Test
+    fun deepViewportKeepsPointerInputDuringOffscreenHeadPromotion() {
+        val rows = List(32) { (it + 3).toString(16).padStart(64, '0') }
+        rule.runOnUiThread {
+            controller.applyChatListRow(chatRow(firstRow, "First local group", 200uL))
+            controller.applyChatListRow(chatRow(secondRow, "Second local group", 199uL))
+            rows.forEachIndexed { index, id ->
+                controller.applyChatListRow(chatRow(id, "Local group ${index + 3}", 100uL - index.toULong()))
+            }
+        }
+        rule.waitUntil(5_000) { controller.items.size == 34 }
+        render()
+        rule.onNodeWithTag("chats.list").performScrollToIndex(18)
+        val stationaryId = rows[16]
+        val stationaryRow = rule.onNodeWithTag("chat.row.$stationaryId").assertExists()
+        rule.onNodeWithTag("chat.row.${rows[2]}").assertDoesNotExist()
+        rule.mainClock.autoAdvance = false
+
+        fun promote(
+            id: String,
+            activity: ULong,
+        ) {
+            rule.runOnIdle {
+                controller.applyChatListRow(chatRow(id, "Promoted local group", activity))
+                controller.recompute(false)
+                assertEquals(id, controller.items.first().id)
+            }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            rule.waitForIdle()
+        }
+
+        promote(rows[2], 300uL)
+        stationaryRow.performTouchInput {
+            down(center)
+            up()
+        }
+        rule.runOnIdle {
+            assertEquals(1, opens)
+            assertEquals(stationaryId, openedRowId)
+        }
+
+        rule.onNodeWithTag("chat.row.${rows[17]}").assertExists()
+        promote(rows[17], 400uL)
+        stationaryRow.performTouchInput {
+            down(center)
+            up()
+        }
+        rule.runOnIdle { assertEquals("a reorder through the viewport must block the tap", 1, opens) }
     }
 
     /** Active/archived viewports keep separate scroll state but share one interruptible horizontal transition owner. */
@@ -432,7 +483,10 @@ class ChatListContinuityAndroidTest {
                                 appState = state,
                                 controller = controller,
                                 onOpenSettings = {},
-                                onOpenGroup = { _, _, _, _ -> opens++ },
+                                onOpenGroup = { row, _, _, _ ->
+                                    opens++
+                                    openedRowId = row.id
+                                },
                                 selectedFolderId = selectedFolder,
                                 onSelectFolder = { selectedFolder = it },
                                 globalSearchState = search,

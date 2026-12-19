@@ -70,7 +70,7 @@ import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.hasEarlierChats
 import dev.ipf.whitenoise.android.state.hasFolderWindows
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
-import dev.ipf.whitenoise.android.state.returnChatListToTop
+import dev.ipf.whitenoise.android.state.returnChatListToTopFrame
 import dev.ipf.whitenoise.android.ui.account.RetainedAccountAvatarPixels
 import dev.ipf.whitenoise.android.ui.chats.newchat.LocalNewMessageLaunch
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewChatFlowHost
@@ -945,13 +945,17 @@ internal fun ChatsScreen(
         if (advancedFolder) controller.returnSmartFolderWindowsToTop()
     }
     val hasEarlierChats = !unreadOnly && !advancedFolder && controller.hasEarlierChats(chatListWindowView)
-    val jumpToTopVisible by
-        rememberChatListJumpToTopVisible(
-            chatListState = chatListState,
+    val jumpToTop =
+        rememberChatListJumpToTop(
+            listState = chatListState,
             controller = controller,
+            view = chatListWindowView,
+            datasetKey = chatListDatasetKey,
             viewportOwner = viewportOwner,
-            chatListWindowView = chatListWindowView,
+            gestureGeneration = gestureGeneration,
+            targetsPlainWindow = !unreadOnly && !advancedFolder && !searchActive && (selectedFolderId == null || selectedFolderQuery?.wholeView == true),
             hasEarlierChats = hasEarlierChats,
+            onScrollStarted = { programmaticViewportGeneration += 1L },
         )
     chatListBackwardPagingEffect(
         chatListState = chatListState,
@@ -1007,14 +1011,6 @@ internal fun ChatsScreen(
         },
         resumeBaseline = resumeBaseline,
     )
-    val headReorderInProgress =
-        rememberChatListHeadReorderGate(
-            activeHeadId = activeHeadId,
-            datasetKey = chatListDatasetKey,
-            isActiveList = ordinaryActiveList,
-            scrollCorrectionInProgress = headScrollCorrectionInProgress,
-            resumeBaseline = resumeBaseline,
-        )
     val rowPlacementDurationMillis =
         rememberChatListRowPlacementDurationMillis(
             orderedRowIds = if (searchActive) emptyList() else orderedVisibleChatIds,
@@ -1025,7 +1021,7 @@ internal fun ChatsScreen(
             },
             resumeBaseline = resumeBaseline,
         )
-    val rowPlacementInProgress =
+    val rowPlacement =
         rememberChatListRowPlacementGate(
             orderedRowIds = if (searchActive) emptyList() else orderedVisibleChatIds,
             pinnedBoundaryIndex = pinnedBoundary.takeUnless { searchActive },
@@ -1034,6 +1030,16 @@ internal fun ChatsScreen(
             accountRef = viewportOwner.accountRef,
             runtimeGeneration = viewportOwner.runtimeGeneration,
             resumeEpoch = resumeBaseline.epoch,
+            listState = chatListState,
+        )
+    val headReorderInProgress =
+        rememberChatListHeadReorderGate(
+            activeHeadId = activeHeadId,
+            datasetKey = chatListDatasetKey,
+            isActiveList = ordinaryActiveList,
+            scrollCorrectionInProgress = headScrollCorrectionInProgress,
+            placementStartedOutsideViewport = rowPlacement.startedOutsideViewport,
+            resumeBaseline = resumeBaseline,
         )
     SideEffect { pinFollow.scopeSource = { ChatPinFollowScope(chatListDatasetKey, gestureGeneration.longValue) } }
     val unpinnedVisibleIds =
@@ -1041,7 +1047,7 @@ internal fun ChatsScreen(
             visibleItems.filterNot { it.pinned() }.mapTo(mutableSetOf()) { chatPinFollowId(it.id) }
         }
     // Follow the pin once its rows settle. The longer tap guard still protects the moving viewport.
-    val headRowsMoving = headReorderInProgress && rowPlacementInProgress
+    val headRowsMoving = headReorderInProgress && rowPlacement.inProgress
     ChatPinFollowToTopEffect(
         listState = chatListState,
         request = pinFollow.request,
@@ -1062,7 +1068,7 @@ internal fun ChatsScreen(
         onScrollStarted = { programmaticViewportGeneration += 1L },
         onConsumed = pinFollow::consume,
     )
-    val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacementInProgress
+    val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacement.inProgress
     val archivedUnreadCount =
         remember(controller.archivedItems) {
             controller.archivedItems.count { it.hasUnread }
@@ -1699,21 +1705,9 @@ internal fun ChatsScreen(
                             else -> Unit
                         }
                         ChatListJumpToTopControl(
-                            visible = { jumpToTopVisible && !selectionMode },
+                            visible = { jumpToTop.visible.value && !selectionMode },
                             modifier = Modifier.matchParentSize(),
-                            onClick = {
-                                scope.launch {
-                                    programmaticViewportGeneration += 1L
-                                    // For a very deep scroll, animating every row to the top is a
-                                    // multi-second crawl. Snap to a near-top index first, then animate
-                                    // the final viewport so the motion stays short at any depth.
-                                    if (chatListState.firstVisibleItemIndex > CHAT_LIST_JUMP_TO_TOP_SNAP_INDEX) {
-                                        chatListState.scrollToItem(CHAT_LIST_JUMP_TO_TOP_SNAP_INDEX)
-                                    }
-                                    chatListState.animateScrollToItem(0)
-                                    controller.returnChatListToTop(chatListWindowView)
-                                }
-                            },
+                            onClick = jumpToTop.onClick,
                         )
                     }
                 }

@@ -35,7 +35,7 @@ class ChatListResumeInputCoverageTest {
         gatedCalls.forEach { (owner, call) ->
             assertTrue("$owner must receive the resume baseline", "resumeBaseline = resumeBaseline" in call)
         }
-        val placementGate = screen.propertyInitializerCall("rowPlacementInProgress")
+        val placementGate = screen.propertyInitializerCall("rowPlacement")
         assertTrue(
             "the row placement gate must follow the baseline-aware duration",
             "placementDurationMillis = rowPlacementDurationMillis" in placementGate,

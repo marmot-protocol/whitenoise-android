@@ -360,7 +360,7 @@ private fun ProductionChatListPlacementHarness(
     onOpenActions: (String) -> Unit,
 ) {
     val placementInProgress =
-        rememberChatListRowPlacementGate(orderedRowIds = itemIds, pinnedBoundaryIndex = null, leadingItemCount = 0)
+        rememberChatListRowPlacementGate(orderedRowIds = itemIds, pinnedBoundaryIndex = null, leadingItemCount = 0).inProgress
     LazyColumn(modifier = Modifier.cancelPointersAcrossChatListMotion(interactionsEnabled = !placementInProgress)) {
         itemIds.forEachIndexed { targetIndex, id ->
             item(key = id) {
