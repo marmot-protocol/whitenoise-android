@@ -55,7 +55,7 @@ class NotificationConversationOpenCoverageTest {
             dismiss >= 0 && navigation > dismiss,
         )
         assertTrue("pin authority is rechecked before opening", recheck in dismiss until navigation)
-        val shellOpen = mainShellSource().between("override fun openRoutedConversation(", "override fun targetHandled")
+        val shellOpen = mainShellSource().between("onOpenRoutedConversation = {", "onTargetHandled =")
         // The route owner commits the section and the selected chat together, in one event, re-lands included.
         val commitEvent = "shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))"
         assertTrue("the routed conversation must commit with the route's open context", commitEvent in shellOpen)
@@ -420,19 +420,19 @@ class NotificationConversationOpenCoverageTest {
     /** Arming a notification clears competing profile, share and list dialogs, and landing reveals the transcript. */
     @Test fun notificationArmAndCommitRevealTheTranscriptAboveObstructingOverlays() {
         val shell = mainShellSource()
+        val routing = sourceFile("MainShellNotificationRouting.kt").readText()
         val arm = shell.between("override fun armRequest()", "override fun closeConversationForAccountSwitch()")
-        assertTrue("armRequest must dismiss any presented profile sheet", "appState.clearPresentedProfile()" in arm)
-        assertTrue("armRequest must dismiss any promoted share picker", "clearSharePickerRequest()" in arm)
-        assertTrue("armRequest must retire any staged share chat open", "pendingStagedShareOpen = null" in arm)
-        assertTrue("armRequest must dismiss any open search filter sheet", "dismissFilterSheet(" in arm)
+        assertTrue("armRequest must clear competing overlays", "dismissCompetingOverlaysForNotificationRoute(" in arm)
+        assertTrue("cleanup must dismiss any presented profile sheet", "appState.clearPresentedProfile()" in routing)
+        assertTrue("cleanup must dismiss any promoted share picker", "clearSharePickerRequest()" in routing)
+        assertTrue("cleanup must retire any staged share chat open", "pendingStagedShareOpen = null" in routing)
+        assertTrue("cleanup must dismiss any open search filter sheet", "dismissFilterSheet(" in routing)
         assertTrue("armRequest must signal list dialogs to dismiss", "notificationArmRevision += 1L" in arm)
         assertTrue(
-            "notification open must clear same-chat details visibility",
-            "selectedConversationSurfaceState.showDetails.value = false" in shell,
-        )
-        assertTrue(
-            "notification open must clear same-chat composer settings visibility",
-            "selectedConversationSurfaceState.showComposerSettings.value = false" in shell,
+            "shell must clear conversation overlays on notification open",
+            "DismissConversationOverlaysOnNotificationOpen(" in shell &&
+                "surfaceState.showDetails.value = false" in routing &&
+                "surfaceState.showComposerSettings.value = false" in routing,
         )
     }
 

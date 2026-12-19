@@ -4700,31 +4700,12 @@ class WhiteNoiseAppState private constructor(
     }
 
     /**
-     * Read the notification target's exact pre-read chat-list row, accepting an authenticated
-     * ReInit lineage successor returned by MDK. When no row is projected yet, probe authoritative
-     * group details so a definitively missing group settles as unavailable while an unprojected
-     * or transiently failing read stays inconclusive.
+     * Read the notification target's exact pre-read chat-list row, including verified ReInit successors.
      */
     private suspend fun loadNotificationChatListProjection(
         accountRef: String,
         groupIdHex: String,
-    ): ChatListRowFfi {
-        val row = marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, groupIdHex) }
-        if (row != null && row.groupIdHex.isNotBlank()) return row
-        val resolvedDetails =
-            try {
-                marmotIo { groupDetails(accountRef, groupIdHex) }
-            } catch (failure: MarmotKitException.UnknownGroup) {
-                if (!failure.groupIdHex.equals(groupIdHex, ignoreCase = true)) throw failure
-                throw dev.ipf.whitenoise.android.notifications.NotificationConversationUnavailableException()
-            }
-        val resolvedId = resolvedDetails.group.groupIdHex.takeIf { it.isNotBlank() }
-        if (resolvedId != null && !resolvedId.equals(groupIdHex, ignoreCase = true)) {
-            val successorRow = marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(accountRef, resolvedId) }
-            if (successorRow != null && successorRow.groupIdHex.isNotBlank()) return successorRow
-        }
-        throw NoSuchElementException("notification chat-list projection unavailable")
-    }
+    ): ChatListRowFfi = readNotificationChatListProjection(accountRef, groupIdHex)
 
     private suspend fun loadAuthoritativeChatListItem(
         accountRef: String,

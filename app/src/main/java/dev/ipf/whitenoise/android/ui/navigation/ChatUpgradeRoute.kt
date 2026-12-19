@@ -46,7 +46,7 @@ private suspend fun MainShellStateHolder.refreshSelectedChatUpgrade(
     val record = chats.readChatUpgrade(previousId) ?: return
     if (!controller.ownsRetainedForegroundPresentation || selectedChat.value?.id != previousId) return
     if (record.isStitchedSuccessorOf(previousId)) {
-        chats.appState.dismissNotificationRouteCardsAsync(chats.accountRef, previousId)
+        chats.accountRef?.let { chats.appState.dismissNotificationRouteCardsAsync(it, previousId) }
         val item =
             chats.chatItemForGroup(record.groupIdHex)
                 ?: ChatListItem(

@@ -37,7 +37,6 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -186,7 +185,6 @@ internal fun ChatsScreen(
 ) {
     recordInboxObservationEffect(appState)
     val groupTitleCopy = rememberGroupTitleCopy()
-    var showNewChatFlow by rememberSaveable { mutableStateOf(false) }
     val accountSheets = remember(appState.runtimeGeneration) { ChatListAccountSheets() }
     SideEffect { accountSheets.onAccountActivated = onPickerAccountActivated }
     // The list head when New Message opened, the row its keyed scroll anchor holds while the
@@ -204,11 +202,6 @@ internal fun ChatsScreen(
     val folderHandoff = rememberFolderHandoff(appState.activeAccountRef)
     val folderRouteAccount = appState.activeAccountRef
     val folderManagerRuntime = appState.runtimeGeneration
-    var folderManagerOpen by remember(folderRouteAccount, folderManagerRuntime) { mutableStateOf(false) }
-    var lastDismissBlockingDialogsSignal by remember { mutableLongStateOf(dismissBlockingDialogsSignal) }
-    LaunchedEffect(appState.signOutInProgress, appState.wipeInProgress) {
-        if (appState.signOutInProgress || appState.wipeInProgress) folderManagerOpen = false
-    }
     val selectedChatIds = remember { mutableStateSetOf<String>() }
     // #2925: a Select all bound to MDK's complete view; null for loaded-window selections.
     val completeSelectionState =
@@ -786,31 +779,26 @@ internal fun ChatsScreen(
 
     /** Presents a profile from the visible list, remembering the list head for the return scroll. */
     fun presentProfileFromVisibleList(npub: String) {
-        val visibleHead =
-            if (showArchived || advancedFolder) null else chatListReturnHead(visibleItems)
-        onPresentProfile(npub, visibleHead)
+        onPresentProfile(npub, chatListProfileReturnHead(showArchived, advancedFolder, visibleItems))
     }
 
     // Capture the visible list before the new chat appears (#3529).
-    var newChatFlowLaunch by remember(appState.activeAccountRef, appState.runtimeGeneration) {
-        mutableStateOf<NewMessageFlowLaunch?>(null)
-    }
-    if (dismissBlockingDialogsSignal != lastDismissBlockingDialogsSignal) {
-        lastDismissBlockingDialogsSignal = dismissBlockingDialogsSignal
-        showNewChatFlow = false
-        newChatFlowLaunch = null
-        folderManagerOpen = false
-        actionSheetChatId = null
-    }
+    val blockingDialogs =
+        rememberChatListBlockingDialogs(
+            appState = appState,
+            visibleChatIds = visibleChatIds,
+            actionSheetChatId = actionSheetChatIdState,
+            signal = dismissBlockingDialogsSignal,
+        )
+    var showNewChatFlow by blockingDialogs.showNewChatFlow
+    var folderManagerOpen by blockingDialogs.folderManagerOpen
+    var newChatFlowLaunch by blockingDialogs.newChatFlowLaunch
     val openNewMessageFlow = {
         newChatFlowHead.captureNewChatFlowOriginHead()
         showNewChatFlow = true
     }
 
     stateBatch.SelectionRevalidationEffect(visibleChatIds, selectionMode)
-    LaunchedEffect(visibleChatIds, actionSheetChatId) {
-        if (actionSheetChatId != null && actionSheetChatId !in visibleChatIds) actionSheetChatId = null
-    }
     val selectedVisibleItems =
         remember(visibleItems, searchActive, selectedChatIds.size) {
             visibleItems.filter { visibleRowId(it) in selectedChatIds }

@@ -38,6 +38,9 @@ import org.robolectric.shadows.ShadowLooper
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
 
 /**
  * The notification-open seam itself (#3309): a production router over the real app state, with the shell's
@@ -284,7 +287,10 @@ class NotificationOpenRouteSeamTest {
             assertEquals(successorGroupId, activeShell.selectedOpenContext.notificationTarget?.groupIdHex)
             assertEquals(activeTarget.messageIdHex, activeShell.selectedOpenContext.notificationTarget?.messageIdHex)
             assertEquals(NotificationOpenRequest(null, activeRequestId), activeRequest.value)
-            assertEquals(listOf("arm", "open:$successorGroupId", "handled:$activeRequestId"), activeShell.calls.toList())
+            assertEquals(
+                listOf("arm", "open:$successorGroupId", "handled:$activeRequestId"),
+                activeShell.calls.toList(),
+            )
         } finally {
             upgradedAppState.mutationsScope.cancel()
         }
@@ -407,7 +413,7 @@ class NotificationOpenRouteSeamTest {
         assertEquals(listOf("arm", "fallBack", "handled:$requestId"), shell.calls.toList())
     }
 
-    /** Returning to another account after a completed notification switch abandons the tap without pinning a blank surface. */
+    /** Returning to another account after a completed switch abandons the tap without a blank surface. */
     @Test fun returningToAnotherAccountAfterACompletedSwitchAbandonsTheStaleTapWithoutBlankSurface() {
         state.runtimeSlots.accountSwitchRequestId = requestId
         state.runtimeSlots.accountSwitchInFlightRequestId = null
@@ -425,25 +431,27 @@ class NotificationOpenRouteSeamTest {
     @Test fun processRetainedEarlyOpenRequestIdSurvivesRuntimeSlotRecreation() {
         val processState = MainShellProcessState(appState)
         try {
+            val priority = processState.notificationFirstFrame
             val firstSlots =
                 NotificationRuntimeRouteSlots(
-                    readProcessEarlyOpenRequestId = { processState.earlyOpenRequestId(appState.runtimeGeneration) },
-                    writeProcessEarlyOpenRequestId = { processState.setEarlyOpenRequestId(appState.runtimeGeneration, it) },
+                    readProcessEarlyOpenRequestId = { priority.earlyOpenRequestId(appState.runtimeGeneration) },
+                    writeProcessEarlyOpenRequestId = { priority.setEarlyOpenRequestId(appState.runtimeGeneration, it) },
                 )
             firstSlots.earlyOpenRequestId = requestId
 
             val recreatedSlots =
                 NotificationRuntimeRouteSlots(
-                    readProcessEarlyOpenRequestId = { processState.earlyOpenRequestId(appState.runtimeGeneration) },
-                    writeProcessEarlyOpenRequestId = { processState.setEarlyOpenRequestId(appState.runtimeGeneration, it) },
+                    readProcessEarlyOpenRequestId = { priority.earlyOpenRequestId(appState.runtimeGeneration) },
+                    writeProcessEarlyOpenRequestId = { priority.setEarlyOpenRequestId(appState.runtimeGeneration, it) },
                 )
             assertEquals(requestId, recreatedSlots.earlyOpenRequestId)
-            assertEquals(0L, processState.earlyOpenRequestId(appState.runtimeGeneration + 1))
+            assertEquals(0L, priority.earlyOpenRequestId(appState.runtimeGeneration + 1))
         } finally {
             processState.release()
         }
     }
 
+    /** Builds a minimal Marmot fake answering exact projection and authoritative group detail reads. */
     private fun fakeProjectionMarmot(
         chatListRow: (String, String) -> Any?,
         groupDetails: (String, String) -> Any,
@@ -454,14 +462,30 @@ class NotificationOpenRouteSeamTest {
         ) { proxy, method, arguments ->
             when (method.name.substringBefore('-')) {
                 "recordHostTiming" -> dev.ipf.marmotkit.ProductRecordResultFfi.IGNORED_DISABLED
-                "chatListRow" -> chatListRow(arguments!![0] as String, arguments[1] as String)
-                "groupDetails" -> groupDetails(arguments!![0] as String, arguments[1] as String)
+                "chatListRow" ->
+                    invokeSuspendProxy(arguments) { chatListRow(arguments!![0] as String, arguments[1] as String) }
+                "groupDetails" ->
+                    invokeSuspendProxy(arguments) { groupDetails(arguments!![0] as String, arguments[1] as String) }
                 "toString" -> "FakeProjectionMarmot"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()
                 else -> error("Unexpected Marmot call: ${method.name}")
             }
         } as MarmotInterface
+
+    /** Runs a suspend Proxy stub, delivering checked exceptions via the trailing Continuation like UniFFI. */
+    @Suppress("UNCHECKED_CAST")
+    private fun invokeSuspendProxy(
+        arguments: Array<out Any?>?,
+        block: () -> Any?,
+    ): Any? =
+        try {
+            block()
+        } catch (failure: Throwable) {
+            val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+            continuation.resumeWithException(failure)
+            COROUTINE_SUSPENDED
+        }
 
     /** Runs one routing pass for the inactive-account tap and waits until its exact preload is held. */
     private fun startRetiredSwitch() {

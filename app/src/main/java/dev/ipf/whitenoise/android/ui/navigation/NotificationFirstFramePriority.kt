@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.whitenoise.android.notifications.NotificationRouteFirstFrameGate
@@ -41,6 +43,16 @@ internal class NotificationFirstFramePriority(
     private var held by mutableStateOf<HeldGate?>(null)
     private var committedFrameRequestId by mutableStateOf<Long?>(null)
     private var latestRouteClaim = 0L
+    internal var earlyOpenRouteGeneration by mutableIntStateOf(-1)
+    internal var earlyOpenRouteRequestId by mutableLongStateOf(0L)
+
+    /** Request id whose early-opened conversation still awaits account activation in [generation], or 0L. */
+    fun earlyOpenRequestId(generation: Int = runtimeGeneration()): Long =
+        if (earlyOpenRouteGeneration == generation) {
+            earlyOpenRouteRequestId
+        } else {
+            0L
+        }
 
     /**
      * The live gate, or null once it was released or its runtime generation is gone. A gate that
@@ -113,7 +125,11 @@ internal class NotificationFirstFramePriority(
      */
     fun release(requestId: Long? = null) {
         onReleased(requestId)
-        if (requestId == null) committedFrameRequestId = null
+        if (requestId == null) {
+            committedFrameRequestId = null
+            earlyOpenRouteGeneration = -1
+            earlyOpenRouteRequestId = 0L
+        }
         val current = held ?: return
         if (requestId != null && current.gate.requestId != requestId) return
         current.gate.release()
@@ -158,6 +174,15 @@ internal class NotificationFirstFramePriority(
         val gate: NotificationRouteFirstFrameGate,
         val runtimeGeneration: Int,
     )
+}
+
+/** Retains the early-open request id across Activity recreation for [generation]. */
+internal fun NotificationFirstFramePriority.setEarlyOpenRequestId(
+    generation: Int,
+    requestId: Long,
+) {
+    earlyOpenRouteGeneration = generation
+    earlyOpenRouteRequestId = requestId
 }
 
 /** What the shell route currently is, passed in so the ownership decision stays pure and testable. */

@@ -189,6 +189,7 @@ internal fun MainShellStateHolder.rememberNotificationRoute(
     inboundRequestId: Long,
 ): NotificationOpenRouteState = rememberNotificationOpenRouteState(appState, inboundTarget, inboundRequestId, this)
 
+/** Remembers the request- and runtime-scoped route slots for one composed shell. */
 @Composable
 internal fun rememberNotificationOpenRouteState(
     appState: WhiteNoiseAppState,
@@ -214,9 +215,10 @@ internal fun rememberNotificationOpenRouteState(
     val runtimeSlots =
         remember(runtimeGeneration, shellStateHolder) {
             if (shellStateHolder != null) {
+                val priority = shellStateHolder.notificationFirstFrame
                 NotificationRuntimeRouteSlots(
-                    readProcessEarlyOpenRequestId = { shellStateHolder.earlyOpenRequestId(runtimeGeneration) },
-                    writeProcessEarlyOpenRequestId = { shellStateHolder.setEarlyOpenRequestId(runtimeGeneration, it) },
+                    readProcessEarlyOpenRequestId = { priority.earlyOpenRequestId(runtimeGeneration) },
+                    writeProcessEarlyOpenRequestId = { priority.setEarlyOpenRequestId(runtimeGeneration, it) },
                 )
             } else {
                 NotificationRuntimeRouteSlots()

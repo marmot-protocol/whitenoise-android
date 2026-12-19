@@ -2,8 +2,6 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -51,21 +49,6 @@ internal class MainShellProcessState(
         )
 
     private var chatsEntry by mutableStateOf<RetainedChatsController?>(null)
-    private var earlyOpenRouteGeneration by mutableIntStateOf(-1)
-    private var earlyOpenRouteRequestId by mutableLongStateOf(0L)
-
-    /** Request id whose early-opened conversation still awaits account activation in [runtimeGeneration], or 0L. */
-    fun earlyOpenRequestId(runtimeGeneration: Int): Long =
-        if (earlyOpenRouteGeneration == runtimeGeneration) earlyOpenRouteRequestId else 0L
-
-    /** Retains the early-open request id across Activity recreation for [runtimeGeneration]. */
-    fun setEarlyOpenRequestId(
-        runtimeGeneration: Int,
-        requestId: Long,
-    ) {
-        earlyOpenRouteGeneration = runtimeGeneration
-        earlyOpenRouteRequestId = requestId
-    }
     private var initialConnectionPresentationAvailable = true
     private val conversationControllers = linkedMapOf<ConversationControllerKey, ConversationController>()
     private var conversationMediaUploadEpoch = appState.mediaUploadSessionEpoch()
@@ -227,8 +210,6 @@ internal class MainShellProcessState(
      * Activity starts at the warm chat list instead of reopening private content.
      */
     fun onTaskRemoved() {
-        earlyOpenRouteGeneration = -1
-        earlyOpenRouteRequestId = 0L
         notificationFirstFrame.release()
         clearConversationControllers()
         clearRetainedRoute()
@@ -237,8 +218,6 @@ internal class MainShellProcessState(
 
     /** Releases the first-frame priority, every retained controller and the retained route of this process state. */
     fun release() {
-        earlyOpenRouteGeneration = -1
-        earlyOpenRouteRequestId = 0L
         notificationFirstFrame.release()
         clearConversationControllers()
         clearRetainedRoute()

@@ -105,15 +105,6 @@ internal class MainShellStateHolder(
     val conversationScrollSnapshots = processState.conversationScrollSnapshots
     val notificationFirstFrame = processState.notificationFirstFrame
 
-    /** Request id whose early-opened conversation still awaits account activation in [runtimeGeneration], or 0L. */
-    fun earlyOpenRequestId(runtimeGeneration: Int): Long = processState.earlyOpenRequestId(runtimeGeneration)
-
-    /** Retains the early-open request id across Activity recreation for [runtimeGeneration]. */
-    fun setEarlyOpenRequestId(
-        runtimeGeneration: Int,
-        requestId: Long,
-    ) = processState.setEarlyOpenRequestId(runtimeGeneration, requestId)
-
     /** The account the route owner is bound to, which an unpinned conversation belongs to. */
     val routeOwnerAccountRef: String?
         get() = processState.routeOwnerAccountRef

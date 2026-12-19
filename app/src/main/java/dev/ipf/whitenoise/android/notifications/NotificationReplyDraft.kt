@@ -126,7 +126,7 @@ class NotificationInboundState(
             }
     }
 
-    /** Retires the live target; keeps the saved recovery bundle only while an early-open account switch is still landing. */
+    /** Retires the live target; keeps the saved bundle only while an early-open account switch lands. */
     internal fun settleNotificationTap(
         handledTarget: NotificationTarget,
         handledRequestId: Long,
@@ -140,9 +140,9 @@ class NotificationInboundState(
         return true
     }
 
-    /** Clears a saved pending notification tap once its account activates, signs out, or the route leaves it. */
-    internal fun clearSavedPendingNotificationTap(accountRef: String? = null) {
-        if (accountRef == null || pendingNotificationTap?.accountRef == accountRef) {
+    /** Clears the saved tap only when it still matches [expected], or unconditionally when null. */
+    internal fun clearSavedPendingNotificationTap(expected: NotificationTarget? = null) {
+        if (expected == null || pendingNotificationTap == expected) {
             savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
         }
     }
@@ -156,6 +156,7 @@ class NotificationInboundState(
                 ?.getString(SIGN_IN_ALERT_ACCOUNT_KEY)
                 ?.takeIf(String::isNotBlank)
 
+    /** Persists an unfinished warm sign-in alert tap for process-death restoration behind App Lock. */
     internal fun rememberPendingSignInAlertAccount(accountRef: String) {
         savedState[PENDING_SIGN_IN_ALERT_KEY] =
             Bundle().apply {
@@ -164,6 +165,7 @@ class NotificationInboundState(
             }
     }
 
+    /** Clears a saved sign-in alert tap once handled or superseded. */
     internal fun clearPendingSignInAlertAccount() {
         savedState.remove<Bundle>(PENDING_SIGN_IN_ALERT_KEY)
     }

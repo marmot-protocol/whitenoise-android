@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
+import dev.ipf.whitenoise.android.notifications.userEventSummaryOpenIntent
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.signInAlerts
@@ -198,9 +199,9 @@ class LaunchIntentReplayTest {
         inbound.requestId = 1L
         inbound.rememberPendingNotificationTap(pendingChat)
 
-        assertTrue(
+        fun consume(intent: Intent): Boolean =
             consumeInternalNavigationIntent(
-                intent = UserEventNotificationGroup.summaryOpenIntent(context),
+                intent = intent,
                 tokens = tokens,
                 appState = appState,
                 pinTapGate = pinGate,
@@ -211,46 +212,19 @@ class LaunchIntentReplayTest {
                 onClearUpdateTap = updateState::clearUpdateTap,
                 onSummaryTap = updateState::recordSummaryTap,
                 onClearSummaryTap = updateState::clearSummaryTap,
-            ),
-        )
+            )
+
+        assertTrue(consume(userEventSummaryOpenIntent(context)))
         assertNull("summary tap must clear live pending chat target", inbound.target)
         assertNull("summary tap must clear saved pending chat target", inbound.pendingNotificationTap)
         assertEquals(1, updateState.summaryPending)
         assertEquals(0, updateState.pending)
 
-        assertTrue(
-            consumeInternalNavigationIntent(
-                intent = NotificationProfileTileRoute.intent(context),
-                tokens = tokens,
-                appState = appState,
-                pinTapGate = pinGate,
-                notificationInboundState = inbound,
-                foregroundConversationDismissal = dismissal,
-                notificationProfileTileRoute = tileRoute,
-                onUpdateTap = updateState::recordUpdateTap,
-                onClearUpdateTap = updateState::clearUpdateTap,
-                onSummaryTap = updateState::recordSummaryTap,
-                onClearSummaryTap = updateState::clearSummaryTap,
-            ),
-        )
+        assertTrue(consume(NotificationProfileTileRoute.intent(context)))
         assertTrue(tileRoute.pending)
         assertEquals("tile tap must supersede pending summary tap", 0, updateState.summaryPending)
 
-        assertTrue(
-            consumeInternalNavigationIntent(
-                intent = SignInAlertNavigation.intent(context, "account-a", 411),
-                tokens = tokens,
-                appState = appState,
-                pinTapGate = pinGate,
-                notificationInboundState = inbound,
-                foregroundConversationDismissal = dismissal,
-                notificationProfileTileRoute = tileRoute,
-                onUpdateTap = updateState::recordUpdateTap,
-                onClearUpdateTap = updateState::clearUpdateTap,
-                onSummaryTap = updateState::recordSummaryTap,
-                onClearSummaryTap = updateState::clearSummaryTap,
-            ),
-        )
+        assertTrue(consume(SignInAlertNavigation.intent(context, "account-a", 411)))
         assertFalse("sign-in alert must dismiss pending profile tile chooser", tileRoute.pending)
         assertEquals("account-a", appState.signInAlerts.devicesRequest?.accountRef)
         assertEquals("account-a", inbound.pendingSignInAlertAccount)
@@ -262,13 +236,17 @@ class LaunchIntentReplayTest {
         val updateSaved = androidx.lifecycle.SavedStateHandle()
         val updateBefore = AppUpdateTapState(updateSaved)
         updateBefore.recordUpdateTap()
+        val updateId = updateBefore.pending
         updateBefore.recordSummaryTap()
+        val summaryId = updateBefore.summaryPending
 
         val updateRestored = AppUpdateTapState(updateSaved)
-        assertEquals(1, updateRestored.pending)
-        assertEquals(1, updateRestored.summaryPending)
-        updateRestored.clearUpdateTap(1)
-        updateRestored.clearSummaryTap(1)
+        assertTrue(updateId > 0)
+        assertTrue(summaryId > 0)
+        assertEquals(updateId, updateRestored.pending)
+        assertEquals(summaryId, updateRestored.summaryPending)
+        updateRestored.clearUpdateTap(updateId)
+        updateRestored.clearSummaryTap(summaryId)
         assertEquals(0, AppUpdateTapState(updateSaved).pending)
         assertEquals(0, AppUpdateTapState(updateSaved).summaryPending)
 
