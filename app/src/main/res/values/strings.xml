@@ -3142,6 +3142,7 @@
     <string name="remote_signer_status_unreachable">Signer offline. Reading still works; sending waits until it’s back.</string>
     <string name="remote_signer_status_declined">Your signer declined the last request.</string>
     <string name="remote_signer_status_disconnected">Signer disconnected. Reading still works; sending waits until it’s back.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Couldn’t disconnect the signer. Try again.</string>
     <string name="remote_signer_status_ended">Pairing ended. Pair again to keep signing.</string>
     <string name="remote_signer_action_retry">Retry connection</string>
     <string name="remote_signer_action_review">Review permissions</string>

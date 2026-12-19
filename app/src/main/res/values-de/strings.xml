@@ -2947,6 +2947,7 @@
     <string name="remote_signer_status_unreachable">Signier-App offline. Du kannst weiter lesen. Das Senden wartet, bis sie wieder erreichbar ist.</string>
     <string name="remote_signer_status_declined">Ihre Signatur-App lehnte die letzte Anfrage ab.</string>
     <string name="remote_signer_status_disconnected">Verbindung zur Signier-App getrennt. Du kannst weiter lesen. Das Senden wartet, bis sie wieder erreichbar ist.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Die Verbindung zur Signatur-App konnte nicht getrennt werden. Versuchen Sie es erneut.</string>
     <string name="remote_signer_status_ended">Kopplung beendet. Kopple die Signier-App erneut, um weiter signieren zu können.</string>
     <string name="remote_signer_action_retry">Wiederverbindung</string>
     <string name="remote_signer_action_review">Überprüfungsberechtigungen</string>

@@ -2870,6 +2870,7 @@
     <string name="remote_signer_status_unreachable">签名器已离线。你仍可阅读消息，发送将等到签名器恢复在线。</string>
     <string name="remote_signer_status_declined">你的签名应用程序拒绝了最后的请求.</string>
     <string name="remote_signer_status_disconnected">签名器已断开。你仍可阅读消息，发送将等到签名器重新连接。</string>
+    <string name="remote_signer_status_disconnect_incomplete">无法断开签名应用程序的连接。请重试。</string>
     <string name="remote_signer_status_ended">配对已结束。请重新配对以继续签名。</string>
     <string name="remote_signer_action_retry">复试连接</string>
     <string name="remote_signer_action_review">审查权限</string>

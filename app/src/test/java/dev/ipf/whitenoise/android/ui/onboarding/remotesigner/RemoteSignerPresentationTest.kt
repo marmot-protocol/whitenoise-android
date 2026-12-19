@@ -112,10 +112,20 @@ class RemoteSignerPresentationTest {
         val paired = RemoteSignerAccountStatus(RemoteSignerHealth.Paired)
         assertEquals(listOf(RemoteSignerAccountAction.Disconnect), available(paired))
         assertEquals(
-            "no session means nothing to disconnect",
-            listOf(RemoteSignerAccountAction.Retry, RemoteSignerAccountAction.PairAgain),
+            "an unrestored pairing can still have local connection data",
+            listOf(
+                RemoteSignerAccountAction.Retry,
+                RemoteSignerAccountAction.PairAgain,
+                RemoteSignerAccountAction.Disconnect,
+            ),
             available(RemoteSignerAccountStatus(RemoteSignerHealth.Unreachable), hasSession = false),
         )
+        for (hasSession in listOf(true, false)) {
+            assertEquals(
+                listOf(RemoteSignerAccountAction.Disconnect),
+                available(RemoteSignerAccountStatus(RemoteSignerHealth.DisconnectIncomplete), hasSession = hasSession),
+            )
+        }
         val https = RemoteSignerAccountStatus(RemoteSignerHealth.ApprovalNeeded, "https://s.example/x", "r1")
         assertEquals(
             listOf(RemoteSignerAccountAction.OpenApproval, RemoteSignerAccountAction.Disconnect),

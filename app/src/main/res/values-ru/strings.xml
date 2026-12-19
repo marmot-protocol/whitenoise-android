@@ -3051,6 +3051,7 @@
     <string name="remote_signer_status_unreachable">Приложение для подписи не в сети. Читать сообщения можно, а отправлять их — после восстановления связи.</string>
     <string name="remote_signer_status_declined">Твое заявление на подписание отказало последнему запросу.</string>
     <string name="remote_signer_status_disconnected">Приложение для подписи отключено. Читать сообщения можно, а отправлять их — после восстановления связи.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Не удалось отключить приложение для подписи. Повторите попытку.</string>
     <string name="remote_signer_status_ended">Подключение завершено. Подключите приложение заново, чтобы продолжить пользоваться подписью.</string>
     <string name="remote_signer_action_retry">Повторное испытание</string>
     <string name="remote_signer_action_review">Разрешения на обзор</string>

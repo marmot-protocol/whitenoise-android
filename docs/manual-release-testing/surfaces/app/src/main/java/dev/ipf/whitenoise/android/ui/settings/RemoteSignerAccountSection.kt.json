@@ -198,6 +198,14 @@
         ]
       },
       {
+        "surface": "Incomplete remote signer disconnect status and retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RemoteSignerAccountSection.kt",
+        "anchor": "R.string.remote_signer_status_disconnect_incomplete",
+        "test_ids": [
+          "ONB-029"
+        ]
+      },
+      {
         "surface": "R.string.remote_signer_status_ended",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RemoteSignerAccountSection.kt",
         "anchor": "R.string.remote_signer_status_ended",

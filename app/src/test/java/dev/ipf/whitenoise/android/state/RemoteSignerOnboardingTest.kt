@@ -402,6 +402,108 @@ class RemoteSignerOnboardingTest {
             }
         }
 
+    /** A local retry stays on the same account and does not repeat the remote logout. */
+    @Test
+    fun disconnectRetriesLocalRemovalAfterStorageFailure() =
+        runBlocking {
+            val fixture = Fixture(firstRun = false)
+            val storage = Nip46ErrorFfi.Storage()
+            val session = allocateSession().apply { logoutFailure = storage }
+            val other = allocateSession()
+            fixture.state.remoteSigners.adopt(fixture.marmot, REMOTE_HEX, session)
+            fixture.state.remoteSigners.adopt(fixture.marmot, EXISTING_HEX, other)
+
+            runWithMainLooperPumping { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
+            assertEquals(
+                RemoteSignerHealth.DisconnectIncomplete,
+                fixture.state.remoteSigners
+                    .status(REMOTE_HEX)
+                    ?.health,
+            )
+            assertSame(session, fixture.state.remoteSigners.session(fixture.marmot, REMOTE_HEX))
+
+            fixture.nip46RemoveFailure = MarmotKitException.Nip46(storage)
+            runWithMainLooperPumping { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
+            assertEquals(
+                RemoteSignerHealth.DisconnectIncomplete,
+                fixture.state.remoteSigners
+                    .status(REMOTE_HEX)
+                    ?.health,
+            )
+
+            fixture.nip46RemoveFailure = null
+            runWithMainLooperPumping { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
+            assertEquals(listOf(REMOTE_HEX, REMOTE_HEX), fixture.removalTargets.toList())
+            assertEquals(1, session.logoutCalls)
+            assertEquals(
+                RemoteSignerHealth.PairingEnded,
+                fixture.state.remoteSigners
+                    .status(REMOTE_HEX)
+                    ?.health,
+            )
+            assertNull(fixture.state.remoteSigners.session(fixture.marmot, REMOTE_HEX))
+            assertSame(other, fixture.state.remoteSigners.session(fixture.marmot, EXISTING_HEX))
+        }
+
+    /** Loss of the signer reply still completes disconnect when the local binding was erased. */
+    @Test
+    fun disconnectFinishesLocallyWhenSignerTimesOut() =
+        runBlocking {
+            val fixture = Fixture(firstRun = false)
+            val session = allocateSession().apply { logoutFailure = Nip46ErrorFfi.Timeout() }
+            fixture.state.remoteSigners.adopt(fixture.marmot, REMOTE_HEX, session)
+
+            runWithMainLooperPumping { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
+
+            assertEquals(1, session.logoutCalls)
+            assertEquals(
+                RemoteSignerHealth.PairingEnded,
+                fixture.state.remoteSigners
+                    .status(REMOTE_HEX)
+                    ?.health,
+            )
+            assertNull(fixture.state.remoteSigners.session(fixture.marmot, REMOTE_HEX))
+            assertTrue(fixture.removalTargets.isEmpty())
+        }
+
+    /** A failed restore still allows retrying local removal through the account. */
+    @Test
+    fun disconnectRetriesLocalRemovalWithoutARestoredHandle() =
+        runBlocking {
+            val fixture = Fixture(firstRun = false)
+            val storageFailure = MarmotKitException.Nip46(Nip46ErrorFfi.Storage())
+            fixture.nip46ResumeFailure = storageFailure
+            fixture.nip46RemoveFailure = storageFailure
+            runWithMainLooperPumping {
+                fixture.state.resumeRemoteSigner(fixture.marmot, REMOTE_HEX, REMOTE_HEX)
+            }
+            assertEquals(
+                RemoteSignerHealth.Unreachable,
+                fixture.state.remoteSigners
+                    .status(REMOTE_HEX)
+                    ?.health,
+            )
+            assertNull(fixture.state.remoteSigners.session(fixture.marmot, REMOTE_HEX))
+
+            runWithMainLooperPumping { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
+            assertEquals(
+                RemoteSignerHealth.DisconnectIncomplete,
+                fixture.state.remoteSigners
+                    .status(REMOTE_HEX)
+                    ?.health,
+            )
+
+            fixture.nip46RemoveFailure = null
+            runWithMainLooperPumping { fixture.state.disconnectRemoteSigner(REMOTE_HEX) }
+            assertEquals(listOf(REMOTE_HEX, REMOTE_HEX), fixture.removalTargets.toList())
+            assertEquals(
+                RemoteSignerHealth.PairingEnded,
+                fixture.state.remoteSigners
+                    .status(REMOTE_HEX)
+                    ?.health,
+            )
+        }
+
     /** Pumps Robolectric's main looper until [controller] finishes its initial subscription and preflight. */
     private suspend fun awaitControllerSettled(controller: AccountSetupController) {
         withTimeout(3_000) {
@@ -443,6 +545,9 @@ class RemoteSignerOnboardingTest {
         var recoveryRequired = false
         var beginNip46Failure: MarmotKitException? = null
         var nip46LoginFailure: MarmotKitException? = null
+        var nip46ResumeFailure: MarmotKitException? = null
+        var nip46RemoveFailure: MarmotKitException? = null
+        val removalTargets = ConcurrentLinkedQueue<String>()
         var onBeginNip46Onboarding: ((Nip46SessionFfi, OnboardingOptionsFfi) -> OnboardingSnapshotFfi)? = null
 
         val marmot: MarmotInterface =
@@ -463,7 +568,13 @@ class RemoteSignerOnboardingTest {
                         nip46LoginFailure?.let { return@newProxyInstance failSuspendedCall(arguments, it) }
                         remote
                     }
+                    "nip46Remove" -> {
+                        removalTargets += arguments?.firstOrNull() as String
+                        nip46RemoveFailure?.let { return@newProxyInstance failSuspendedCall(arguments, it) }
+                        Unit
+                    }
                     "nip46Resume" -> {
+                        nip46ResumeFailure?.let { return@newProxyInstance failSuspendedCall(arguments, it) }
                         resumedSession.get()
                             ?: failSuspendedCall(arguments, MarmotKitException.Nip46(Nip46ErrorFfi.Unavailable()))
                     }
@@ -559,6 +670,8 @@ class RemoteSignerOnboardingTest {
     private class ScriptedNip46Session : Nip46SessionFfi(NoPointer) {
         var statusValue = Nip46StatusFfi(Nip46StateFfi.READY, null, null, null, 1u)
         var connectCalls = 0
+        var logoutCalls = 0
+        var logoutFailure: Nip46ErrorFfi? = null
         var onConnect: () -> String = { REMOTE_HEX }
 
         /** Returns the scripted local NIP-46 session status. */
@@ -569,6 +682,14 @@ class RemoteSignerOnboardingTest {
             connectCalls += 1
             return onConnect()
         }
+
+        override suspend fun logout() {
+            logoutCalls += 1
+            val failure = logoutFailure
+            // MDK clears the local binding even when the network request fails. It retains only a storage error.
+            statusValue = Nip46StatusFfi(Nip46StateFfi.LOGGED_OUT, failure as? Nip46ErrorFfi.Storage, null, null, 2u)
+            if (failure != null) throw MarmotKitException.Nip46(failure)
+        }
     }
 
     companion object {
@@ -577,6 +698,7 @@ class RemoteSignerOnboardingTest {
             allocateWithoutConstructor(ScriptedNip46Session::class.java).apply {
                 statusValue = Nip46StatusFfi(Nip46StateFfi.READY, null, null, null, 1u)
                 connectCalls = 0
+                logoutCalls = 0
                 onConnect = { REMOTE_HEX }
             }
 

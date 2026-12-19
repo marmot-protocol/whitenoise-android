@@ -2925,6 +2925,7 @@
     <string name="remote_signer_status_unreachable">İmzalama uygulaması çevrimdışı. Mesajları okuyabilirsin. Gönderim, uygulama çevrimiçi olana kadar bekler.</string>
     <string name="remote_signer_status_declined">İmzalama uygulaman son istekini reddetti.</string>
     <string name="remote_signer_status_disconnected">İmzalama uygulamasının bağlantısı kesildi. Mesajları okuyabilirsin. Gönderim, uygulama yeniden bağlanana kadar bekler.</string>
+    <string name="remote_signer_status_disconnect_incomplete">İmzalama uygulamasının bağlantısı kesilemedi. Tekrar deneyin.</string>
     <string name="remote_signer_status_ended">Eşleştirme sona erdi. İmzalamaya devam etmek için yeniden eşleştir.</string>
     <string name="remote_signer_action_retry">Yeniden bağlantı deneyin</string>
     <string name="remote_signer_action_review">İzinler</string>

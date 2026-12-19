@@ -113,6 +113,13 @@ class RemoteSignerScreenshotTest : ShotsComposeTest() {
             SettingsList { remoteSignerAccountItems(actions(RemoteSignerHealth.Paired)) }
         }
 
+    @Test fun accountDisconnectIncompleteAmoled() {
+        capture("remote_signer_account_disconnect_incomplete_amoled") {
+            SettingsList { remoteSignerAccountItems(actions(RemoteSignerHealth.DisconnectIncomplete)) }
+        }
+        composeRule.onNodeWithTag("remote_signer.account.disconnect").assertIsDisplayed()
+    }
+
     /** At 200% text, every expanded permission can scroll into view and the approval stays reachable. */
     @Test fun accountPermissionReviewRtlLargeText() {
         val permissions = FakeRemoteSignerSession().reviewPermissions()
