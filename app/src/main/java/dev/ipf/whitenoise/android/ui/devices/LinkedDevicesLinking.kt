@@ -151,7 +151,12 @@ internal fun LazyListScope.linkedDevicesLinking(
     // Nothing is offered before the roster is read, except the way back into a link already under way.
     val unlinked = state.roster?.hasOtherDevices == false
     if (underWay || unlinked) {
-        val detail = if (underWay) R.string.link_device_in_progress else R.string.link_device_this_detail
+        val detail =
+            when (linking.newDevice) {
+                NewDeviceLinkStateFfi.WaitingForAnswer -> R.string.link_device_waiting_other_title
+                is NewDeviceLinkStateFfi.Comparing -> R.string.link_device_compare_title
+                else -> if (underWay) R.string.link_device_in_progress else R.string.link_device_this_detail
+            }
         item(key = "link-this-device") {
             LinkThisDeviceRow(R.string.link_device_this_title, detail, !linking.busy, onLinkThisDevice)
         }

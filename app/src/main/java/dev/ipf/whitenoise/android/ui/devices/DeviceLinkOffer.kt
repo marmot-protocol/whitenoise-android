@@ -176,18 +176,42 @@ internal fun DeviceLinkOfferDialog(
 }
 
 /**
- * The chat list's reminder for the active account after Not now. Link this device opens the linking steps over the
- * app; Dismiss ends the reminder, and linking stays available from Settings.
+ * A comparison belongs to the active account even if linking started in Settings or the reminder was dismissed.
+ * Resume through the protected link screen, which reads the current state and shows the emoji only there.
  */
 @Composable
 internal fun DeviceLinkReminder(appState: WhiteNoiseAppState) {
     val accountIdHex = appState.linkOfferAccount()?.takeIf { linkedDevicesAvailable() } ?: return
     val offers = remember { DeviceLinkOffers.shared(appState.appContext) }
-    if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Reminder) {
+    val linkingFor by offers.linkingAccount.collectAsState()
+    if (linkingFor == accountIdHex) return
+    val watcher = appState.deviceLinkRequests
+    val account = appState.activeAccountRef
+    if (account != null && watcher.snapshots[account]?.newDevice is NewDeviceLinkStateFfi.Comparing) {
+        DeviceLinkComparisonBanner {
+            val stillActive = appState.activeAccountRef == account && appState.linkOfferAccount() == accountIdHex
+            if (stillActive && !watcher.blocked && appState.deviceLinkRequests === watcher) {
+                offers.openLinking(accountIdHex, startIfNeeded = false)
+            }
+        }
+    } else if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Reminder) {
         DeviceLinkReminderBanner(
             onLink = { offers.openLinking(accountIdHex) },
             onDismiss = { offers.clear(accountIdHex) },
         )
+    }
+}
+
+/** Announces the next step without exposing the comparison code on Chats. */
+@Composable
+internal fun DeviceLinkComparisonBanner(onCompare: () -> Unit) {
+    DeviceLinkNoticeBanner(
+        text = stringResource(R.string.link_device_comparison_ready),
+        announce = true,
+    ) {
+        TextButton(onClick = onCompare) {
+            Text(stringResource(R.string.link_device_compare_title))
+        }
     }
 }
 

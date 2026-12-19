@@ -48,10 +48,13 @@ internal class DeviceLinkOffers(
     /** The durable repair receipt for this account. Use under account lifetime on the native IO dispatcher. */
     fun repair(accountIdHex: String) = DeviceLinkRepair(preferences, accountIdHex)
 
-    /** Opens the linking steps for [accountIdHex] because the user asked to link this device. */
-    fun openLinking(accountIdHex: String) {
+    /** Opens the steps for [accountIdHex]. Resuming a comparison must never start a replacement request. */
+    fun openLinking(
+        accountIdHex: String,
+        startIfNeeded: Boolean = true,
+    ) {
         if (stage(accountIdHex) == DeviceLinkOfferStage.Offer) postpone(accountIdHex)
-        startRequested = true
+        startRequested = startIfNeeded
         activeAccount.value = accountIdHex
     }
 

@@ -13,6 +13,22 @@
         ]
       },
       {
+        "surface": "Linked devices: R.string.link_device_compare_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+        "anchor": "R.string.link_device_compare_title",
+        "test_ids": [
+          "SET-061"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.link_device_comparison_ready",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+        "anchor": "R.string.link_device_comparison_ready",
+        "test_ids": [
+          "SET-061"
+        ]
+      },
+      {
         "surface": "Linked devices: R.string.link_device_this_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
         "anchor": "R.string.link_device_this_title",
@@ -58,6 +74,23 @@
         ]
       },
       {
+        "surface": "DeviceFullScreenDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+        "anchor": "fun DeviceFullScreenDialog(",
+        "test_ids": [
+          "ACC-025",
+          "SET-061"
+        ]
+      },
+      {
+        "surface": "DeviceLinkComparisonBanner",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+        "anchor": "fun DeviceLinkComparisonBanner(",
+        "test_ids": [
+          "SET-061"
+        ]
+      },
+      {
         "surface": "DeviceLinkOfferDialog",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
         "anchor": "fun DeviceLinkOfferDialog(",
@@ -70,15 +103,6 @@
         "surface": "DeviceLinkOfferHost",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
         "anchor": "fun DeviceLinkOfferHost(",
-        "test_ids": [
-          "ACC-025",
-          "SET-061"
-        ]
-      },
-      {
-        "surface": "DeviceLinkOffers.observedStage",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
-        "anchor": "fun DeviceLinkOffers.observedStage(",
         "test_ids": [
           "ACC-025",
           "SET-061"
@@ -104,6 +128,15 @@
         ]
       },
       {
+        "surface": "DeviceLinkOffers.observedStage",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
+        "anchor": "fun DeviceLinkOffers.observedStage(",
+        "test_ids": [
+          "ACC-025",
+          "SET-061"
+        ]
+      },
+      {
         "surface": "DeviceLinkReminder",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
         "anchor": "fun DeviceLinkReminder(",
@@ -116,15 +149,6 @@
         "surface": "DeviceLinkReminderBanner",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
         "anchor": "fun DeviceLinkReminderBanner(",
-        "test_ids": [
-          "ACC-025",
-          "SET-061"
-        ]
-      },
-      {
-        "surface": "DeviceFullScreenDialog",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt",
-        "anchor": "fun DeviceFullScreenDialog(",
         "test_ids": [
           "ACC-025",
           "SET-061"
