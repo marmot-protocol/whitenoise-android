@@ -13,6 +13,7 @@ internal fun ConversationController.cancelAttachmentTransfer(
     // A Cancel changes the native phase, so the card reads it again; replaced rather than removed, so a read in
     // flight is dropped.
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
+    attachmentTransfers.supersedeNativeOutcomeRead("$messageIdHex#$attachmentIndex")
     transferRequest?.let { appState.attachmentInstallerHandoffs.cancel(it) }
     val onNativeResult =
         attachmentTransfers.cancel(

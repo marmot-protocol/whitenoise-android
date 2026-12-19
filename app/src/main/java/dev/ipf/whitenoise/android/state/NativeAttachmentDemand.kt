@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.PolicyBlockReasonFfi
 import dev.ipf.whitenoise.android.media.sandbox.MediaRefusalLedger
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
@@ -19,6 +20,18 @@ private val NATIVE_TRANSFER_DELIBERATE_RETRY_STATES =
         // Only download-again readmits a storage-parked body at once; an explicit request leaves it parked.
         AttachmentTransferStateFfi.STORAGE_BLOCKED,
     )
+
+/**
+ * True when MDK requires `downloadAttachmentAgain` (deliberate user recovery) rather than `requestExplicitAttachment`:
+ * terminal/cancelled/removed/storage-parked transfers, and persisted automatic `POLICY_BLOCKED(SIZE_LIMIT)` rows whose
+ * `size_blocked_max` restriction ordinary explicit promotion refuses to clear.
+ */
+internal fun isDeliberateRetryTransferState(
+    state: AttachmentTransferStateFfi,
+    policyBlockReason: PolicyBlockReasonFfi? = null,
+): Boolean =
+    state in NATIVE_TRANSFER_DELIBERATE_RETRY_STATES ||
+        (state == AttachmentTransferStateFfi.POLICY_BLOCKED && policyBlockReason == PolicyBlockReasonFfi.SIZE_LIMIT)
 
 /** Host action intent; observing or joining native work never authorizes a retry-budget reset. */
 internal enum class AttachmentDemandIntent {
@@ -52,15 +65,19 @@ internal suspend fun WhiteNoiseAppState.requestAttachmentRetry(request: Attachme
     val resolved = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
     if (hasNativeAttachment(resolved)) return
     marmotIo {
+        var outcome: NativeTransferOutcome? = null
         val state =
             requestNativeInteractiveAttachment(
                 request.accountRef,
                 request.groupIdHex,
                 target.toFfi(),
                 AttachmentDemandIntent.Retry,
-            )
+            ) { outcome = it }
         if (state in NATIVE_TRANSFER_TERMINAL_FAILURES) {
-            throw NativeAttachmentTerminalException(requireNotNull(state))
+            throw NativeAttachmentTerminalException(
+                requireNotNull(state),
+                policyBlockReason = outcome?.policyBlockReason,
+            )
         }
     }
 }
@@ -71,12 +88,45 @@ internal suspend fun MarmotInterface.requestNativeDemand(
     target: AttachmentLocalTargetFfi,
     automatic: Boolean,
     intent: AttachmentDemandIntent,
-): AttachmentTransferStateFfi? =
+): NativeTransferOutcome? =
     if (automatic) {
-        requestAutomaticAttachment(request.accountRef, request.groupIdHex, target).status.state
+        requestAutomaticAttachment(request.accountRef, request.groupIdHex, target).status.let {
+            NativeTransferOutcome(it.state, it.policyBlockReason)
+        }
     } else {
-        requestNativeInteractiveAttachment(request.accountRef, request.groupIdHex, target, intent)
+        requestNativeInteractiveAttachmentOutcome(request.accountRef, request.groupIdHex, target, intent)
     }
+
+/** Reads native admission outcome after idempotent demand, preserving any typed policy-block reason. */
+internal suspend fun MarmotInterface.requestNativeInteractiveAttachmentOutcome(
+    accountRef: String,
+    groupIdHex: String,
+    target: AttachmentLocalTargetFfi,
+    demandIntent: AttachmentDemandIntent,
+): NativeTransferOutcome? {
+    val snapshot = attachmentTransferSnapshot(accountRef, groupIdHex, listOf(target)).items.single()
+    var admittedOutcome: NativeTransferOutcome? = null
+    val state =
+        requestInteractiveAttachmentDemand(
+            current = snapshot.state,
+            demandIntent = demandIntent,
+            requestExplicit = {
+                requestExplicitAttachment(accountRef, groupIdHex, target)
+                nativeDemandAdmissionOutcome(accountRef, groupIdHex, target)
+                    .also { admittedOutcome = it }
+                    .state
+            },
+            retryTerminal = {
+                downloadAttachmentAgain(accountRef, groupIdHex, target)
+                    ?: throw IOException("native attachment demand was rejected")
+                nativeDemandAdmissionOutcome(accountRef, groupIdHex, target)
+                    .also { admittedOutcome = it }
+                    .state
+            },
+            currentPolicyBlockReason = snapshot.policyBlockReason,
+        )
+    return admittedOutcome ?: state?.let { NativeTransferOutcome(it, snapshot.policyBlockReason) }
+}
 
 /** Reads native admission state after idempotent demand so an already-ready transfer never waits for another update. */
 internal suspend fun MarmotInterface.requestNativeInteractiveAttachment(
@@ -84,51 +134,53 @@ internal suspend fun MarmotInterface.requestNativeInteractiveAttachment(
     groupIdHex: String,
     target: AttachmentLocalTargetFfi,
     demandIntent: AttachmentDemandIntent,
-): AttachmentTransferStateFfi? =
-    requestInteractiveAttachmentDemand(
-        current = attachmentTransferSnapshot(accountRef, groupIdHex, listOf(target)).items.single().state,
-        demandIntent = demandIntent,
-        requestExplicit = {
-            requestExplicitAttachment(accountRef, groupIdHex, target)
-            nativeDemandAdmissionState(accountRef, groupIdHex, target)
-        },
-        retryTerminal = {
-            downloadAttachmentAgain(accountRef, groupIdHex, target)
-                ?: throw IOException("native attachment demand was rejected")
-            nativeDemandAdmissionState(accountRef, groupIdHex, target)
-        },
-    )
+    onOutcome: (NativeTransferOutcome) -> Unit = {},
+): AttachmentTransferStateFfi? {
+    val outcome = requestNativeInteractiveAttachmentOutcome(accountRef, groupIdHex, target, demandIntent)
+    outcome?.let(onOutcome)
+    return outcome?.state
+}
 
 /** Refused admission cannot create a host waiter with no future native update to await. */
-private suspend fun MarmotInterface.nativeDemandAdmissionState(
+private suspend fun MarmotInterface.nativeDemandAdmissionOutcome(
     accountRef: String,
     groupIdHex: String,
     target: AttachmentLocalTargetFfi,
-): AttachmentTransferStateFfi {
-    val fresh = attachmentTransferSnapshot(accountRef, groupIdHex, listOf(target)).items.single().state
-    if (fresh == AttachmentTransferStateFfi.NOT_REQUESTED) {
+): NativeTransferOutcome {
+    val fresh = attachmentTransferSnapshot(accountRef, groupIdHex, listOf(target)).items.single()
+    if (fresh.state == AttachmentTransferStateFfi.NOT_REQUESTED) {
         throw NativeAttachmentNotAdmittedException()
     }
-    return fresh
+    return NativeTransferOutcome(fresh.state, fresh.policyBlockReason)
 }
 
 /**
  * Separates joining current demand from a deliberate retry of terminal work.
  * The caller must supply retry permission from a deliberate user action, not
  * infer that permission from an Android worker's attempt count or native state.
+ * A persisted automatic `POLICY_BLOCKED(SIZE_LIMIT)` row is cleared via [retryTerminal]
+ * (`downloadAttachmentAgain`) for both explicit [AttachmentDemandIntent.Join] and
+ * [AttachmentDemandIntent.Retry] taps so a tap before idle probing settles still downloads
+ * in one tap, while background [AttachmentDemandIntent.Observe] leaves it untouched.
  */
 internal suspend fun requestInteractiveAttachmentDemand(
     current: AttachmentTransferStateFfi,
     demandIntent: AttachmentDemandIntent,
     requestExplicit: suspend () -> AttachmentTransferStateFfi?,
     retryTerminal: suspend () -> AttachmentTransferStateFfi?,
-): AttachmentTransferStateFfi? =
-    when {
+    currentPolicyBlockReason: PolicyBlockReasonFfi? = null,
+): AttachmentTransferStateFfi? {
+    val automaticSizeBlocked =
+        current == AttachmentTransferStateFfi.POLICY_BLOCKED &&
+            currentPolicyBlockReason == PolicyBlockReasonFfi.SIZE_LIMIT
+    return when {
         demandIntent == AttachmentDemandIntent.Observe && current != AttachmentTransferStateFfi.NOT_REQUESTED -> current
-        demandIntent != AttachmentDemandIntent.Retry && current in NATIVE_TRANSFER_DELIBERATE_RETRY_STATES -> current
-        current in NATIVE_TRANSFER_DELIBERATE_RETRY_STATES -> retryTerminal()
+        automaticSizeBlocked -> retryTerminal()
+        demandIntent != AttachmentDemandIntent.Retry && isDeliberateRetryTransferState(current) -> current
+        isDeliberateRetryTransferState(current) -> retryTerminal()
         else -> requestExplicit()
     }
+}
 
 /**
  * Runs [acquire]. When MDK refused it by policy or never admitted it, and the user tapped the attachment, runs it once
@@ -145,9 +197,12 @@ internal suspend fun <T> acquireOrRecoverByTap(
     } catch (
         @Suppress("TooGenericExceptionCaught") refused: Exception,
     ) {
-        val recoverable =
-            refused is NativeAttachmentNotAdmittedException ||
-                (refused as? NativeAttachmentTerminalException)?.state == AttachmentTransferStateFfi.POLICY_BLOCKED
+        val terminal = refused as? NativeAttachmentTerminalException
+        val automaticPolicyBlocked =
+            terminal != null &&
+                terminal.state == AttachmentTransferStateFfi.POLICY_BLOCKED &&
+                terminal.demandRevision?.automaticDemand != false
+        val recoverable = refused is NativeAttachmentNotAdmittedException || automaticPolicyBlocked
         if (!recoverable || !tapped()) throw refused
         acquire(true)
     }

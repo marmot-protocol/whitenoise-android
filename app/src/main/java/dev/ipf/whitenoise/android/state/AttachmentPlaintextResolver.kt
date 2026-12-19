@@ -320,6 +320,8 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
                     acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
                         downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
                     }
+                    // Notify mounted idle tiles even when durable work finishes in MDK retention without L1/L2 writes.
+                    bumpMediaCacheRevision()
                 }
                 AttachmentAcquisitionOutcome.NativeRetained(qualifiedRequest)
             }
