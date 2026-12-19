@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.audio
 import android.app.Activity
 import android.app.Service
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.SystemClock
 import android.util.Log
 import dev.ipf.whitenoise.android.AppRevision
@@ -21,6 +22,16 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val DIAGNOSTIC_BARRIER_TIMEOUT_SECONDS = 5L
 private const val DICTATION_DIAGNOSTICS_DIRECTORY = "dictation-diagnostics"
 
+/** Unwraps any Activity or Service (including ContextWrappers around them) while preserving test wrappers. */
+internal fun nonLeakingStorageContext(context: Context): Context {
+    var current: Context? = context
+    while (current != null) {
+        if (current is Activity || current is Service) return context.applicationContext ?: context
+        current = (current as? ContextWrapper)?.baseContext
+    }
+    return context
+}
+
 /** A process-wide diagnostic sink; capture and speech callbacks never perform disk IO. */
 internal object DictationDiagnostics {
     @Volatile private var storageContext: Context? = null
@@ -36,21 +47,24 @@ internal object DictationDiagnostics {
     fun attach(context: Context) {
         recorder?.close()
         recorder = null
-        storageContext = if (context is Activity || context is Service) context.applicationContext else context
+        storageContext = nonLeakingStorageContext(context)
         activeSession = 0
         enabled = false
     }
 
+    /** Updates recording consent and initializes the background recorder lazily only when enabled. */
     @Synchronized
     fun setEnabled(enabled: Boolean) {
-        this.enabled = enabled
         if (enabled) {
             ensureRecorder()?.setEnabled(true)
+            this.enabled = true
         } else {
+            this.enabled = false
             recorder?.setEnabled(false)
         }
     }
 
+    /** Appends one correlated dictation diagnostic event to Logcat and, when enabled, the private recorder. */
     fun record(event: String) {
         val correlated = "$event active_session=$activeSession uptime_ms=${SystemClock.elapsedRealtime()}"
         // Release builds reach Logcat only while the person has local diagnostics turned on.
@@ -61,8 +75,10 @@ internal object DictationDiagnostics {
     /** Called on the export IO dispatcher; a barrier includes accepted events before the snapshot. */
     fun snapshot(): Map<String, ByteArray> = ensureRecorder()?.snapshot().orEmpty()
 
+    /** Clears retained dictation diagnostic files on disk, resolving storage lazily if not yet initialized. */
     fun clear(): Boolean = ensureRecorder()?.clear() ?: false
 
+    /** Returns the attached recorder, constructing it lazily with an off-main directory provider. */
     @Synchronized
     private fun ensureRecorder(): DictationDiagnosticRecorder? =
         recorder ?: storageContext?.let { context ->

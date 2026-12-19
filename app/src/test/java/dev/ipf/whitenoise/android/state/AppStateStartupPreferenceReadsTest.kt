@@ -54,11 +54,13 @@ class AppStateStartupPreferenceReadsTest {
         /** Keeps holders that ask for the application context on this recorder. */
         override fun getApplicationContext(): Context = this
 
+        /** Records the calling thread whenever `filesDir` is resolved. */
         override fun getFilesDir(): File {
             filesDirCallThreads += Thread.currentThread()
             return filesDirOverride ?: super.getFilesDir()
         }
 
+        /** Records the calling thread whenever `noBackupFilesDir` is resolved. */
         override fun getNoBackupFilesDir(): File {
             noBackupFilesDirCallThreads += Thread.currentThread()
             return noBackupFilesDirOverride ?: super.getNoBackupFilesDir()
@@ -107,15 +109,21 @@ class AppStateStartupPreferenceReadsTest {
                 accounts = emptyList(),
                 activeAccountRef = null,
             )
+        assertFalse(lazyFieldInitialized(state, "publicJpegPreviewPreferences\$delegate"))
+        assertFalse(lazyFieldInitialized(state, "remoteGiphyAutoLoadPreferences\$delegate"))
+        assertFalse(lazyFieldInitialized(state, "conversationDictationPreferences\$delegate"))
+        assertFalse(lazyFieldInitialized(state, "localGroupDeleteCleanupJournal\$delegate"))
+        context.noBackupFilesDirCallThreads.clear()
+        state.schedulePendingLocalGroupDeleteCleanup()
         shadowOf(Looper.getMainLooper()).idle()
         val unexpected = context.openers.filterKeys { it !in FIRST_SCREEN_FILES + OPENED_UNREAD_FILES }
         assertEquals("opened on the main thread before the first frame", emptyMap<String, String>(), unexpected)
         assertEquals(FIRST_SCREEN_FILES, context.readers.keys.toSet())
         assertEquals(FIRST_SCREEN_FILES + OPENED_UNREAD_FILES, context.openers.keys.toSet())
-        assertFalse(lazyFieldInitialized(state, "publicJpegPreviewPreferences\$delegate"))
-        assertFalse(lazyFieldInitialized(state, "remoteGiphyAutoLoadPreferences\$delegate"))
-        assertFalse(lazyFieldInitialized(state, "conversationDictationPreferences\$delegate"))
-        assertFalse(lazyFieldInitialized(state, "localGroupDeleteCleanupJournal\$delegate"))
+        assertTrue(
+            "cleanup scheduling must not resolve noBackupFilesDir on main",
+            context.noBackupFilesDirCallThreads.none { it === Thread.currentThread() },
+        )
         // Values remain identical on first access after lazy initialization.
         assertFalse(state.publicJpegPreviewPreferences.enabled("alice"))
         assertTrue(state.conversationDictationPreferences.current().pauseOtherAudio)
@@ -126,12 +134,7 @@ class AppStateStartupPreferenceReadsTest {
     fun diagnosticsAttachAndBindDeferFileSystemAccessOffMainUntilFirstUse() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val mainThread = Thread.currentThread()
-        val context =
-            RecordingContext(
-                base = app,
-                filesDirOverride = tempFolder.newFolder("files"),
-                noBackupFilesDirOverride = tempFolder.newFolder("no-backup"),
-            )
+        val context = recordingTempContext(app)
         resetPerformanceDiagnosticsForTest()
         try {
             DictationDiagnostics.attach(context)
@@ -143,7 +146,7 @@ class AppStateStartupPreferenceReadsTest {
 
             DictationDiagnostics.setEnabled(true)
             DmCreationDiagnostics.setEnabled(true)
-            PerformanceDiagnostics.start()
+            val perfStatus = PerformanceDiagnostics.start()
             assertTrue(
                 "enabling must not read filesDir on main",
                 context.filesDirCallThreads.none { it === mainThread },
@@ -158,14 +161,16 @@ class AppStateStartupPreferenceReadsTest {
             val trace = PerformanceDiagnostics.begin(PerformanceOperation.TEXT_SEND)
             PerformanceDiagnostics.record(trace, PerformancePhase.ACCEPTED, elapsedMs = 2L)
 
-            val dictationSnapshot = DictationDiagnostics.snapshot()
-            val dmSnapshot = DmCreationDiagnostics.snapshot()
+            assertTrue(DictationDiagnostics.snapshot().keys.any { it.endsWith(".jsonl") })
+            assertTrue(DmCreationDiagnostics.snapshot().keys.any { it.endsWith(".jsonl") })
             val perfBytes = PerformanceDiagnostics.storedLogForExport()
-            assertTrue(dictationSnapshot.keys.any { it.endsWith(".jsonl") })
-            assertTrue(dmSnapshot.keys.any { it.endsWith(".jsonl") })
-            assertNotNull(perfBytes)
-            assertTrue(perfBytes!!.decodeToString().contains("op=text_send"))
-            assertTrue("filesDir must resolve off main", context.filesDirCallThreads.isNotEmpty())
+            if (perfStatus.available) {
+                assertNotNull(perfBytes)
+                assertTrue(perfBytes!!.decodeToString().contains("op=text_send"))
+                assertTrue("filesDir must resolve off main", context.filesDirCallThreads.isNotEmpty())
+            } else {
+                assertEquals(null, perfBytes)
+            }
             assertTrue("filesDir must never resolve on main", context.filesDirCallThreads.none { it === mainThread })
             assertTrue("noBackupFilesDir must resolve off main", context.noBackupFilesDirCallThreads.isNotEmpty())
             assertTrue(
@@ -173,13 +178,114 @@ class AppStateStartupPreferenceReadsTest {
                 context.noBackupFilesDirCallThreads.none { it === mainThread },
             )
         } finally {
-            DictationDiagnostics.attach(app)
-            DmCreationDiagnostics.attach(app)
-            resetPerformanceDiagnosticsForTest()
-            PerformanceDiagnostics.bind(app)
+            restoreDefaultDiagnostics(app)
         }
     }
 
+    /** Events recorded before [PerformanceDiagnostics.bind] replay to disk off-main once bound (#5663). */
+    @Test
+    fun performanceDiagnosticsPreBindEventsReplayOffMainOnceBound() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val mainThread = Thread.currentThread()
+        val context = recordingTempContext(app)
+        resetPerformanceDiagnosticsForTest()
+        try {
+            val status = PerformanceDiagnostics.start()
+            val trace = PerformanceDiagnostics.begin(PerformanceOperation.APP_START)
+            PerformanceDiagnostics.record(trace, PerformancePhase.ACCEPTED, elapsedMs = 1L)
+            PerformanceDiagnostics.bind(context)
+            assertTrue(
+                "bind with active session must not read filesDir on main",
+                context.filesDirCallThreads.none { it === mainThread },
+            )
+            val exported = PerformanceDiagnostics.storedLogForExport()
+            if (status.available) {
+                assertNotNull(exported)
+                assertTrue(exported!!.decodeToString().contains("op=app_start"))
+                assertTrue(context.filesDirCallThreads.isNotEmpty())
+            } else {
+                assertEquals(null, exported)
+            }
+        } finally {
+            restoreDefaultDiagnostics(app)
+        }
+    }
+
+    /** Disabled post-restart export/clear and unstarted wipes still handle retained disk files (#5663, #5398). */
+    @Test
+    fun disabledPriorSessionExportClearAndUnstartedWipeWorkOffMain() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val mainThread = Thread.currentThread()
+        val filesRoot = tempFolder.newFolder()
+        val noBackupRoot = tempFolder.newFolder()
+        val now = System.currentTimeMillis()
+        File(noBackupRoot, "dictation-diagnostics").apply {
+            mkdirs()
+            File(this, "dictation-current.jsonl").writeText("""{"event":"session_started","time_ms":$now}""" + "\n")
+        }
+        File(noBackupRoot, "dm-create-diagnostics").apply {
+            mkdirs()
+            File(this, "dm-create-current.jsonl").writeText("""{"operation":"dm_create_open","time_ms":$now}""" + "\n")
+        }
+        File(filesRoot, "diagnostics").apply {
+            mkdirs()
+            File(this, "performance-session.log").writeText("schema=2 op=app_start phase=accepted\n")
+        }
+        val context = RecordingContext(app, filesDirOverride = filesRoot, noBackupFilesDirOverride = noBackupRoot)
+        resetPerformanceDiagnosticsForTest()
+        try {
+            DictationDiagnostics.attach(context)
+            DmCreationDiagnostics.attach(context)
+            PerformanceDiagnostics.bind(context)
+            assertTrue(context.filesDirCallThreads.isEmpty())
+            assertTrue(context.noBackupFilesDirCallThreads.isEmpty())
+
+            assertTrue(DictationDiagnostics.snapshot().keys.any { it.endsWith(".jsonl") })
+            assertTrue(DmCreationDiagnostics.snapshot().keys.any { it.endsWith(".jsonl") })
+            assertNotNull(PerformanceDiagnostics.storedLogForExport())
+            assertTrue(context.filesDirCallThreads.none { it === mainThread })
+            assertTrue(context.noBackupFilesDirCallThreads.none { it === mainThread })
+
+            assertTrue(DictationDiagnostics.clear())
+            assertTrue(DmCreationDiagnostics.clear())
+            assertTrue(PerformanceDiagnostics.clearStoredLog())
+
+            // Unstarted wipe removes directories directly without initializing lazy recorders (#5398).
+            File(noBackupRoot, "dictation-diagnostics/dictation-current.jsonl").writeText("retained\n")
+            File(noBackupRoot, "dm-create-diagnostics/dm-create-current.jsonl").writeText("retained\n")
+            File(filesRoot, "diagnostics/performance-session.log").writeText("retained\n")
+            DictationDiagnostics.attach(context)
+            DmCreationDiagnostics.attach(context)
+            resetPerformanceDiagnosticsForTest()
+            PerformanceDiagnostics.bind(context)
+            assertTrue(DictationDiagnostics.wipe(noBackupRoot))
+            assertTrue(DmCreationDiagnostics.wipe(noBackupRoot))
+            assertTrue(PerformanceDiagnostics.clearStoredLog(wipeFilesDir = filesRoot))
+            assertFalse(File(noBackupRoot, "dictation-diagnostics").exists())
+            assertFalse(File(noBackupRoot, "dm-create-diagnostics").exists())
+            assertFalse(File(filesRoot, "diagnostics").exists())
+        } finally {
+            restoreDefaultDiagnostics(app)
+        }
+    }
+
+    /** Creates an isolated recording context backed by temporary files and no-backup directories. */
+    private fun recordingTempContext(app: Context): RecordingContext =
+        RecordingContext(
+            base = app,
+            filesDirOverride = tempFolder.newFolder(),
+            noBackupFilesDirOverride = tempFolder.newFolder(),
+        )
+
+    /** Restores process-wide diagnostics singletons back onto the application context after a test. */
+    private fun restoreDefaultDiagnostics(app: Context) {
+        DictationDiagnostics.attach(app)
+        DmCreationDiagnostics.attach(app)
+        resetPerformanceDiagnosticsForTest()
+        PerformanceDiagnostics.bind(app)
+    }
+
+    /** Inspects a Kotlin `by lazy` backing field without forcing lazy initialization. */
     private fun lazyFieldInitialized(
         target: Any,
         fieldName: String,

@@ -1,7 +1,5 @@
 package dev.ipf.whitenoise.android.diagnostics
 
-import android.app.Activity
-import android.app.Service
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
@@ -13,6 +11,7 @@ import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticRecorder
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticStore
+import dev.ipf.whitenoise.android.audio.nonLeakingStorageContext
 import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -195,7 +194,7 @@ internal object DmCreationDiagnostics {
         enabled = false
         recorder?.close()
         recorder = null
-        storageContext = if (context is Activity || context is Service) context.applicationContext else context
+        storageContext = nonLeakingStorageContext(context)
         synchronized(pendingFrames) { pendingFrames.clear() }
     }
 
@@ -251,6 +250,7 @@ internal object DmCreationDiagnostics {
         return ensureRecorder()?.clear() ?: false
     }
 
+    /** Returns the attached recorder, constructing it lazily with an off-main directory provider. */
     @Synchronized
     private fun ensureRecorder(): DictationDiagnosticRecorder? =
         recorder ?: storageContext?.let { context ->

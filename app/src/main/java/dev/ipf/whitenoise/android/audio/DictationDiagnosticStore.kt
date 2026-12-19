@@ -21,6 +21,7 @@ internal class DictationDiagnosticStore(
     private val retentionMillis: Long = DIAGNOSTIC_RETENTION_MILLIS,
     private val filePrefix: String = "dictation",
 ) {
+    /** Builds a store targeting an already-resolved [directory], preserving direct call sites and tests. */
     constructor(
         directory: File,
         buildRevision: String,

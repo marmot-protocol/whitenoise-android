@@ -1,8 +1,7 @@
 package dev.ipf.whitenoise.android.diagnostics
 
-import android.app.Activity
-import android.app.Service
 import android.content.Context
+import dev.ipf.whitenoise.android.audio.nonLeakingStorageContext
 import dev.ipf.whitenoise.android.core.deleteDirectorySafely
 import java.io.File
 import java.io.IOException
@@ -132,7 +131,7 @@ internal class LazyPerformanceDiagnosticFileStore {
             if (store != null || storageContext != null) {
                 false
             } else {
-                storageContext = if (context is Activity || context is Service) context.applicationContext else context
+                storageContext = nonLeakingStorageContext(context)
                 true
             }
         }
