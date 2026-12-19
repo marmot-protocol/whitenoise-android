@@ -127,16 +127,21 @@ class AppLockPasscodeOwnerTest {
             assertEquals(PasscodeVerifyOutcome.Verified, subject.verifyAttempt("615029"))
         }
 
-    /** Failed checkpoint and reservation writes preserve the live countdown without a boot count. */
+    /** Seed a live 30-second wait with a boot counter that can become available later. */
+    private suspend fun beginWaitWithoutBootCount(): Pair<AppLockPasscodeOwner, FailingCommits> {
+        boot = null
+        val prefs = FailingCommits(context.getSharedPreferences("no-boot", Context.MODE_PRIVATE), failuresLeft = 0)
+        val subject = owner(prefs)
+        assertTrue(subject.saveNewPasscode("615029", AppLockPasscodeKind.Pin))
+        repeat(5) { assertTrue(subject.verifyAttempt("102938") is PasscodeVerifyOutcome.Incorrect) }
+        return subject to prefs
+    }
+
+    /** Failed reservation and checkpoint writes cannot restart the wait. */
     @Test
     fun failedThrottleWritesNeverRestartTheWait() =
         runBlocking {
-            boot = null
-            val prefs = FailingCommits(context.getSharedPreferences("no-boot", Context.MODE_PRIVATE))
-            prefs.failuresLeft = 0
-            val subject = owner(prefs)
-            assertTrue(subject.saveNewPasscode("615029", AppLockPasscodeKind.Pin))
-            repeat(5) { assertTrue(subject.verifyAttempt("102938") is PasscodeVerifyOutcome.Incorrect) }
+            val (subject, prefs) = beginWaitWithoutBootCount()
             now += 10_000L
             prefs.failuresLeft = 1
             subject.checkpointLockoutOnBackground()
@@ -147,11 +152,29 @@ class AppLockPasscodeOwnerTest {
             assertEquals(PasscodeVerifyOutcome.Verified, subject.verifyAttempt("615029"))
         }
 
+    /** Recovering the boot count cannot restart a wait, including when its first write fails. */
+    @Test
+    fun intermittentBootCountKeepsTheOriginalDeadline() =
+        runBlocking {
+            val (subject, prefs) = beginWaitWithoutBootCount()
+            now += 10_000L
+            boot = 2
+            prefs.failuresLeft = 1
+            assertEquals(PasscodeStoreStatus.StorageUnavailable, subject.readStatus())
+            boot = null
+            assertEquals(PasscodeVerifyOutcome.LockedOut(20_000L), subject.verifyAttempt("615029"))
+            boot = 2
+            assertEquals(PasscodeVerifyOutcome.LockedOut(20_000L), subject.verifyAttempt("615029"))
+            boot = null
+            now += 20_000L
+            assertEquals(PasscodeVerifyOutcome.Verified, subject.verifyAttempt("615029"))
+        }
+
     /** Two failed commits leave an uncertain policy. A new process must verify the persisted policy. */
     @Test
     fun uncertainPolicyStaysCoveredUntilRestartAndFreshVerification() =
         runBlocking {
-            val prefs = FailingCommits(passcodePreferences()).apply { failuresLeft = 2 }
+            val prefs = FailingCommits(passcodePreferences(), failuresLeft = 2)
             val lock = controller(prefs)
             assertFalse(lock.disableAppLock())
             assertTrue(lock.screenVisible)
@@ -522,27 +545,20 @@ class AppLockPasscodeOwnerTest {
 
     private class FailingCommits(
         private val backing: SharedPreferences,
+        var failuresLeft: Int = 1,
     ) : SharedPreferences by backing {
-        var failuresLeft = 1
-
         override fun edit(): SharedPreferences.Editor {
             val editor = backing.edit()
             return object : SharedPreferences.Editor by editor {
                 override fun putBoolean(
                     key: String,
                     value: Boolean,
-                ): SharedPreferences.Editor =
-                    apply {
-                        editor.putBoolean(key, value)
-                    }
+                ): SharedPreferences.Editor = apply { editor.putBoolean(key, value) }
 
                 override fun putString(
                     key: String,
                     value: String?,
-                ): SharedPreferences.Editor =
-                    apply {
-                        editor.putString(key, value)
-                    }
+                ): SharedPreferences.Editor = apply { editor.putString(key, value) }
 
                 /** Model a preferences failure after the in-memory snapshot has already changed. */
                 override fun commit(): Boolean {

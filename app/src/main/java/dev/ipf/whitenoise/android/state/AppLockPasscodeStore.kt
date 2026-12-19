@@ -79,7 +79,7 @@ internal class AppLockPasscodeOwner(
                         val boot = bootCount()
                         val eval = throttle.evaluate(loaded.record.throttle, now, boot)
                         if (eval.needsReanchorPersistence) {
-                            if (!persistRecord(loaded.record.copy(throttle = eval.reanchoredState))) {
+                            if (!persistThrottle(loaded.record.copy(throttle = eval.reanchoredState))) {
                                 return@withLock PasscodeStoreStatus.StorageUnavailable
                             }
                         }
@@ -132,7 +132,7 @@ internal class AppLockPasscodeOwner(
                 val now = elapsedRealtime()
                 val boot = bootCount()
                 val eval = throttle.evaluate(record.throttle, now, boot)
-                if (eval.needsReanchorPersistence && !persistRecord(record.copy(throttle = eval.reanchoredState))) {
+                if (eval.needsReanchorPersistence && !persistThrottle(record.copy(throttle = eval.reanchoredState))) {
                     return@withLock PasscodeVerifyOutcome.StorageUnavailable
                 }
                 if (eval.remainingMillis > 0L) {
@@ -140,10 +140,9 @@ internal class AppLockPasscodeOwner(
                 }
                 val reservedThrottle = throttle.reserveAttempt(record.throttle, now, boot)
                 val reservedRecord = record.copy(throttle = reservedThrottle)
-                if (!persistRecord(reservedRecord)) {
+                if (!persistThrottle(reservedRecord)) {
                     return@withLock PasscodeVerifyOutcome.StorageUnavailable
                 }
-                throttle.onThrottlePersisted(reservedThrottle)
                 val matched =
                     runCatching { crypto.verify(candidate, record.verifier) }
                         .getOrElse { return@withLock PasscodeVerifyOutcome.StorageUnavailable }
@@ -189,7 +188,7 @@ internal class AppLockPasscodeOwner(
                 val loaded = readRecord() as? ReadResult.Ok ?: return@withLock
                 val updated =
                     throttle.checkpoint(loaded.record.throttle, elapsedRealtime(), bootCount()) ?: return@withLock
-                if (persistRecord(loaded.record.copy(throttle = updated))) throttle.onThrottlePersisted(updated)
+                persistThrottle(loaded.record.copy(throttle = updated))
             }
         }
     }
@@ -215,6 +214,13 @@ internal class AppLockPasscodeOwner(
         } else {
             ReadResult.Error
         }
+    }
+
+    /** Advance the in-process timer only for a durable reservation, checkpoint or boot-count change. */
+    private fun persistThrottle(record: PasscodeStoredRecord): Boolean {
+        if (!persistRecord(record)) return false
+        throttle.onThrottlePersisted(record.throttle)
+        return true
     }
 
     /** Commit the verifier and retry state together before releasing the attempt mutex. */
