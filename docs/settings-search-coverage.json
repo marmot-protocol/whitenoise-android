@@ -1075,6 +1075,9 @@
     "DevicePrivacy": {
       "catalog_id": "home.PrivacySecurity"
     },
+    "AppLock": {
+      "catalog_id": "DevicePrivacy.device_authentication"
+    },
     "DiagnosticsImprovements": {
       "catalog_id": "DevicePrivacy.diagnostics"
     },
