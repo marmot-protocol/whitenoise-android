@@ -293,13 +293,23 @@ internal class NotificationOpenCompletion(
     ) {
         val target = attempt.target
         val requestId = attempt.requestId
+        val resolvedGroupIdHex = chatItem.group.groupIdHex
+        val resolvedTarget =
+            if (resolvedGroupIdHex.equals(target.groupIdHex, ignoreCase = true)) {
+                target
+            } else {
+                target.copy(groupIdHex = resolvedGroupIdHex)
+            }
         if (rejectUnavailablePin(attempt)) return
         if (target.replyDraft != null) state.routing = true
-        appState.notificationReplyDraftHandoff.stage(target)
+        appState.notificationReplyDraftHandoff.stage(resolvedTarget)
         // Capture the dismissal boundary synchronously before opening, then retire cards off-main so
         // route publication never stalls behind NotificationManager Binder IPC or retry sleeps.
         NotificationRouteTrace.tracePhase(requestId, NotificationRouteTraceSection.COMMIT_DISMISS) {
             appState.dismissNotificationRouteCardsAsync(target.accountRef, target.groupIdHex)
+            if (!resolvedGroupIdHex.equals(target.groupIdHex, ignoreCase = true)) {
+                appState.dismissNotificationRouteCardsAsync(target.accountRef, resolvedGroupIdHex)
+            }
         }
         if (rejectUnavailablePin(attempt)) return
         // Keep ownership pinned for every open produced by this account-switch
@@ -319,7 +329,7 @@ internal class NotificationOpenCompletion(
                     notificationRouteTraceRequestId = requestId,
                     pinnedAccountRef = pinnedAccountRef,
                     notificationReadThroughMessageId = target.messageIdHex,
-                    notificationTarget = target.toLandingTarget(),
+                    notificationTarget = resolvedTarget.toLandingTarget(),
                 ),
         )
         state.routing = false

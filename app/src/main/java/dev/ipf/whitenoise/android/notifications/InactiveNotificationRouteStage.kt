@@ -81,6 +81,8 @@ internal suspend fun <T> runInactiveNotificationRouteStage(
                 when (outcome) {
                     is NotificationMessageDirectLoadOutcome.OpenConversation ->
                         NotificationMessagePreloadState.Ready(outcome.item)
+                    NotificationMessageDirectLoadOutcome.Unavailable ->
+                        NotificationMessagePreloadState.Unavailable
                     NotificationMessageDirectLoadOutcome.AwaitChatList ->
                         NotificationMessagePreloadState.Failed
                 }

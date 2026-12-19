@@ -374,7 +374,14 @@ internal fun MainShell(
         transition.createRequestTokenMinted ?: 0L
     }
 
+    fun retirePendingNotificationOnUserNavigation() {
+        val pending = inboundNotificationTarget ?: return
+        if (notificationRoute.routing) return
+        onNotificationTargetHandled(pending, inboundNotificationRequestId)
+    }
+
     fun commitExplicitConversationOpen(chatId: String) {
+        retirePendingNotificationOnUserNavigation()
         shellStateHolder.pendingStagedShareOpen = null
         supersedePendingTtsDestinationNavigation()
         shellNavState =
@@ -1629,6 +1636,7 @@ internal fun MainShell(
                                     onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
                                     onOpenSettings = {
+                                        retirePendingNotificationOnUserNavigation()
                                         firstRunHelpRoot = null
                                         supersedePendingTtsDestinationNavigation()
                                         chatListReturnHeadSnap = resetChatListReturnHeadSnap()

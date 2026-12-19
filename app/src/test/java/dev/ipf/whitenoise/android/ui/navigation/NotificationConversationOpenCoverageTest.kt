@@ -88,8 +88,8 @@ class NotificationConversationOpenCoverageTest {
         val source = mainShellSource().replace(Regex("\\s+"), " ")
         val commit = commitSource().replace(Regex("\\s+"), " ")
         assertTrue(
-            "the commit must capture the card's message",
-            "notificationTarget = target.toLandingTarget()" in commit,
+            "the commit must capture the card's message under the resolved conversation id",
+            "notificationTarget = resolvedTarget.toLandingTarget()" in commit,
         )
         assertTrue(
             "the screen must receive the captured pairing, not the read-through cursor",
@@ -207,6 +207,7 @@ class NotificationConversationOpenCoverageTest {
         val load = reads.between("suspend fun loadMessage(", "private fun retryAfterActivation")
         val readyStep = "is NotificationMessagePreloadState.Ready -> completion.commit(attempt, preloadState.item)"
         val readyOpen = load.indexOf(readyStep)
+        val unavailablePreload = load.indexOf("NotificationMessagePreloadState.Unavailable ->")
         val failedPreload = load.indexOf("NotificationMessagePreloadState.Failed ->")
         val activeRetry = load.indexOf("shouldRetryNotificationMessageLoadAfterActivation(", startIndex = failedPreload)
         val retryCall = load.indexOf("retryAfterActivation(attempt)", startIndex = activeRetry)
@@ -215,6 +216,10 @@ class NotificationConversationOpenCoverageTest {
         // rather than the route claiming the conversation is gone (#2580).
         val spentRetry = load.indexOf("completion.releaseInconclusive(attempt)", startIndex = retryCall)
         assertTrue("the ready preload must open the conversation", readyOpen in 0 until failedPreload)
+        assertTrue(
+            "an authoritatively unavailable preload must abandon to the chat list",
+            unavailablePreload in readyOpen until failedPreload,
+        )
         assertTrue("a failed inactive preload must retry after activation", activeRetry > failedPreload)
         assertTrue("a spent retry must release the routing overlay", spentRetry > retryCall)
         val retry = reads.between("private fun retryAfterActivation(", "private suspend fun readTarget")

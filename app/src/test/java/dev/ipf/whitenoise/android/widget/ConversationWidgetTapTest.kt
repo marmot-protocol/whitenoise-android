@@ -98,12 +98,25 @@ class ConversationWidgetTapTest {
         assertNull(handedOff(root))
     }
 
+    /** An upgraded conversation resolves to its authenticated ReInit successor instead of falling back to root. */
+    @Test fun anUpgradedChatOpensItsAuthenticatedSuccessor() {
+        val successor = "99".repeat(32)
+        val details = NotificationRouteHarness.groupDetails()
+        val upgradedDetails = details.copy(group = details.group.copy(groupIdHex = successor))
+        val root = tapWhileTheAppStarts(groupDetails = { _, _ -> upgradedDetails }) {}
+
+        assertEquals(NotificationTarget(ACCOUNT, successor, null, NotificationTargetKind.MESSAGE), handedOff(root))
+    }
+
     /**
      * Taps a row of widget [WIDGET] for [ACCOUNT]'s chat while the app is not running. [whileStarting] runs during
      * the wait for the app to start, which then lists only [listed].
      */
     private fun tapWhileTheAppStarts(
         listed: String = ACCOUNT,
+        groupDetails: (String, String) -> dev.ipf.marmotkit.GroupDetailsFfi = { _, _ ->
+            NotificationRouteHarness.groupDetails()
+        },
         whileStarting: suspend () -> Unit,
     ): Intent {
         val row =
@@ -115,7 +128,7 @@ class ConversationWidgetTapTest {
         return runBlocking {
             widgetTapIntent(context, row, keyguard) {
                 whileStarting()
-                startedState(listed)
+                startedState(listed, groupDetails)
             }
         }
     }
@@ -131,10 +144,15 @@ class ConversationWidgetTapTest {
     }
 
     /** A started app whose runtime lists [listed] and still holds the tapped chat. */
-    private fun startedState(listed: String): WhiteNoiseAppState =
+    private fun startedState(
+        listed: String,
+        groupDetails: (String, String) -> dev.ipf.marmotkit.GroupDetailsFfi = { _, _ ->
+            NotificationRouteHarness.groupDetails()
+        },
+    ): WhiteNoiseAppState =
         context.widgetTestState(
             accounts = { listOf(testAccount(listed, "f".repeat(64))) },
-            groupDetails = { _, _ -> NotificationRouteHarness.groupDetails() },
+            groupDetails = groupDetails,
         )
 
     /** The chat target the main screen reads from [root], or null when it carries none it can trust. */
