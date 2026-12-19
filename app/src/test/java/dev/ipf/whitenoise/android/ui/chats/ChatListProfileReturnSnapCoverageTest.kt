@@ -28,7 +28,7 @@ class ChatListProfileReturnSnapCoverageTest {
             "profile capture must not substitute the unfiltered controller head",
             "controller.items.firstOrNull()?.id" in presentProfileBody,
         )
-        val routing = File(mainShellSource().parentFile, "MainShellRouting.kt").readText()
+        val routing = File(mainShellSource().parentFile, "ProfileLastMessageReveal.kt").readText()
         val openGroupFromProfileBlock =
             routing.requiredSection(
                 start = "fun MainShellStateHolder.profileOpenGroupAction(",

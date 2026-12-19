@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
 import android.os.SystemClock
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,7 +15,6 @@ import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.ui.chats.SearchNavigationOwner
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
-import dev.ipf.whitenoise.android.ui.conversation.canonicalMessageId
 import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 
 internal data class ConversationOpenContext(
@@ -46,60 +44,6 @@ internal data class ConversationOpenContext(
     // the active-ref flip without recreation.
     val pinnedAccountRef: String? = null,
 )
-
-/**
- * The open context for a conversation opened from the profile sheet. A group-context profile's
- * latest-message row supplies [focusMessageId] (#4892); every other profile action opens plainly.
- * The request id continues [previousFocusRequestId], the id series of the currently open context,
- * exactly like [MainShellStateHolder]'s list opens: a separate counter would collide with search
- * opens in the same mounted chat, and the focus effect would never rerun. Continuing the series
- * also lets the conversation land the same message again when the row is used twice.
- */
-internal fun profileConversationOpenContext(
-    focusMessageId: String?,
-    previousFocusRequestId: Long,
-): ConversationOpenContext =
-    if (focusMessageId == null) {
-        ConversationOpenContext()
-    } else {
-        ConversationOpenContext(
-            focusMessageId = canonicalMessageId(focusMessageId),
-            focusFromSearch = true,
-            focusMessageRequestId = previousFocusRequestId + 1L,
-        )
-    }
-
-/**
- * The shell's profile-sheet conversation open (#635, jump form #4892), extracted from MainShell
- * so the reveal above can ride along without growing that composable. [commitExplicitConversationOpen]
- * is MainShell's local nav-state commit, passed in because it owns the saveable nav state.
- */
-internal fun MainShellStateHolder.profileOpenGroupAction(
-    surfaceState: ConversationSurfaceState,
-    chatListReturnHeadSnap: MutableState<ChatListReturnHeadSnapState>,
-    commitExplicitConversationOpen: (String) -> Unit,
-    clearPresentedProfile: () -> Unit,
-): (ChatListItem, Boolean, String?) -> Unit =
-    { item, justCreated, focusMessageId ->
-        chatListReturnHeadSnap.value = openGroupFromProfileSheet(chatListReturnHeadSnap.value)
-        commitExplicitConversationOpen(item.group.groupIdHex)
-        // `justCreated` is true only for freshly-created DMs; group creation and
-        // existing-DM opens pass false. Reuse that DM-only invariant for the
-        // open-time subtitle hint (#998).
-        selectedChatJustCreated.value = justCreated
-        selectedChatOpenedAsDmHint.value = justCreated
-        val target =
-            conversationRoute(
-                item,
-                profileConversationOpenContext(
-                    focusMessageId,
-                    selectedChatOpenContext.value.focusMessageRequestId,
-                ),
-            )
-        surfaceState.revealForProfileJump(this@profileOpenGroupAction, target, focusMessageId)
-        dispatchShellNav(ShellNavEvent.OpenConversation(target))
-        clearPresentedProfile()
-    }
 
 /** Rechecks live shell destinations before a staged first-run invite opens the chooser. */
 internal fun WhiteNoiseAppState.canShareFromChats(

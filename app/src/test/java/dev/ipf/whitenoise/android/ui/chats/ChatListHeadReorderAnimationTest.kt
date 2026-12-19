@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -535,6 +536,67 @@ class ChatListHeadReorderAnimationTest {
         composeRule.runOnIdle { assertEquals(listOf("C"), openedIds) }
     }
 
+    /** A swap below the viewport leaves visible rows responsive. */
+    @Test fun offscreenReorderKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() {
+        assertOffscreenReorderKeepsRowsInteractive(0, listOf(12..15))
+    }
+
+    /** The unchanged suffix also stays responsive when a swap is above it. */
+    @Test fun reorderAboveViewportKeepsStationaryRowsInteractiveUntilTheViewportApproachesIt() {
+        assertOffscreenReorderKeepsRowsInteractive(12, listOf(3..6))
+    }
+
+    /** Two separate moves in one projection keep visible rows between them tappable. */
+    @Test fun twoOffscreenReordersInOneProjectionKeepStationaryRowsTappable() {
+        assertOffscreenReorderKeepsRowsInteractive(8, listOf(2..4, 17..19))
+    }
+
+    /** A second projection keeps the stationary gap while the first move is still settling. */
+    @Test fun twoPendingOffscreenReordersAcrossProjectionsKeepStationaryRowsTappable() {
+        assertOffscreenReorderKeepsRowsInteractive(8, listOf(2..4), listOf(17..19))
+    }
+
+    /** Taps a stationary row, then moves the viewport into the still-pending placement. */
+    private fun assertOffscreenReorderKeepsRowsInteractive(
+        visibleIndex: Int,
+        vararg projections: List<IntRange>,
+    ) {
+        val initial = (0 until 24).map { "chat$it" }
+        var itemIds by mutableStateOf(initial)
+        val openedIds = mutableListOf<String>()
+        composeRule.setContent {
+            Box(Modifier.height(rowHeight * 4)) {
+                ChatListHeadReorderMotionHarness(
+                    itemIds = itemIds,
+                    listState = rememberLazyListState(initialFirstVisibleItemIndex = visibleIndex),
+                    rowHeight = rowHeight,
+                    onOpen = openedIds::add,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        for (changes in projections) {
+            composeRule.runOnUiThread {
+                val next = itemIds.toMutableList()
+                for (range in changes) next.subList(range.first, range.last + 1).reverse()
+                itemIds = next
+            }
+            repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+        }
+        val stationaryRow = initial[visibleIndex + 1]
+        composeRule.onNodeWithTag(chatListHeadReorderRowTag(stationaryRow)).performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.runOnIdle { assertEquals(listOf(stationaryRow), openedIds) }
+
+        val finalMove = projections.last().last()
+        composeRule.onNodeWithTag(CHAT_LIST_HEAD_REORDER_LIST_TAG).performScrollToIndex(finalMove.first)
+        composeRule.mainClock.advanceTimeBy(32L)
+        composeRule.onNodeWithTag(chatListHeadReorderRowTag(initial[finalMove.last])).assertIsNotEnabled()
+    }
+
     @Test fun removedRowExposesNoStaleSemanticsWhileItsOldSlotIsReused() {
         var itemIds by mutableStateOf(listOf("A", "B", "C"))
         val openedIds = mutableListOf<String>()
@@ -619,6 +681,7 @@ private fun headDemotionTargetIndex(
             )
         }
 
+/** Uses the production correction, placement and pointer owners around keyed test rows. */
 @Composable
 @Suppress("LongMethod") // Production-equivalent motion, gate, boundary, and click wiring belong in one harness.
 internal fun ChatListHeadReorderMotionHarness(
@@ -667,14 +730,6 @@ internal fun ChatListHeadReorderMotionHarness(
         },
         resumeBaseline = resumeBaseline,
     )
-    val headReorderInProgress =
-        rememberChatListHeadReorderGate(
-            activeHeadId = itemIds.firstOrNull(),
-            datasetKey = datasetKey,
-            isActiveList = true,
-            scrollCorrectionInProgress = scrollCorrectionInProgress,
-            resumeBaseline = resumeBaseline,
-        )
     val rowPlacementDurationMillis =
         rememberChatListRowPlacementDurationMillis(
             orderedRowIds = itemIds,
@@ -683,17 +738,33 @@ internal fun ChatListHeadReorderMotionHarness(
             headPromotionEligible = { listState.firstVisibleItemIndex == 0 && !listState.isScrollInProgress },
             resumeBaseline = resumeBaseline,
         )
-    val rowPlacementInProgress =
+    val rowPlacement =
         rememberChatListRowPlacementGate(
             orderedRowIds = itemIds,
             pinnedBoundaryIndex = pinnedCount,
             leadingItemCount = leadingItemCount,
             placementDurationMillis = rowPlacementDurationMillis,
             resumeEpoch = resumeBaseline.epoch,
+            listState = listState,
         )
-    val interactionsEnabled = !headReorderInProgress && !rowPlacementInProgress
+    val headReorderInProgress =
+        rememberChatListHeadReorderGate(
+            activeHeadId = itemIds.firstOrNull(),
+            datasetKey = datasetKey,
+            isActiveList = true,
+            scrollCorrectionInProgress = scrollCorrectionInProgress,
+            placementStartedOutsideViewport = rowPlacement.startedOutsideViewport,
+            resumeBaseline = resumeBaseline,
+        )
+    val interactionsEnabled = !headReorderInProgress && !rowPlacement.inProgress
     SideEffect { onRowsComposed(itemIds, interactionsEnabled) }
-    LazyColumn(modifier = Modifier.testTag(CHAT_LIST_HEAD_REORDER_LIST_TAG), state = listState) {
+    LazyColumn(
+        modifier =
+            Modifier
+                .testTag(CHAT_LIST_HEAD_REORDER_LIST_TAG)
+                .cancelPointersAcrossChatListMotion(interactionsEnabled),
+        state = listState,
+    ) {
         repeat(leadingItemCount) { leadingIndex ->
             item(key = "leading-$leadingIndex") { Box(Modifier.fillMaxWidth().height(rowHeight)) }
         }

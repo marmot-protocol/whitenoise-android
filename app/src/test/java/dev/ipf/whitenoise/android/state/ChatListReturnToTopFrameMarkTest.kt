@@ -13,6 +13,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -110,6 +111,51 @@ class ChatListReturnToTopFrameMarkTest {
                 "a replaced window set supersedes every frame of the old one",
                 controller.chatListFrameSuperseded(ChatListFrameMark(windows, shown)),
             )
+        } finally {
+            controller.onCleared()
+            subscriptions.closeAll()
+            bindScope.cancel()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    /** A head remains ready when a replacement outside the selected view has yet to publish. */
+    @Test
+    fun installedHeadWaitsForItsOwnProjectionAndIgnoresUnrelatedViewReplacements() {
+        val chats = ChatListViewFfi.CHATS
+        val archived = ChatListViewFfi.ARCHIVED
+        val pinned = notificationChatListRow().copy(groupIdHex = "aa".repeat(32), pinned = true)
+        val group = notificationChatListRow().copy(groupIdHex = "bb".repeat(32))
+        val rows = listOf(pinned, group)
+        val subscriptions = DroppedChatSubscriptions(pinned, group)
+        val controller =
+            testChatsController(chatListTestAppState(testRecoveryDiagnostics(), subscriptions.liveSubscriptions))
+        val bindScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        bindScope.launch { controller.bind(ConversationTimelineTestIds.ACCOUNT_REF) }
+        try {
+            awaitChatListCondition { subscriptions.first.nextUpdateStarted.isCompleted && controller.items.size == 2 }
+            val windows = checkNotNull(controller.chatListWindows)
+            subscriptions.first.emitRows(rows, hasMoreBefore = true)
+            awaitChatListCondition {
+                windows.installed(chats)?.hasMoreBefore == true &&
+                    controller.chatListFramePresented(ChatListFrameMark(windows, windows.currentRevision))
+            }
+            assertTrue(checkNotNull(controller.chatListHeadTarget(chats)).needsReturn)
+
+            subscriptions.first.emitRows(rows)
+            awaitWithoutAdvancingTime { windows.installed(chats)?.hasMoreBefore == false }
+            val pending = checkNotNull(controller.chatListHeadTarget(chats))
+            assertFalse(pending.needsReturn)
+            assertNull(controller.chatListHeadReadiness(chats, pending.mark))
+            awaitChatListCondition {
+                controller.chatListHeadReadiness(chats, pending.mark) == ChatListHeadReadiness.Presented
+            }
+            assertNull(controller.chatListHeadTarget(chats))
+
+            subscriptions.archived.emitRows(emptyList())
+            awaitWithoutAdvancingTime { windows.installed(archived)?.sequence == 1uL }
+            assertFalse(controller.chatListFramePresented(ChatListFrameMark(windows, windows.currentRevision)))
+            assertEquals(ChatListHeadReadiness.Presented, controller.chatListHeadReadiness(chats, pending.mark))
         } finally {
             controller.onCleared()
             subscriptions.closeAll()
