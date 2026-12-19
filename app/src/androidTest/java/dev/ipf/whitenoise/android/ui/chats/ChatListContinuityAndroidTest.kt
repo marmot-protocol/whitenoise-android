@@ -42,9 +42,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -68,6 +66,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.roundToInt
 
 /** Actual chat-list navigation and row ownership on an emulator, using local authoritative projections. */
 @PullRequestDeviceSmoke
@@ -178,19 +177,16 @@ class ChatListContinuityAndroidTest {
         val retainedPosition = scroll.value()
         assertTrue(retainedPosition > 0f)
         val label = rule.activity.getString(R.string.scroll_to_top)
-        rule.onNodeWithContentDescription(label).assertIsDisplayed()
+        val jump = rule.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode()
+        val tapX = (jump.positionOnScreen.x + jump.size.width / 2f).roundToInt()
+        val tapY = (jump.positionOnScreen.y + jump.size.height / 2f).roundToInt()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val jump = checkNotNull(device.wait(Until.findObject(By.desc(label).clickable(true)), 5_000))
-        val bounds = jump.visibleBounds
-        assertTrue(
-            "the visible Scroll to top button must accept a device tap",
-            device.click(bounds.centerX(), bounds.centerY()),
-        )
+        assertTrue("could not inject a device tap at ($tapX, $tapY)", device.click(tapX, tapY))
         try {
             rule.waitUntil(5_000) { fixture.requested.isCompleted }
         } catch (timeout: ComposeTimeoutException) {
             throw AssertionError(
-                "No head request for tap at $bounds. Scroll $retainedPosition to ${scroll.value()}.",
+                "No head request for tap at ($tapX, $tapY). Scroll $retainedPosition to ${scroll.value()}.",
                 timeout,
             )
         }
