@@ -53,6 +53,12 @@ object AudioWaveformExtractor {
 
     private val cache = LruCache<String, FloatArray>(CACHE_MAX_ENTRIES)
 
+    /** Releases cached waveform arrays under memory pressure. */
+    internal fun trimMemory(trim: dev.ipf.whitenoise.android.media.PresentationMemoryTrim) {
+        val warm = trim == dev.ipf.whitenoise.android.media.PresentationMemoryTrim.WARM
+        cache.trimToSize(if (warm) CACHE_MAX_ENTRIES / 2 else 0)
+    }
+
     /** Decode a local recording into a swept [ephemeralDir], with optional provenance from its owning draft. */
     internal suspend fun decode(
         file: File,

@@ -48,7 +48,7 @@ internal fun ConversationViewportRestorationEffects(
     val currentInputs by rememberUpdatedState(inputs)
     val currentCallbacks by rememberUpdatedState(callbacks)
     LaunchedEffect(viewport, owner) {
-        snapshotFlow { viewport.readingLayoutInfo().viewportSize.height }.collect { height ->
+        snapshotFlow { viewport.readingHeightPx() }.collect { height ->
             owner.onViewportHeight(height, currentInputs.presentation, currentCallbacks.navigation)
         }
     }

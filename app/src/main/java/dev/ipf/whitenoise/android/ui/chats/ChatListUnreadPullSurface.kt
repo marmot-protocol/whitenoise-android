@@ -99,6 +99,33 @@ private class UnreadPullDragState {
         originProgress = 0f
         releaseGeneration++
     }
+
+    /** Resets pull-drag state immediately when switching folder/search scope without tearing down the list. */
+    suspend fun reset(
+        offset: Animatable<Float, *>,
+        restOffset: Float,
+    ) {
+        dragging = false
+        seedProgress = 0f
+        originProgress = 0f
+        if (offset.value != restOffset) offset.snapTo(restOffset)
+    }
+
+    /** Routes one pull-gesture distance sample to either snapped drag offset or release settle. */
+    fun onDistance(
+        distance: Float,
+        offset: Animatable<Float, *>,
+        restOffset: Float,
+        threshold: Float,
+        scope: kotlinx.coroutines.CoroutineScope,
+    ) {
+        if (distance > 0f) {
+            val target = step(distance, offset.value, restOffset, threshold)
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(target) }
+        } else {
+            end()
+        }
+    }
 }
 
 /** The pointer viewport stays stationary while the body follows the resisted pull. */
@@ -110,6 +137,7 @@ internal fun ChatListUnreadPullSurface(
     gestureEnabled: Boolean,
     atTop: () -> Boolean,
     onUnreadOnlyChange: (Boolean) -> Unit,
+    resetKey: Any? = null,
     status: @Composable () -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -124,12 +152,16 @@ internal fun ChatListUnreadPullSurface(
     val restOffset = if (active) effectivePillHeight else 0f
     val drag = remember { UnreadPullDragState() }
     val offset = remember { Animatable(restOffset) }
+    var pillShown by remember { mutableStateOf(active) }
+    LaunchedEffect(resetKey) {
+        pillShown = active
+        drag.reset(offset, restOffset)
+    }
     LaunchedEffect(drag.dragging, restOffset, drag.releaseGeneration) {
         if (!drag.dragging) {
             offset.animateTo(restOffset, spring(dampingRatio = 1f, stiffness = UNREAD_PULL_RETURN_STIFFNESS))
         }
     }
-    var pillShown by remember { mutableStateOf(active) }
     val pillExiting by remember(offset) { derivedStateOf { offset.value > UNREAD_PILL_DISMISS_EPSILON } }
     val showPill = active || (pillShown && pillExiting)
     SideEffect { pillShown = showPill }
@@ -157,14 +189,7 @@ internal fun ChatListUnreadPullSurface(
                 atTop = atTop,
                 thresholdPx = threshold,
                 scopeKey = unreadOnly,
-                onDistance = { distance ->
-                    if (distance > 0f) {
-                        val target = drag.step(distance, offset.value, restOffset, threshold)
-                        scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(target) }
-                    } else {
-                        drag.end()
-                    }
-                },
+                onDistance = { drag.onDistance(it, offset, restOffset, threshold, scope) },
                 onThreshold = { haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                 onActivate = { onUnreadOnlyChange(!unreadOnly) },
             ),

@@ -552,17 +552,24 @@ private const val AGENT_STREAM_FINAL_KIND = 1209uL
 private const val CLOCK_RECHECK_SECONDS = 60uL
 private const val MILLIS_PER_SECOND = 1_000uL
 
+private val NeverExpiredPreviewState: State<Boolean> = androidx.compose.runtime.mutableStateOf(false)
+
 /** Owns a visible row's deadline timer and recomputes from wall time every foreground transition. */
 @Composable
 internal fun rememberChatPreviewExpired(preview: ChatListMessagePreviewFfi?): State<Boolean> {
+    // Almost all rows have no disappearing-message deadline; avoid spawning a lifecycle coroutine per row.
+    val retentionSeconds = preview?.retentionSeconds
+    if (retentionSeconds == null || retentionSeconds == 0uL || preview.retentionExpiresAt == null) {
+        return NeverExpiredPreviewState
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     return produceState(preview.previewExpired(unixSeconds()), preview, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val now = unixSeconds()
                 value = preview.previewExpired(now)
-                val expiry = preview?.retentionExpiresAt
-                if (preview?.retentionSeconds == null || preview.retentionSeconds == 0uL || expiry == null) {
+                val expiry = preview.retentionExpiresAt
+                if (expiry == null) {
                     awaitCancellation()
                 }
                 // Bounded periodic checks also handle wall-clock adjustments without overflowing milliseconds.

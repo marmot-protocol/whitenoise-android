@@ -80,6 +80,31 @@ object MediaInventory {
         synchronized(recordUrlCache) { recordUrlCache.clear() }
     }
 
+    /** Trims expendable inventory caches in response to platform memory pressure. */
+    internal fun trimMemory(trim: PresentationMemoryTrim) {
+        val target = if (trim == PresentationMemoryTrim.WARM) RECORD_CACHE_MAX_ENTRIES / 2 else 0
+        trimCache(recordCache, target)
+        trimCache(recordUrlCache, target)
+    }
+
+    /** Trims oldest entries from [cache] until at most [targetEntries] remain. */
+    private fun <V> trimCache(
+        cache: LinkedHashMap<RecordCacheKey, V>,
+        targetEntries: Int,
+    ) {
+        synchronized(cache) {
+            if (targetEntries <= 0) {
+                cache.clear()
+                return
+            }
+            val iterator = cache.entries.iterator()
+            while (cache.size > targetEntries && iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+    }
+
     /**
      * Typed buckets in timeline order (oldest first, as supplied). Videos,
      * voice, and files only ever come from attachments; images additionally

@@ -379,8 +379,9 @@ internal class AppProfilePresentations(
     @Suppress("MaxLineLength")
     internal fun cachedUserProfile(accountIdHex: String): UserProfileMetadataFfi? = synchronized(lock) { userProfiles[accountIdHex] }
 
+    /** Reads the cached profile presentation for [accountIdHex], subscribing only to that account's revision. */
     internal fun profilePresentation(accountIdHex: String): ProfilePresentation {
-        profileRevision
+        profileAccountRevisionForCompose(accountIdHex)
         cached(accountIdHex)?.let { return it }
         // Cache miss: never cross the FFI on the caller's thread — these
         // accessors run during composition. Materialize from local storage

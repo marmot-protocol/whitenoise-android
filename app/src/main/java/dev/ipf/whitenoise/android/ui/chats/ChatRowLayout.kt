@@ -19,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -279,6 +281,9 @@ internal fun ChatRowSelectionStrip(
     selectionMode: Boolean,
     selected: Boolean,
 ) {
+    var everEnteredSelection by remember { mutableStateOf(selectionMode) }
+    if (selectionMode && !everEnteredSelection) everEnteredSelection = true
+    if (!everEnteredSelection) return
     val animationsEnabled = rememberSystemAnimationsEnabled()
     val target = if (selectionMode) 1f else 0f
     val progress =

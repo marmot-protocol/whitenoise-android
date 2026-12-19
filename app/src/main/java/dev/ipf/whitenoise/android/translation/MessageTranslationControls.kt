@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -74,16 +75,21 @@ internal fun rememberMessageTranslationSource(
         }
     // Session epoch, failure and capacity are watched inside the effect rather than keyed in composition: every
     // bubble reads this, and one source's removal would otherwise recompose every visible message.
-    LaunchedEffect(source, session, choice, automaticEligible) {
-        session?.replyLanguage?.sourceChanged(messageId, source)
-        val enabled = automaticEligible && choice?.enabled == true
-        if (source == null || session == null || !enabled) return@LaunchedEffect
-        if (!OfflineTranslatorLanguageCatalog.supportsTarget(source.target)) return@LaunchedEffect
-        snapshotFlow { Triple(session.epoch, session.failure, session.capacityRevision) }.collect {
-            session.request(source, automatic = true)
+    val automaticEnabled = automaticEligible && choice?.enabled == true
+    if (session != null) {
+        SideEffect { session.replyLanguage.sourceChanged(messageId, source) }
+    }
+    if (session != null && source != null && automaticEnabled) {
+        LaunchedEffect(source, session, choice) {
+            if (!OfflineTranslatorLanguageCatalog.supportsTarget(source.target)) return@LaunchedEffect
+            snapshotFlow { Triple(session.epoch, session.failure, session.capacityRevision) }.collect {
+                session.request(source, automatic = true)
+            }
         }
     }
-    DisposableEffect(source, session) { onDispose { source?.let { session?.remove(it) } } }
+    if (source != null && session != null) {
+        DisposableEffect(source, session) { onDispose { session.remove(source) } }
+    }
     return source
 }
 

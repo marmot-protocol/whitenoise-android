@@ -242,6 +242,7 @@ private fun rememberTileProbedPhase(
     reference: MediaAttachmentReferenceFfi,
     probing: Boolean,
 ): AttachmentTransferStateFfi? {
+    if (!probing) return null
     val revision by controller.appState.mediaCacheRevision.collectAsStateWithLifecycle()
     val probed by produceState<AttachmentTransferStateFfi?>(
         null,
@@ -250,10 +251,9 @@ private fun rememberTileProbedPhase(
         attachmentIndex,
         reference.ciphertextSha256,
         reference.sourceEpoch,
-        probing,
         revision,
-    ) { value = if (probing) controller.attachmentNativeState(messageIdHex, attachmentIndex) else null }
-    return probed.takeIf { probing }
+    ) { value = controller.attachmentNativeState(messageIdHex, attachmentIndex) }
+    return probed
 }
 
 /** A tile whose own load stopped for lack of free space, for surfaces that draw Retry without a live transfer. */

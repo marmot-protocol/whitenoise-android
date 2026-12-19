@@ -431,11 +431,7 @@ internal fun ChatsScreen(
         }
     val scopedSourceList =
         remember(sourceList, globalSearchState.chatTypeFilters, globalSearchState.chatFilters, effectiveFolderChatIds) {
-            globalSearchScopedChats(
-                sourceList,
-                globalSearchState,
-                effectiveFolderChatIds,
-            )
+            globalSearchScopedChats(sourceList, globalSearchState, effectiveFolderChatIds)
         }
     val messageSearchConstraints =
         remember(
@@ -445,7 +441,8 @@ internal fun ChatsScreen(
         ) {
             messageSearchConstraintsFor(globalSearchState)
         }
-    val globalSearchFolderOptions = accountFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
+    val searchFolders = if (globalSearchState.isOpen) accountFolders else emptyList()
+    val globalSearchFolderOptions = searchFolders.map { GlobalSearchFolderOption(it.id, chatFolderDisplayName(it)) }
     val globalSearchFolderNames =
         remember(globalSearchFolderOptions) { globalSearchFolderOptions.associate { it.id to it.name } }
     val selfLabel = stringResource(R.string.you)
@@ -1507,9 +1504,10 @@ internal fun ChatsScreen(
                     !otherScope && chatsActive() && !showNewChatFlow && !folderManagerOpen && !otherSheetOpen()
                 }
                 FirstRunTapEffect(appState, onWelcome, canRunWelcome, openNewMessageFlow) { newChatFlowLaunch = it }
-                key(appState.activeAccountRef, appState.runtimeGeneration, selectedFolderId, searchOpen) {
+                key(appState.activeAccountRef, appState.runtimeGeneration) {
                     val listEmpty = visibleItems.isEmpty()
-                    val emptyPageScroll = key(listEmpty, showArchived, unreadOnly) { rememberScrollState() }
+                    val emptyPageScroll =
+                        key(listEmpty, showArchived, unreadOnly, selectedFolderId, searchOpen) { rememberScrollState() }
                     val unreadRefreshPending = unreadOnly && completeUnreadSnapshot == null
                     val failedUnreadSnapshot = unreadOnly && unreadFilter.snapshot.readFailed
                     val loadingSource = controller.isLoading && sourceList.isEmpty()
@@ -1530,6 +1528,7 @@ internal fun ChatsScreen(
                             chatListState.unreadPullArmed(unreadOnly, listEmpty, hasEarlierChats, activeEmptyPageScroll)
                         },
                         onUnreadOnlyChange = { setUnreadOnly(it) },
+                        resetKey = selectedFolderId to searchOpen,
                         status = {
                             if (!failedUnreadSnapshot && unreadRefreshPending && !listEmpty) {
                                 CircularProgressIndicator(Modifier.size(16.dp).testTag("chats.unread_refresh"))
