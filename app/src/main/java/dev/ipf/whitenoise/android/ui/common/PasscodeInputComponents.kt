@@ -3,6 +3,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import android.app.Activity
+import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import androidx.annotation.StringRes
@@ -27,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,7 +42,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.PasscodeBiometricCipherResult
 import dev.ipf.whitenoise.android.PasscodeBiometricCryptoGate
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.state.APP_LOCK_PASSCODE_BIOMETRIC_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppLockPasscodeKind
 import dev.ipf.whitenoise.android.state.AppText
@@ -173,41 +172,41 @@ internal data class PasscodeLockoutDisplay(
  */
 @Composable
 internal fun rememberPasscodeLockoutDisplay(appLock: AppLockController): PasscodeLockoutDisplay {
-    val context = LocalContext.current
     val baseRemaining = appLock.passcode.lockoutRemainingMillis
     val anchor = appLock.passcode.lockoutAnchorElapsedRealtime
     var liveRemaining by remember(baseRemaining, anchor) {
         mutableLongStateOf(appLock.passcode.currentLockoutRemainingMillis())
     }
-    var announcement by remember { mutableStateOf<String?>(null) }
+    var announcedMillis by remember { mutableStateOf<Long?>(null) }
     var wasLockedOut by remember { mutableStateOf(liveRemaining > 0L) }
 
     LaunchedEffect(baseRemaining, anchor) {
         var current = appLock.passcode.currentLockoutRemainingMillis()
         liveRemaining = current
-        if (current > 0L) {
-            if (!wasLockedOut) {
-                wasLockedOut = true
-                announcement =
-                    context.getString(
-                        R.string.app_lock_passcode_lockout_announced,
-                        formatPasscodeLockoutDuration(current),
-                    )
-            }
-            while (current > 0L) {
-                delay((current - 1L) % LOCKOUT_SECOND_MS + 1L)
-                current = appLock.passcode.currentLockoutRemainingMillis()
-                liveRemaining = current
-            }
-            if (wasLockedOut) {
-                wasLockedOut = false
-                announcement = context.getString(R.string.app_lock_passcode_lockout_ended)
-            }
-        } else if (wasLockedOut) {
+        if (current > 0L && !wasLockedOut) {
+            wasLockedOut = true
+            announcedMillis = current
+        }
+        while (current > 0L) {
+            delay((current - 1L) % LOCKOUT_SECOND_MS + 1L)
+            current = appLock.passcode.currentLockoutRemainingMillis()
+            liveRemaining = current
+        }
+        if (wasLockedOut) {
             wasLockedOut = false
-            announcement = context.getString(R.string.app_lock_passcode_lockout_ended)
+            announcedMillis = 0L
         }
     }
+    val announcement =
+        when (val duration = announcedMillis) {
+            null -> null
+            0L -> stringResource(R.string.app_lock_passcode_lockout_ended)
+            else ->
+                stringResource(
+                    R.string.app_lock_passcode_lockout_announced,
+                    formatPasscodeLockoutDuration(duration),
+                )
+        }
     return PasscodeLockoutDisplay(liveRemaining, announcement)
 }
 
@@ -277,7 +276,7 @@ private class PasscodeBiometricOperation(
                             .Builder(host)
                             .setTitle(host.getString(title))
                             .setSubtitle(host.getString(subtitle))
-                            .setAllowedAuthenticators(APP_LOCK_PASSCODE_BIOMETRIC_AUTHENTICATORS)
+                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                             .setNegativeButton(host.getString(negativeLabel), host.mainExecutor) { _, _ ->
                                 finish(PasscodeBiometricFrameworkOutcome.Cancelled)
                             }.build()
