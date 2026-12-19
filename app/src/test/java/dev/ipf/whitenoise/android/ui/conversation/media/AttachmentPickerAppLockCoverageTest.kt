@@ -107,6 +107,7 @@ class AttachmentPickerAppLockCoverageTest {
     /** A contact selection after the screen moved to another chat is not attached there. */
     @Test fun contactResultAfterChatChangeIsDropped() = contacts().exercise(PickerOrdering.ChatChanged)
 
+    /** Fixture exercising the multi-photo picker contract. */
     private fun photos() =
         PickerFixture(
             composeRule,
@@ -116,6 +117,7 @@ class AttachmentPickerAppLockCoverageTest {
             listOf(Uri.parse("content://fixture/photo/2")),
         )
 
+    /** Fixture exercising the multi-document picker contract. */
     private fun documents() =
         PickerFixture(
             composeRule,
@@ -125,6 +127,7 @@ class AttachmentPickerAppLockCoverageTest {
             listOf(Uri.parse("content://fixture/document/2")),
         )
 
+    /** Fixture exercising the contact phone-row picker contract. */
     private fun contacts() =
         PickerFixture(
             composeRule,
@@ -136,9 +139,12 @@ class AttachmentPickerAppLockCoverageTest {
 }
 
 private val GUARDED_LAUNCHER_TOKEN = Regex("""(?<!@)`?rememberOriginGuardedResultLauncher`?""")
-private val RAW_LAUNCHER_CTOR = Regex("""\bOriginGuardedResultLauncher\s*(?:<[^>]+>)?\s*[{(]""")
-private val CHAIN_AFTER_LAUNCHER = Regex("""^(?:\.|\?\.|\?:|\bas\b)""")
+private val RAW_LAUNCHER_TOKEN = Regex("""\bOriginGuardedResultLauncher\b""")
+private val VAL_OR_VAR_TOKEN = Regex("""\b(?:val|var)\b""")
+private val LAMBDA_LABEL_PREFIX = Regex("""^(?:`[^`]+`|[A-Za-z_]\w*)@""")
+private val CHAIN_AFTER_LAUNCHER = Regex("""^(?:\.|\?\.|\?:|!!|\bas\b)""")
 
+/** Verifies every expected launcher is bound once via [rememberOriginGuardedResultLauncher] with recovery. */
 private fun allGuardedLaunchersHaveRecovery(
     source: String,
     expectedProperties: List<String>,
@@ -146,22 +152,116 @@ private fun allGuardedLaunchersHaveRecovery(
     val blanked = blankCommentsAndStrings(source)
     val bodyWithoutImports = blanked.lines().filterNot { it.trimStart().startsWith("import ") }.joinToString("\n")
     val totalTokens = GUARDED_LAUNCHER_TOKEN.findAll(bodyWithoutImports).count()
-    val hasRawCtor = RAW_LAUNCHER_CTOR.containsMatchIn(bodyWithoutImports)
-    return !hasRawCtor &&
+    return !hasRawLauncherConstructor(bodyWithoutImports) &&
         totalTokens == expectedProperties.size &&
         expectedProperties.all { property -> hasUniqueGuardedLauncherWithRecovery(bodyWithoutImports, property) }
 }
 
+/** Detects direct [OriginGuardedResultLauncher] constructor/SAM calls, skipping type annotations. */
+private fun hasRawLauncherConstructor(body: String): Boolean =
+    RAW_LAUNCHER_TOKEN.findAll(body).any { match ->
+        var cursor = skipWhitespace(body, match.range.last + 1)
+        if (cursor < body.length && body[cursor] == '<') {
+            cursor = skipBalancedTypeArgs(body, cursor)
+            cursor = skipWhitespace(body, cursor)
+        }
+        cursor = skipLambdaLabels(body, cursor)
+        cursor < body.length && (body[cursor] == '{' || body[cursor] == '(')
+    }
+
+/** Advances past a balanced `<...>` type argument list, ignoring `->` inside function types. */
+private fun skipBalancedTypeArgs(
+    body: String,
+    openAngleIndex: Int,
+): Int {
+    var cursor = openAngleIndex + 1
+    var depth = 1
+    while (cursor < body.length && depth > 0) {
+        when {
+            body[cursor] == '-' && cursor + 1 < body.length && body[cursor + 1] == '>' -> cursor += 2
+            body[cursor] == '<' -> {
+                depth += 1
+                cursor += 1
+            }
+            body[cursor] == '>' -> {
+                depth -= 1
+                cursor += 1
+            }
+            else -> cursor += 1
+        }
+    }
+    return cursor
+}
+
+/** Counts `val`/`var` declarations binding [propertyName], including balanced destructuring lists. */
+private fun countPropertyBindings(
+    body: String,
+    propertyName: String,
+): Int {
+    val nameInList = Regex("""\b`?$propertyName`?\b""")
+    val directName = Regex("""^`?$propertyName`?\b""")
+    return VAL_OR_VAR_TOKEN.findAll(body).count { match ->
+        val afterKeyword = skipWhitespace(body, match.range.last + 1)
+        when {
+            afterKeyword >= body.length -> false
+            body[afterKeyword] == '(' -> {
+                val close = skipBalancedParens(body, afterKeyword)
+                nameInList.containsMatchIn(body.substring(afterKeyword + 1, close.coerceAtMost(body.length)))
+            }
+            else -> directName.containsMatchIn(body.substring(afterKeyword))
+        }
+    }
+}
+
+/** Advances past a balanced `(...)` group starting at [openParenIndex]. */
+private fun skipBalancedParens(
+    body: String,
+    openParenIndex: Int,
+): Int {
+    var cursor = openParenIndex + 1
+    var depth = 1
+    while (cursor < body.length && depth > 0) {
+        when (body[cursor]) {
+            '(' -> depth += 1
+            ')' -> depth -= 1
+        }
+        cursor += 1
+    }
+    return cursor
+}
+
+/** Skips whitespace starting at [startIndex]. */
+private fun skipWhitespace(
+    body: String,
+    startIndex: Int,
+): Int {
+    var cursor = startIndex
+    while (cursor < body.length && body[cursor].isWhitespace()) cursor += 1
+    return cursor
+}
+
+/** Skips one or more lambda labels such as `picked@` and following whitespace. */
+private fun skipLambdaLabels(
+    body: String,
+    startIndex: Int,
+): Int {
+    var cursor = startIndex
+    while (cursor < body.length) {
+        val label = LAMBDA_LABEL_PREFIX.find(body.substring(cursor)) ?: break
+        cursor = skipWhitespace(body, cursor + label.value.length)
+    }
+    return cursor
+}
+
+/** Verifies [propertyName] is bound once with a direct `onLaunchUnavailable` recovery notice. */
 private fun hasUniqueGuardedLauncherWithRecovery(
     body: String,
     propertyName: String,
 ): Boolean {
-    val bindingPattern =
-        Regex("""\b(?:val|var)\s+(?:\([^)]*\b`?$propertyName`?\b[^)]*\)|`?$propertyName`?\b)""")
     val backtickedProperty = "`$propertyName`" in body
     val declarationPattern = Regex("""\bval\s+$propertyName\s*=\s*rememberOriginGuardedResultLauncher\s*\(""")
     val match =
-        if (!backtickedProperty && bindingPattern.findAll(body).count() == 1) {
+        if (!backtickedProperty && countPropertyBindings(body, propertyName) == 1) {
             declarationPattern.find(body)
         } else {
             null
@@ -182,12 +282,12 @@ private fun hasUniqueGuardedLauncherWithRecovery(
     return noTrailingChain && handler != null && presentsRecoveryNotice(handler)
 }
 
+/** Detects fallback chains (`.`, `?.`, `?:`, `!!`, `as`) after the launcher's trailing lambda. */
 private fun hasChainedReplacement(
     body: String,
     afterParensIndex: Int,
 ): Boolean {
-    var cursor = afterParensIndex
-    while (cursor < body.length && body[cursor].isWhitespace()) cursor += 1
+    var cursor = skipLambdaLabels(body, skipWhitespace(body, afterParensIndex))
     if (cursor < body.length && body[cursor] == '{') {
         var depth = 1
         cursor += 1
@@ -198,7 +298,7 @@ private fun hasChainedReplacement(
             }
             cursor += 1
         }
-        while (cursor < body.length && body[cursor].isWhitespace()) cursor += 1
+        cursor = skipWhitespace(body, cursor)
     }
     val remainder = if (cursor < body.length) body.substring(cursor) else ""
     return CHAIN_AFTER_LAUNCHER.containsMatchIn(remainder)
@@ -258,11 +358,27 @@ private val SILENT_HANDLER_FIXTURES =
         "if (false) { val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
             "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {} }\n" +
             "val (contactPickerLauncher) = listOf(Unit)",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val bypass = OriginGuardedResultLauncher<Array<String>> { }",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val bypass = OriginGuardedResultLauncher<Array<String>>({ })",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val(contactPickerLauncher) = listOf(otherLauncher)",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) {}\n" +
+            "val (cb: () -> Unit, contactPickerLauncher) = callback to otherLauncher",
+        "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+            "a, b, c, onLaunchUnavailable = { appState.present(R.string.contact_picker_unavailable) }) " +
+            "picked@{ }.takeIf { false } ?: otherLauncher",
     )
 
 private val DIRECT_PRESENT_LAMBDA =
     Regex("""^\{\s*appState\s*\.\s*present\s*\(\s*R\s*\.\s*string\s*\.\s*[A-Za-z_]\w*\s*\)\s*\}$""")
 
+/** Returns true when [expression] is a direct `{ appState.present(R.string.<id>) }` lambda. */
 private fun presentsRecoveryNotice(expression: String): Boolean = DIRECT_PRESENT_LAMBDA.matches(expression.trim())
 
 /** One lock/result ordering for a guarded picker request. */
@@ -403,6 +519,7 @@ private class PickerFixture<I, O>(
         composeRule.waitForIdle()
     }
 
+    /** Dispatches [value] through the recording registry and waits for Compose idle. */
     private fun deliver(value: O = selection) {
         composeRule.runOnIdle { registry.dispatchResult(registry.requestCode, value) }
         composeRule.waitForIdle()
@@ -417,6 +534,7 @@ private class PickerRegistry :
     var requestCode = 0
     var failNextLaunches = 0
 
+    /** Records [requestCode] and optionally simulates a missing platform picker handler. */
     override fun <I, O> onLaunch(
         requestCode: Int,
         contract: ActivityResultContract<I, O>,
