@@ -15,18 +15,21 @@ import dev.ipf.whitenoise.android.ui.conversation.media.UploadStagingStorageFull
  * text stays in the log until the privacy-safe report path exists.
  *
  * [attempt] ties an actionable failure notice to the send that produced it, so
- * [dismissSendFailureNotice] can retire it once that same send recovers.
+ * [dismissSendFailureNotice] can retire it once that same send recovers. A send
+ * that fails after an account switch keeps its Failed row and Retry for its own
+ * account, and shows no notice over the account now active (#5666).
  */
 internal fun presentSendFailure(
     appState: WhiteNoiseAppState,
     throwable: Throwable,
-    attempt: SendFailureAttempt? = null,
+    attempt: SendFailureAttempt,
 ) {
     if (BuildConfig.DEBUG) {
         Log.w("DMSend", "send failed", throwable)
     } else {
         Log.w("DMSend", "send_failed")
     }
+    if (attempt.accountRef != appState.activeAccountRef) return
     val message = sendFailureMessageRes(throwable)
     when (throwable) {
         is MarmotKitException.GroupSendQueueFull,

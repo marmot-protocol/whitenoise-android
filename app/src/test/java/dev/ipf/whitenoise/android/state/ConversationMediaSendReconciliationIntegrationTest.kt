@@ -71,6 +71,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -930,6 +931,46 @@ class ComposerUploadCommitLockTest {
             }
         }
 
+    /** An upload failing on the active account keeps its Failed row and shows its send-failure notice. */
+    @Test
+    fun anUploadFailingOnTheActiveAccountShowsItsNotice() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture()
+            try {
+                val send = async { fixture.controller.uploadQueued(fixture.seeded) }
+                fixture.parked.await().fail(IllegalStateException("upload lost"))
+                send.join()
+
+                assertEquals(MessageStatus.Failed, fixture.status())
+                assertNotNull("the active account sees its failure", fixture.appState.toast)
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** An upload failing after an account switch keeps its Failed row and raises no notice over the new account. */
+    @Test
+    fun anUploadFailingAfterAnAccountSwitchShowsNoNoticeOnTheNewAccount() =
+        runTest {
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            val fixture = parkedUploadFixture()
+            try {
+                val send = async { fixture.controller.uploadQueued(fixture.seeded) }
+                val upload = fixture.parked.await()
+                fixture.appState.switchMediaSessionForTest("bob")
+                upload.fail(IllegalStateException("upload lost"))
+                send.join()
+
+                assertEquals(MessageStatus.Failed, fixture.status())
+                assertNull("bob sees no notice for the other account's send", fixture.appState.toast)
+            } finally {
+                finishMediaFixture(fixture.controller, fixture.appState)
+                Dispatchers.resetMain()
+            }
+        }
+
     /** Cancel on an in-memory upload still on the network returns at once, and its late return admits nothing. */
     @Test
     fun cancellingAnUploadOnTheNetworkReturnsAtOnceAndAdmitsNothing() =
@@ -1093,6 +1134,11 @@ private class ParkedNativeUpload(
     /** Resumes the suspended upload call with its result, once; later calls do nothing. */
     fun finish() {
         if (finished.compareAndSet(false, true)) caller.resumeWith(Result.success(submission))
+    }
+
+    /** Fails the suspended upload call with [error], once, as a lost Blossom transfer would. */
+    fun fail(error: Throwable) {
+        if (finished.compareAndSet(false, true)) caller.resumeWith(Result.failure(error))
     }
 }
 

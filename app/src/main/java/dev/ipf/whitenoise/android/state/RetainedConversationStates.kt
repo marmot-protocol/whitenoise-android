@@ -175,16 +175,16 @@ internal class RetainedConversationStates(
     /** The retained conversations [keep] selects by key and by the media sends each still holds. */
     fun conversationsWhere(keep: (conversationKey: String, mediaSends: List<RetainedMediaUpload>) -> Boolean) =
         synchronized(lock) {
-            states
-                .filter { (key, state) ->
-                    val mediaSends =
-                        state.retainedMediaUploads.existing
-                            ?.entriesSnapshot()
-                            ?.map { it.second }
-                            .orEmpty()
-                    keep(key, mediaSends)
-                }.keys
-                .toSet()
+            (states.keys + nativeComposerCleanupRevisions.keys).filterTo(mutableSetOf()) { key ->
+                val mediaSends =
+                    states[key]
+                        ?.retainedMediaUploads
+                        ?.existing
+                        ?.entriesSnapshot()
+                        ?.map { it.second }
+                        .orEmpty()
+                keep(key, mediaSends)
+            }
         }
 
     /**
@@ -196,8 +196,8 @@ internal class RetainedConversationStates(
             states.filterKeys { it !in kept }.forEach { (key, state) ->
                 state.wipe()
                 states.remove(key)
-                nativeComposerCleanupRevisions.remove(key)
             }
+            nativeComposerCleanupRevisions.keys.retainAll(kept)
         }
     }
 

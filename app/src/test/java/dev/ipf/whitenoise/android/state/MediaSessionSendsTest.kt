@@ -62,6 +62,21 @@ class MediaSessionSendsTest {
         assertEquals(setOf(conversation("active")), retained())
     }
 
+    /** A cleanup revision can exist before a conversation has any retained send state. */
+    @Test
+    fun aBackgroundWipeClearsOnlyItsAccountsCleanupRevisions() {
+        val states = appState.retainedConversationStates
+        states.recordNativeComposerCleanup(ACCOUNT_REF, "active")
+        states.recordNativeComposerCleanup("bob", "wiped")
+        val activeRevision = states.nativeComposerCleanupRevision(ACCOUNT_REF, "active")
+
+        appState.endAccountMediaSends("bob")
+
+        assertTrue(activeRevision > 0L)
+        assertEquals(activeRevision, states.nativeComposerCleanupRevision(ACCOUNT_REF, "active"))
+        assertEquals(0L, states.nativeComposerCleanupRevision("bob", "wiped"))
+    }
+
     /** Retains one media send in [groupIdHex] and tracks a running job for it. */
     private fun send(
         groupIdHex: String,

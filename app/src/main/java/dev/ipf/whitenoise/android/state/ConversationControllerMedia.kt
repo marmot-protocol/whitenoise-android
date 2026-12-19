@@ -94,9 +94,7 @@ internal suspend fun ConversationController.performMediaUpload(
         }
         val retained =
             retainedMediaUploads.get(key) ?: run {
-                // Bytes are gone (evicted under cap, or process death) — can't
-                // retry without a re-attach. Leave the bubble Failed and drop
-                // the in-flight marker so a future dispose can clean up.
+                // Evicted bytes must be reattached. Keep the failed row and release the in-flight marker.
                 optimisticMessages[key] = failedMediaItem(key, optimistic, order, pending)
                 optimisticSendPhases[key] = OptimisticSendPhase.FAILED
                 activeUploadKeys.remove(key)
@@ -107,7 +105,9 @@ internal suspend fun ConversationController.performMediaUpload(
                     PerformanceResult.FAILURE,
                 )
                 publishTimelineFromIndexes()
-                appState.present(R.string.toast_reattach_to_retry_media)
+                if (appState.activeAccountRef == account) {
+                    appState.present(R.string.toast_reattach_to_retry_media)
+                }
                 return
             }
         discardedDuringRetry.remove(key)
