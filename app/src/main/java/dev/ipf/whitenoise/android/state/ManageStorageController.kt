@@ -108,18 +108,26 @@ internal class ManageStorageController(
 
     private val current: Boolean get() = !closed && access?.isCurrent() == true
 
-    /** Reads Keep media and the first page of chats again, and usage too unless [readUsage] is false. */
-    fun refresh(readUsage: Boolean = true) {
+    /**
+     * Reads Keep media and the first page of chats again, and usage too unless disabled by [readUsage],
+     * [readKeepMedia], or [readChats] for focused attachment-list routes.
+     */
+    fun refresh(
+        readUsage: Boolean = true,
+        readKeepMedia: Boolean = true,
+        readChats: Boolean = true,
+    ) {
         if (!current) return retire()
+        if (!readUsage && !readKeepMedia && !readChats) return
         loadJob?.cancel()
         pageJob?.cancel()
-        replaceChatCursor(null)
+        if (readChats) replaceChatCursor(null)
         // A cancelled load never clears its own loading flags, so the replacement starts from idle.
         mutable.value =
             state.value.copy(
-                chats = emptyList(),
-                chatsComplete = false,
-                chatsFailed = false,
+                chats = if (readChats) emptyList() else state.value.chats,
+                chatsComplete = if (readChats) false else state.value.chatsComplete,
+                chatsFailed = if (readChats) false else state.value.chatsFailed,
                 chatsLoading = false,
                 usageLoading = false,
             )
@@ -129,8 +137,8 @@ internal class ManageStorageController(
                 // so they overlap; a replaced refresh cancels all of them together.
                 coroutineScope {
                     if (readUsage) launch { reloadUsage() }
-                    launch { reloadKeepMedia() }
-                    launch { loadChatPage() }
+                    if (readKeepMedia) launch { reloadKeepMedia() }
+                    if (readChats) launch { loadChatPage() }
                 }
             }
     }

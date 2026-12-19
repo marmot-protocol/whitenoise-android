@@ -69,12 +69,6 @@ internal fun rememberProfileQrScreenActive(
     return active
 }
 
-internal fun Context.hasFlipToShowQrSensor(): Boolean {
-    val sensors = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
-    return sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) != null ||
-        sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
-}
-
 private fun WhiteNoiseAppState.canFlipToShowQr(): Boolean =
     phase == AppPhase.Ready &&
         activeAccountRef != null &&
@@ -235,7 +229,8 @@ private fun View.hasFocusedAppWindow(): Boolean {
 }
 
 private fun SensorManager.registerFlipListener(listener: SensorEventListener) {
-    val gravity = getDefaultSensor(Sensor.TYPE_GRAVITY)
+    val resolved = flipToShowQrSensors()
+    val gravity = resolved.gravity
     if (gravity != null && registerListener(listener, gravity, FLIP_SAMPLING_PERIOD_MICROS)) return
-    getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { registerListener(listener, it, FLIP_SAMPLING_PERIOD_MICROS) }
+    resolved.accelerometer?.let { registerListener(listener, it, FLIP_SAMPLING_PERIOD_MICROS) }
 }

@@ -80,7 +80,20 @@ internal class SettingsCardMorph(
     private var secureHolds by mutableIntStateOf(0)
     var captureContent by mutableStateOf(true)
     internal var recordRouteSnapshot by mutableStateOf(false)
+    internal var needsBubbleCards by mutableStateOf(false)
     internal var childBusy: (() -> Boolean)? = null
+
+    /** Updates route snapshot and top-level bubble-card eligibility for this host's current depth. */
+    internal fun updateRoutePolicy(
+        topLevelBubble: Boolean,
+        depth: Int,
+        animationsEnabled: Boolean,
+        parent: SettingsCardMorph?,
+    ) {
+        recordRouteSnapshot = topLevelBubble && depth == 1 && animationsEnabled
+        needsBubbleCards = (topLevelBubble && depth == 1) || (parent?.needsBubbleCards == true && depth == 0)
+    }
+
     private val drawScratch = SettingsMorphDrawScratch()
 
     /** The top-level Settings frame a host's container closes with; purged by every secure hold. */
@@ -120,7 +133,11 @@ internal class SettingsCardMorph(
     /** Whether leaving cards are folding over the live route, which must not take input until they are gone. */
     val coversRoute: Boolean get() = (page?.active == true && !page.opening && time() < 1f) || (running && folding)
 
-    val blocksPointerInput: Boolean get() = coversRoute || (page?.active == true && time() < 1f)
+    /** Whether any route morph animation is currently running, including an opening transition. */
+    internal val animating: Boolean get() = coversRoute || (page?.active == true && time() < 1f)
+
+    /** Only departing or folding transitions gate pointer input; entering routes accept taps immediately. */
+    val blocksPointerInput: Boolean get() = coversRoute
 
     /** Only the mounted child supplies its presented chrome to an ancestor recording its pixels. */
     internal fun observeChildContours(): () -> Unit {
@@ -485,7 +502,7 @@ internal fun <T> rememberSettingsCardMorphHost(
     LaunchedEffect(morphProgress) {
         if (!morphing) return@LaunchedEffect
         if (morph?.page != null) {
-            androidx.compose.runtime.withFrameNanos { }
+            if (!morph.page.hasDestinationContours) androidx.compose.runtime.withFrameNanos { }
             if (morph.time !== clock || !morph.page.admitDestination()) {
                 morphProgress.snapTo(1f)
                 return@LaunchedEffect
@@ -533,8 +550,8 @@ internal fun <T> rememberSettingsCardMorphHost(
     return morphing to
         Modifier
             .settingsCardMorphHost(morph, colors, view)
-            // Only a growing container clips live controls; a slide keeps them whole and usable.
-            .settingsTransitionInputGate(borderlessOrigin != null && containerMoving)
+            // Keep departing/shrinking containers gated over the live parent; entering routes stay tappable.
+            .settingsTransitionInputGate(resume.shrinking && borderlessOrigin != null && containerMoving)
             .then(if (blocksSemantics) Modifier.clearAndSetSemantics {} else Modifier)
             .then(borderlessMotion)
 }

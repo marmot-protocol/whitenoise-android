@@ -72,7 +72,9 @@ internal fun RelaysScreen(
         val fresh = appState.toast?.takeIf { it !== previous }
         if (sameOwner && fresh != null) onFeedback(fresh)
     }
-    var lists by remember(account) { mutableStateOf<AccountRelayListsFfi?>(null) }
+    var lists by remember(account, feedbackRuntime) {
+        mutableStateOf(cachedAccountRelayLists(appState, account, feedbackRuntime))
+    }
     var publication by remember(account) { mutableStateOf(RelayPublicationState()) }
     val operations = remember(appState, account) { appState.relayOperationState(account) }
     val busy = operations.busy
@@ -84,6 +86,12 @@ internal fun RelaysScreen(
     val relayHealth = rememberAccountRelayHealth(appState, account, lists)
     // One scope per health holder, so a check is cancelled when the account or runtime changes.
     val healthScope = key(relayHealth) { rememberCoroutineScope() }
+
+    /** Applies [updated] to both live screen state and the session cache for instant drill-down. */
+    fun publishLists(updated: AccountRelayListsFfi) {
+        lists = updated
+        cacheAccountRelayLists(appState, account, feedbackRuntime, updated)
+    }
 
     /** Runs a relay list publication with progress and feedback. */
     fun runPublication(
@@ -100,7 +108,7 @@ internal fun RelaysScreen(
             // A multi-kind publish may have partially succeeded. Always expose the authoritative projection.
             val projection = updated ?: account?.let { appState.loadAccountRelayLists(it) }
             if (appState.activeAccountRef != account) return@launch
-            if (projection != null) lists = projection
+            projection?.let(::publishLists)
             publication = RelayPublicationState(failed = operation.takeIf { updated == null })
         }
     }
@@ -112,41 +120,33 @@ internal fun RelaysScreen(
             val result = block()
             deliverFeedback(previousToast)
             val updated = result ?: account?.let { appState.loadAccountRelayLists(it) }
-            if (updated != null && appState.activeAccountRef == account) lists = updated
+            if (updated != null && appState.activeAccountRef == account) publishLists(updated)
         }
     }
 
-    LaunchedEffect(account, operations) {
+    LaunchedEffect(account, operations, selectedUrl) {
         // Reopening this account during a mutation must load its result after the existing operation finishes.
         snapshotFlow { operations.busy }.first { !it }
-        runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.loadAccountRelayLists(it) } }
+        if (selectedUrl == null || lists == null) {
+            runPublication(RelayPublicationOperation.Refresh) { account?.let { appState.loadAccountRelayLists(it) } }
+        }
     }
 
     val relays = lists?.let(::accountRelays).orEmpty()
     selectedUrl?.let { url ->
         val relay = relays.firstOrNull { it.url == url }
         if (relay == null) {
-            val currentOnBack by rememberUpdatedState(onBack)
-            // Lists still loading show the page's frame; loaded lists without the relay return to the list.
-            LaunchedEffect(lists, busy) { if (lists != null && !busy) currentOnBack() }
-            SettingsScaffold(title = stringResource(R.string.relay), onBack = onBack) {
-                val failed = publication.failed
-                if (lists == null && failed != null && !busy) {
-                    // A failed first load would otherwise spin forever, so the page offers the list's Retry.
-                    TextButton(
-                        onClick = {
-                            runPublication(RelayPublicationOperation.Refresh) {
-                                account?.let { appState.loadAccountRelayLists(it) }
-                            }
-                        },
-                        modifier = Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.retry"),
-                    ) { Text(stringResource(R.string.retry)) }
-                } else {
-                    CircularProgressIndicator(
-                        Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.loading"),
-                    )
-                }
-            }
+            RelayDetailsLoadingOrRetry(
+                listsLoaded = lists != null,
+                failed = publication.failed != null,
+                busy = busy,
+                onBack = onBack,
+                onRetry = {
+                    runPublication(RelayPublicationOperation.Refresh) {
+                        account?.let { appState.loadAccountRelayLists(it) }
+                    }
+                },
+            )
             return
         } else {
             RelayDetailsScreen(
@@ -268,6 +268,34 @@ internal fun RelaysScreen(
             confirmModifier =
                 Modifier.explainOnLongPress(R.string.restore_defaults, R.string.explanation_relays_restore_confirm),
         )
+    }
+}
+
+/** Loading frame or Retry fallback while [RelaysScreen] waits for a direct relay detail route's lists. */
+@Suppress("FunctionNaming")
+@Composable
+private fun RelayDetailsLoadingOrRetry(
+    listsLoaded: Boolean,
+    failed: Boolean,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val currentOnBack by rememberUpdatedState(onBack)
+    // Lists still loading show the page's frame; loaded lists without the relay return to the list.
+    LaunchedEffect(listsLoaded, busy) { if (listsLoaded && !busy) currentOnBack() }
+    SettingsScaffold(title = stringResource(R.string.relay), onBack = onBack) {
+        if (!listsLoaded && failed && !busy) {
+            // A failed first load would otherwise spin forever, so the page offers the list's Retry.
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.retry"),
+            ) { Text(stringResource(R.string.retry)) }
+        } else {
+            CircularProgressIndicator(
+                Modifier.padding(WhiteNoiseSpacing.Section).testTag("relay.details.loading"),
+            )
+        }
     }
 }
 

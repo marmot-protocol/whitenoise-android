@@ -28,18 +28,18 @@
         ]
       },
       {
-        "surface": "TrustedPeopleListSection",
+        "surface": "trustedPeopleListSectionItems",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
-        "anchor": "fun TrustedPeopleListSection(",
+        "anchor": "fun LazyListScope.trustedPeopleListSectionItems(",
         "test_ids": [
           "PRO-014",
           "SET-101"
         ]
       },
       {
-        "surface": "TrustedSuggestionsGroup",
+        "surface": "trustedSuggestionsItems",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/TrustedPeopleScreen.kt",
-        "anchor": "fun TrustedSuggestionsGroup(",
+        "anchor": "fun LazyListScope.trustedSuggestionsItems(",
         "test_ids": [
           "PRO-014",
           "SET-101"

@@ -6,7 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,7 +23,10 @@ import dev.ipf.whitenoise.android.state.SwipePreferences
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.qr.cachedFlipToShowQrSensorSupport
 import dev.ipf.whitenoise.android.ui.qr.hasFlipToShowQrSensor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The swipe-action choice dialog, which Maestro and Compose tests find without depending on its row content. */
 internal const val GESTURE_PICKER_TAG = "gestures.picker"
@@ -35,7 +38,15 @@ internal fun GestureSettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val flipSupported = remember(context) { context.hasFlipToShowQrSensor() }
+    val flipSupported by
+        produceState(
+            initialValue = context.cachedFlipToShowQrSensorSupport() ?: true,
+            context,
+        ) {
+            if (context.cachedFlipToShowQrSensorSupport() == null) {
+                value = withContext(Dispatchers.IO) { context.hasFlipToShowQrSensor() }
+            }
+        }
     GestureSettingsContent(
         appState.swipePreferences.state,
         appState.swipePreferences::set,

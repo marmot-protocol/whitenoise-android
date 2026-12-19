@@ -17,13 +17,14 @@ import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 /**
  * Hosts the Add Profile entry and secure Sign In. The caller retains [signingInState] while showing pairing.
  * With [signInBackDismisses], Back from Sign In closes the entry instead of returning to its welcome page.
+ * When [signInField] is supplied, it owns the live key text so typing does not recompose this sheet root.
  */
 @Suppress("FunctionNaming", "LongMethod", "LongParameterList")
 @Composable
 internal fun AddAccountSheetContent(
     amberSignerAvailable: Boolean,
     inFlightAction: OnboardingAction,
-    identity: String,
+    identity: String = "",
     importErrorRes: Int?,
     onCreate: () -> Unit,
     onLoginWithAmber: () -> Unit,
@@ -54,7 +55,7 @@ internal fun AddAccountSheetContent(
     var signingIn by signingInState
     if (signingIn) {
         SignInContent(
-            identity = key.text.toString(),
+            identity = if (signInField == null) identity else "",
             busy = busy,
             errorRes = importErrorRes,
             onIdentityChange = onIdentityChange,

@@ -80,7 +80,7 @@ internal fun TextToSpeechScreen(
     var customRateOpen by rememberSaveable { mutableStateOf(false) }
     var settingsFailed by remember { mutableStateOf(false) }
 
-    observeLifecycleEvent(Lifecycle.Event.ON_RESUME) { refreshToken++ }
+    observeLifecycleEvent(Lifecycle.Event.ON_RESUME, skipInitialReplay = true) { refreshToken++ }
     LaunchedEffect(refreshToken) { appState.refreshTtsAvailability() }
 
     val resolvedPackage = appState.resolvedTtsEnginePackage()

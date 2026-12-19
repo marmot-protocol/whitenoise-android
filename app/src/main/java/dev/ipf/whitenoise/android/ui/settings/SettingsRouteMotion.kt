@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -130,7 +129,7 @@ internal fun <T> SettingsRouteMotion(
     SideEffect {
         history.target = target
         history.depth = depth
-        morph?.recordRouteSnapshot = topLevelBubble && depth == 1 && animationsEnabled
+        morph?.updateRoutePolicy(topLevelBubble, depth, animationsEnabled, parent)
     }
     ObserveSettingsChildBusy(parent, morph, depth)
     // The top-level pair moves only the Home pen into the lowest visible Settings group.
@@ -248,7 +247,7 @@ private fun ObserveSettingsChildBusy(
     if (parent == null) return
     val currentDepth = rememberUpdatedState(depth)
     DisposableEffect(parent, morph) {
-        val read = { currentDepth.value > 0 || morph?.blocksPointerInput == true }
+        val read = { currentDepth.value > 0 || morph?.animating == true }
         parent.childBusy = read
         onDispose { if (parent.childBusy === read) parent.childBusy = null }
     }
@@ -271,7 +270,7 @@ private fun settingsSnapshotPolicy(
 ): SettingsSnapshotPolicy =
     SettingsSnapshotPolicy(
         recording = recording,
-        busy = { morph?.childBusy?.invoke() == true || morph?.blocksPointerInput == true },
+        busy = { morph?.childBusy?.invoke() == true || morph?.animating == true },
         peekInputs = { morph?.page?.peekCaptureInputs() },
         atRest = { inputs -> morph?.page?.capturesAtRest(inputs) != false },
     )
@@ -362,9 +361,7 @@ internal fun <T> rememberRouteMotionModifier(
         SideEffect {
             hooks.handoff?.hidePen = { motion && progress.value < 1f && landing() != null }
         }
-        val running by remember(progress) { derivedStateOf { progress.value < 1f } }
         return trackHost
-            .settingsTransitionInputGate(opening && motion && running)
             .settingsBubbleMotion(
                 opening = opening,
                 progress = { progress.value },

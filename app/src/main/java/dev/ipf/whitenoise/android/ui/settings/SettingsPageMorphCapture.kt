@@ -4,6 +4,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import kotlinx.coroutines.Job
@@ -31,6 +32,28 @@ internal fun SettingsPageMorph.peekCaptureInputs(): Any? = Snapshot.withoutReadO
  * per settle rather than once per scroll frame.
  */
 internal fun SettingsPageMorph.capturesAtRest(inputs: Any?) = captureInputs == null || restingCaptureInputs == inputs
+
+/** True once the mounted destination or its active child has already reported outlined contours. */
+internal val SettingsPageMorph.hasDestinationContours: Boolean
+    get() = destinations.isNotEmpty() || childContours?.invoke()?.isNotEmpty() == true
+
+/**
+ * Returns true only when [current] is missing or stale relative to [contours], [currentBodyTop], [host], or
+ * [inputs], preventing AMOLED screens at rest from double-drawing and allocating masks on every frame.
+ */
+internal fun needsSettledCapture(
+    current: PresentedFrame?,
+    contours: List<SettingsContour>,
+    currentBodyTop: Float,
+    host: Rect,
+    inputs: Any?,
+): Boolean {
+    if (current == null) return true
+    return current.host != host ||
+        current.bodyTop != currentBodyTop ||
+        current.contours != contours ||
+        current.inputs != inputs
+}
 
 /**
  * Publishes the capture inputs to [SettingsPageMorph.restingCaptureInputs] each time they hold still for one

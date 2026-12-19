@@ -281,6 +281,19 @@ internal class AppHostSettings(
         host.refreshNativeAttachmentPermissions()
     }
 
+    /**
+     * Resets the active account's entire auto-download matrix to [MediaAutoDownloadMatrix.DEFAULT] in a single
+     * preference transaction and one native permission refresh.
+     */
+    fun resetMediaAutoDownload() {
+        val updated = MediaAutoDownloadMatrix.DEFAULT
+        if (updated == mediaAutoDownloadMatrix) return
+        mediaAutoDownloadMatrix = updated
+        val key = mediaAutoDownloadPrefKeyOrNull(host.activeAccountRef) ?: return
+        host.persistHostSetting { editMediaAutoDownloadMatrix(this, key, updated) }
+        host.refreshNativeAttachmentPermissions()
+    }
+
     fun updateEnterKeyBehavior(behavior: EnterKeyBehavior) {
         enterKeyBehavior = behavior
         host.persistHostSetting { putString(ENTER_KEY_BEHAVIOR_KEY, behavior.preferenceValue) }

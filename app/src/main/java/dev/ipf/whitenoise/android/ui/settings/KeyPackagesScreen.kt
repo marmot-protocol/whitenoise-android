@@ -42,14 +42,16 @@ import dev.ipf.whitenoise.android.state.isCurrentKeyPackageOwner
 import dev.ipf.whitenoise.android.state.keyPackageRelayHistory
 import dev.ipf.whitenoise.android.state.publishNewKeyPackage
 import dev.ipf.whitenoise.android.state.republishKeyPackage
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 internal enum class KeyPackagesSection {
@@ -160,20 +162,25 @@ private fun KeyPackagesScreenForAccount(
     var refreshFailed by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AccountKeyPackageFfi?>(null) }
 
+    /** Reloads inventory, security status, and relay events concurrently while preserving prior data on failure. */
     suspend fun reload(refreshFromNetwork: Boolean = false) {
         loading = true
         try {
-            val loadedInventory = loadKeyPackages(refreshFromNetwork)
-            inventory = loadedInventory
-            loaded = true
-            val statusOutcome = readDeviceSecurityStatus(deviceSecurityStatus, loadDeviceSecurityStatus)
-            deviceSecurityStatus = statusOutcome.status
-            refreshFailed = statusOutcome.failed
-            relayEvents = loadRelayEvents(refreshFromNetwork)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            refreshFailed = true
+            val loadedSnapshot =
+                loadKeyPackagesSnapshot(
+                    refreshFromNetwork,
+                    deviceSecurityStatus,
+                    loadKeyPackages,
+                    loadDeviceSecurityStatus,
+                    loadRelayEvents,
+                )
+            loadedSnapshot.inventory.onSuccess {
+                inventory = it
+                loaded = true
+            }
+            deviceSecurityStatus = loadedSnapshot.status.status
+            loadedSnapshot.events.onSuccess { relayEvents = it }
+            refreshFailed = loadedSnapshot.failed
         } finally {
             loading = false
         }
@@ -181,30 +188,25 @@ private fun KeyPackagesScreenForAccount(
 
     LaunchedEffect(accountRef) { if (accountRef != null) reload() }
 
+    val records = inventory.map { it.record }
+    val state =
+        keyPackagesState(accountRef != null, loaded, loading, working, records.relayBacked().size, refreshFailed)
     KeyPackagesContent(
-        state =
-            keyPackagesState(
-                hasActiveAccount = accountRef != null,
-                loaded = loaded,
-                loading = loading,
-                working = working,
-                packageCount = inventory.map { it.record }.relayBacked().size,
-                refreshFailed = refreshFailed,
-            ),
-        packages = inventory.map { it.record },
+        state = state,
+        packages = records,
         inventory = inventory,
         relayEvents = relayEvents,
         deviceSecurityStatus = deviceSecurityStatus,
         onBack = onBack,
         onRefresh = { scope.launch { reload(refreshFromNetwork = true) } },
         onRepublish = {
-            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) { target ->
-                appState.republishKeyPackage(target)
+            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) {
+                appState.republishKeyPackage(it)
             }
         },
         onPublishNew = {
-            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) { target ->
-                appState.publishNewKeyPackage(target)
+            appState.launchKeyPackagePublication(accountRef, scope, { working = it }, ::reload) {
+                appState.publishNewKeyPackage(it)
             }
         },
         onDelete = { if (it.isRelayDeletionTarget()) pendingDelete = it },
@@ -240,6 +242,30 @@ private fun KeyPackagesScreenForAccount(
         )
     }
 }
+
+/** Concurrent reload outcome combining KeyPackage inventory, device security status, and relay events. */
+private class KeyPackagesReloadSnapshot(
+    val inventory: Result<List<AccountKeyPackageInventoryEntryFfi>>,
+    val status: DeviceSecurityReadOutcome,
+    val events: Result<List<AccountKeyPackageRelayEventFfi>>,
+) {
+    val failed: Boolean get() = inventory.isFailure || status.failed || events.isFailure
+}
+
+/** Runs inventory, security-status, and relay-event reads concurrently so KeyPackages opens in one round trip. */
+private suspend fun loadKeyPackagesSnapshot(
+    refreshFromNetwork: Boolean,
+    previousStatus: DeviceSecurityStatusFfi?,
+    loadKeyPackages: suspend (Boolean) -> List<AccountKeyPackageInventoryEntryFfi>,
+    loadDeviceSecurityStatus: suspend () -> DeviceSecurityStatusFfi?,
+    loadRelayEvents: suspend (Boolean) -> List<AccountKeyPackageRelayEventFfi>,
+): KeyPackagesReloadSnapshot =
+    coroutineScope {
+        val inventory = async { runCatchingCancellable { loadKeyPackages(refreshFromNetwork) } }
+        val status = async { readDeviceSecurityStatus(previousStatus, loadDeviceSecurityStatus) }
+        val events = async { runCatchingCancellable { loadRelayEvents(refreshFromNetwork) } }
+        KeyPackagesReloadSnapshot(inventory.await(), status.await(), events.await())
+    }
 
 /** Runs validated relay KeyPackage deletion and reloads the screen upon confirmed removal. */
 private fun launchKeyPackageDeletion(

@@ -405,7 +405,7 @@ internal class SettingsPageMorph {
         host: Rect,
         time: Float,
     ): Rect? {
-        if (!time.isFinite() || host != transitionHost) {
+        if (!time.isFinite() || (transitionHost != Rect.Zero && host != transitionHost)) {
             finish()
             clearPictures()
             returnTargets.clear()
@@ -477,18 +477,11 @@ internal class SettingsPageMorph {
         capture: Boolean,
         inputs: Any?,
     ) {
-        if (capture) {
+        val contours = native.orEmpty()
+        if (capture && needsSettledCapture(settled, contours, bodyTop, host, inputs)) {
             val picture = settled?.picture ?: Picture()
             drawAndRecord(picture)
-            settled =
-                PresentedFrame(
-                    picture,
-                    native.orEmpty(),
-                    activeNativeBody(native.orEmpty(), host),
-                    bodyTop,
-                    host,
-                    inputs,
-                )
+            settled = PresentedFrame(picture, contours, activeNativeBody(contours, host), bodyTop, host, inputs)
         } else {
             drawContent()
         }

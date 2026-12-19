@@ -17,7 +17,7 @@
       {
         "surface": "Refresh saved document folder availability when Manage storage resumes",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/StorageDocumentDestination.kt",
-        "anchor": "LifecycleEventEffect(Lifecycle.Event.ON_RESUME)",
+        "anchor": "observeLifecycleEvent(Lifecycle.Event.ON_RESUME, skipInitialReplay = true)",
         "test_ids": [
           "SET-047"
         ]

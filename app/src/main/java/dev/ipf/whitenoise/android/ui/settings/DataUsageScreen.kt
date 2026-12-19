@@ -326,13 +326,9 @@ internal fun DownloadSwitch(
     )
 }
 
-/** Every cell back to the shipped default; unchanged cells are not rewritten. */
+/** Resets every cell back to the shipped default in one preference write and one permission refresh. */
 private fun resetMediaAutoDownload(appState: WhiteNoiseAppState) {
-    MediaAutoDownloadType.entries.forEach { type ->
-        MediaAutoDownloadNetwork.entries.forEach { network ->
-            appState.setMediaAutoDownload(type, network, MediaAutoDownloadMatrix.DEFAULT.isEnabled(type, network))
-        }
-    }
+    appState.settings.resetMediaAutoDownload()
 }
 
 /** Dedicated Low-data mode switch group shown at the top of Data Usage settings. */

@@ -4,6 +4,17 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "RelayDetailsLoadingOrRetry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
+        "anchor": "fun RelayDetailsLoadingOrRetry(",
+        "test_ids": [
+          "SYS-001",
+          "SYS-002",
+          "SYS-003",
+          "SET-083"
+        ]
+      },
+      {
         "surface": "RelayDetailsScreen",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelaysScreen.kt",
         "anchor": "fun RelayDetailsScreen(",

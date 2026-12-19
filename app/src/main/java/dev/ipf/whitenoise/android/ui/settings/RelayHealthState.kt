@@ -23,16 +23,81 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.normalizeRelayUrls
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.WeakHashMap
 
 /** How often Relays re-reads health while a check it did not start is running; that check may end without an event. */
 private const val BACKGROUND_CHECK_POLL_MS = 2_000L
 
 /** How long Relays waits before reopening a liveness stream that ended or failed to open. */
 private const val LIVENESS_RETRY_MS = 2_000L
+
+/** Latest relay lists and health cached per `(appState, accountRef, runtimeGeneration)` for instant drill-down. */
+private data class CachedRelaySession(
+    val lists: AccountRelayListsFfi? = null,
+    val health: AccountRelayHealthFfi? = null,
+)
+
+private val relaySessionCacheLock = Any()
+private val relaySessionCache = WeakHashMap<WhiteNoiseAppState, MutableMap<Pair<String, Int>, CachedRelaySession>>()
+
+/** Returns the cached relay lists for [accountRef] and [runtimeGeneration], or null if not yet loaded. */
+internal fun cachedAccountRelayLists(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): AccountRelayListsFfi? {
+    if (accountRef == null) return null
+    return synchronized(relaySessionCacheLock) {
+        relaySessionCache[appState]?.get(accountRef to runtimeGeneration)?.lists
+    }
+}
+
+/** Stores [lists] for [accountRef] and [runtimeGeneration] so drill-down routes render on the first frame. */
+internal fun cacheAccountRelayLists(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    runtimeGeneration: Int,
+    lists: AccountRelayListsFfi,
+) {
+    if (accountRef == null) return
+    synchronized(relaySessionCacheLock) {
+        val entries = relaySessionCache.getOrPut(appState) { mutableMapOf() }
+        val key = accountRef to runtimeGeneration
+        entries[key] = (entries[key] ?: CachedRelaySession()).copy(lists = lists)
+    }
+}
+
+/** Returns the cached relay health for [accountRef] and [runtimeGeneration], or null if not yet loaded. */
+internal fun cachedAccountRelayHealth(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    runtimeGeneration: Int,
+): AccountRelayHealthFfi? {
+    if (accountRef == null) return null
+    return synchronized(relaySessionCacheLock) {
+        relaySessionCache[appState]?.get(accountRef to runtimeGeneration)?.health
+    }
+}
+
+/** Stores [health] for [accountRef] and [runtimeGeneration] so drill-down routes render status on the first frame. */
+internal fun cacheAccountRelayHealth(
+    appState: WhiteNoiseAppState,
+    accountRef: String?,
+    runtimeGeneration: Int,
+    health: AccountRelayHealthFfi,
+) {
+    if (accountRef == null) return
+    synchronized(relaySessionCacheLock) {
+        val entries = relaySessionCache.getOrPut(appState) { mutableMapOf() }
+        val key = accountRef to runtimeGeneration
+        entries[key] = (entries[key] ?: CachedRelaySession()).copy(health = health)
+    }
+}
 
 /**
  * MDK's relay health for one account while Relays shows it: a status per relay and warnings about the inbox list.
@@ -43,8 +108,10 @@ internal class AccountRelayHealthState(
     val account: String,
     private val read: suspend () -> AccountRelayHealthFfi,
     private val inboxCheck: suspend () -> AccountRelayHealthFfi,
+    initialHealth: AccountRelayHealthFfi? = null,
+    private val onHealthUpdated: (AccountRelayHealthFfi) -> Unit = {},
 ) {
-    var health by mutableStateOf<AccountRelayHealthFfi?>(null)
+    var health by mutableStateOf(initialHealth)
         private set
     private var requested by mutableStateOf(false)
     var checkFailed by mutableStateOf(false)
@@ -52,6 +119,7 @@ internal class AccountRelayHealthState(
 
     // Advances on every read and every check answer, so a read that resumes after a newer answer drops its own.
     private var answer = 0L
+    private var activeRefresh: CompletableDeferred<Unit>? = null
 
     /** A check this screen asked for is waiting, or MDK reports one running on some relay. */
     val checking: Boolean get() = requested || backgroundChecking
@@ -59,15 +127,37 @@ internal class AccountRelayHealthState(
     /** MDK reports a check running that this screen did not ask for, such as the worker's automatic one. */
     val backgroundChecking: Boolean get() = !requested && health?.rows?.any { it.checking } == true
 
-    /** Re-reads MDK's answer; a failed read keeps the last one, and a newer read or check answer wins. */
-    suspend fun refresh() {
+    /**
+     * Re-reads MDK's answer; a failed read keeps the last one, and a newer read or check answer wins.
+     * When [forceNew] is false and another read is already in flight, this call joins it instead of issuing a
+     * duplicate simultaneous FFI read.
+     */
+    suspend fun refresh(forceNew: Boolean = true) {
+        if (!forceNew) {
+            activeRefresh?.let { inFlight ->
+                inFlight.await()
+                return
+            }
+        }
+        val gate = CompletableDeferred<Unit>()
+        activeRefresh = gate
         val started = ++answer
-        runCatchingCancellable { read() }.onSuccess { if (answer == started) health = it }
+        try {
+            runCatchingCancellable { read() }.onSuccess {
+                if (answer == started) {
+                    health = it
+                    onHealthUpdated(it)
+                }
+            }
+        } finally {
+            if (activeRefresh === gate) activeRefresh = null
+            gate.complete(Unit)
+        }
     }
 
     /** Re-reads when MDK says this account's relay health changed. */
     suspend fun onEvent(event: MarmotEventFfi) {
-        if (event is MarmotEventFfi.RelayHealthChanged && event.accountLabel == account) refresh()
+        if (event is MarmotEventFfi.RelayHealthChanged && event.accountLabel == account) refresh(forceNew = true)
     }
 
     /**
@@ -77,8 +167,8 @@ internal class AccountRelayHealthState(
      * only in that opening snapshot, which [next] may not deliver.
      */
     suspend fun followLiveness(next: suspend () -> List<RelayLivenessFfi>?) {
-        refresh()
-        while (next() != null) refresh()
+        refresh(forceNew = false)
+        while (next() != null) refresh(forceNew = true)
     }
 
     /**
@@ -88,7 +178,7 @@ internal class AccountRelayHealthState(
     suspend fun settleBackgroundCheck(pollMs: Long = BACKGROUND_CHECK_POLL_MS) {
         while (backgroundChecking) {
             delay(pollMs)
-            refresh()
+            refresh(forceNew = true)
         }
     }
 
@@ -106,10 +196,11 @@ internal class AccountRelayHealthState(
                 .onSuccess {
                     answer++
                     health = it
-                    refresh()
+                    onHealthUpdated(it)
+                    refresh(forceNew = true)
                 }.onFailure { error ->
                     checkFailed = error !is MarmotKitException.RelayCheckRunning
-                    refresh()
+                    refresh(forceNew = true)
                 }
         } finally {
             requested = false
@@ -127,13 +218,16 @@ internal fun rememberAccountRelayHealth(
     account: String?,
     lists: AccountRelayListsFfi?,
 ): AccountRelayHealthState? {
+    val runtimeGeneration = appState.runtimeGeneration
     val holder =
-        remember(account, appState.runtimeGeneration) {
+        remember(account, runtimeGeneration) {
             account?.let { ref ->
                 AccountRelayHealthState(
                     account = ref,
                     read = { appState.marmotIo { accountRelayHealth(ref) } },
                     inboxCheck = { appState.marmotIo { checkAccountRelays(ref) } },
+                    initialHealth = cachedAccountRelayHealth(appState, ref, runtimeGeneration),
+                    onHealthUpdated = { cacheAccountRelayHealth(appState, ref, runtimeGeneration, it) },
                 )
             }
         }
@@ -141,7 +235,7 @@ internal fun rememberAccountRelayHealth(
     LaunchedEffect(holder, lifecycle) {
         val state = holder ?: return@LaunchedEffect
         appState.followEventsWhileStarted(lifecycle) { nextEvent ->
-            state.refresh()
+            state.refresh(forceNew = false)
             while (nextEvent != null) state.onEvent(nextEvent() ?: break)
         }
     }
@@ -153,7 +247,14 @@ internal fun rememberAccountRelayHealth(
     LaunchedEffect(holder, lifecycle, backgroundChecking) {
         if (backgroundChecking) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { holder?.settleBackgroundCheck() }
     }
-    LaunchedEffect(holder, lists) { if (lists != null) holder?.refresh() }
+    val previousLists = remember(holder) { arrayOf(lists) }
+    LaunchedEffect(holder, lists) {
+        val prior = previousLists[0]
+        previousLists[0] = lists
+        if (lists != null && lists != prior) {
+            holder?.refresh(forceNew = prior != null)
+        }
+    }
     return holder
 }
 

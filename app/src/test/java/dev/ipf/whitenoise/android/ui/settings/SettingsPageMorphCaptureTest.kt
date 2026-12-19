@@ -191,11 +191,14 @@ class SettingsPageMorphCaptureTest {
                     requireNotNull(measuredHost),
                     1f,
                 )}",
-                page.active && morph.blocksPointerInput,
+                page.active && morph.animating && !morph.blocksPointerInput,
             )
         }
         rule.mainClock.advanceTimeBy(240)
-        rule.runOnIdle { assertTrue("280 ms entry must still own input at 240 ms", morph.blocksPointerInput) }
+        rule.runOnIdle {
+            assertTrue("280 ms entry must still animate at 240 ms", page.active && morph.animating)
+            assertFalse("entering route must not block pointer input during open", morph.blocksPointerInput)
+        }
         rule.mainClock.advanceTimeBy(80)
         rule.runOnIdle {
             forward = false

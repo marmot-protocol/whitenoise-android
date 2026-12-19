@@ -194,7 +194,16 @@ class SettingsHubScreenshotTest : ShotsRobolectricTest() {
 
     /** Push is available at 200 % in RTL, so the longer disclosure wraps. */
     @Test fun deliveryPushAvailableRtlLargeFont() =
-        capture("notification_delivery_push_available_rtl_large_font", ShotsLook.LargeRtl, pushAvailable = true) {
+        capture(
+            name = "notification_delivery_push_available_rtl_large_font",
+            look = ShotsLook.LargeRtl,
+            pushAvailable = true,
+            beforeCapture = {
+                composeRule.waitUntil(READINESS_TIMEOUT_MS) {
+                    composeRule.onAllNodes(hasTestTag("notification-delivery.fcm")).fetchSemanticsNodes().isNotEmpty()
+                }
+            },
+        ) {
             NotificationDeliveryScreen(it, {})
         }
 

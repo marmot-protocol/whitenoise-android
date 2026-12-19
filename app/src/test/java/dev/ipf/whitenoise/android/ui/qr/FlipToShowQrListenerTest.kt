@@ -186,6 +186,7 @@ class FlipToShowQrListenerTest {
         rule.runOnIdle { active = false }
         rule.waitForIdle()
         shadowOf(sensors).removeSensor(gravity)
+        resetFlipToShowQrSensorCacheForTest()
         assertFalse(context.hasFlipToShowQrSensor())
         rule.runOnIdle { active = true }
         rule.waitForIdle()
@@ -197,6 +198,7 @@ class FlipToShowQrListenerTest {
         rule.waitForIdle()
         shadowOf(sensors).removeSensor(gravity)
         shadowOf(sensors).addSensor(accelerometer)
+        resetFlipToShowQrSensorCacheForTest()
         assertTrue(context.hasFlipToShowQrSensor())
         rule.runOnIdle { active = true }
         rule.waitForIdle()
