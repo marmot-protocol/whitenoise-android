@@ -34,7 +34,7 @@ class NotificationToneProvider : ContentProvider() {
         return tone(uri)?.let { NotificationTone.mimeType }
     }
 
-    /** Opens a bundled tone for reading; any other URI or mode is refused. */
+    /** Opens the current bundled audio for a named or legacy tone URI in read-only mode. */
     override fun openAssetFile(
         uri: Uri,
         mode: String,

@@ -1,10 +1,17 @@
 # Notification tones
 
-Ding is a single soft, bassier tone at 220 Hz with gentle harmonics, a rounded attack and a 0.8-second decay. Pulse is an ascending pair. Both use original additive synthesis with no recorded or third-party samples. `scripts/generate_notification_tones.py` reproduces the committed mono 48 kHz PCM16 WAV files. Source and audio assets use the repository’s GNU Affero General Public License v3. Ding peaks at about −3.7 dBFS; Pulse remains below −6 dBFS. Both fade to silence within one second. Signal measurements do not establish device playback quality.
+Ding is a single bass tone at 220 Hz with gentle harmonics and a rounded attack. Pulse is an ascending pair. Both fade to silence within one second and use original additive synthesis. `scripts/generate_notification_tones.py` reproduces the committed mono 48 kHz PCM16 WAV files. Source and audio assets use the repository’s GNU Affero General Public License v3.
 
-Permanent `ding-v1` and `pulse-v1` content URI tokens identify the bundled tones. The softer Ding replaces the earlier bright waveform at both existing Ding URI forms, so channels already set to bundled Ding play the replacement after upgrade. Pulse retains its original audio. The read-only provider resolves resource IDs at access time; channel URIs contain no build-specific resource IDs. Regression tests pin both tokens and current audio digests. New DM, group and mention categories default to Ding. Existing OS channels retain their selected URI, silence and custom settings.
+The target for these tones is about −12.5 LUFS maximum momentary loudness (400 ms) with true peaks below −1 dBTP. The target follows the −12.4 LUFS median measured across eight [AOSP notification tones](https://android.googlesource.com/platform/frameworks/base/+/244f5d2/data/sounds/AllAudio.mk) using FFmpeg’s `ebur128=peak=true:framelog=info` filter. The sample included Bellatrix, Drip, OnTheHunt, Pixie Dust, Pizzicato, Procyon, Tinkerbell and Tweeters. The files retain their pitches, duration and fades. Compare playback on a phone at the same notification volume to account for speaker and device differences.
 
-Previously imported sound-picker copies are separate files and keep their earlier audio. Import Ding again to add the softer version, then select that copy explicitly in Android settings. Import preserves a same-name file with different bytes.
+| Tone | Previous max momentary (LUFS) | Current max momentary (LUFS) | Current true peak (dBTP) |
+| --- | ---: | ---: | ---: |
+| Ding | −13.6 | −12.1 | −2.3 |
+| Pulse | −18.9 | −12.4 | −1.4 |
+
+Permanent `ding-v1` and `pulse-v1` content URI tokens identify the bundled tones. Channels already set to bundled Ding or Pulse play the updated audio after upgrade. The read-only provider resolves resource IDs at access time. Regression tests pin both tokens and current audio digests. New DM, group and mention categories default to Ding. Existing OS channels retain their selected URI, silence and custom settings.
+
+Previously imported sound-picker copies are separate files and keep their earlier audio. Import the sounds again and select the new copy in Android settings to use the louder version. Import preserves a same-name file with different bytes.
 
 The Notifications screen previews sounds and explicitly copies them into the system’s notification-sound collection. Import is separate from choosing a sound. Users open Android’s category, conversation or person settings to select a tone, their own sound, or None. Conversations and people explicitly assigned their own sound retain that sound when a global category changes. Channels without an explicit sound override can follow their effective source; new channels clone that source. No app preference pretends to override an existing channel. Category labels show Off when app/category/channel-group notifications are blocked, Silent for low-importance or soundless channels, and the current tone otherwise. Device-wide notification volume, Silent mode and DND still govern playback and previews.
 
@@ -12,4 +19,4 @@ Imported copies remain in shared Notifications storage, including after uninstal
 
 New channels use a stable versioned tone URI ending in White Noise Ding or White Noise Pulse so Android can display that name. The original one-segment ding-v1 and pulse-v1 URIs remain readable aliases with the current bundled audio. Existing channels keep their selected URI and can retain the old token label; choose the named tone again in Android to update that selection.
 
-Both URI forms are permanent: `content://<package>.notification-tones/ding-v1/White%20Noise%20Ding` and `content://<package>.notification-tones/pulse-v1/White%20Noise%20Pulse`, plus the original `content://<package>.notification-tones/ding-v1` and `content://<package>.notification-tones/pulse-v1`. Both Ding forms serve the softer replacement; both Pulse forms retain the original Pulse audio.
+Both URI forms are permanent: `content://<package>.notification-tones/ding-v1/White%20Noise%20Ding` and `content://<package>.notification-tones/pulse-v1/White%20Noise%20Pulse`, plus the original `content://<package>.notification-tones/ding-v1` and `content://<package>.notification-tones/pulse-v1`. Both forms serve the current bundled audio.
