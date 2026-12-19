@@ -169,7 +169,15 @@ private val LAUNCHER_PROPERTY_DECL_LINE =
 private val VAL_OR_VAR_TOKEN = Regex("""\b(?:val|var)\b""")
 private val CHAIN_AFTER_LAUNCHER = Regex("""^(?:\.|\?\.|\?:|!!|\bas\b)""")
 
-/** Verifies every [ConversationComposerRoutes] constructor call wires [expectedBindings] directly without chaining. */
+private val DIRECT_ROUTES_INIT = Regex("""\bval\s+routes\s*=\s*ConversationComposerRoutes\s*\(""")
+private val ROUTES_TOKEN = Regex("""\broutes\b""")
+private val ROUTES_CHAIN =
+    Regex("""\broutes\s*(?:\.\s*(?:copy|let|run|also|apply|takeIf|takeUnless)\b|\?\.|\?:|!!|\bas\b)""")
+
+/**
+ * Verifies the single `val routes = ConversationComposerRoutes(...)` declaration wires [expectedBindings]
+ * directly without wrapping, chaining, or copying `routes` at declaration or bar handoff.
+ */
 private fun composerRoutesWireLaunchersDirectly(
     source: String,
     expectedBindings: Map<String, String>,
@@ -180,17 +188,21 @@ private fun composerRoutesWireLaunchersDirectly(
             .findAll(blanked)
             .filterNot { match -> blanked.substring(0, match.range.first).trimEnd().endsWith("class") }
             .toList()
-    return calls.isNotEmpty() &&
-        calls.all { match ->
-            val openParen = match.range.last
-            val closeParen = skipBalancedParens(blanked, openParen)
-            val innerArgs = blanked.substring(openParen + 1, (closeParen - 1).coerceAtLeast(openParen + 1))
-            val parsedArgs = topLevelNamedArguments(innerArgs)
-            val nextTokenIndex = skipWhitespace(blanked, closeParen)
-            val trailing = if (nextTokenIndex < blanked.length) blanked.substring(nextTokenIndex) else ""
-            !CHAIN_AFTER_LAUNCHER.containsMatchIn(trailing) &&
-                expectedBindings.all { (field, launcherName) -> parsedArgs[field]?.trim() == launcherName }
-        }
+    val directMatch = if (calls.size == 1) DIRECT_ROUTES_INIT.find(blanked) else null
+    if (directMatch == null || directMatch.range.last != calls.single().range.last) return false
+    val openParen = directMatch.range.last
+    val closeParen = skipBalancedParens(blanked, openParen)
+    val innerArgs = blanked.substring(openParen + 1, (closeParen - 1).coerceAtLeast(openParen + 1))
+    val parsedArgs = topLevelNamedArguments(innerArgs)
+    val nextTokenIndex = skipWhitespace(blanked, closeParen)
+    val trailing = if (nextTokenIndex < blanked.length) blanked.substring(nextTokenIndex) else ""
+    val routesUsedDirectly =
+        ROUTES_TOKEN.findAll(blanked).count() >= 2 &&
+            countPropertyBindings(blanked, "routes") == 1 &&
+            !ROUTES_CHAIN.containsMatchIn(blanked)
+    return routesUsedDirectly &&
+        !CHAIN_AFTER_LAUNCHER.containsMatchIn(trailing) &&
+        expectedBindings.all { (field, launcherName) -> parsedArgs[field]?.trim() == launcherName }
 }
 
 private val ROUTE_BYPASS_FIXTURES =
@@ -198,10 +210,19 @@ private val ROUTE_BYPASS_FIXTURES =
         "val routes = ConversationComposerRoutes(\n" +
             "    documentPicker = documentPickerLauncher\n" +
             "        .let { locationPermissionLauncher },\n" +
-            ")",
+            ")\nval used = routes",
         "val routes = ConversationComposerRoutes(\n" +
             "    documentPicker = documentPickerLauncher,\n" +
-            ").copy(documentPicker = locationPermissionLauncher)",
+            ").copy(documentPicker = locationPermissionLauncher)\nval used = routes",
+        "val routes = (ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ")).copy(documentPicker = locationPermissionLauncher)\nval used = routes",
+        "val routes = run { ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ") }.copy(documentPicker = locationPermissionLauncher)\nval used = routes",
+        "val routes = ConversationComposerRoutes(\n" +
+            "    documentPicker = documentPickerLauncher,\n" +
+            ")\nbar(routes.copy(documentPicker = locationPermissionLauncher))",
     )
 
 /** Verifies every expected launcher is bound once via [rememberOriginGuardedResultLauncher] with recovery. */
