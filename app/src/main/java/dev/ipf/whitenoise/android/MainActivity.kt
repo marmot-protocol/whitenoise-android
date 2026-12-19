@@ -28,6 +28,7 @@ import androidx.lifecycle.lifecycleScope
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.HostPerformanceOutcomeFfi
 import dev.ipf.whitenoise.android.amber.AmberActivityCoordinator
+import dev.ipf.whitenoise.android.audio.clearMicrophoneRecovery
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
 import dev.ipf.whitenoise.android.diagnostics.AndroidFramePerformanceReporter
 import dev.ipf.whitenoise.android.diagnostics.FramePerformanceCallbackGuard
@@ -438,7 +439,10 @@ class MainActivity : AppCompatActivity() {
     ) {
         // Revoke before ON_RESUME: Compose can still show the old chat when this route arrives.
         val hasNewRoute = target != null || share != null || data != null
-        if (hasNewRoute) clearCompetingInternalRoutesForInbound()
+        if (hasNewRoute) {
+            appState.conversationDictation.clearMicrophoneRecovery()
+            clearCompetingInternalRoutesForInbound()
+        }
         val routing = notificationInboundState.route(target, share, data, profileLinks.payload, inboundShareRequest)
         foregroundConversationDismissal.onInboundRoute(hasNotificationTarget = target != null, data = data)
         if (target != null) {

@@ -118,23 +118,41 @@ class ShellBoundaryFrameSampleContractTest {
     }
 
     /**
-     * The conversation shell keys its content by chat, so a fresh open context for the chat that stays the root (a
-     * notification re-land) replaces the content in its one slot and never leaves an outgoing copy of the same chat
-     * that could close the screen the live copy shows. The relays screen stays composed on every frame.
+     * The conversation shell keys its content by chat, so reselecting the chat that stays the root replaces the
+     * content in its one slot and never leaves an outgoing copy of the same chat that could close the screen the live
+     * copy shows. The relays screen stays composed on every frame.
      */
     @Test fun aSameChatReLandKeepsTheLiftedChatDetailsScreenOnEveryFrame() {
         shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder ->
             shell.openTarget(fixture, holder)
             openRelays(shell::awaitCondition)
             val root = requireNotNull(conversationRoot(holder.shellNavigator.stack))
-            val id = RELAND_ID
-            val fresh = ConversationOpenContext(notificationOpenRequestId = id, notificationRouteTraceRequestId = id)
-            val relanded = { holder.dispatchShellNav(ShellNavEvent.CommitNotificationRoute(root.copy(open = fresh))) }
+            val fresh = ConversationOpenContext(focusMessageId = "reland-anchor", focusMessageRequestId = RELAND_ID)
+            val relanded = { holder.dispatchShellNav(ShellNavEvent.OpenConversation(root.copy(open = fresh))) }
             val gone = framesAfter(relanded) { !relaysComposed() }
             assertEquals("frames after the re-land without the relays screen", emptyList<Int>(), gone)
             assertEquals(fresh, holder.selectedChatOpenContext.value)
             val relays = ShellRoute.ChatDetailsScreen(ChatDetailsDestination.Relays)
             assertEquals(relays, holder.shellNavigator.stack.last())
+        }
+    }
+
+    /**
+     * Accepting a notification for the already-open chat drops lifted chat-details sub-screens so the notified
+     * transcript is immediately visible above Group Info / Relays (#5679).
+     */
+    @Test fun aSameChatNotificationCommitDropsLiftedChatDetailsToRevealTheTranscript() {
+        shell.withMountedShell(mutableStateOf(COMPACT_WIDTH), messageFixture()) { fixture, holder ->
+            shell.openTarget(fixture, holder)
+            openRelays(shell::awaitCondition)
+            val root = requireNotNull(conversationRoot(holder.shellNavigator.stack))
+            val id = RELAND_ID
+            val fresh = ConversationOpenContext(notificationOpenRequestId = id, notificationRouteTraceRequestId = id)
+            val committed = { holder.dispatchShellNav(ShellNavEvent.CommitNotificationRoute(root.copy(open = fresh))) }
+            val stuck = framesAfter(committed) { relaysComposed() }
+            assertEquals("frames after notification commit still showing relays", emptyList<Int>(), stuck)
+            assertEquals(fresh, holder.selectedChatOpenContext.value)
+            assertEquals(root.copy(open = fresh), holder.shellNavigator.stack.last())
         }
     }
 

@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
 /** Owned dialog states for [ChatsScreen] that dismiss together on notification takeover or account reset. */
@@ -52,10 +51,3 @@ internal fun rememberChatListBlockingDialogs(
         ChatListDialogDismissal(showNewChatFlow, folderManagerOpen, newChatFlowLaunch)
     }
 }
-
-/** Computes the return scroll head before presenting a profile sheet from the visible chat list. */
-internal fun chatListProfileReturnHead(
-    showArchived: Boolean,
-    advancedFolder: Boolean,
-    visibleItems: List<ChatListItem>,
-): ChatListReturnHead? = if (showArchived || advancedFolder) null else chatListReturnHead(visibleItems)

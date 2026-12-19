@@ -145,7 +145,7 @@ class NotificationTapTokens internal constructor(
         private const val TOKEN_BYTES = 24
         private const val TOKEN_ENCODED_LENGTH = 32
         internal const val MAX_STORED_TOKENS = 512
-        internal const val DEVICE_SCOPED_OWNER = "__device__"
+        internal const val DEVICE_SCOPED_OWNER = "device-scoped-owner"
         private val deviceOwnerDigest by lazy { attachmentIdentityDigest(DEVICE_SCOPED_OWNER) }
 
         private val secureRandom = SecureRandom()

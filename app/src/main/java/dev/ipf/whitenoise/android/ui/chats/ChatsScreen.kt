@@ -779,7 +779,8 @@ internal fun ChatsScreen(
 
     /** Presents a profile from the visible list, remembering the list head for the return scroll. */
     fun presentProfileFromVisibleList(npub: String) {
-        onPresentProfile(npub, chatListProfileReturnHead(showArchived, advancedFolder, visibleItems))
+        val visibleHead = if (showArchived || advancedFolder) null else chatListReturnHead(visibleItems)
+        onPresentProfile(npub, visibleHead)
     }
 
     // Capture the visible list before the new chat appears (#3529).
