@@ -17,6 +17,9 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import dev.ipf.whitenoise.android.mainMotionSource
+import dev.ipf.whitenoise.android.propertyInitializerCall
+import dev.ipf.whitenoise.android.ui.common.blankCommentsAndStrings
+import dev.ipf.whitenoise.android.ui.common.topLevelNamedArguments
 import dev.ipf.whitenoise.android.ui.conversation.share.PickContactPhoneRow
 import dev.ipf.whitenoise.android.ui.navigation.rememberProtectedShellSavedState
 import org.junit.Assert.assertEquals
@@ -37,34 +40,49 @@ import org.robolectric.annotation.Config
 class AttachmentPickerAppLockCoverageTest {
     @get:Rule val composeRule = createComposeRule()
 
+    /** Ensures every conversation picker uses [rememberOriginGuardedResultLauncher] with a live recovery handler. */
     @Test
     fun conversationPickersShareTheOriginGuardedLauncher() {
         val source = mainMotionSource("ui/conversation/ConversationScreen.kt")
-        listOf(
-            "val imagePickerLauncher =",
-            "val cameraPermissionLauncher =",
-            "val contactPickerLauncher =",
-            "val locationPermissionLauncher =",
-            "val documentPickerLauncher =",
-        ).forEach { declaration ->
-            val call = extractOriginGuardedCallArgs(source, declaration)
-            assertTrue(
-                "$declaration must keep its origin across lock disposal",
-                call != null,
+        val launchers =
+            listOf(
+                "imagePickerLauncher",
+                "cameraPermissionLauncher",
+                "contactPickerLauncher",
+                "locationPermissionLauncher",
+                "documentPickerLauncher",
             )
+        launchers.forEach { property ->
             assertTrue(
-                "$declaration must show a non-empty recovery handler on ActivityNotFoundException",
-                call != null && hasNonEmptyLaunchUnavailableHandler(call),
+                "$property must bind rememberOriginGuardedResultLauncher with a non-empty onLaunchUnavailable handler",
+                hasGuardedLauncherWithRecovery(source, property),
             )
         }
-        assertFalse(
-            "negative fixture: commented-out or empty onLaunchUnavailable must not pass",
-            hasNonEmptyLaunchUnavailableHandler("contract, origin, isCurrent, /* onLaunchUnavailable = {} */"),
-        )
-        assertFalse(
-            "negative fixture: empty onLaunchUnavailable block must not pass",
-            hasNonEmptyLaunchUnavailableHandler("contract, origin, isCurrent, onLaunchUnavailable = { }"),
-        )
+        // Negative fixtures covering empty lambdas, parameter-only lambdas, nested comments,
+        // commented-out valid calls, and comment parentheses before a neighboring launcher.
+        val silentHandlers =
+            listOf(
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = { }) {}",
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = { -> }) {}",
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = { /* outer /* inner */ */ }) {}",
+                "// val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = { notify() }) {}\n" +
+                    "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = {}) {}",
+                "val contactPickerLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = { /* ( */ }) {}\n" +
+                    "val locationPermissionLauncher = rememberOriginGuardedResultLauncher(" +
+                    "a, b, c, onLaunchUnavailable = { /* ) */ notify() }) {}",
+            )
+        silentHandlers.forEach { badSource ->
+            assertFalse(
+                "negative fixture must reject silent/commented handler: $badSource",
+                hasGuardedLauncherWithRecovery(badSource, "contactPickerLauncher"),
+            )
+        }
         assertTrue("a full shelf must explain a refused capture", "onRejected =" in source)
     }
 
@@ -138,42 +156,30 @@ class AttachmentPickerAppLockCoverageTest {
         )
 }
 
-private val NON_EMPTY_UNAVAILABLE_LAMBDA =
-    Regex("""(?<![/\w])onLaunchUnavailable\s*=\s*\{\s*[^}\s]+[^}]*\}""")
-
-private fun extractOriginGuardedCallArgs(
+private fun hasGuardedLauncherWithRecovery(
     source: String,
-    declaration: String,
-): String? {
-    val startIndex = source.indexOf(declaration)
-    val callHeader = "rememberOriginGuardedResultLauncher("
-    val callStart =
-        if (startIndex >= 0) {
-            source.indexOf(callHeader, startIndex).takeIf { it >= 0 && it - startIndex < 80 }
-        } else {
-            null
-        }
-    return callStart?.let { matchedStart ->
-        val argsStart = matchedStart + callHeader.length
-        var depth = 1
-        var i = argsStart
-        while (i < source.length && depth > 0) {
-            when (source[i]) {
-                '(' -> depth += 1
-                ')' -> depth -= 1
-            }
-            i += 1
-        }
-        if (depth == 0) source.substring(argsStart, i - 1) else null
-    }
+    propertyName: String,
+): Boolean {
+    val blanked = blankCommentsAndStrings(source)
+    val declarationPattern = Regex("""\bval\s+$propertyName\s*=\s*rememberOriginGuardedResultLauncher\s*\(""")
+    val match = declarationPattern.find(blanked) ?: return false
+    val callArgs =
+        runCatching { blanked.substring(match.range.first).propertyInitializerCall(propertyName) }.getOrNull()
+    val innerArgs = callArgs?.takeIf { it.startsWith("(") && it.endsWith(")") }?.drop(1)?.dropLast(1)
+    val handler = innerArgs?.let(::topLevelNamedArguments)?.get("onLaunchUnavailable")?.trim()
+    return handler != null && isExecutableHandlerExpression(handler)
 }
 
-private fun hasNonEmptyLaunchUnavailableHandler(callArgs: String): Boolean {
-    val withoutComments =
-        callArgs
-            .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
-            .replace(Regex("""//[^\n]*"""), "")
-    return NON_EMPTY_UNAVAILABLE_LAMBDA.containsMatchIn(withoutComments)
+private fun isExecutableHandlerExpression(expression: String): Boolean {
+    val body =
+        if (expression.startsWith("{") && expression.endsWith("}")) {
+            val inside = expression.drop(1).dropLast(1).trim()
+            val arrow = inside.indexOf("->")
+            if (arrow >= 0) inside.substring(arrow + 2).trim() else inside
+        } else {
+            expression
+        }
+    return body.any { !it.isWhitespace() }
 }
 
 /** One lock/result ordering for a guarded picker request. */
