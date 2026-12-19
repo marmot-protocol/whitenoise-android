@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +52,7 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.chats.newchat.groupReviewAddMembersLabel
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSelectedFilter
@@ -288,7 +288,7 @@ private fun ProfileAddToGroupsAction(
             Text(stringResource(R.string.close))
         }
     } else if (!noGroups) {
-        Button(
+        WhiteNoiseCompactButton(
             onClick = onConfirm,
             enabled = selectedCount > 0 && !busy,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).testTag("profile.add_groups.action"),
@@ -425,7 +425,7 @@ internal fun ProfileMakeAdminContent(
                         )
                     }
                 }
-                Button(
+                WhiteNoiseCompactButton(
                     onClick = { confirmGroupId = selectedGroup?.group?.groupIdHex },
                     enabled = selectedGroup != null && target.accountIdHex.isNotBlank() && !busy,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spaceLg),

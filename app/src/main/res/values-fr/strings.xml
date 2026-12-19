@@ -2933,6 +2933,7 @@
     <string name="remote_signer_status_unreachable">Application de signature hors ligne. Vous pouvez lire les messages. L’envoi reprendra à son retour en ligne.</string>
     <string name="remote_signer_status_declined">Votre application de signature a refusé la dernière demande.</string>
     <string name="remote_signer_status_disconnected">Application de signature déconnectée. Vous pouvez lire les messages. L’envoi reprendra après la reconnexion.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Impossible de déconnecter l’application de signature. Réessayez.</string>
     <string name="remote_signer_status_ended">Association terminée. Associez à nouveau l’application de signature pour continuer à signer.</string>
     <string name="remote_signer_action_retry">Réessayer la connexion</string>
     <string name="remote_signer_action_review">Autorisations de révision</string>

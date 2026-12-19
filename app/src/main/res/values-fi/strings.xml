@@ -3024,6 +3024,7 @@
     <string name="remote_signer_status_unreachable">Allekirjoittaja ei ole verkossa. Lukeminen toimii yhä; lähettäminen odottaa, kunnes se palaa.</string>
     <string name="remote_signer_status_declined">Allekirjoittajasi hylkäsi viimeisimmän pyynnön.</string>
     <string name="remote_signer_status_disconnected">Allekirjoittajan yhteys katkesi. Lukeminen toimii yhä; lähettäminen odottaa, kunnes se palaa.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Yhteyttä allekirjoittajaan ei voitu katkaista. Yritä uudelleen.</string>
     <string name="remote_signer_status_ended">Pariliitos päättyi. Muodosta pariliitos uudelleen, jotta allekirjoittaminen voi jatkua.</string>
     <string name="remote_signer_action_retry">Yritä yhdistää uudelleen</string>
     <string name="remote_signer_action_review">Tarkista käyttöoikeudet</string>

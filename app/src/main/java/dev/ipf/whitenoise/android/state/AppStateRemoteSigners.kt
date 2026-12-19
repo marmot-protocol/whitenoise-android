@@ -169,18 +169,33 @@ internal fun WhiteNoiseAppState.completeRemoteSignerApproval(
 }
 
 /**
- * Ends this device's pairing for [accountIdHex] without removing the account: MDK asks the signer to forget this
- * device and erases the local connection key. Signing stays paused until the user pairs again.
+ * Ends this device's pairing for [accountIdHex] and keeps the account. A retry of local removal uses MDK's
+ * local-only API. MDK can also remove a persisted connection that could not be restored on startup.
  */
-internal fun WhiteNoiseAppState.disconnectRemoteSigner(accountIdHex: String) {
+internal suspend fun WhiteNoiseAppState.disconnectRemoteSigner(accountIdHex: String) {
     val runtime = marmotOrNull() ?: return
-    val session = remoteSigners.session(runtime, accountIdHex) ?: return
-    launchMutation {
-        runCatchingCancellable { session.logout() }
-            .onFailure { appStateDebug { "remote signer logout incomplete: ${it.readableMessage()}" } }
-        // MDK erased the pairing either way; dropping the handle also lets the status watcher stop.
-        if (marmotOrNull() === runtime && remoteSigners.session(runtime, accountIdHex) === session) {
+    val session = remoteSigners.session(runtime, accountIdHex)
+    val health = remoteSigners.status(accountIdHex)?.health?.takeIf { it.canDisconnect } ?: return
+
+    fun stillOwnsSession() = marmotOrNull() === runtime && remoteSigners.session(runtime, accountIdHex) === session
+
+    // MDK binds logout to this session. Its network deadline must not hold up other account work.
+    val logout =
+        session?.takeUnless { health == RemoteSignerHealth.DisconnectIncomplete }?.let {
+            runCatchingCancellable { it.logout() }
+        }
+    withAccountLifetime {
+        val canRemoveLocally = remoteSigners.status(accountIdHex)?.health?.canDisconnect == true
+        if (!stillOwnsSession() || (logout == null && !canRemoveLocally)) return@withAccountLifetime
+
+        val result = logout ?: runCatchingCancellable { runtime.nip46Remove(accountRefFor(accountIdHex)) }
+        if (!stillOwnsSession()) return@withAccountLifetime
+        if (result.isSuccess || session?.status()?.toAccountStatus()?.health == RemoteSignerHealth.PairingEnded) {
             remoteSigners.markWithoutSession(runtime, accountIdHex, RemoteSignerHealth.PairingEnded)
+        } else if (session == null) {
+            remoteSigners.markWithoutSession(runtime, accountIdHex, RemoteSignerHealth.DisconnectIncomplete)
+        } else {
+            remoteSigners.refresh()
         }
     }
 }

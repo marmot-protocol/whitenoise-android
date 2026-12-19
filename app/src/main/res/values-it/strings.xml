@@ -2933,6 +2933,7 @@
     <string name="remote_signer_status_unreachable">L’app di firma è offline. Puoi leggere i messaggi, ma l’invio riprenderà quando tornerà online.</string>
     <string name="remote_signer_status_declined">La tua app per la firma ha rifiutato l\'ultima richiesta.</string>
     <string name="remote_signer_status_disconnected">L’app di firma è disconnessa. Puoi leggere i messaggi, ma l’invio riprenderà quando si riconnetterà.</string>
+    <string name="remote_signer_status_disconnect_incomplete">Impossibile disconnettere l’app per la firma. Riprova.</string>
     <string name="remote_signer_status_ended">Abbinamento terminato. Abbina di nuovo l’app di firma per continuare a firmare.</string>
     <string name="remote_signer_action_retry">Riprova connessione</string>
     <string name="remote_signer_action_review">Permessi di revisione</string>
