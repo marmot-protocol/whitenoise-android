@@ -55,7 +55,7 @@ class NotificationConversationOpenCoverageTest {
             dismiss >= 0 && navigation > dismiss,
         )
         assertTrue("pin authority is rechecked before opening", recheck in dismiss until navigation)
-        val shellOpen = mainShellSource().between("override fun openRoutedConversation(", "override fun targetHandled")
+        val shellOpen = mainShellSource().between("onOpenRoutedConversation = {", "onTargetHandled =")
         // The route owner commits the section and the selected chat together, in one event, re-lands included.
         val commitEvent = "shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))"
         assertTrue("the routed conversation must commit with the route's open context", commitEvent in shellOpen)
@@ -88,8 +88,8 @@ class NotificationConversationOpenCoverageTest {
         val source = mainShellSource().replace(Regex("\\s+"), " ")
         val commit = commitSource().replace(Regex("\\s+"), " ")
         assertTrue(
-            "the commit must capture the card's message",
-            "notificationTarget = target.toLandingTarget()" in commit,
+            "the commit must capture the card's message under the resolved conversation id",
+            "notificationTarget = resolvedTarget.toLandingTarget()" in commit,
         )
         assertTrue(
             "the screen must receive the captured pairing, not the read-through cursor",
@@ -207,6 +207,7 @@ class NotificationConversationOpenCoverageTest {
         val load = reads.between("suspend fun loadMessage(", "private fun retryAfterActivation")
         val readyStep = "is NotificationMessagePreloadState.Ready -> completion.commit(attempt, preloadState.item)"
         val readyOpen = load.indexOf(readyStep)
+        val unavailablePreload = load.indexOf("NotificationMessagePreloadState.Unavailable ->")
         val failedPreload = load.indexOf("NotificationMessagePreloadState.Failed ->")
         val activeRetry = load.indexOf("shouldRetryNotificationMessageLoadAfterActivation(", startIndex = failedPreload)
         val retryCall = load.indexOf("retryAfterActivation(attempt)", startIndex = activeRetry)
@@ -215,6 +216,10 @@ class NotificationConversationOpenCoverageTest {
         // rather than the route claiming the conversation is gone (#2580).
         val spentRetry = load.indexOf("completion.releaseInconclusive(attempt)", startIndex = retryCall)
         assertTrue("the ready preload must open the conversation", readyOpen in 0 until failedPreload)
+        assertTrue(
+            "an authoritatively unavailable preload must abandon to the chat list",
+            unavailablePreload in readyOpen until failedPreload,
+        )
         assertTrue("a failed inactive preload must retry after activation", activeRetry > failedPreload)
         assertTrue("a spent retry must release the routing overlay", spentRetry > retryCall)
         val retry = reads.between("private fun retryAfterActivation(", "private suspend fun readTarget")
@@ -409,6 +414,25 @@ class NotificationConversationOpenCoverageTest {
         assertTrue(source.substring(hold).substringBefore("}").contains("return"))
         assertTrue(
             source.contains("pinTapGate.replayWhenDecided(lifecycleScope, launchReplay.continuing(::consumeIntent))"),
+        )
+    }
+
+    /** Arming a notification clears competing profile, share and list dialogs, and landing reveals the transcript. */
+    @Test fun notificationArmAndCommitRevealTheTranscriptAboveObstructingOverlays() {
+        val shell = mainShellSource()
+        val routing = sourceFile("MainShellNotificationRouting.kt").readText()
+        val arm = shell.between("override fun armRequest()", "override fun closeConversationForAccountSwitch()")
+        assertTrue("armRequest must clear competing overlays", "dismissCompetingOverlaysForNotificationRoute(" in arm)
+        assertTrue("cleanup must dismiss any presented profile sheet", "appState.clearPresentedProfile()" in routing)
+        assertTrue("cleanup must dismiss any promoted share picker", "clearSharePickerRequest()" in routing)
+        assertTrue("cleanup must retire any staged share chat open", "pendingStagedShareOpen = null" in routing)
+        assertTrue("cleanup must dismiss any open search filter sheet", "dismissFilterSheet(" in routing)
+        assertTrue("armRequest must signal list dialogs to dismiss", "notificationArmRevision += 1L" in arm)
+        assertTrue(
+            "shell must clear conversation overlays on notification open",
+            "DismissConversationOverlaysOnNotificationOpen(" in shell &&
+                "surfaceState.showDetails.value = false" in routing &&
+                "surfaceState.showComposerSettings.value = false" in routing,
         )
     }
 

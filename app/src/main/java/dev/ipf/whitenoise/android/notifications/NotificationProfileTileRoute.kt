@@ -23,6 +23,11 @@ internal class NotificationProfileTileRoute : ViewModel() {
     /** The queued chooser as a pending route, null once none is queued. */
     val route: Boolean? get() = pending.takeIf { it }
 
+    /** Clears a queued chooser when a newer notification or internal route supersedes it. */
+    fun dismiss() {
+        pending = false
+    }
+
     /** Queues the chooser on an authenticated tile launch. */
     fun accept(
         intent: Intent?,

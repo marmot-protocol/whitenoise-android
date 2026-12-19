@@ -41,7 +41,6 @@ import dev.ipf.whitenoise.android.notifications.shouldDeferNotificationChatListB
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.share.shouldPresentInboundShare
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy
-import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -110,6 +109,8 @@ internal fun MainShell(
     shareImport: dev.ipf.whitenoise.android.share.InboundShareImportState? = null,
     inboundAppUpdateTap: Int = 0,
     onAppUpdateTapHandled: (Int) -> Unit = {},
+    inboundSummaryTap: Int = 0,
+    onSummaryTapHandled: (Int) -> Unit = {},
     diagnosticsPrompt: @Composable () -> Unit = {},
     inboundChatLinkPending: Boolean = false,
 ) {
@@ -142,22 +143,11 @@ internal fun MainShell(
 
     /** Invalidates an in-flight quick switch and restores the account the user chose most recently. */
     fun cancelPendingQuickAccountSwitchTo(targetAccountRef: String) {
-        // A→B→A can arrive while A is still the published active ref.
-        // Invalidate B's shouldActivate token now, then queue a guarded
-        // restoration in case B crossed its activation boundary first.
         nextQuickAccountSwitchRequestId += 1L
         val cancellationRequestId = nextQuickAccountSwitchRequestId
         quickAccountSwitchTransition = null
-        appState.launchMutation {
-            if (appState.activeAccountRef != targetAccountRef) {
-                appState.setActiveAccount(
-                    label = targetAccountRef,
-                    shouldActivate = {
-                        nextQuickAccountSwitchRequestId == cancellationRequestId &&
-                            quickAccountSwitchTransition == null
-                    },
-                )
-            }
+        cancelPendingQuickAccountSwitch(appState, targetAccountRef, cancellationRequestId) { id ->
+            nextQuickAccountSwitchRequestId == id && quickAccountSwitchTransition == null
         }
     }
 
@@ -187,12 +177,15 @@ internal fun MainShell(
         ) {
             QuickAccountSwitchRequestDisposition.Ignore -> return
             QuickAccountSwitchRequestDisposition.CancelPendingToCurrent -> {
+                shellStateHolder.retireNotificationSwitchOwnership(appState.runtimeGeneration)
                 cancelPendingQuickAccountSwitchTo(targetAccountRef)
                 return
             }
             QuickAccountSwitchRequestDisposition.Start -> Unit
         }
         if (appState.accounts.none { it.label == targetAccountRef }) return
+        inboundNotificationTarget?.let { onNotificationTargetHandled(it, inboundNotificationRequestId) }
+        shellStateHolder.retireNotificationSwitchOwnership(appState.runtimeGeneration)
         val requestId = beginChatListHandoff(sourceAccountRef, targetAccountRef)
         appState.launchMutation {
             val activated =
@@ -307,9 +300,9 @@ internal fun MainShell(
     var routingShare by remember(inboundShareRequest?.requestId) {
         mutableStateOf(inboundShareRequest != null)
     }
-    var routingAppUpdate by remember(inboundAppUpdateTap) {
-        mutableStateOf(inboundAppUpdateTap != 0)
-    }
+    var routingAppUpdate by remember(inboundAppUpdateTap) { mutableStateOf(inboundAppUpdateTap != 0) }
+    var routingSummaryTap by remember(inboundSummaryTap) { mutableStateOf(inboundSummaryTap != 0) }
+    val routingAnySpecial = routingNotification || routingShare || routingAppUpdate || routingSummaryTap
     // Tracks whether an in-flight group-create completion may still open its
     // conversation. Explicit shell navigation advances [navigationGeneration]
     // and invalidates a captured pending generation (issue #1953).
@@ -364,24 +357,34 @@ internal fun MainShell(
     val releaseNotificationFirstFrameGate = shellStateHolder.notificationFirstFrame::markFirstFrameCommitted
 
     var previousPendingProfileNpub by remember { mutableStateOf<String?>(null) }
+    var notificationArmRevision by remember { mutableLongStateOf(0L) }
     val supersedePendingGroupCreateOpen: () -> Unit = {
-        shellNavState =
-            reduceShellNavigation(shellNavState, ShellNavigationEvent.CreateFlowSuperseded).state
+        shellNavState = reduceShellNavigation(shellNavState, ShellNavigationEvent.CreateFlowSuperseded).state
     }
     val onGroupCreateSubmitted: () -> Long = {
-        val transition = reduceShellNavigation(shellNavState, ShellNavigationEvent.CreateSubmitted)
-        shellNavState = transition.state
-        transition.createRequestTokenMinted ?: 0L
+        reduceShellNavigation(shellNavState, ShellNavigationEvent.CreateSubmitted).let { transition ->
+            shellNavState = transition.state
+            transition.createRequestTokenMinted ?: 0L
+        }
     }
 
+    /** Retires an inconclusive pending notification tap and switch claim on explicit user navigation. */
+    fun retireNotificationOnUserNav() =
+        shellStateHolder.retireNotificationForUserNavigation(
+            runtimeGeneration = appState.runtimeGeneration,
+            pending = inboundNotificationTarget,
+            requestId = inboundNotificationRequestId,
+            routingActive = notificationRoute.routing,
+            onHandled = onNotificationTargetHandled,
+        )
+
+    /** Commits explicit user conversation navigation and retires superseded pending notification state. */
     fun commitExplicitConversationOpen(chatId: String) {
+        retireNotificationOnUserNav()
         shellStateHolder.pendingStagedShareOpen = null
         supersedePendingTtsDestinationNavigation()
         shellNavState =
-            reduceShellNavigation(
-                shellNavState,
-                ShellNavigationEvent.ExplicitConversationOpened(chatId),
-            ).state
+            reduceShellNavigation(shellNavState, ShellNavigationEvent.ExplicitConversationOpened(chatId)).state
     }
 
     /** Commits the list destination in the tap callback while the screen prepares its transcript. */
@@ -416,15 +419,11 @@ internal fun MainShell(
     fun commitGroupCreateCompletionOpen(
         chatId: String,
         requestToken: Long,
-    ): Boolean {
-        val transition =
-            reduceShellNavigation(
-                shellNavState,
-                ShellNavigationEvent.CreateCompleted(chatId, requestToken),
-            )
-        shellNavState = transition.state
-        return transition.createOpenAccepted
-    }
+    ): Boolean =
+        reduceShellNavigation(shellNavState, ShellNavigationEvent.CreateCompleted(chatId, requestToken)).let {
+            shellNavState = it.state
+            it.createOpenAccepted
+        }
     val context = LocalContext.current
     val importState =
         shareImport ?: dev.ipf.whitenoise.android.share.rememberInboundShareImport(
@@ -432,6 +431,9 @@ internal fun MainShell(
             shellStateHolder,
             inboundShareRequest,
         )
+    LaunchedEffect(inboundShareRequest?.requestId) {
+        if (inboundShareRequest != null) shellStateHolder.retireNotificationSwitchOwnership(appState.runtimeGeneration)
+    }
     val pendingShareRequestStore = importState.store
     val preparedShareRequest = inboundShareRequest?.takeIf { it.payload.importReady }
     val shareImportProgress = importState.progress
@@ -488,7 +490,7 @@ internal fun MainShell(
         if (!inChats || (!scopedGlobalSearchState.isOpen && selectedChat == null)) {
             globalSearch.finishConversationSearch()
             selectedChatListFolderId = origin.previousFolderId
-            val inboundRoutePending = routingNotification || routingShare || routingAppUpdate
+            val inboundRoutePending = routingAnySpecial
             val routeOccupied = inboundRoutePending || inboundChatLinkPending || appState.pendingProfileNpub != null
             if (inChats && chatListOwner() != null && !routeOccupied) {
                 chatsController.chatItemForGroup(origin.groupId)?.let { openChatFromList(it) }
@@ -611,6 +613,15 @@ internal fun MainShell(
         shellNav(ShellNavEvent.CloseConversation)
     }
 
+    /** Dismisses overlays that compete with an accepted notification, update, or summary route. */
+    fun dismissCompetingNotificationOverlays() =
+        dismissCompetingOverlaysForNotificationRoute(
+            appState = appState,
+            shellStateHolder = shellStateHolder,
+            globalSearch = globalSearch,
+            clearSharePickerRequest = clearSharePickerRequest,
+        ) { notificationArmRevision += 1L }
+
     NotificationOpenRouteEffect(
         router =
             NotificationOpenRouter(
@@ -619,65 +630,48 @@ internal fun MainShell(
                 firstFrame = shellStateHolder.notificationFirstFrame,
                 state = notificationRoute,
                 shell =
-                    object : NotificationOpenShell {
-                        override val selectedOpenContext: ConversationOpenContext
-                            get() = selectedChatOpenContext
-
-                        /** Revokes playback-return, create and profile routes that a new tap supersedes. */
-                        override fun armRequest() {
+                    buildMainShellNotificationOpenShell(
+                        selectedOpenContext = { selectedChatOpenContext },
+                        onArmRequest = {
+                            nextQuickAccountSwitchRequestId += 1L
+                            quickAccountSwitchTransition = null
+                            dismissCompetingNotificationOverlays()
                             supersedePendingTtsDestinationNavigation()
                             shellNavState = armShellNotificationRequest(shellNavState, profileGroupForegroundState)
-                        }
-
-                        override fun closeConversationForAccountSwitch() = closeConversationForNotificationRoute()
-
-                        /** Revokes any selected conversation and open-time input state before returning to Chats. */
-                        override fun fallBackToChatList() {
-                            shellNav(ShellNavEvent.ExitSettings)
-                            closeConversationForAccountSwitch()
-                        }
-
-                        /** Publishes the routed conversation into the shell's retained selection. */
-                        override fun openRoutedConversation(
-                            item: ChatListItem,
-                            openContext: ConversationOpenContext,
-                        ) {
+                        },
+                        onCloseConversationForAccountSwitch = ::closeConversationForNotificationRoute,
+                        onExitSettings = { shellNav(ShellNavEvent.ExitSettings) },
+                        onOpenRoutedConversation = { item, openContext ->
                             updateSettingsViewport(SettingsHomeViewportEvent.OpenConversation)
-                            shellNavState =
-                                reduceShellNavigation(
-                                    shellNavState,
-                                    ShellNavigationEvent.NotificationRoutedConversationOpened(item.group.groupIdHex),
-                                ).state
+                            shellNavState = reduceNotificationConversationOpen(shellNavState, item.group.groupIdHex)
                             selectedChatJustCreated = false
                             selectedChatOpenedAsDmHint = false
                             chatListReturnHeadSnap = resetChatListReturnHeadSnap()
-                            // A re-land in the open chat keeps its screens: the reducer treats the same chat as one.
                             shellNav(ShellNavEvent.CommitNotificationRoute(routeOf(item, openContext)))
-                        }
-
-                        /** Hands the acknowledgement to the Activity, which clears only a matching pending tap. */
-                        override fun targetHandled(
-                            target: NotificationTarget,
-                            requestId: Long,
-                        ) = onNotificationTargetHandled(target, requestId)
-                    },
+                        },
+                        onTargetHandled = onNotificationTargetHandled,
+                    ),
             ),
         inboundTarget = inboundNotificationTarget,
         inboundRequestId = inboundNotificationRequestId,
     )
 
-    // A tapped app-update notification lands here: drop any open conversation /
-    // deep settings nav, return to the chat list, and surface the update banner.
-    LaunchedEffect(inboundAppUpdateTap, appState.phase) {
-        val tap = inboundAppUpdateTap
-        if (tap == 0 || appState.phase != AppPhase.Ready) return@LaunchedEffect
+    MainShellSpecialNotificationEffects(
+        appState = appState,
+        shellStateHolder = shellStateHolder,
+        notificationRoute = notificationRoute,
+        inboundAppUpdateTap = inboundAppUpdateTap,
+        onAppUpdateTapHandled = onAppUpdateTapHandled,
+        onClearRoutingAppUpdate = { routingAppUpdate = false },
+        inboundSummaryTap = inboundSummaryTap,
+        onSummaryTapHandled = onSummaryTapHandled,
+        onClearRoutingSummaryTap = { routingSummaryTap = false },
+    ) {
+        dismissCompetingNotificationOverlays()
+        profileGroupForegroundState.close()
         supersedePendingTtsDestinationNavigation()
         closeConversationForNotificationRoute()
         shellNav(ShellNavEvent.ReturnToChats)
-        notificationRoute.routing = false
-        routingAppUpdate = false
-        appState.showAppUpdateBannerFromNotification()
-        onAppUpdateTapHandled(tap)
     }
 
     val openChatForShare: (ChatListItem) -> Unit = { item ->
@@ -872,6 +866,7 @@ internal fun MainShell(
     }
 
     SignInDevicesRouteEffect(appState, previousActiveAccountRef) {
+        shellStateHolder.retireNotificationSwitchOwnership(appState.runtimeGeneration)
         supersedePendingTtsDestinationNavigation()
         closeConversationForNotificationRoute()
         appState.clearPresentedProfile()
@@ -1187,6 +1182,10 @@ internal fun MainShell(
             ::commitExplicitConversationOpen,
             appState::clearPresentedProfile,
         )
+    DismissConversationOverlaysOnNotificationOpen(
+        selectedConversationSurfaceState,
+        selectedChatOpenContext.notificationOpenRequestId,
+    )
     val searchNavigationOwner = {
         shellStateHolder.shellNavigator.searchOwner(chatListOwner(), globalSearch, selectedConversationSurfaceState)
     }
@@ -1216,9 +1215,7 @@ internal fun MainShell(
                 } == true &&
                     appState.pendingProfileNpub == null &&
                     profileGroupForegroundState.initialMember == null &&
-                    !routingNotification &&
-                    !routingShare &&
-                    !routingAppUpdate &&
+                    !routingAnySpecial &&
                     pendingTtsDestinationNavigation == null,
         )
     val attachmentOpenSelectedChat = selectedChat
@@ -1231,9 +1228,7 @@ internal fun MainShell(
                     attachmentOpenChatSelectionMatches(attachmentOpenSelectedChat?.id, controllerChatId) &&
                     appState.pendingProfileNpub == null &&
                     profileGroupForegroundState.initialMember == null &&
-                    !routingNotification &&
-                    !routingShare &&
-                    !routingAppUpdate &&
+                    !routingAnySpecial &&
                     pendingTtsDestinationNavigation == null
             }
     val attachmentOpenDestinationGroupId =
@@ -1390,9 +1385,7 @@ internal fun MainShell(
             when {
                 !navAccountStable ||
                     appState.appLock.screenVisible ||
-                    routingNotification ||
-                    routingShare ||
-                    routingAppUpdate ||
+                    routingAnySpecial ||
                     pendingTtsDestinationNavigation != null -> null
                 // The morph between the list's New message button and the composer assumes one
                 // pane replaces the other. Beside each other both stay put.
@@ -1488,8 +1481,7 @@ internal fun MainShell(
                 shellNav(ShellNavEvent.CloseConversation)
             }
 
-            val suppressBaseMotion =
-                routingNotification || routingShare || routingAppUpdate || pendingTtsDestinationNavigation != null
+            val suppressBaseMotion = routingAnySpecial || pendingTtsDestinationNavigation != null
             val suppressConversationMotion =
                 transitionContent?.openContext.suppressesNotificationRouteMotion(suppressBaseMotion)
             val routeTransition =
@@ -1626,9 +1618,11 @@ internal fun MainShell(
                                     },
                                     chatsActive = chatsActive,
                                     searchNavigationOwner = searchNavigationOwner,
+                                    dismissBlockingDialogsSignal = notificationArmRevision,
                                     onWelcome = { action -> welcomeDetail(action)?.let(openSettingsAt) },
                                     onSavePrivateKey = { openSettingsAt(SettingsDetail.AccountKeys) },
                                     onOpenSettings = {
+                                        retireNotificationOnUserNav()
                                         firstRunHelpRoot = null
                                         supersedePendingTtsDestinationNavigation()
                                         chatListReturnHeadSnap = resetChatListReturnHeadSnap()
@@ -1726,10 +1720,7 @@ internal fun MainShell(
             val movableMainRoute = remember { movableContentOf { currentMainRoute() } }
             // Notification, share, update and read-aloud routes cover the whole frame, as on a phone,
             // so the previous account's list cannot be tapped while they resolve.
-            val listBesideConversation =
-                twoPane &&
-                    !(routingNotification || routingShare || routingAppUpdate) &&
-                    pendingTtsDestinationNavigation == null
+            val listBesideConversation = twoPane && !routingAnySpecial && pendingTtsDestinationNavigation == null
             TwoPaneChatFrame(twoPane = listBesideConversation, listPane = { movableMainRoute() }) {
                 ConversationRouteAnimatedContent(
                     transition = routeTransition,
@@ -1742,7 +1733,7 @@ internal fun MainShell(
                     when (
                         resolveMainShellContentRoute(
                             conversationOpen = animatedConversation != null,
-                            routingNotification = routingNotification || routingShare || routingAppUpdate,
+                            routingNotification = routingAnySpecial,
                             routingTtsReturn = pendingTtsDestinationNavigation != null,
                         )
                     ) {

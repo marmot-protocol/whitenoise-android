@@ -126,15 +126,48 @@ class NotificationInboundState(
             }
     }
 
-    /** Retires the live and saved target when the shell acknowledges the current request. */
+    /** Retires the live target; keeps the saved bundle only while an early-open account switch lands. */
     internal fun settleNotificationTap(
         handledTarget: NotificationTarget,
         handledRequestId: Long,
+        retainSavedUntilAccountActive: Boolean = false,
     ): Boolean {
         if (!inboundNotificationHandledMatchesCurrent(target, requestId, handledTarget, handledRequestId)) return false
         target = null
-        savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        if (!retainSavedUntilAccountActive) {
+            savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        }
         return true
+    }
+
+    /** Clears the saved tap only when it still matches [expected], or unconditionally when null. */
+    internal fun clearSavedPendingNotificationTap(expected: NotificationTarget? = null) {
+        if (expected == null || pendingNotificationTap == expected) {
+            savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        }
+    }
+
+    /** Unfinished warm sign-in alert tap saved across process death while waiting behind App Lock. */
+    internal val pendingSignInAlertAccount: String?
+        get() =
+            savedState
+                .get<Bundle>(PENDING_SIGN_IN_ALERT_KEY)
+                ?.takeIf { it.getLong(SIGN_IN_ALERT_GENERATION_KEY, -1L) == routeGeneration }
+                ?.getString(SIGN_IN_ALERT_ACCOUNT_KEY)
+                ?.takeIf(String::isNotBlank)
+
+    /** Persists an unfinished warm sign-in alert tap for process-death restoration behind App Lock. */
+    internal fun rememberPendingSignInAlertAccount(accountRef: String) {
+        savedState[PENDING_SIGN_IN_ALERT_KEY] =
+            Bundle().apply {
+                putLong(SIGN_IN_ALERT_GENERATION_KEY, routeGeneration)
+                putString(SIGN_IN_ALERT_ACCOUNT_KEY, accountRef)
+            }
+    }
+
+    /** Clears a saved sign-in alert tap once handled or superseded. */
+    internal fun clearPendingSignInAlertAccount() {
+        savedState.remove<Bundle>(PENDING_SIGN_IN_ALERT_KEY)
     }
 
     /** Records a newer route that bypasses [route] (a sign-in alert, a profile chooser or an update tap) or a link. */
@@ -142,14 +175,17 @@ class NotificationInboundState(
         routeGeneration += 1
         savedState[ROUTE_GENERATION_KEY] = routeGeneration
         savedState.remove<Bundle>(PENDING_NOTIFICATION_KEY)
+        savedState.remove<Bundle>(PENDING_SIGN_IN_ALERT_KEY)
     }
 
     /**
-     * Records a route that bypasses [route] (a sign-in alert, profile chooser, update tap or held pinned-shortcut tap;
-     * a held tap is the newest route, so older ones yield) and retires an unacknowledged tap's open priority with it.
+     * Records a route that bypasses [route] (a sign-in alert, profile chooser, update tap, summary tap or held
+     * pinned-shortcut tap; a held tap is the newest route, so older ones yield), clears any live pending target
+     * and retires its open priority with it.
      */
     internal fun supersedeTap(priority: NotificationOpenPriorityCoordinator) {
         val pendingTap = target?.let { requestId }
+        target = null
         supersede()
         priority.supersedeTap(pendingTap)
     }
@@ -200,6 +236,10 @@ private const val NOTIFICATION_ACCOUNT_KEY = "account"
 private const val NOTIFICATION_GROUP_KEY = "group"
 private const val NOTIFICATION_MESSAGE_KEY = "message"
 private const val NOTIFICATION_KIND_KEY = "kind"
+
+private const val PENDING_SIGN_IN_ALERT_KEY = "inbound_pending_sign_in_alert"
+private const val SIGN_IN_ALERT_GENERATION_KEY = "generation"
+private const val SIGN_IN_ALERT_ACCOUNT_KEY = "account"
 
 internal const val NOTIFICATION_BOUND_ROUTE_QUERY = "bound"
 

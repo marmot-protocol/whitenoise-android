@@ -11,13 +11,19 @@ import androidx.savedstate.SavedStateRegistryOwner
 import dev.ipf.whitenoise.android.notifications.NotificationInboundState
 import dev.ipf.whitenoise.android.notifications.NotificationProfileTileRoute
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
+import dev.ipf.whitenoise.android.notifications.NotificationTarget
+import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.notifications.PinnedConversationCapability
 import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedShortcutTapGate
 import dev.ipf.whitenoise.android.notifications.SignInAlertNavigation
+import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
+import dev.ipf.whitenoise.android.notifications.userEventSummaryOpenIntent
 import dev.ipf.whitenoise.android.state.PinnedShortcutLockDecision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.updates.AppUpdateNavigation
+import dev.ipf.whitenoise.android.updates.AppUpdateTapState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -170,6 +176,90 @@ class LaunchIntentReplayTest {
         assertTrue("forged internal intents must leave the pending launch route intact", restored.routesLaunch)
     }
 
+    /** Authenticated grouped summary and special notification taps mutually supersede pending routes cleanly. */
+    @Test
+    fun authenticatedSummaryAndSpecialNotificationTapsMutuallySupersedePendingRoutes() {
+        val context = RuntimeEnvironment.getApplication()
+        val tokens = NotificationTapTokens.create(context)
+        val inbound = NotificationInboundState()
+        val appState = WhiteNoiseAppState(context = context)
+        val tileRoute = NotificationProfileTileRoute()
+        val dismissal = ForegroundConversationDismissalCoordinator()
+        val pinGate =
+            PinnedShortcutTapGate(
+                lockDecision = { PinnedShortcutLockDecision.WAIT },
+                activeAccount = { "account-a" },
+                evaluationPending = { true },
+                appContext = context,
+            )
+        val updateState = AppUpdateTapState()
+        val pendingChat =
+            NotificationTarget("account-a", "11".repeat(32), "22".repeat(32), NotificationTargetKind.MESSAGE)
+        inbound.target = pendingChat
+        inbound.requestId = 1L
+        inbound.rememberPendingNotificationTap(pendingChat)
+
+        fun consume(intent: Intent): Boolean =
+            consumeInternalNavigationIntent(
+                intent = intent,
+                tokens = tokens,
+                appState = appState,
+                pinTapGate = pinGate,
+                notificationInboundState = inbound,
+                foregroundConversationDismissal = dismissal,
+                notificationProfileTileRoute = tileRoute,
+                onUpdateTap = updateState::recordUpdateTap,
+                onClearUpdateTap = updateState::clearUpdateTap,
+                onSummaryTap = updateState::recordSummaryTap,
+                onClearSummaryTap = updateState::clearSummaryTap,
+            )
+
+        assertTrue(consume(userEventSummaryOpenIntent(context)))
+        assertNull("summary tap must clear live pending chat target", inbound.target)
+        assertNull("summary tap must clear saved pending chat target", inbound.pendingNotificationTap)
+        assertEquals(1, updateState.summaryPending)
+        assertEquals(0, updateState.pending)
+
+        assertTrue(consume(NotificationProfileTileRoute.intent(context)))
+        assertTrue(tileRoute.pending)
+        assertEquals("tile tap must supersede pending summary tap", 0, updateState.summaryPending)
+
+        assertTrue(consume(SignInAlertNavigation.intent(context, "account-a", 411)))
+        assertFalse("sign-in alert must dismiss pending profile tile chooser", tileRoute.pending)
+        assertEquals("account-a", appState.signInAlerts.devicesRequest?.accountRef)
+        assertEquals("account-a", inbound.pendingSignInAlertAccount)
+    }
+
+    /** Saved warm update, summary, and sign-in alert taps survive process-death SavedStateHandle restoration. */
+    @Test
+    fun warmUpdateSummaryAndSignInAlertTapsSurviveSavedStateRestoration() {
+        val updateSaved = androidx.lifecycle.SavedStateHandle()
+        val updateBefore = AppUpdateTapState(updateSaved)
+        updateBefore.recordUpdateTap()
+        val updateId = updateBefore.pending
+        updateBefore.recordSummaryTap()
+        val summaryId = updateBefore.summaryPending
+
+        val updateRestored = AppUpdateTapState(updateSaved)
+        assertTrue(updateId > 0)
+        assertTrue(summaryId > 0)
+        assertEquals(updateId, updateRestored.pending)
+        assertEquals(summaryId, updateRestored.summaryPending)
+        updateRestored.clearUpdateTap(updateId)
+        updateRestored.clearSummaryTap(summaryId)
+        assertEquals(0, AppUpdateTapState(updateSaved).pending)
+        assertEquals(0, AppUpdateTapState(updateSaved).summaryPending)
+
+        val inboundSaved = androidx.lifecycle.SavedStateHandle()
+        val inboundBefore = NotificationInboundState(inboundSaved)
+        inboundBefore.rememberPendingSignInAlertAccount("account-a")
+
+        val inboundRestored = NotificationInboundState(inboundSaved)
+        assertEquals("account-a", inboundRestored.pendingSignInAlertAccount)
+        inboundRestored.clearPendingSignInAlertAccount()
+        assertNull(NotificationInboundState(inboundSaved).pendingSignInAlertAccount)
+    }
+
     private fun forgedInternalIntents(): List<Intent> {
         val legacyCap = PinnedConversationCapability("account-a", "ab".repeat(16), "forged-a", "forged-g")
         val forgedLegacyPin =
@@ -188,6 +278,7 @@ class LaunchIntentReplayTest {
             )
         return listOf(
             Intent(NotificationProfileTileRoute.ACTION_OPEN),
+            Intent(UserEventNotificationGroup.ACTION_OPEN_SUMMARY),
             Intent(AppUpdateNavigation.ACTION_OPEN_UPDATE, Uri.parse("darkmatter-update://available/9.9.9")),
             Intent(SignInAlertNavigation.ACTION_OPEN).putExtra("account_ref", "account-a"),
             Intent(PinnedConversationNavigation.ACTION_OPEN),

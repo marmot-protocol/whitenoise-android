@@ -327,7 +327,8 @@ private data class MasterShell(
             is ShellNavEvent.OpenConversation -> selecting(event.conversation)
             is ShellNavEvent.RestoreSavedConversation -> selecting(event.conversation)
             is ShellNavEvent.JumpToConversation -> selecting(event.conversation).copy(section = MainSection.Chats)
-            is ShellNavEvent.CommitNotificationRoute -> selecting(event.conversation).copy(section = MainSection.Chats)
+            is ShellNavEvent.CommitNotificationRoute ->
+                copy(section = MainSection.Chats, chat = event.conversation, screen = null)
             is ShellNavEvent.ConversationRowReconciled ->
                 chat
                     ?.takeIf { sameChat(it, event.accountRef, event.groupIdHex) }
